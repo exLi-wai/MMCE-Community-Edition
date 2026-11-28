@@ -4,6 +4,7 @@ import com.lw.modularmachine.api.client.preview.PreviewCamera;
 import com.lw.modularmachine.api.client.preview.PreviewRenderer;
 import com.lw.modularmachine.api.client.preview.PreviewSceneData;
 import com.lw.modularmachine.api.client.preview.PreviewViewport;
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -11,6 +12,7 @@ import java.util.Objects;
 import java.lang.ref.WeakReference;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -35,16 +37,10 @@ public final class CachedPreviewRenderer implements PreviewRenderer {
   private AABB bounds;
   private Matrix4f inverse;
   private Matrix4f guiTransform;
-  private Clip clip;
+  private ScreenRectangle clip;
   private int shownLayer = ALL_LAYERS;
   private boolean cacheReady;
   private long drawnFrame;
-
-  private record Clip(int left, int top, int right, int bottom) {
-    boolean contains(double x, double y) {
-      return x >= left && x < right && y >= top && y < bottom;
-    }
-  }
 
   @Override
   public void setScene(PreviewSceneData data) {
@@ -79,7 +75,9 @@ public final class CachedPreviewRenderer implements PreviewRenderer {
     cache.setPreviewState(layer, step);
     shownLayer = layer;
     guiTransform = new Matrix4f(graphics.pose().last().pose());
-    var rectangle = screenClip(guiTransform, viewport);
+    var rectangle = GuiPanelDraw.screenBounds(
+        guiTransform,
+        new ScreenRectangle(viewport.x(), viewport.y(), viewport.width(), viewport.height()));
     graphics.flush();
     graphics.enableScissor(rectangle.left(), rectangle.top(), rectangle.right(), rectangle.bottom());
     graphics.pose().pushPose();
@@ -108,24 +106,6 @@ public final class CachedPreviewRenderer implements PreviewRenderer {
     }
   }
 
-  private static Clip screenClip(Matrix4f transform, PreviewViewport viewport) {
-    float left = Float.POSITIVE_INFINITY, top = Float.POSITIVE_INFINITY;
-    float right = Float.NEGATIVE_INFINITY, bottom = Float.NEGATIVE_INFINITY;
-    for (int index = 0; index < 4; index++) {
-      var point = transform.transformPosition(
-          new Vector3f(
-              viewport.x() + (index % 2 == 0 ? 0 : viewport.width()),
-              viewport.y() + (index < 2 ? 0 : viewport.height()),
-              0));
-      left = Math.min(left, point.x);
-      top = Math.min(top, point.y);
-      right = Math.max(right, point.x);
-      bottom = Math.max(bottom, point.y);
-    }
-
-    return new Clip((int) Math.floor(left), (int) Math.floor(top), (int) Math.ceil(right), (int) Math.ceil(bottom));
-  }
-
   @Override
   public int pick(double mouseX, double mouseY) {
     RenderSystem.assertOnRenderThread();
@@ -133,7 +113,7 @@ public final class CachedPreviewRenderer implements PreviewRenderer {
       return -1;
     }
     var screenPoint = guiTransform.transformPosition(new Vector3f((float) mouseX, (float) mouseY, 0));
-    if (!clip.contains(screenPoint.x, screenPoint.y)) {
+    if (!clip.containsPoint((int) Math.floor(screenPoint.x), (int) Math.floor(screenPoint.y))) {
       return -1;
     }
     var from = inverse.transformPosition(new Vector3f(screenPoint.x, screenPoint.y, 10000));

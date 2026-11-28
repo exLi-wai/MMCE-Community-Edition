@@ -1,19 +1,17 @@
 package com.lw.modularmachine.client;
 
 import com.lw.modularmachine.menu.MachinePortMenu;
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 
-public final class MachinePortScreen extends AbstractContainerScreen<MachinePortMenu> {
+public final class MachinePortScreen extends MachineContainerScreen<MachinePortMenu> {
   private int pressedMouseButtons;
 
   public MachinePortScreen(MachinePortMenu menu, Inventory inventory, Component title) {
-    super(menu, inventory, title);
-    imageWidth = 176;
-    imageHeight = 166;
+    super(menu, inventory, title, backgroundTexture(menu), 166);
     inventoryLabelY = 72;
   }
 
@@ -27,16 +25,13 @@ public final class MachinePortScreen extends AbstractContainerScreen<MachinePort
   }
 
   @Override
-  protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-    int x = leftPos;
-    int y = topPos;
-    graphics.blit(backgroundTexture(), x, y, 0, 0, imageWidth, imageHeight, 256, 256);
+  protected void drawPanelContents(GuiGraphics graphics, GuiPanelDraw panel) {
     if (!menu.legacyLayout()) {
       renderGridBackground(graphics);
     }
   }
 
-  private ResourceLocation backgroundTexture() {
+  private static ResourceLocation backgroundTexture(MachinePortMenu menu) {
     String name = "inventory_ludicrous.png";
     if (menu.legacyLayout()) {
       name = switch (menu.tierName()) {
@@ -53,15 +48,15 @@ public final class MachinePortScreen extends AbstractContainerScreen<MachinePort
     int first = menu.scrollRow() * MachinePortMenu.GRID_COLUMNS;
     for (int cell = 0; cell < MachinePortMenu.VISIBLE_SLOTS; cell++) {
       if (first + cell >= menu.portSlots()) {
-        int x = leftPos + 16 + cell % MachinePortMenu.GRID_COLUMNS * 18;
-        int y = topPos + 7 + cell / MachinePortMenu.GRID_COLUMNS * 18;
+        int x = 16 + cell % MachinePortMenu.GRID_COLUMNS * 18;
+        int y = 7 + cell / MachinePortMenu.GRID_COLUMNS * 18;
         graphics.fill(x, y, x + 18, y + 18, 0xFFC6C6C6);
       }
     }
     int maximum = menu.maximumScrollRow();
     if (maximum > 0) {
-      int x = leftPos + 164;
-      int y = topPos + 8;
+      int x = 164;
+      int y = 8;
       int height = 70;
       int thumbHeight = Math.max(8, height * MachinePortMenu.VISIBLE_ROWS / menu.rows());
       int thumbY = y + (height - thumbHeight) * menu.scrollRow() / maximum;
@@ -104,15 +99,5 @@ public final class MachinePortScreen extends AbstractContainerScreen<MachinePort
     }
 
     return super.mouseReleased(mouseX, mouseY, button);
-  }
-
-  @Override
-  protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-  }
-
-  @Override
-  public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-    super.render(graphics, mouseX, mouseY, partialTick);
-    renderTooltip(graphics, mouseX, mouseY);
   }
 }

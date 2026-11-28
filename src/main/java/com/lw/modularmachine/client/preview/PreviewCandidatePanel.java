@@ -1,11 +1,13 @@
 package com.lw.modularmachine.client.preview;
 
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.ApiStatus;
 import net.minecraft.client.gui.Font;
-
+import static com.lw.modularmachine.util.client.gui.GuiPanelDraw.trimmedText;
 /**
  * Selected-block alternatives, popup layout and independent scroll position.
  */
@@ -86,13 +88,7 @@ final class PreviewCandidatePanel {
     candidateScroll = Math.max(0L, Math.min(candidateScroll, panel.maximumScroll()));
     graphics.fill(panel.left(), panel.top(), panel.left() + panel.width(), panel.top() + panel.height(), 0xE6D5D5D5);
     graphics.renderOutline(panel.left(), panel.top(), panel.width(), panel.height(), 0xFF555555);
-    graphics.drawString(
-        font,
-        font.plainSubstrByWidth(tr("candidates").getString(), panel.width() - 36),
-        panel.left() + 8,
-        panel.top() + 8,
-        0xFF202020,
-        false);
+    trimmedText(graphics, font, tr("candidates"), panel.left() + 8, panel.top() + 8, panel.width() - 36, 0xFF202020);
     graphics.drawString(font, "X", panel.left() + panel.width() - 16, panel.top() + 8, 0xFF202020, false);
     int visibleHeight = panel.bodyBottom() - panel.bodyTop();
     ItemStack hovered = ItemStack.EMPTY;
@@ -101,8 +97,9 @@ final class PreviewCandidatePanel {
       long lastRow = (candidateScroll + visibleHeight + CANDIDATE_VERTICAL_SPACING - 1) / CANDIDATE_VERTICAL_SPACING;
       int first = (int) Math.min(panel.count(), firstRow * panel.columns());
       int end = (int) Math.min(panel.count(), lastRow * panel.columns());
-      graphics.enableScissor(panel.left() + 2, panel.bodyTop(), panel.left() + panel.width() - 2, panel.bodyBottom());
-      try {
+      var body = new ScreenRectangle(panel.left() + 2, panel.bodyTop(), panel.width() - 4, visibleHeight);
+      hovered = GuiPanelDraw.clipped(graphics, body, () -> {
+        var hoveredStack = ItemStack.EMPTY;
         for (int index = first; index < end; index++) {
           var stack = new ItemStack(alternatives.get(index).getBlock());
           int x = panel.left() + 8 + index % panel.columns() * CANDIDATE_HORIZONTAL_SPACING;
@@ -111,12 +108,11 @@ final class PreviewCandidatePanel {
           graphics.renderItem(stack, x, y);
           graphics.renderItemDecorations(font, stack, x, y);
           if (panel.bodyContains(mouseX, mouseY) && mouseX >= x && mouseX < x + 18 && mouseY >= y && mouseY < y + 18) {
-            hovered = stack;
+            hoveredStack = stack;
           }
         }
-      } finally {
-        graphics.disableScissor();
-      }
+        return hoveredStack;
+      });
     }
     if (panel.maximumScroll() > 0 && visibleHeight > 0) {
       int thumb = (int) Math

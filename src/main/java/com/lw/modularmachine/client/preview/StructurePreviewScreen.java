@@ -4,6 +4,10 @@ import com.lw.modularmachine.api.client.preview.PreviewCamera;
 import com.lw.modularmachine.api.client.preview.PreviewRenderer;
 import com.lw.modularmachine.api.client.preview.PreviewSceneData;
 import com.lw.modularmachine.api.client.preview.PreviewViewport;
+import com.lw.modularmachine.util.client.gui.ButtonPresets;
+import com.lw.modularmachine.util.client.gui.GuiButtons;
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
+import static com.lw.modularmachine.util.client.gui.GuiPanelDraw.trimmedText;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -15,6 +19,7 @@ import java.util.Set;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -38,20 +43,13 @@ public abstract class StructurePreviewScreen extends Screen {
   private static final int CARD_GAP = 4;
   private static final int INCLUDE_BUTTON_WIDTH = 20;
   private static final int INCLUDE_BUTTON_HEIGHT = 22;
-  private static final GuiTextures.NineSlice CONTROL_TEXTURE = new GuiTextures.NineSlice(
-      ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/button.png"),
-      0,
-      0,
-      200,
-      20,
-      200,
-      20,
-      2);
   private static final ResourceLocation SETTINGS_BACKGROUND = ResourceLocation
       .fromNamespaceAndPath("mmcece", "textures/gui/button_2.png");
   private static final ResourceLocation SETTINGS_ICON = ResourceLocation
       .fromNamespaceAndPath("mmcece", "textures/gui/seetting.png");
   private final List<EditBox> lengthFields = new ArrayList<>();
+  private LayerControls layers;
+  private GuiButtons layerButtons;
   private int materialScroll;
   private final PreviewDisplayState preview = new PreviewDisplayState(new PreviewHost());
   private final PreviewLengthInputs lengthInputs = new PreviewLengthInputs(
@@ -193,8 +191,8 @@ public abstract class StructurePreviewScreen extends Screen {
     return settingsOpen && preview.selection != null;
   }
 
-  protected final int materialListWidth() {
-    return materialPanel().width();
+  protected final int materialListWidth(StructurePreviewPanel parent) {
+    return materialPanelWidth(parent.width() - 36);
   }
 
   protected void onPreviewBlockSelected(PreviewSceneData.Entry entry) {
@@ -230,6 +228,19 @@ public abstract class StructurePreviewScreen extends Screen {
 
   @Override
   protected void init() {
+    layers = layerControls();
+    layerButtons = new GuiButtons(GuiButtons.Style.PREVIEW);
+    layerButtons
+        .addButton(0, 0, 0, 22, 18, ButtonPresets.PREVIOUS, () -> adjacentLayer(false) != null, () -> moveLayer(false));
+    layerButtons.addButton(
+        layers.nextX() - layers.left(),
+        0,
+        0,
+        22,
+        18,
+        ButtonPresets.NEXT,
+        () -> adjacentLayer(true) != null,
+        () -> moveLayer(true));
     rebuildFields();
     preview.lastCycle = Util.getMillis();
   }
@@ -302,15 +313,17 @@ public abstract class StructurePreviewScreen extends Screen {
       return;
     }
     drawStatistics(graphics, left, top, panelWidth);
+    var area = previewArea(panel);
     if (preview.scene != null) {
-      drawScene(graphics, panel);
+      drawScene(graphics, area);
     }
     drawSettingsButton(graphics, panel, mouseX, mouseY);
-    positionFields(materialPanel());
+    var materials = materialPanel();
+    positionFields(materials);
     if (settingsOpen) {
-      drawRequiredBlocks(graphics, mouseX, mouseY, partialTick);
+      drawRequiredBlocks(graphics, materials, mouseX, mouseY, partialTick);
     }
-    candidates.draw(graphics, font, previewArea(panel), mouseX, mouseY);
+    candidates.draw(graphics, font, area, mouseX, mouseY);
     drawLayerControls(graphics, mouseX, mouseY);
     if (mouseX >= left + 18 && mouseX < left + panelWidth - 18 && mouseY >= top + 30 && mouseY < top + 44) {
       graphics.renderTooltip(
@@ -347,13 +360,7 @@ public abstract class StructurePreviewScreen extends Screen {
   }
 
   private void drawStatistics(GuiGraphics graphics, int left, int top, int panelWidth) {
-    graphics.drawString(
-        font,
-        font.plainSubstrByWidth(statisticsText().getString(), Math.max(0, panelWidth - 36)),
-        left + 18,
-        top + 34,
-        0xFF404040,
-        false);
+    trimmedText(graphics, font, statisticsText(), left + 18, top + 34, Math.max(0, panelWidth - 36), 0xFF404040);
   }
 
   protected record LayerControls(int left, int top, int labelWidth) {
@@ -378,15 +385,12 @@ public abstract class StructurePreviewScreen extends Screen {
   }
 
   protected LayerControls layerControls() {
-    int left = Math.max(12, (width - Math.min(760, width - 24)) / 2);
-    int top = Math.max(12, (height - Math.min(900, height - 24)) / 2);
-    int panelWidth = Math.min(760, width - left * 2);
-    int panelHeight = Math.min(900, height - top * 2);
-    int labelWidth = Math.max(40, Math.min(116, panelWidth - 132));
+    var panel = StructurePreviewPanel.forScreen(width, height);
+    int labelWidth = Math.max(40, Math.min(116, panel.width() - 132));
     int controlsWidth = labelWidth + 108;
     return new LayerControls(
-        left + (panelWidth - controlsWidth) / 2,
-        top + panelHeight - 28 - footerHeight(),
+        panel.left() + (panel.width() - controlsWidth) / 2,
+        panel.top() + panel.height() - 28 - footerHeight(),
         labelWidth);
   }
 
@@ -416,11 +420,16 @@ public abstract class StructurePreviewScreen extends Screen {
   }
 
   private void drawLayerControls(GuiGraphics graphics, int mouseX, int mouseY) {
-    var controls = layerControls();
-    drawStepButton(graphics, controls.left(), controls.top(), "<", adjacentLayer(false) != null, mouseX, mouseY);
-    drawStepButton(graphics, controls.nextX(), controls.top(), ">", adjacentLayer(true) != null, mouseX, mouseY);
+    var controls = layers;
+    layerButtons.draw(graphics, font, controls.left(), controls.top(), mouseX, mouseY);
     var label = preview.shownY == null ? tr("details.layer_all") : tr("details.layer_current", preview.shownY);
-    GuiTextures.blitNineSlice(graphics, CONTROL_TEXTURE, controls.labelX(), controls.top(), controls.labelWidth(), 18);
+    GuiTextures.blitNineSlice(
+        graphics,
+        GuiTextures.LEGACY_BUTTON,
+        controls.labelX(),
+        controls.top(),
+        controls.labelWidth(),
+        18);
     String visible = font.plainSubstrByWidth(label.getString(), controls.labelWidth() - 8);
     graphics.drawString(
         font,
@@ -429,7 +438,7 @@ public abstract class StructurePreviewScreen extends Screen {
         controls.top() + 5,
         0xFF404040,
         false);
-    GuiTextures.blitNineSlice(graphics, CONTROL_TEXTURE, controls.allX(), controls.top(), 52, 18);
+    GuiTextures.blitNineSlice(graphics, GuiTextures.LEGACY_BUTTON, controls.allX(), controls.top(), 52, 18);
     var all = tr("details.layer_show_all");
     graphics.drawString(
         font,
@@ -449,20 +458,33 @@ public abstract class StructurePreviewScreen extends Screen {
     var button = panel.settingsButton();
     int x = button.left();
     int y = button.top();
-    graphics.blit(SETTINGS_BACKGROUND, x, y, 0, 0, button.width(), button.height(), 20, 22);
-    graphics.blit(SETTINGS_ICON, x + 2, y + 3, 0, 0, 16, 16, 16, 16);
+    GuiPanelDraw.at(graphics, x, y, 0, button.width(), button.height(), draw -> {
+      draw.background(SETTINGS_BACKGROUND, 20, 22);
+      draw.region(SETTINGS_ICON, 2, 3, 0, 0, 16, 16, 16, 16);
+    });
     if (button.containsPoint(mouseX, mouseY)) {
       graphics.renderOutline(x, y, button.width(), button.height(), 0xFF205A70);
       graphics.renderTooltip(font, Component.translatable("jei.mmcece.required_blocks"), mouseX, mouseY);
     }
   }
 
-  private record MaterialPanel(int left, int top, int width, int height) {
+  private record MaterialPanel(int left, int top, int width, int height, int contentHeight) {
+    ScreenRectangle step(int cardY, boolean increase) {
+      return new ScreenRectangle(increase ? left + width - 36 : left + 14, cardY + 17, 22, 18);
+    }
+    ScreenRectangle include(int cardY, int cardHeight) {
+      int x = left + width - 16 - INCLUDE_BUTTON_WIDTH;
+      int y = cardY + cardHeight - INCLUDE_BUTTON_HEIGHT - 5;
+      return new ScreenRectangle(x, y, INCLUDE_BUTTON_WIDTH, INCLUDE_BUTTON_HEIGHT);
+    }
     int bodyTop() {
       return top + 24;
     }
     int bodyBottom() {
       return top + height - 18;
+    }
+    int maximumScroll() {
+      return Math.max(0, contentHeight - (bodyBottom() - bodyTop()));
     }
     boolean contains(double x, double y) {
       return x >= left && x < left + width && y >= top && y < top + height;
@@ -477,13 +499,16 @@ public abstract class StructurePreviewScreen extends Screen {
   }
 
   private MaterialPanel materialPanel() {
-    int left = Math.max(12, (width - Math.min(760, width - 24)) / 2);
-    int top = Math.max(12, (height - Math.min(900, height - 24)) / 2);
-    int parentWidth = Math.min(760, width - left * 2);
-    int parentHeight = Math.min(900, height - top * 2);
-    int panelWidth = materialPanelWidth(parentWidth - 36);
-    int panelHeight = Math.max(74, Math.min(parentHeight - 92 - footerHeight(), contentHeight(panelWidth) + 42));
-    return new MaterialPanel(left + parentWidth - panelWidth - 18, top + 58, panelWidth, panelHeight);
+    var parent = StructurePreviewPanel.forScreen(width, height);
+    int panelWidth = materialListWidth(parent);
+    int contentHeight = contentHeight(panelWidth);
+    int panelHeight = Math.max(74, Math.min(parent.height() - 92 - footerHeight(), contentHeight + 42));
+    return new MaterialPanel(
+        parent.left() + parent.width() - panelWidth - 18,
+        parent.top() + 58,
+        panelWidth,
+        panelHeight,
+        contentHeight);
   }
 
   private int materialColumns(int panelWidth) {
@@ -516,12 +541,8 @@ public abstract class StructurePreviewScreen extends Screen {
     return dynamicCardOffset(dynamicGroups()) + 18 + rows * REQUIRED_BLOCK_VERTICAL_SPACING + 4;
   }
 
-  private int maximumScroll(MaterialPanel panel) {
-    return Math.max(0, contentHeight(panel.width()) - (panel.bodyBottom() - panel.bodyTop()));
-  }
-
   private void positionFields(MaterialPanel panel) {
-    materialScroll = Math.clamp(materialScroll, 0, maximumScroll(panel));
+    materialScroll = Math.clamp(materialScroll, 0, panel.maximumScroll());
     int offset = MAIN_CARD_HEIGHT + CARD_GAP;
     for (int i = 0; i < lengthFields.size(); i++) {
       var field = lengthFields.get(i);
@@ -537,14 +558,43 @@ public abstract class StructurePreviewScreen extends Screen {
     }
   }
 
-  private void drawRequiredBlocks(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-    var panel = materialPanel();
+  private void drawRequiredBlocks(GuiGraphics graphics, MaterialPanel panel, int mouseX, int mouseY, float partialTick) {
     graphics.fill(panel.left(), panel.top(), panel.left() + panel.width(), panel.top() + panel.height(), 0xE6D5D5D5);
     graphics.renderOutline(panel.left(), panel.top(), panel.width(), panel.height(), 0xFF555555);
     graphics.drawString(font, tr("required_blocks"), panel.left() + 8, panel.top() + 8, 0xFF202020, false);
     graphics.drawString(font, "X", panel.left() + panel.width() - 16, panel.top() + 8, 0xFF202020, false);
+    var body = new ScreenRectangle(
+        panel.left() + 2,
+        panel.bodyTop(),
+        panel.width() - 4,
+        panel.bodyBottom() - panel.bodyTop());
+    var tooltip = GuiPanelDraw
+        .clipped(graphics, body, () -> drawMaterials(graphics, panel, mouseX, mouseY, partialTick));
+    boolean invalid = previewFailed();
+    String status = invalid ? "dynamic_invalid" : preparingPreview() ? "dynamic_building" : "materials_help";
+    int statusY = panel.top() + panel.height() - 12;
+    trimmedText(
+        graphics,
+        font,
+        tr(status),
+        panel.left() + 6,
+        statusY,
+        panel.width() - 12,
+        invalid ? 0xFFAA0000 : 0xFF606060);
+    int maxScroll = panel.maximumScroll();
+    if (maxScroll > 0) {
+      int track = panel.bodyBottom() - panel.bodyTop();
+      int thumb = Math.max(12, track * track / panel.contentHeight());
+      int y = panel.bodyTop() + (track - thumb) * materialScroll / maxScroll;
+      graphics.fill(panel.left() + panel.width() - 4, y, panel.left() + panel.width() - 2, y + thumb, 0xFF707070);
+    }
+    if (!tooltip.isEmpty()) {
+      graphics.renderTooltip(font, tooltip, Optional.empty(), mouseX, mouseY);
+    }
+  }
+
+  private List<Component> drawMaterials(GuiGraphics graphics, MaterialPanel panel, int mouseX, int mouseY, float partialTick) {
     List<Component> tooltip = List.of();
-    graphics.enableScissor(panel.left() + 2, panel.bodyTop(), panel.left() + panel.width() - 2, panel.bodyBottom());
     int firstY = panel.bodyTop() - materialScroll;
     drawCard(graphics, panel, firstY, MAIN_CARD_HEIGHT, mainGroupTitle(), 0);
     int nextY = firstY + MAIN_CARD_HEIGHT + CARD_GAP;
@@ -559,22 +609,9 @@ public abstract class StructurePreviewScreen extends Screen {
       drawCard(graphics, panel, y, cardHeight, dynamicGroupTitle(i), i + 1);
       if (canEditDynamicLengths()) {
         int amount = hasShiftDown() ? 4 : 1;
-        drawStepButton(
-            graphics,
-            panel.left() + 14,
-            y + 17,
-            "-" + amount,
-            lengthInputs.desiredLength(i) > segment.minimum(),
-            mouseX,
-            mouseY);
-        drawStepButton(
-            graphics,
-            panel.left() + panel.width() - 36,
-            y + 17,
-            "+" + amount,
-            lengthInputs.desiredLength(i) < segment.maximum(),
-            mouseX,
-            mouseY);
+        int length = lengthInputs.desiredLength(i);
+        drawStepButton(graphics, panel.step(y, false), "-" + amount, length > segment.minimum(), mouseX, mouseY);
+        drawStepButton(graphics, panel.step(y, true), "+" + amount, length < segment.maximum(), mouseX, mouseY);
         lengthFields.get(i).render(graphics, mouseX, mouseY, partialTick);
         if (panel.bodyContains(mouseX, mouseY) && mouseY >= y && mouseY < y + 38) {
           tooltip = List.of(
@@ -585,23 +622,12 @@ public abstract class StructurePreviewScreen extends Screen {
       }
       var action = dynamicGroupAction(segment.id());
       if (action != null) {
-        int actionX = panel.left() + 14;
-        int actionY = y + cardHeight - 51;
-        int actionWidth = groupActionWidth(panel, action);
-        GuiTextures.blitNineSlice(graphics, CONTROL_TEXTURE, actionX, actionY, actionWidth, 18);
-        graphics.drawString(
-            font,
-            font.plainSubstrByWidth(action.label().getString(), actionWidth - 8),
-            actionX + 4,
-            actionY + 5,
-            0xFF202020,
-            false);
-        if (panel.bodyContains(mouseX, mouseY)
-            && mouseX >= actionX
-            && mouseX < actionX + actionWidth
-            && mouseY >= actionY
-            && mouseY < actionY + 18) {
-          graphics.renderOutline(actionX, actionY, actionWidth, 18, 0xFF205A70);
+        var button = groupActionBounds(panel, y, cardHeight, action);
+        int x = button.left(), top = button.top(), width = button.width();
+        GuiTextures.blitNineSlice(graphics, GuiTextures.LEGACY_BUTTON, x, top, width, button.height());
+        trimmedText(graphics, font, action.label(), x + 4, top + 5, width - 8, 0xFF202020);
+        if (panel.bodyContains(mouseX, mouseY) && button.containsPoint(mouseX, mouseY)) {
+          graphics.renderOutline(x, top, width, button.height(), 0xFF205A70);
           tooltip = List.of(action.label());
         }
       }
@@ -628,30 +654,12 @@ public abstract class StructurePreviewScreen extends Screen {
     if (preview.selection.materials().isEmpty()) {
       graphics.drawString(font, tr("materials_empty"), panel.left() + 8, materialsY + 20, 0xFF606060, false);
     }
-    graphics.disableScissor();
-    boolean invalid = previewFailed();
-    String status = invalid ? "dynamic_invalid" : preparingPreview() ? "dynamic_building" : "materials_help";
-    graphics.drawString(
-        font,
-        font.plainSubstrByWidth(tr(status).getString(), panel.width() - 12),
-        panel.left() + 6,
-        panel.top() + panel.height() - 12,
-        invalid ? 0xFFAA0000 : 0xFF606060,
-        false);
-    int maxScroll = maximumScroll(panel);
-    if (maxScroll > 0) {
-      int track = panel.bodyBottom() - panel.bodyTop();
-      int thumb = Math.max(12, track * track / contentHeight(panel.width()));
-      int y = panel.bodyTop() + (track - thumb) * materialScroll / maxScroll;
-      graphics.fill(panel.left() + panel.width() - 4, y, panel.left() + panel.width() - 2, y + thumb, 0xFF707070);
-    }
-    if (!tooltip.isEmpty()) {
-      graphics.renderTooltip(font, tooltip, Optional.empty(), mouseX, mouseY);
-    }
+    return tooltip;
   }
 
-  private int groupActionWidth(MaterialPanel panel, GroupAction action) {
-    return Math.max(20, Math.min(panel.width() - 28, Math.max(40, font.width(action.label()) + 12)));
+  private ScreenRectangle groupActionBounds(MaterialPanel panel, int cardY, int cardHeight, GroupAction action) {
+    int width = Math.max(20, Math.min(panel.width() - 28, Math.max(40, font.width(action.label()) + 12)));
+    return new ScreenRectangle(panel.left() + 14, cardY + cardHeight - 51, width, 18);
   }
 
   private void drawCard(GuiGraphics graphics, MaterialPanel panel, int y, int height, Component title, int group) {
@@ -660,15 +668,15 @@ public abstract class StructurePreviewScreen extends Screen {
     graphics.fill(x, y, x + width, y + height, 0xFFC6C6C6);
     graphics.renderOutline(x, y, width, height, 0xFF555555);
     graphics.fill(x + 1, y + 1, x + width - 1, y + 3, preview.selection.included(group) ? 0xFF52984A : 0xFF888888);
-    graphics.drawString(font, font.plainSubstrByWidth(title.getString(), width - 12), x + 6, y + 6, 0xFF202020, false);
-    int toggleY = y + height - INCLUDE_BUTTON_HEIGHT - 5;
-    int textY = toggleY + (INCLUDE_BUTTON_HEIGHT - font.lineHeight) / 2;
+    trimmedText(graphics, font, title, x + 6, y + 6, width - 12, 0xFF202020);
+    var button = panel.include(y, height);
+    int textY = button.top() + (button.height() - font.lineHeight) / 2;
     graphics.drawString(font, tr("include_materials"), x + 6, textY, 0xFF202020, false);
-    int toggleX = panel.left() + panel.width() - 16 - INCLUDE_BUTTON_WIDTH;
-    graphics.blit(
+    GuiPanelDraw.region(
+        graphics,
         SETTINGS_BACKGROUND,
-        toggleX,
-        toggleY,
+        button.left(),
+        button.top(),
         0,
         0,
         INCLUDE_BUTTON_WIDTH,
@@ -679,22 +687,20 @@ public abstract class StructurePreviewScreen extends Screen {
     graphics.drawString(
         font,
         text,
-        toggleX + (INCLUDE_BUTTON_WIDTH - font.width(text)) / 2,
+        button.left() + (button.width() - font.width(text)) / 2,
         textY,
         preview.selection.included(group) ? 0xFF2F721B : 0xFF606060,
         false);
   }
 
-  private void drawStepButton(GuiGraphics graphics, int x, int y, String text, boolean active, int mouseX, int mouseY) {
-    GuiTextures.blitNineSlice(graphics, CONTROL_TEXTURE, x, y, 22, 18);
-    if (active && mouseX >= x && mouseX < x + 22 && mouseY >= y && mouseY < y + 18) {
-      graphics.renderOutline(x, y, 22, 18, 0xFF205A70);
-    }
-    graphics.drawString(font, text, x + (22 - font.width(text)) / 2, y + 5, active ? 0xFF202020 : 0xFF888888, false);
+  private void drawStepButton(GuiGraphics graphics, ScreenRectangle button, String text, boolean active, int mouseX, int mouseY) {
+    var label = Component.literal(text);
+    boolean hovered = button.containsPoint(mouseX, mouseY);
+    GuiButtons.Style.PREVIEW
+        .draw(graphics, font, button.left(), button.top(), button.width(), button.height(), label, active, hovered);
   }
 
-  private void drawScene(GuiGraphics graphics, StructurePreviewPanel panel) {
-    var area = previewArea(panel);
+  private void drawScene(GuiGraphics graphics, PreviewArea area) {
     if (area.width() == 0 || area.height() == 0) {
       pickReady = false;
       return;
@@ -721,21 +727,17 @@ public abstract class StructurePreviewScreen extends Screen {
       positionFields(materialPanel());
       return true;
     }
-    var layers = layerControls();
     if (layers.contains(x, y)) {
       setFocused(null);
       if (button == 0) {
-        if (x < layers.left() + 22) {
-          moveLayer(false);
-        } else if (x >= layers.nextX() && x < layers.nextX() + 22) {
-          moveLayer(true);
-        } else if (x >= layers.allX()) {
+        if (!layerButtons.click(layers.left(), layers.top(), x, y) && x >= layers.allX()) {
           showLayer(null);
         }
       }
       return true;
     }
-    var candidatePanel = candidates.panel(previewArea(StructurePreviewPanel.forScreen(width, height)));
+    var area = previewArea(StructurePreviewPanel.forScreen(width, height));
+    var candidatePanel = candidates.panel(area);
     if (candidatePanel != null && candidatePanel.contains(x, y)) {
       setFocused(null);
       if (button == 0 && candidatePanel.closeContains(x, y)) {
@@ -762,7 +764,6 @@ public abstract class StructurePreviewScreen extends Screen {
       setFocused(null);
       return true;
     }
-    var area = previewArea(StructurePreviewPanel.forScreen(width, height));
     if (area.contains(x, y)) {
       setFocused(null);
       dragging = true;
@@ -774,6 +775,7 @@ public abstract class StructurePreviewScreen extends Screen {
 
   private boolean clickMaterialControl(MaterialPanel panel, double x, double y) {
     double localY = y - panel.bodyTop() + materialScroll;
+    int pixelX = (int) Math.floor(x), pixelY = (int) Math.floor(localY);
     int group;
     int cardY;
     int cardHeight;
@@ -783,13 +785,15 @@ public abstract class StructurePreviewScreen extends Screen {
       cardHeight = MAIN_CARD_HEIGHT;
     } else {
       int segment = -1;
+      cardHeight = 0;
       int offset = MAIN_CARD_HEIGHT + CARD_GAP;
       for (int i = 0; i < dynamicGroups(); i++) {
-        if (localY >= offset && localY < offset + dynamicCardHeight(i)) {
+        cardHeight = dynamicCardHeight(i);
+        if (localY >= offset && localY < offset + cardHeight) {
           segment = i;
           break;
         }
-        offset += dynamicCardHeight(i) + CARD_GAP;
+        offset += cardHeight + CARD_GAP;
       }
       if (segment < 0) {
         return false;
@@ -799,22 +803,17 @@ public abstract class StructurePreviewScreen extends Screen {
       }
       group = segment + 1;
       cardY = offset;
-      cardHeight = dynamicCardHeight(segment);
       var action = dynamicGroupAction(preview.definition.segments().get(segment).id());
-      if (action != null
-          && localY >= cardY + cardHeight - 51
-          && localY < cardY + cardHeight - 33
-          && x >= panel.left() + 14
-          && x < panel.left() + 14 + groupActionWidth(panel, action)) {
+      if (action != null && groupActionBounds(panel, cardY, cardHeight, action).containsPoint(pixelX, pixelY)) {
         setFocused(null);
         action.action().run();
         return true;
       }
-      if (canEditDynamicLengths() && localY >= cardY + 17 && localY < cardY + 35) {
+      if (canEditDynamicLengths()) {
         int direction = 0;
-        if (x >= panel.left() + 14 && x < panel.left() + 36) {
+        if (panel.step(cardY, false).containsPoint(pixelX, pixelY)) {
           direction = -1;
-        } else if (x >= panel.left() + panel.width() - 36 && x < panel.left() + panel.width() - 14) {
+        } else if (panel.step(cardY, true).containsPoint(pixelX, pixelY)) {
           direction = 1;
         }
         if (direction != 0) {
@@ -826,10 +825,7 @@ public abstract class StructurePreviewScreen extends Screen {
         }
       }
     }
-    if (localY >= cardY + cardHeight - INCLUDE_BUTTON_HEIGHT - 5
-        && localY < cardY + cardHeight - 5
-        && x >= panel.left() + panel.width() - 16 - INCLUDE_BUTTON_WIDTH
-        && x < panel.left() + panel.width() - 16) {
+    if (panel.include(cardY, cardHeight).containsPoint(pixelX, pixelY)) {
       preview.selection.toggleIncluded(group);
       preview.includedGroups
           .put(group == 0 ? "" : preview.definition.segments().get(group - 1).id(), preview.selection.included(group));
@@ -906,24 +902,25 @@ public abstract class StructurePreviewScreen extends Screen {
     if (preview.selection == null) {
       return super.mouseScrolled(x, y, scrollX, scrollY);
     }
-    if (layerControls().contains(x, y)) {
+    if (layers.contains(x, y)) {
       if (scrollY != 0) {
         moveLayer(scrollY < 0);
       }
       return true;
     }
-    var candidatePanel = candidates.panel(previewArea(StructurePreviewPanel.forScreen(width, height)));
+    var area = previewArea(StructurePreviewPanel.forScreen(width, height));
+    var candidatePanel = candidates.panel(area);
     if (candidatePanel != null && candidatePanel.contains(x, y)) {
       candidates.scroll(candidatePanel, scrollY);
       return true;
     }
     var panel = materialPanel();
     if (settingsOpen && panel.contains(x, y)) {
-      materialScroll = (int) Math.clamp(materialScroll - Math.round(scrollY * 20), 0, maximumScroll(panel));
+      materialScroll = (int) Math.clamp(materialScroll - Math.round(scrollY * 20), 0, panel.maximumScroll());
       positionFields(panel);
       return true;
     }
-    if (!previewArea(StructurePreviewPanel.forScreen(width, height)).contains(x, y)) {
+    if (!area.contains(x, y)) {
       return super.mouseScrolled(x, y, scrollX, scrollY);
     }
     camera.zoomBy(scrollY);

@@ -6,7 +6,9 @@ import com.lw.modularmachine.machine.selection.RangedSelectionData;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.PartEdit;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Settings;
-import com.lw.modularmachine.util.client.gui.GuiTextures;
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
+import com.lw.modularmachine.util.client.gui.GuiButtons;
+import static com.lw.modularmachine.util.client.gui.GuiPanelDraw.trimmedText;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -20,10 +22,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
@@ -44,15 +46,6 @@ final class RangedSelectionDesignPanel {
 
   private static final Direction[] DIRECTIONS = {Direction.SOUTH, Direction.NORTH, Direction.WEST, Direction.EAST,
       Direction.UP, Direction.DOWN};
-  private static final GuiTextures.NineSlice BUTTON = new GuiTextures.NineSlice(
-      ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/button.png"),
-      0,
-      0,
-      200,
-      20,
-      200,
-      20,
-      2);
 
   private static final class Form {
     final Map<String, String> values = new LinkedHashMap<>();
@@ -758,10 +751,14 @@ final class RangedSelectionDesignPanel {
         graphics.renderOutline(area.left() + 8 + control.x(), area.top() + 6, tabWidth, 18, 0xFF205A70);
       }
     }
-    Component hovered = null;
     int bodyLeft = area.left() + 8, bodyTop = area.bodyTop() - form.scroll;
-    graphics.enableScissor(area.left() + 2, area.bodyTop(), area.left() + area.width() - 2, area.bodyBottom());
-    try {
+    var body = new ScreenRectangle(
+        area.left() + 2,
+        area.bodyTop(),
+        area.width() - 4,
+        area.bodyBottom() - area.bodyTop());
+    var hovered = GuiPanelDraw.clipped(graphics, body, () -> {
+      Component hoveredLabel = null;
       for (var label : labels) {
         int y = bodyTop + label.y();
         for (var line : font.split(label.text(), area.bodyWidth())) {
@@ -777,7 +774,7 @@ final class RangedSelectionDesignPanel {
         }
         drawControl(graphics, control, bodyLeft, bodyTop, mouseX, mouseY);
         if (area.bodyContains(mouseX, mouseY) && control.contains(mouseX, mouseY, bodyLeft, bodyTop)) {
-          hovered = control.label();
+          hoveredLabel = control.label();
         }
       }
       for (var field : fields) {
@@ -785,18 +782,12 @@ final class RangedSelectionDesignPanel {
           field.widget().render(graphics, mouseX, mouseY, partial);
         }
       }
-    } finally {
-      graphics.disableScissor();
-    }
+      return hoveredLabel;
+    });
     var apply = applyControl();
     drawControl(graphics, apply, area.left() + 8, area.bottom() - 40, mouseX, mouseY);
-    graphics.drawString(
-        font,
-        font.plainSubstrByWidth(form.status.getString(), area.bodyWidth()),
-        area.left() + 8,
-        area.bottom() - 15,
-        form.error ? 0xFFAA0000 : 0xFF606060,
-        false);
+    int statusColor = form.error ? 0xFFAA0000 : 0xFF606060;
+    trimmedText(graphics, font, form.status, area.left() + 8, area.bottom() - 15, area.bodyWidth(), statusColor);
     int maximum = maximumScroll(area);
     int track = area.bodyBottom() - area.bodyTop();
     if (maximum > 0 && track > 0) {
@@ -819,18 +810,9 @@ final class RangedSelectionDesignPanel {
 
   private void drawControl(GuiGraphics graphics, Control control, int left, int top, int mouseX, int mouseY) {
     int x = left + control.x(), y = top + control.y();
-    GuiTextures.blitNineSlice(graphics, BUTTON, x, y, control.width(), 18);
-    String text = font.plainSubstrByWidth(control.label().getString(), Math.max(1, control.width() - 6));
-    graphics.drawString(
-        font,
-        text,
-        x + (control.width() - font.width(text)) / 2,
-        y + 5,
-        control.enabled() ? 0xFF202020 : 0xFF888888,
-        false);
-    if (control.enabled() && control.contains(mouseX, mouseY, left, top)) {
-      graphics.renderOutline(x, y, control.width(), 18, 0xFF205A70);
-    }
+    boolean hovered = control.contains(mouseX, mouseY, left, top);
+    GuiButtons.Style.DESIGN
+        .draw(graphics, font, x, y, control.width(), 18, control.label(), control.enabled(), hovered);
   }
 
   boolean mouseClicked(double mouseX, double mouseY, int button) {

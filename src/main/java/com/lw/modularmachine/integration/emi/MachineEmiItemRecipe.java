@@ -65,8 +65,6 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
     // from EMI's recipe/uses shortcuts on compact layouts.
     widgets.addTooltipText(MachineRecipeDisplay.details(recipe), 0, Math.max(0, layout.height - 9), layout.width, 9);
     widgets.addTooltipText(List.of(MachineRecipeDisplay.duration(recipe)), layout.arrowX, layout.arrowY, 22, 15);
-    var fluidInputs = MachineRecipeDisplay.fluids(recipe, true);
-    var fluidOutputs = MachineRecipeDisplay.fluids(recipe, false);
     for (var part : layout.parts) {
       switch (part.kind()) {
         case ITEM -> {
@@ -76,32 +74,29 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
               widgets,
               part,
               EmiStack.of(amount.ingredientStack(), amount.amount()),
-              EmiStack.of(amount.displayStack(), amount.amount()),
-              MachineRecipeDisplay.itemTooltip(amount, part.input()));
+              EmiStack.of(amount.displayStack(), amount.amount()));
         }
         case FLUID -> {
-          var fluid = (part.input() ? fluidInputs : fluidOutputs).get(part.index());
-          var stack = NeoForgeEmiStack.of(fluid);
-          addSlot(
-              widgets,
-              part,
-              stack,
-              stack,
-              MachineRecipeDisplay.fluidTooltip(recipe, fluid, part.input(), part.index()));
+          var stack = NeoForgeEmiStack.of(layout.copyFluid(part));
+          addSlot(widgets, part, stack, stack);
         }
         case CHEMICAL -> {
           var stack = chemicalStack(MachineRecipeDisplay.chemical(recipe, part));
-          var descriptions = MachineRecipeDisplay.chemicalTooltip(recipe, part);
           if (stack.isEmpty()) {
-            widgets.addTooltipText(descriptions, part.x(), part.y(), part.kind().width, part.kind().height);
+            widgets.addTooltipText(
+                MachineRecipeDisplay.tooltip(recipe, layout, part),
+                part.x(),
+                part.y(),
+                part.kind().width,
+                part.kind().height);
           } else {
-            addSlot(widgets, part, stack, stack, descriptions);
+            addSlot(widgets, part, stack, stack);
           }
         }
         default -> {
           if (layout.hasResource(part)) {
             widgets.addTooltip(
-                (mouseX, mouseY) -> MachineRecipeDisplay.resourceTooltip(recipe, layout, part).stream()
+                (mouseX, mouseY) -> MachineRecipeDisplay.tooltip(recipe, layout, part).stream()
                     .map(line -> ClientTooltipComponent.create(line.getVisualOrderText())).toList(),
                 part.x(),
                 part.y(),
@@ -113,8 +108,9 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
     }
   }
 
-  private void addSlot(WidgetHolder widgets, MachineRecipeLayout.Part part, EmiStack ingredient, EmiStack tooltipStack, List<Component> descriptions) {
-    var slot = widgets.add(new RecipeSlot(part, ingredient, tooltipStack, descriptions));
+  private void addSlot(WidgetHolder widgets, MachineRecipeLayout.Part part, EmiStack ingredient, EmiStack tooltipStack) {
+    var slot = widgets
+        .add(new RecipeSlot(part, ingredient, tooltipStack, MachineRecipeDisplay.tooltip(recipe, layout, part)));
     if (!part.input()) {
       slot.recipeContext(this);
     }

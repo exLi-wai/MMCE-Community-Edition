@@ -2,6 +2,9 @@ package com.lw.modularmachine.client;
 
 import com.lw.modularmachine.api.client.gui.DraggablePanel;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.util.client.gui.ButtonPresets;
+import com.lw.modularmachine.util.client.gui.GuiButtons;
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
 import com.lw.modularmachine.util.client.gui.PanelDragHandle;
 import java.util.List;
@@ -18,10 +21,6 @@ import org.jetbrains.annotations.Nullable;
 final class NetworkPortGhostPicker implements DraggablePanel {
   private static final GuiTextures.NineSlice BACKGROUND = new GuiTextures.NineSlice(
       ResourceLocation.fromNamespaceAndPath("ae2", "textures/guis/background.png"),
-      0,
-      0,
-      256,
-      256,
       256,
       256,
       4);
@@ -43,6 +42,7 @@ final class NetworkPortGhostPicker implements DraggablePanel {
   private final int panelWidth;
   private final int panelHeight;
   private final int lastPage;
+  private final GuiButtons pageButtons = new GuiButtons(GuiButtons.Style.PAGE_ARROW);
   private int page;
   private int pressedButton = -1;
   private boolean dismissOnRelease;
@@ -73,6 +73,19 @@ final class NetworkPortGhostPicker implements DraggablePanel {
     int titleWidth = PADDING + font.width(TITLE) + handle.reservedWidth();
     panelWidth = Math.min(maxX - minX, Math.max(columns * CELL + 2 * PADDING, titleWidth));
     panelHeight = header + rows * CELL + PADDING + (paged ? FOOTER : 0);
+    if (paged) {
+      int y = panelHeight - PADDING - FOOTER;
+      pageButtons.addButton(
+          panelWidth - PADDING - FOOTER,
+          y,
+          0,
+          FOOTER,
+          FOOTER,
+          ButtonPresets.NEXT,
+          () -> page < lastPage,
+          () -> page++);
+      pageButtons.addButton(PADDING, y, 0, FOOTER, FOOTER, ButtonPresets.PREVIOUS, () -> page > 0, () -> page--);
+    }
     left = Math.clamp(anchor.getX() - PADDING - 1, minX, Math.max(minX, maxX - panelWidth));
     top = Math
         .clamp(maxY - below >= panelHeight ? below : above - panelHeight, minY, Math.max(minY, maxY - panelHeight));
@@ -89,69 +102,68 @@ final class NetworkPortGhostPicker implements DraggablePanel {
     this.top = top;
   }
 
-  private int gridTop() {
-    return top + headerHeight();
-  }
-
   private int headerHeight() {
     return Math.max(handle.reservedHeight(), font.lineHeight + 2 * PADDING);
   }
 
   void render(GuiGraphics graphics, int mouseX, int mouseY) {
-    int gridTop = gridTop();
-    graphics.pose().pushPose();
-    graphics.pose().translate(0, 0, 350);
-    GuiTextures.blitNineSlice(graphics, BACKGROUND, left, top, panelWidth, panelHeight);
-    graphics.drawString(
+    var hovered = choiceAt(mouseX, mouseY);
+    GuiPanelDraw.at(graphics, 0, 0, 350, parent.width, parent.height, overlay -> {
+      GuiPanelDraw.at(
+          graphics,
+          left,
+          top,
+          0,
+          panelWidth,
+          panelHeight,
+          panel -> drawChoices(graphics, mouseX - left, mouseY - top, hovered != null));
+      if (hovered instanceof NetworkPortResource.Item item) {
+        graphics.renderTooltip(font, item.stack(), mouseX, mouseY);
+      } else if (hovered != null) {
+        graphics.renderTooltip(font, NetworkResourceDisplay.resourceName(hovered), mouseX, mouseY);
+      }
+      handle.render(graphics, mouseX, mouseY, 0);
+    });
+  }
+
+  private void drawChoices(GuiGraphics graphics, int mouseX, int mouseY, boolean hoveringChoice) {
+    int header = headerHeight();
+    GuiTextures.blitNineSlice(graphics, BACKGROUND, 0, 0, panelWidth, panelHeight);
+    GuiPanelDraw.trimmedText(
+        graphics,
         font,
-        font.plainSubstrByWidth(TITLE.getString(), Math.max(0, panelWidth - PADDING - handle.reservedWidth())),
-        left + PADDING,
-        top + (headerHeight() - font.lineHeight) / 2,
-        0xFF404040,
-        false);
+        TITLE,
+        PADDING,
+        (header - font.lineHeight) / 2,
+        Math.max(0, panelWidth - PADDING - handle.reservedWidth()),
+        0xFF404040);
     int first = page * rows * columns;
     int visible = Math.min(rows * columns, candidates.size() - first);
     for (int cell = 0; cell < visible; cell++) {
-      int x = left + PADDING + cell % columns * CELL;
-      int y = gridTop + cell / columns * CELL;
+      int x = PADDING + cell % columns * CELL;
+      int y = header + cell / columns * CELL;
       NetworkPortAmountWidgets.slotBackground(graphics, x, y);
-      parent.drawResource(graphics, candidates.get(first + cell), 1, x + 1, y + 1, false);
+      NetworkResourceDisplay.drawResource(graphics, font, candidates.get(first + cell), 1, x + 1, y + 1, false);
     }
-    var hovered = choiceAt(mouseX, mouseY);
-    if (hovered != null) {
-      int x = mouseX - (mouseX - left - PADDING) % CELL + 1;
-      int y = mouseY - (mouseY - gridTop) % CELL + 1;
+    if (hoveringChoice) {
+      int x = mouseX - (mouseX - PADDING) % CELL + 1;
+      int y = mouseY - (mouseY - header) % CELL + 1;
       graphics.fill(x, y, x + 16, y + 16, 200, 0x80FFFFFF);
     }
     if (lastPage > 0) {
-      int y = top + panelHeight - PADDING - FOOTER;
-      drawPageButton(graphics, left + PADDING, y, "<", page > 0, mouseX, mouseY);
-      drawPageButton(graphics, left + panelWidth - PADDING - FOOTER, y, ">", page < lastPage, mouseX, mouseY);
+      int y = panelHeight - PADDING - FOOTER;
+      pageButtons.draw(graphics, font, 0, 0, mouseX, mouseY);
       String label = (page + 1) + "/" + (lastPage + 1);
       if (font.width(label) <= panelWidth - 2 * (PADDING + FOOTER)) {
-        graphics.drawString(font, label, left + (panelWidth - font.width(label)) / 2, y + 4, 0xFF404040, false);
+        graphics.drawString(font, label, (panelWidth - font.width(label)) / 2, y + 4, 0xFF404040, false);
       }
     }
-    if (hovered instanceof NetworkPortResource.Item item) {
-      graphics.renderTooltip(font, item.stack(), mouseX, mouseY);
-    } else if (hovered != null) {
-      graphics.renderTooltip(font, NetworkPortScreen.resourceName(hovered), mouseX, mouseY);
-    }
-    handle.render(graphics, mouseX, mouseY, 0);
-    graphics.pose().popPose();
-  }
-
-  private void drawPageButton(GuiGraphics graphics, int x, int y, String arrow, boolean enabled, int mouseX, int mouseY) {
-    boolean hovered = enabled && mouseX >= x && mouseX < x + FOOTER && mouseY >= y && mouseY < y + FOOTER;
-    graphics.renderOutline(x, y, FOOTER, FOOTER, hovered ? 0xFFFFFFFF : 0xFF888888);
-    graphics
-        .drawString(font, arrow, x + (FOOTER - font.width(arrow)) / 2, y + 4, enabled ? 0xFF404040 : 0xFF888888, false);
   }
 
   @Nullable
   private NetworkPortResource choiceAt(double x, double y) {
     double gridX = x - left - PADDING;
-    double gridY = y - gridTop();
+    double gridY = y - top - headerHeight();
     if (gridX < 0 || gridX >= columns * CELL || gridY < 0 || gridY >= rows * CELL) {
       return null;
     }
@@ -162,21 +174,6 @@ final class NetworkPortGhostPicker implements DraggablePanel {
 
   boolean contains(double x, double y) {
     return x >= left && x < left + panelWidth && y >= top && y < top + panelHeight;
-  }
-
-  private boolean changePageAt(double x, double y) {
-    if (lastPage == 0 || y < top + panelHeight - PADDING - FOOTER || y >= top + panelHeight - PADDING) {
-      return false;
-    }
-    if (x >= left + PADDING && x < left + PADDING + FOOTER) {
-      page = Math.max(0, page - 1);
-      return true;
-    }
-    if (x >= left + panelWidth - PADDING - FOOTER && x < left + panelWidth - PADDING) {
-      page = Math.min(lastPage, page + 1);
-      return true;
-    }
-    return false;
   }
 
   boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
@@ -196,7 +193,7 @@ final class NetworkPortGhostPicker implements DraggablePanel {
     if (handle.mouseClicked(x, y, button)) {
       return true;
     }
-    pressedChoice = button == 0 && !dismissOnRelease && !changePageAt(x, y) ? choiceAt(x, y) : null;
+    pressedChoice = button == 0 && !dismissOnRelease && !pageButtons.click(left, top, x, y) ? choiceAt(x, y) : null;
     return true;
   }
 

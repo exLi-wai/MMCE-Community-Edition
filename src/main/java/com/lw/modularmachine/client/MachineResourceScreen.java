@@ -3,28 +3,30 @@ package com.lw.modularmachine.client;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.menu.MachineResourceMenu;
 import com.lw.modularmachine.network.MachinePayloads;
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
+import com.lw.modularmachine.util.client.gui.GuiTextures;
 import com.lw.modularmachine.util.minecraft.energy.EnergyDisplay;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-public final class MachineResourceScreen extends AbstractContainerScreen<MachineResourceMenu> {
+public final class MachineResourceScreen extends MachineContainerScreen<MachineResourceMenu> {
+  private static final GuiTextures.Atlas BAR = new GuiTextures.Atlas(
+      ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/guibar.png"),
+      256,
+      256);
   private static final ScreenRectangle GAUGE = new ScreenRectangle(15, 10, 20, 61);
 
   public MachineResourceScreen(MachineResourceMenu menu, Inventory inventory, Component title) {
-    super(menu, inventory, title);
+    super(menu, inventory, title, BAR.texture(), 166);
     MachineControllerStatusClient.attach(this);
-    imageWidth = 176;
-    imageHeight = 166;
     inventoryLabelY = 72;
   }
 
@@ -37,64 +39,47 @@ public final class MachineResourceScreen extends AbstractContainerScreen<Machine
   }
 
   @Override
-  protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-    int x = leftPos;
-    int y = topPos;
-    var texture = ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/guibar.png");
-    graphics.blit(texture, x, y, 0, 0, imageWidth, imageHeight, 256, 256);
-    var status = menu.status();
-    if (status != null && status.kind().resource() == ResourceType.ENERGY) {
-      long amount = status.amount();
-      long capacity = status.capacity();
-      drawEnergyFill(graphics, x, y, fillPixels(amount, capacity));
-    } else if (status != null && status.kind().resource() == ResourceType.CHEMICAL) {
-      int filled = fillPixels(status.amount(), status.capacity());
-      if (!status.chemical().isEmpty() && filled > 0) {
-        var appearance = ChemicalDisplay.describe(status.chemical());
-        var sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(appearance.texture());
-        int tint = appearance.tint();
-        graphics.setColor((tint >> 16 & 255) / 255.0F, (tint >> 8 & 255) / 255.0F, (tint & 255) / 255.0F, 1.0F);
-        graphics.blit(x + GAUGE.left(), y + GAUGE.bottom() - filled, 0, GAUGE.width(), filled, sprite);
-        graphics.setColor(1, 1, 1, 1);
-      }
-    } else if (status != null) {
-      var fluid = status.fluid();
-      int filled = fillPixels(status.amount(), status.capacity());
-      if (!fluid.isEmpty() && filled > 0) {
-        var extension = IClientFluidTypeExtensions.of(fluid.getFluidType());
-        var sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS)
-            .apply(extension.getStillTexture(fluid));
-        int tint = extension.getTintColor(fluid);
-        graphics.setColor((tint >> 16 & 255) / 255.0F, (tint >> 8 & 255) / 255.0F, (tint & 255) / 255.0F, 1.0F);
-        graphics.blit(x + GAUGE.left(), y + GAUGE.bottom() - filled, 0, GAUGE.width(), filled, sprite);
-        graphics.setColor(1, 1, 1, 1);
-      }
-    }
-    graphics.blit(texture, x + GAUGE.left(), y + GAUGE.top(), 176, 0, GAUGE.width(), GAUGE.height(), 256, 256);
+  protected void drawPanelContents(GuiGraphics graphics, GuiPanelDraw panel) {
+    drawGaugeFill(graphics);
+    BAR.draw(graphics, GAUGE.left(), GAUGE.top(), 176, 0, GAUGE.width(), GAUGE.height());
   }
 
-  private static void drawEnergyFill(GuiGraphics graphics, int x, int y, int filled) {
-    if (filled > 0) {
-      graphics.blit(
-          ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/guibar.png"),
-          x + GAUGE.left(),
-          y + GAUGE.bottom() - filled,
-          196,
-          GAUGE.height() - filled,
-          GAUGE.width(),
-          filled,
-          256,
-          256);
+  private void drawGaugeFill(GuiGraphics graphics) {
+    var status = menu.status();
+    if (status == null) {
+      return;
+    }
+    int filled = fillPixels(status.amount(), status.capacity());
+    if (filled == 0) {
+      return;
+    }
+    int x = GAUGE.left(), y = GAUGE.bottom() - filled;
+    if (status.kind().resource() == ResourceType.ENERGY) {
+      BAR.draw(graphics, x, y, 196, GAUGE.height() - filled, GAUGE.width(), filled);
+    } else if (status.kind().resource() == ResourceType.CHEMICAL) {
+      if (!status.chemical().isEmpty()) {
+        var appearance = ChemicalDisplay.describe(status.chemical());
+        GuiTextures.tintedSprite(graphics, appearance.texture(), x, y, GAUGE.width(), filled, appearance.tint());
+      }
+    } else {
+      var fluid = status.fluid();
+      if (!fluid.isEmpty()) {
+        var extension = IClientFluidTypeExtensions.of(fluid.getFluidType());
+        GuiTextures.tintedSprite(
+            graphics,
+            extension.getStillTexture(fluid),
+            x,
+            y,
+            GAUGE.width(),
+            filled,
+            extension.getTintColor(fluid));
+      }
     }
   }
 
   private static int fillPixels(long amount, long capacity) {
     return amount <= 0
         || capacity <= 0 ? 0 : (int) Math.min(GAUGE.height(), Math.ceil((double) amount * GAUGE.height() / capacity));
-  }
-
-  @Override
-  protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
   }
 
   @Override
@@ -123,7 +108,6 @@ public final class MachineResourceScreen extends AbstractContainerScreen<Machine
   @Override
   public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
     super.render(graphics, mouseX, mouseY, partialTick);
-    renderTooltip(graphics, mouseX, mouseY);
     if (!GAUGE.containsPoint(mouseX - leftPos, mouseY - topPos)) {
       return;
     }

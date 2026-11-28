@@ -2,6 +2,8 @@ package com.lw.modularmachine.client;
 
 import com.lw.modularmachine.menu.PatternProviderMenu;
 import com.lw.modularmachine.network.PatternProviderPayloads;
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
+import com.lw.modularmachine.util.client.gui.GuiTextures;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.ChatFormatting;
@@ -19,8 +21,12 @@ import net.minecraft.world.entity.player.Inventory;
  * filter.
  */
 public final class PatternProviderScreen extends AbstractContainerScreen<PatternProviderMenu> {
-  private static final ResourceLocation TEXTURE = ResourceLocation
-      .fromNamespaceAndPath("mmcece", "textures/gui/mepatternprovider.png");
+  private static final GuiTextures.Atlas ATLAS = new GuiTextures.Atlas(
+      ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/mepatternprovider.png"),
+      256,
+      256);
+  private static final SlotGrid PATTERN_SLOTS = new SlotGrid(8, 28, 9, 4);
+  private static final SlotGrid CACHE_SLOTS = new SlotGrid(181, 28, 3, 7);
   private boolean draggingScroll;
 
   public PatternProviderScreen(PatternProviderMenu menu, Inventory inventory, Component title) {
@@ -40,50 +46,33 @@ public final class PatternProviderScreen extends AbstractContainerScreen<Pattern
 
   @Override
   protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-    graphics.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
-    for (int index = 0; index < 36; index++) {
-      var slot = menu.getSlot(index);
-      NetworkPortAmountWidgets.patternSlotBackground(graphics, leftPos + slot.x, topPos + slot.y);
-    }
-    graphics.blit(
-        TEXTURE,
-        leftPos + 215,
-        topPos + 7,
-        inside(mouseX, mouseY, 215, 7, 16, 16) ? 194 : 176,
-        214,
-        16,
-        16,
-        256,
-        256);
-    graphics.blit(
-        TEXTURE,
-        leftPos + 240,
-        topPos + 157,
-        inside(mouseX, mouseY, 240, 157, 9, 11) ? 241 : 230,
-        214,
-        9,
-        11,
-        256,
-        256);
-    var status = menu.status();
-    if (status == null) {
-      return;
-    }
-    var snapshot = status.snapshot();
-    var entries = snapshot.entries();
-    for (int index = 0; index < entries.size(); index++) {
-      var entry = entries.get(index);
-      int x = leftPos + 180 + index % 3 * 18;
-      int y = topPos + 27 + index / 3 * 18;
-      graphics.blit(TEXTURE, x, y, 220, 232, 18, 18, 256, 256);
-      NetworkPortScreen.drawResource(graphics, font, entry.resource(), entry.amount(), x + 1, y + 1, true);
-    }
-    int maxRow = Math.max(0, snapshot.totalRows() - 7);
-    int thumbY = maxRow == 0 ? 0 : (int) ((long) snapshot.firstRow() * 106 / maxRow);
-    int thumbU = maxRow == 0 ? 209 : draggingScroll ? 198 : inside(mouseX, mouseY, 240, 28, 9, 124) ? 187 : 176;
-    graphics.blit(TEXTURE, leftPos + 240, topPos + 28 + thumbY, thumbU, 232, 9, 18, 256, 256);
-    NetworkPortScreen
-        .drawResource(graphics, font, snapshot.fluid(), snapshot.fluidAmount(), leftPos + 232, topPos + 172, true);
+    GuiPanelDraw.at(graphics, leftPos, topPos, 0, imageWidth, imageHeight, panel -> {
+      ATLAS.draw(graphics, 0, 0, 0, 0, imageWidth, imageHeight);
+      for (int index = 0; index < 36; index++) {
+        var slot = menu.getSlot(index);
+        NetworkPortAmountWidgets.patternSlotBackground(graphics, slot.x, slot.y);
+      }
+      ATLAS.draw(graphics, 215, 7, inside(mouseX, mouseY, 215, 7, 16, 16) ? 194 : 176, 214, 16, 16);
+      ATLAS.draw(graphics, 240, 157, inside(mouseX, mouseY, 240, 157, 9, 11) ? 241 : 230, 214, 9, 11);
+      var status = menu.status();
+      if (status == null) {
+        return;
+      }
+      var snapshot = status.snapshot();
+      var entries = snapshot.entries();
+      for (int index = 0; index < entries.size(); index++) {
+        var entry = entries.get(index);
+        var cell = CACHE_SLOTS.cellBounds(index);
+        ATLAS.draw(graphics, cell.left() - 1, cell.top() - 1, 220, 232, 18, 18);
+        NetworkResourceDisplay
+            .drawResource(graphics, font, entry.resource(), entry.amount(), cell.left(), cell.top(), true);
+      }
+      int maxRow = Math.max(0, snapshot.totalRows() - CACHE_SLOTS.rows());
+      int thumbY = maxRow == 0 ? 0 : (int) ((long) snapshot.firstRow() * 106 / maxRow);
+      int thumbU = maxRow == 0 ? 209 : draggingScroll ? 198 : inside(mouseX, mouseY, 240, 28, 9, 124) ? 187 : 176;
+      ATLAS.draw(graphics, 240, 28 + thumbY, thumbU, 232, 9, 18);
+      NetworkResourceDisplay.drawResource(graphics, font, snapshot.fluid(), snapshot.fluidAmount(), 232, 172, true);
+    });
   }
 
   @Override
@@ -92,9 +81,10 @@ public final class PatternProviderScreen extends AbstractContainerScreen<Pattern
     graphics.drawString(font, Component.translatable("menu.mmcece.pattern.cached"), 180, 11, 0x404040, false);
     graphics.drawString(font, playerInventoryTitle, 7, 101, 0x404040, false);
     graphics.drawString(font, Component.translatable("menu.mmcece.pattern.independent"), 180, 158, 0x404040, false);
-    int entry = cacheAt(mouseX, mouseY);
+    int entry = CACHE_SLOTS.indexAt(mouseX - leftPos, mouseY - topPos);
     if (menu.status() != null && entry >= 0 && entry < menu.status().snapshot().entries().size()) {
-      renderSlotHighlight(graphics, 181 + entry % 3 * 18, 28 + entry / 3 * 18, 0);
+      var cell = CACHE_SLOTS.cellBounds(entry);
+      renderSlotHighlight(graphics, cell.left(), cell.top(), 0);
     } else if (inside(mouseX, mouseY, 232, 172, 16, 16)) {
       renderSlotHighlight(graphics, 232, 172, 0);
     }
@@ -111,11 +101,11 @@ public final class PatternProviderScreen extends AbstractContainerScreen<Pattern
       tooltip.add(Component.translatable("menu.mmcece.pattern.independent.description"));
     } else if (menu.status() != null) {
       var snapshot = menu.status().snapshot();
-      int entry = cacheAt(mouseX, mouseY);
-      int pattern = patternAt(mouseX, mouseY);
+      int entry = CACHE_SLOTS.indexAt(mouseX - leftPos, mouseY - topPos);
+      int pattern = PATTERN_SLOTS.indexAt(mouseX - leftPos, mouseY - topPos);
       if (entry >= 0 && entry < snapshot.entries().size()) {
         var value = snapshot.entries().get(entry);
-        tooltip.add(NetworkPortScreen.resourceName(value.resource()));
+        tooltip.add(NetworkResourceDisplay.resourceName(value.resource()));
         tooltip.add(Component.translatable("menu.mmcece.pattern.amount", value.amount()));
         tooltip.add(Component.translatable("menu.mmcece.pattern.slot", value.slot() + 1));
         if (value.retired()) {
@@ -123,7 +113,7 @@ public final class PatternProviderScreen extends AbstractContainerScreen<Pattern
         }
       } else if (inside(mouseX, mouseY, 232, 172, 16, 16)) {
         if (snapshot.fluid() != null) {
-          tooltip.add(NetworkPortScreen.resourceName(snapshot.fluid()));
+          tooltip.add(NetworkResourceDisplay.resourceName(snapshot.fluid()));
         }
         tooltip
             .add(Component.translatable("menu.mmcece.pattern.fluid", snapshot.fluidAmount(), snapshot.fluidCapacity()));
@@ -172,7 +162,7 @@ public final class PatternProviderScreen extends AbstractContainerScreen<Pattern
         scrollTo(mouseY);
         return true;
       }
-      int selected = patternAt(mouseX, mouseY);
+      int selected = PATTERN_SLOTS.indexAt(mouseX - leftPos, mouseY - topPos);
       if (button == 0 && selected >= 0 && menu.getCarried().isEmpty() && !hasShiftDown()) {
         int filter = selected == slot ? PatternProviderPayloads.ALL_SLOTS : selected;
         menu.request(PatternProviderPayloads.Operation.SELECT_SLOT, filter, 0);
@@ -187,8 +177,10 @@ public final class PatternProviderScreen extends AbstractContainerScreen<Pattern
   public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
     if (menu.status() != null && inside(x, y, 180, 27, 69, 126)) {
       var snapshot = menu.status().snapshot();
-      int row = Math
-          .clamp((long) snapshot.firstRow() - (int) Math.signum(scrollY), 0, Math.max(0, snapshot.totalRows() - 7));
+      int row = Math.clamp(
+          (long) snapshot.firstRow() - (int) Math.signum(scrollY),
+          0,
+          Math.max(0, snapshot.totalRows() - CACHE_SLOTS.rows()));
       menu.request(PatternProviderPayloads.Operation.SCROLL, snapshot.selectedSlot(), row);
       return true;
     }
@@ -219,30 +211,10 @@ public final class PatternProviderScreen extends AbstractContainerScreen<Pattern
   private void scrollTo(double y) {
     if (menu.status() != null) {
       var snapshot = menu.status().snapshot();
-      int maxRow = Math.max(0, snapshot.totalRows() - 7);
+      int maxRow = Math.max(0, snapshot.totalRows() - CACHE_SLOTS.rows());
       int row = (int) Math.round(Math.clamp((y - topPos - 37) / 106, 0, 1) * maxRow);
       menu.request(PatternProviderPayloads.Operation.SCROLL, snapshot.selectedSlot(), row);
     }
-  }
-
-  private int patternAt(double x, double y) {
-    if (!inside(x, y, 8, 28, 162, 72)) {
-      return -1;
-    }
-    int localX = (int) x - leftPos - 8;
-    int localY = (int) y - topPos - 28;
-
-    return localX % 18 < 16 && localY % 18 < 16 ? localY / 18 * 9 + localX / 18 : -1;
-  }
-
-  private int cacheAt(double x, double y) {
-    if (!inside(x, y, 181, 28, 54, 126)) {
-      return -1;
-    }
-    int localX = (int) x - leftPos - 181;
-    int localY = (int) y - topPos - 28;
-
-    return localX % 18 < 16 && localY % 18 < 16 ? localY / 18 * 3 + localX / 18 : -1;
   }
 
   private boolean inside(double x, double y, int left, int top, int width, int height) {

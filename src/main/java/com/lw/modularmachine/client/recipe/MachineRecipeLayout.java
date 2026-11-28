@@ -160,6 +160,10 @@ public final class MachineRecipeLayout {
     return (part.input() ? inputFluids : outputFluids).get(part.index());
   }
 
+  public FluidStack copyFluid(Part part) {
+    return fluid(part).copy();
+  }
+
   LegacyRecipeResources.Entry resource(Part part) {
     return resources.entry(part);
   }

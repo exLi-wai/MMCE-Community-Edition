@@ -8,28 +8,19 @@ import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Design;
 import com.lw.modularmachine.machine.selection.RangedSelectionExportFile;
 import com.lw.modularmachine.registry.MachineRegistries;
-import com.lw.modularmachine.util.client.gui.GuiTextures;
+import com.lw.modularmachine.util.client.gui.GuiButtons;
+import static com.lw.modularmachine.util.client.gui.GuiPanelDraw.trimmedText;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.ApiStatus;
 
 /** Client design draft and selected-world preview using the shared viewer. */
 @ApiStatus.Internal
 public final class RangedConstructToolScreen extends StructurePreviewScreen {
-  private static final GuiTextures.NineSlice BUTTON = new GuiTextures.NineSlice(
-      ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/button.png"),
-      0,
-      0,
-      200,
-      20,
-      200,
-      20,
-      2);
   private final ItemStack icon = new ItemStack(MachineRegistries.RANGED_CONSTRUCT_TOOL.get());
   private final RangedSelectionDesignPanel designPanel = new RangedSelectionDesignPanel(this);
   private MachinePreviewDefinition shown;
@@ -114,7 +105,7 @@ public final class RangedConstructToolScreen extends StructurePreviewScreen {
       left += designPanel.panelWidth(panel) + 8;
     }
     if (materialListVisible()) {
-      right -= materialListWidth() + 8;
+      right -= materialListWidth(panel) + 8;
     }
     return new PreviewArea(left, panel.top() + 58, Math.max(0, right - left), Math.max(0, panel.height() - 116));
   }
@@ -326,18 +317,8 @@ public final class RangedConstructToolScreen extends StructurePreviewScreen {
   }
 
   private void drawButton(GuiGraphics graphics, PickButton button, Component title, int mouseX, int mouseY) {
-    GuiTextures.blitNineSlice(graphics, BUTTON, button.x(), button.y(), button.width(), 20);
-    String label = font.plainSubstrByWidth(title.getString(), button.width() - 8);
-    graphics.drawString(
-        font,
-        label,
-        button.x() + (button.width() - font.width(label)) / 2,
-        button.y() + 6,
-        0xFF202020,
-        false);
-    if (button.contains(mouseX, mouseY)) {
-      graphics.renderOutline(button.x(), button.y(), button.width(), 20, 0xFF205A70);
-    }
+    boolean hovered = button.contains(mouseX, mouseY);
+    GuiButtons.Style.TOOL.draw(graphics, font, button.x(), button.y(), button.width(), 20, title, true, hovered);
   }
 
   @Override
@@ -368,13 +349,7 @@ public final class RangedConstructToolScreen extends StructurePreviewScreen {
       status = error;
     }
     if (available > 0) {
-      graphics.drawString(
-          font,
-          font.plainSubstrByWidth(status.getString(), available),
-          statusX,
-          first.y() + 6,
-          0xFF606060,
-          false);
+      trimmedText(graphics, font, status, statusX, first.y() + 6, available, 0xFF606060);
       if (mouseX >= statusX && mouseX < statusX + available && mouseY >= first.y() && mouseY < first.y() + 20) {
         graphics.renderTooltip(font, font.split(status, 240), mouseX, mouseY);
       }

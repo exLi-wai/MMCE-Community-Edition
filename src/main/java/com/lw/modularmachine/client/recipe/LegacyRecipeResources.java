@@ -11,6 +11,8 @@ import com.lw.modularmachine.integration.pneumaticcraft.CompressedAirGauge;
 import com.lw.modularmachine.machine.EmberHatchTier;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
+import com.lw.modularmachine.util.client.gui.GuiTextures;
 import com.lw.modularmachine.util.Mods;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.math.BigDecimal;
@@ -36,8 +38,8 @@ import java.awt.Color;
 final class LegacyRecipeResources {
   private static final String KEY = "jei.mmcece.machine_item.";
   private static final String ASSET = "textures/gui/legacy_recipe/";
-  private static final ResourceLocation ENVIRONMENT = asset("recipes_ui");
-  private static final ResourceLocation MANA = asset("widgets");
+  private static final GuiTextures.Atlas ENVIRONMENT = new GuiTextures.Atlas(asset("recipes_ui"), 256, 257);
+  private static final GuiTextures.Atlas MANA = new GuiTextures.Atlas(asset("widgets"), 256, 256);
   private static final ResourceLocation PORTAL = ResourceLocation.withDefaultNamespace("block/nether_portal");
   private static final ItemStack CLOCK = new ItemStack(Items.CLOCK);
   private static final ItemStack COMPASS = new ItemStack(Items.COMPASS);
@@ -243,7 +245,7 @@ final class LegacyRecipeResources {
     RenderSystem.enableBlend();
     RenderSystem.defaultBlendFunc();
     graphics.setColor(1, 1, 1, .8F);
-    graphics.blit(ENVIRONMENT, x, y, u, v, 16, 16, 256, 257);
+    ENVIRONMENT.draw(graphics, x, y, u, v, 16, 16);
     graphics.setColor(1, 1, 1, 1);
     RenderSystem.disableBlend();
   }
@@ -270,9 +272,9 @@ final class LegacyRecipeResources {
       RenderSystem.enableBlend();
       RenderSystem.defaultBlendFunc();
       graphics.setColor(1, 1, 1, .7F);
-      graphics.blit(ENVIRONMENT, x, y, 8, 0, 5, 102, 256, 257);
-      graphics.blit(ENVIRONMENT, x + 1, y + 1, 13, 0, 3, 100, 256, 257);
-      graphics.blit(ENVIRONMENT, x + 1, y + 1 + empty, 16 + (int) (tick * 3 % 87), empty, 3, filled, 256, 257);
+      ENVIRONMENT.draw(graphics, x, y, 8, 0, 5, 102);
+      ENVIRONMENT.draw(graphics, x + 1, y + 1, 13, 0, 3, 100);
+      ENVIRONMENT.draw(graphics, x + 1, y + 1 + empty, 16 + (int) (tick * 3 % 87), empty, 3, filled);
       graphics.setColor(1, 1, 1, 1);
       RenderSystem.disableBlend();
     }, () -> List.of(tip("ember_input", quantity), minimum));
@@ -282,11 +284,11 @@ final class LegacyRecipeResources {
     int fill = Math.clamp((int) (amount / 10_000D * 61), 1, 61);
     int empty = 61 - fill;
     return (graphics, x, y, tick) -> {
-      graphics.blit(MANA, x, y, 0, 0, 5, 63, 256, 256);
-      graphics.blit(MANA, x + 1, y + 1, 5, 0, 3, 61, 256, 256);
+      MANA.draw(graphics, x, y, 0, 0, 5, 63);
+      MANA.draw(graphics, x + 1, y + 1, 5, 0, 3, 61);
       int color = Color.HSBtoRGB(.55F, (float) Math.min(1, Math.sin(tick / 4) * .5 + 1), 1);
       tint(graphics, color);
-      graphics.blit(MANA, x + 1, y + 1 + empty, 5, empty, 3, fill, 256, 256);
+      MANA.draw(graphics, x + 1, y + 1 + empty, 5, empty, 3, fill);
       graphics.setColor(1, 1, 1, 1);
     };
   }
@@ -340,7 +342,7 @@ final class LegacyRecipeResources {
   }
 
   static void drawIcon(GuiGraphics graphics, ResourceLocation texture, int x, int y) {
-    graphics.blit(texture, x, y, 0, 0, 16, 16, 16, 16);
+    GuiPanelDraw.region(graphics, texture, x, y, 0, 0, 16, 16, 16, 16);
   }
 
   static void tint(GuiGraphics graphics, int rgb) {
@@ -351,13 +353,6 @@ final class LegacyRecipeResources {
     var font = Minecraft.getInstance().font;
     int width = font.width(amount);
     float scale = Math.min(1, 16F / Math.max(1, width));
-    graphics.pose().pushPose();
-    try {
-      graphics.pose().translate(x + 16, y + 16, 200);
-      graphics.pose().scale(scale, scale, 1);
-      graphics.drawString(font, amount, -width, -8, 0xFFFFFFFF, true);
-    } finally {
-      graphics.pose().popPose();
-    }
+    GuiPanelDraw.quantity(graphics, font, amount, x + 16, y + 16 - 8 * scale, scale);
   }
 }

@@ -9,6 +9,9 @@ import com.lw.modularmachine.network.MachinePayloads;
 import com.lw.modularmachine.presentation.ControllerStatusFormat;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
+import com.lw.modularmachine.util.client.gui.ButtonPresets;
+import com.lw.modularmachine.util.client.gui.GuiButtons;
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
 import com.lw.modularmachine.util.client.gui.PanelDragHandle;
 import com.lw.modularmachine.util.client.search.NameSearch;
@@ -38,17 +41,17 @@ import com.lw.modularmachine.client.controller.ControllerClientPublisher;
 public final class FactoryControllerScreen extends AbstractContainerScreen<FactoryControllerMenu> {
   private static final ResourceLocation FACTORY_TEXTURE = ResourceLocation
       .fromNamespaceAndPath("mmcece", "textures/gui/guifactory.png");
-  private static final ResourceLocation ELEMENT_TEXTURE = ResourceLocation
-      .fromNamespaceAndPath("mmcece", "textures/gui/guifactoryelements.png");
+  private static final GuiTextures.Atlas THREAD_ELEMENTS = new GuiTextures.Atlas(
+      ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/guifactoryelements.png"),
+      256,
+      256);
   private static final int MAX_VISIBLE_THREADS = 6;
   private static final int THREAD_X = 8;
   private static final int THREAD_Y = 8;
   private static final int THREAD_WIDTH = 86;
   private static final int THREAD_HEIGHT = 32;
-  private static final int ELEMENT_TEXTURE_SIZE = 256;
   private static final int THREAD_STEP = 33;
   private static final int FONT_COLOR = 0x222222;
-  private static final int INFO_COLOR = 0xFFFFFF;
   private static final int SCROLLBAR_X = 94;
   private static final int SCROLLBAR_Y = 8;
   private static final int SCROLLBAR_HEIGHT = 197;
@@ -56,22 +59,9 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
   private static final int CLOSE_X = 240, CLOSE_Y = 4, UNLOCK_Y = 24;
   private static final GuiTextures.NineSlice EDITOR_BACKGROUND = new GuiTextures.NineSlice(
       ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/button_2.png"),
-      0,
-      0,
-      20,
-      22,
       20,
       22,
       4);
-  private static final GuiTextures.NineSlice EDITOR_BUTTON = new GuiTextures.NineSlice(
-      ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/button.png"),
-      0,
-      0,
-      200,
-      20,
-      200,
-      20,
-      2);
   private final LegacyGuiScrollbar scrollbar = new LegacyGuiScrollbar();
   private final NameSearch nameSearch = new NameSearch();
   private ThreadEditorPanel editor;
@@ -88,11 +78,46 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
     private final String threadId;
     private final ResourceLocation machine;
     private final PanelDragHandle handle = PanelDragHandle.topRight(this, EDITOR_WIDTH - CLOSE_X + 4, CLOSE_Y);
+    private final GuiButtons buttons = new GuiButtons();
     private int left, top;
 
     private ThreadEditorPanel(MachinePayloads.FactoryStatusThread thread) {
       threadId = thread.threadId();
       machine = thread.machineId();
+      buttons.addButton(CLOSE_X, CLOSE_Y, 0, 20, 16, ButtonPresets.CLOSE, FactoryControllerScreen.this::closeEditor);
+      buttons.addButton(
+          190,
+          UNLOCK_Y,
+          0,
+          70,
+          16,
+          ButtonPresets.text(() -> tr("unlock")),
+          () -> canUnlock(editedThread()),
+          () -> sendAction(MachinePayloads.FactoryAction.SET_LOCKED_RECIPE, null));
+      buttons.addButton(8, 42, 0, 80, 18, ButtonPresets.text(() -> {
+        var current = editedThread();
+        return tr(current != null && current.enabled() ? "disable" : "enable");
+      }), () -> canEdit(editedThread()), () -> sendAction(MachinePayloads.FactoryAction.SET_ENABLED, null));
+      buttons.addButton(
+          218,
+          42,
+          0,
+          42,
+          18,
+          ButtonPresets.text(() -> tr("apply")),
+          () -> canApplyParallel(editedThread()),
+          () -> sendAction(MachinePayloads.FactoryAction.SET_PARALLEL_LIMIT, null));
+      buttons.addButton(
+          200,
+          70,
+          0,
+          60,
+          18,
+          ButtonPresets.text(() -> tr("search")),
+          FactoryControllerScreen.this::restartSearch);
+      buttons.addButton(8, 173, 0, 24, 16, ButtonPresets.PREVIOUS, () -> recipePage > 0, () -> recipePage--);
+      buttons
+          .addButton(94, 173, 0, 24, 16, ButtonPresets.NEXT, () -> recipePage + 1 < recipePages(), () -> recipePage++);
     }
 
     @Override
@@ -270,6 +295,11 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
     filterRecipes();
   }
 
+  private void restartSearch() {
+    recipePage = 0;
+    refreshRecipes();
+  }
+
   private static Component recipeLabel(MachineRecipe recipe) {
     var chemicalInputs = Stream.concat(recipe.chemicals().inputs().stream(), recipe.chemicals().perTick().stream())
         .toList();
@@ -347,6 +377,15 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
     return thread != null && menu.status() != null && menu.status().persistentStateValid() && pending == null;
   }
 
+  private boolean canUnlock(MachinePayloads.FactoryStatusThread thread) {
+    return canEdit(thread) && !busy(thread) && thread.lockedRecipe() != null;
+  }
+
+  private boolean canApplyParallel(MachinePayloads.FactoryStatusThread thread) {
+    int value = parallelValue();
+    return canEdit(thread) && !busy(thread) && value > 0 && value != thread.parallelLimit();
+  }
+
   private void sendAction(MachinePayloads.FactoryAction action, ResourceLocation recipe) {
     var thread = editedThread();
     if (!canEdit(thread) || action != MachinePayloads.FactoryAction.SET_ENABLED && busy(thread)) {
@@ -407,19 +446,18 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
         && mouseY < editor.top + y + height;
   }
 
-  private void drawEditorButton(GuiGraphics graphics, int x, int y, int width, int height, Component label, boolean active, int mouseX, int mouseY) {
-    GuiTextures.blitNineSlice(graphics, EDITOR_BUTTON, editor.left + x, editor.top + y, width, height);
-    if (active && editorHit(mouseX, mouseY, x, y, width, height)) {
-      graphics.renderOutline(editor.left + x, editor.top + y, width, height, 0xFF205A70);
-    }
-    String text = font.plainSubstrByWidth(label.getString(), Math.max(0, width - 4));
-    graphics.drawString(
+  private void drawRecipeRowButton(GuiGraphics graphics, int y, boolean selected, boolean idle, int mouseX, int mouseY) {
+    int x = 210, width = 46, height = 18;
+    GuiButtons.Style.EDITOR.draw(
+        graphics,
         font,
-        text,
-        editor.left + x + (width - font.width(text)) / 2,
-        editor.top + y + (height - font.lineHeight) / 2,
-        active ? 0xFF202020 : 0xFF888888,
-        false);
+        editor.left + x,
+        editor.top + y,
+        width,
+        height,
+        tr(selected ? "selected" : "lock"),
+        idle && !selected,
+        editorHit(mouseX, mouseY, x, y, width, height));
   }
 
   private void renderEditor(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
@@ -427,24 +465,21 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
     if (thread == null) {
       return;
     }
-    boolean editable = canEdit(thread);
-    boolean idle = editable && !busy(thread);
+    boolean idle = canEdit(thread) && !busy(thread);
     parallel.active = idle;
     List<Component> tooltip = List.of();
     graphics.pose().pushPose();
     graphics.pose().translate(0, 0, 400);
     try {
       GuiTextures.blitNineSlice(graphics, EDITOR_BACKGROUND, editor.left, editor.top, EDITOR_WIDTH, EDITOR_HEIGHT);
-      graphics.drawString(
+      GuiPanelDraw.trimmedText(
+          graphics,
           font,
-          font.plainSubstrByWidth(
-              tr("title", thread.threadId()).getString(),
-              EDITOR_WIDTH - editor.handle.reservedWidth() - 8),
+          tr("title", thread.threadId()),
           editor.left + 8,
           editor.top + 7,
-          FONT_COLOR,
-          false);
-      drawEditorButton(graphics, CLOSE_X, CLOSE_Y, 20, 16, Component.literal("X"), true, mouseX, mouseY);
+          EDITOR_WIDTH - editor.handle.reservedWidth() - 8,
+          FONT_COLOR);
       var lockedName = tr("unlocked");
       if (thread.lockedRecipe() != null) {
         lockedName = recipeLabels.getOrDefault(
@@ -452,38 +487,10 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
             Component.translatable("menu.mmcece.factory.reason.locked_recipe_missing"));
       }
       var locked = tr("locked", lockedName);
-      graphics.drawString(
-          font,
-          font.plainSubstrByWidth(locked.getString(), 174),
-          editor.left + 8,
-          editor.top + UNLOCK_Y + 3,
-          FONT_COLOR,
-          false);
-      drawEditorButton(
-          graphics,
-          190,
-          UNLOCK_Y,
-          70,
-          16,
-          tr("unlock"),
-          idle && thread.lockedRecipe() != null,
-          mouseX,
-          mouseY);
-      drawEditorButton(graphics, 8, 42, 80, 18, tr(thread.enabled() ? "disable" : "enable"), editable, mouseX, mouseY);
+      GuiPanelDraw.trimmedText(graphics, font, locked, editor.left + 8, editor.top + UNLOCK_Y + 3, 174, FONT_COLOR);
       graphics.drawString(font, tr("parallel"), editor.left + 94, editor.top + 47, FONT_COLOR, false);
       parallel.render(graphics, mouseX, mouseY, partialTick);
-      drawEditorButton(
-          graphics,
-          218,
-          42,
-          42,
-          18,
-          tr("apply"),
-          idle && parallelValue() > 0 && parallelValue() != thread.parallelLimit(),
-          mouseX,
-          mouseY);
       search.render(graphics, mouseX, mouseY, partialTick);
-      drawEditorButton(graphics, 200, 70, 60, 18, tr("search"), true, mouseX, mouseY);
       int first = recipePage * RECIPES_PER_PAGE;
       for (int row = 0; row < Math.min(RECIPES_PER_PAGE, filteredRecipes.size() - first); row++) {
         var recipe = filteredRecipes.get(first + row);
@@ -501,23 +508,8 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
         if (!icon.isEmpty()) {
           graphics.renderItem(icon, editor.left + 11, editor.top + y + 3);
         }
-        graphics.drawString(
-            font,
-            font.plainSubstrByWidth(label.getString(), 169),
-            editor.left + 32,
-            editor.top + y + 7,
-            FONT_COLOR,
-            false);
-        drawEditorButton(
-            graphics,
-            210,
-            y + 3,
-            46,
-            18,
-            tr(selected ? "selected" : "lock"),
-            idle && !selected,
-            mouseX,
-            mouseY);
+        GuiPanelDraw.trimmedText(graphics, font, label, editor.left + 32, editor.top + y + 7, 169, FONT_COLOR);
+        drawRecipeRowButton(graphics, y + 3, selected, idle, mouseX, mouseY);
         if (editorHit(mouseX, mouseY, 8, y, 252, 23)) {
           tooltip = List.of(label);
         }
@@ -525,30 +517,21 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
       if (filteredRecipes.isEmpty()) {
         graphics.drawString(font, tr("no_recipes"), editor.left + 12, editor.top + 106, FONT_COLOR, false);
       }
-      drawEditorButton(graphics, 8, 173, 24, 16, Component.literal("<"), recipePage > 0, mouseX, mouseY);
       var page = Component.literal((recipePage + 1) + " / " + recipePages());
       graphics.drawString(font, page, editor.left + 36, editor.top + 177, FONT_COLOR, false);
-      drawEditorButton(
-          graphics,
-          94,
-          173,
-          24,
-          16,
-          Component.literal(">"),
-          recipePage + 1 < recipePages(),
-          mouseX,
-          mouseY);
+      editor.buttons.draw(graphics, font, editor.left, editor.top, mouseX, mouseY);
       Component message = busy(thread) ? tr("busy") : pending != null ? tr("waiting") : editorMessage;
       if (message.getString().isEmpty()) {
         message = tr("hint");
       }
-      graphics.drawString(
+      GuiPanelDraw.trimmedText(
+          graphics,
           font,
-          font.plainSubstrByWidth(message.getString(), 250),
+          message,
           editor.left + 8,
           editor.top + 191,
-          busy(thread) ? 0xFF8A2B20 : FONT_COLOR,
-          false);
+          250,
+          busy(thread) ? 0xFF8A2B20 : FONT_COLOR);
       if (editorHit(mouseX, mouseY, 8, UNLOCK_Y, 174, 16)) {
         tooltip = List.of(locked);
       } else if (editorHit(mouseX, mouseY, 94, 42, 166, 18)) {
@@ -567,18 +550,22 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
 
   @Override
   protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-    graphics.blit(FACTORY_TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight, imageWidth, imageHeight);
     List<MachinePayloads.FactoryStatusThread> threads = threads();
     int maxScroll = Math.max(0, threads.size() - MAX_VISIBLE_THREADS);
-    scrollbar.position(leftPos + SCROLLBAR_X, topPos + SCROLLBAR_Y).height(SCROLLBAR_HEIGHT).range(0, maxScroll, 1)
-        .draw(graphics);
+    scrollbar.position(leftPos + SCROLLBAR_X, topPos + SCROLLBAR_Y).height(SCROLLBAR_HEIGHT).range(0, maxScroll, 1);
     int threadScroll = Math.min(scrollbar.current(), maxScroll);
+    GuiPanelDraw.at(graphics, leftPos, topPos, 0, imageWidth, imageHeight, panel -> {
+      panel.background(FACTORY_TEXTURE, imageWidth, imageHeight);
+      drawThreadBackgrounds(graphics, threads, threadScroll);
+    });
+    scrollbar.draw(graphics);
+  }
+
+  private void drawThreadBackgrounds(GuiGraphics graphics, List<MachinePayloads.FactoryStatusThread> threads, int threadScroll) {
     for (int row = 0; row < Math.min(MAX_VISIBLE_THREADS, threads.size() - threadScroll); row++) {
       MachinePayloads.FactoryStatusThread thread = threads.get(row + threadScroll);
-      int x = leftPos + THREAD_X;
-      int y = topPos + THREAD_Y + row * THREAD_STEP;
-      graphics
-          .blit(ELEMENT_TEXTURE, x, y, 0, 0, THREAD_WIDTH, THREAD_HEIGHT, ELEMENT_TEXTURE_SIZE, ELEMENT_TEXTURE_SIZE);
+      int y = THREAD_Y + row * THREAD_STEP;
+      THREAD_ELEMENTS.draw(graphics, THREAD_X, y, 0, 0, THREAD_WIDTH, THREAD_HEIGHT);
       int progressWidth = progressWidth(thread);
       if (progressWidth > 0) {
         if ("RUNNING".equals(thread.state()) || "OUTPUT_PLANNING".equals(thread.reason())) {
@@ -586,88 +573,74 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
         } else {
           graphics.setColor(1F, .6F, .6F, 1F);
         }
-        graphics.blit(
-            ELEMENT_TEXTURE,
-            x,
-            y,
-            0,
-            0,
-            progressWidth,
-            THREAD_HEIGHT,
-            ELEMENT_TEXTURE_SIZE,
-            ELEMENT_TEXTURE_SIZE);
-        graphics.setColor(1F, 1F, 1F, 1F);
+        try {
+          THREAD_ELEMENTS.draw(graphics, THREAD_X, y, 0, 0, progressWidth, THREAD_HEIGHT);
+        } finally {
+          graphics.setColor(1F, 1F, 1F, 1F);
+        }
       }
     }
   }
 
   @Override
   protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
+    GuiPanelDraw.scaled(graphics, ControllerStatusLabels.SCALE, () -> drawStatus(graphics));
+  }
+
+  private void drawStatus(GuiGraphics graphics) {
     List<MachinePayloads.FactoryStatusThread> threads = threads();
     int threadScroll = Math.min(scrollbar.current(), Math.max(0, threads.size() - MAX_VISIBLE_THREADS));
     for (int row = 0; row < Math.min(MAX_VISIBLE_THREADS, threads.size() - threadScroll); row++) {
       drawThreadStatus(graphics, threads.get(row + threadScroll), row);
     }
-    graphics.pose().pushPose();
-    graphics.pose().scale(.72F, .72F, 1F);
-    int infoX = (int) (113 / .72F);
+    int infoX = (int) (113 / ControllerStatusLabels.SCALE);
     int infoY = 12;
     var status = menu.status();
-    boolean formed = status != null && "CONFIRMED".equals(status.structureState());
-    Component blueprint = ControllerStatusLabels.blueprintName(menu);
-    if (blueprint != null || !formed) {
-      infoY = drawWrapped(graphics, ControllerStatusLabels.blueprintLine(blueprint), infoX, infoY) + 5;
-    }
     if (status == null) {
-      drawWrapped(graphics, Component.translatable("menu.mmcece.controller.status_waiting"), infoX, infoY);
-      graphics.pose().popPose();
+      ControllerStatusLabels.drawWaiting(graphics, font, menu, infoX, infoY);
       return;
     }
-    infoY = drawWrapped(
+    infoY = ControllerStatusLabels.drawStatus(
         graphics,
-        ControllerStatusLabels.structureLine(status.structureState(), status.machineId()),
+        font,
+        menu,
         infoX,
-        infoY) + 5;
-    infoY = drawWrapped(
+        infoY,
+        status.structureState(),
+        status.machineId(),
+        ControllerStatusLabels.factoryState(status));
+    infoY = ControllerStatusLabels.drawParagraph(
         graphics,
-        Component.translatable("menu.mmcece.controller.status", ControllerStatusLabels.factoryState(status)),
+        font,
         infoX,
-        infoY) + 5;
-    infoY = drawWrapped(
-        graphics,
-        Component.translatable("menu.mmcece.factory.threads", threads.size()),
-        infoX,
-        infoY) + 5;
+        infoY,
+        Component.translatable("menu.mmcece.factory.threads", threads.size()));
     if ("INVALID".equals(status.structureState())) {
-      infoY = drawWrapped(
+      infoY = ControllerStatusLabels.drawParagraph(
           graphics,
+          font,
+          infoX,
+          infoY,
           Component.translatable(
               "menu.mmcece.factory.structure_failure",
-              ControllerStatusFormat.structureFailure(status.structureFailure())),
-          infoX,
-          infoY) + 5;
+              ControllerStatusFormat.structureFailure(status.structureFailure())));
     }
     ControllerStatusLabels
         .drawPerformance(graphics, font, infoX, infoY, status.averageTickMicros(), status.averageSearchMicros());
-    ControllerClientPublisher
-        .drawGui(menu.factory(), menu.guiCustomData(), graphics, font, infoX, infoY + 25, 187, (int) (247 / .72F));
-    graphics.pose().popPose();
-  }
-
-  private int drawWrapped(GuiGraphics graphics, Component text, int x, int y) {
-    for (var line : font.split(text, 187)) {
-      graphics.drawString(font, line, x, y, INFO_COLOR, true);
-      y += 10;
-    }
-
-    return y;
+    ControllerClientPublisher.drawGui(
+        menu.factory(),
+        menu.guiCustomData(),
+        graphics,
+        font,
+        infoX,
+        infoY + 25,
+        ControllerStatusLabels.TEXT_WIDTH,
+        (int) (247 / ControllerStatusLabels.SCALE));
   }
 
   private void drawThreadStatus(GuiGraphics graphics, MachinePayloads.FactoryStatusThread thread, int row) {
-    graphics.pose().pushPose();
-    graphics.pose().scale(.72F, .72F, 1F);
-    int x = (int) ((THREAD_X + 2) / .72F);
-    int y = (int) ((THREAD_Y + row * THREAD_STEP + 2) / .72F);
+    int x = (int) ((THREAD_X + 2) / ControllerStatusLabels.SCALE);
+    int y = (int) ((THREAD_Y + row * THREAD_STEP + 2) / ControllerStatusLabels.SCALE);
     graphics.drawString(font, Component.literal(thread.threadId()), x, y, FONT_COLOR, false);
     Component threadState = ControllerStatusFormat.factoryThreadState(thread.state());
     if (thread.duration() > 0 && "WAITING".equals(thread.state()) && !"NONE".equals(thread.reason())) {
@@ -698,7 +671,6 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
           FONT_COLOR,
           false);
     }
-    graphics.pose().popPose();
   }
 
   private static int progressWidth(MachinePayloads.FactoryStatusThread thread) {
@@ -748,8 +720,6 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
       }
       if (editor.handle.mouseClicked(mouseX, mouseY, button)) {
         setFocused(null);
-      } else if (editorHit(mouseX, mouseY, CLOSE_X, CLOSE_Y, 20, 16)) {
-        closeEditor();
       } else if (search.isMouseOver(mouseX, mouseY)) {
         search.mouseClicked(mouseX, mouseY, button);
         setFocused(search);
@@ -760,20 +730,10 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
         setDragging(true);
       } else {
         setFocused(null);
-        if (editorHit(mouseX, mouseY, 190, UNLOCK_Y, 70, 16)) {
-          sendAction(MachinePayloads.FactoryAction.SET_LOCKED_RECIPE, null);
-        } else if (editorHit(mouseX, mouseY, 8, 42, 80, 18)) {
-          sendAction(MachinePayloads.FactoryAction.SET_ENABLED, null);
-        } else if (editorHit(mouseX, mouseY, 218, 42, 42, 18)) {
-          sendAction(MachinePayloads.FactoryAction.SET_PARALLEL_LIMIT, null);
-        } else if (editorHit(mouseX, mouseY, 200, 70, 60, 18)) {
-          recipePage = 0;
-          refreshRecipes();
-        } else if (editorHit(mouseX, mouseY, 8, 173, 24, 16)) {
-          recipePage = Math.max(0, recipePage - 1);
-        } else if (editorHit(mouseX, mouseY, 94, 173, 24, 16)) {
-          recipePage = Math.min(recipePages() - 1, recipePage + 1);
-        } else if (editorHit(mouseX, mouseY, 8, 94, 252, 73)) {
+        if (editor.buttons.click(editor.left, editor.top, mouseX, mouseY)) {
+          return true;
+        }
+        if (editorHit(mouseX, mouseY, 8, 94, 252, 73)) {
           int localY = (int) (mouseY - editor.top - 94);
           int row = localY / 25;
           int index = recipePage * RECIPES_PER_PAGE + row;
@@ -837,8 +797,7 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
       if (getFocused() == parallel) {
         sendAction(MachinePayloads.FactoryAction.SET_PARALLEL_LIMIT, null);
       } else {
-        recipePage = 0;
-        refreshRecipes();
+        restartSearch();
       }
       return true;
     }

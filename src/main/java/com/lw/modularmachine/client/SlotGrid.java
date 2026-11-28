@@ -1,0 +1,29 @@
+package com.lw.modularmachine.client;
+
+import java.util.Objects;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+
+/** Local content rectangles of a row-major grid of inventory slots. */
+record SlotGrid(int x, int y, int columns, int rows) {
+  private static final int PITCH = 18;
+  private static final int CONTENT = 16;
+
+  ScreenRectangle cellBounds(int index) {
+    Objects.checkIndex(index, columns * rows);
+    return new ScreenRectangle(x + index % columns * PITCH, y + index / columns * PITCH, CONTENT, CONTENT);
+  }
+
+  int indexAt(double localX, double localY) {
+    double dx = localX - x;
+    double dy = localY - y;
+    if (dx < 0
+        || dx >= columns * PITCH
+        || dy < 0
+        || dy >= rows * PITCH
+        || dx % PITCH >= CONTENT
+        || dy % PITCH >= CONTENT) {
+      return -1;
+    }
+    return (int) dy / PITCH * columns + (int) dx / PITCH;
+  }
+}

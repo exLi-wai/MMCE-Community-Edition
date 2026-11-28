@@ -8,10 +8,8 @@ import java.util.UUID;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import org.lwjgl.glfw.GLFW;
 
@@ -19,9 +17,7 @@ import org.lwjgl.glfw.GLFW;
  * Legacy smart-interface geometry. Labels and editable values are
  * server-authored snapshots.
  */
-public final class SmartInterfaceScreen extends AbstractContainerScreen<SmartInterfaceMenu> {
-  private static final ResourceLocation TEXTURE = ResourceLocation
-      .fromNamespaceAndPath("mmcece", "textures/gui/guismartinterface.png");
+public final class SmartInterfaceScreen extends MachineContainerScreen<SmartInterfaceMenu> {
   private EditBox input;
   private Button previous;
   private Button next;
@@ -40,15 +36,7 @@ public final class SmartInterfaceScreen extends AbstractContainerScreen<SmartInt
   }
 
   public SmartInterfaceScreen(SmartInterfaceMenu menu, Inventory inventory, Component title) {
-    super(menu, inventory, title);
-    imageWidth = 176;
-    imageHeight = 166;
-  }
-
-  @Override
-  public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-    super.render(graphics, mouseX, mouseY, partialTick);
-    renderTooltip(graphics, mouseX, mouseY);
+    super(menu, inventory, title, SMART_INTERFACE_TEXTURE, 166);
   }
 
   @Override
@@ -101,7 +89,7 @@ public final class SmartInterfaceScreen extends AbstractContainerScreen<SmartInt
 
   @Override
   protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-    graphics.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
+    super.renderBg(graphics, partialTick, mouseX, mouseY);
     var entries = entries();
     int index = index();
     input.visible = !entries.isEmpty();

@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
-import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
@@ -81,48 +80,34 @@ final class MachineItemRecipeJeiCategory implements IRecipeCategory<MachineRecip
   @Override
   public void setRecipe(IRecipeLayoutBuilder builder, MachineRecipeJeiPage page, IFocusGroup focuses) {
     var recipe = page.recipes().getFirst().value();
-    var inputFluids = MachineRecipeDisplay.fluids(recipe, true);
-    var outputFluids = MachineRecipeDisplay.fluids(recipe, false);
-    for (var part : layouts.get(recipe).parts) {
+    var layout = layouts.get(recipe);
+    for (var part : layout.parts) {
+      if (layout.hasResource(part)) {
+        continue;
+      }
+      var slot = part.input() ? builder.addInputSlot() : builder.addOutputSlot();
       switch (part.kind()) {
-        case ITEM -> addItem(ingredientSlot(builder, part), recipe, part);
-        case FLUID -> addFluid(ingredientSlot(builder, part), recipe, part, part.input() ? inputFluids : outputFluids);
-        case CHEMICAL -> addChemical(ingredientSlot(builder, part), recipe, part);
-        default -> {
+        case ITEM -> {
+          var amount = (part.input() ? recipe.inputs() : recipe.outputs()).get(part.index());
+          var display = amount.displayStack();
+          slot.setPosition(part.x() + 1, part.y() + 1).setHoverPadding(1, 1, 1, 1)
+              .addItemStack(amount.ingredientStack()).setCustomRenderer(
+                  VanillaTypes.ITEM_STACK,
+                  new RecipeSlotTooltipRenderer<>(itemTooltip, 16, stack -> display));
+        }
+        case FLUID -> slot.setPosition(part.x(), part.y()).addIngredient(fluidType, layout.copyFluid(part))
+            .setCustomRenderer(fluidType, fluidTooltip);
+        case CHEMICAL -> {
+          slot.setPosition(part.x() + 1, part.y() + 1).setHoverPadding(1, 1, 1, 1);
+          var row = MachineRecipeDisplay.chemical(recipe, part);
+          if (row != null && Mods.MEKANISM.isLoaded()) {
+            MekanismRecipeIngredients.addChemical(slot, row);
+          }
         }
       }
+      slot.addRichTooltipCallback(
+          (view, tooltip) -> tooltip.addAll(MachineRecipeDisplay.tooltip(recipe, layout, part)));
     }
-  }
-
-  private static IRecipeSlotBuilder ingredientSlot(IRecipeLayoutBuilder builder, MachineRecipeLayout.Part part) {
-    return part.input() ? builder.addInputSlot() : builder.addOutputSlot();
-  }
-
-  private void addItem(IRecipeSlotBuilder slot, MachineRecipe recipe, MachineRecipeLayout.Part part) {
-    var items = part.input() ? recipe.inputs() : recipe.outputs();
-    var amount = items.get(part.index());
-    var display = amount.displayStack();
-    slot.setPosition(part.x() + 1, part.y() + 1).setHoverPadding(1, 1, 1, 1).addItemStack(amount.ingredientStack())
-        .setCustomRenderer(VanillaTypes.ITEM_STACK, new RecipeSlotTooltipRenderer<>(itemTooltip, 16, stack -> display));
-    slot.addRichTooltipCallback(
-        (view, tooltip) -> tooltip.addAll(MachineRecipeDisplay.itemTooltip(amount, part.input())));
-  }
-
-  private void addFluid(IRecipeSlotBuilder slot, MachineRecipe recipe, MachineRecipeLayout.Part part, List<FluidStack> fluids) {
-    var fluid = fluids.get(part.index());
-    slot.setPosition(part.x(), part.y()).addIngredient(fluidType, fluid).setCustomRenderer(fluidType, fluidTooltip);
-    slot.addRichTooltipCallback(
-        (view, tooltip) -> tooltip
-            .addAll(MachineRecipeDisplay.fluidTooltip(recipe, fluid, part.input(), part.index())));
-  }
-
-  private static void addChemical(IRecipeSlotBuilder slot, MachineRecipe recipe, MachineRecipeLayout.Part part) {
-    slot.setPosition(part.x() + 1, part.y() + 1).setHoverPadding(1, 1, 1, 1);
-    var row = MachineRecipeDisplay.chemical(recipe, part);
-    if (row != null && Mods.MEKANISM.isLoaded()) {
-      MekanismRecipeIngredients.addChemical(slot, row);
-    }
-    slot.addRichTooltipCallback((view, tooltip) -> tooltip.addAll(MachineRecipeDisplay.chemicalTooltip(recipe, part)));
   }
 
   @Override
@@ -141,7 +126,7 @@ final class MachineItemRecipeJeiCategory implements IRecipeCategory<MachineRecip
     for (var part : layout.parts) {
       if (layout.hasResource(part)) {
         extras.addTooltipArea(part.x(), part.y(), part.kind().width, part.kind().height)
-            .setTooltip(tooltip -> tooltip.addAll(MachineRecipeDisplay.resourceTooltip(recipe, layout, part)));
+            .setTooltip(tooltip -> tooltip.addAll(MachineRecipeDisplay.tooltip(recipe, layout, part)));
       }
     }
   }

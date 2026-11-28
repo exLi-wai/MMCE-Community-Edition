@@ -14,10 +14,39 @@ import net.minecraft.world.item.ItemStack;
 
 /** Shared original-style labels for the controller status panels. */
 final class ControllerStatusLabels {
+  static final int TEXT_WIDTH = 187;
+  static final float SCALE = .72F;
   private static final int BLUEPRINT_SLOT = 36;
   private static final String STATE = "menu.mmcece.controller.state.";
 
   private ControllerStatusLabels() {
+  }
+
+  static void drawWaiting(GuiGraphics graphics, Font font, AbstractContainerMenu menu, int x, int y) {
+    y = drawBlueprint(graphics, font, menu, x, y, false);
+    drawParagraph(graphics, font, x, y, tr("menu.mmcece.controller.status_waiting"));
+  }
+
+  static int drawStatus(GuiGraphics graphics, Font font, AbstractContainerMenu menu, int x, int y, String structure, ResourceLocation machineId, Component state) {
+    y = drawBlueprint(graphics, font, menu, x, y, "CONFIRMED".equals(structure));
+    y = drawParagraph(graphics, font, x, y, structureLine(structure, machineId));
+    return drawParagraph(graphics, font, x, y, Component.translatable("menu.mmcece.controller.status", state));
+  }
+
+  private static int drawBlueprint(GuiGraphics graphics, Font font, AbstractContainerMenu menu, int x, int y, boolean formed) {
+    Component blueprint = blueprintName(menu);
+    return formed && blueprint == null ? y : drawParagraph(graphics, font, x, y, blueprintLine(blueprint));
+  }
+
+  /**
+   * Returns the top of the next paragraph, including the original five-pixel gap.
+   */
+  static int drawParagraph(GuiGraphics graphics, Font font, int x, int y, Component text) {
+    for (var line : font.split(text, TEXT_WIDTH)) {
+      graphics.drawString(font, line, x, y, 0xFFFFFF, true);
+      y += 10;
+    }
+    return y + 5;
   }
 
   /** Blueprint machine name, or null when the blueprint slot is empty. */

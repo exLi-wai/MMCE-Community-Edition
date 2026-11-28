@@ -2,56 +2,29 @@ package com.lw.modularmachine.client;
 
 import com.lw.modularmachine.menu.LegacyHatchMenu;
 import com.lw.modularmachine.util.Mods;
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 import java.text.NumberFormat;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import com.lw.modularmachine.integration.pneumaticcraft.CompressedAirGauge;
 
-final class LegacyHatchScreen extends AbstractContainerScreen<LegacyHatchMenu> {
+final class LegacyHatchScreen extends MachineContainerScreen<LegacyHatchMenu> {
   private static final ResourceLocation TINY = ResourceLocation
       .fromNamespaceAndPath("mmcece", "textures/gui/inventory_tiny.png");
   private static final ResourceLocation STARLIGHT = ResourceLocation
       .fromNamespaceAndPath("mmcece", "textures/gui/gui_starlightinputhatch.png");
 
   LegacyHatchScreen(LegacyHatchMenu menu, Inventory inventory, Component title) {
-    super(menu, inventory, title);
-    imageWidth = 176;
-    imageHeight = 166;
+    super(menu, inventory, title, menu.kind() == LegacyHatchMenu.Kind.STARLIGHT ? STARLIGHT : TINY, 166);
     inventoryLabelY = 73;
   }
 
   @Override
   protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-    graphics.blit(
-        menu.kind() == LegacyHatchMenu.Kind.STARLIGHT ? STARLIGHT : TINY,
-        leftPos,
-        topPos,
-        0,
-        0,
-        imageWidth,
-        imageHeight);
-    switch (menu.kind()) {
-      case LIFE_ESSENCE -> {
-      }
-      case COMPRESSED_AIR -> renderAir(graphics);
-      case STARLIGHT -> renderStarlight(graphics);
-    }
-  }
-
-  private void renderAir(GuiGraphics graphics) {
-    graphics.fill(leftPos + 7, topPos + 18, leftPos + 169, topPos + 73, 0xFFC6C6C6);
-    for (int index = 0; index < 4; index++) {
-      int x = leftPos + menu.kind().slotX(index) - 1;
-      int y = topPos + menu.kind().slotY() - 1;
-      graphics.fill(x, y, x + 18, y + 18, 0xFFFFFFFF);
-      graphics.fill(x, y, x + 17, y + 17, 0xFF8B8B8B);
-      graphics.fill(x, y, x + 17, y + 1, 0xFF373737);
-      graphics.fill(x, y, x + 1, y + 17, 0xFF373737);
-    }
-    if (Mods.PNEUMATIC_CRAFT.isLoaded() && menu.value(1) > 0) {
+    super.renderBg(graphics, partialTick, mouseX, mouseY);
+    if (menu.kind() == LegacyHatchMenu.Kind.COMPRESSED_AIR && Mods.PNEUMATIC_CRAFT.isLoaded() && menu.value(1) > 0) {
       CompressedAirGauge.render(
           graphics,
           font,
@@ -63,10 +36,32 @@ final class LegacyHatchScreen extends AbstractContainerScreen<LegacyHatchMenu> {
     }
   }
 
+  @Override
+  protected void drawPanelContents(GuiGraphics graphics, GuiPanelDraw panel) {
+    switch (menu.kind()) {
+      case LIFE_ESSENCE -> {
+      }
+      case COMPRESSED_AIR -> renderAirSlots(graphics);
+      case STARLIGHT -> renderStarlight(graphics);
+    }
+  }
+
+  private void renderAirSlots(GuiGraphics graphics) {
+    graphics.fill(7, 18, 169, 73, 0xFFC6C6C6);
+    for (int index = 0; index < 4; index++) {
+      int x = menu.kind().slotX(index) - 1;
+      int y = menu.kind().slotY() - 1;
+      graphics.fill(x, y, x + 18, y + 18, 0xFFFFFFFF);
+      graphics.fill(x, y, x + 17, y + 17, 0xFF8B8B8B);
+      graphics.fill(x, y, x + 17, y + 1, 0xFF373737);
+      graphics.fill(x, y, x + 1, y + 17, 0xFF373737);
+    }
+  }
+
   private void renderStarlight(GuiGraphics graphics) {
     int capacity = menu.value(1);
     int width = capacity > 0 ? (int) (165L * Math.min(menu.value(0), capacity) / capacity) : 0;
-    graphics.fill(leftPos + 6, topPos + 69, leftPos + 6 + width, topPos + 79, 0xFF8CA6EB);
+    graphics.fill(6, 69, 6 + width, 79, 0xFF8CA6EB);
   }
 
   @Override
@@ -110,7 +105,6 @@ final class LegacyHatchScreen extends AbstractContainerScreen<LegacyHatchMenu> {
   @Override
   public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
     super.render(graphics, mouseX, mouseY, partialTick);
-    renderTooltip(graphics, mouseX, mouseY);
     if (menu.kind() == LegacyHatchMenu.Kind.STARLIGHT && isHovering(6, 69, 165, 10, mouseX, mouseY)) {
       var format = NumberFormat.getNumberInstance();
       graphics.renderTooltip(

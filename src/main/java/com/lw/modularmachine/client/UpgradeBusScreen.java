@@ -3,17 +3,17 @@ package com.lw.modularmachine.client;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.menu.UpgradeBusMenu;
 import com.lw.modularmachine.network.UpgradeBusPayloads;
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 
-public final class UpgradeBusScreen extends AbstractContainerScreen<UpgradeBusMenu> {
+public final class UpgradeBusScreen extends MachineContainerScreen<UpgradeBusMenu> {
   private static final int FONT_COLOR = 0xFFFFFF;
   private static final int DESCRIPTION_X = 92;
   private static final int DESCRIPTION_Y = 23;
@@ -31,27 +31,23 @@ public final class UpgradeBusScreen extends AbstractContainerScreen<UpgradeBusMe
   private List<FormattedCharSequence> cachedDescription = List.of();
 
   public UpgradeBusScreen(UpgradeBusMenu menu, Inventory inventory, Component title) {
-    super(menu, inventory, title);
-    imageWidth = 176;
-    imageHeight = 213;
-  }
-
-  @Override
-  public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-    super.render(graphics, mouseX, mouseY, partialTick);
-    renderTooltip(graphics, mouseX, mouseY);
+    super(menu, inventory, title, TEXTURE, 213);
   }
 
   @Override
   protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-    graphics.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
-    for (int slot = 0; slot < menu.upgradeSlots(); slot++) {
-      int x = 8 + slot % 3 * 18;
-      int y = 17 + slot / 3 * 18;
-      graphics.blit(TEXTURE, leftPos + x - 1, topPos + y - 1, 7, 130, 18, 18, 256, 256);
-    }
+    super.renderBg(graphics, partialTick, mouseX, mouseY);
     scrollbar.position(leftPos + SCROLLBAR_X, topPos + SCROLLBAR_Y).height(SCROLLBAR_HEIGHT)
         .range(0, Math.max(0, descriptionLines().size() - MAX_DESCRIPTION_LINES), 1).draw(graphics);
+  }
+
+  @Override
+  protected void drawPanelContents(GuiGraphics graphics, GuiPanelDraw panel) {
+    for (int slot = 0; slot < menu.upgradeSlots(); slot++) {
+      int x = 7 + slot % 3 * 18;
+      int y = 16 + slot / 3 * 18;
+      panel.region(TEXTURE, x, y, 7, 130, 18, 18, 256, 256);
+    }
   }
 
   @Override
@@ -60,15 +56,13 @@ public final class UpgradeBusScreen extends AbstractContainerScreen<UpgradeBusMe
     var lines = descriptionLines();
     int maxScroll = Math.max(0, lines.size() - MAX_DESCRIPTION_LINES);
     int scroll = Math.min(scrollbar.current(), maxScroll);
-    graphics.pose().pushPose();
-    graphics.pose().scale(.72F, .72F, 1F);
-    int x = DESCRIPTION_X;
-    int y = DESCRIPTION_Y;
-    for (int index = scroll; index < Math.min(lines.size(), scroll + MAX_DESCRIPTION_LINES); index++) {
-      graphics.drawString(font, lines.get(index), x, y, FONT_COLOR, true);
-      y += DESCRIPTION_LINE_HEIGHT;
-    }
-    graphics.pose().popPose();
+    GuiPanelDraw.scaled(graphics, .72F, () -> {
+      int y = DESCRIPTION_Y;
+      for (int index = scroll; index < Math.min(lines.size(), scroll + MAX_DESCRIPTION_LINES); index++) {
+        graphics.drawString(font, lines.get(index), DESCRIPTION_X, y, FONT_COLOR, true);
+        y += DESCRIPTION_LINE_HEIGHT;
+      }
+    });
   }
 
   private List<FormattedCharSequence> descriptionLines() {

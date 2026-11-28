@@ -6,6 +6,8 @@ import com.lw.modularmachine.api.recipe.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.client.ChemicalDisplay;
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
+import com.lw.modularmachine.util.client.gui.GuiTextures;
 import com.lw.modularmachine.util.minecraft.energy.EnergyDisplay;
 import java.math.BigInteger;
 import java.text.NumberFormat;
@@ -14,6 +16,7 @@ import java.util.List;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
@@ -26,30 +29,45 @@ import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.client.preview.ClientMachineCatalog;
 import java.util.IllegalFormatException;
 import java.util.Locale;
-import org.joml.Vector3f;
 
 /** Shared recipe artwork, quantities and descriptions for JEI and EMI. */
 public final class MachineRecipeDisplay {
-  private static final ResourceLocation TEXTURE = ResourceLocation
-      .fromNamespaceAndPath("mmcece", "textures/gui/jeirecipeicons_ce.png");
+  private static final GuiTextures.Atlas ICONS = new GuiTextures.Atlas(
+      ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/jeirecipeicons_ce.png"),
+      256,
+      256);
 
   private MachineRecipeDisplay() {
   }
 
   public static void draw(GuiGraphics graphics, MachineRecipe recipe, MachineRecipeLayout layout) {
-    graphics.blit(TEXTURE, layout.arrowX, layout.arrowY, 72, 0, 22, 15, 256, 256);
+    drawArtwork(graphics, recipe, layout);
+    var text = text(recipe);
+    int y = layout.height - textHeight(recipe, text.size());
+    int energyLines = energyLines(recipe);
+    for (int index = 0; index < text.size(); index++) {
+      graphics.drawString(Minecraft.getInstance().font, text.get(index), 4, y, 0xFFFFFFFF, true);
+      y += 9;
+      if (index < energyLines && index % 2 == 1) {
+        y += 2;
+      }
+    }
+  }
+
+  private static void drawArtwork(GuiGraphics graphics, MachineRecipe recipe, MachineRecipeLayout layout) {
+    ICONS.draw(graphics, layout.arrowX, layout.arrowY, 72, 0, 22, 15);
     double tick = Util.getMillis() / 50.0;
     int width = (int) Math.ceil((tick % recipe.duration()) / recipe.duration() * 22);
     if (width > 0) {
-      graphics.blit(TEXTURE, layout.arrowX, layout.arrowY, 72, 15, Math.min(22, width), 15, 256, 256);
+      ICONS.draw(graphics, layout.arrowX, layout.arrowY, 72, 15, Math.min(22, width), 15);
     }
     for (var part : layout.parts) {
       int x = part.x();
       int y = part.y();
       switch (part.kind()) {
         case ENERGY -> {
-          graphics.blit(TEXTURE, x, y, 36, 0, 18, 54, 256, 256);
-          graphics.blit(TEXTURE, x, y, 18, 0, 18, 54, 256, 256);
+          ICONS.draw(graphics, x, y, 36, 0, 18, 54);
+          ICONS.draw(graphics, x, y, 18, 0, 18, 54);
         }
         case ITEM -> {
           drawCell(graphics, x, y);
@@ -59,24 +77,14 @@ public final class MachineRecipeDisplay {
         case FLUID -> {
           drawCell(graphics, x, y);
           drawFluid(graphics, layout.fluid(part), x, y);
-          graphics.blit(TEXTURE, x, y, 0, 0, 18, 18, 256, 256);
+          ICONS.draw(graphics, x, y, 0, 0, 18, 18);
         }
         case CHEMICAL -> {
           drawCell(graphics, x, y);
           drawChemical(graphics, chemical(recipe, part), x + 1, y + 1);
-          graphics.blit(TEXTURE, x, y, 0, 18, 18, 18, 256, 256);
+          ICONS.draw(graphics, x, y, 0, 18, 18, 18);
         }
         default -> layout.resource(part).artwork().draw(graphics, x, y, tick);
-      }
-    }
-    var text = text(recipe);
-    int y = layout.height - textHeight(recipe, text.size());
-    int energyLines = energyLines(recipe);
-    for (int index = 0; index < text.size(); index++) {
-      graphics.drawString(Minecraft.getInstance().font, text.get(index), 4, y, 0xFFFFFFFF, true);
-      y += 9;
-      if (index < energyLines && index % 2 == 1) {
-        y += 2;
       }
     }
   }
@@ -132,12 +140,15 @@ public final class MachineRecipeDisplay {
     return (recipe.energyPerTick() > 0 ? 2 : 0) + (recipe.energyOutputPerTick() > 0 ? 2 : 0);
   }
 
-  public static List<Component> resourceTooltip(MachineRecipe recipe, MachineRecipeLayout layout, MachineRecipeLayout.Part part) {
-    if (part.kind() == MachineRecipeLayout.Kind.ENERGY) {
-      return List.of(selector(part.input() ? recipe.selectors().energyInput() : recipe.selectors().energyOutput()));
-    }
-    var resource = layout.resource(part);
-    return resource == null ? List.of() : resource.tooltip().get();
+  public static List<Component> tooltip(MachineRecipe recipe, MachineRecipeLayout layout, MachineRecipeLayout.Part part) {
+    return switch (part.kind()) {
+      case ITEM -> itemTooltip((part.input() ? recipe.inputs() : recipe.outputs()).get(part.index()), part.input());
+      case FLUID -> fluidTooltip(recipe, layout.fluid(part), part.input(), part.index());
+      case CHEMICAL -> chemicalTooltip(recipe, part);
+      case ENERGY ->
+        List.of(selector(part.input() ? recipe.selectors().energyInput() : recipe.selectors().energyOutput()));
+      default -> layout.resource(part).tooltip().get();
+    };
   }
 
   static int chemicalCount(MachineRecipe recipe, boolean input) {
@@ -157,7 +168,7 @@ public final class MachineRecipeDisplay {
     return index < tick.size() ? tick.get(index) : null;
   }
 
-  public static List<Component> chemicalTooltip(MachineRecipe recipe, MachineRecipeLayout.Part part) {
+  private static List<Component> chemicalTooltip(MachineRecipe recipe, MachineRecipeLayout.Part part) {
     var row = chemical(recipe, part);
     boolean perTick = part
         .index() >= (part.input() ? recipe.chemicals().inputs().size() : recipe.chemicals().outputs().size());
@@ -165,18 +176,12 @@ public final class MachineRecipeDisplay {
   }
 
   private static void drawCell(GuiGraphics graphics, int x, int y) {
-    graphics.blit(TEXTURE, x, y, 54, 0, 18, 18, 256, 256);
+    ICONS.draw(graphics, x, y, 54, 0, 18, 18);
   }
 
   private static void drawChemical(GuiGraphics graphics, ChemicalRequirement row, int x, int y) {
     var appearance = ChemicalDisplay.describe(new ChemicalStackData(row.chemical(), row.amount()));
-    var sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(appearance.texture());
-    LegacyRecipeResources.tint(graphics, appearance.tint());
-    try {
-      graphics.blit(x, y, 0, 16, 16, sprite);
-    } finally {
-      graphics.setColor(1, 1, 1, 1);
-    }
+    GuiTextures.tintedSprite(graphics, appearance.texture(), x, y, 16, 16, appearance.tint());
   }
 
   private static void drawFluid(GuiGraphics graphics, FluidStack fluid, int x, int y) {
@@ -194,16 +199,8 @@ public final class MachineRecipeDisplay {
     float opacity = alpha == 0 ? 1F : alpha / 255F;
     int tileWidth = sprite.contents().width();
     int tileHeight = sprite.contents().height();
-    var pose = graphics.pose().last().pose();
-    var topLeft = pose.transformPosition(new Vector3f(x, y, 0));
-    var bottomRight = pose.transformPosition(new Vector3f(x + 18, y + 18, 0));
     graphics.flush();
-    graphics.enableScissor(
-        (int) Math.floor(Math.min(topLeft.x, bottomRight.x)),
-        (int) Math.floor(Math.min(topLeft.y, bottomRight.y)),
-        (int) Math.ceil(Math.max(topLeft.x, bottomRight.x)),
-        (int) Math.ceil(Math.max(topLeft.y, bottomRight.y)));
-    try {
+    GuiPanelDraw.clipped(graphics, new ScreenRectangle(x, y, 18, 18), () -> {
       // Keep the tank filled and anchor each tile at the lower edge.
       for (int dx = 0; dx < 18; dx += tileWidth) {
         for (int dy = 0; dy < 18; dy += tileHeight) {
@@ -211,12 +208,10 @@ public final class MachineRecipeDisplay {
         }
       }
       graphics.flush();
-    } finally {
-      graphics.disableScissor();
-    }
+    });
   }
 
-  public static List<Component> itemTooltip(ItemAmount amount, boolean input) {
+  private static List<Component> itemTooltip(ItemAmount amount, boolean input) {
     var result = new ArrayList<Component>();
     result.add(
         amount.minimumAmount() == amount.amount() ? Component
@@ -228,7 +223,7 @@ public final class MachineRecipeDisplay {
     return List.copyOf(result);
   }
 
-  public static List<FluidStack> fluids(MachineRecipe recipe, boolean input) {
+  static List<FluidStack> fluids(MachineRecipe recipe, boolean input) {
     var result = new ArrayList<FluidStack>();
     (input ? recipe.fluidPerTickInputs() : recipe.fluidPerTickOutputs()).forEach(row -> result.add(row.stack()));
     result.addAll(input ? recipe.fluidInputs() : recipe.fluidOutputs());
@@ -236,7 +231,7 @@ public final class MachineRecipeDisplay {
     return List.copyOf(result);
   }
 
-  public static List<Component> fluidTooltip(MachineRecipe recipe, FluidStack fluid, boolean input, int index) {
+  private static List<Component> fluidTooltip(MachineRecipe recipe, FluidStack fluid, boolean input, int index) {
     var tickRows = input ? recipe.fluidPerTickInputs() : recipe.fluidPerTickOutputs();
     boolean perTick = index < tickRows.size();
     var row = perTick ? tickRows
@@ -378,20 +373,9 @@ public final class MachineRecipeDisplay {
     }
     String text = Screen.hasShiftDown() ? Long.toString(amount) : abbreviated(amount);
     float scale = amount >= 1000 ? .5F : 1F;
-    graphics.pose().pushPose();
-    try {
-      graphics.pose().translate(x, y, 200);
-      graphics.pose().scale(scale, scale, 1);
-      graphics.drawString(
-          font,
-          text,
-          (int) ((scale == .5F ? 16 : 17) / scale) - font.width(text),
-          (int) ((scale == .5F ? 12 : 9) / scale),
-          0xFFFFFFFF,
-          true);
-    } finally {
-      graphics.pose().popPose();
-    }
+    int right = x + (scale == .5F ? 16 : 17);
+    int top = y + (scale == .5F ? 12 : 9);
+    GuiPanelDraw.quantity(graphics, font, text, right, top, scale);
   }
 
   private static String abbreviated(long value) {
