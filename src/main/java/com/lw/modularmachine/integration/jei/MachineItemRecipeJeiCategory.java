@@ -82,23 +82,25 @@ final class MachineItemRecipeJeiCategory implements IRecipeCategory<MachineRecip
     var recipe = page.recipes().getFirst().value();
     var layout = layouts.get(recipe);
     for (var part : layout.parts) {
-      if (layout.hasResource(part)) {
+      if (!part.ingredientSlot()) {
         continue;
       }
       var slot = part.input() ? builder.addInputSlot() : builder.addOutputSlot();
+      if (part.kind() == MachineRecipeLayout.Kind.FLUID) {
+        slot.setPosition(part.x(), part.y());
+      } else {
+        slot.setPosition(part.x() + 1, part.y() + 1).setHoverPadding(1, 1, 1, 1);
+      }
       switch (part.kind()) {
         case ITEM -> {
-          var amount = (part.input() ? recipe.inputs() : recipe.outputs()).get(part.index());
+          var amount = part.itemAmount(recipe);
           var display = amount.displayStack();
-          slot.setPosition(part.x() + 1, part.y() + 1).setHoverPadding(1, 1, 1, 1)
-              .addItemStack(amount.ingredientStack()).setCustomRenderer(
+          slot.addItemStack(amount.ingredientStack()).setCustomRenderer(
                   VanillaTypes.ITEM_STACK,
                   new RecipeSlotTooltipRenderer<>(itemTooltip, 16, stack -> display));
         }
-        case FLUID -> slot.setPosition(part.x(), part.y()).addIngredient(fluidType, layout.copyFluid(part))
-            .setCustomRenderer(fluidType, fluidTooltip);
+        case FLUID -> slot.addIngredient(fluidType, layout.copyFluid(part)).setCustomRenderer(fluidType, fluidTooltip);
         case CHEMICAL -> {
-          slot.setPosition(part.x() + 1, part.y() + 1).setHoverPadding(1, 1, 1, 1);
           var row = MachineRecipeDisplay.chemical(recipe, part);
           if (row != null && Mods.MEKANISM.isLoaded()) {
             MekanismRecipeIngredients.addChemical(slot, row);
@@ -119,12 +121,9 @@ final class MachineItemRecipeJeiCategory implements IRecipeCategory<MachineRecip
   public void createRecipeExtras(IRecipeExtrasBuilder extras, MachineRecipeJeiPage page, IFocusGroup focuses) {
     var recipe = page.recipes().getFirst().value();
     var layout = layouts.get(recipe);
-    extras.addTooltipArea(0, Math.max(0, layout.height - 9), layout.width, 9)
-        .setTooltip(MachineRecipeDisplay.details(recipe));
-    extras.addTooltipArea(layout.arrowX, layout.arrowY, 22, 15)
-        .setTooltip(List.of(MachineRecipeDisplay.duration(recipe)));
+    layout.addRecipeTooltips(recipe, (lines, x, y, w, h) -> extras.addTooltipArea(x, y, w, h).setTooltip(lines));
     for (var part : layout.parts) {
-      if (layout.hasResource(part)) {
+      if (!part.ingredientSlot()) {
         extras.addTooltipArea(part.x(), part.y(), part.kind().width, part.kind().height)
             .setTooltip(tooltip -> tooltip.addAll(MachineRecipeDisplay.tooltip(recipe, layout, part)));
       }

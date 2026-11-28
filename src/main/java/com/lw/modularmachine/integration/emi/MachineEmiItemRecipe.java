@@ -4,6 +4,7 @@ import com.lw.modularmachine.api.recipe.ItemAmount;
 import com.lw.modularmachine.client.recipe.MachineRecipeDisplay;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout;
 import com.lw.modularmachine.api.recipe.ChemicalRequirement;
+import com.lw.modularmachine.api.recipe.FluidRequirement;
 import com.lw.modularmachine.integration.mekanism.emi.MekanismEmiIngredients;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.util.Mods;
@@ -34,11 +35,8 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
     outputs = allOutputs(recipe);
     long maxPerTick = Long.MAX_VALUE / recipe.duration();
     var chemicals = recipe.chemicals();
-    int itemAndFluidCount = recipe.inputs().size() + recipe.outputs().size() + recipe.fluidInputRequirements()
-        .size() + recipe.fluidOutputRequirements()
-            .size() + recipe.fluidPerTickInputs().size() + recipe.fluidPerTickOutputs().size();
-    int chemicalCount = chemicals.inputs().size() + chemicals.outputs().size() + chemicals.perTick().size() + chemicals
-        .perTickOutputs().size();
+    int itemAndFluidCount = recipe.inputs().size() + recipe.outputs().size() + recipe.fluidInputRequirements().size() + recipe.fluidOutputRequirements().size() + recipe.fluidPerTickInputs().size() + recipe.fluidPerTickOutputs().size();
+    int chemicalCount = chemicals.inputs().size() + chemicals.outputs().size() + chemicals.perTick().size() + chemicals.perTickOutputs().size();
     hasExactChemicalCosts = inputs.size() + outputs.size() == itemAndFluidCount + chemicalCount
         && chemicals.perTick().stream().noneMatch(row -> row.amount() > maxPerTick)
         && chemicals.perTickOutputs().stream().noneMatch(row -> row.amount() > maxPerTick);
@@ -55,26 +53,15 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
 
   @Override
   public void addWidgets(WidgetHolder widgets) {
-    widgets.addDrawable(
-        0,
-        0,
-        layout.width,
-        layout.height,
-        (graphics, mouseX, mouseY, delta) -> MachineRecipeDisplay.draw(graphics, recipe, layout));
+    widgets.addDrawable(0, 0, layout.width, layout.height, (graphics, mouseX, mouseY, delta) -> MachineRecipeDisplay.draw(graphics, recipe, layout));
     // Native slots remain last so tooltips never hide the hovered ingredient
     // from EMI's recipe/uses shortcuts on compact layouts.
-    widgets.addTooltipText(MachineRecipeDisplay.details(recipe), 0, Math.max(0, layout.height - 9), layout.width, 9);
-    widgets.addTooltipText(List.of(MachineRecipeDisplay.duration(recipe)), layout.arrowX, layout.arrowY, 22, 15);
+    layout.addRecipeTooltips(recipe, widgets::addTooltipText);
     for (var part : layout.parts) {
       switch (part.kind()) {
         case ITEM -> {
-          var amounts = part.input() ? recipe.inputs() : recipe.outputs();
-          var amount = amounts.get(part.index());
-          addSlot(
-              widgets,
-              part,
-              EmiStack.of(amount.ingredientStack(), amount.amount()),
-              EmiStack.of(amount.displayStack(), amount.amount()));
+          var amount = part.itemAmount(recipe);
+          addSlot(widgets, part, EmiStack.of(amount.ingredientStack(), amount.amount()), EmiStack.of(amount.displayStack(), amount.amount()));
         }
         case FLUID -> {
           var stack = NeoForgeEmiStack.of(layout.copyFluid(part));
@@ -83,34 +70,24 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
         case CHEMICAL -> {
           var stack = chemicalStack(MachineRecipeDisplay.chemical(recipe, part));
           if (stack.isEmpty()) {
-            widgets.addTooltipText(
-                MachineRecipeDisplay.tooltip(recipe, layout, part),
-                part.x(),
-                part.y(),
-                part.kind().width,
-                part.kind().height);
+            widgets.addTooltipText(MachineRecipeDisplay.tooltip(recipe, layout, part), part.x(), part.y(), part.kind().width, part.kind().height);
           } else {
             addSlot(widgets, part, stack, stack);
           }
         }
-        default -> {
-          if (layout.hasResource(part)) {
-            widgets.addTooltip(
-                (mouseX, mouseY) -> MachineRecipeDisplay.tooltip(recipe, layout, part).stream()
-                    .map(line -> ClientTooltipComponent.create(line.getVisualOrderText())).toList(),
-                part.x(),
-                part.y(),
-                part.kind().width,
-                part.kind().height);
-          }
-        }
+        default -> widgets.addTooltip(
+            (mouseX, mouseY) -> MachineRecipeDisplay.tooltip(recipe, layout, part).stream()
+                .map(line -> ClientTooltipComponent.create(line.getVisualOrderText())).toList(),
+            part.x(),
+            part.y(),
+            part.kind().width,
+            part.kind().height);
       }
     }
   }
 
   private void addSlot(WidgetHolder widgets, MachineRecipeLayout.Part part, EmiStack ingredient, EmiStack tooltipStack) {
-    var slot = widgets
-        .add(new RecipeSlot(part, ingredient, tooltipStack, MachineRecipeDisplay.tooltip(recipe, layout, part)));
+    var slot = widgets.add(new RecipeSlot(part, ingredient, tooltipStack, MachineRecipeDisplay.tooltip(recipe, layout, part)));
     if (!part.input()) {
       slot.recipeContext(this);
     }
@@ -119,16 +96,8 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
   private static List<EmiIngredient> allInputs(MachineRecipe recipe) {
     var result = new ArrayList<EmiIngredient>();
     recipe.inputs().forEach(value -> result.add(item(value)));
-    for (var row : recipe.fluidPerTickInputs()) {
-      var perTick = row.stack();
-      // Recipe-tree costs use the whole run; the slot still displays the per-tick
-      // fee.
-      result.add(
-          NeoForgeEmiStack.of(perTick).setAmount((long) perTick.getAmount() * recipe.duration())
-              .setChance((float) row.chance()));
-    }
-    recipe.fluidInputRequirements()
-        .forEach(row -> result.add(NeoForgeEmiStack.of(row.stack()).setChance((float) row.chance())));
+    recipe.fluidPerTickInputs().forEach(row -> result.add(perTickFluid(row, recipe.duration())));
+    recipe.fluidInputRequirements().forEach(row -> result.add(NeoForgeEmiStack.of(row.stack()).setChance((float) row.chance())));
     recipe.chemicals().inputs().forEach(row -> addChemical(result, row, 1));
     recipe.chemicals().perTick().forEach(row -> addChemical(result, row, recipe.duration()));
 
@@ -138,14 +107,8 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
   private static List<EmiStack> allOutputs(MachineRecipe recipe) {
     var result = new ArrayList<EmiStack>();
     recipe.outputs().forEach(value -> result.add(item(value)));
-    recipe.fluidOutputRequirements()
-        .forEach(row -> result.add(NeoForgeEmiStack.of(row.stack()).setChance((float) row.chance())));
-    for (var row : recipe.fluidPerTickOutputs()) {
-      var perTick = row.stack();
-      result.add(
-          NeoForgeEmiStack.of(perTick).setAmount((long) perTick.getAmount() * recipe.duration())
-              .setChance((float) row.chance()));
-    }
+    recipe.fluidOutputRequirements().forEach(row -> result.add(NeoForgeEmiStack.of(row.stack()).setChance((float) row.chance())));
+    recipe.fluidPerTickOutputs().forEach(row -> result.add(perTickFluid(row, recipe.duration())));
     recipe.chemicals().outputs().forEach(row -> addChemical(result, row, 1));
     recipe.chemicals().perTickOutputs().forEach(row -> addChemical(result, row, recipe.duration()));
 
@@ -154,6 +117,12 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
 
   private static EmiStack item(ItemAmount amount) {
     return EmiStack.of(amount.ingredientStack(), amount.amount()).setChance((float) amount.chance());
+  }
+
+  /** The recipe tree needs the full run's quantity; slots display one tick. */
+  private static EmiStack perTickFluid(FluidRequirement row, int duration) {
+    var stack = row.stack();
+    return NeoForgeEmiStack.of(stack).setAmount((long) stack.getAmount() * duration).setChance((float) row.chance());
   }
 
   private static void addChemical(List<? super EmiStack> result, ChemicalRequirement row, int ticks) {

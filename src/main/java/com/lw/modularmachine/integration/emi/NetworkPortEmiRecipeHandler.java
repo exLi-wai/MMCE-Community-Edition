@@ -43,8 +43,7 @@ final class NetworkPortEmiRecipeHandler implements EmiRecipeHandler<NetworkPortM
   @Override
   public boolean craft(EmiRecipe recipe, EmiCraftContext<NetworkPortMenu> context) {
     var plan = preview(recipe, context);
-    return plan.error() == NetworkPortRecipePlan.Error.NONE
-        && context.getScreenHandler().requestRecipe(recipe.getId(), 0, plan.targets());
+    return plan.error() == NetworkPortRecipePlan.Error.NONE && context.getScreenHandler().requestRecipe(recipe.getId(), 0, plan.targets());
   }
 
   @Override

@@ -47,13 +47,11 @@ public final class MachineJeiPlugin implements IModPlugin {
   @Override
   public void registerGuiHandlers(IGuiHandlerRegistration registration) {
     registration.addGhostIngredientHandler(NetworkPortScreen.class, new NetworkPortGhostIngredientHandler());
-    registration
-        .addGuiContainerHandler(FactoryControllerScreen.class, new IGuiContainerHandler<FactoryControllerScreen>() {
+    registration.addGuiContainerHandler(FactoryControllerScreen.class, new IGuiContainerHandler<FactoryControllerScreen>() {
           @Override
           public List<Rect2i> getGuiExtraAreas(FactoryControllerScreen screen) {
             var editor = screen.threadEditorBounds();
-            return editor == null ? List.of() : List
-                .of(new Rect2i(editor.left(), editor.top(), editor.width(), editor.height()));
+            return editor == null ? List.of() : List.of(new Rect2i(editor.left(), editor.top(), editor.width(), editor.height()));
           }
         });
   }
@@ -63,9 +61,7 @@ public final class MachineJeiPlugin implements IModPlugin {
     if (Mods.AE2.isLoaded()) {
       for (var category : categories.values()) {
         var type = category.getRecipeType();
-        registration.addRecipeTransferHandler(
-            new NetworkPortRecipeTransfer(type, registration.getTransferHelper(), pendingTransfers),
-            type);
+        registration.addRecipeTransferHandler(new NetworkPortRecipeTransfer(type, registration.getTransferHelper(), pendingTransfers), type);
       }
     }
   }
@@ -79,7 +75,7 @@ public final class MachineJeiPlugin implements IModPlugin {
       connection.getRecipeManager().getAllRecipesFor(MachineRecipeRegistries.ITEM_TYPE.get()).stream()
           .filter(holder -> holder.value().scriptOptions().loadJei())
           .sorted(Comparator.comparing(holder -> holder.id().toString())).forEach(
-              holder -> grouped.computeIfAbsent(holder.value().machineId(), ignored -> new ArrayList<>()).add(holder));
+                  holder -> grouped.computeIfAbsent(holder.value().machineId(), ignored -> new ArrayList<>()).add(holder));
     }
     recipes = grouped;
     var machines = new TreeSet<ResourceLocation>(grouped.keySet());
@@ -105,20 +101,14 @@ public final class MachineJeiPlugin implements IModPlugin {
               .map(holder -> new MachineRecipeJeiPage(entry.getKey(), List.of(holder))).toList());
     }
     if (structureOverview != null) {
-      registration.addRecipes(
-          structureOverview.getRecipeType(),
-          ClientMachineCatalog.machines().values().stream()
-              .sorted(Comparator.comparing(ClientMachineCatalog.Machine::id)).toList());
+      registration.addRecipes(structureOverview.getRecipeType(), ClientMachineCatalog.machines().values().stream().sorted(Comparator.comparing(ClientMachineCatalog.Machine::id)).toList());
     }
   }
 
   @Override
   public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
     if (structureOverview != null) {
-      registration.addRecipeCatalysts(
-          structureOverview.getRecipeType(),
-          MachineRegistries.CONTROLLER.get(),
-          MachineRegistries.FACTORY_CONTROLLER.get());
+      registration.addRecipeCatalysts(structureOverview.getRecipeType(), MachineRegistries.CONTROLLER.get(), MachineRegistries.FACTORY_CONTROLLER.get());
     }
     for (var entry : categories.entrySet()) {
       var ordinary = RegisteredMachineItems.controller(entry.getKey());
@@ -134,8 +124,7 @@ public final class MachineJeiPlugin implements IModPlugin {
 
   static void bookmark(ItemStack stack) {
     if (runtime != null) {
-      runtime.getIngredientManager().createTypedIngredient(VanillaTypes.ITEM_STACK, stack, false)
-          .ifPresent(runtime.getBookmarkManager()::add);
+      runtime.getIngredientManager().createTypedIngredient(VanillaTypes.ITEM_STACK, stack, false).ifPresent(runtime.getBookmarkManager()::add);
     }
   }
   @Override

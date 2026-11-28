@@ -224,7 +224,7 @@ final class Ae2PatternConnection implements PatternNetworkPlatform.Connection, I
     }
     try {
       return decoder.decode(PatternDetailsHelper.decodePattern(stack.copyWithCount(1), level), level)
-          .map(value -> new PatternRecipeDefinition(value.definition(), value.inputs(), value.outputs()));
+              .map(value -> new PatternRecipeDefinition(value.definition(), value.inputs(), value.outputs()));
     } catch (RuntimeException invalid) {
       return Optional.empty();
     }

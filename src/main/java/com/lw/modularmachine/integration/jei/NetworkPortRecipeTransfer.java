@@ -26,8 +26,11 @@ import org.jetbrains.annotations.Nullable;
 record NetworkPortRecipeTransfer(
     RecipeType<MachineRecipeJeiPage> type,
     IRecipeTransferHandlerHelper helper,
-    Pending pending) implements IRecipeTransferHandler<NetworkPortMenu, MachineRecipeJeiPage> {
+    Pending pending
+) implements IRecipeTransferHandler<NetworkPortMenu, MachineRecipeJeiPage> {
+
   private static final IRecipeTransferError CONFIGURE = new IRecipeTransferError() {
+
     @Override
     public Type getType() {
       return Type.COSMETIC;

@@ -28,9 +28,6 @@ public final class BotaniaIntegration {
     event.registerBlockEntity(getBlockApiLookupById(ManaReceiver.LOOKUP), type, (hatch, side) -> hatch);
     event.registerBlockEntity(getBlockApiLookupById(ManaSparkAttachable.LOOKUP), type, (hatch, side) -> hatch);
     event.registerBlockEntity(getBlockApiLookupById(WandBindable.LOOKUP), type, (hatch, side) -> hatch);
-    event.registerBlockEntity(
-        getBlockApiLookupById(Wandable.LOOKUP),
-        type,
-        (hatch, side) -> (player, wand, clickedSide) -> hatch.showHud());
+    event.registerBlockEntity(getBlockApiLookupById(Wandable.LOOKUP), type, (hatch, side) -> (player, wand, clickedSide) -> hatch.showHud());
   }
 }

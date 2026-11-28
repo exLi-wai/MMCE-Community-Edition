@@ -10,6 +10,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
 
@@ -47,6 +48,13 @@ public final class MachineRecipeLayout {
     }
   }
   public record Part(Kind kind, boolean input, int index, int x, int y) {
+    public boolean ingredientSlot() {
+      return kind == Kind.ITEM || kind == Kind.FLUID || kind == Kind.CHEMICAL;
+    }
+
+    public ItemAmount itemAmount(MachineRecipe recipe) {
+      return (input ? recipe.inputs() : recipe.outputs()).get(index);
+    }
   }
   record ItemDisplay(ItemStack stack, long amount) {
     ItemDisplay(ItemAmount amount) {
@@ -165,8 +173,14 @@ public final class MachineRecipeLayout {
     return resources.entry(part);
   }
 
-  public boolean hasResource(Part part) {
-    return part.kind() == Kind.ENERGY || resource(part) != null;
+  @FunctionalInterface
+  public interface TooltipArea {
+    void add(List<Component> lines, int x, int y, int width, int height);
+  }
+
+  public void addRecipeTooltips(MachineRecipe recipe, TooltipArea area) {
+    area.add(MachineRecipeDisplay.details(recipe), 0, Math.max(0, height - 9), width, 9);
+    area.add(List.of(MachineRecipeDisplay.duration(recipe)), arrowX, arrowY, 22, 15);
   }
 
   static int itemColumns(int count) {

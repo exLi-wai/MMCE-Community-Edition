@@ -138,7 +138,7 @@ public final class MachineRecipeDisplay {
 
   public static List<Component> tooltip(MachineRecipe recipe, MachineRecipeLayout layout, MachineRecipeLayout.Part part) {
     return switch (part.kind()) {
-      case ITEM -> itemTooltip((part.input() ? recipe.inputs() : recipe.outputs()).get(part.index()), part.input());
+      case ITEM -> itemTooltip(part.itemAmount(recipe), part.input());
       case FLUID -> fluidTooltip(recipe, layout.fluid(part), part.input(), part.index());
       case CHEMICAL -> chemicalTooltip(recipe, part);
       case ENERGY -> List.of(selector(part.input() ? recipe.selectors().energyInput() : recipe.selectors().energyOutput()));

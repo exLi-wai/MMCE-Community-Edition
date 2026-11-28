@@ -60,6 +60,15 @@ final class LegacyRecipeResources {
   @FunctionalInterface
   interface Artwork {
     void draw(GuiGraphics graphics, int x, int y, double tick);
+
+    default Artwork withCount(String amount) {
+      return (graphics, x, y, tick) -> {
+        draw(graphics, x, y, tick);
+        var font = Minecraft.getInstance().font;
+        float scale = Math.min(1, 16F / Math.max(1, font.width(amount)));
+        GuiPanelDraw.quantity(graphics, font, amount, x + 16, y + 16 - 8 * scale, scale);
+      };
+    }
   }
 
   record Entry(Artwork artwork, Supplier<List<Component>> tooltip) {
@@ -177,7 +186,12 @@ final class LegacyRecipeResources {
         ResourceLocation id = entry.getKey();
         String amount = number(entry.getValue(), scale);
         if (kind == Kind.ESSENTIA) {
-          add(kind, input, new Entry((graphics, x, y, tick) -> LegacyRecipeArtwork.essentia(graphics, id, x, y), () -> List.of(tip("essentia" + direction(input), LegacyRecipeArtwork.aspectName(id), amount))));
+          add(
+              kind,
+              input,
+              new Entry(
+                  LegacyRecipeArtwork.essentia(id),
+                  () -> List.of(tip("essentia" + direction(input), LegacyRecipeArtwork.aspectName(id), amount))));
         } else {
           add(kind, input, LegacyRecipeArtwork.starlight(), tip("starlight" + direction(input), starlightSource(id), amount));
         }
@@ -316,7 +330,7 @@ final class LegacyRecipeResources {
     return kind == Kind.HEAT ? (graphics, x, y, tick) -> graphics.blit(texture, x, y, 16, 16, 32, 32, 64, 64, 128, 128) : sprite(texture);
   }
 
-  private static Artwork sprite(ResourceLocation texture) {
+  static Artwork sprite(ResourceLocation texture) {
     return (graphics, x, y, tick) -> drawIcon(graphics, texture, x, y);
   }
 
@@ -326,12 +340,5 @@ final class LegacyRecipeResources {
 
   static void tint(GuiGraphics graphics, int rgb) {
     graphics.setColor((rgb >> 16 & 255) / 255F, (rgb >> 8 & 255) / 255F, (rgb & 255) / 255F, 1);
-  }
-
-  static void countLabel(GuiGraphics graphics, int x, int y, String amount) {
-    var font = Minecraft.getInstance().font;
-    int width = font.width(amount);
-    float scale = Math.min(1, 16F / Math.max(1, width));
-    GuiPanelDraw.quantity(graphics, font, amount, x + 16, y + 16 - 8 * scale, scale);
   }
 }

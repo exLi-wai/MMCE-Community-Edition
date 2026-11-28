@@ -45,9 +45,7 @@ final class PatternCacheDisplay {
       }
     }
     if (preview.getLong("more") > 0) {
-      tooltip.add(
-          Component.translatable("jade.mmcece.pattern_cache.more", preview.getLong("more"))
-              .withStyle(ChatFormatting.GRAY));
+      tooltip.add(Component.translatable("jade.mmcece.pattern_cache.more", preview.getLong("more")).withStyle(ChatFormatting.GRAY));
     }
   }
 
@@ -82,8 +80,7 @@ final class PatternCacheDisplay {
     }
     boolean isItem = resource instanceof NetworkPortResource.Item;
     long amount = row.getLong("amount");
-    var quantity = Component.literal(isItem ? ITEM_COUNT.format(amount) : formatVolume(amount))
-        .withStyle(ChatFormatting.DARK_PURPLE);
+    var quantity = Component.literal(isItem ? ITEM_COUNT.format(amount) : formatVolume(amount)).withStyle(ChatFormatting.DARK_PURPLE);
     var label = Component.empty().append(quantity);
     label.append(Component.literal(isItem ? "× " : " ").withStyle(ChatFormatting.WHITE));
     label.append(name.copy().withStyle(isItem ? ChatFormatting.GOLD : ChatFormatting.DARK_AQUA));

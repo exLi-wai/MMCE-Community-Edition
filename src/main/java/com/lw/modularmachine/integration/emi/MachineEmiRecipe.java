@@ -1,6 +1,7 @@
 package com.lw.modularmachine.integration.emi;
 
 import com.lw.modularmachine.client.preview.ClientMachineCatalog;
+import com.lw.modularmachine.client.preview.StructureThumbnail;
 import com.lw.modularmachine.util.minecraft.registry.RegisteredMachineItems;
 import com.lw.modularmachine.registry.MachineRegistries;
 import dev.emi.emi.api.recipe.BasicEmiRecipe;
@@ -18,8 +19,8 @@ final class MachineEmiRecipe extends BasicEmiRecipe {
 
   MachineEmiRecipe(EmiRecipeCategory category, ClientMachineCatalog.Machine machine) {
     super(category,
-        ResourceLocation.fromNamespaceAndPath(machine.id().getNamespace(), "/structure/" + machine.id().getPath()), 184,
-        220);
+        ResourceLocation.fromNamespaceAndPath(machine.id().getNamespace(), "/structure/" + machine.id().getPath()),
+        StructureThumbnail.WIDTH, StructureThumbnail.HEIGHT);
     this.machine = machine;
   }
 

@@ -47,8 +47,7 @@ public final class MachineEmiPlugin implements EmiPlugin {
     Map<ResourceLocation, ArrayList<RecipeHolder<MachineRecipe>>> recipes = new LinkedHashMap<>();
     registry.getRecipeManager().getAllRecipesFor(MachineRecipeRegistries.ITEM_TYPE.get()).stream()
         .filter(holder -> holder.value().scriptOptions().loadJei())
-        .sorted(Comparator.comparing(holder -> holder.id().toString())).forEach(
-            holder -> recipes.computeIfAbsent(holder.value().machineId(), ignored -> new ArrayList<>()).add(holder));
+        .sorted(Comparator.comparing(holder -> holder.id().toString())).forEach(holder -> recipes.computeIfAbsent(holder.value().machineId(), ignored -> new ArrayList<>()).add(holder));
     var machineIds = new TreeSet<ResourceLocation>(ClientMachineCatalog.machines().keySet());
     machineIds.addAll(recipes.keySet());
     var displays = machineIds.stream().map(ClientMachineCatalog.machines()::get).filter(Objects::nonNull).toList();
@@ -91,9 +90,7 @@ public final class MachineEmiPlugin implements EmiPlugin {
   }
 
   private static ResourceLocation categoryId(ResourceLocation machine, String type) {
-    return ResourceLocation.fromNamespaceAndPath(
-        ModularMachine.MODID,
-        "machine/" + machine.getNamespace() + "/" + machine.getPath() + "/" + type);
+    return ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "machine/" + machine.getNamespace() + "/" + machine.getPath() + "/" + type);
   }
 
   private static EmiStack icon(ResourceLocation machine) {

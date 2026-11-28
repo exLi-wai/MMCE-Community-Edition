@@ -23,7 +23,6 @@ public final class SparkManaHatchBlock extends TickingRecipeHatchBlock {
     long stored = data == null ? 0 : data.copyTag().getLong(SparkManaHatchBlockEntity.MANA);
     int capacity = MachineConfig.sparkManaCapacity();
     int mana = (int) Math.clamp(stored, 0, Integer.MAX_VALUE);
-    tooltip
-        .add(Component.translatable("tooltip.mmcece.spark_mana_hatch", mana, capacity).withStyle(ChatFormatting.GRAY));
+    tooltip.add(Component.translatable("tooltip.mmcece.spark_mana_hatch", mana, capacity).withStyle(ChatFormatting.GRAY));
   }
 }

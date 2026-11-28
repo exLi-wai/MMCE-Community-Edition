@@ -17,8 +17,7 @@ public final class AstralIntegration {
   private static final DeferredRegister<TransmissionNodeProvider<?>> NODES = DeferredRegister
       .create(RegistriesAS.KEY_TRANSMISSION_NODES, ModularMachine.MODID);
 
-  static final DeferredHolder<TransmissionNodeProvider<?>, OutputProvider> OUTPUT = NODES
-      .register("starlight_output", OutputProvider::new);
+  static final DeferredHolder<TransmissionNodeProvider<?>, OutputProvider> OUTPUT = NODES.register("starlight_output", OutputProvider::new);
 
   private AstralIntegration() {
   }

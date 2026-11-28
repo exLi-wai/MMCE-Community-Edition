@@ -42,8 +42,7 @@ final class FactoryControllerTooltipProvider implements IBlockComponentProvider,
     data.putString(PREFIX + "failure", factory.verificationFailure().name());
     if (factory.getLevel() instanceof ServerLevel level) {
       ControllerOwnershipTooltip.appendServerData(data, level, factory.getBlockPos());
-      MachineControllerApi.structureDiagnostic(level, factory.getBlockPos())
-          .ifPresent(diagnostic -> ControllerDiagnosticTooltip.capture(data, DIAGNOSTIC, diagnostic));
+      MachineControllerApi.structureDiagnostic(level, factory.getBlockPos()).ifPresent(diagnostic -> ControllerDiagnosticTooltip.capture(data, DIAGNOSTIC, diagnostic));
     }
     var performance = factory.performance();
     data.putInt(PREFIX + "tick_micros", performance.tickMicros());
@@ -86,22 +85,16 @@ final class FactoryControllerTooltipProvider implements IBlockComponentProvider,
     for (int i = 0; i < count; i++) {
       String key = PREFIX + i + "_";
       tooltip.add(
-          Component.translatable(
-              "jade.mmcece.factory.thread",
-              data.getString(key + "id"),
+              Component.translatable("jade.mmcece.factory.thread", data.getString(key + "id"),
               ControllerStatusFormat.factoryThreadState(data.getString(key + "state"))));
       String reason = data.getString(key + "reason");
       if (!"NONE".equals(reason)) {
-        tooltip.add(
-            Component.translatable("jade.mmcece.factory.reason", ControllerStatusFormat.factoryThreadReason(reason)));
+        tooltip.add(Component.translatable("jade.mmcece.factory.reason", ControllerStatusFormat.factoryThreadReason(reason)));
       }
       if (data.getBoolean(key + "has_run")) {
         int progress = data.getInt(key + "progress");
         int duration = data.getInt(key + "duration");
-        tooltip.add(
-            Component.translatable(
-                "jade.mmcece.factory.progress",
-                ControllerStatusFormat.progressPercent(progress, duration)));
+        tooltip.add(Component.translatable("jade.mmcece.factory.progress", ControllerStatusFormat.progressPercent(progress, duration)));
       }
     }
     ControllerDiagnosticTooltip.appendPerformance(

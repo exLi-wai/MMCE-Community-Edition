@@ -16,9 +16,9 @@ import net.minecraft.world.level.Level;
 final class StarlightOutputNode extends SimpleTransmissionNode implements TransmissionSourceNode {
   static final MapCodec<StarlightOutputNode> CODEC = RecordCodecBuilder.mapCodec(
       instance -> instance
-          .group(
-              BlockPos.CODEC.fieldOf("pos").forGetter(StarlightOutputNode::getNodePos),
-              LinkContainer.CODEC.fieldOf("links").forGetter(node -> node.linkContainer))
+          .group(BlockPos.CODEC.fieldOf("pos").forGetter(StarlightOutputNode::getNodePos),
+                  LinkContainer.CODEC.fieldOf("links").forGetter(node -> node.linkContainer)
+          )
           .apply(instance, StarlightOutputNode::new));
 
   StarlightOutputNode(BlockPos position, LinkContainer links) {
@@ -39,8 +39,7 @@ final class StarlightOutputNode extends SimpleTransmissionNode implements Transm
   @Override
   public void updateLinkStateChange(ServerLevel level, BlockPos other, boolean linked) {
     super.updateLinkStateChange(level, other, linked);
-    StarlightTransmissionLevelHelper.getInstance().getHandler(level)
-        .ifPresent(handler -> handler.notifyNodeChange(this));
+    StarlightTransmissionLevelHelper.getInstance().getHandler(level).ifPresent(handler -> handler.notifyNodeChange(this));
   }
 
   @Override

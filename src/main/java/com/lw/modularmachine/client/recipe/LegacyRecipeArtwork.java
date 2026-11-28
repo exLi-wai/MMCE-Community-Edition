@@ -4,6 +4,7 @@ import com.breakinblocks.neovitae.common.recipe.meteor.MeteorRecipeHelper;
 import com.leclowndu93150.thaumaturge.api.aspect.AspectKnowledge;
 import com.leclowndu93150.thaumaturge.api.client.AspectRendering;
 import com.lw.modularmachine.api.recipe.MeteorRecipeData;
+import com.lw.modularmachine.client.recipe.LegacyRecipeResources.Artwork;
 import com.lw.modularmachine.integration.astral.StarlightHatch;
 import com.lw.modularmachine.integration.thaumaturge.EssentiaHatch;
 import com.lw.modularmachine.util.Mods;
@@ -41,56 +42,41 @@ final class LegacyRecipeArtwork {
   private LegacyRecipeArtwork() {
   }
 
-  static LegacyRecipeResources.Artwork aura(String kind, String amount) {
-    var id = kind.isEmpty() ? null : ResourceLocation.tryParse(kind);
-    return (graphics, x, y, tick) -> {
-      if (Mods.NATURES_AURA.isLoaded()) {
-        LegacyRecipeResources.drawIcon(graphics, AURA_BOTTLE, x, y);
-        LegacyRecipeResources.tint(graphics, Aura.color(id));
-        LegacyRecipeResources.drawIcon(graphics, AURA_OVERLAY, x, y);
-        graphics.setColor(1, 1, 1, 1);
-      } else {
-        graphics.renderItem(BOTTLE, x, y);
-      }
-      LegacyRecipeResources.countLabel(graphics, x, y, amount);
-    };
+  private static Artwork optionalIcon(Mods mod, Artwork artwork, ItemStack fallback) {
+    return mod.isLoaded() ? artwork : (graphics, x, y, tick) -> graphics.renderItem(fallback, x, y);
   }
 
-  static LegacyRecipeResources.Artwork starlight() {
+  static Artwork aura(String kind, String amount) {
+    var id = kind.isEmpty() ? null : ResourceLocation.tryParse(kind);
+    return optionalIcon(Mods.NATURES_AURA, (graphics, x, y, tick) -> {
+      LegacyRecipeResources.drawIcon(graphics, AURA_BOTTLE, x, y);
+      LegacyRecipeResources.tint(graphics, Aura.color(id));
+      try {
+        LegacyRecipeResources.drawIcon(graphics, AURA_OVERLAY, x, y);
+      } finally {
+        graphics.setColor(1, 1, 1, 1);
+      }
+    }, BOTTLE).withCount(amount);
+  }
+
+  static Artwork starlight() {
     var stack = BuiltInRegistries.ITEM
         .getOptional(ResourceLocation.fromNamespaceAndPath(Mods.ASTRAL_SORCERY.modid, "shifting_star"))
         .map(ItemStack::new).orElse(NETHER_STAR);
     return (graphics, x, y, tick) -> graphics.renderItem(stack, x, y);
   }
 
-  static LegacyRecipeResources.Artwork will(String kind, String amount) {
+  static Artwork will(String kind, String amount) {
     var texture = LegacyRecipeResources.texture(Mods.NEO_VITAE, "item/spiritus_gem_grand_" + kind);
-    return (graphics, x, y, tick) -> {
-      if (Mods.NEO_VITAE.isLoaded()) {
-        LegacyRecipeResources.drawIcon(graphics, texture, x, y);
-      } else {
-        graphics.renderItem(WILL_ICON, x, y);
-      }
-      LegacyRecipeResources.countLabel(graphics, x, y, amount);
-    };
+    return optionalIcon(Mods.NEO_VITAE, LegacyRecipeResources.sprite(texture), WILL_ICON).withCount(amount);
   }
 
-  static LegacyRecipeResources.Artwork lifeEssence() {
-    return (graphics, x, y, tick) -> {
-      if (Mods.NEO_VITAE.isLoaded()) {
-        LegacyRecipeResources.drawIcon(graphics, BLOOD_ORB, x, y);
-      } else {
-        graphics.renderItem(LIFE_ESSENCE_ICON, x, y);
-      }
-    };
+  static Artwork lifeEssence() {
+    return optionalIcon(Mods.NEO_VITAE, LegacyRecipeResources.sprite(BLOOD_ORB), LIFE_ESSENCE_ICON);
   }
 
-  static void essentia(GuiGraphics graphics, ResourceLocation id, int x, int y) {
-    if (Mods.THAUMATURGE.isLoaded()) {
-      Essentia.draw(graphics, id, x, y);
-    } else {
-      graphics.renderItem(BOTTLE, x, y);
-    }
+  static Artwork essentia(ResourceLocation id) {
+    return optionalIcon(Mods.THAUMATURGE, (graphics, x, y, tick) -> Essentia.draw(graphics, id, x, y), BOTTLE);
   }
 
   static Component aspectName(ResourceLocation id) {

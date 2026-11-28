@@ -1,6 +1,7 @@
 package com.lw.modularmachine.integration.jei;
 
 import com.lw.modularmachine.client.preview.ClientMachineCatalog;
+import com.lw.modularmachine.client.preview.StructureThumbnail;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.minecraft.registry.RegisteredMachineItems;
 import java.util.List;
@@ -38,11 +39,11 @@ final class MachineStructureJeiCategory implements IRecipeCategory<ClientMachine
   }
   @Override
   public int getWidth() {
-    return 184;
+    return StructureThumbnail.WIDTH;
   }
   @Override
   public int getHeight() {
-    return 220;
+    return StructureThumbnail.HEIGHT;
   }
   @Override
   public boolean needsRecipeBorder() {

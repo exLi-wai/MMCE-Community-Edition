@@ -21,10 +21,7 @@ public final class EmbersIntegration {
   }
 
   private static void registerCapabilities(RegisterCapabilitiesEvent event) {
-    event.registerBlockEntity(
-        EmbersCapabilities.EMBER_BLOCK_CAPABILITY,
-        MachineRegistries.EMBER_INPUT_ENTITY.get(),
-        (hatch, side) -> new InputCapability(hatch));
+    event.registerBlockEntity(EmbersCapabilities.EMBER_BLOCK_CAPABILITY, MachineRegistries.EMBER_INPUT_ENTITY.get(), (hatch, side) -> new InputCapability(hatch));
   }
 
   private static final class InputCapability extends DefaultEmberCapability {

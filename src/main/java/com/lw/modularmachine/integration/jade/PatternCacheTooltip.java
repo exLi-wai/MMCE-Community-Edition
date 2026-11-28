@@ -143,7 +143,7 @@ final class PatternCacheTooltip {
   private static void putNameIfDifferent(CompoundTag row, BlockAccessor accessor, Component name, Component displayName) {
     if (!name.equals(displayName)) {
       var encoded = ComponentSerialization.CODEC.encodeStart(accessor.nbtOps(), name).result()
-          .filter(tag -> tag.sizeInBytes() <= 2048).orElseGet(() -> StringTag.valueOf(name.getString(128)));
+              .filter(tag -> tag.sizeInBytes() <= 2048).orElseGet(() -> StringTag.valueOf(name.getString(128)));
       row.put("name", encoded);
     }
   }

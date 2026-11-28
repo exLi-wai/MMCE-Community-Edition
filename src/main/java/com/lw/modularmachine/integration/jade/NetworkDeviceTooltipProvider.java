@@ -149,13 +149,9 @@ final class NetworkDeviceTooltipProvider implements IBlockComponentProvider, ISe
     } catch (IllegalArgumentException invalid) {
       return;
     }
-    tooltip.add(
-        Component.translatable("jade.mmcece.network." + status.name().toLowerCase(Locale.ROOT))
-            .withStyle(status.color));
+    tooltip.add(Component.translatable("jade.mmcece.network." + status.name().toLowerCase(Locale.ROOT)).withStyle(status.color));
     if (data.contains(TARGET, Tag.TAG_LONG)) {
-      tooltip.add(
-          Component.translatable("jade.mmcece.network.target", BlockPos.of(data.getLong(TARGET)).toShortString())
-              .withStyle(ChatFormatting.GRAY));
+      tooltip.add(Component.translatable("jade.mmcece.network.target", BlockPos.of(data.getLong(TARGET)).toShortString()).withStyle(ChatFormatting.GRAY));
     }
     PatternCacheDisplay.append(tooltip, accessor);
   }

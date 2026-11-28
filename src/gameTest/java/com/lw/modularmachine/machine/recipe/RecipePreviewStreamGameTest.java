@@ -7,6 +7,8 @@ import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.MapLike;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
+import com.lw.modularmachine.client.recipe.MachineRecipeLayout.Kind;
+import com.lw.modularmachine.client.recipe.MachineRecipeLayout.Part;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.PortKind;
@@ -114,6 +116,22 @@ public final class RecipePreviewStreamGameTest {
     }
     for (var row : json.getAsJsonArray("outputs")) {
       helper.assertTrue(!row.getAsJsonObject().has("preview_stack"), "Absent output preview became an explicit stack");
+    }
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16", timeoutTicks = 80)
+  public static void viewer_item_parts_select_declared_side_and_row(GameTestHelper helper) {
+    var recipe = MachineRecipe.CODEC.codec()
+        .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), root()).getOrThrow();
+    long[] inputs = {3_000_000_000L, 2, 4};
+    long[] outputs = {3, 5};
+    for (boolean input : new boolean[]{true, false}) {
+      var amounts = input ? inputs : outputs;
+      for (int index = 0; index < amounts.length; index++) {
+        var row = new Part(Kind.ITEM, input, index, 4, 18).itemAmount(recipe);
+        helper.assertTrue(row.amount() == amounts[index], "Incorrect viewer item side or row " + index);
+      }
     }
     helper.succeed();
   }

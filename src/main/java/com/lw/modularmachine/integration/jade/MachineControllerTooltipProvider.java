@@ -59,8 +59,7 @@ final class MachineControllerTooltipProvider implements IBlockComponentProvider,
       var performance = controller.performance();
       data.putInt(PERFORMANCE + "_tick", performance.tickMicros());
       data.putInt(PERFORMANCE + "_search", performance.searchMicros());
-      snapshot.structureDiagnostic()
-          .ifPresent(diagnostic -> ControllerDiagnosticTooltip.capture(data, DIAGNOSTIC, diagnostic));
+      snapshot.structureDiagnostic().ifPresent(diagnostic -> ControllerDiagnosticTooltip.capture(data, DIAGNOSTIC, diagnostic));
       snapshot.recipeInputDiagnostic().ifPresent(diagnostic -> {
         data.putString(INPUT_DIAGNOSTIC + "_recipe", diagnostic.recipeId().toString());
         var shortages = diagnostic.shortages();
@@ -96,9 +95,7 @@ final class MachineControllerTooltipProvider implements IBlockComponentProvider,
       return;
     }
     tooltip.add(Component.translatable("jade.mmcece.structure." + structure.name().toLowerCase(Locale.ROOT)));
-    tooltip.add(
-        Component.translatable(
-            data.getBoolean(PRODUCTION) ? "jade.mmcece.production.ready" : "jade.mmcece.production.paused"));
+    tooltip.add(Component.translatable(data.getBoolean(PRODUCTION) ? "jade.mmcece.production.ready" : "jade.mmcece.production.paused"));
     if (structure == VerificationState.INVALID) {
       tooltip.add(ControllerStatusFormat.structureFailure(data.getString(FAILURE)));
       ControllerDiagnosticTooltip.append(tooltip, data, DIAGNOSTIC);
@@ -127,8 +124,7 @@ final class MachineControllerTooltipProvider implements IBlockComponentProvider,
         tooltip.add(Component.translatable("jade.mmcece.run." + runState.name().toLowerCase(Locale.ROOT)));
         int progress = data.getInt("mmcece:progress_value");
         int duration = data.getInt("mmcece:duration_value");
-        tooltip.add(
-            Component.translatable("jade.mmcece.progress", ControllerStatusFormat.progressPercent(progress, duration)));
+        tooltip.add(Component.translatable("jade.mmcece.progress", ControllerStatusFormat.progressPercent(progress, duration)));
       }
     }
     ControllerStatusFormat.jadeRecipeStatus(data.getString(RUN_STATUS), hasRun).ifPresent(tooltip::add);
@@ -137,7 +133,8 @@ final class MachineControllerTooltipProvider implements IBlockComponentProvider,
           tooltip,
           data.getInt(PERFORMANCE + "_tick"),
           data.getInt(PERFORMANCE + "_search"),
-          StructureService.workMode());
+          StructureService.workMode()
+      );
     }
   }
 

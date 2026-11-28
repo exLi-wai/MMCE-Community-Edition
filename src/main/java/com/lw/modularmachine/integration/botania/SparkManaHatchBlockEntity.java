@@ -30,8 +30,7 @@ public final class SparkManaHatchBlockEntity extends BufferedRecipeHatchBlockEnt
   private int lastSyncedMana = -1;
 
   public SparkManaHatchBlockEntity(BlockPos position, BlockState state) {
-    super(MachineRegistries.SPARK_MANA_ENTITY.get(), position, state, MachineConfig.sparkManaCapacity(), MANA,
-        state.is(MachineRegistries.SPARK_MANA_INPUT.get()));
+    super(MachineRegistries.SPARK_MANA_ENTITY.get(), position, state, MachineConfig.sparkManaCapacity(), MANA, state.is(MachineRegistries.SPARK_MANA_INPUT.get()));
     input = state.is(MachineRegistries.SPARK_MANA_INPUT.get());
   }
 
