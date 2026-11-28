@@ -16,39 +16,26 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Network configuration and read-only buffers; inventory clicks never move
  * buffer contents.
  */
-public final class NetworkPortMenu extends AbstractContainerMenu {
+public final class NetworkPortMenu extends PlayerInventoryMenu {
   private final NetworkPortBlockEntity port;
-  private final Player viewer;
   private final UUID session = UUID.randomUUID();
   private long sequence;
   private NetworkPortPayloads.Status status;
   private NetworkPortPayloads.Status lastSent;
 
   public NetworkPortMenu(int id, Inventory inventory, FriendlyByteBuf data) {
-    this(id, inventory, requirePort(inventory, data));
-  }
-
-  private static NetworkPortBlockEntity requirePort(Inventory inventory, FriendlyByteBuf data) {
-    if (inventory.player.level().getBlockEntity(data.readBlockPos()) instanceof NetworkPortBlockEntity port) {
-      return port;
-    }
-    throw new IllegalStateException("Missing network port while opening menu");
+    this(id, inventory, MenuBlockEntities.read(inventory, data, NetworkPortBlockEntity.class, "network port"));
   }
 
   public NetworkPortMenu(int id, Inventory inventory, NetworkPortBlockEntity port) {
-    super(MachineRegistries.NETWORK_PORT_MENU.get(), id);
+    super(MachineRegistries.NETWORK_PORT_MENU.get(), id, inventory, port.kind().isInput() ? 123 : 113);
     this.port = port;
-    viewer = inventory.player;
-    int inventoryY = port.kind().isInput() ? 123 : 113;
-    PlayerInventorySlots.add(inventory, this::addSlot, 8, inventoryY, inventoryY + 58);
   }
 
   public NetworkPortBlockEntity port() {
@@ -201,11 +188,7 @@ public final class NetworkPortMenu extends AbstractContainerMenu {
 
   @Override
   public boolean stillValid(Player player) {
-    return !port.isRemoved()
-        && port.schemaSupported()
-        && port.getLevel() == player.level()
-        && player.level().getBlockEntity(port.getBlockPos()) == port
-        && player.distanceToSqr(port.getBlockPos().getCenter()) <= 64;
+    return !port.isRemoved() && port.schemaSupported() && PlayerInventorySlots.withinReach(player, port);
   }
 
   @Override
@@ -233,13 +216,5 @@ public final class NetworkPortMenu extends AbstractContainerMenu {
   @Override
   public boolean clickMenuButton(Player player, int button) {
     return stillValid(player) && GroupInputMenu.open(player, port, button);
-  }
-
-  @Override
-  public ItemStack quickMoveStack(Player player, int index) {
-    if (!stillValid(player)) {
-      return ItemStack.EMPTY;
-    }
-    return PlayerInventorySlots.quickMove(player, index, slots, this::moveItemStackTo);
   }
 }

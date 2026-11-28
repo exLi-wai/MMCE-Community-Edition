@@ -10,15 +10,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Server-owned group configuration; editing never moves inventory contents. */
-public final class GroupInputMenu extends AbstractContainerMenu {
+public final class GroupInputMenu extends PlayerInventoryMenu {
   public static final int OPEN_BUTTON = 100;
   private final MachinePortBlockEntity port;
-  private final Player viewer;
   private final UUID session = UUID.randomUUID();
   private GroupInputPayloads.Status status;
   private GroupInputPayloads.Status lastSent;
@@ -28,18 +25,16 @@ public final class GroupInputMenu extends AbstractContainerMenu {
   }
 
   private static MachinePortBlockEntity requirePort(Inventory inventory, FriendlyByteBuf data) {
-    if (inventory.player.level().getBlockEntity(data.readBlockPos()) instanceof MachinePortBlockEntity port
-        && port.canGroupInput()) {
+    var port = MenuBlockEntities.read(inventory, data, MachinePortBlockEntity.class, "groupable input port");
+    if (port.canGroupInput()) {
       return port;
     }
     throw new IllegalStateException("Missing groupable input port while opening menu");
   }
 
   public GroupInputMenu(int id, Inventory inventory, MachinePortBlockEntity port) {
-    super(MachineRegistries.GROUP_INPUT_MENU.get(), id);
+    super(MachineRegistries.GROUP_INPUT_MENU.get(), id, inventory, 84);
     this.port = port;
-    viewer = inventory.player;
-    PlayerInventorySlots.add(inventory, this::addSlot, 8, 84, 142);
   }
 
   public static boolean open(Player player, MachinePortBlockEntity port, int button) {
@@ -99,11 +94,7 @@ public final class GroupInputMenu extends AbstractContainerMenu {
   }
 
   private static boolean valid(Player player, MachinePortBlockEntity port) {
-    return !port.isRemoved()
-        && port.schemaSupported()
-        && port.getLevel() == player.level()
-        && player.level().getBlockEntity(port.getBlockPos()) == port
-        && player.distanceToSqr(port.getBlockPos().getCenter()) <= 64;
+    return !port.isRemoved() && port.schemaSupported() && PlayerInventorySlots.withinReach(player, port);
   }
 
   @Override
@@ -140,13 +131,5 @@ public final class GroupInputMenu extends AbstractContainerMenu {
     }
 
     return true;
-  }
-
-  @Override
-  public ItemStack quickMoveStack(Player player, int index) {
-    if (!stillValid(player)) {
-      return ItemStack.EMPTY;
-    }
-    return PlayerInventorySlots.quickMove(player, index, slots, this::moveItemStackTo);
   }
 }

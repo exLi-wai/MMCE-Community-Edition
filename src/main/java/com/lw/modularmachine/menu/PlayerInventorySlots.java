@@ -9,7 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jetbrains.annotations.ApiStatus;
 
-/** Shared legacy player slot order and inventory-only shift-click behavior. */
+/** Shared legacy player slot order and shift-click destinations. */
 @ApiStatus.Internal
 final class PlayerInventorySlots {
   private PlayerInventorySlots() {
@@ -43,6 +43,30 @@ final class PlayerInventorySlots {
     boolean move(ItemStack stack, int start, int end, boolean reverse);
   }
 
+  static boolean moveBetweenMachineAndPlayer(ItemStack stack, int index, int firstPlayerSlot, int slotCount, Mover mover) {
+    if (index < firstPlayerSlot) {
+      return mover.move(stack, firstPlayerSlot, slotCount, true);
+    }
+    return mover.move(stack, 0, firstPlayerSlot, false);
+  }
+
+  static boolean moveBetweenInventoryAndHotbar(ItemStack stack, int index, int firstPlayerSlot, int slotCount, Mover mover) {
+    int hotbar = firstPlayerSlot + 27;
+    if (index < hotbar) {
+      return mover.move(stack, hotbar, slotCount, false);
+    }
+    return mover.move(stack, firstPlayerSlot, hotbar, false);
+  }
+
+  static void finishMove(Player player, Slot slot, ItemStack remaining) {
+    if (remaining.isEmpty()) {
+      slot.setByPlayer(ItemStack.EMPTY);
+    } else {
+      slot.setChanged();
+    }
+    slot.onTake(player, remaining);
+  }
+
   /** Caller checks menu validity before passing its player-only slot list. */
   static ItemStack quickMove(Player player, int index, List<Slot> slots, Mover mover) {
     if (index < 0 || index >= slots.size() || !slots.get(index).hasItem()) {
@@ -50,9 +74,7 @@ final class PlayerInventorySlots {
     }
     var slot = slots.get(index);
     var original = slot.getItem().copy();
-    int start = index < 27 ? 27 : 0;
-    int end = index < 27 ? 36 : 27;
-    if (!mover.move(slot.getItem(), start, end, false)) {
+    if (!moveBetweenInventoryAndHotbar(slot.getItem(), index, 0, 36, mover)) {
       return ItemStack.EMPTY;
     }
     if (slot.getItem().isEmpty()) {

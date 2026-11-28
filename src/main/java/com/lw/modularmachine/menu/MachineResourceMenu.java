@@ -8,35 +8,23 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-public final class MachineResourceMenu extends AbstractContainerMenu {
+public final class MachineResourceMenu extends PlayerInventoryMenu {
   private final MachinePortBlockEntity port;
-  private final Player viewer;
   private MachinePayloads.ResourcePortStatusPayload status;
   private MachinePayloads.ResourcePortStatusPayload lastSentStatus;
 
   public MachineResourceMenu(int id, Inventory inventory, FriendlyByteBuf data) {
-    this(id, inventory, requirePort(inventory, data));
-  }
-
-  private static MachinePortBlockEntity requirePort(Inventory inventory, FriendlyByteBuf data) {
-    if (inventory.player.level().getBlockEntity(data.readBlockPos()) instanceof MachinePortBlockEntity port) {
-      return port;
-    }
-    throw new IllegalStateException("Missing resource port while opening menu");
+    this(id, inventory, MenuBlockEntities.read(inventory, data, MachinePortBlockEntity.class, "resource port"));
   }
 
   public MachineResourceMenu(int id, Inventory inventory, MachinePortBlockEntity port) {
-    super(MachineRegistries.RESOURCE_MENU.get(), id);
+    super(MachineRegistries.RESOURCE_MENU.get(), id, inventory, 84);
     this.port = port;
-    this.viewer = inventory.player;
     if (viewer instanceof ServerPlayer) {
       this.lastSentStatus = MachinePayloads.resourceStatus(port);
     }
-    PlayerInventorySlots.add(inventory, this::addSlot, 8, 84, 142);
   }
 
   public MachinePortBlockEntity port() {
@@ -61,14 +49,6 @@ public final class MachineResourceMenu extends AbstractContainerMenu {
   @Override
   public boolean stillValid(Player player) {
     return !port.isRemoved() && port.schemaSupported() && PlayerInventorySlots.withinReach(player, port);
-  }
-
-  @Override
-  public ItemStack quickMoveStack(Player player, int index) {
-    if (!stillValid(player)) {
-      return ItemStack.EMPTY;
-    }
-    return PlayerInventorySlots.quickMove(player, index, slots, this::moveItemStackTo);
   }
 
   @Override

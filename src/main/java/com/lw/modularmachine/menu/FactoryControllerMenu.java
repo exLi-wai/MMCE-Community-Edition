@@ -34,14 +34,8 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu {
   }
 
   public FactoryControllerMenu(int id, Inventory inventory, FriendlyByteBuf data) {
-    this(id, inventory, requireFactory(inventory, data));
-  }
-
-  private static FactoryControllerBlockEntity requireFactory(Inventory inventory, FriendlyByteBuf data) {
-    if (inventory.player.level().getBlockEntity(data.readBlockPos()) instanceof FactoryControllerBlockEntity factory) {
-      return factory;
-    }
-    throw new IllegalStateException("Missing factory controller while opening menu");
+    this(id, inventory,
+        MenuBlockEntities.read(inventory, data, FactoryControllerBlockEntity.class, "factory controller"));
   }
 
   public FactoryControllerMenu(int id, Inventory inventory, FactoryControllerBlockEntity factory) {
@@ -118,14 +112,7 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu {
 
   @Override
   public boolean stillValid(Player player) {
-    return !factory.isRemoved()
-        && factory.persistentStateValid()
-        && factory.getLevel() == player.level()
-        && player.level().getBlockEntity(factory.getBlockPos()) == factory
-        && player.distanceToSqr(
-            factory.getBlockPos().getX() + .5,
-            factory.getBlockPos().getY() + .5,
-            factory.getBlockPos().getZ() + .5) <= 64;
+    return !factory.isRemoved() && factory.persistentStateValid() && PlayerInventorySlots.withinReach(player, factory);
   }
 
   @Override

@@ -125,26 +125,14 @@ public final class LegacyHatchMenu extends AbstractContainerMenu {
     }
     var stack = slot.getItem();
     var original = stack.copy();
-    if (index < start) {
-      if (!moveItemStackTo(stack, start, slots.size(), true)) {
-        return ItemStack.EMPTY;
-      }
-    } else if (!moveItemStackTo(stack, 0, start, false)) {
-      int hotbar = start + 27;
-      if (!(index < hotbar ? moveItemStackTo(stack, hotbar, slots.size(), false) : moveItemStackTo(
-          stack,
-          start,
-          hotbar,
-          false))) {
+    if (!PlayerInventorySlots.moveBetweenMachineAndPlayer(stack, index, start, slots.size(), this::moveItemStackTo)) {
+      if (index < start
+          || !PlayerInventorySlots
+              .moveBetweenInventoryAndHotbar(stack, index, start, slots.size(), this::moveItemStackTo)) {
         return ItemStack.EMPTY;
       }
     }
-    if (stack.isEmpty()) {
-      slot.setByPlayer(ItemStack.EMPTY);
-    } else {
-      slot.setChanged();
-    }
-    slot.onTake(player, stack);
+    PlayerInventorySlots.finishMove(player, slot, stack);
     return original;
   }
 }

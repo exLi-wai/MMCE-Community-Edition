@@ -39,19 +39,17 @@ public final class MachinePortMenu extends AbstractContainerMenu {
     if (data.readVarInt() != OPEN_VERSION) {
       throw new IllegalStateException("Unsupported machine port menu version");
     }
-    if (inventory.player.level().getBlockEntity(data.readBlockPos()) instanceof MachinePortBlockEntity port) {
-      int slots = data.readVarInt();
-      int writable = data.readVarInt();
-      if (slots <= 0
-          || slots > MachineConfig.MAX_RETAINED_ITEM_BUS_SLOTS
-          || writable <= 0
-          || writable > MachineConfig.MAX_ITEM_BUS_SLOTS
-          || writable > slots) {
-        throw new IllegalStateException("Invalid machine port menu slot count");
-      }
-      return new OpenData(port, slots, writable);
+    var port = MenuBlockEntities.read(inventory, data, MachinePortBlockEntity.class, "machine port");
+    int slots = data.readVarInt();
+    int writable = data.readVarInt();
+    if (slots <= 0
+        || slots > MachineConfig.MAX_RETAINED_ITEM_BUS_SLOTS
+        || writable <= 0
+        || writable > MachineConfig.MAX_ITEM_BUS_SLOTS
+        || writable > slots) {
+      throw new IllegalStateException("Invalid machine port menu slot count");
     }
-    throw new IllegalStateException("Missing machine port while opening menu");
+    return new OpenData(port, slots, writable);
   }
 
   private MachinePortMenu(int id, Inventory inventory, OpenData data) {
@@ -250,21 +248,11 @@ public final class MachinePortMenu extends AbstractContainerMenu {
     }
     ItemStack stack = slot.getItem();
     ItemStack original = stack.copy();
-    if (index < portSlots) {
-      if (!moveItemStackTo(stack, portSlots, slots.size(), true)) {
-        return ItemStack.EMPTY;
-      }
-    } else {
-      if (!moveItemStackTo(stack, 0, portSlots, false)) {
-        return ItemStack.EMPTY;
-      }
+    if (!PlayerInventorySlots
+        .moveBetweenMachineAndPlayer(stack, index, portSlots, slots.size(), this::moveItemStackTo)) {
+      return ItemStack.EMPTY;
     }
-    if (stack.isEmpty()) {
-      slot.setByPlayer(ItemStack.EMPTY);
-    } else {
-      slot.setChanged();
-    }
-    slot.onTake(player, stack);
+    PlayerInventorySlots.finishMove(player, slot, stack);
     return original;
   }
 }

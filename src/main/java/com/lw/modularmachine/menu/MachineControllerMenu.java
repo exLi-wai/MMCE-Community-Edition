@@ -34,15 +34,8 @@ public final class MachineControllerMenu extends ControllerBlueprintMenu {
   }
 
   public MachineControllerMenu(int id, Inventory inventory, FriendlyByteBuf data) {
-    this(id, inventory, requireController(inventory, data));
-  }
-
-  private static MachineControllerBlockEntity requireController(Inventory inventory, FriendlyByteBuf data) {
-    if (inventory.player.level()
-        .getBlockEntity(data.readBlockPos()) instanceof MachineControllerBlockEntity controller) {
-      return controller;
-    }
-    throw new IllegalStateException("Missing machine controller while opening menu");
+    this(id, inventory,
+        MenuBlockEntities.read(inventory, data, MachineControllerBlockEntity.class, "machine controller"));
   }
 
   public MachineControllerMenu(int id, Inventory inventory, MachineControllerBlockEntity controller) {
@@ -69,12 +62,7 @@ public final class MachineControllerMenu extends ControllerBlueprintMenu {
   public boolean stillValid(Player player) {
     return !controller.isRemoved()
         && controller.schemaSupported()
-        && controller.getLevel() == player.level()
-        && player.level().getBlockEntity(controller.getBlockPos()) == controller
-        && player.distanceToSqr(
-            controller.getBlockPos().getX() + .5,
-            controller.getBlockPos().getY() + .5,
-            controller.getBlockPos().getZ() + .5) <= 64;
+        && PlayerInventorySlots.withinReach(player, controller);
   }
 
   @Override

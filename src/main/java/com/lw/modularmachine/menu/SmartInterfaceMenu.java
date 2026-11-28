@@ -8,32 +8,20 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-public final class SmartInterfaceMenu extends AbstractContainerMenu {
+public final class SmartInterfaceMenu extends PlayerInventoryMenu {
   private final SmartInterfaceBlockEntity smart;
-  private final Player viewer;
   private SmartInterfacePayloads.Status status;
   private SmartInterfacePayloads.Status lastSent;
 
   public SmartInterfaceMenu(int id, Inventory inventory, FriendlyByteBuf data) {
-    this(id, inventory, require(inventory, data));
-  }
-
-  private static SmartInterfaceBlockEntity require(Inventory inventory, FriendlyByteBuf data) {
-    if (inventory.player.level().getBlockEntity(data.readBlockPos()) instanceof SmartInterfaceBlockEntity smart) {
-      return smart;
-    }
-    throw new IllegalStateException("Missing smart interface while opening menu");
+    this(id, inventory, MenuBlockEntities.read(inventory, data, SmartInterfaceBlockEntity.class, "smart interface"));
   }
 
   public SmartInterfaceMenu(int id, Inventory inventory, SmartInterfaceBlockEntity smart) {
-    super(MachineRegistries.SMART_INTERFACE_MENU.get(), id);
+    super(MachineRegistries.SMART_INTERFACE_MENU.get(), id, inventory, 84);
     this.smart = smart;
-    viewer = inventory.player;
-    PlayerInventorySlots.add(inventory, this::addSlot, 8, 84, 142);
   }
 
   public SmartInterfaceBlockEntity smart() {
@@ -89,37 +77,6 @@ public final class SmartInterfaceMenu extends AbstractContainerMenu {
 
   @Override
   public boolean stillValid(Player player) {
-    return !smart.isRemoved()
-        && smart.getLevel() == player.level()
-        && player.level().getBlockEntity(smart.getBlockPos()) == smart
-        && player.distanceToSqr(
-            smart.getBlockPos().getX() + .5,
-            smart.getBlockPos().getY() + .5,
-            smart.getBlockPos().getZ() + .5) <= 64;
-  }
-
-  @Override
-  public ItemStack quickMoveStack(Player player, int index) {
-    if (!stillValid(player) || index < 0 || index >= slots.size() || !slots.get(index).hasItem()) {
-      return ItemStack.EMPTY;
-    }
-    var slot = slots.get(index);
-    var before = slot.getItem().copy();
-    boolean moved = index < 27 ? moveItemStackTo(slot.getItem(), 27, 36, false) : moveItemStackTo(
-        slot.getItem(),
-        0,
-        27,
-        false);
-    if (!moved) {
-      return ItemStack.EMPTY;
-    }
-    if (slot.getItem().isEmpty()) {
-      slot.set(ItemStack.EMPTY);
-    } else {
-      slot.setChanged();
-    }
-    slot.onTake(player, slot.getItem());
-
-    return before;
+    return !smart.isRemoved() && PlayerInventorySlots.withinReach(player, smart);
   }
 }

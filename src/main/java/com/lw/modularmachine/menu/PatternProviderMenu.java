@@ -32,18 +32,11 @@ public final class PatternProviderMenu extends AbstractContainerMenu {
   private PatternProviderPayloads.Status lastSent;
 
   public PatternProviderMenu(int id, Inventory inventory, FriendlyByteBuf data) {
-    this(id, inventory, requireProvider(inventory, data));
+    this(id, inventory, MenuBlockEntities.read(inventory, data, PatternProviderBlockEntity.class, "pattern provider"));
   }
 
   public static PatternProviderMenu fromNetwork(int id, Inventory inventory, FriendlyByteBuf data) {
     return new PatternProviderMenu(id, inventory, data);
-  }
-
-  private static PatternProviderBlockEntity requireProvider(Inventory inventory, FriendlyByteBuf data) {
-    if (inventory.player.level().getBlockEntity(data.readBlockPos()) instanceof PatternProviderBlockEntity provider) {
-      return provider;
-    }
-    throw new IllegalStateException("Missing pattern provider while opening menu");
   }
 
   public PatternProviderMenu(int id, Inventory inventory, PatternProviderBlockEntity provider) {
@@ -167,10 +160,7 @@ public final class PatternProviderMenu extends AbstractContainerMenu {
 
   @Override
   public boolean stillValid(Player player) {
-    return !provider.isRemoved()
-        && provider.getLevel() == player.level()
-        && player.level().getBlockEntity(provider.getBlockPos()) == provider
-        && player.distanceToSqr(provider.getBlockPos().getCenter()) <= 64;
+    return !provider.isRemoved() && PlayerInventorySlots.withinReach(player, provider);
   }
 
   @Override
@@ -271,11 +261,8 @@ public final class PatternProviderMenu extends AbstractContainerMenu {
     // Work on a copy: handlers may publish changes and must not see mutable cached
     // stacks.
     var remaining = original.copy();
-    if (index < PROVIDER_SLOTS ? !moveItemStackTo(remaining, PROVIDER_SLOTS, slots.size(), true) : !moveItemStackTo(
-        remaining,
-        0,
-        PROVIDER_SLOTS,
-        false)) {
+    if (!PlayerInventorySlots
+        .moveBetweenMachineAndPlayer(remaining, index, PROVIDER_SLOTS, slots.size(), this::moveItemStackTo)) {
       return ItemStack.EMPTY;
     }
     slot.setByPlayer(remaining);

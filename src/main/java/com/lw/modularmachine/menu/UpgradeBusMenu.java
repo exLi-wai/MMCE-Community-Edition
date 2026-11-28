@@ -19,14 +19,7 @@ public final class UpgradeBusMenu extends AbstractContainerMenu {
   private UpgradeBusPayloads.Status lastSentStatus;
 
   public UpgradeBusMenu(int id, Inventory inventory, FriendlyByteBuf data) {
-    this(id, inventory, requireBus(inventory, data));
-  }
-
-  private static UpgradeBusBlockEntity requireBus(Inventory inventory, FriendlyByteBuf data) {
-    if (inventory.player.level().getBlockEntity(data.readBlockPos()) instanceof UpgradeBusBlockEntity bus) {
-      return bus;
-    }
-    throw new IllegalStateException("Missing upgrade bus while opening menu");
+    this(id, inventory, MenuBlockEntities.read(inventory, data, UpgradeBusBlockEntity.class, "upgrade bus"));
   }
 
   public UpgradeBusMenu(int id, Inventory inventory, UpgradeBusBlockEntity bus) {
@@ -78,14 +71,7 @@ public final class UpgradeBusMenu extends AbstractContainerMenu {
 
   @Override
   public boolean stillValid(Player player) {
-    return !bus.isRemoved()
-        && bus.schemaSupported()
-        && bus.getLevel() == player.level()
-        && player.level().getBlockEntity(bus.getBlockPos()) == bus
-        && player.distanceToSqr(
-            bus.getBlockPos().getX() + .5,
-            bus.getBlockPos().getY() + .5,
-            bus.getBlockPos().getZ() + .5) <= 64;
+    return !bus.isRemoved() && bus.schemaSupported() && PlayerInventorySlots.withinReach(player, bus);
   }
 
   @Override
@@ -99,11 +85,8 @@ public final class UpgradeBusMenu extends AbstractContainerMenu {
     }
     var original = slot.getItem().copy();
     int busSlots = bus.tier().slots();
-    if (index < busSlots ? !moveItemStackTo(slot.getItem(), busSlots, slots.size(), true) : !moveItemStackTo(
-        slot.getItem(),
-        0,
-        busSlots,
-        false)) {
+    if (!PlayerInventorySlots
+        .moveBetweenMachineAndPlayer(slot.getItem(), index, busSlots, slots.size(), this::moveItemStackTo)) {
       return ItemStack.EMPTY;
     }
     if (index < busSlots) {
