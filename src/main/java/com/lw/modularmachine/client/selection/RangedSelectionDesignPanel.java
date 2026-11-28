@@ -57,6 +57,11 @@ final class RangedSelectionDesignPanel {
   }
 
   private record Bounds(int left, int top, int width, int height) {
+    ScreenRectangle tab(Page page) {
+      int tabWidth = (width - 20) / 3;
+      return new ScreenRectangle(left + 8 + page.ordinal() * (tabWidth + 2), top + 6, tabWidth, 18);
+    }
+
     int bottom() {
       return top + height;
     }
@@ -742,14 +747,19 @@ final class RangedSelectionDesignPanel {
     }
     graphics.fill(area.left(), area.top(), area.left() + area.width(), area.bottom(), 0xE6D5D5D5);
     graphics.renderOutline(area.left(), area.top(), area.width(), area.height(), 0xFF555555);
-    int tabWidth = (area.width() - 20) / 3;
     for (var tab : Page.values()) {
-      var control = new Control(tr(tab.label), tab.ordinal() * (tabWidth + 2), 0, tabWidth, true, () -> {
-      });
-      drawControl(graphics, control, area.left() + 8, area.top() + 6, mouseX, mouseY);
-      if (tab == page) {
-        graphics.renderOutline(area.left() + 8 + control.x(), area.top() + 6, tabWidth, 18, 0xFF205A70);
-      }
+      var bounds = area.tab(tab);
+      boolean highlighted = tab == page || bounds.containsPoint(mouseX, mouseY);
+      GuiButtons.Style.DESIGN.draw(
+          graphics,
+          font,
+          bounds.left(),
+          bounds.top(),
+          bounds.width(),
+          bounds.height(),
+          tr(tab.label),
+          true,
+          highlighted);
     }
     int bodyLeft = area.left() + 8, bodyTop = area.bodyTop() - form.scroll;
     var body = new ScreenRectangle(
@@ -772,8 +782,8 @@ final class RangedSelectionDesignPanel {
         if (bodyTop + control.y() + 18 <= area.bodyTop() || bodyTop + control.y() >= area.bodyBottom()) {
           continue;
         }
-        drawControl(graphics, control, bodyLeft, bodyTop, mouseX, mouseY);
-        if (area.bodyContains(mouseX, mouseY) && control.contains(mouseX, mouseY, bodyLeft, bodyTop)) {
+        boolean overControl = drawControl(graphics, control, bodyLeft, bodyTop, mouseX, mouseY);
+        if (overControl && area.bodyContains(mouseX, mouseY)) {
           hoveredLabel = control.label();
         }
       }
@@ -784,7 +794,7 @@ final class RangedSelectionDesignPanel {
       }
       return hoveredLabel;
     });
-    var apply = applyControl();
+    var apply = applyControl(area);
     drawControl(graphics, apply, area.left() + 8, area.bottom() - 40, mouseX, mouseY);
     int statusColor = form.error ? 0xFFAA0000 : 0xFF606060;
     trimmedText(graphics, font, form.status, area.left() + 8, area.bottom() - 15, area.bodyWidth(), statusColor);
@@ -803,16 +813,17 @@ final class RangedSelectionDesignPanel {
     }
   }
 
-  private Control applyControl() {
+  private Control applyControl(Bounds area) {
     boolean active = page != Page.PART || RangedSelectionClient.partEditor() != null;
-    return new Control(tr(page == Page.PART ? "save_part" : "apply"), 0, 0, bounds().bodyWidth(), active, this::apply);
+    return new Control(tr(page == Page.PART ? "save_part" : "apply"), 0, 0, area.bodyWidth(), active, this::apply);
   }
 
-  private void drawControl(GuiGraphics graphics, Control control, int left, int top, int mouseX, int mouseY) {
+  private boolean drawControl(GuiGraphics graphics, Control control, int left, int top, int mouseX, int mouseY) {
     int x = left + control.x(), y = top + control.y();
     boolean hovered = control.contains(mouseX, mouseY, left, top);
     GuiButtons.Style.DESIGN
         .draw(graphics, font, x, y, control.width(), 18, control.label(), control.enabled(), hovered);
+    return hovered;
   }
 
   boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -823,27 +834,20 @@ final class RangedSelectionDesignPanel {
       return true;
     }
     var area = bounds();
-    int tabWidth = (area.width() - 20) / 3;
-    if (mouseY >= area.top() + 6 && mouseY < area.top() + 24) {
-      for (var tab : Page.values()) {
-        int x = area.left() + 8 + tab.ordinal() * (tabWidth + 2);
-        if (mouseX >= x && mouseX < x + tabWidth) {
-          if (tab != page && !commitPending()) {
-            return true;
-          }
+    int pixelX = (int) Math.floor(mouseX), pixelY = (int) Math.floor(mouseY);
+    for (var tab : Page.values()) {
+      if (area.tab(tab).containsPoint(pixelX, pixelY)) {
+        if (tab == page || commitPending()) {
           host.focusDesignField(null);
           page = tab;
           rebuild();
-          return true;
         }
+        return true;
       }
     }
-    var apply = applyControl();
+    var apply = applyControl(area);
     if (apply.contains(mouseX, mouseY, area.left() + 8, area.bottom() - 40)) {
-      host.focusDesignField(null);
-      if (apply.enabled()) {
-        apply.action().run();
-      }
+      press(apply);
       return true;
     }
     if (area.bodyContains(mouseX, mouseY)) {
@@ -856,16 +860,20 @@ final class RangedSelectionDesignPanel {
       }
       for (var control : controls) {
         if (control.contains(mouseX, mouseY, area.left() + 8, area.bodyTop() - form.scroll)) {
-          host.focusDesignField(null);
-          if (control.enabled()) {
-            control.action().run();
-          }
+          press(control);
           return true;
         }
       }
     }
     host.focusDesignField(null);
     return true;
+  }
+
+  private void press(Control control) {
+    host.focusDesignField(null);
+    if (control.enabled()) {
+      control.action().run();
+    }
   }
 
   boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {

@@ -60,24 +60,31 @@ public final class PreviewRenderScene {
   public long request() {
     return request;
   }
+
   public ResourceLocation dimension() {
     return dimension;
   }
+
   public int machineColor() {
     return machineColor;
   }
+
   public List<Section> sections() {
     return sections;
   }
+
   public List<Section> atSection(long key) {
     return spatial.getOrDefault(key, List.of());
   }
+
   public PreviewSceneData.Entry at(BlockPos position) {
     return entries.get(position.asLong());
   }
+
   public List<PreviewSceneData.Entry> animated() {
     return animated;
   }
+
   public int indexAt(BlockPos position) {
     return indices.get(position.asLong());
   }
@@ -124,17 +131,22 @@ public final class PreviewRenderScene {
           maxY = Math.max(maxY, pos.getY());
           maxZ = Math.max(maxZ, pos.getZ());
         }
+
         var section = new Section(
             sections.size(),
             entry.getKey(),
             batch,
             new AABB(minX, minY, minZ, maxX + 1D, maxY + 1D, maxZ + 1D),
-            batch.stream().anyMatch(part -> part.states().size() > 1));
+            batch.stream().anyMatch(part -> part.states().size() > 1)
+        );
+
         sections.add(section);
         batches.add(section);
       }
       spatial.put(entry.getKey(), List.copyOf(batches));
     }
+
     return new PreviewRenderScene(request, dimension, machineColor, sections, spatial, positions, indices, animated);
   }
+
 }

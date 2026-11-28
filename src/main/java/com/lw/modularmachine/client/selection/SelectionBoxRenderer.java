@@ -142,7 +142,8 @@ public final class SelectionBoxRenderer {
         min.getZ(),
         (double) max.getX() + 1,
         (double) max.getY() + 1,
-        (double) max.getZ() + 1);
+        (double) max.getZ() + 1
+    );
     LevelRenderer.renderLineBox(pose, consumer, box, red, green, blue, alpha);
   }
 }

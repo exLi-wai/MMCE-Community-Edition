@@ -53,12 +53,8 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
   private static final Set<KubeJSControllerClientRegistration.Model> WARNED = new HashSet<>();
 
   public static void register(EntityRenderersEvent.RegisterRenderers event) {
-    event.registerBlockEntityRenderer(
-        MachineRegistries.CONTROLLER_ENTITY.get(),
-        ignored -> new ControllerGeoRenderer<>());
-    event.registerBlockEntityRenderer(
-        MachineRegistries.FACTORY_CONTROLLER_ENTITY.get(),
-        ignored -> new ControllerGeoRenderer<>());
+    event.registerBlockEntityRenderer(MachineRegistries.CONTROLLER_ENTITY.get(), ignored -> new ControllerGeoRenderer<>());
+    event.registerBlockEntityRenderer(MachineRegistries.FACTORY_CONTROLLER_ENTITY.get(), ignored -> new ControllerGeoRenderer<>());
     ControllerClientPublisher.setRendererInvalidation(() -> {
       VISUALS.clear();
       WARNED.clear();
@@ -80,6 +76,7 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
         entries.remove();
       }
     }
+
   }
 
   @Override
@@ -133,8 +130,7 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
       if (!GeckoLibCache.getBakedAnimations().containsKey(model.animation())) {
         throw new IllegalArgumentException("Controller animation resource was not loaded by GeckoLib");
       }
-      var orientation = state.getBlock() instanceof FactoryControllerBlock ? FactoryControllerBlock
-          .orientationOf(state) : MachineControllerBlock.orientationOf(state);
+      var orientation = state.getBlock() instanceof FactoryControllerBlock ? FactoryControllerBlock.orientationOf(state) : MachineControllerBlock.orientationOf(state);
       renderPoses.translate(.5, .5, .5);
       renderPoses.mulPose(rotation(orientation));
       renderPoses.translate(-.5, -.5, -.5);
@@ -145,18 +141,17 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
       visual.failed = true;
       ControllerClientPublisher.modelRendered(entity, false);
       if (WARNED.add(model)) {
-        ModularMachine.LOGGER
-            .warn("Controller model {} could not render; using the baked model", model.name(), invalid);
+        ModularMachine.LOGGER.warn("Controller model {} could not render; using the baked model", model.name(), invalid);
       }
     }
+
   }
 
   private static Quaternionf rotation(MachineOrientation orientation) {
     var right = orientation.right();
     var up = orientation.up();
     var back = orientation.back();
-    return new Quaternionf().setFromNormalized(
-        new Matrix3f(
+    return new Quaternionf().setFromNormalized(new Matrix3f(
             right.getStepX(),
             right.getStepY(),
             right.getStepZ(),
@@ -165,7 +160,8 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
             up.getStepZ(),
             back.getStepX(),
             back.getStepY(),
-            back.getStepZ()));
+            back.getStepZ())
+    );
   }
 
   /**

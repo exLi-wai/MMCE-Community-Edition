@@ -70,12 +70,7 @@ final class TransparentSectionBatch implements AutoCloseable {
     }
     if (sorting == null && pendingOrder == null && sortedEye.distanceToSqr(eye) > .25D) {
       var sources = transparentPages.stream()
-          .map(
-              page -> new TransparentQuadOrder.Source(
-                  page.page().centers,
-                  page.origin().x,
-                  page.origin().y,
-                  page.origin().z))
+          .map(page -> new TransparentQuadOrder.Source(page.page().centers, page.origin().x, page.origin().y, page.origin().z))
           .toList();
       sortingEye = eye;
       sorting = PreviewMeshData.submitWork(() -> TransparentQuadOrder.sort(sources, eye.x, eye.y, eye.z));

@@ -113,32 +113,20 @@ public final class SmartInterfaceScreen extends MachineContainerScreen<SmartInte
   protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
     var entries = entries();
     int index = index();
-    graphics.drawString(
-        font,
-        Component.translatable("menu.mmcece.smart.title", entries.size(), entries.isEmpty() ? 0 : index + 1),
-        4,
-        4,
-        0xFFFFFF,
-        true);
+    drawSettingLabel(graphics, 4, 4, "menu.mmcece.smart.title", entries.size(), entries.isEmpty() ? 0 : index + 1);
     if (entries.isEmpty()) {
-      graphics.drawString(font, Component.translatable("menu.mmcece.smart.unbound"), 7, 16, 0xFFFFFF, true);
+      drawSettingLabel(graphics, 7, 16, "menu.mmcece.smart.unbound");
       return;
     }
     var entry = entries.get(index);
     String machine = Component.translatable(entry.machineName()).getString() + " (" + entry.binding().controller()
         .toShortString() + ")";
     graphics.drawString(font, font.plainSubstrByWidth(machine, 162), 7, 16, 0xFFFFFF, true);
-    graphics.drawString(font, Component.translatable(entry.specification().header()), 7, 26, 0xFFFFFF, true);
+    drawSettingLabel(graphics, 7, 26, entry.specification().header());
     String label = entry.specification().valueLabel().isEmpty() ? "menu.mmcece.smart.value" : entry.specification()
         .valueLabel();
-    graphics.drawString(font, Component.translatable(label, entry.binding().value()), 7, 36, 0xFFFFFF, true);
-    graphics.drawString(
-        font,
-        Component.translatable(entry.editable() ? entry.specification().footer() : "menu.mmcece.smart.inactive"),
-        7,
-        46,
-        0xFFFFFF,
-        true);
+    drawSettingLabel(graphics, 7, 36, label, entry.binding().value());
+    drawSettingLabel(graphics, 7, 46, entry.editable() ? entry.specification().footer() : "menu.mmcece.smart.inactive");
   }
 
   @Override

@@ -54,6 +54,7 @@ public final class ClientMachineCatalog {
       if (parts.size() != header.total()) {
         throw new IllegalArgumentException("Incomplete display template stream");
       }
+
       return new Machine(
           header.machine(),
           header.translation(),
@@ -61,7 +62,9 @@ public final class ClientMachineCatalog {
           new MachinePreviewDefinition(parts, header.fixed(), header.segments()),
           header.prefix(),
           header.interfaces().stream().collect(Collectors.toUnmodifiableMap(SmartInterfaceType::id, value -> value)),
-          header.modifiers());
+          header.modifiers()
+      );
+
     }
   }
   private static Map<ResourceLocation, Machine> active = Map.of();
@@ -70,12 +73,15 @@ public final class ClientMachineCatalog {
   private static long epoch = -1;
   private static int expected;
   private static int positions;
+
   private ClientMachineCatalog() {
   }
+
   public static String translation(ResourceLocation machine) {
     var value = active.get(machine);
     return value == null ? "machine." + machine.getNamespace() + "." + machine.getPath() : value.translation();
   }
+
   public static Map<ResourceLocation, Machine> machines() {
     return active;
   }
@@ -84,6 +90,7 @@ public final class ClientMachineCatalog {
   public static boolean hasPublishedGeneration() {
     return published;
   }
+
   public static void receive(MachineJeiPayloads.Snapshot packet) {
     if (packet.start() == -1) {
       pending.clear();
@@ -135,6 +142,7 @@ public final class ClientMachineCatalog {
     }
     previous.parts.addAll(packet.parts());
   }
+
   @SubscribeEvent
   public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
     active = Map.of();

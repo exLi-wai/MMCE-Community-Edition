@@ -72,23 +72,11 @@ public final class ParallelControllerScreen extends MachineContainerScreen<Paral
 
   @Override
   protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-    graphics.drawString(font, Component.translatable("menu.mmcece.parallel.title"), 4, 4, 0xFFFFFF, true);
+    drawSettingLabel(graphics, 4, 4, "menu.mmcece.parallel.title");
     var status = menu.status();
     if (status != null) {
-      graphics.drawString(
-          font,
-          Component.translatable("menu.mmcece.parallel.maximum", status.maximum()),
-          6,
-          16,
-          0xFFFFFF,
-          true);
-      graphics.drawString(
-          font,
-          Component.translatable("menu.mmcece.parallel.current", status.value()),
-          6,
-          49,
-          0xFFFFFF,
-          true);
+      drawSettingLabel(graphics, 6, 16, "menu.mmcece.parallel.maximum", status.maximum());
+      drawSettingLabel(graphics, 6, 49, "menu.mmcece.parallel.current", status.value());
     }
   }
 }

@@ -27,20 +27,18 @@ public final class MachineStartupConfig {
     var builder = new ModConfigSpec.Builder();
     builder.translation("mmcece.config.general").push("general");
     DEFAULT_CASING_COLOR = builder.translation("mmcece.config.general.defaultCasingColor")
-        .comment(
-            "Default casing RGB color when a machine has no explicit color; use six hexadecimal digits.",
-            "Requires a full client and server restart, with matching startup configuration on both sides.")
-        .gameRestart().define(
-            "general-casing-color",
-            "FFFFFF",
+        .comment("Default casing RGB color when a machine has no explicit color; use six hexadecimal digits.",
+                "Requires a full client and server restart, with matching startup configuration on both sides."
+        )
+        .gameRestart().define("general-casing-color", "FFFFFF",
             value -> value instanceof String color && color.matches("[0-9a-fA-F]{6}"));
     builder.pop();
     builder.translation("mmcece.config.factory_system").push("factory-system");
     ENABLE_FACTORY_CONTROLLER_BY_DEFAULT = builder
         .translation("mmcece.config.factory_system.enableFactoryControllerByDefault")
-        .comment(
-            "Register an integration controller for every machine at startup, regardless of its has-factory flag.",
-            "Requires a full client and server restart. Both sides must use the same registration configuration.")
+        .comment("Register an integration controller for every machine at startup, regardless of its has-factory flag.",
+                "Requires a full client and server restart. Both sides must use the same registration configuration."
+        )
         .gameRestart().define("enable-factory-controller-bydefault", false);
     builder.pop();
     SPEC = builder.build();
@@ -56,9 +54,7 @@ public final class MachineStartupConfig {
     if (!SPEC.isLoaded()) {
       throw new IllegalStateException("Machine startup config must be registered before machine registrations");
     }
-    startupValue = new Snapshot(
-        ENABLE_FACTORY_CONTROLLER_BY_DEFAULT.get(),
-        Integer.parseInt(DEFAULT_CASING_COLOR.get(), 16));
+    startupValue = new Snapshot(ENABLE_FACTORY_CONTROLLER_BY_DEFAULT.get(), Integer.parseInt(DEFAULT_CASING_COLOR.get(), 16));
 
     return startupValue;
   }

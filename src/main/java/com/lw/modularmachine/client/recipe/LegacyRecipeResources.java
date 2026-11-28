@@ -43,6 +43,7 @@ final class LegacyRecipeResources {
   private static final ResourceLocation PORTAL = ResourceLocation.withDefaultNamespace("block/nether_portal");
   private static final ItemStack CLOCK = new ItemStack(Items.CLOCK);
   private static final ItemStack COMPASS = new ItemStack(Items.COMPASS);
+
   private static final Map<Kind, ResourceLocation> ICONS = Map.of(
       Kind.LASER,
       asset("jei_laser"),
@@ -53,7 +54,8 @@ final class LegacyRecipeResources {
       Kind.FLUX,
       asset("jei_flux"),
       Kind.METEOR,
-      asset("jei_meteor"));
+      asset("jei_meteor")
+  );
 
   @FunctionalInterface
   interface Artwork {
@@ -84,14 +86,16 @@ final class LegacyRecipeResources {
         Kind.LIFE_ESSENCE,
         "life_essence",
         resources.get(RecipeResourceDefinitions.LIFE_ESSENCE),
-        amount -> LegacyRecipeArtwork.lifeEssence());
+        amount -> LegacyRecipeArtwork.lifeEssence()
+    );
     var aura = resources.get(RecipeResourceDefinitions.AURA);
     if (aura.input() > 0) {
       add(
           Kind.AURA,
           true,
           LegacyRecipeArtwork.aura("", number(aura.input(), 0)),
-          tip("aura_input", number(aura.input(), 0)));
+          tip("aura_input", number(aura.input(), 0))
+      );
     }
     pool(Kind.AURA, "aura_world", resources.get(RecipeResourceDefinitions.AURA_WORLD), 0);
     pool(Kind.WILL, "will", resources.get(RecipeResourceDefinitions.WILL), 3);
@@ -101,7 +105,8 @@ final class LegacyRecipeResources {
         launch -> add(
             Kind.METEOR,
             false,
-            new Entry(icon(Kind.METEOR), () -> LegacyRecipeArtwork.meteorTooltip(launch))));
+            new Entry(icon(Kind.METEOR), () -> LegacyRecipeArtwork.meteorTooltip(launch)))
+    );
     keyed(Kind.ESSENTIA, resources.get(RecipeResourceDefinitions.ESSENTIA), 0);
     keyed(Kind.STARLIGHT, resources.get(RecipeResourceDefinitions.STARLIGHT), 3);
     resources.get(RecipeResourceDefinitions.CONSTELLATION).active().forEach(
@@ -110,7 +115,8 @@ final class LegacyRecipeResources {
             true,
             new Entry(
                 (graphics, x, y, tick) -> LegacyRecipeArtwork.constellation(graphics, x, y, tick, key),
-                () -> List.of(tip("constellation", LegacyRecipeArtwork.constellationName(key))))));
+                () -> List.of(tip("constellation", LegacyRecipeArtwork.constellationName(key)))))
+    );
     var air = resources.get(RecipeResourceDefinitions.COMPRESSED_AIR);
     air.input().ifPresent(amount -> add(Kind.AIR, true, air(amount.air(), amount.pressure(), true)));
     air.output().ifPresent(amount -> add(Kind.AIR, false, air(amount.air(), 0, false)));
@@ -160,18 +166,8 @@ final class LegacyRecipeResources {
       default -> icon(kind);
     };
     String limit = number(claim.limit(), scale);
-    var tooltip = kind == Kind.AURA ? tip(
-        key + direction(input),
-        amount,
-        claim.kind(),
-        limit) : tip(key + direction(input), amount, claim.kind(), claim.radius(), limit);
-    add(
-        kind,
-        input,
-        new Entry(
-            artwork,
-            () -> kind == Kind.WILL ? List
-                .of(tooltip, tip(claim.multichunk() ? "will_multichunk" : "will_single_chunk")) : List.of(tooltip)));
+    var tooltip = kind == Kind.AURA ? tip(key + direction(input), amount, claim.kind(), limit) : tip(key + direction(input), amount, claim.kind(), claim.radius(), limit);
+    add(kind, input, new Entry(artwork, () -> kind == Kind.WILL ? List.of(tooltip, tip(claim.multichunk() ? "will_multichunk" : "will_single_chunk")) : List.of(tooltip)));
   }
 
   private void keyed(Kind kind, KeyedAmountRecipeData data, int scale) {
@@ -181,18 +177,9 @@ final class LegacyRecipeResources {
         ResourceLocation id = entry.getKey();
         String amount = number(entry.getValue(), scale);
         if (kind == Kind.ESSENTIA) {
-          add(
-              kind,
-              input,
-              new Entry(
-                  (graphics, x, y, tick) -> LegacyRecipeArtwork.essentia(graphics, id, x, y),
-                  () -> List.of(tip("essentia" + direction(input), LegacyRecipeArtwork.aspectName(id), amount))));
+          add(kind, input, new Entry((graphics, x, y, tick) -> LegacyRecipeArtwork.essentia(graphics, id, x, y), () -> List.of(tip("essentia" + direction(input), LegacyRecipeArtwork.aspectName(id), amount))));
         } else {
-          add(
-              kind,
-              input,
-              LegacyRecipeArtwork.starlight(),
-              tip("starlight" + direction(input), starlightSource(id), amount));
+          add(kind, input, LegacyRecipeArtwork.starlight(), tip("starlight" + direction(input), starlightSource(id), amount));
         }
       });
     }
@@ -214,13 +201,9 @@ final class LegacyRecipeResources {
       case EnvironmentRequirement.Dimension value -> tip("environment_dimension", joined(value.dimensions()));
       case EnvironmentRequirement.Biome value -> tip("environment_biome", joined(value.biomes()));
       case EnvironmentRequirement.Time value -> tip("environment_time", value.begin(), value.end());
-      case EnvironmentRequirement.MoonPhase value -> tip(
-          "environment_moonphase",
-          value.moonphases().stream().map(phase -> I18n.get(KEY + "moonphase." + phase))
-              .collect(Collectors.joining(", ")));
+      case EnvironmentRequirement.MoonPhase value -> tip("environment_moonphase", value.moonphases().stream().map(phase -> I18n.get(KEY + "moonphase." + phase)).collect(Collectors.joining(", ")));
       case EnvironmentRequirement.Altitude value -> tip("environment_altitude", value.begin(), value.end());
-      case EnvironmentRequirement.Weather value ->
-        tip("environment_weather", tip("weather." + value.weather().getSerializedName()));
+      case EnvironmentRequirement.Weather value -> tip("environment_weather", tip("weather." + value.weather().getSerializedName()));
     };
     return new Entry((graphics, x, y, tick) -> {
       switch (condition) {
@@ -233,8 +216,7 @@ final class LegacyRecipeResources {
           int phase = value.moonphases().get((int) (tick / 30) % value.moonphases().size());
           environmentIcon(graphics, x, y, 106 + 16 * phase, 0);
         }
-        case EnvironmentRequirement.Weather value ->
-          environmentIcon(graphics, x, y, 106 + 16 * value.weather().ordinal(), 16);
+        case EnvironmentRequirement.Weather value -> environmentIcon(graphics, x, y, 106 + 16 * value.weather().ordinal(), 16);
         case EnvironmentRequirement.Altitude ignored -> environmentIcon(graphics, x, y, 170, 16);
         case EnvironmentRequirement.Biome ignored -> environmentIcon(graphics, x, y, 186, 16);
       }
@@ -265,8 +247,7 @@ final class LegacyRecipeResources {
     }
     int filled = Math.clamp((int) (100 * amount / Math.max(800, capacity)), 1, 100);
     int empty = 100 - filled;
-    var minimum = tier == null ? tip(
-        "ember_no_hatch") : tip("ember_hatch", Component.translatable("block.mmcece.ember_input_hatch_" + tier.path()));
+    var minimum = tier == null ? tip("ember_no_hatch") : tip("ember_hatch", Component.translatable("block.mmcece.ember_input_hatch_" + tier.path()));
     String quantity = number(micros, 6);
     return new Entry((graphics, x, y, tick) -> {
       RenderSystem.enableBlend();
@@ -297,8 +278,7 @@ final class LegacyRecipeResources {
     String quantity = number(amount, 0);
     return new Entry((graphics, x, y, tick) -> {
       if (Mods.PNEUMATIC_CRAFT.isLoaded()) {
-        CompressedAirGauge
-            .renderRecipe(graphics, Minecraft.getInstance().font, pressure, x + 25, y + 25, (float) (tick % 60 / 60));
+        CompressedAirGauge.renderRecipe(graphics, Minecraft.getInstance().font, pressure, x + 25, y + 25, (float) (tick % 60 / 60));
       } else {
         graphics.renderItem(COMPASS, x + 17, y + 17);
       }
@@ -333,8 +313,7 @@ final class LegacyRecipeResources {
 
   private static Artwork icon(Kind kind) {
     var texture = ICONS.get(kind);
-    return kind == Kind.HEAT ? (graphics, x, y, tick) -> graphics
-        .blit(texture, x, y, 16, 16, 32, 32, 64, 64, 128, 128) : sprite(texture);
+    return kind == Kind.HEAT ? (graphics, x, y, tick) -> graphics.blit(texture, x, y, 16, 16, 32, 32, 64, 64, 128, 128) : sprite(texture);
   }
 
   private static Artwork sprite(ResourceLocation texture) {

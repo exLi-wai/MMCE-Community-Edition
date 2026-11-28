@@ -75,10 +75,7 @@ public final class MachineRecipeLayout {
     var lines = MachineRecipeDisplay.text(recipe);
     int textWidth = lines.stream().mapToInt(Minecraft.getInstance().font::width).max().orElse(0);
     width = Math.max(geometry.width(), textWidth + 4);
-    height = Math.max(
-        18,
-        geometry.height() + Math
-            .max(MachineRecipeDisplay.textHeight(recipe, lines.size()), geometry.hasAdditional() ? 9 : 0));
+    height = Math.max(18, geometry.height() + Math.max(MachineRecipeDisplay.textHeight(recipe, lines.size()), geometry.hasAdditional() ? 9 : 0));
   }
 
   public static Map<MachineRecipe, MachineRecipeLayout> perRecipe(List<MachineRecipe> recipes) {

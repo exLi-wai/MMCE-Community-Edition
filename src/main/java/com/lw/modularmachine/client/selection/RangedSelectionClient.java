@@ -57,12 +57,15 @@ public final class RangedSelectionClient {
     CONTROLLER("controller");
 
     private final String label;
+
     Target(String label) {
       this.label = label;
     }
+
     public Component title() {
       return text(label);
     }
+
   }
 
   private static final class Session {
@@ -272,7 +275,8 @@ public final class RangedSelectionClient {
               old.origin(),
               old.sampleLength(),
               old.selector(),
-              old.interfaceType()));
+              old.interfaceType())
+      );
     }, false, false);
   }
 
@@ -324,7 +328,8 @@ public final class RangedSelectionClient {
             old.settings(),
             target == Target.DYNAMIC ? box : old.body(),
             target == Target.START ? box : old.start(),
-            target == Target.END ? box : old.end()));
+            target == Target.END ? box : old.end())
+    );
     return draft.withSegments(segments, draft.keys());
   }
 
@@ -337,8 +342,7 @@ public final class RangedSelectionClient {
     session.error = Component.empty();
     Minecraft.getInstance().setScreen(null);
     boolean single = target == Target.PART || target == Target.CONTROLLER;
-    Minecraft.getInstance().player
-        .displayClientMessage(text(single ? "pick_single" : "pick_first", target.title()), true);
+    Minecraft.getInstance().player.displayClientMessage(text(single ? "pick_single" : "pick_first", target.title()), true);
   }
 
   public static void pick(BlockPos position) {
@@ -394,7 +398,8 @@ public final class RangedSelectionClient {
         position,
         BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(),
         properties,
-        edit);
+        edit
+    );
     open();
     current.editor.showPartEditor();
   }
@@ -420,7 +425,8 @@ public final class RangedSelectionClient {
           previous.position(),
           previous.observedBlock(),
           previous.observedProperties(),
-          edit == null ? PartEdit.inherit() : edit);
+          edit == null ? PartEdit.inherit() : edit
+      );
     }
     return saved;
   }
@@ -541,10 +547,12 @@ public final class RangedSelectionClient {
   public static void chunkLoaded(ChunkEvent.Load event) {
     chunkChanged(event);
   }
+
   @SubscribeEvent
   public static void chunkUnloaded(ChunkEvent.Unload event) {
     chunkChanged(event);
   }
+
 
   @SubscribeEvent
   public static void tick(ClientTickEvent.Post event) {
@@ -585,4 +593,5 @@ public final class RangedSelectionClient {
       previous.dirtyChunks.clear();
     }
   }
+
 }

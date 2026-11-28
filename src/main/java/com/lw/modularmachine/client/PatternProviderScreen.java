@@ -81,8 +81,8 @@ public final class PatternProviderScreen extends AbstractContainerScreen<Pattern
     graphics.drawString(font, Component.translatable("menu.mmcece.pattern.cached"), 180, 11, 0x404040, false);
     graphics.drawString(font, playerInventoryTitle, 7, 101, 0x404040, false);
     graphics.drawString(font, Component.translatable("menu.mmcece.pattern.independent"), 180, 158, 0x404040, false);
-    int entry = CACHE_SLOTS.indexAt(mouseX - leftPos, mouseY - topPos);
-    if (menu.status() != null && entry >= 0 && entry < menu.status().snapshot().entries().size()) {
+    int entry = cacheEntryAt(mouseX, mouseY);
+    if (entry >= 0) {
       var cell = CACHE_SLOTS.cellBounds(entry);
       renderSlotHighlight(graphics, cell.left(), cell.top(), 0);
     } else if (inside(mouseX, mouseY, 232, 172, 16, 16)) {
@@ -101,9 +101,9 @@ public final class PatternProviderScreen extends AbstractContainerScreen<Pattern
       tooltip.add(Component.translatable("menu.mmcece.pattern.independent.description"));
     } else if (menu.status() != null) {
       var snapshot = menu.status().snapshot();
-      int entry = CACHE_SLOTS.indexAt(mouseX - leftPos, mouseY - topPos);
+      int entry = cacheEntryAt(mouseX, mouseY);
       int pattern = PATTERN_SLOTS.indexAt(mouseX - leftPos, mouseY - topPos);
-      if (entry >= 0 && entry < snapshot.entries().size()) {
+      if (entry >= 0) {
         var value = snapshot.entries().get(entry);
         tooltip.add(NetworkResourceDisplay.resourceName(value.resource()));
         tooltip.add(Component.translatable("menu.mmcece.pattern.amount", value.amount()));
@@ -219,5 +219,11 @@ public final class PatternProviderScreen extends AbstractContainerScreen<Pattern
 
   private boolean inside(double x, double y, int left, int top, int width, int height) {
     return x >= leftPos + left && x < leftPos + left + width && y >= topPos + top && y < topPos + top + height;
+  }
+
+  private int cacheEntryAt(int x, int y) {
+    int entry = CACHE_SLOTS.indexAt(x - leftPos, y - topPos);
+    var status = menu.status();
+    return status != null && entry < status.snapshot().entries().size() ? entry : -1;
   }
 }

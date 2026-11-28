@@ -380,4 +380,5 @@ public final class MachineVisibilityClient {
       return hidden(data) ? ChunkRenderTypeSet.none() : originalModel.getRenderTypes(state, random, data);
     }
   }
+
 }

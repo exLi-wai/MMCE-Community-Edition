@@ -42,8 +42,7 @@ public final class MachineDetailsScreen extends StructurePreviewScreen {
   @Override
   protected Component headerTitle() {
     var name = detailsTitle(machineId);
-    return machine == null || machine.prefix().isEmpty() ? name : Component.translatable(machine.prefix()).append(" ")
-        .append(name);
+    return machine == null || machine.prefix().isEmpty() ? name : Component.translatable(machine.prefix()).append(" ").append(name);
   }
 
   @Override
@@ -108,8 +107,7 @@ public final class MachineDetailsScreen extends StructurePreviewScreen {
   public boolean mouseClicked(double mouseX, double mouseY, int button) {
     if (hasHeaderModifier()
         && (button == 0 || button == 1)
-        && StructurePreviewPanel.forScreen(width, height).modifierIcon()
-            .containsPoint((int) Math.floor(mouseX), (int) Math.floor(mouseY))) {
+        && StructurePreviewPanel.forScreen(width, height).modifierIcon().containsPoint((int) Math.floor(mouseX), (int) Math.floor(mouseY))) {
       modifierIndex = Math.floorMod(modifierIndex + (button == 0 ? 1 : -1), machine.modifiers().size());
       return true;
     }

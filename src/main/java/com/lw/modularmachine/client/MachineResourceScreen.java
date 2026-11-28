@@ -14,7 +14,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class MachineResourceScreen extends MachineContainerScreen<MachineResourceMenu> {
@@ -58,21 +57,12 @@ public final class MachineResourceScreen extends MachineContainerScreen<MachineR
       BAR.draw(graphics, x, y, 196, GAUGE.height() - filled, GAUGE.width(), filled);
     } else if (status.kind().resource() == ResourceType.CHEMICAL) {
       if (!status.chemical().isEmpty()) {
-        var appearance = ChemicalDisplay.describe(status.chemical());
-        GuiTextures.tintedSprite(graphics, appearance.texture(), x, y, GAUGE.width(), filled, appearance.tint());
+        ChemicalDisplay.describe(status.chemical()).draw(graphics, x, y, GAUGE.width(), filled);
       }
     } else {
       var fluid = status.fluid();
       if (!fluid.isEmpty()) {
-        var extension = IClientFluidTypeExtensions.of(fluid.getFluidType());
-        GuiTextures.tintedSprite(
-            graphics,
-            extension.getStillTexture(fluid),
-            x,
-            y,
-            GAUGE.width(),
-            filled,
-            extension.getTintColor(fluid));
+        GuiTextures.fluidSprite(graphics, fluid, x, y, GAUGE.width(), filled);
       }
     }
   }
@@ -115,35 +105,27 @@ public final class MachineResourceScreen extends MachineContainerScreen<MachineR
     if (status == null) {
       return;
     }
+    graphics.renderComponentTooltip(font, gaugeTooltip(status), mouseX, mouseY);
+  }
+
+  private static List<Component> gaugeTooltip(MachinePayloads.ResourcePortStatusPayload status) {
     if (status.kind().resource() == ResourceType.ENERGY) {
-      graphics.renderComponentTooltip(
-          font,
-          List.of(
-              Component.translatable(
-                  "message.mmcece.energy_port_unit",
-                  EnergyDisplay.format(status.amount()),
-                  EnergyDisplay.format(status.capacity()),
-                  EnergyDisplay.format(status.transferLimit()),
-                  EnergyDisplay.unitComponent())),
-          mouseX,
-          mouseY);
-    } else if (status.kind().resource() == ResourceType.CHEMICAL) {
-      graphics.renderComponentTooltip(
-          font,
-          List.of(
-              ChemicalDisplay.describe(status.chemical()).name(),
-              Component.translatable("message.mmcece.chemical_port", status.amount(), status.capacity())),
-          mouseX,
-          mouseY);
-    } else {
-      var fluid = status.fluid();
-      graphics.renderComponentTooltip(
-          font,
-          List.of(
-              fluid.isEmpty() ? Component.translatable("message.mmcece.fluid_empty") : fluid.getHoverName(),
-              Component.translatable("message.mmcece.fluid_port", fluid.getAmount(), status.capacity())),
-          mouseX,
-          mouseY);
+      return List.of(
+          Component.translatable(
+              "message.mmcece.energy_port_unit",
+              EnergyDisplay.format(status.amount()),
+              EnergyDisplay.format(status.capacity()),
+              EnergyDisplay.format(status.transferLimit()),
+              EnergyDisplay.unitComponent()));
     }
+    if (status.kind().resource() == ResourceType.CHEMICAL) {
+      return List.of(
+          ChemicalDisplay.describe(status.chemical()).name(),
+          Component.translatable("message.mmcece.chemical_port", status.amount(), status.capacity()));
+    }
+    var fluid = status.fluid();
+    return List.of(
+        fluid.isEmpty() ? Component.translatable("message.mmcece.fluid_empty") : fluid.getHoverName(),
+        Component.translatable("message.mmcece.fluid_port", fluid.getAmount(), status.capacity()));
   }
 }

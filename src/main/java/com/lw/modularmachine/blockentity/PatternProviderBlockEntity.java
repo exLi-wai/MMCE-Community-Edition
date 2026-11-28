@@ -2,7 +2,7 @@ package com.lw.modularmachine.blockentity;
 
 import com.lw.modularmachine.machine.structure.StructureChangeRouter;
 import com.lw.modularmachine.api.component.MachineColorable;
-import com.lw.modularmachine.config.MachineConfig;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.network.pattern.PatternDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternNetworkPlatform;
@@ -62,8 +62,7 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
   private final PatternNetworkPlatform.Connection connection = PatternNetworkPlatform.create(this);
   private final NonNullList<ItemStack> clientPatterns = NonNullList.withSize(36, ItemStack.EMPTY);
   private final IItemHandlerModifiable patterns = new PatternInventory();
-  private int machineColor = MachineConfig.defaultCasingColor();
-  private boolean machineColorAssigned;
+  private final MachineColorState colorState = new MachineColorState();
   private boolean loading;
   private Tag opaque;
   private long resourceRevision;
@@ -212,21 +211,17 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
 
   @Override
   public int machineColor() {
-    return machineColor;
+    return colorState.color();
   }
 
   @Override
   public boolean machineColorAssigned() {
-    return machineColorAssigned;
+    return colorState.assigned();
   }
 
   @Override
   public void setMachineColor(int color) {
-    color &= 0xFFFFFF;
-    boolean changed = !machineColorAssigned || machineColor != color;
-    machineColorAssigned = true;
-    machineColor = color;
-    if (changed) {
+    if (colorState.assign(color)) {
       MachineColorable.update(this);
     }
   }
@@ -259,7 +254,7 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
   @Override
   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.saveAdditional(tag, registries);
-    MachineColorable.save(this, tag, machineColor);
+    MachineColorable.save(this, tag, machineColor());
     if (opaque != null) {
       tag.put(DATA_TAG, opaque.copy());
     } else {
@@ -327,8 +322,7 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
       throw new IllegalStateException("Cannot reload provider during a read-only callback");
     }
     super.loadAdditional(tag, registries);
-    machineColorAssigned = tag.contains(COLOR_TAG);
-    machineColor = MachineColorable.load(tag);
+    colorState.restore(tag);
     if (level != null && level.isClientSide) {
       return;
     }
@@ -377,7 +371,7 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
   @Override
   public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
     var tag = new CompoundTag();
-    MachineColorable.save(this, tag, machineColor);
+    MachineColorable.save(this, tag, machineColor());
     return tag;
   }
 

@@ -57,18 +57,23 @@ public final class SectionMeshCache implements AutoCloseable {
   private int previewLayer = Integer.MIN_VALUE, previewStep, inspect;
   private long usedBytes;
   private final Map<Long, SectionMeshBuild> builds = new LinkedHashMap<>();
+
   private record Mesh(List<SectionMeshPage> pages, Vec3 origin, int bytes) implements AutoCloseable {
+
     @Override
     public void close() {
       pages.forEach(SectionMeshPage::close);
     }
+
   }
+
   void setScene(PreviewRenderScene value) {
     close();
     scene = value;
     blockView = new PreviewBlockView(scene, Integer.MIN_VALUE, 0, true);
     blockEntities = new PreviewBlockEntityRenderer(scene);
   }
+
   public void setPreviewScene(PreviewRenderScene value) {
     setScene(value);
     preview = true;
@@ -94,6 +99,7 @@ public final class SectionMeshCache implements AutoCloseable {
         }
       }
     }
+
   }
 
   void tick() {
@@ -143,6 +149,7 @@ public final class SectionMeshCache implements AutoCloseable {
         }
       }
     }
+
   }
   private static boolean intersects(PreviewRenderScene.Section section, int layer) {
     return layer == Integer.MIN_VALUE || layer >= section.bounds().minY && layer < section.bounds().maxY;
@@ -152,9 +159,7 @@ public final class SectionMeshCache implements AutoCloseable {
     var level = Minecraft.getInstance().level;
     var states = new ArrayList<BlockState>(section.entries().size());
     for (var entry : section.entries()) {
-      states.add(
-          preview ? shown(entry) : level != null && level.hasChunkAt(entry.position()) ? level
-              .getBlockState(entry.position()) : null);
+      states.add(preview ? shown(entry) : level != null && level.hasChunkAt(entry.position()) ? level.getBlockState(entry.position()) : null);
     }
     return Collections.unmodifiableList(states);
   }
@@ -200,8 +205,7 @@ public final class SectionMeshCache implements AutoCloseable {
       }
       var current = builds.get(section.key());
       var baseline = current == null ? observed.get(section.key()) : current.states;
-      boolean modelChanged = modelChanges.remove(section.key())
-          && (modelSensitive.contains(section.key()) || current != null && current.modelSensitive);
+      boolean modelChanged = modelChanges.remove(section.key()) && (modelSensitive.contains(section.key()) || current != null && current.modelSensitive);
       if (baseline != null && (modelChanged || !captureStates(section).equals(baseline))) {
         invalidate(section);
       }
@@ -278,10 +282,7 @@ public final class SectionMeshCache implements AutoCloseable {
           failed.put(current.section.key(), current.revision);
           current.close();
           iterator.remove();
-          ModularMachine.LOGGER.warn(
-              "Preview batch {} failed; keeping its previous mesh until invalidation",
-              current.section.key(),
-              failure);
+          ModularMachine.LOGGER.warn("Preview batch {} failed; keeping its previous mesh until invalidation", current.section.key(), failure);
           progressed = true;
         }
       }
@@ -306,6 +307,7 @@ public final class SectionMeshCache implements AutoCloseable {
       }
     }
   }
+
   private void evict() {
     var iterator = meshes.entrySet().iterator();
     while (usedBytes > GPU_BYTES && iterator.hasNext()) {
@@ -331,6 +333,7 @@ public final class SectionMeshCache implements AutoCloseable {
     var eyeVector = new Matrix4f(view).invert().transformPosition(new Vector3f());
     var eye = new Vec3(eyeVector.x, eyeVector.y, eyeVector.z);
     var frustum = new FrustumIntersection(new Matrix4f(projection).mul(view));
+
     prepareVisible(
         section -> frustum.testAab(
             (float) section.bounds().minX,
@@ -339,7 +342,9 @@ public final class SectionMeshCache implements AutoCloseable {
             (float) section.bounds().maxX,
             (float) section.bounds().maxY,
             (float) section.bounds().maxZ),
-        eye);
+            eye
+    );
+
     update(eye);
     drawMeshes(view, projection, Vec3.ZERO, eye);
   }
@@ -402,7 +407,8 @@ public final class SectionMeshCache implements AutoCloseable {
                     VertexSorting.byDistance(
                         (float) (eye.x - mesh.origin().x),
                         (float) (eye.y - mesh.origin().y),
-                        (float) (eye.z - mesh.origin().z)));
+                        (float) (eye.z - mesh.origin().z))
+                );
                 if (sorted != null) {
                   page.buffer.uploadIndexBuffer(sorted);
                 }
@@ -464,4 +470,5 @@ public final class SectionMeshCache implements AutoCloseable {
     previewLayer = Integer.MIN_VALUE;
     previewStep = 0;
   }
+
 }

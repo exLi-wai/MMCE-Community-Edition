@@ -21,6 +21,7 @@ import org.jetbrains.annotations.ApiStatus;
 /** Client design draft and selected-world preview using the shared viewer. */
 @ApiStatus.Internal
 public final class RangedConstructToolScreen extends StructurePreviewScreen {
+
   private final ItemStack icon = new ItemStack(MachineRegistries.RANGED_CONSTRUCT_TOOL.get());
   private final RangedSelectionDesignPanel designPanel = new RangedSelectionDesignPanel(this);
   private MachinePreviewDefinition shown;
@@ -199,8 +200,7 @@ public final class RangedConstructToolScreen extends StructurePreviewScreen {
       return;
     }
     try {
-      String baseName = append ? RangedSelectionExportFile
-          .targetName(exportDesign.targetFile()) : RangedSelectionExportFile.baseName(exportDesign.fileName());
+      String baseName = append ? RangedSelectionExportFile.targetName(exportDesign.targetFile()) : RangedSelectionExportFile.baseName(exportDesign.fileName());
       exportRequest = new ExportRequest(exportDesign, RangedSelectionClient.capture(), baseName);
       exportStatus = RangedSelectionClient.text("export_waiting");
       advanceExport();

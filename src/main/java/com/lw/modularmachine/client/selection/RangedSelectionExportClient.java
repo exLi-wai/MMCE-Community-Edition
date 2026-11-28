@@ -75,8 +75,7 @@ public final class RangedSelectionExportClient {
     }
     var upload = new Upload(client.getConnection(), client.level.dimension().location());
     current = upload;
-    CompletableFuture.supplyAsync(() -> encode(snapshot, design, name), Util.ioPool())
-        .whenComplete((bytes, failure) -> client.execute(() -> {
+    CompletableFuture.supplyAsync(() -> encode(snapshot, design, name), Util.ioPool()).whenComplete((bytes, failure) -> client.execute(() -> {
           if (current != upload) {
             return;
           }
@@ -98,7 +97,8 @@ public final class RangedSelectionExportClient {
                     name,
                     design.append(),
                     design.orientation(),
-                    bytes.length));
+                    bytes.length)
+            );
             upload.begun = true;
           } catch (RuntimeException invalid) {
             fail(upload, invalid, false);

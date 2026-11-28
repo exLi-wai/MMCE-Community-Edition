@@ -15,6 +15,7 @@ import org.jetbrains.annotations.ApiStatus;
  */
 @ApiStatus.Internal
 final class SectionMeshBuild implements AutoCloseable {
+
   final PreviewRenderScene.Section section;
   final long revision;
   final Vec3 origin;
@@ -26,6 +27,7 @@ final class SectionMeshBuild implements AutoCloseable {
   boolean modelSensitive;
   CompletableFuture<List<PreviewMeshData.Page>> packing;
   List<PreviewMeshData.Page> packed;
+
   SectionMeshBuild(PreviewRenderScene.Section section, long revision, List<BlockState> states) {
     this.section = section;
     this.revision = revision;
@@ -33,6 +35,7 @@ final class SectionMeshBuild implements AutoCloseable {
     var pos = SectionPos.of(section.spatialKey()).origin();
     origin = Vec3.atLowerCornerOf(pos);
   }
+
   @Override
   public void close() {
     uploaded.forEach(SectionMeshPage::close);
@@ -40,4 +43,5 @@ final class SectionMeshBuild implements AutoCloseable {
     quads.clear();
     packed = null;
   }
+
 }

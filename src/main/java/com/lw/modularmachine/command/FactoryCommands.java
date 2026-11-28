@@ -28,32 +28,11 @@ public final class FactoryCommands {
   public static LiteralArgumentBuilder<CommandSourceStack> tree() {
     return Commands.literal("factory").requires(source -> source.hasPermission(2)).then(
         Commands.argument("pos", BlockPosArgument.blockPos()).executes(FactoryCommands::info)
-            .then(
-                Commands.literal("bind")
-                    .then(Commands.argument("machine", ResourceLocationArgument.id()).executes(FactoryCommands::bind)))
-            .then(
-                Commands.literal("preset")
-                    .executes(context -> configure(context, factory -> factory.threadConfiguration().resetPreset())))
-            .then(
-                Commands.literal("add").then(
-                    Commands.argument("thread", StringArgumentType.word()).executes(context -> add(context, 0)).then(
-                        Commands.argument("priority", priority())
-                            .executes(context -> add(context, IntegerArgumentType.getInteger(context, "priority"))))))
-            .then(
-                Commands.literal("remove").then(
-                    Commands.argument("thread", StringArgumentType.word()).executes(
-                        context -> configure(
-                            context,
-                            factory -> factory.threadConfiguration().removeThread(threadId(context))))))
-            .then(
-                Commands.literal("priority").then(
-                    Commands.argument("thread", StringArgumentType.word()).then(
-                        Commands.argument("priority", priority()).executes(
-                            context -> configure(
-                                context,
-                                factory -> factory.threadConfiguration().setThreadPriority(
-                                    threadId(context),
-                                    IntegerArgumentType.getInteger(context, "priority"))))))));
+            .then(Commands.literal("bind").then(Commands.argument("machine", ResourceLocationArgument.id()).executes(FactoryCommands::bind)))
+            .then(Commands.literal("preset").executes(context -> configure(context, factory -> factory.threadConfiguration().resetPreset())))
+            .then(Commands.literal("add").then(Commands.argument("thread", StringArgumentType.word()).executes(context -> add(context, 0)).then(Commands.argument("priority", priority()).executes(context -> add(context, IntegerArgumentType.getInteger(context, "priority"))))))
+            .then(Commands.literal("remove").then(Commands.argument("thread", StringArgumentType.word()).executes(context -> configure(context, factory -> factory.threadConfiguration().removeThread(threadId(context))))))
+            .then(Commands.literal("priority").then(Commands.argument("thread", StringArgumentType.word()).then(Commands.argument("priority", priority()).executes(context -> configure(context, factory -> factory.threadConfiguration().setThreadPriority(threadId(context), IntegerArgumentType.getInteger(context, "priority"))))))));
   }
 
   private static IntegerArgumentType priority() {
@@ -64,14 +43,12 @@ public final class FactoryCommands {
     return StringArgumentType.getString(context, "thread");
   }
 
-  private static FactoryControllerBlockEntity factory(CommandContext<CommandSourceStack> context)
-      throws CommandSyntaxException {
+  private static FactoryControllerBlockEntity factory(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
     var position = BlockPosArgument.getLoadedBlockPos(context, "pos");
     if (context.getSource().getLevel().getBlockEntity(position) instanceof FactoryControllerBlockEntity factory) {
       return factory;
     }
-    context.getSource()
-        .sendFailure(Component.translatable("commands.mmcece.factory.not_factory", position.toShortString()));
+    context.getSource().sendFailure(Component.translatable("commands.mmcece.factory.not_factory", position.toShortString()));
 
     return null;
   }
@@ -82,19 +59,16 @@ public final class FactoryCommands {
       return 0;
     }
     var source = context.getSource();
-    source.sendSuccess(
-        () -> Component.translatable(
+    source.sendSuccess(() -> Component.translatable(
             "commands.mmcece.factory.info",
             factory.machineId(),
             factory.threadCount(),
             factory.threadConfiguration().initialized(),
-            factory.threadConfiguration().revision()),
-        false);
+            factory.threadConfiguration().revision()), false);
     for (var thread : factory.scheduler().channels().stream().limit(INFO_THREAD_LIMIT).toList()) {
       Object recipe = thread.lockedRecipe() == null ? Component
           .translatable("commands.mmcece.factory.unlocked") : thread.lockedRecipe();
-      source.sendSuccess(
-          () -> Component.translatable(
+      source.sendSuccess(() -> Component.translatable(
               "commands.mmcece.factory.thread",
               thread.threadId(),
               thread.priority(),
@@ -102,13 +76,10 @@ public final class FactoryCommands {
               thread.parallelLimit(),
               recipe,
               thread.state().name(),
-              thread.reason().name()),
-          false);
+              thread.reason().name()), false);
     }
     if (factory.threadCount() > INFO_THREAD_LIMIT) {
-      source.sendSuccess(
-          () -> Component.translatable("commands.mmcece.factory.more", factory.threadCount() - INFO_THREAD_LIMIT),
-          false);
+      source.sendSuccess(() -> Component.translatable("commands.mmcece.factory.more", factory.threadCount() - INFO_THREAD_LIMIT), false);
     }
 
     return 1;
@@ -124,8 +95,7 @@ public final class FactoryCommands {
     return configure(context, factory -> factory.threadConfiguration().addThread(threadId(context), priority));
   }
 
-  private static int configure(CommandContext<CommandSourceStack> context, Function<FactoryControllerBlockEntity, FactoryThreadConfiguration.ConfigurationResult> action)
-      throws CommandSyntaxException {
+  private static int configure(CommandContext<CommandSourceStack> context, Function<FactoryControllerBlockEntity, FactoryThreadConfiguration.ConfigurationResult> action) throws CommandSyntaxException {
     var factory = factory(context);
     if (factory == null) {
       return 0;
@@ -144,4 +114,5 @@ public final class FactoryCommands {
 
     return 0;
   }
+
 }

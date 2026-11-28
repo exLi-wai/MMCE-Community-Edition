@@ -31,6 +31,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -65,7 +66,6 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
   private final LegacyGuiScrollbar scrollbar = new LegacyGuiScrollbar();
   private final NameSearch nameSearch = new NameSearch();
   private ThreadEditorPanel editor;
-  private String query = "", parallelText = "";
   private EditBox search, parallel;
   private List<RecipeHolder<MachineRecipe>> recipes = List.of(), filteredRecipes = List.of();
   private Map<ResourceLocation, Component> recipeLabels = Map.of();
@@ -158,7 +158,6 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
 
   @Override
   protected void init() {
-    rememberFields();
     super.init();
     MachineControllerStatusClient.attach(this);
     if (editor != null) {
@@ -166,7 +165,7 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
       if (thread == null || !thread.machineId().equals(editor.machine)) {
         closeEditor();
       } else {
-        installEditor(thread, editor.left, editor.top);
+        installEditor(thread, editor.left, editor.top, search.getValue(), parallel.getValue());
       }
     }
   }
@@ -212,48 +211,35 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
   }
 
   private void openEditor(MachinePayloads.FactoryStatusThread thread) {
-    query = "";
-    parallelText = Integer.toString(thread.parallelLimit());
     recipePage = 0;
     pending = null;
     editorMessage = Component.empty();
-    installEditor(thread, leftPos + 6, topPos + 6);
+    installEditor(thread, leftPos + 6, topPos + 6, "", Integer.toString(thread.parallelLimit()));
     refreshRecipes();
   }
 
-  private void rememberFields() {
-    if (search != null) {
-      query = search.getValue();
-    }
-    if (parallel != null) {
-      parallelText = parallel.getValue();
-    }
-  }
-
-  private void installEditor(MachinePayloads.FactoryStatusThread thread, int left, int top) {
+  private void removeEditorFields() {
     if (search != null) {
       removeWidget(search);
     }
     if (parallel != null) {
       removeWidget(parallel);
     }
+  }
+
+  private void installEditor(MachinePayloads.FactoryStatusThread thread, int left, int top, String query, String parallelText) {
+    removeEditorFields();
     search = new EditBox(font, 0, 0, 186, 18, tr("search"));
     search.setMaxLength(256);
     search.setValue(query);
     search.setResponder(value -> {
-      query = value;
       recipePage = 0;
-      filterRecipes();
+      filterRecipes(value);
     });
     addWidget(search);
-    parallel = new EditBox(font, 0, 0, 58, 18, tr("parallel"));
-    parallel.setMaxLength(10);
-    parallel.setFilter(value -> value.matches("[0-9]*"));
+    parallel = IntegerFields.create(font, 0, 0, 58, 18, tr("parallel"));
     parallel.setValue(parallelText);
-    parallel.setResponder(value -> {
-      parallelText = value;
-      parallel.setTextColor(parallelValue() > 0 ? 0xFFE0E0E0 : 0xFFFF7777);
-    });
+    parallel.setResponder(value -> parallel.setTextColor(parallelValue() > 0 ? 0xFFE0E0E0 : 0xFFFF7777));
     addWidget(parallel);
     editor = new ThreadEditorPanel(thread);
     editor.setPosition(
@@ -264,12 +250,7 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
   }
 
   private void closeEditor() {
-    if (search != null) {
-      removeWidget(search);
-    }
-    if (parallel != null) {
-      removeWidget(parallel);
-    }
+    removeEditorFields();
     setFocused(null);
     setDragging(false);
     search = null;
@@ -292,7 +273,7 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
         .collect(Collectors.toUnmodifiableMap(RecipeHolder::id, holder -> recipeLabel(holder.value())));
     recipeSearchNames = recipes.stream()
         .collect(Collectors.toUnmodifiableMap(RecipeHolder::id, holder -> recipeNames(holder.value())));
-    filterRecipes();
+    filterRecipes(search.getValue());
   }
 
   private void restartSearch() {
@@ -340,7 +321,7 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
         .distinct().toList();
   }
 
-  private void filterRecipes() {
+  private void filterRecipes(String query) {
     if (query.isBlank()) {
       filteredRecipes = recipes;
     } else {
@@ -355,13 +336,18 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
     return Math.max(1, (filteredRecipes.size() + RECIPES_PER_PAGE - 1) / RECIPES_PER_PAGE);
   }
 
+  private List<RecipeHolder<MachineRecipe>> currentRecipes() {
+    int first = recipePage * RECIPES_PER_PAGE;
+    return filteredRecipes.subList(first, Math.min(first + RECIPES_PER_PAGE, filteredRecipes.size()));
+  }
+
+  private ScreenRectangle recipeRow(int row) {
+    return new ScreenRectangle(editor.left + 8, editor.top + 94 + row * 25, 252, 23);
+  }
+
   private int parallelValue() {
-    try {
-      int value = Integer.parseInt(parallelText);
-      return value > 0 ? value : -1;
-    } catch (NumberFormatException invalid) {
-      return -1;
-    }
+    int value = IntegerFields.read(parallel).orElse(-1);
+    return value > 0 ? value : -1;
   }
 
   private static boolean busy(MachinePayloads.FactoryStatusThread thread) {
@@ -446,18 +432,18 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
         && mouseY < editor.top + y + height;
   }
 
-  private void drawRecipeRowButton(GuiGraphics graphics, int y, boolean selected, boolean idle, int mouseX, int mouseY) {
-    int x = 210, width = 46, height = 18;
+  private void drawRecipeRowButton(GuiGraphics graphics, ScreenRectangle row, boolean selected, boolean idle, int mouseX, int mouseY) {
+    var button = new ScreenRectangle(row.right() - 50, row.top() + 3, 46, 18);
     GuiButtons.Style.EDITOR.draw(
         graphics,
         font,
-        editor.left + x,
-        editor.top + y,
-        width,
-        height,
+        button.left(),
+        button.top(),
+        button.width(),
+        button.height(),
         tr(selected ? "selected" : "lock"),
         idle && !selected,
-        editorHit(mouseX, mouseY, x, y, width, height));
+        button.containsPoint(mouseX, mouseY));
   }
 
   private void renderEditor(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
@@ -491,26 +477,21 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
       graphics.drawString(font, tr("parallel"), editor.left + 94, editor.top + 47, FONT_COLOR, false);
       parallel.render(graphics, mouseX, mouseY, partialTick);
       search.render(graphics, mouseX, mouseY, partialTick);
-      int first = recipePage * RECIPES_PER_PAGE;
-      for (int row = 0; row < Math.min(RECIPES_PER_PAGE, filteredRecipes.size() - first); row++) {
-        var recipe = filteredRecipes.get(first + row);
+      var pageRecipes = currentRecipes();
+      for (int row = 0; row < pageRecipes.size(); row++) {
+        var recipe = pageRecipes.get(row);
         var label = recipeLabels.get(recipe.id());
-        int y = 94 + row * 25;
+        var bounds = recipeRow(row);
         boolean selected = recipe.id().equals(thread.lockedRecipe());
-        graphics.fill(
-            editor.left + 8,
-            editor.top + y,
-            editor.left + 260,
-            editor.top + y + 23,
-            selected ? 0xFFD4E8D0 : 0xFFD5D5D5);
+        graphics.fill(bounds.left(), bounds.top(), bounds.right(), bounds.bottom(), selected ? 0xFFD4E8D0 : 0xFFD5D5D5);
         var icon = recipe.value().outputs().isEmpty() ? ItemStack.EMPTY : recipe.value()
             .getResultItem(minecraft.level.registryAccess());
         if (!icon.isEmpty()) {
-          graphics.renderItem(icon, editor.left + 11, editor.top + y + 3);
+          graphics.renderItem(icon, bounds.left() + 3, bounds.top() + 3);
         }
-        GuiPanelDraw.trimmedText(graphics, font, label, editor.left + 32, editor.top + y + 7, 169, FONT_COLOR);
-        drawRecipeRowButton(graphics, y + 3, selected, idle, mouseX, mouseY);
-        if (editorHit(mouseX, mouseY, 8, y, 252, 23)) {
+        GuiPanelDraw.trimmedText(graphics, font, label, bounds.left() + 24, bounds.top() + 7, 169, FONT_COLOR);
+        drawRecipeRowButton(graphics, bounds, selected, idle, mouseX, mouseY);
+        if (bounds.containsPoint(mouseX, mouseY)) {
           tooltip = List.of(label);
         }
       }
@@ -733,12 +714,11 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
         if (editor.buttons.click(editor.left, editor.top, mouseX, mouseY)) {
           return true;
         }
-        if (editorHit(mouseX, mouseY, 8, 94, 252, 73)) {
-          int localY = (int) (mouseY - editor.top - 94);
-          int row = localY / 25;
-          int index = recipePage * RECIPES_PER_PAGE + row;
-          if (localY % 25 < 23 && row < RECIPES_PER_PAGE && index < filteredRecipes.size()) {
-            sendAction(MachinePayloads.FactoryAction.SET_LOCKED_RECIPE, filteredRecipes.get(index).id());
+        var pageRecipes = currentRecipes();
+        for (int row = 0; row < pageRecipes.size(); row++) {
+          if (recipeRow(row).containsPoint(Mth.floor(mouseX), Mth.floor(mouseY))) {
+            sendAction(MachinePayloads.FactoryAction.SET_LOCKED_RECIPE, pageRecipes.get(row).id());
+            break;
           }
         }
       }

@@ -32,8 +32,7 @@ final class SectionMeshPage implements AutoCloseable {
   }
   static SectionMeshPage upload(PreviewMeshData.Page page, Vec3 origin, Vec3 eye) {
     try (var bytes = new ByteBufferBuilder(page.uploadBytes().length + 65536)) {
-      MemoryUtil.memByteBuffer(bytes.reserve(page.uploadBytes().length), page.uploadBytes().length)
-          .put(page.uploadBytes());
+      MemoryUtil.memByteBuffer(bytes.reserve(page.uploadBytes().length), page.uploadBytes().length).put(page.uploadBytes());
       int vertexCount = page.vertices().length / 6;
       var mode = VertexFormat.Mode.QUADS;
       var data = new MeshData(
@@ -43,11 +42,10 @@ final class SectionMeshPage implements AutoCloseable {
               vertexCount,
               mode.indexCount(vertexCount),
               mode,
-              VertexFormat.IndexType.least(vertexCount)));
-      MeshData.SortState sorting = page.translucent() ? data.sortQuads(
-          bytes,
-          VertexSorting
-              .byDistance((float) (eye.x - origin.x), (float) (eye.y - origin.y), (float) (eye.z - origin.z))) : null;
+              VertexFormat.IndexType.least(vertexCount))
+      );
+
+      MeshData.SortState sorting = page.translucent() ? data.sortQuads(bytes, VertexSorting.byDistance((float) (eye.x - origin.x), (float) (eye.y - origin.y), (float) (eye.z - origin.z))) : null;
       var buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
       try {
         buffer.bind();
@@ -58,12 +56,15 @@ final class SectionMeshPage implements AutoCloseable {
       } finally {
         VertexBuffer.unbind();
       }
+
       return new SectionMeshPage(
           buffer,
           page.translucent(),
           sorting,
           eye,
-          page.translucent() ? page.vertices() : new int[0]);
+          page.translucent() ? page.vertices() : new int[0]
+      );
+
     }
   }
 

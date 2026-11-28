@@ -8,7 +8,6 @@ import java.util.Locale;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 
 /**
  * Draws the icon, optional compact count and name shown for exact network
@@ -24,16 +23,9 @@ final class NetworkResourceDisplay {
     }
     switch (resource) {
       case NetworkPortResource.Item item -> graphics.renderItem(item.stack(), x, y);
-      case NetworkPortResource.Fluid fluid -> {
-        var stack = fluid.stack();
-        var extension = IClientFluidTypeExtensions.of(stack.getFluidType());
-        GuiTextures
-            .tintedSprite(graphics, extension.getStillTexture(stack), x, y, 16, 16, extension.getTintColor(stack));
-      }
-      case NetworkPortResource.Chemical chemical -> {
-        var appearance = ChemicalDisplay.describe(new ChemicalStackData(chemical.id(), 1));
-        GuiTextures.tintedSprite(graphics, appearance.texture(), x, y, 16, 16, appearance.tint());
-      }
+      case NetworkPortResource.Fluid fluid -> GuiTextures.fluidSprite(graphics, fluid.stack(), x, y, 16, 16);
+      case NetworkPortResource.Chemical chemical ->
+        ChemicalDisplay.describe(new ChemicalStackData(chemical.id(), 1)).draw(graphics, x, y, 16, 16);
       default -> graphics.drawString(font, "?", x + 5, y + 4, 0xFFFFFF, true);
     }
     if (showQuantity) {

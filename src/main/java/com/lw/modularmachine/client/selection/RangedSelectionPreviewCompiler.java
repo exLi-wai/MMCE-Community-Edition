@@ -269,7 +269,8 @@ final class RangedSelectionPreviewCompiler {
           step,
           headDeclarations,
           bodyDeclarations,
-          tailDeclarations);
+          tailDeclarations
+      );
     }
   }
 
@@ -370,8 +371,7 @@ final class RangedSelectionPreviewCompiler {
         if (declaration.has("properties") || declaration.has("properties_space")) {
           throw new Failure("preview_property", names.getFirst());
         }
-        ports = Stream
-            .concat(
+        ports = Stream.concat(
                 MachineRegistries.PORTS.values().stream().map(holder -> holder.get()),
                 MachineRegistries.NETWORK_PORTS.values().stream().map(holder -> holder.get()))
             .filter(block -> block.kind() == port).map(Block::defaultBlockState).iterator();

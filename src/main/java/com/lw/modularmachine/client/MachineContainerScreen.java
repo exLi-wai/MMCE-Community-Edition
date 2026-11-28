@@ -41,6 +41,10 @@ abstract class MachineContainerScreen<M extends AbstractContainerMenu> extends A
   protected void drawPanelContents(GuiGraphics graphics, GuiPanelDraw panel) {
   }
 
+  protected final void drawSettingLabel(GuiGraphics graphics, int x, int y, String key, Object... args) {
+    graphics.drawString(font, Component.translatable(key, args), x, y, 0xFFFFFF, true);
+  }
+
   @Override
   protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
   }

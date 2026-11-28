@@ -4,6 +4,7 @@ import com.lw.modularmachine.machine.structure.StructureChangeRouter;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.component.PortResourceAccess;
 import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.block.MachinePortBlock;
 import com.lw.modularmachine.config.MachineConfig;
@@ -58,8 +59,7 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
   private long groupRevision;
   private int preferredInputGroup = 1;
   private CompoundTag unsupportedData;
-  private int machineColor = MachineConfig.defaultCasingColor();
-  private boolean machineColorAssigned;
+  private final MachineColorState colorState = new MachineColorState();
 
   public MachinePortBlockEntity(BlockPos pos, BlockState state) {
     this(MachineRegistries.PORT_ENTITY.get(), pos, state);
@@ -710,21 +710,17 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
 
   @Override
   public int machineColor() {
-    return machineColor;
+    return colorState.color();
   }
 
   @Override
   public boolean machineColorAssigned() {
-    return machineColorAssigned;
+    return colorState.assigned();
   }
 
   @Override
   public void setMachineColor(int color) {
-    color &= 0xFFFFFF;
-    boolean wasAssigned = machineColorAssigned;
-    machineColorAssigned = true;
-    if (!wasAssigned || machineColor != color) {
-      machineColor = color;
+    if (colorState.assign(color)) {
       MachineColorable.update(this);
       if (level instanceof ServerLevel server) {
         StructureChangeRouter.resourceChanged(server, this);
@@ -755,7 +751,7 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
   @Override
   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.saveAdditional(tag, registries);
-    MachineColorable.save(this, tag, machineColor);
+    MachineColorable.save(this, tag, machineColor());
     if (unsupportedData != null) {
       tag.put("mmcece", unsupportedData.copy());
       return;
@@ -789,8 +785,7 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
       throw new IllegalStateException("Cannot reload a leased input/output port");
     }
     super.loadAdditional(tag, registries);
-    machineColorAssigned = tag.contains(MachineColorable.COLOR_TAG);
-    machineColor = MachineColorable.load(tag);
+    colorState.restore(tag);
     boolean previouslySupported = schemaSupported();
     CompoundTag data = tag.getCompound("mmcece");
     if (data.getInt("schema") > 1 || data.getInt("input_group") > 0

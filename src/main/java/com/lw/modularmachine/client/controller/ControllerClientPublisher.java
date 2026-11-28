@@ -137,6 +137,7 @@ public final class ControllerClientPublisher {
         modelRendered(entity, false);
       }
     }
+
   }
 
   public static ControllerClientEvents.Context context(BlockEntity entity, String customData) {
@@ -146,12 +147,10 @@ public final class ControllerClientPublisher {
       throw new IllegalStateException("Controller visual context requires a client world");
     }
     boolean factory = entity instanceof FactoryControllerBlockEntity;
-    ResourceLocation machine = factory ? ((FactoryControllerBlockEntity) entity)
-        .machineId() : ((MachineControllerBlockEntity) entity).machineId();
+    ResourceLocation machine = factory ? ((FactoryControllerBlockEntity) entity).machineId() : ((MachineControllerBlockEntity) entity).machineId();
     var state = entity.getBlockState();
     boolean formed = state.hasProperty(ControllerAppearance.FORMED) && state.getValue(ControllerAppearance.FORMED);
-    String appearance = state.hasProperty(ControllerAppearance.APPEARANCE) ? state
-        .getValue(ControllerAppearance.APPEARANCE).getSerializedName() : "unformed";
+    String appearance = state.hasProperty(ControllerAppearance.APPEARANCE) ? state.getValue(ControllerAppearance.APPEARANCE).getSerializedName() : "unformed";
     return new ControllerClientEvents.Context(
         machine,
         level.dimension().location(),
@@ -160,7 +159,8 @@ public final class ControllerClientPublisher {
         formed,
         appearance,
         Math.max(0, level.getGameTime()),
-        customData);
+        customData
+    );
   }
 
   private static <T> void notifyHandlers(List<KubeJSControllerClientRegistration.Handler<T>> handlers, ResourceLocation machine, Consumer<T> invoke) {
@@ -188,15 +188,11 @@ public final class ControllerClientPublisher {
     if (previous != null && previous.context().equals(context)) {
       return previous.model();
     }
-    var event = new ControllerClientEvents.ModelEvent(
-        context,
-        snapshot.assignments().getOrDefault(context.machine(), ""));
+    var event = new ControllerClientEvents.ModelEvent(context, snapshot.assignments().getOrDefault(context.machine(), ""));
     notifyHandlers(snapshot.model(), context.machine(), listener -> listener.select(event));
     var selected = Optional.ofNullable(snapshot.models().get(event.getModelName())).filter(model -> {
       var resources = Minecraft.getInstance().getResourceManager();
-      return resources.getResource(model.geometry()).isPresent()
-          && resources.getResource(model.texture()).isPresent()
-          && resources.getResource(model.animation()).isPresent();
+      return resources.getResource(model.geometry()).isPresent() && resources.getResource(model.texture()).isPresent() && resources.getResource(model.animation()).isPresent();
     });
     SELECTIONS.put(entity, new Selection(context, selected));
     boolean changed = selected.isPresent() ? PUBLISHED_MODELS.add(entity) : PUBLISHED_MODELS.remove(entity);

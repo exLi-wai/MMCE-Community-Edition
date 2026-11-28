@@ -3,9 +3,13 @@ package com.lw.modularmachine.machine.controller;
 import java.nio.ByteBuffer;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.util.Objects;
+import java.util.function.BiConsumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jetbrains.annotations.ApiStatus;
 import java.nio.charset.CharacterCodingException;
 
@@ -22,7 +26,7 @@ public record ControllerVisualData(ResourceLocation machine, long revision, Stri
     customData = ControllerScriptDataValues.canonicalData(customData);
   }
 
-  public static void save(CompoundTag tag, ControllerScriptStateOwner owner) {
+  public static CompoundTag save(CompoundTag tag, ControllerScriptStateOwner owner) {
     var data = new CompoundTag();
     data.putInt("schema", SCHEMA);
     data.putString("machine", owner.structureMachineId().toString());
@@ -32,6 +36,17 @@ public record ControllerVisualData(ResourceLocation machine, long revision, Stri
         "custom_data",
         (owner.scriptStateAvailable() ? state.customData() : "{}").getBytes(StandardCharsets.UTF_8));
     tag.put(KEY, data);
+    return tag;
+  }
+
+  public static void applyClientTag(BlockEntity controller, CompoundTag tag, ControllerVisualData previous, ResourceLocation machine, BiConsumer<ControllerVisualData, ResourceLocation> install) {
+    var next = load(tag);
+    install.accept(next, next == null ? machine : next.machine());
+    if (!Objects.equals(previous, next)) {
+      controller.requestModelDataUpdate();
+      var state = controller.getBlockState();
+      controller.getLevel().sendBlockUpdated(controller.getBlockPos(), state, state, Block.UPDATE_IMMEDIATE);
+    }
   }
 
   public static ControllerVisualData load(CompoundTag tag) {

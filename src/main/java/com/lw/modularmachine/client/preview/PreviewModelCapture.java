@@ -33,8 +33,7 @@ final class PreviewModelCapture {
     // Unknown world positions remain visible as missing, without loading chunks.
     var actual = captured == null ? Blocks.AIR.defaultBlockState() : captured;
     var state = entry.states().isEmpty() ? null : entry.states().get(Math.floorMod(previewStep, entry.states().size()));
-    if (state == null
-        || state.getRenderShape() != RenderShape.MODEL && !(state.getBlock() instanceof LiquidBlock)
+    if (state == null || state.getRenderShape() != RenderShape.MODEL && !(state.getBlock() instanceof LiquidBlock)
         || !preview && captured != null && entry.matches(actual)
         || preview && previewLayer != Integer.MIN_VALUE && entry.position().getY() != previewLayer) {
       return;
@@ -60,19 +59,17 @@ final class PreviewModelCapture {
         var face = side < 0 ? null : FACES[side];
         // Ghost interiors remain visible; opaque blueprint neighbors use the
         // same face-occlusion rules as vanilla, including layer cut surfaces.
-        if (preview
-            && face != null
-            && !Block.shouldRenderFace(state, view, entry.position(), face, entry.position().relative(face))) {
+        if (preview && face != null && !Block.shouldRenderFace(state, view, entry.position(), face, entry.position().relative(face))) {
           continue;
         }
         random.setSeed(seed);
         for (var quad : model.getQuads(state, face, random, modelData, type)) {
-          int tint = quad.isTinted() ? mc.getBlockColors()
-              .getColor(state, view, entry.position(), quad.getTintIndex()) : 0xFFFFFF;
+          int tint = quad.isTinted() ? mc.getBlockColors().getColor(state, view, entry.position(), quad.getTintIndex()) : 0xFFFFFF;
           float r = preview ? 1F : actual.isAir() ? .45F : 1F;
           float g = preview ? 1F : actual.isAir() ? .85F : .25F;
           float b = preview ? 1F : actual.isAir() ? 1F : .25F;
           float shade = quad.isShade() ? FACE_SHADE[quad.getDirection().ordinal()] : 1F;
+
           job.quads.add(
               new PreviewMeshData.Quad(
                   quad.getVertices(),
@@ -83,7 +80,9 @@ final class PreviewModelCapture {
                   (tint >> 8 & 255) * g * shade,
                   (tint & 255) * b * shade,
                   preview ? 255 : 100,
-                  translucent));
+                  translucent)
+          );
+
         }
       }
     }
@@ -109,6 +108,7 @@ final class PreviewModelCapture {
         blue *= actual.isAir() ? 1F : .25F;
         alpha = alpha * 100 / 255;
       }
+
       job.quads.add(
           new PreviewMeshData.Quad(
               toBlockLocalVertices(quad.vertices(), sectionX, sectionY, sectionZ),
@@ -119,7 +119,9 @@ final class PreviewModelCapture {
               green,
               blue,
               alpha,
-              true));
+              true)
+      );
+
     }
   }
 

@@ -20,8 +20,8 @@ public final class StructureThumbnail implements AutoCloseable {
   public StructureThumbnail(ClientMachineCatalog.Machine machine, int x, int y, int width, int height) {
     scene = new PreviewSceneData(
         machine.color(),
-        machine.parts().stream().map(part -> new PreviewSceneData.Entry(part.offset(), part.alternatives(), List.of()))
-            .toList());
+        machine.parts().stream().map(part -> new PreviewSceneData.Entry(part.offset(), part.alternatives(), List.of())).toList()
+    );
     float scale = Math.max(.1F, Math.min(24F, Math.min(width, height) * .55F / scene.extent()));
     viewport = new PreviewViewport(x, y, width, height, scale);
   }

@@ -314,18 +314,16 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
         graphics.drawString(font, Component.translatable("menu.mmcece.network." + key), 8, 97, 0x404040, false);
       }
     }
-    int x = mouseX - leftPos;
-    int y = mouseY - topPos;
-    SlotGrid grid = bufferSlots;
-    int slot = grid.indexAt(x, y);
-    if (slot < 0 && input) {
-      grid = CONFIG_SLOTS;
-      slot = grid.indexAt(x, y);
-    }
+    var grid = resourceGrid(mouseY);
+    int slot = grid.indexAt(mouseX - leftPos, mouseY - topPos);
     if (slot >= 0) {
       var cell = grid.cellBounds(slot);
       renderSlotHighlight(graphics, cell.left(), cell.top(), 0);
     }
+  }
+
+  private SlotGrid resourceGrid(int mouseY) {
+    return input && mouseY - topPos < bufferSlots.y() ? CONFIG_SLOTS : bufferSlots;
   }
 
   @Override
@@ -345,14 +343,10 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
     if (status == null) {
       return;
     }
-    int x = mouseX - leftPos;
-    int y = mouseY - topPos;
-    int slot = ghostSlotAt(mouseX, mouseY);
-    boolean configured = slot >= 0;
-    if (!configured) {
-      slot = bufferSlots.indexAt(x, y);
-    }
+    var grid = resourceGrid(mouseY);
+    int slot = grid.indexAt(mouseX - leftPos, mouseY - topPos);
     if (slot >= 0) {
+      boolean configured = grid == CONFIG_SLOTS;
       var row = status.snapshot().rows().get(slot);
       var resource = configured ? row.configured() : row.buffered();
       long count = configured ? row.target() : row.stored();

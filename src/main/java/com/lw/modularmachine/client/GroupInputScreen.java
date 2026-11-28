@@ -92,8 +92,8 @@ public final class GroupInputScreen extends MachineContainerScreen<GroupInputMen
 
   @Override
   protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-    graphics.drawString(font, Component.translatable("menu.mmcece.group.title"), 4, 4, 0xFFFFFF, true);
-    graphics.drawString(font, Component.translatable("menu.mmcece.group.tooltip"), 6, 24, 0xFFFFFF, true);
-    graphics.drawString(font, Component.translatable("menu.mmcece.group.value"), 6, 49, 0xFFFFFF, true);
+    drawSettingLabel(graphics, 4, 4, "menu.mmcece.group.title");
+    drawSettingLabel(graphics, 6, 24, "menu.mmcece.group.tooltip");
+    drawSettingLabel(graphics, 6, 49, "menu.mmcece.group.value");
   }
 }

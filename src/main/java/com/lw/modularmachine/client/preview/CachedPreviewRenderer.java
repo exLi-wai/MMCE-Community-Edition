@@ -75,9 +75,7 @@ public final class CachedPreviewRenderer implements PreviewRenderer {
     cache.setPreviewState(layer, step);
     shownLayer = layer;
     guiTransform = new Matrix4f(graphics.pose().last().pose());
-    var rectangle = GuiPanelDraw.screenBounds(
-        guiTransform,
-        new ScreenRectangle(viewport.x(), viewport.y(), viewport.width(), viewport.height()));
+    var rectangle = GuiPanelDraw.screenBounds(guiTransform, new ScreenRectangle(viewport.x(), viewport.y(), viewport.width(), viewport.height()));
     graphics.flush();
     graphics.enableScissor(rectangle.left(), rectangle.top(), rectangle.right(), rectangle.bottom());
     graphics.pose().pushPose();
@@ -87,19 +85,17 @@ public final class CachedPreviewRenderer implements PreviewRenderer {
       boolean layered = layer != ALL_LAYERS;
       graphics.pose().translate(viewport.anchorX() + camera.panX(), viewport.anchorY() + camera.panY(), 150);
       graphics.pose().scale(scale, -scale, scale);
-      graphics.pose().mulPose(
-          new Quaternionf().rotationXYZ(
+      graphics.pose().mulPose(new Quaternionf().rotationXYZ(
               (float) Math.toRadians(layered ? 90 : camera.pitch()),
               (float) Math.toRadians(layered ? 0 : camera.yaw()),
-              0));
+              0)
+      );
       graphics.pose().translate(-center.x, layered ? -layer - .5D : -center.y, -center.z);
       var transform = new Matrix4f(graphics.pose().last().pose());
       inverse = new Matrix4f(transform).invert();
       clip = rectangle;
 
-      cache.drawPreview(
-          new Matrix4f(RenderSystem.getModelViewMatrix()).mul(transform),
-          RenderSystem.getProjectionMatrix());
+      cache.drawPreview(new Matrix4f(RenderSystem.getModelViewMatrix()).mul(transform), RenderSystem.getProjectionMatrix());
     } finally {
       graphics.pose().popPose();
       graphics.disableScissor();

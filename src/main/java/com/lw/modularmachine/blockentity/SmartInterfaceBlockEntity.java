@@ -1,7 +1,7 @@
 package com.lw.modularmachine.blockentity;
 
 import com.lw.modularmachine.api.component.MachineColorable;
-import com.lw.modularmachine.config.MachineConfig;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.api.smart.SmartInterfaceBinding;
 import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
@@ -73,8 +73,7 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
   private long revision;
   private boolean valid = true;
   private CompoundTag opaque;
-  private int machineColor = MachineConfig.defaultCasingColor();
-  private boolean machineColorAssigned;
+  private final MachineColorState colorState = new MachineColorState();
 
   public SmartInterfaceBlockEntity(BlockPos pos, BlockState state) {
     super(MachineRegistries.SMART_INTERFACE_ENTITY.get(), pos, state);
@@ -94,21 +93,17 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
 
   @Override
   public int machineColor() {
-    return machineColor;
+    return colorState.color();
   }
 
   @Override
   public boolean machineColorAssigned() {
-    return machineColorAssigned;
+    return colorState.assigned();
   }
 
   @Override
   public void setMachineColor(int color) {
-    color &= 0xFFFFFF;
-    boolean wasAssigned = machineColorAssigned;
-    machineColorAssigned = true;
-    if (!wasAssigned || machineColor != color) {
-      machineColor = color;
+    if (colorState.assign(color)) {
       MachineColorable.update(this);
     }
   }
@@ -403,7 +398,7 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
   @Override
   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.saveAdditional(tag, registries);
-    MachineColorable.save(this, tag, machineColor);
+    MachineColorable.save(this, tag, colorState.color());
     if (!valid && opaque != null) {
       tag.merge(opaque);
       return;
@@ -433,8 +428,7 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
       }
     }
     super.loadAdditional(tag, registries);
-    machineColorAssigned = tag.contains(MachineColorable.COLOR_TAG);
-    machineColor = MachineColorable.load(tag);
+    colorState.restore(tag);
     valid = false;
     bindings.clear();
     memberships.clear();

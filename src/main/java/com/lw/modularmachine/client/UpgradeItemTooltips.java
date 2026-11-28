@@ -41,8 +41,7 @@ public final class UpgradeItemTooltips {
       return;
     }
     long now = client.level.getGameTime();
-    if (!ItemStack.isSameItemSameComponents(inspected, event.getItemStack())
-        || inspected.getCount() != event.getItemStack().getCount()) {
+    if (!ItemStack.isSameItemSameComponents(inspected, event.getItemStack()) || inspected.getCount() != event.getItemStack().getCount()) {
       inspected = event.getItemStack().copy();
       lines = List.of();
       sequence++;

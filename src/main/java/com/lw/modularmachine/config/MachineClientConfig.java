@@ -14,12 +14,13 @@ public final class MachineClientConfig {
   static {
     var builder = new ModConfigSpec.Builder();
     builder.translation("mmcece.config.projection").push("projection");
-    PROJECTION_CANCEL_DISTANCE = builder.translation("mmcece.config.projection.autoCancelDistance").comment(
-        "Cancel the local world projection when the player is farther than this many blocks from the controller center.")
-        .defineInRange("autoCancelDistance", 100, 1, 4096);
+    PROJECTION_CANCEL_DISTANCE = builder.translation("mmcece.config.projection.autoCancelDistance")
+            .comment("Cancel the local world projection when the player is farther than this many blocks from the controller center.")
+            .defineInRange("autoCancelDistance", 100, 1, 4096);
     builder.pop();
     builder.translation("mmcece.config.display").push("display");
     builder.translation("mmcece.config.energy_display").push("energy");
+
     DISPLAY_FE_TOOLTIP = builder.translation("mmcece.config.energy_display.feTooltip")
         .comment("Show the FE/RF capacity and transfer limits in energy hatch item tooltips.")
         .define("FE_RF_Tooltip", true);

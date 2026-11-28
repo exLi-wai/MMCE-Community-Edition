@@ -60,7 +60,8 @@ public final class RangedSelectionCapture {
           Math.min(first.getZ(), second.getZ()),
           Math.max(first.getX(), second.getX()),
           Math.max(first.getY(), second.getY()),
-          Math.max(first.getZ(), second.getZ()));
+          Math.max(first.getZ(), second.getZ())
+      );
     }
 
     Bounds section(int x, int y, int z) {
@@ -70,7 +71,8 @@ public final class RangedSelectionCapture {
           Math.max(minZ, z << 4),
           Math.min(maxX, (x << 4) + 15),
           Math.min(maxY, (y << 4) + 15),
-          Math.min(maxZ, (z << 4) + 15));
+          Math.min(maxZ, (z << 4) + 15)
+      );
     }
 
     Iterator<BlockPos> positions() {
@@ -246,9 +248,7 @@ public final class RangedSelectionCapture {
       add(bounds, segment.end());
     }
     return bounds.stream()
-        .sorted(
-            Comparator.comparingInt(Bounds::minX).thenComparingInt(Bounds::minY).thenComparingInt(Bounds::minZ)
-                .thenComparingInt(Bounds::maxX).thenComparingInt(Bounds::maxY).thenComparingInt(Bounds::maxZ))
+        .sorted(Comparator.comparingInt(Bounds::minX).thenComparingInt(Bounds::minY).thenComparingInt(Bounds::minZ).thenComparingInt(Bounds::maxX).thenComparingInt(Bounds::maxY).thenComparingInt(Bounds::maxZ))
         .toList();
   }
 

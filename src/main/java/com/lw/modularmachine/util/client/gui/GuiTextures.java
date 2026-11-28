@@ -5,6 +5,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
+import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.ApiStatus;
 
 /**
@@ -62,6 +64,11 @@ public final class GuiTextures {
   }
 
   private GuiTextures() {
+  }
+
+  public static void fluidSprite(GuiGraphics graphics, FluidStack fluid, int x, int y, int width, int height) {
+    var extension = IClientFluidTypeExtensions.of(fluid.getFluidType());
+    tintedSprite(graphics, extension.getStillTexture(fluid), x, y, width, height, extension.getTintColor(fluid));
   }
 
   /**

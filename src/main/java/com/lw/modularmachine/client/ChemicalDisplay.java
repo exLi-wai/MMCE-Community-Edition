@@ -3,6 +3,8 @@ package com.lw.modularmachine.client;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.integration.mekanism.client.MekanismChemicalDisplay;
 import com.lw.modularmachine.util.Mods;
+import com.lw.modularmachine.util.client.gui.GuiTextures;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -15,6 +17,9 @@ import org.jetbrains.annotations.ApiStatus;
 @ApiStatus.Internal
 public final class ChemicalDisplay {
   public record Appearance(ResourceLocation texture, int tint, Component name) {
+    public void draw(GuiGraphics graphics, int x, int y, int width, int height) {
+      GuiTextures.tintedSprite(graphics, texture, x, y, width, height, tint);
+    }
   }
 
   public static Appearance describe(ChemicalStackData stack) {

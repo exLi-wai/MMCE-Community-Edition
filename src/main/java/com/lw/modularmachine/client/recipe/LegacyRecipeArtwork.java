@@ -28,13 +28,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 final class LegacyRecipeArtwork {
-  private static final ResourceLocation AURA_BOTTLE = LegacyRecipeResources
-      .texture(Mods.NATURES_AURA, "item/aura_bottle");
-  private static final ResourceLocation AURA_OVERLAY = LegacyRecipeResources
-      .texture(Mods.NATURES_AURA, "item/aura_bottle_overlay");
+  private static final ResourceLocation AURA_BOTTLE = LegacyRecipeResources.texture(Mods.NATURES_AURA, "item/aura_bottle");
+  private static final ResourceLocation AURA_OVERLAY = LegacyRecipeResources.texture(Mods.NATURES_AURA, "item/aura_bottle_overlay");
   private static final ResourceLocation STAR = LegacyRecipeResources.texture(Mods.ASTRAL_SORCERY, "environment/star_1");
-  private static final ResourceLocation BLOOD_ORB = LegacyRecipeResources
-      .texture(Mods.NEO_VITAE, "item/blood_orb_weak");
+  private static final ResourceLocation BLOOD_ORB = LegacyRecipeResources.texture(Mods.NEO_VITAE, "item/blood_orb_weak");
   private static final ItemStack BOTTLE = new ItemStack(Items.GLASS_BOTTLE);
   private static final ItemStack NETHER_STAR = new ItemStack(Items.NETHER_STAR);
   private static final ItemStack WILL_ICON = new ItemStack(Items.AMETHYST_SHARD);
@@ -132,7 +129,8 @@ final class LegacyRecipeArtwork {
         LegacyRecipeResources.tip(
             "meteor_output",
             stack.isEmpty() ? launch.catalyst().toString() : stack.getHoverName(),
-            launch.count()));
+            launch.count())
+    );
     if (Mods.NEO_VITAE.isLoaded()) {
       Meteor.describe(result, stack);
     }
@@ -197,7 +195,9 @@ final class LegacyRecipeArtwork {
           2,
           () -> (float) (.8 + .2 * Math.sin(tick / 8)),
           true,
-          false);
+          false
+      );
+
     }
 
     private static Component name(ResourceLocation id) {

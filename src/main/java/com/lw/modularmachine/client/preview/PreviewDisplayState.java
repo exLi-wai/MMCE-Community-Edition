@@ -13,6 +13,7 @@ import org.jetbrains.annotations.Nullable;
  */
 @ApiStatus.Internal
 final class PreviewDisplayState {
+
   interface Host {
     int initialLength(String key, int minimum, int maximum);
     boolean failed();
@@ -21,6 +22,7 @@ final class PreviewDisplayState {
     void sceneChanged();
     void showLayer(Integer layer);
   }
+
   private final Host host;
   MachinePreviewDefinition definition;
   MachinePreviewDefinition pendingDefinition;
@@ -45,9 +47,7 @@ final class PreviewDisplayState {
    * Live sources can finish the current display before capturing further changes.
    */
   boolean preparing() {
-    return pendingSelection != null && pendingSelection.building()
-        || selection != null && selection.building()
-        || statistics != null && !statistics.ready();
+    return pendingSelection != null && pendingSelection.building() || selection != null && selection.building() || statistics != null && !statistics.ready();
   }
 
   /** Only completed, nonempty scenes may be exported by an editor subclass. */
@@ -89,8 +89,7 @@ final class PreviewDisplayState {
       host.cleared();
       return;
     }
-    if (pendingDefinition == next && pendingColor == nextColor
-        || pendingSelection == null && definition == next && color == nextColor) {
+    if (pendingDefinition == next && pendingColor == nextColor || pendingSelection == null && definition == next && color == nextColor) {
       return;
     }
     pendingDefinition = next;

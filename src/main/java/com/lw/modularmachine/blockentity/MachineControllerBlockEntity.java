@@ -280,10 +280,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
 
   @Override
   public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-    var tag = ownership.clientTag();
-    ControllerVisualData.save(tag, this);
-
-    return tag;
+    return ControllerVisualData.save(ownership.clientTag(), this);
   }
 
   @Override
@@ -295,15 +292,10 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
   public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
     if (level != null && level.isClientSide) {
       ownership = ControllerOwnershipState.load(tag);
-      var previousVisualData = clientVisualData;
-      clientVisualData = ControllerVisualData.load(tag);
-      if (clientVisualData != null) {
-        machineId = clientVisualData.machine();
-      }
-      if (!Objects.equals(previousVisualData, clientVisualData)) {
-        requestModelDataUpdate();
-        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 8);
-      }
+      ControllerVisualData.applyClientTag(this, tag, clientVisualData, machineId, (visual, machine) -> {
+        clientVisualData = visual;
+        machineId = machine;
+      });
     }
   }
 

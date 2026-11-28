@@ -1,7 +1,7 @@
 package com.lw.modularmachine.blockentity;
 
 import com.lw.modularmachine.api.component.MachineColorable;
-import com.lw.modularmachine.config.MachineConfig;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -10,8 +10,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
 public final class StatedMachineComponentBlockEntity extends BlockEntity implements MachineColorable {
-  private int color = MachineConfig.defaultCasingColor();
-  private boolean assigned;
+  private final MachineColorState colorState = new MachineColorState();
 
   public StatedMachineComponentBlockEntity(BlockEntityType<?> type, BlockPos position, BlockState state) {
     super(type, position, state);
@@ -19,20 +18,17 @@ public final class StatedMachineComponentBlockEntity extends BlockEntity impleme
 
   @Override
   public int machineColor() {
-    return color;
+    return colorState.color();
   }
 
   @Override
   public boolean machineColorAssigned() {
-    return assigned;
+    return colorState.assigned();
   }
 
   @Override
   public void setMachineColor(int value) {
-    value &= 0xFFFFFF;
-    if (!assigned || color != value) {
-      assigned = true;
-      color = value;
+    if (colorState.assign(value)) {
       MachineColorable.update(this);
     }
   }
@@ -40,14 +36,13 @@ public final class StatedMachineComponentBlockEntity extends BlockEntity impleme
   @Override
   protected void saveAdditional(CompoundTag data, HolderLookup.Provider registries) {
     super.saveAdditional(data, registries);
-    MachineColorable.save(this, data, color);
+    MachineColorable.save(this, data, colorState.color());
   }
 
   @Override
   protected void loadAdditional(CompoundTag data, HolderLookup.Provider registries) {
     super.loadAdditional(data, registries);
-    assigned = data.contains(MachineColorable.COLOR_TAG);
-    color = MachineColorable.load(data);
+    colorState.restore(data);
   }
 
   @Override

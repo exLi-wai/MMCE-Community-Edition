@@ -17,11 +17,7 @@ public record StructurePreviewPanel(int left, int top, int width, int height) {
     int left = Math.max(12, (screenWidth - Math.min(760, screenWidth - 24)) / 2);
     int top = Math.max(12, (screenHeight - Math.min(900, screenHeight - 24)) / 2);
 
-    return new StructurePreviewPanel(
-        left,
-        top,
-        Math.min(760, screenWidth - left * 2),
-        Math.min(900, screenHeight - top * 2));
+    return new StructurePreviewPanel(left, top, Math.min(760, screenWidth - left * 2), Math.min(900, screenHeight - top * 2));
   }
 
   public void drawBackground(GuiGraphics graphics) {
@@ -46,4 +42,5 @@ public record StructurePreviewPanel(int left, int top, int width, int height) {
     var visible = font.substrByWidth(title, Math.max(0, end - 4 - textX));
     graphics.drawString(font, Language.getInstance().getVisualOrder(visible), textX, top + 16, 0xFF202020, false);
   }
+
 }

@@ -78,6 +78,7 @@ public final class MachineColorHandlers {
         blocks.add(block);
       }
     });
+
     return blocks;
   }
 
@@ -148,8 +149,7 @@ public final class MachineColorHandlers {
         return withOpaqueAlpha(machineColor(machine));
       }
     }
-    int color = data.contains(MachineColorable.COLOR_TAG) ? MachineColorable.load(data) : MachineConfig
-        .defaultCasingColor();
+    int color = data.contains(MachineColorable.COLOR_TAG) ? MachineColorable.load(data) : MachineConfig.defaultCasingColor();
     return withOpaqueAlpha(color);
   }
 
@@ -164,13 +164,12 @@ public final class MachineColorHandlers {
 
   public static void receive(MachineColorPayloads.Update update) {
     var level = Minecraft.getInstance().level;
-    if (level == null
-        || !level.dimension().location().equals(update.dimension())
-        || !level.hasChunkAt(update.position())) {
+    if (level == null || !level.dimension().location().equals(update.dimension()) || !level.hasChunkAt(update.position())) {
       return;
     }
     if (level.getBlockEntity(update.position()) instanceof MachineColorable colorable) {
       colorable.setMachineColor(update.color());
     }
   }
+
 }

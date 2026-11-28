@@ -24,13 +24,15 @@ final class PreviewCandidatePanel {
   PreviewCandidatePanel(PreviewDisplayState preview) {
     this.preview = preview;
   }
+
   int selected() {
     return selected;
   }
+
   void scroll(Panel panel, double scrollY) {
-    candidateScroll = Math
-        .round(Math.max(0D, Math.min(panel.maximumScroll(), candidateScroll - scrollY * CANDIDATE_VERTICAL_SPACING)));
+    candidateScroll = Math.round(Math.max(0D, Math.min(panel.maximumScroll(), candidateScroll - scrollY * CANDIDATE_VERTICAL_SPACING)));
   }
+
   private static Component tr(String key) {
     return Component.translatable("jei.mmcece." + key);
   }
@@ -103,8 +105,7 @@ final class PreviewCandidatePanel {
         for (int index = first; index < end; index++) {
           var stack = new ItemStack(alternatives.get(index).getBlock());
           int x = panel.left() + 8 + index % panel.columns() * CANDIDATE_HORIZONTAL_SPACING;
-          int y = panel
-              .bodyTop() + (int) ((long) (index / panel.columns()) * CANDIDATE_VERTICAL_SPACING - candidateScroll);
+          int y = panel.bodyTop() + (int) ((long) (index / panel.columns()) * CANDIDATE_VERTICAL_SPACING - candidateScroll);
           graphics.renderItem(stack, x, y);
           graphics.renderItemDecorations(font, stack, x, y);
           if (panel.bodyContains(mouseX, mouseY) && mouseX >= x && mouseX < x + 18 && mouseY >= y && mouseY < y + 18) {
@@ -115,8 +116,7 @@ final class PreviewCandidatePanel {
       });
     }
     if (panel.maximumScroll() > 0 && visibleHeight > 0) {
-      int thumb = (int) Math
-          .min(visibleHeight, Math.max(12L, (long) visibleHeight * visibleHeight / panel.contentHeight()));
+      int thumb = (int) Math.min(visibleHeight, Math.max(12L, (long) visibleHeight * visibleHeight / panel.contentHeight()));
       int y = panel.bodyTop() + (int) ((visibleHeight - thumb) * ((double) candidateScroll / panel.maximumScroll()));
       graphics.fill(panel.left() + panel.width() - 4, y, panel.left() + panel.width() - 2, y + thumb, 0xFF707070);
     }
@@ -126,10 +126,7 @@ final class PreviewCandidatePanel {
   }
 
   void select(int index) {
-    if (index >= 0
-        && (preview.scene == null
-            || index >= preview.scene.entries().size()
-            || preview.shownY != null && preview.scene.entries().get(index).position().getY() != preview.shownY)) {
+    if (index >= 0 && (preview.scene == null || index >= preview.scene.entries().size() || preview.shownY != null && preview.scene.entries().get(index).position().getY() != preview.shownY)) {
       index = -1;
     }
     if (selected != index) {

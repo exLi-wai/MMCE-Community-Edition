@@ -7,6 +7,7 @@ import com.lw.modularmachine.machine.upgrade.UpgradeItemDataHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.block.UpgradeBusBlock;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.UpgradeBusTier;
@@ -63,8 +64,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
   public static final int DATA_SCHEMA = 2;
   private final UpgradeBusTier tier;
   private final int slots;
-  private int machineColor = MachineConfig.defaultCasingColor();
-  private boolean machineColorAssigned;
+  private final MachineColorState colorState = new MachineColorState();
   private final TransactionalItemStackHandler inventory;
   private final Map<BlockPos, UpgradeBusBinding> bindings = new LinkedHashMap<>();
   private final Map<ResourceLocation, UpgradeBusContext> contexts = new HashMap<>();
@@ -103,21 +103,17 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
 
   @Override
   public int machineColor() {
-    return machineColor;
+    return colorState.color();
   }
 
   @Override
   public boolean machineColorAssigned() {
-    return machineColorAssigned;
+    return colorState.assigned();
   }
 
   @Override
   public void setMachineColor(int color) {
-    color &= 0xFFFFFF;
-    boolean wasAssigned = machineColorAssigned;
-    machineColorAssigned = true;
-    if (!wasAssigned || machineColor != color) {
-      machineColor = color;
+    if (colorState.assign(color)) {
       MachineColorable.update(this);
     }
   }
@@ -969,7 +965,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
   @Override
   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.saveAdditional(tag, registries);
-    MachineColorable.save(this, tag, machineColor);
+    MachineColorable.save(this, tag, machineColor());
     if (!schemaSupported()) {
       tag.merge(unsupportedData.copy());
       return;
@@ -993,8 +989,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     long previousRevision = upgradeRevision;
     long previousBindingRevision = bindingRevision;
     super.loadAdditional(tag, registries);
-    machineColorAssigned = tag.contains(MachineColorable.COLOR_TAG);
-    machineColor = MachineColorable.load(tag);
+    colorState.restore(tag);
     withdrawAll();
     unsupportedData = null;
     bindings.clear();

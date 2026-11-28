@@ -6,6 +6,7 @@ import com.lw.modularmachine.network.UpgradeBusPayloads;
 import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
@@ -76,95 +77,83 @@ public final class UpgradeBusScreen extends MachineContainerScreen<UpgradeBusMen
     }
     var result = new ArrayList<FormattedCharSequence>();
     int textWidth = (int) (DESCRIPTION_WIDTH / .72F);
+    Consumer<Component> append = line -> result.addAll(font.split(line, textWidth));
     if (!status.bindings().isEmpty()) {
-      result.addAll(
-          font.split(
-              Component.translatable("menu.mmcece.upgrade_bus.bound_count", status.bindings().size()),
-              textWidth));
+      append.accept(Component.translatable("menu.mmcece.upgrade_bus.bound_count", status.bindings().size()));
       for (var binding : status.bindings()) {
         var position = binding.controller();
-        result.addAll(
-            font.split(
-                Component.translatable(
-                    "menu.mmcece.upgrade_bus.bound_machine",
-                    binding.machine().toString(),
-                    position.getX(),
-                    position.getY(),
-                    position.getZ()),
-                textWidth));
+        append.accept(
+            Component.translatable(
+                "menu.mmcece.upgrade_bus.bound_machine",
+                binding.machine().toString(),
+                position.getX(),
+                position.getY(),
+                position.getZ()));
         if (!binding.active() && binding.valid()) {
-          result.addAll(font.split(Component.translatable("menu.mmcece.upgrade_bus.inactive"), textWidth));
+          append.accept(Component.translatable("menu.mmcece.upgrade_bus.inactive"));
         }
         appendDescription(
-            result,
+            append,
             binding.valid(),
             binding.machine(),
             binding.entries(),
             binding.incompatible(),
             binding.conflictCount(),
-            binding.conflicts(),
-            textWidth);
+            binding.conflicts());
       }
     } else {
       appendDescription(
-          result,
+          append,
           status.valid(),
           status.machine(),
           status.entries(),
           status.incompatible(),
           status.conflictCount(),
-          status.conflicts(),
-          textWidth);
+          status.conflicts());
     }
     for (var line : status.descriptions()) {
-      result.addAll(font.split(Component.translatable(line), textWidth));
+      append.accept(Component.translatable(line));
     }
+    cachedDescription = List.copyOf(result);
     cachedStatus = status;
     cachedLanguage = language;
-    cachedDescription = List.copyOf(result);
 
     return cachedDescription;
   }
 
-  private void appendDescription(List<FormattedCharSequence> lines, boolean valid, ResourceLocation machine, List<UpgradeEntry> entries, List<ResourceLocation> incompatible, int conflictCount, List<ResourceLocation> conflicts, int width) {
+  private static void appendDescription(Consumer<Component> append, boolean valid, ResourceLocation machine, List<UpgradeEntry> entries, List<ResourceLocation> incompatible, int conflictCount, List<ResourceLocation> conflicts) {
     if (conflictCount > 0) {
-      lines.addAll(font.split(Component.translatable("menu.mmcece.upgrade_bus.conflicts", conflictCount), width));
+      append.accept(Component.translatable("menu.mmcece.upgrade_bus.conflicts", conflictCount));
       for (var id : conflicts) {
-        lines.addAll(font.split(Component.literal(id.toString()), width));
+        append.accept(Component.literal(id.toString()));
       }
       return;
     }
     if (!valid) {
-      lines.addAll(font.split(Component.translatable("menu.mmcece.upgrade_bus.invalid"), width));
+      append.accept(Component.translatable("menu.mmcece.upgrade_bus.invalid"));
       return;
     }
     if (!incompatible.isEmpty()) {
       var reason = machine == null ? Component.translatable("menu.mmcece.upgrade_bus.unbound_filters") : Component
           .translatable("menu.mmcece.upgrade_bus.incompatible", machine.toString());
-      lines.addAll(font.split(reason, width));
+      append.accept(reason);
       for (var id : incompatible) {
-        lines.addAll(font.split(Component.literal(id.toString()), width));
+        append.accept(Component.literal(id.toString()));
       }
     }
     for (var entry : entries) {
-      appendEntry(lines, entry, width);
+      append.accept(Component.literal(entry.id().toString()));
+      append.accept(
+          Component.translatable(
+              "menu.mmcece.upgrade_bus.entry_effect",
+              entry.parallelAdd(),
+              entry.speedNumerator(),
+              entry.speedDenominator(),
+              entry.energyNumerator(),
+              entry.energyDenominator(),
+              entry.fluidNumerator(),
+              entry.fluidDenominator()));
     }
-  }
-
-  private void appendEntry(List<FormattedCharSequence> lines, UpgradeEntry entry, int width) {
-    lines.addAll(font.split(Component.literal(entry.id().toString()), width));
-    lines.addAll(
-        font.split(
-            Component.translatable(
-                "menu.mmcece.upgrade_bus.entry_effect",
-                entry.parallelAdd(),
-                entry.speedNumerator(),
-                entry.speedDenominator(),
-                entry.energyNumerator(),
-                entry.energyDenominator(),
-                entry.fluidNumerator(),
-                entry.fluidDenominator()),
-            width));
   }
 
   @Override

@@ -111,9 +111,7 @@ final class PreviewLengthInputs {
       var bounds = preview.definition.segments().get(index);
       try {
         int requested = Integer.parseInt(input.field.getValue());
-        input.valid = requested == preview.selection.length(index)
-            && requested >= bounds.minimum()
-            && requested <= bounds.maximum();
+        input.valid = requested == preview.selection.length(index) && requested >= bounds.minimum() && requested <= bounds.maximum();
       } catch (NumberFormatException invalid) {
         // Reattaching a field must not replace an unfinished number.
       }
@@ -129,10 +127,8 @@ final class PreviewLengthInputs {
   boolean failed() {
     return preview.selection != null && preview.selection.failed()
         || preview.pendingSelection != null && preview.pendingSelection.failed()
-        || lengthInputs.entrySet().stream().anyMatch(
-            entry -> !entry.getValue().valid
-                && (segmentIndex(preview.definition, entry.getKey()) >= 0
-                    || segmentIndex(preview.pendingDefinition, entry.getKey()) >= 0));
+        || lengthInputs.entrySet().stream().anyMatch(entry -> !entry.getValue().valid
+            && (segmentIndex(preview.definition, entry.getKey()) >= 0 || segmentIndex(preview.pendingDefinition, entry.getKey()) >= 0));
   }
 
 }
