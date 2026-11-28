@@ -46,16 +46,19 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
   public static final String DATA_TAG = "pattern_provider";
   public static final String CONNECTION_TAG = "pattern_connection";
   private PatternProviderState state = new PatternProviderState(this::checkThread, this::beforeWrite);
-  private final TransactionalItemStackHandler independentItems = new TransactionalItemStackHandler(
-      2,
+
+  private final TransactionalItemStackHandler independentItems = new TransactionalItemStackHandler(2,
       this::checkThread,
       this::beforeWrite,
-      this::publishResourceChange);
+      this::publishResourceChange
+  );
   private final TransactionalFluidTank independentFluid = new TransactionalFluidTank(
       Integer.MAX_VALUE,
       this::checkThread,
       this::beforeWrite,
-      this::publishResourceChange);
+      this::publishResourceChange
+  );
+
   private final PatternNetworkPlatform.Connection connection = PatternNetworkPlatform.create(this);
   private final NonNullList<ItemStack> clientPatterns = NonNullList.withSize(36, ItemStack.EMPTY);
   private final IItemHandlerModifiable patterns = new PatternInventory();
@@ -72,27 +75,35 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
   public PatternProviderState state() {
     return state;
   }
+
   public UUID providerId() {
     return state.providerId();
   }
+
   public UUID instanceId() {
     return state.instanceId();
   }
+
   public IItemHandlerModifiable patternInventory() {
     return patterns;
   }
+
   public TransactionalItemStackHandler independentItems() {
     return independentItems;
   }
+
   public TransactionalFluidTank independentFluid() {
     return independentFluid;
   }
+
   public PatternNetworkPlatform.Connection connection() {
     return connection;
   }
+
   public long resourceRevision() {
     return resourceRevision;
   }
+
   public boolean schemaSupported() {
     return opaque == null && state.valid();
   }
@@ -203,10 +214,12 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
   public int machineColor() {
     return machineColor;
   }
+
   @Override
   public boolean machineColorAssigned() {
     return machineColorAssigned;
   }
+
   @Override
   public void setMachineColor(int color) {
     color &= 0xFFFFFF;
@@ -282,10 +295,11 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
       return false;
     }
     try {
-      var inventory = new TransactionalItemStackHandler(2, () -> {
-      }, () -> {
-      }, () -> {
-      });
+      var inventory = new TransactionalItemStackHandler(2,
+              () -> {},
+              () -> {},
+              () -> {}
+      );
       inventory.deserializeNBT(registries, items);
       if (!inventory.serializeNBT(registries).equals(items)) {
         return false;
@@ -299,9 +313,7 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
       var fluid = new FluidTank(Integer.MAX_VALUE);
       fluid.readFromNBT(registries, data.getCompound("fluid"));
       return fluid.writeToNBT(registries, new CompoundTag()).equals(data.getCompound("fluid"))
-          && PatternProviderState.load(data.get("state"), registries, () -> {
-          }, () -> {
-          }).valid();
+              && PatternProviderState.load(data.get("state"), registries, () -> {}, () -> {}).valid();
     } catch (RuntimeException invalid) {
       return false;
     }
@@ -311,9 +323,7 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
   protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     checkThread();
     if (level instanceof ServerLevel
-        && (UpgradeLifecyclePublisher.isDispatchingAny()
-            || RecipeLifecyclePublisher.isDispatching()
-            || SmartInterfaceEventPublisher.isDispatching())) {
+        && (UpgradeLifecyclePublisher.isDispatchingAny() || RecipeLifecyclePublisher.isDispatching() || SmartInterfaceEventPublisher.isDispatching())) {
       throw new IllegalStateException("Cannot reload provider during a read-only callback");
     }
     super.loadAdditional(tag, registries);
@@ -370,16 +380,19 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
     MachineColorable.save(this, tag, machineColor);
     return tag;
   }
+
   @Override
   public Component getDisplayName() {
     return getBlockState().getBlock().getName();
   }
+
   @Override
   public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
     return schemaSupported() ? new PatternProviderMenu(id, inventory, this) : null;
   }
 
   private final class PatternInventory implements IItemHandlerModifiable {
+
     @Override
     public int getSlots() {
       return 36;
@@ -389,6 +402,7 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
         throw new IndexOutOfBoundsException(slot);
       }
     }
+
     @Override
     public ItemStack getStackInSlot(int slot) {
       requireSlot(slot);
@@ -397,17 +411,20 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
       }
       return state.current(slot).map(view -> view.pattern().stack(level.registryAccess())).orElse(ItemStack.EMPTY);
     }
+
     @Override
     public int getSlotLimit(int slot) {
       requireSlot(slot);
       return 1;
     }
+
     @Override
     public boolean isItemValid(int slot, ItemStack stack) {
       requireSlot(slot);
       return !stack.isEmpty()
           && (level == null || level.isClientSide || connection.pattern(stack.copyWithCount(1)).isPresent());
     }
+
     @Override
     public void setStackInSlot(int slot, ItemStack stack) {
       requireSlot(slot);
@@ -429,6 +446,7 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
       publishResourceChange();
       connection.patternsChanged();
     }
+
     @Override
     public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
       requireSlot(slot);
@@ -440,6 +458,7 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
       }
       return stack.getCount() == 1 ? ItemStack.EMPTY : stack.copyWithCount(stack.getCount() - 1);
     }
+
     @Override
     public ItemStack extractItem(int slot, int amount, boolean simulate) {
       var stack = getStackInSlot(slot);
@@ -452,4 +471,5 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
       return stack;
     }
   }
+
 }

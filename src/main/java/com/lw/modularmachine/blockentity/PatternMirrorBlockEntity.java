@@ -41,12 +41,15 @@ public final class PatternMirrorBlockEntity extends BlockEntity implements Machi
   public UUID instanceId() {
     return instance;
   }
+
   public long bindingRevision() {
     return bindingRevision;
   }
+
   public Optional<PatternProviderReference> binding() {
     return Optional.ofNullable(target);
   }
+
   public boolean schemaSupported() {
     return opaque == null;
   }
@@ -119,10 +122,12 @@ public final class PatternMirrorBlockEntity extends BlockEntity implements Machi
   public int machineColor() {
     return machineColor;
   }
+
   @Override
   public boolean machineColorAssigned() {
     return machineColorAssigned;
   }
+
   @Override
   public void setMachineColor(int color) {
     color &= 0xFFFFFF;
@@ -133,25 +138,30 @@ public final class PatternMirrorBlockEntity extends BlockEntity implements Machi
       MachineColorable.update(this);
     }
   }
+
   @Override
   public void onLoad() {
     super.onLoad();
     notifyStructure();
   }
+
   @Override
   public void setRemoved() {
     notifyStructure();
     super.setRemoved();
   }
+
   @Override
   public void onChunkUnloaded() {
     notifyStructure();
     super.onChunkUnloaded();
   }
+
   private void notifyStructure() {
     if (level instanceof ServerLevel server) {
       StructureChangeRouter.blockChanged(server, worldPosition);
     }
+
   }
 
   private void notifyProviders(PatternProviderBlockEntity previous) {

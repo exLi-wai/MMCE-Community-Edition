@@ -38,9 +38,11 @@ public record ControllerSnapshot(
     structureModifiers = List.copyOf(structureModifiers);
     machineUpgrades = List.copyOf(machineUpgrades);
     dynamicPatterns = Map.copyOf(dynamicPatterns);
+
     if (tick < 0 || extraThreadCount < 0) {
       throw new IllegalArgumentException("Invalid controller query snapshot");
     }
+
   }
 
   public record RecipeThread(

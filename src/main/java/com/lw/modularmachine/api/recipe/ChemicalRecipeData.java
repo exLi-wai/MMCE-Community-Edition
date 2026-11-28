@@ -20,12 +20,9 @@ public record ChemicalRecipeData(
   public static final Codec<ChemicalRecipeData> CODEC = RecordCodecBuilder.create(
       instance -> instance.group(
           ChemicalRequirement.CODEC.listOf().optionalFieldOf("inputs", List.of()).forGetter(ChemicalRecipeData::inputs),
-          ChemicalRequirement.CODEC.listOf().optionalFieldOf("outputs", List.of())
-              .forGetter(ChemicalRecipeData::outputs),
-          ChemicalRequirement.CODEC.listOf().optionalFieldOf("per_tick", List.of())
-              .forGetter(ChemicalRecipeData::perTick),
-          ChemicalRequirement.CODEC.listOf().optionalFieldOf("per_tick_outputs", List.of())
-              .forGetter(ChemicalRecipeData::perTickOutputs))
+          ChemicalRequirement.CODEC.listOf().optionalFieldOf("outputs", List.of()).forGetter(ChemicalRecipeData::outputs),
+          ChemicalRequirement.CODEC.listOf().optionalFieldOf("per_tick", List.of()).forGetter(ChemicalRecipeData::perTick),
+          ChemicalRequirement.CODEC.listOf().optionalFieldOf("per_tick_outputs", List.of()).forGetter(ChemicalRecipeData::perTickOutputs))
           .apply(instance, ChemicalRecipeData::new));
 
   public ChemicalRecipeData(List<ChemicalRequirement> inputs, List<ChemicalRequirement> outputs, List<ChemicalRequirement> perTick) {

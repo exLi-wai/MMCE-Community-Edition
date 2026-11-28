@@ -349,18 +349,9 @@ public final class MachineRecipeBuilder {
     Objects.requireNonNull(registries, "registries");
     var resources = new LinkedHashMap<ResourceLocation, RecipeResources.Entry<?>>();
     putResource(resources, RecipeResourceDefinitions.ITEM, () -> new ItemRecipeData(inputs, outputs));
-    putResource(
-        resources,
-        RecipeResourceDefinitions.FLUID,
-        () -> new FluidRecipeData(fluidInputs, fluidOutputs, fluidPerTickInputs, fluidPerTickOutputs));
-    putResource(
-        resources,
-        RecipeResourceDefinitions.ENERGY,
-        () -> new EnergyRecipeData(energyPerTick, energyOutputPerTick));
-    putResource(
-        resources,
-        RecipeResourceDefinitions.CHEMICAL,
-        () -> new ChemicalRecipeData(chemicalInputs, chemicalOutputs, chemicalPerTick, chemicalPerTickOutputs));
+    putResource(resources, RecipeResourceDefinitions.FLUID, () -> new FluidRecipeData(fluidInputs, fluidOutputs, fluidPerTickInputs, fluidPerTickOutputs));
+    putResource(resources, RecipeResourceDefinitions.ENERGY, () -> new EnergyRecipeData(energyPerTick, energyOutputPerTick));
+    putResource(resources, RecipeResourceDefinitions.CHEMICAL, () -> new ChemicalRecipeData(chemicalInputs, chemicalOutputs, chemicalPerTick, chemicalPerTickOutputs));
     resources.putAll(resourceDeclarations);
     var declaration = new MachineRecipeDeclaration(
         machine,
@@ -377,8 +368,11 @@ public final class MachineRecipeBuilder {
         IngredientArrayData.NONE,
         TriggeredResourceData.NONE,
         modifiers,
-        false);
+        false
+    );
+
     return MachineRecipeCompiler.capture(declaration, registries);
+
   }
 
   /**
@@ -410,7 +404,8 @@ public final class MachineRecipeBuilder {
         false,
         0,
         0,
-        false);
+        false
+    );
   }
 
   private static FluidStack requireFluid(FluidStack fluid) {

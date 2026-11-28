@@ -37,6 +37,7 @@ public record UpgradeSnapshot(
         || speedNumerator > (long) speedDenominator * MAX_SPEED_STEPS_PER_TICK) {
       throw new IllegalArgumentException("Invalid factory upgrade snapshot");
     }
+
   }
 
   public static UpgradeSnapshot identity(long revision) {

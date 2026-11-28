@@ -44,20 +44,14 @@ public final class MachineRegistry {
 
   public static List<Machine> getAllRegisteredMachinery() {
     return StructureService.definitionsSnapshot().values().stream()
-        .sorted(Comparator.comparing(definition -> definition.id().toString()))
-        .map(
-            definition -> new Machine(
-                definition.id(),
-                definition.translationKey(),
+            .sorted(Comparator.comparing(definition -> definition.id().toString()))
+        .map(definition -> new Machine(
+                definition.id(), definition.translationKey(),
                 definition.maxParallelism(),
                 definition.internalParallelism(),
-                definition.factoryPreset().maximumExtraThreads() >= 0 ? definition.factoryPreset()
-                    .maximumExtraThreads() : Math.max(
-                        0,
-                        definition.maximumFactoryThreads() - Math.toIntExact(
-                            definition.factoryPreset().threads().stream().filter(thread -> thread.core()).count())),
+                definition.factoryPreset().maximumExtraThreads() >= 0 ?
+                definition.factoryPreset().maximumExtraThreads() : Math.max(0, definition.maximumFactoryThreads() - Math.toIntExact(definition.factoryPreset().threads().stream().filter(thread -> thread.core()).count())),
                 definition.hasFactory(),
-                definition.dynamicPatterns().stream().map(pattern -> pattern.id()).toList()))
-        .toList();
+                definition.dynamicPatterns().stream().map(pattern -> pattern.id()).toList())).toList();
   }
 }

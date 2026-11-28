@@ -19,11 +19,9 @@ final class ControllerBlockGeometry {
   static VoxelShape shape(BlockGetter level, BlockPos pos) {
     BlockEntity entity = level.getBlockEntity(pos);
     MachineDefinition definition = null;
-    if (entity instanceof MachineControllerBlockEntity controller
-        && controller.verificationState() == VerificationState.CONFIRMED) {
+    if (entity instanceof MachineControllerBlockEntity controller && controller.verificationState() == VerificationState.CONFIRMED) {
       definition = StructureService.definition(controller.machineId());
-    } else if (entity instanceof FactoryControllerBlockEntity factory
-        && factory.verificationState() == VerificationState.CONFIRMED) {
+    } else if (entity instanceof FactoryControllerBlockEntity factory && factory.verificationState() == VerificationState.CONFIRMED) {
       definition = StructureService.definition(factory.machineId());
     }
     if (definition == null) {

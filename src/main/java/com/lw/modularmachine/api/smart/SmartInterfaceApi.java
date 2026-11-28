@@ -23,6 +23,7 @@ public final class SmartInterfaceApi {
       double maximum,
       long revision) {
     public Value {
+
       position = Objects.requireNonNull(position, "position").immutable();
       Objects.requireNonNull(partId, "partId");
       Objects.requireNonNull(type, "type");
@@ -37,10 +38,13 @@ public final class SmartInterfaceApi {
           || revision < 0) {
         throw new IllegalArgumentException("Invalid smart interface query value");
       }
+
     }
+
   }
 
   public record Snapshot(BlockPos controller, ResourceLocation machine, long definitionEpoch, List<Value> values) {
+
     public Snapshot {
       controller = Objects.requireNonNull(controller, "controller").immutable();
       Objects.requireNonNull(machine, "machine");
@@ -48,6 +52,7 @@ public final class SmartInterfaceApi {
       if (definitionEpoch < 0 || values.size() > MachineDefinition.MAX_PARTS) {
         throw new IllegalArgumentException("Invalid smart interface query snapshot");
       }
+
     }
 
     public List<Value> valuesFor(String type) {
@@ -55,6 +60,7 @@ public final class SmartInterfaceApi {
 
       return values.stream().filter(value -> value.type().equals(type)).toList();
     }
+
   }
 
   private SmartInterfaceApi() {
@@ -99,17 +105,14 @@ public final class SmartInterfaceApi {
       if (binding.isEmpty()) {
         return Optional.empty();
       }
-      values.add(
-          new Value(
-              position,
-              definition.parts().get(index).id(),
-              type,
-              binding.orElseThrow().value(),
-              specification.minimum(),
-              specification.maximum(),
-              binding.orElseThrow().revision()));
+
+      values.add(new Value(position, definition.parts().get(index).id(), type,
+              binding.orElseThrow().value(), specification.minimum(), specification.maximum(), binding.orElseThrow().revision())
+      );
+
     }
 
     return Optional.of(new Snapshot(controller.structurePosition(), definition.id(), registration.epoch(), values));
   }
+
 }

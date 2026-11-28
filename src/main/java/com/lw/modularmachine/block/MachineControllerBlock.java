@@ -58,25 +58,19 @@ public final class MachineControllerBlock extends ControllerBlock {
 
   @Override
   public BlockState getStateForPlacement(BlockPlaceContext context) {
-    var binding = dedicated == null ? ControllerPlacementData
-        .fromStack(context.getItemInHand()) : new ControllerPlacementData(dedicated.machine(), false);
+    var binding = dedicated == null ? ControllerPlacementData.fromStack(context.getItemInHand()) : new ControllerPlacementData(dedicated.machine(), false);
     var horizontal = context.getHorizontalDirection();
     var fallback = MachineOrientation.of(horizontal.getOpposite(), 0);
     if (context.getLevel().isClientSide) {
-      var preferred = !binding.opaque() ? ControllerOrientationActions
-          .preferredPlacement(context.getNearestLookingDirection(), horizontal) : fallback;
+      var preferred = !binding.opaque() ? ControllerOrientationActions.preferredPlacement(context.getNearestLookingDirection(), horizontal) : fallback;
       return withOrientation(defaultBlockState(), preferred);
     }
     var definition = binding.opaque() ? null : StructureService.definition(binding.machineId());
     if (definition == null) {
-      var preferred = binding.opaque()
-          || !ControllerPlacementData.UNBOUND_MACHINE
-              .equals(binding.machineId()) ? fallback : ControllerOrientationActions
-                  .preferredPlacement(context.getNearestLookingDirection(), horizontal);
+      var preferred = binding.opaque() || !ControllerPlacementData.UNBOUND_MACHINE.equals(binding.machineId()) ? fallback : ControllerOrientationActions.preferredPlacement(context.getNearestLookingDirection(), horizontal);
       return withOrientation(defaultBlockState(), preferred);
     }
-    var selected = ControllerOrientationActions
-        .placement(context.getNearestLookingDirection(), horizontal, definition.allowedOrientationMask());
+    var selected = ControllerOrientationActions.placement(context.getNearestLookingDirection(), horizontal, definition.allowedOrientationMask());
     if (selected.isEmpty()) {
       if (context.getPlayer() != null) {
         context.getPlayer().displayClientMessage(Component.translatable("message.mmcece.placement_not_allowed"), true);
@@ -93,10 +87,7 @@ public final class MachineControllerBlock extends ControllerBlock {
 
   @Override
   public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-    return level.isClientSide ? null : createTickerHelper(
-        type,
-        MachineRegistries.CONTROLLER_ENTITY.get(),
-        (world, pos, blockState, controller) -> controller.serverTick());
+    return level.isClientSide ? null : createTickerHelper(type, MachineRegistries.CONTROLLER_ENTITY.get(), (world, pos, blockState, controller) -> controller.serverTick());
   }
 
   @Override
@@ -113,14 +104,10 @@ public final class MachineControllerBlock extends ControllerBlock {
   @Override
   protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
     List<ItemStack> drops = super.getDrops(state, params);
-    if (params
-        .getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof MachineControllerBlockEntity controller) {
+    if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof MachineControllerBlockEntity controller) {
       for (ItemStack stack : drops) {
         if (stack.is(asItem())) {
-          BlockItem.setBlockEntityData(
-              stack,
-              controller.getType(),
-              controller.portableData(params.getLevel().registryAccess()));
+          BlockItem.setBlockEntityData(stack, controller.getType(), controller.portableData(params.getLevel().registryAccess()));
         }
       }
     }

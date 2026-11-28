@@ -42,11 +42,10 @@ public final class EmberInputHatchBlock extends MachineCasingBlock {
     long stored = data == null ? 0 : data.copyTag().getLong(EmberInputHatchBlockEntity.STORED_AMOUNT_TAG);
     long amount = Math.max(0, stored);
     var format = DecimalFormats.getDecimalFormat("embers.decimal_format.ember");
-    tooltip.add(
-        Component.translatable(
-            "embers.tooltip.item.ember",
+    tooltip.add(Component.translatable("embers.tooltip.item.ember",
             format.format(amount / 1_000_000.0),
-            format.format(MachineConfig.emberInputCapacity(tier))).withStyle(ChatFormatting.GRAY));
+            format.format(MachineConfig.emberInputCapacity(tier))).withStyle(ChatFormatting.GRAY)
+    );
   }
 
   public EmberHatchTier tier() {

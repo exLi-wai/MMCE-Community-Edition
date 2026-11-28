@@ -40,9 +40,7 @@ public record PreviewSceneData(int machineColor, List<Entry> entries) {
       states = List.copyOf(states);
       properties = List.copyOf(properties);
       previewTags = List.copyOf(previewTags);
-      if (properties.size() > 64
-          || previewTags.size() != states.size()
-          || previewTags.stream().mapToLong(PreviewBlockData::sizeInBytes).sum() > 4_194_304L) {
+      if (properties.size() > 64 || previewTags.size() != states.size() || previewTags.stream().mapToLong(PreviewBlockData::sizeInBytes).sum() > 4_194_304L) {
         throw new IllegalArgumentException("Too many preview constraints");
       }
     }

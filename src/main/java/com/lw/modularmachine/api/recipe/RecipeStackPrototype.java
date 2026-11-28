@@ -18,9 +18,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
  * scheduled IO.
  */
 public final class RecipeStackPrototype {
-  static final MapCodec<DynamicOps<Tag>> COMPONENT_OPS = ExtraCodecs.retrieveContext(
-      ops -> DataResult.success(
-          ops instanceof RegistryOps<?> registries ? registries.withParent(NbtOps.INSTANCE) : NbtOps.INSTANCE));
+  static final MapCodec<DynamicOps<Tag>> COMPONENT_OPS = ExtraCodecs.retrieveContext(ops -> DataResult.success(ops instanceof RegistryOps<?> registries ? registries.withParent(NbtOps.INSTANCE) : NbtOps.INSTANCE));
   private static final RecipeStackPrototype EMPTY = new RecipeStackPrototype(null, null);
   private final ItemAmount.Prototype item;
   private final FluidRequirement fluid;
@@ -42,18 +40,15 @@ public final class RecipeStackPrototype {
   }
 
   RecipeStackPrototype capture(HolderLookup.Provider registries) {
-    var capturedItem = item != null && item.needsCapture() ? item
-        .capture(registries.createSerializationContext(NbtOps.INSTANCE)) : item;
+    var capturedItem = item != null && item.needsCapture() ? item.capture(registries.createSerializationContext(NbtOps.INSTANCE)) : item;
     var capturedFluid = fluid == null ? null : fluid.capture(registries);
-    return capturedItem == item
-        && capturedFluid == fluid ? this : new RecipeStackPrototype(capturedItem, capturedFluid);
+    return capturedItem == item && capturedFluid == fluid ? this : new RecipeStackPrototype(capturedItem, capturedFluid);
   }
 
   RecipeStackPrototype capture(DynamicOps<Tag> ops) {
     var capturedItem = item == null ? null : item.capture(ops);
     var capturedFluid = fluid == null ? null : fluid.capture(ops);
-    return capturedItem == item
-        && capturedFluid == fluid ? this : new RecipeStackPrototype(capturedItem, capturedFluid);
+    return capturedItem == item && capturedFluid == fluid ? this : new RecipeStackPrototype(capturedItem, capturedFluid);
   }
 
   public Optional<ItemStack> item() {
@@ -78,10 +73,9 @@ public final class RecipeStackPrototype {
 
   @Override
   public boolean equals(Object other) {
-    return this == other
-        || other instanceof RecipeStackPrototype value
-            && (item == value.item
-                || item != null && value.item != null && ItemStack.matches(item.stack(), value.item.stack()))
+    return this == other || other instanceof RecipeStackPrototype value
+            && (item == value.item || item != null && value.item != null
+            && ItemStack.matches(item.stack(), value.item.stack()))
             && Objects.equals(fluid, value.fluid);
   }
 

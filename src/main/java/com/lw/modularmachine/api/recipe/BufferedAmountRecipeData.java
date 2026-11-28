@@ -13,7 +13,9 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
  */
 public record BufferedAmountRecipeData(long input, long output) {
   public static final BufferedAmountRecipeData NONE = new BufferedAmountRecipeData(0, 0);
+
   static final Codec<Long> AMOUNT = new PrimitiveCodec<>() {
+
     @Override
     public <T> DataResult<Long> read(DynamicOps<T> ops, T input) {
       return ops.getNumberValue(input).flatMap(number -> {
@@ -30,6 +32,7 @@ public record BufferedAmountRecipeData(long input, long output) {
     public <T> T write(DynamicOps<T> ops, Long value) {
       return ops.createLong(value);
     }
+
   };
 
   public BufferedAmountRecipeData {
@@ -39,19 +42,15 @@ public record BufferedAmountRecipeData(long input, long output) {
   }
 
   public static MapCodec<BufferedAmountRecipeData> codec(String inputField, String outputField) {
-    return RecordCodecBuilder.mapCodec(
-        instance -> instance
-            .group(
+    return RecordCodecBuilder.mapCodec(instance -> instance.group(
                 AMOUNT.optionalFieldOf(inputField, 0L).forGetter(BufferedAmountRecipeData::input),
-                AMOUNT.optionalFieldOf(outputField, 0L).forGetter(BufferedAmountRecipeData::output))
-            .apply(instance, BufferedAmountRecipeData::new));
+                AMOUNT.optionalFieldOf(outputField, 0L).forGetter(BufferedAmountRecipeData::output)).apply(instance, BufferedAmountRecipeData::new));
   }
 
   public static MapCodec<BufferedAmountRecipeData> inputCodec(String field) {
     return AMOUNT.optionalFieldOf(field, 0L).flatXmap(
         amount -> DataResult.success(new BufferedAmountRecipeData(amount, 0)),
-        data -> data.output() == 0 ? DataResult.success(data.input()) : DataResult
-            .error(() -> "Outputs are unsupported"));
+        data -> data.output() == 0 ? DataResult.success(data.input()) : DataResult.error(() -> "Outputs are unsupported"));
   }
 
   public BufferedAmountRecipeData scaled(int instances) {

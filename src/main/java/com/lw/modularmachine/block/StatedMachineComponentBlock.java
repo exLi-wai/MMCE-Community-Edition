@@ -13,6 +13,7 @@ import java.util.Locale;
  * variants.
  */
 public class StatedMachineComponentBlock extends Block {
+
   public enum WorkingState implements StringRepresentable {
     IDLE,
     WORKING;
@@ -21,10 +22,10 @@ public class StatedMachineComponentBlock extends Block {
     public String getSerializedName() {
       return name().toLowerCase(Locale.ROOT);
     }
+
   }
 
-  public static final EnumProperty<WorkingState> WORKING_STATE = EnumProperty
-      .create("working_state", WorkingState.class);
+  public static final EnumProperty<WorkingState> WORKING_STATE = EnumProperty.create("working_state", WorkingState.class);
   public static final MapCodec<StatedMachineComponentBlock> CODEC = simpleCodec(StatedMachineComponentBlock::new);
 
   public StatedMachineComponentBlock(Properties properties) {

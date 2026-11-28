@@ -81,11 +81,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     super(MachineRegistries.UPGRADE_BUS_ENTITY.get(), pos, state);
     tier = ((UpgradeBusBlock) state.getBlock()).tier();
     slots = MachineConfig.upgradeBusSlots(tier);
-    inventory = new TransactionalItemStackHandler(
-        slots,
-        this::requireMutationThread,
-        this::beforeInventoryChange,
-        this::onInventoryChanged);
+    inventory = new TransactionalItemStackHandler(slots, this::requireMutationThread, this::beforeInventoryChange, this::onInventoryChanged);
     rebuildContexts();
   }
 
@@ -149,8 +145,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
   private UpgradeBusContext context(ResourceLocation machine) {
     requireMutationThread();
     var result = contexts.get(machine);
-    return result != null ? result : UpgradeBusContext
-        .unavailable(machine, upgradeRevision, UpgradeCatalogService.snapshot().epoch());
+    return result != null ? result : UpgradeBusContext.unavailable(machine, upgradeRevision, UpgradeCatalogService.snapshot().epoch());
   }
 
   private UpgradeBusContext context(UpgradeBusOwner factory) {
@@ -1102,8 +1097,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     if (lifecycleNotification
         || rebuildingCatalog
         || inventory.isInTransaction()
-        || level instanceof ServerLevel
-            && (RecipeLifecyclePublisher.isDispatching() || SmartInterfaceEventPublisher.isDispatching())) {
+        || level instanceof ServerLevel && (RecipeLifecyclePublisher.isDispatching() || SmartInterfaceEventPublisher.isDispatching())) {
       throw new IllegalStateException("Upgrade bus load during an active transaction or callback");
     }
   }

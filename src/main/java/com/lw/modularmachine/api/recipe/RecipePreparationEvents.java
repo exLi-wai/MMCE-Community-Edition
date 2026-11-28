@@ -28,9 +28,11 @@ public final class RecipePreparationEvents {
       Optional<RecipeLifecycleEvents.RunSnapshot> run,
       ControllerOwnership ownership,
       Optional<ControllerScriptData> scriptData) {
+
     public Context {
       controllerPosition = controllerPosition.immutable();
     }
+
   }
 
   @FunctionalInterface
@@ -134,4 +136,5 @@ public final class RecipePreparationEvents {
 
   private RecipePreparationEvents() {
   }
+
 }

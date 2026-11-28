@@ -8,7 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 public record ConstellationRecipeData(List<ResourceLocation> active) {
   public static final ConstellationRecipeData NONE = new ConstellationRecipeData(List.of());
   public static final MapCodec<ConstellationRecipeData> CODEC = ResourceLocation.CODEC.listOf(0, 16)
-      .optionalFieldOf("constellations", List.of()).xmap(ConstellationRecipeData::new, ConstellationRecipeData::active);
+          .optionalFieldOf("constellations", List.of()).xmap(ConstellationRecipeData::new, ConstellationRecipeData::active);
 
   public ConstellationRecipeData {
     active = active.stream().distinct().toList();

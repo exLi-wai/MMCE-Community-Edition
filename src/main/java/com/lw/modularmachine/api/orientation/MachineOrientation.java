@@ -13,8 +13,7 @@ import net.minecraft.core.Direction;
  * controller state is read.
  */
 public final class MachineOrientation {
-  private static final List<Direction> FRONT_ORDER = List
-      .of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST, Direction.UP, Direction.DOWN);
+  private static final List<Direction> FRONT_ORDER = List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST, Direction.UP, Direction.DOWN);
   private static final MachineOrientation[][] ORIENTATIONS = createOrientations();
   private static final List<MachineOrientation> ALL = createAll();
 

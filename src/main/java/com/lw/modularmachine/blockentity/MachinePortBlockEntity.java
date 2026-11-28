@@ -70,30 +70,20 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     MachinePortBlock block = (MachinePortBlock) state.getBlock();
     kind = block.kind();
     tier = block.tier();
-    items = new TransactionalItemStackHandler(
-        block.itemSlots(),
-        block.itemSlotLimit(),
-        this::assertMutationThread,
-        this::beforeItemWrite,
-        this::changed);
-    tank = new TransactionalFluidTank(
-        block.fluidCapacity(),
-        this::assertMutationThread,
-        this::beforeResourceWrite,
-        this::changed);
-    chemicalTank = new TransactionalChemicalTank(
-        block.chemicalCapacity(),
-        this::assertMutationThread,
-        this::beforeResourceWrite,
-        this::changed);
+    items = new TransactionalItemStackHandler(block.itemSlots(),block.itemSlotLimit(), this::assertMutationThread, this::beforeItemWrite, this::changed);
+    tank = new TransactionalFluidTank(block.fluidCapacity(), this::assertMutationThread, this::beforeResourceWrite, this::changed);
+    chemicalTank = new TransactionalChemicalTank(block.chemicalCapacity(), this::assertMutationThread, this::beforeResourceWrite, this::changed);
     energy = new LongEnergyBuffer(
         kind.resource() == ResourceType.ENERGY ? MachineConfig.energyHatchCapacity(tier) : 1,
         kind.resource() == ResourceType.ENERGY ? MachineConfig.energyHatchTransfer(tier) : 1,
         kind.isInput(),
         () -> level == null ? 0 : level.getGameTime(),
         this::beforeResourceWrite,
-        this::changed);
+        this::changed
+    );
+
     energyCapability = new IEnergyStorage() {
+
       @Override
       public int receiveEnergy(int amount, boolean simulate) {
         return schemaSupported() ? energy.receiveEnergy(amount, simulate) : 0;
@@ -124,6 +114,7 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
         return schemaSupported() && energy.canReceive();
       }
     };
+
     itemCapability = new IItemHandler() {
       @Override
       public int getSlots() {
@@ -138,12 +129,12 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
       @Override
       public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
         return unsupportedData == null && kind.isInput() ? items.insertItem(slot, stack, simulate) : stack;
+
       }
 
       @Override
       public ItemStack extractItem(int slot, int amount, boolean simulate) {
-        return unsupportedData == null && (!kind.isInput() || slot >= items.writableSlots()) ? items
-            .extractItem(slot, amount, simulate) : ItemStack.EMPTY;
+        return unsupportedData == null && (!kind.isInput() || slot >= items.writableSlots()) ? items.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
       }
 
       @Override
@@ -156,7 +147,9 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
         return kind.isInput() && items.isItemValid(slot, stack);
       }
     };
+
     fluidCapability = new IFluidHandler() {
+
       @Override
       public int getTanks() {
         return tank.getTanks();
@@ -191,7 +184,9 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
       public FluidStack drain(int amount, FluidAction action) {
         return unsupportedData == null && !kind.isInput() ? tank.drain(amount, action) : FluidStack.EMPTY;
       }
+
     };
+
   }
 
   protected void changed() {
@@ -798,17 +793,11 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     machineColor = MachineColorable.load(tag);
     boolean previouslySupported = schemaSupported();
     CompoundTag data = tag.getCompound("mmcece");
-    if (data.getInt("schema") > 1
-        || data.getInt("input_group") > 0
+    if (data.getInt("schema") > 1 || data.getInt("input_group") > 0
             && data.contains("preferred_input_group")
-            && data.getInt("input_group") != data.getInt("preferred_input_group")
-        || data.contains("preferred_input_group")
-            && (!data.contains("preferred_input_group", Tag.TAG_INT) || data.getInt("preferred_input_group") <= 0)
-        || data.contains("input_group")
-            && (!data.contains("input_group", Tag.TAG_INT)
-                || data.getInt("input_group") != -1 && data.getInt("input_group") <= 0)
-        || !canGroupInput() && data.contains("input_group") && data.getInt("input_group") != -1) {
-      unsupportedData = data.copy();
+            && data.getInt("input_group") != data.getInt("preferred_input_group") || data.contains("preferred_input_group")
+            && (!data.contains("preferred_input_group", Tag.TAG_INT) || data.getInt("preferred_input_group") <= 0) || data.contains("input_group")
+            && (!data.contains("input_group", Tag.TAG_INT) || data.getInt("input_group") != -1 && data.getInt("input_group") <= 0) || !canGroupInput() && data.contains("input_group") && data.getInt("input_group") != -1) {unsupportedData = data.copy();
       if (level instanceof ServerLevel server) {
         StructureChangeRouter.blockChanged(server, worldPosition);
       }
@@ -816,8 +805,7 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     }
     unsupportedData = null;
     inputGroup = data.contains("input_group") ? data.getInt("input_group") : -1;
-    preferredInputGroup = data.contains("preferred_input_group") ? data.getInt("preferred_input_group") : Math
-        .max(1, inputGroup);
+    preferredInputGroup = data.contains("preferred_input_group") ? data.getInt("preferred_input_group") : Math.max(1, inputGroup);
     if (groupRevision == Long.MAX_VALUE) {
       unsupportedData = data.copy();
       return;
@@ -876,6 +864,7 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
         StructureChangeRouter.blockChanged(server, worldPosition);
       }
     }
+
   }
 
   @Override
@@ -917,9 +906,6 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     if (kind.resource() != ResourceType.ITEM && player instanceof ServerPlayer serverPlayer) {
       PacketDistributor.sendToPlayer(serverPlayer, MachinePayloads.resourceStatus(this));
     }
-    return kind.resource() == ResourceType.ITEM ? new MachinePortMenu(id, inventory, this) : new MachineResourceMenu(
-        id,
-        inventory,
-        this);
+    return kind.resource() == ResourceType.ITEM ? new MachinePortMenu(id, inventory, this) : new MachineResourceMenu(id, inventory, this);
   }
 }

@@ -17,26 +17,21 @@ import net.minecraft.world.item.ItemStack;
  */
 public final class ItemAmount {
   public static final Codec<ItemAmount> CODEC = RecordCodecBuilder
-      .create(
-          instance -> instance
+      .create(instance -> instance
               .group(
                   ItemStack.SINGLE_ITEM_CODEC.fieldOf("stack").forGetter((ItemAmount value) -> value.prototype.stack()),
                   Codec.LONG.fieldOf("amount").forGetter(ItemAmount::amount),
                   Codec.DOUBLE.optionalFieldOf("chance", 1.0D).forGetter(ItemAmount::chance),
                   Codec.STRING.optionalFieldOf("selector", "").forGetter(ItemAmount::selector),
                   Codec.STRING.optionalFieldOf("match", "exact").forGetter(ItemAmount::match),
-                  ItemStack.SINGLE_ITEM_CODEC.optionalFieldOf("preview_stack", ItemStack.EMPTY)
-                      .forGetter(value -> value.preview.stack()),
+                  ItemStack.SINGLE_ITEM_CODEC.optionalFieldOf("preview_stack", ItemStack.EMPTY).forGetter(value -> value.preview.stack()),
                   Codec.BOOL.optionalFieldOf("parallel_unaffected", false).forGetter(ItemAmount::parallelUnaffected),
-                  Codec.LONG.optionalFieldOf("min_amount")
-                      .forGetter(value -> value.maxAmount == 0 ? Optional.empty() : Optional.of(value.minAmount)),
-                  Codec.LONG.optionalFieldOf("max_amount")
-                      .forGetter(value -> value.maxAmount == 0 ? Optional.empty() : Optional.of(value.maxAmount)),
+                  Codec.LONG.optionalFieldOf("min_amount").forGetter(value -> value.maxAmount == 0 ? Optional.empty() : Optional.of(value.minAmount)),
+                  Codec.LONG.optionalFieldOf("max_amount").forGetter(value -> value.maxAmount == 0 ? Optional.empty() : Optional.of(value.maxAmount)),
                   Codec.BOOL.optionalFieldOf("ignore_output_check", false).forGetter(ItemAmount::ignoreOutputCheck),
                   RecipeStackPrototype.COMPONENT_OPS.forGetter(ignored -> NbtOps.INSTANCE))
-              .apply(
-                  instance,
-                  (stack, amount, chance, selector, match, preview, fixed, min, max, ignored, ops) -> new ItemAmount(
+              .apply(instance,
+                      (stack, amount, chance, selector, match, preview, fixed, min, max, ignored, ops) -> new ItemAmount(
                       stack,
                       amount,
                       chance,
@@ -53,6 +48,7 @@ public final class ItemAmount {
    * each component-bearing view.
    */
   record Prototype(ItemStack stack, DynamicOps<Tag> ops, Tag encoded) {
+
     private static final Prototype EMPTY = new Prototype(ItemStack.EMPTY, null, null);
 
     static Prototype of(ItemStack stack) {
@@ -78,6 +74,7 @@ public final class ItemAmount {
     ItemStack copy() {
       return encoded == null ? stack.copy() : ItemStack.SINGLE_ITEM_CODEC.parse(ops, encoded.copy()).getOrThrow();
     }
+
   }
 
   private final Prototype prototype;
@@ -92,8 +89,7 @@ public final class ItemAmount {
   private final boolean ignoreOutputCheck;
 
   public ItemAmount(ItemStack prototype, long amount, double chance, String selector, String match, ItemStack preview, boolean parallelUnaffected, long minAmount, long maxAmount, boolean ignoreOutputCheck) {
-    this(Prototype.of(prototype), amount, chance, selector, match, Prototype.of(preview), parallelUnaffected, minAmount,
-        maxAmount, ignoreOutputCheck);
+    this(Prototype.of(prototype), amount, chance, selector, match, Prototype.of(preview), parallelUnaffected, minAmount, maxAmount, ignoreOutputCheck);
   }
 
   private ItemAmount(Prototype prototype, long amount, double chance, String selector, String match, Prototype preview, boolean parallelUnaffected, long minAmount, long maxAmount, boolean ignoreOutputCheck) {

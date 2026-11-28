@@ -11,8 +11,7 @@ public record ItemPaymentData(List<Tool> tools, List<Fuel> fuels) {
   private static final int MAX_REQUIREMENTS = 256;
   public static final ItemPaymentData NONE = new ItemPaymentData(List.of(), List.of());
   public static final Codec<ItemPaymentData> CODEC = RecordCodecBuilder.create(
-      instance -> instance
-          .group(
+      instance -> instance.group(
               Tool.CODEC.listOf().optionalFieldOf("tools", List.of()).forGetter(ItemPaymentData::tools),
               Fuel.CODEC.listOf().optionalFieldOf("fuels", List.of()).forGetter(ItemPaymentData::fuels))
           .apply(instance, ItemPaymentData::new));
@@ -48,8 +47,7 @@ public record ItemPaymentData(List<Tool> tools, List<Fuel> fuels) {
 
   public record Tool(int row, int durability) {
     public static final Codec<Tool> CODEC = RecordCodecBuilder.create(
-        instance -> instance
-            .group(
+        instance -> instance.group(
                 Codec.intRange(0, MAX_REQUIREMENTS - 1).fieldOf("row").forGetter(Tool::row),
                 Codec.intRange(1, Integer.MAX_VALUE).fieldOf("durability").forGetter(Tool::durability))
             .apply(instance, Tool::new));

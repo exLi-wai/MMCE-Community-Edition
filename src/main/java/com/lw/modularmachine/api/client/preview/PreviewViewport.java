@@ -11,12 +11,7 @@ public record PreviewViewport(int x, int y, int width, int height, float baseSca
   }
 
   public PreviewViewport {
-    if (width < 0
-        || height < 0
-        || !Float.isFinite(baseScale)
-        || baseScale <= 0
-        || !Float.isFinite(anchorX)
-        || !Float.isFinite(anchorY)) {
+    if (width < 0 || height < 0 || !Float.isFinite(baseScale) || baseScale <= 0 || !Float.isFinite(anchorX) || !Float.isFinite(anchorY)) {
       throw new IllegalArgumentException("Invalid preview viewport");
     }
   }

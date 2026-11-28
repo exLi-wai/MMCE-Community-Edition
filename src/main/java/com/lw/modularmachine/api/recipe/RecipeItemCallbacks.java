@@ -15,6 +15,7 @@ import net.minecraft.world.item.ItemStack;
  * controller information.
  */
 public final class RecipeItemCallbacks {
+
   @FunctionalInterface
   public interface Checker {
     boolean check(Context context, ItemStack item);
@@ -67,9 +68,11 @@ public final class RecipeItemCallbacks {
       Objects.requireNonNull(threadId, "threadId");
       Objects.requireNonNull(io, "io");
       Objects.requireNonNull(ownership, "ownership");
+
       if (tick < 0 || parallelInstances < 1 || row < 0 || row >= 256 || amount < 1 || factory != threadId.isPresent()) {
         throw new IllegalArgumentException("Invalid recipe item callback context");
       }
+
     }
 
     public Context withRow(RecipeModifier.Io rowIo, int rowIndex, long rowAmount) {

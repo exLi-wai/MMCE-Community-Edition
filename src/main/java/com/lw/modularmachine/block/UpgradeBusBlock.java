@@ -64,17 +64,12 @@ public final class UpgradeBusBlock extends BaseEntityBlock {
       return null;
     }
 
-    return createTickerHelper(
-        type,
-        MachineRegistries.UPGRADE_BUS_ENTITY.get(),
-        (world, pos, blockState, bus) -> bus.serverTick());
+    return createTickerHelper(type, MachineRegistries.UPGRADE_BUS_ENTITY.get(), (world, pos, blockState, bus) -> bus.serverTick());
   }
 
   @Override
   protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-    if (!level.isClientSide
-        && level.getBlockEntity(pos) instanceof MenuProvider provider
-        && player instanceof ServerPlayer serverPlayer) {
+    if (!level.isClientSide && level.getBlockEntity(pos) instanceof MenuProvider provider && player instanceof ServerPlayer serverPlayer) {
       serverPlayer.openMenu(provider, pos);
     }
     return InteractionResult.sidedSuccess(level.isClientSide);

@@ -45,9 +45,7 @@ public record ChemicalStackData(ResourceLocation chemical, long amount) {
     if (tag.isEmpty()) {
       return EMPTY;
     }
-    if (!tag.contains("chemical", Tag.TAG_STRING)
-        || !tag.contains("amount", Tag.TAG_LONG)
-        || tag.getLong("amount") <= 0) {
+    if (!tag.contains("chemical", Tag.TAG_STRING) || !tag.contains("amount", Tag.TAG_LONG) || tag.getLong("amount") <= 0) {
       throw new IllegalArgumentException("Invalid saved chemical stack");
     }
 

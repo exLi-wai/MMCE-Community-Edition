@@ -34,4 +34,5 @@ public class TickingRecipeHatchBlock extends MachineCasingBlock {
   public interface ServerTicking {
     void tickHatch();
   }
+
 }

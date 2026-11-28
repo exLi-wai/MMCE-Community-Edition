@@ -20,8 +20,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
 public record TriggeredResourceData(List<Row> rows) {
   public static final int MAX_ROWS = 256;
   public static final TriggeredResourceData NONE = new TriggeredResourceData(List.of());
-  public static final Codec<TriggeredResourceData> CODEC = Row.CODEC.listOf()
-      .xmap(TriggeredResourceData::new, TriggeredResourceData::rows);
+  public static final Codec<TriggeredResourceData> CODEC = Row.CODEC.listOf().xmap(TriggeredResourceData::new, TriggeredResourceData::rows);
   public static final MapCodec<TriggeredResourceData> MAP_CODEC = CODEC.optionalFieldOf("triggered_resources", NONE);
 
   public TriggeredResourceData {
@@ -48,11 +47,9 @@ public record TriggeredResourceData(List<Row> rows) {
       boolean parallelUnaffected,
       String match) {
     public static final Codec<Row> CODEC = RecordCodecBuilder.create(
-        instance -> instance
-            .group(
+        instance -> instance.group(
                 Codec.STRING.fieldOf("resource").forGetter(Row::resource),
-                Codec.STRING.xmap(RecipeModifier.Io::parse, RecipeModifier.Io::serialized).fieldOf("io")
-                    .forGetter(Row::io),
+                Codec.STRING.xmap(RecipeModifier.Io::parse, RecipeModifier.Io::serialized).fieldOf("io").forGetter(Row::io),
                 Codec.INT.fieldOf("tick").forGetter(Row::tick),
                 Codec.BOOL.optionalFieldOf("repeatable", false).forGetter(Row::repeatable),
                 Codec.LONG.fieldOf("amount").forGetter(Row::amount),
@@ -64,9 +61,8 @@ public record TriggeredResourceData(List<Row> rows) {
                 Codec.BOOL.optionalFieldOf("parallel_unaffected", false).forGetter(Row::parallelUnaffected),
                 Codec.STRING.optionalFieldOf("match", "exact").forGetter(Row::match),
                 RecipeStackPrototype.COMPONENT_OPS.forGetter(ignored -> NbtOps.INSTANCE))
-            .apply(
-                instance,
-                (resource, io, tick, repeatable, amount, chance, selector, item, fluid, chemical, fixed, match, ops) -> new Row(
+            .apply(instance, (resource, io, tick, repeatable, amount, chance, selector, item, fluid, chemical, fixed, match, ops)
+                    -> new Row(
                     resource,
                     io,
                     tick,
@@ -80,13 +76,11 @@ public record TriggeredResourceData(List<Row> rows) {
                     match)));
 
     public Row(String resource, RecipeModifier.Io io, int tick, boolean repeatable, long amount, double chance, String selector, Optional<ItemStack> item, Optional<FluidStack> fluid, Optional<ResourceLocation> chemical, boolean parallelUnaffected, String match) {
-      this(resource, io, tick, repeatable, amount, chance, selector, unitPrototype(item, fluid), chemical,
-          parallelUnaffected, match);
+      this(resource, io, tick, repeatable, amount, chance, selector, unitPrototype(item, fluid), chemical, parallelUnaffected, match);
     }
 
     private static RecipeStackPrototype unitPrototype(Optional<ItemStack> item, Optional<FluidStack> fluid) {
-      return RecipeStackPrototype
-          .of(item.map(stack -> stack.copyWithCount(1)), fluid.map(stack -> stack.copyWithAmount(1)));
+      return RecipeStackPrototype.of(item.map(stack -> stack.copyWithCount(1)), fluid.map(stack -> stack.copyWithAmount(1)));
     }
 
     public Row {
@@ -111,6 +105,7 @@ public record TriggeredResourceData(List<Row> rows) {
       if (!validPrototype) {
         throw new IllegalArgumentException("Invalid triggered resource prototype or quantity rule");
       }
+
     }
 
     public Row capture(HolderLookup.Provider registries) {

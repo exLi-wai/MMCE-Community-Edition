@@ -732,8 +732,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
     int hardware = ParallelCapacity.capture(registration, server).limit();
     long extra = upgrades.current() ? upgrades.snapshot().parallelLimit() - 1L : 0L;
 
-    return (int) Math
-        .min(registration.pattern.definition.maxParallelism(), Math.min(Integer.MAX_VALUE, hardware + extra));
+    return (int) Math.min(registration.pattern.definition.maxParallelism(), Math.min(Integer.MAX_VALUE, hardware + extra));
   }
 
   @Override
@@ -827,8 +826,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
     var nearbyPlayers = new ArrayList<ServerPlayer>();
     var nearby = new HashSet<UUID>();
     for (ServerPlayer player : server.players()) {
-      if (player
-          .distanceToSqr(worldPosition.getX() + .5, worldPosition.getY() + .5, worldPosition.getZ() + .5) <= 32 * 32) {
+      if (player.distanceToSqr(worldPosition.getX() + .5, worldPosition.getY() + .5, worldPosition.getZ() + .5) <= 32 * 32) {
         nearbyPlayers.add(player);
         nearby.add(player.getUUID());
       }
@@ -944,9 +942,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
     tag.put(ControllerCommandState.NBT_KEY, commandState.save(false));
     tag.put(PatternRunSources.NBT_KEY, patternRunSources.save());
     tag.put("controller_blueprint", blueprintInventory.save(registries));
-    tag.put(
-        ControllerScriptState.NBT_KEY,
-        unsupportedScriptData == null ? controllerScriptState.save() : unsupportedScriptData.copy());
+    tag.put(ControllerScriptState.NBT_KEY, unsupportedScriptData == null ? controllerScriptState.save() : unsupportedScriptData.copy());
     if (unsupportedData != null) {
       tag.put("mmcece", unsupportedData.copy());
       return;
@@ -1019,9 +1015,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
     root.put(ControllerCommandState.NBT_KEY, commandState.save(true));
     root.put(PatternRunSources.NBT_KEY, patternRunSources.save());
     root.put("controller_blueprint", blueprintInventory.save(registries));
-    root.put(
-        ControllerScriptState.NBT_KEY,
-        unsupportedScriptData == null ? controllerScriptState.save() : unsupportedScriptData.copy());
+    root.put(ControllerScriptState.NBT_KEY, unsupportedScriptData == null ? controllerScriptState.save() : unsupportedScriptData.copy());
     if (unsupportedData != null) {
       root.put("mmcece", unsupportedData.copy());
     } else {
@@ -1035,4 +1029,5 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
     }
     return root;
   }
+
 }

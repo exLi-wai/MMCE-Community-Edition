@@ -99,8 +99,8 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   public RecipeExecutionTicket.TickCache tickResourceTickets() {
     return tickResourceTickets;
   }
-  private final FactoryThreadConfiguration threadConfiguration = new FactoryThreadConfiguration(
-      new ThreadConfigurationHost());
+
+  private final FactoryThreadConfiguration threadConfiguration = new FactoryThreadConfiguration(new ThreadConfigurationHost());
   private boolean persistentStateValid = true;
   private CompoundTag opaqueFactoryState;
   private ControllerScriptState controllerScriptState = ControllerScriptState.empty();
@@ -111,73 +111,68 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   private PatternRunSources patternRunSources = new PatternRunSources();
   private final GenericControllerDiscovery genericDiscovery = new GenericControllerDiscovery();
   private ResourceLocation machineId = ControllerPlacementData.UNBOUND_MACHINE;
-  private final ControllerBlueprintInventory blueprintInventory = new ControllerBlueprintInventory(
-      this::checkBlueprintWrite,
-      this::blueprintChanged);
+  private final ControllerBlueprintInventory blueprintInventory = new ControllerBlueprintInventory(this::checkBlueprintWrite, this::blueprintChanged);
   private StructureService.Registration registration;
   private VerificationState detachedState = VerificationState.PENDING;
   private VerificationFailure detachedFailure = VerificationFailure.UNVERIFIED;
-  private final FactorySearchCoordinator searchCoordinator = new FactorySearchCoordinator(
-      threadConfiguration,
-      new SearchHost());
+  private final FactorySearchCoordinator searchCoordinator = new FactorySearchCoordinator(threadConfiguration, new SearchHost());
   private final FactoryRunState runState = new FactoryRunState(threadConfiguration, new RunStateHost());
-  private final FactoryUpgradeSources upgrades = new FactoryUpgradeSources(
-      this,
-      threadConfiguration,
-      new UpgradeSourcesHost());
+  private final FactoryUpgradeSources upgrades = new FactoryUpgradeSources(this, threadConfiguration, new UpgradeSourcesHost());
   private final UpgradeRuntimeWork runtimeUpgrades = new UpgradeRuntimeWork(this);
-  private final FactoryRunCoordinator runCoordinator = new FactoryRunCoordinator(
-      threadConfiguration,
-      runState,
-      new RunHost());
-  private final FactoryExecutionCoordinator execution = new FactoryExecutionCoordinator(
-      threadConfiguration,
-      upgrades,
-      runCoordinator,
-      searchCoordinator,
-      metrics,
-      new ExecutionHost());
+  private final FactoryRunCoordinator runCoordinator = new FactoryRunCoordinator(threadConfiguration, runState, new RunHost());
+  private final FactoryExecutionCoordinator execution = new FactoryExecutionCoordinator(threadConfiguration, upgrades, runCoordinator, searchCoordinator, metrics, new ExecutionHost());
 
   private final class ExecutionHost implements FactoryExecutionCoordinator.Host {
+
     @Override
     public RecipeCatalog catalog() {
       return MachineRecipeService.catalogFor(FactoryControllerBlockEntity.this).orElse(null);
     }
+
     @Override
     public VerificationState verificationState() {
       return FactoryControllerBlockEntity.this.verificationState();
     }
+
     @Override
     public boolean persistentStateValid() {
       return persistentStateValid;
     }
+
   }
 
   private final class UpgradeSourcesHost implements FactoryUpgradeSources.Host {
+
     @Override
     public boolean confirmed() {
       return verificationState() == VerificationState.CONFIRMED;
     }
+
     @Override
     public boolean idle(String threadId) {
       return runSet(threadId).runs().isEmpty();
     }
+
     @Override
     public boolean persistentStateValid() {
       return persistentStateValid;
     }
+
     @Override
     public void markChanged() {
       setChanged();
     }
+
     @Override
     public void invalidateSearch() {
       searchCoordinator.invalidate();
     }
+
     @Override
     public void invalidateSearch(String threadId, long tick) {
       searchCoordinator.invalidateThread(threadId, tick);
     }
+
   }
 
   @ApiStatus.Internal
@@ -189,26 +184,32 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   public boolean publishUpgradeBus(UpgradeBusBlockEntity bus) {
     return upgrades.publishUpgradeBus(bus);
   }
+
   @Override
   public void withdrawUpgradeBus(UpgradeBusBlockEntity bus) {
     upgrades.withdrawUpgradeBus(bus);
   }
+
   @Override
   public boolean containsUpgradeBusPart(BlockPos position) {
     return upgrades.containsUpgradeBusPart(position);
   }
+
   @Override
   public List<BlockPos> upgradeBusPositions() {
     return upgrades.upgradeBusPositions();
   }
+
   @Override
   public List<UpgradeBusBlockEntity> upgradeCallbackBuses() {
     return upgrades.upgradeCallbackBuses();
   }
+
   @Override
   public Result upgradeRestrictionStatus() {
     return upgrades.upgradeRestrictionStatus();
   }
+
   public boolean upgradeRestrictionsCurrent() {
     return upgrades.upgradeRestrictionsCurrent();
   }
@@ -221,18 +222,22 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   }
 
   private final class RunHost implements FactoryRunCoordinator.Host {
+
     @Override
     public boolean confirmed() {
       return verificationState() == VerificationState.CONFIRMED;
     }
+
     @Override
     public HolderLookup.Provider registries() {
       return level.registryAccess();
     }
+
     @Override
     public long gameTime() {
       return level.getGameTime();
     }
+
     @Override
     public boolean bindingsCurrent(FrozenRecipeRun run) {
       return canCommitStructure()
@@ -245,18 +250,22 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
       // The selected free/paid path validates the bindings before advancing it.
       return runtimeUpgrades.prepareRecipeTick(threadId, runs) == RecipeTickPreparation.Status.ALLOWED;
     }
+
     @Override
     public boolean mayHaveUpgradeTickWork() {
       return upgrades.mayHaveTickWork();
     }
+
     @Override
     public FactoryRunResourceResult tickParallel(String threadId, FactoryRunSet set) {
       return FactoryParallelResourceCommitter.tick(FactoryControllerBlockEntity.this, threadId, set);
     }
+
     @Override
     public FactoryRunResourceResult tickSingle(String threadId, FrozenRecipeRun run) {
       return FactoryRunResourceCommitter.tick(FactoryControllerBlockEntity.this, threadId, run);
     }
+
     @Override
     public FactoryOutputEngine.Result advanceOutput(FactoryOutputEngine engine, String threadId, FactoryRunSet set) {
       if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread()) {
@@ -264,56 +273,66 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
       }
       return engine.advance(FactoryControllerBlockEntity.this, threadId, set);
     }
+
     @Override
     public void advanced(String threadId, List<FrozenRecipeRun> before, List<FrozenRecipeRun> after) {
       RecipeLifecyclePublisher.advanced(FactoryControllerBlockEntity.this, threadId, before, after);
     }
+
     @Override
     public void markChanged() {
       setChanged();
     }
+
   }
 
   private final class RunStateHost implements FactoryRunState.Host {
+
     @Override
     public void requireThread() {
       requireUpgradeThread();
     }
+
     @Override
     public void requireLoadAllowed() {
       if (level instanceof ServerLevel server) {
         ServerThreadGuard.require(server, "Factory load");
-        if (UpgradeLifecyclePublisher.isDispatchingAny()
-            || SmartInterfaceEventPublisher.isDispatching()
-            || !runState.startingThreads().isEmpty()) {
+        if (UpgradeLifecyclePublisher.isDispatchingAny() || SmartInterfaceEventPublisher.isDispatching() || !runState.startingThreads().isEmpty()) {
           throw new IllegalStateException("Factory load during an active upgrade callback or startup");
         }
       }
     }
+
     @Override
     public void refreshUpgrades() {
       upgrades.refreshSnapshot();
     }
+
     @Override
     public boolean validSources() {
       return persistentStateValid && upgrades.valid();
     }
+
     @Override
     public boolean startAllowed(String threadId) {
       return threadStartAllowed(threadId);
     }
+
     @Override
     public boolean upgradesMatch(FactoryThreadState thread) {
       return upgrades.appliedTo(thread);
     }
+
     @Override
     public int parallelLimit(String threadId) {
       return effectiveParallelLimit(threadId);
     }
+
     @Override
     public boolean recipeAllowed(String threadId, ResourceLocation recipeId, RecipeExecutionOptions options) {
       return recipeThreadAllowed(threadId, recipeId, options);
     }
+
   }
 
   private final class SearchHost implements FactorySearchCoordinator.Host {
@@ -321,74 +340,87 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     public boolean available() {
       return verificationState() == VerificationState.CONFIRMED && upgrades.valid();
     }
+
     @Override
     public long gameTime() {
       return level.getGameTime();
     }
+
     @Override
     public boolean hasRuns(String threadId) {
       return !runSet(threadId).runs().isEmpty();
     }
+
     @Override
     public boolean startAllowed(String threadId) {
       return threadStartAllowed(threadId);
     }
+
     @Override
     public RecipeSearch beginSearch(String threadId, RecipeCatalog catalog, Set<String> allowed, RecipeSearch.LockedRestart restart) {
-      return RecipeSearch.beginFactory(FactoryControllerBlockEntity.this, threadId, catalog, allowed, restart)
-          .orElse(null);
+      return RecipeSearch.beginFactory(FactoryControllerBlockEntity.this, threadId, catalog, allowed, restart).orElse(null);
     }
     @Override
     public int parallelLimit(String threadId) {
       return effectiveParallelLimit(threadId);
     }
+
     @Override
     public int maximumUpgradeRuns() {
       return UpgradeStartCosts.maxRuns(FactoryControllerBlockEntity.this);
     }
+
     @Override
     public MachineRecipe definitionForStart(RecipeStartPlan plan) {
       return MachineRecipeService.definitionForStart(FactoryControllerBlockEntity.this, plan).orElse(null);
     }
+
     @Override
     public FactoryRecipeStarter.Result startSingle(String threadId, RecipeStartPlan plan, int workBudget) {
       return FactoryRecipeStarter.start(FactoryControllerBlockEntity.this, threadId, plan, workBudget);
     }
+
     @Override
     public FactoryParallelStarter.Result startParallel(String threadId, RecipeStartPlan plan, int count, int workBudget) {
       return FactoryParallelStarter.commit(FactoryControllerBlockEntity.this, threadId, plan, count, workBudget);
     }
+
   }
 
   private final class ThreadConfigurationHost implements FactoryThreadConfiguration.Host {
+
     @Override
     public void requireThread() {
       requireUpgradeThread();
     }
+
     @Override
     public void requireUpdateThread() {
       if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread()) {
         throw new IllegalStateException("Factory thread update outside server thread");
       }
     }
+
     @Override
     public boolean persistentStateValid() {
       return persistentStateValid;
     }
+
     @Override
     public boolean current() {
-      return !isRemoved()
-          && level.hasChunkAt(worldPosition)
-          && level.getBlockEntity(worldPosition) == FactoryControllerBlockEntity.this;
+      return !isRemoved() && level.hasChunkAt(worldPosition) && level.getBlockEntity(worldPosition) == FactoryControllerBlockEntity.this;
     }
+
     @Override
     public boolean dispatching() {
       return UpgradeLifecyclePublisher.isDispatching(FactoryControllerBlockEntity.this);
     }
+
     @Override
     public ResourceLocation machineId() {
       return machineId;
     }
+
     @Override
     public boolean acceptsMachine(ResourceLocation machine) {
       return !(getBlockState().getBlock() instanceof FactoryControllerBlock block)
@@ -396,38 +428,47 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
           || block.dedicated().machine().equals(machine)
           || Objects.equals(machine, blueprintInventory.machine());
     }
+
     @Override
     public void bindMachine(ResourceLocation machine) {
       FactoryControllerBlockEntity.this.bindMachine(machine);
     }
+
     @Override
     public boolean hasPaidRuns() {
       return !runState.view().isEmpty();
     }
+
     @Override
     public boolean hasPaidRuns(String threadId) {
       return !runSet(threadId).runs().isEmpty();
     }
+
     @Override
     public boolean hasStartingThreads() {
       return !runState.startingThreads().isEmpty();
     }
+
     @Override
     public boolean threadBusy(String threadId) {
       return hasPaidRuns(threadId) || runState.startingThreads().contains(threadId);
     }
+
     @Override
     public int maximumThreads() {
       return maximumBusinessThreads();
     }
+
     @Override
     public boolean recipeBelongsTo(ResourceLocation machine, ResourceLocation recipe) {
       return MachineRecipeService.recipeBelongsTo(((ServerLevel) level).getServer(), machine, recipe).orElse(false);
     }
+
     @Override
     public void beforeInstall() {
       PatternProductionService.invalidate(FactoryControllerBlockEntity.this);
     }
+
     @Override
     public void installed() {
       searchCoordinator.invalidate();
@@ -435,14 +476,17 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
       upgrades.configurationInstalled();
       setChanged();
     }
+
     @Override
     public void threadChanged(String threadId) {
       searchCoordinator.invalidateThread(threadId, level.getGameTime());
     }
+
     @Override
     public void markChanged() {
       setChanged();
     }
+
   }
 
   private void blueprintChanged() {
@@ -468,6 +512,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     if (state.getBlock() instanceof FactoryControllerBlock block && block.dedicated() != null) {
       machineId = block.dedicated().machine();
     }
+
   }
 
   @Override
@@ -476,10 +521,12 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     return ownership;
   }
 
+
   @ApiStatus.Internal
   public PatternRunSources patternRunSources() {
     return patternRunSources;
   }
+
 
   public void patternResourcesChanged() {
     if (level instanceof ServerLevel server) {
@@ -530,6 +577,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
       setChanged();
       ControllerOwnershipService.synchronize(this);
     }
+
   }
 
   @Override
@@ -544,6 +592,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     refreshAppearanceState();
     RecipeCommandService.schedule(this);
     ControllerVisualDataSync.schedule(this);
+
   }
 
   @Override
@@ -573,6 +622,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
         level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 8);
       }
     }
+
   }
 
   @Override
@@ -638,8 +688,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
       }
     }
 
-    return preset
-        .startAllowed(threadId, threadConfiguration.scheduler().channels(), occupied, maximumBusinessThreads());
+    return preset.startAllowed(threadId, threadConfiguration.scheduler().channels(), occupied, maximumBusinessThreads());
   }
 
   /** Internal start admission; existing paid runs keep their admitted thread. */
@@ -959,9 +1008,11 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     }
     tickResourceTickets.beginTick(server.getGameTime());
     TickOutputWork.beginTick(
-        this,
-        server.getGameTime(),
-        () -> runState.view().values().stream().flatMap(set -> set.runs().stream()).map(FrozenRecipeRun::runId));
+            this,
+            server.getGameTime(),
+            () -> runState.view().values().stream().flatMap(set -> set.runs().stream()).map(FrozenRecipeRun::runId)
+    );
+
     RecipeCommandService.schedule(this);
     if (UpgradeLifecyclePublisher.isDispatchingAny()) {
       return;
@@ -989,13 +1040,17 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
           structureOrientation(server),
           blueprintInventory.machine(),
           block.dedicated() == null ? null : block.dedicated().machine(),
-          true);
+          true
+      );
+
       if (found != null && !found.equals(machineId)) {
         threadConfiguration.configureMachine(found);
       }
     }
+
     StructureService.register(this);
     execution.advance(server);
+
   }
 
   @Override
@@ -1065,8 +1120,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   public MachineOrientation structureOrientation(ServerLevel server) {
     BlockState state = server.getBlockState(worldPosition);
     if (state.hasProperty(FactoryControllerBlock.FACING) && state.hasProperty(FactoryControllerBlock.ROLL)) {
-      return MachineOrientation
-          .of(state.getValue(FactoryControllerBlock.FACING), state.getValue(FactoryControllerBlock.ROLL));
+      return MachineOrientation.of(state.getValue(FactoryControllerBlock.FACING), state.getValue(FactoryControllerBlock.ROLL));
     }
     return MachineOrientation.of(Direction.NORTH, 0);
   }
@@ -1102,9 +1156,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     tag.put(ControllerCommandState.NBT_KEY, commandState.save(false));
     tag.put(PatternRunSources.NBT_KEY, patternRunSources.save());
     tag.put("controller_blueprint", blueprintInventory.save(registries));
-    tag.put(
-        ControllerScriptState.NBT_KEY,
-        unsupportedScriptData == null ? controllerScriptState.save() : unsupportedScriptData.copy());
+    tag.put(ControllerScriptState.NBT_KEY, unsupportedScriptData == null ? controllerScriptState.save() : unsupportedScriptData.copy());
     if (!persistentStateValid && opaqueFactoryState != null) {
       tag.merge(opaqueFactoryState);
       return;
@@ -1174,6 +1226,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
       runState.clearRuns();
       preserveOpaqueFactoryState(tag);
     }
+
   }
 
   private void preserveOpaqueFactoryState(CompoundTag tag) {

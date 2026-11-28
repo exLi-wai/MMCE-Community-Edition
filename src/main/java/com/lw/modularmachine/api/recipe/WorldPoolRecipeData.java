@@ -21,8 +21,7 @@ public record WorldPoolRecipeData(Optional<Claim> input, Optional<Claim> output)
     if (!hasInput) {
       return outputCodec.xmap(output -> new WorldPoolRecipeData(Optional.empty(), output), WorldPoolRecipeData::output);
     }
-    return RecordCodecBuilder.mapCodec(
-        instance -> instance.group(
+    return RecordCodecBuilder.mapCodec(instance -> instance.group(
             Claim.CODEC.optionalFieldOf(field + "_input").forGetter(WorldPoolRecipeData::input),
             outputCodec.forGetter(WorldPoolRecipeData::output)).apply(instance, WorldPoolRecipeData::new));
   }
@@ -42,8 +41,10 @@ public record WorldPoolRecipeData(Optional<Claim> input, Optional<Claim> output)
    * multi-chunk.
    */
   public record Claim(String kind, long amount, boolean multichunk, int radius, long limit) {
+
     public static final int MAX_RADIUS = 4;
     private static final Codec<Long> LIMIT = new PrimitiveCodec<>() {
+
       @Override
       public <T> DataResult<Long> read(DynamicOps<T> ops, T input) {
         return ops.getNumberValue(input).flatMap(number -> {
@@ -61,6 +62,7 @@ public record WorldPoolRecipeData(Optional<Claim> input, Optional<Claim> output)
         return ops.createLong(value);
       }
     };
+
     public static final Codec<Claim> CODEC = RecordCodecBuilder.create(
         instance -> instance.group(
             Codec.STRING.optionalFieldOf("type", "").forGetter(Claim::kind),
@@ -78,5 +80,7 @@ public record WorldPoolRecipeData(Optional<Claim> input, Optional<Claim> output)
     private Claim scaled(int instances) {
       return new Claim(kind, Math.multiplyExact(amount, instances), multichunk, radius, limit);
     }
+
   }
+
 }

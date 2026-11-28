@@ -67,9 +67,7 @@ public final class NetworkPortBlock extends MachinePortBlock {
 
   @Override
   public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-    tooltip.add(
-        Component.translatable("tooltip.mmcece.network_port", kind().isInput() ? 9 : 36, Integer.MAX_VALUE)
-            .withStyle(ChatFormatting.GRAY));
+    tooltip.add(Component.translatable("tooltip.mmcece.network_port", kind().isInput() ? 9 : 36, Integer.MAX_VALUE).withStyle(ChatFormatting.GRAY));
     if (kind().isInput()) {
       tooltip.add(Component.translatable("tooltip.mmcece.input_group").withStyle(ChatFormatting.GRAY));
     }
@@ -78,9 +76,7 @@ public final class NetworkPortBlock extends MachinePortBlock {
   @Override
   public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack) {
     super.setPlacedBy(level, pos, state, placer, stack);
-    if (!level.isClientSide
-        && placer instanceof Player player
-        && level.getBlockEntity(pos) instanceof NetworkPortBlockEntity port) {
+    if (!level.isClientSide && placer instanceof Player player && level.getBlockEntity(pos) instanceof NetworkPortBlockEntity port) {
       port.connection().setOwningPlayer(player);
     }
   }

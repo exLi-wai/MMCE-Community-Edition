@@ -22,8 +22,7 @@ public record RecipeScriptOptions(List<String> tooltips, List<ItemCallbacks> ite
   public static final MapCodec<RecipeScriptOptions> CODEC = RecordCodecBuilder.mapCodec(
       instance -> instance.group(
           Codec.STRING.listOf().optionalFieldOf("recipe_tooltips", List.of()).forGetter(RecipeScriptOptions::tooltips),
-          ItemCallbacks.CODEC.listOf().optionalFieldOf("item_callbacks", List.of())
-              .forGetter(RecipeScriptOptions::itemCallbacks),
+          ItemCallbacks.CODEC.listOf().optionalFieldOf("item_callbacks", List.of()).forGetter(RecipeScriptOptions::itemCallbacks),
           Codec.BOOL.optionalFieldOf("load_jei", true).forGetter(RecipeScriptOptions::loadJei))
           .apply(instance, RecipeScriptOptions::new));
 
@@ -46,12 +45,14 @@ public record RecipeScriptOptions(List<String> tooltips, List<ItemCallbacks> ite
         throw new IllegalArgumentException("Recipe tooltips require nonempty bounded single lines");
       }
     }
+
     var rows = new HashSet<String>();
     for (var binding : itemCallbacks) {
       if (!rows.add(binding.io().serialized() + ":" + binding.row())) {
         throw new IllegalArgumentException("Duplicate recipe item callback row");
       }
     }
+
   }
 
   public void validateRows(int inputRows, int outputRows) {
@@ -70,8 +71,7 @@ public record RecipeScriptOptions(List<String> tooltips, List<ItemCallbacks> ite
       List<ResourceLocation> modifiers) {
     public static final Codec<ItemCallbacks> CODEC = RecordCodecBuilder.create(
         instance -> instance.group(
-            Codec.STRING.xmap(RecipeModifier.Io::parse, RecipeModifier.Io::serialized).fieldOf("io")
-                .forGetter(ItemCallbacks::io),
+            Codec.STRING.xmap(RecipeModifier.Io::parse, RecipeModifier.Io::serialized).fieldOf("io").forGetter(ItemCallbacks::io),
             Codec.INT.fieldOf("row").forGetter(ItemCallbacks::row),
             ResourceLocation.CODEC.optionalFieldOf("checker").forGetter(ItemCallbacks::checker),
             ResourceLocation.CODEC.listOf().optionalFieldOf("modifiers", List.of()).forGetter(ItemCallbacks::modifiers))

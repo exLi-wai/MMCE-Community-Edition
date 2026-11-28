@@ -43,6 +43,7 @@ public record MachineRecipeDeclaration(
     interfaceInputs = List.copyOf(interfaceInputs);
     modifiers = List.copyOf(modifiers);
     declaredSelectorFields = Set.copyOf(declaredSelectorFields);
+
     if (duration < 1 || randomSeed < 0) {
       throw new IllegalArgumentException("A machine recipe needs a positive duration and nonnegative seed");
     }
@@ -50,12 +51,11 @@ public record MachineRecipeDeclaration(
         .containsAll(declaredSelectorFields) || !declaredSelectorFields.containsAll(nonemptySelectors(selectors))) {
       throw new IllegalArgumentException("Invalid declared phase selector fields");
     }
+
   }
 
   public MachineRecipeDeclaration(ResourceLocation machineId, int priority, int duration, RecipeResources resources, Optional<RecipeFailureAction> failureAction, Optional<Boolean> parallelized, long randomSeed, List<SmartNumberRequirement> interfaceInputs, RecipeSelectors selectors, RecipeExecutionOptions executionOptions, RecipeScriptOptions scriptOptions, IngredientArrayData ingredientArrays, TriggeredResourceData triggeredResources, List<RecipeModifier> modifiers, boolean legacyFluidPerTick) {
-    this(machineId, priority, duration, resources, failureAction, parallelized, randomSeed, interfaceInputs, selectors,
-        executionOptions, scriptOptions, ingredientArrays, triggeredResources, modifiers, legacyFluidPerTick,
-        nonemptySelectors(selectors));
+    this(machineId, priority, duration, resources, failureAction, parallelized, randomSeed, interfaceInputs, selectors, executionOptions, scriptOptions, ingredientArrays, triggeredResources, modifiers, legacyFluidPerTick, nonemptySelectors(selectors));
   }
 
   private static Set<String> nonemptySelectors(RecipeSelectors selectors) {

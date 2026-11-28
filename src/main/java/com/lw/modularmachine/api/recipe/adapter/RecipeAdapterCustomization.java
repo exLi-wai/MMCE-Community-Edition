@@ -122,9 +122,11 @@ public record RecipeAdapterCustomization(
     tooltips = new RecipeScriptOptions(tooltips, List.of()).tooltips();
     itemCallbacks = bounded(itemCallbacks);
     itemParallelism = bounded(itemParallelism);
+
     if (energyOutputPerTick < 0) {
       throw new IllegalArgumentException("Adapter energy output cannot be negative");
     }
+
   }
 
   /**
@@ -134,8 +136,7 @@ public record RecipeAdapterCustomization(
    */
   public void validateCaptureSize(HolderLookup.Provider registries) {
     var ops = registries.createSerializationContext(JsonOps.INSTANCE);
-    for (var rows : List
-        .of(fluidInputs, fluidOutputs, fluidPerTickInputs, fluidPerTickOutputs, fluidPerTick.stream().toList())) {
+    for (var rows : List.of(fluidInputs, fluidOutputs, fluidPerTickInputs, fluidPerTickOutputs, fluidPerTick.stream().toList())) {
       for (var row : rows) {
         requireSize(encodedSize(FluidRequirement.CODEC, ops, row));
       }
@@ -154,20 +155,12 @@ public record RecipeAdapterCustomization(
     var extra = resourceAdditions;
     var size = new CaptureSize();
     size.array("inputs", extra.inputs(), row -> encodedSize(ItemAmount.CODEC, ops, row));
-    size.array(
-        "ingredient_arrays",
-        extra.groups().inputs(),
-        row -> encodedSize(IngredientArrayData.Group.CODEC, ops, row));
-    size.array(
-        "random_item_outputs",
-        extra.groups().randomOutputs(),
-        row -> encodedSize(IngredientArrayData.Group.CODEC, ops, row));
-    size.array(
-        "triggered_resources",
-        extra.triggers(),
-        trigger -> encodedSize(TriggeredResourceData.Row.CODEC, ops, trigger.row()));
+    size.array("ingredient_arrays", extra.groups().inputs(), row -> encodedSize(IngredientArrayData.Group.CODEC, ops, row));
+    size.array("random_item_outputs", extra.groups().randomOutputs(), row -> encodedSize(IngredientArrayData.Group.CODEC, ops, row));
+    size.array("triggered_resources", extra.triggers(), trigger -> encodedSize(TriggeredResourceData.Row.CODEC, ops, trigger.row()));
     size.array("output_ranges", ranges, String::length);
     extra.loadJei().ifPresent(value -> size.field("load_jei", Boolean.toString(value).length()));
+
     if (!extra.payments().isEmpty()) {
       size.field("item_payments", encodedSize(ItemPaymentData.CODEC, ops, extra.payments()));
     }
@@ -175,6 +168,7 @@ public record RecipeAdapterCustomization(
       var fields = RecipeResourceBuilderDeclarations.encode(nativeResource.getValue().entry(), registries);
       size.add(nativeResource.getKey().toString().length() + fields.toString().length());
     }
+
   }
 
   private static final class CaptureSize {
@@ -249,14 +243,17 @@ public record RecipeAdapterCustomization(
       Objects.requireNonNull(payments);
       Objects.requireNonNull(loadJei);
       nativeResources = Map.copyOf(nativeResources);
+
       if (nativeResources.size() > MAX_REQUIREMENTS) {
         throw new IllegalArgumentException("Too many adapter native resources");
       }
+
       nativeResources.forEach((id, value) -> {
         if (!id.equals(value.entry().type().id())) {
           throw new IllegalArgumentException("Adapter resource identity differs: " + id);
         }
       });
+
     }
   }
 

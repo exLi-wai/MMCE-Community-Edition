@@ -11,12 +11,12 @@ import java.util.Objects;
 public record RecipeExecutionOptions(String threadName, int maxThreads) {
   public static final int MAX_THREADS = 256;
   public static final RecipeExecutionOptions NONE = new RecipeExecutionOptions("", 0);
-  public static final MapCodec<RecipeExecutionOptions> MAP_CODEC = RecordCodecBuilder.mapCodec(
-      instance -> instance
-          .group(
+
+  public static final MapCodec<RecipeExecutionOptions> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
               Codec.STRING.optionalFieldOf("thread_name", "").forGetter(RecipeExecutionOptions::threadName),
               Codec.INT.optionalFieldOf("max_threads", 0).forGetter(RecipeExecutionOptions::maxThreads))
           .apply(instance, RecipeExecutionOptions::new));
+
   public static final Codec<RecipeExecutionOptions> CODEC = MAP_CODEC.codec();
 
   public RecipeExecutionOptions {

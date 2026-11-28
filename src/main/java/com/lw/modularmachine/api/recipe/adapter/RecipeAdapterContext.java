@@ -56,8 +56,7 @@ public record RecipeAdapterContext(
     int duration = settings.duration() == 0 ? sourceDuration : settings.duration();
     var id = importedId(source, variant);
 
-    return MachineRecipeBuilder.create(id, machine, duration).energyPerTick(settings.energyPerTick())
-        .priority(settings.priority());
+    return MachineRecipeBuilder.create(id, machine, duration).energyPerTick(settings.energyPerTick()).priority(settings.priority());
   }
 
   public ResourceLocation importedId(ResourceLocation source, String variant) {
@@ -67,14 +66,12 @@ public record RecipeAdapterContext(
     } catch (NoSuchAlgorithmException unavailable) {
       throw new IllegalStateException("SHA-256 is unavailable", unavailable);
     }
-    for (String field : List
-        .of(machine.toString(), settings.id(), settings.adapter().toString(), source.toString(), variant)) {
+    for (String field : List.of(machine.toString(), settings.id(), settings.adapter().toString(), source.toString(), variant)) {
       var bytes = field.getBytes(StandardCharsets.UTF_8);
       digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
       digest.update(bytes);
     }
 
-    return ResourceLocation
-        .fromNamespaceAndPath("mmcece", "mmcece/adapted/" + HexFormat.of().formatHex(digest.digest()));
+    return ResourceLocation.fromNamespaceAndPath("mmcece", "mmcece/adapted/" + HexFormat.of().formatHex(digest.digest()));
   }
 }

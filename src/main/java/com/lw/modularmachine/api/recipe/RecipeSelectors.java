@@ -22,8 +22,7 @@ public record RecipeSelectors(
     this(fluidInput, fluidOutput, energyInput, fluidPerTick, "");
   }
   public static final Codec<RecipeSelectors> CODEC = RecordCodecBuilder.create(
-      instance -> instance
-          .group(
+      instance -> instance.group(
               Codec.STRING.optionalFieldOf("fluid_input", "").forGetter(RecipeSelectors::fluidInput),
               Codec.STRING.optionalFieldOf("fluid_output", "").forGetter(RecipeSelectors::fluidOutput),
               Codec.STRING.optionalFieldOf("energy_input", "").forGetter(RecipeSelectors::energyInput),
@@ -40,9 +39,7 @@ public record RecipeSelectors(
   }
 
   public static RecipeSelectors parse(JsonElement source, String path) {
-    if (!source.isJsonObject()
-        || !Set.of("fluid_input", "fluid_output", "energy_input", "fluid_per_tick", "energy_output")
-            .containsAll(source.getAsJsonObject().keySet())) {
+    if (!source.isJsonObject() || !Set.of("fluid_input", "fluid_output", "energy_input", "fluid_per_tick", "energy_output").containsAll(source.getAsJsonObject().keySet())) {
       throw new JsonParseException(path + ": Invalid phase selector fields");
     }
     for (var entry : source.getAsJsonObject().entrySet()) {

@@ -31,6 +31,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.neoforge.fluids.FluidUtil;
 
 public class MachinePortBlock extends BaseEntityBlock {
+
   private static final Map<ResourceType, BiConsumer<MachinePortBlock, List<Component>>> TOOLTIPS = Map.of(
       ResourceType.ITEM,
       MachinePortBlock::appendItemTooltip,
@@ -39,7 +40,8 @@ public class MachinePortBlock extends BaseEntityBlock {
       ResourceType.ENERGY,
       MachinePortBlock::appendEnergyTooltip,
       ResourceType.CHEMICAL,
-      MachinePortBlock::appendChemicalTooltip);
+      MachinePortBlock::appendChemicalTooltip
+  );
   private final PortKind kind;
   private final HatchTier tier;
   private final MapCodec<MachinePortBlock> codec;
@@ -102,15 +104,12 @@ public class MachinePortBlock extends BaseEntityBlock {
 
   private void appendItemTooltip(List<Component> tooltip) {
     int slots = itemSlots();
-    tooltip.add(
-        Component.translatable(slots == 1 ? "tooltip.mmcece.item_bus.slot" : "tooltip.mmcece.item_bus.slots", slots)
-            .withStyle(ChatFormatting.GRAY));
+    tooltip.add(Component.translatable(slots == 1 ? "tooltip.mmcece.item_bus.slot" : "tooltip.mmcece.item_bus.slots", slots).withStyle(ChatFormatting.GRAY));
     appendInputGroupTooltip(tooltip);
   }
 
   private void appendFluidTooltip(List<Component> tooltip) {
-    tooltip.add(
-        Component.translatable("tooltip.mmcece.fluid_hatch.capacity", tier.capacity()).withStyle(ChatFormatting.GRAY));
+    tooltip.add(Component.translatable("tooltip.mmcece.fluid_hatch.capacity", tier.capacity()).withStyle(ChatFormatting.GRAY));
     appendInputGroupTooltip(tooltip);
   }
 
@@ -119,23 +118,13 @@ public class MachinePortBlock extends BaseEntityBlock {
     long transfer = MachineConfig.energyHatchTransfer(tier);
     for (var unit : EnergyDisplay.hatchTooltipUnits()) {
       String suffix = unit.converted() ? "_converted" : "_unit";
-      tooltip.add(
-          Component.translatable(
-              "tooltip.mmcece.energy_hatch.capacity" + suffix,
-              EnergyDisplay.format(capacity, unit),
-              unit.component()).withStyle(ChatFormatting.GRAY));
-      tooltip.add(
-          Component.translatable(
-              (kind.isInput() ? "tooltip.mmcece.energy_hatch.input" : "tooltip.mmcece.energy_hatch.output") + suffix,
-              EnergyDisplay.format(transfer, unit),
-              unit.component()).withStyle(ChatFormatting.GRAY));
+      tooltip.add(Component.translatable("tooltip.mmcece.energy_hatch.capacity" + suffix, EnergyDisplay.format(capacity, unit), unit.component()).withStyle(ChatFormatting.GRAY));
+      tooltip.add(Component.translatable((kind.isInput() ? "tooltip.mmcece.energy_hatch.input" : "tooltip.mmcece.energy_hatch.output") + suffix, EnergyDisplay.format(transfer, unit), unit.component()).withStyle(ChatFormatting.GRAY));
     }
   }
 
   private void appendChemicalTooltip(List<Component> tooltip) {
-    tooltip.add(
-        Component.translatable("tooltip.mmcece.chemical_hatch.capacity", MachineConfig.chemicalHatchCapacity(tier))
-            .withStyle(ChatFormatting.GRAY));
+    tooltip.add(Component.translatable("tooltip.mmcece.chemical_hatch.capacity", MachineConfig.chemicalHatchCapacity(tier)).withStyle(ChatFormatting.GRAY));
     appendInputGroupTooltip(tooltip);
   }
 
@@ -161,27 +150,19 @@ public class MachinePortBlock extends BaseEntityBlock {
 
   @Override
   protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-    if (!player.isSecondaryUseActive()
-        && kind.resource() == ResourceType.CHEMICAL
-        && ChemicalPlatform.hasContainer(stack)) {
+    if (!player.isSecondaryUseActive() && kind.resource() == ResourceType.CHEMICAL && ChemicalPlatform.hasContainer(stack)) {
       if (level.isClientSide) {
         return ItemInteractionResult.SUCCESS;
       }
-      if (level.getBlockEntity(pos) instanceof MachinePortBlockEntity port
-          && port.schemaSupported()
-          && ChemicalPlatform.interact(player, hand, port)) {
+      if (level.getBlockEntity(pos) instanceof MachinePortBlockEntity port && port.schemaSupported() && ChemicalPlatform.interact(player, hand, port)) {
         return ItemInteractionResult.CONSUME;
       }
     }
-    if (!player.isSecondaryUseActive()
-        && kind.resource() == ResourceType.FLUID
-        && FluidUtil.getFluidHandler(stack).isPresent()) {
+    if (!player.isSecondaryUseActive() && kind.resource() == ResourceType.FLUID && FluidUtil.getFluidHandler(stack).isPresent()) {
       if (level.isClientSide) {
         return ItemInteractionResult.SUCCESS;
       }
-      if (level.getBlockEntity(pos) instanceof MachinePortBlockEntity port
-          && port.schemaSupported()
-          && FluidUtil.interactWithFluidHandler(player, hand, port.fluidTank())) {
+      if (level.getBlockEntity(pos) instanceof MachinePortBlockEntity port && port.schemaSupported() && FluidUtil.interactWithFluidHandler(player, hand, port.fluidTank())) {
         return ItemInteractionResult.CONSUME;
       }
     }

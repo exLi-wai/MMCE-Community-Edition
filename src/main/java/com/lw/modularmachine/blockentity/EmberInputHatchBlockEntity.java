@@ -12,9 +12,7 @@ public final class EmberInputHatchBlockEntity extends BufferedRecipeHatchBlockEn
   public static final String STORED_AMOUNT_TAG = "ember_micros";
 
   public EmberInputHatchBlockEntity(BlockPos position, BlockState state) {
-    super(MachineRegistries.EMBER_INPUT_ENTITY.get(), position, state,
-        MachineConfig.emberInputCapacity(((EmberInputHatchBlock) state.getBlock()).tier()) * 1_000_000L,
-        STORED_AMOUNT_TAG);
+    super(MachineRegistries.EMBER_INPUT_ENTITY.get(), position, state, MachineConfig.emberInputCapacity(((EmberInputHatchBlock) state.getBlock()).tier()) * 1_000_000L, STORED_AMOUNT_TAG);
   }
 
   public boolean acceptsVolatile() {

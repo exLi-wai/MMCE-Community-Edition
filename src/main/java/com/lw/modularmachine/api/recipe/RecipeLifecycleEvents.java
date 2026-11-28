@@ -93,6 +93,7 @@ public final class RecipeLifecycleEvents {
       Objects.requireNonNull(run, "run");
       Objects.requireNonNull(ownership, "ownership");
       controllerPosition = controllerPosition.immutable();
+
       if (tick < 0
           || factory != threadId.isPresent()
           || threadId.isPresent() && threadId.orElseThrow().isBlank()
@@ -100,6 +101,7 @@ public final class RecipeLifecycleEvents {
           || run.lastProgressTick() >= tick) {
         throw new IllegalArgumentException("Invalid recipe failure policy context");
       }
+
     }
   }
 
@@ -115,6 +117,7 @@ public final class RecipeLifecycleEvents {
       Objects.requireNonNull(runId, "runId");
       Objects.requireNonNull(recipeId, "recipeId");
       Objects.requireNonNull(state, "state");
+
       if (parallelInstances < 1
           || duration < 1
           || progress < 0
@@ -122,6 +125,7 @@ public final class RecipeLifecycleEvents {
           || state == RecipeRunState.OUTPUT_PENDING && progress != duration) {
         throw new IllegalArgumentException("Invalid recipe event run snapshot");
       }
+
     }
 
   }
@@ -154,30 +158,24 @@ public final class RecipeLifecycleEvents {
       after = List.copyOf(after);
       boolean reportsShortage = type == Type.RESOURCE_FAILURE || type == Type.DISCARDED;
       String thread = threadId.orElse(null);
+
       if (tick < 0
           || thread != null && (!factory || thread.isBlank() || thread.length() > 64)
           || type != Type.MACHINE_TICK && factory != threadId.isPresent()
           || reportsShortage != resourceFailure.isPresent()) {
         throw new IllegalArgumentException("Invalid recipe event identity");
       }
+
       switch (type) {
         case MACHINE_TICK -> requireBoundary(before.isEmpty() && after.isEmpty() && threadId.isEmpty());
-        case STARTED -> requireBoundary(
-            before.isEmpty()
-                && !after.isEmpty()
-                && after.stream().allMatch(run -> run.state() == RecipeRunState.RUNNING && run.progress() == 0));
-        case FINISHED -> requireBoundary(
-            after.isEmpty()
-                && !before.isEmpty()
-                && before.stream().allMatch(run -> run.state() == RecipeRunState.OUTPUT_PENDING));
-        case DISCARDED -> requireBoundary(
-            after.isEmpty()
-                && !before.isEmpty()
-                && before.stream().allMatch(run -> run.state() == RecipeRunState.RUNNING));
+        case STARTED -> requireBoundary(before.isEmpty() && !after.isEmpty() && after.stream().allMatch(run -> run.state() == RecipeRunState.RUNNING && run.progress() == 0));
+        case FINISHED -> requireBoundary(after.isEmpty() && !before.isEmpty() && before.stream().allMatch(run -> run.state() == RecipeRunState.OUTPUT_PENDING));
+        case DISCARDED -> requireBoundary(after.isEmpty() && !before.isEmpty() && before.stream().allMatch(run -> run.state() == RecipeRunState.RUNNING));
         case TICK, RESOURCE_FAILURE -> validateTransitions(type, tick, before, after);
       }
       requireUniqueRunIds(before);
       requireUniqueRunIds(after);
+
     }
 
     private static void requireBoundary(boolean valid) {
@@ -193,8 +191,8 @@ public final class RecipeLifecycleEvents {
       for (int index = 0; index < before.size(); index++) {
         var previous = before.get(index);
         var current = after.get(index);
-        boolean validProgress = type == Type.TICK ? current.progress() > previous
-            .progress() : current.progress() <= previous.progress() && current.state() == RecipeRunState.RUNNING;
+        boolean validProgress = type == Type.TICK ? current.progress() > previous.progress() : current.progress() <= previous.progress() && current.state() == RecipeRunState.RUNNING;
+
         if (!previous.runId().equals(current.runId())
             || !previous.recipeId().equals(current.recipeId())
             || previous.parallelInstances() != current.parallelInstances()
@@ -205,7 +203,9 @@ public final class RecipeLifecycleEvents {
             || !validProgress) {
           throw new IllegalArgumentException("Invalid recipe event transition");
         }
+
       }
+
     }
 
     private static void requireUniqueRunIds(List<RunSnapshot> snapshots) {

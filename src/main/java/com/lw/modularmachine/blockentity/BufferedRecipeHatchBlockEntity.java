@@ -28,13 +28,7 @@ public abstract class BufferedRecipeHatchBlockEntity extends MachineCasingBlockE
   protected BufferedRecipeHatchBlockEntity(BlockEntityType<?> type, BlockPos position, BlockState state, long capacity, String nbtKey, boolean input) {
     super(type, position, state);
     this.nbtKey = nbtKey;
-    buffer = new LongEnergyBuffer(
-        capacity,
-        capacity,
-        input,
-        () -> level == null ? 0L : level.getGameTime(),
-        this::requireMutation,
-        this::setChanged);
+    buffer = new LongEnergyBuffer(capacity, capacity, input, () -> level == null ? 0L : level.getGameTime(), this::requireMutation, this::setChanged);
   }
 
   public final long receive(long amount, boolean simulate) {

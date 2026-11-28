@@ -52,20 +52,16 @@ public final class SmartInterfaceBlock extends BaseEntityBlock {
 
   @Override
   public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-    return level.isClientSide ? null : createTickerHelper(
-        type,
-        MachineRegistries.SMART_INTERFACE_ENTITY.get(),
-        (world, pos, blockState, smart) -> smart.serverTick());
+    return level.isClientSide ? null : createTickerHelper(type, MachineRegistries.SMART_INTERFACE_ENTITY.get(), (world, pos, blockState, smart) -> smart.serverTick());
   }
 
   @Override
   protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-    if (!level.isClientSide
-        && player instanceof ServerPlayer serverPlayer
-        && level.getBlockEntity(pos) instanceof MenuProvider provider) {
+    if (!level.isClientSide && player instanceof ServerPlayer serverPlayer && level.getBlockEntity(pos) instanceof MenuProvider provider) {
       serverPlayer.openMenu(provider, pos);
     }
 
     return InteractionResult.sidedSuccess(level.isClientSide);
   }
+
 }

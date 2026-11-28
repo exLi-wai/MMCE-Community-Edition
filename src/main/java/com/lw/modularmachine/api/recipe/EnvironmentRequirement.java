@@ -11,8 +11,7 @@ import net.minecraft.util.StringRepresentable;
 
 /** An immutable predicate tested at a formed machine's environment hatch. */
 public sealed interface EnvironmentRequirement {
-  Codec<EnvironmentRequirement> CODEC = Codec
-      .lazyInitialized(() -> Type.CODEC.dispatch("type", EnvironmentRequirement::type, type -> type.payload));
+  Codec<EnvironmentRequirement> CODEC = Codec.lazyInitialized(() -> Type.CODEC.dispatch("type", EnvironmentRequirement::type, type -> type.payload));
 
   enum Type implements StringRepresentable {
     DIMENSION("dimension", Dimension.CODEC),
@@ -40,8 +39,7 @@ public sealed interface EnvironmentRequirement {
   Type type();
 
   record Dimension(List<ResourceLocation> dimensions) implements EnvironmentRequirement {
-    private static final MapCodec<Dimension> CODEC = ResourceLocation.CODEC.sizeLimitedListOf(16).fieldOf("dimensions")
-        .xmap(Dimension::new, Dimension::dimensions);
+    private static final MapCodec<Dimension> CODEC = ResourceLocation.CODEC.sizeLimitedListOf(16).fieldOf("dimensions").xmap(Dimension::new, Dimension::dimensions);
 
     public Dimension {
       dimensions = requireValues(dimensions, 16);
@@ -54,8 +52,7 @@ public sealed interface EnvironmentRequirement {
   }
 
   record Biome(List<ResourceLocation> biomes) implements EnvironmentRequirement {
-    private static final MapCodec<Biome> CODEC = ResourceLocation.CODEC.sizeLimitedListOf(16).fieldOf("biomes")
-        .xmap(Biome::new, Biome::biomes);
+    private static final MapCodec<Biome> CODEC = ResourceLocation.CODEC.sizeLimitedListOf(16).fieldOf("biomes").xmap(Biome::new, Biome::biomes);
 
     public Biome {
       biomes = requireValues(biomes, 16);
@@ -91,8 +88,7 @@ public sealed interface EnvironmentRequirement {
   }
 
   record MoonPhase(List<Integer> moonphases) implements EnvironmentRequirement {
-    private static final MapCodec<MoonPhase> CODEC = Codec.intRange(0, 7).sizeLimitedListOf(8).fieldOf("moonphases")
-        .xmap(MoonPhase::new, MoonPhase::moonphases);
+    private static final MapCodec<MoonPhase> CODEC = Codec.intRange(0, 7).sizeLimitedListOf(8).fieldOf("moonphases").xmap(MoonPhase::new, MoonPhase::moonphases);
 
     public MoonPhase {
       moonphases = requireValues(moonphases, 8);
@@ -126,8 +122,7 @@ public sealed interface EnvironmentRequirement {
   }
 
   record Weather(Kind weather) implements EnvironmentRequirement {
-    private static final MapCodec<Weather> CODEC = StringRepresentable.fromEnum(Kind::values).fieldOf("weather")
-        .xmap(Weather::new, Weather::weather);
+    private static final MapCodec<Weather> CODEC = StringRepresentable.fromEnum(Kind::values).fieldOf("weather").xmap(Weather::new, Weather::weather);
 
     public Weather {
       Objects.requireNonNull(weather, "weather");

@@ -87,4 +87,5 @@ public record UpgradeStartCost(int durability, int consume) {
 
     return replacement;
   }
+
 }

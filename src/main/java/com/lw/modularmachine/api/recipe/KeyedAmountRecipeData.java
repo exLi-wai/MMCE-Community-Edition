@@ -21,8 +21,7 @@ public record KeyedAmountRecipeData(Map<ResourceLocation, Long> input, Map<Resou
   public static MapCodec<KeyedAmountRecipeData> codec(String key) {
     var amounts = Codec.unboundedMap(ResourceLocation.CODEC, BufferedAmountRecipeData.AMOUNT);
     return RecordCodecBuilder.mapCodec(
-        instance -> instance
-            .group(
+        instance -> instance.group(
                 amounts.optionalFieldOf(key + "_input", Map.of()).forGetter(KeyedAmountRecipeData::input),
                 amounts.optionalFieldOf(key + "_output", Map.of()).forGetter(KeyedAmountRecipeData::output))
             .apply(instance, KeyedAmountRecipeData::new));
