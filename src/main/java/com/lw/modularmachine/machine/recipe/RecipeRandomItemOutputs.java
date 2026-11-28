@@ -51,21 +51,6 @@ final class RecipeRandomItemOutputs {
     }
   }
 
-  private record StackIdentity(ItemStack prototype, String selector) {
-    @Override
-    public int hashCode() {
-      return 31 * (31 * System.identityHashCode(prototype.getItem()) + prototype.getComponents().hashCode()) + selector
-          .hashCode();
-    }
-
-    @Override
-    public boolean equals(Object other) {
-      return other instanceof StackIdentity key
-          && selector.equals(key.selector)
-          && ItemStack.isSameItemSameComponents(prototype, key.prototype);
-    }
-  }
-
   static int arithmeticLimit(MachineRecipe definition, int limit, boolean aggregate) {
     var outputs = definition.outputs().stream()
         .map(

@@ -11,6 +11,7 @@ import com.lw.modularmachine.api.recipe.EmberRecipeData;
 import com.lw.modularmachine.api.recipe.LaserRecipeData;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
 import com.lw.modularmachine.machine.recipe.resource.buffered.BufferedRecipeResources;
+import com.lw.modularmachine.machine.recipe.resource.pneumatic.CompressedAirRecipeExecution;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,7 +36,6 @@ public final class RecipeSearchResourceRegistry {
     register(ResourceLocation.fromNamespaceAndPath("mmcece", "fluid"), FluidRecipeSearchResource::new);
     register(ResourceLocation.fromNamespaceAndPath("mmcece", "chemical"), ChemicalRecipeSearchResource::new);
     register(RecipeResourceDefinitions.ENVIRONMENT, EnvironmentRecipeSearchResource::new);
-    register(RecipeResourceDefinitions.COMPRESSED_AIR, CompressedAirRecipeSearchResource::new);
     register(RecipeResourceDefinitions.AURA_WORLD, WorldPoolResources.AURA::search);
     register(RecipeResourceDefinitions.WILL, WorldPoolResources.WILL::search);
     register(RecipeResourceDefinitions.VIS, WorldPoolResources.VIS::search);
@@ -44,48 +44,13 @@ public final class RecipeSearchResourceRegistry {
     register(RecipeResourceDefinitions.ESSENTIA, KeyedRecipeResources.ESSENTIA::search);
     register(RecipeResourceDefinitions.STARLIGHT, KeyedRecipeResources.STARLIGHT::search);
     register(RecipeResourceDefinitions.CONSTELLATION, ConstellationExecution::search);
-    register(
-        RecipeResourceDefinitions.LIFE_ESSENCE,
-        catalog -> new BufferedInputRecipeSearchResource<>(
-            catalog,
-            RecipeResourceDefinitions.LIFE_ESSENCE,
-            BufferedRecipeResources.LIFE_ESSENCE,
-            BufferedAmountRecipeData::input));
-    register(
-        RecipeResourceDefinitions.LASER,
-        catalog -> new BufferedInputRecipeSearchResource<>(
-            catalog,
-            RecipeResourceDefinitions.LASER,
-            BufferedRecipeResources.LASER,
-            LaserRecipeData::input));
-    register(
-        RecipeResourceDefinitions.EMBER,
-        catalog -> new BufferedInputRecipeSearchResource<>(
-            catalog,
-            RecipeResourceDefinitions.EMBER,
-            BufferedRecipeResources.EMBER,
-            EmberRecipeData::micros));
-    register(
-        RecipeResourceDefinitions.MANA,
-        catalog -> new BufferedInputRecipeSearchResource<>(
-            catalog,
-            RecipeResourceDefinitions.MANA,
-            BufferedRecipeResources.MANA,
-            BufferedAmountRecipeData::input));
-    register(
-        RecipeResourceDefinitions.AURA,
-        catalog -> new BufferedInputRecipeSearchResource<>(
-            catalog,
-            RecipeResourceDefinitions.AURA,
-            BufferedRecipeResources.AURA,
-            BufferedAmountRecipeData::input));
-    register(
-        RecipeResourceDefinitions.HEAT,
-        catalog -> new BufferedInputRecipeSearchResource<>(
-            catalog,
-            RecipeResourceDefinitions.HEAT,
-            BufferedRecipeResources.HEAT,
-            BufferedAmountRecipeData::input));
+    register(RecipeResourceDefinitions.LIFE_ESSENCE, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.LIFE_ESSENCE, BufferedRecipeResources.LIFE_ESSENCE, BufferedAmountRecipeData::input));
+    register(RecipeResourceDefinitions.LASER, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.LASER, BufferedRecipeResources.LASER, LaserRecipeData::input));
+    register(RecipeResourceDefinitions.EMBER, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.EMBER, BufferedRecipeResources.EMBER, EmberRecipeData::micros));
+    register(RecipeResourceDefinitions.MANA, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.MANA, BufferedRecipeResources.MANA, BufferedAmountRecipeData::input));
+    register(RecipeResourceDefinitions.AURA, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.AURA, BufferedRecipeResources.AURA, BufferedAmountRecipeData::input));
+    register(RecipeResourceDefinitions.HEAT, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.HEAT, BufferedRecipeResources.HEAT, BufferedAmountRecipeData::input));
+    register(RecipeResourceDefinitions.COMPRESSED_AIR, catalog -> new CandidateRecipeResource<>(catalog, RecipeResourceDefinitions.COMPRESSED_AIR, CompressedAirRecipeExecution::available, CompressedAirRecipeExecution::searchOutputs));
     BUILT_INS = Set.copyOf(FACTORIES.keySet());
   }
 
@@ -157,8 +122,7 @@ public final class RecipeSearchResourceRegistry {
           }
         }
       }
-      if (!catalog.fluidInputRequirements(candidate.id()).isEmpty()
-          || !catalog.guaranteedFluidOutputs(candidate.id()).isEmpty()) {
+      if (!catalog.fluidInputRequirements(candidate.id()).isEmpty() || !catalog.guaranteedFluidOutputs(candidate.id()).isEmpty()) {
         ids.add(RecipeResourceDefinitions.FLUID.id());
       }
       active.addAll(ids);
@@ -174,13 +138,9 @@ public final class RecipeSearchResourceRegistry {
     }
     var masks = new HashMap<Set<ResourceLocation>, List<Integer>>();
     var byRecipe = new LinkedHashMap<String, List<Integer>>();
-    perRecipe.forEach(
-        (id, mask) -> byRecipe.put(
-            id,
-            masks.computeIfAbsent(
-                mask,
-                keys -> indices.entrySet().stream().filter(entry -> keys.contains(entry.getKey()))
-                    .map(Map.Entry::getValue).toList())));
+    perRecipe.forEach((id, mask) -> byRecipe.put(id, masks.computeIfAbsent(mask, keys ->
+            indices.entrySet().stream().filter(entry -> keys.contains(entry.getKey())).map(Map.Entry::getValue).toList())));
+
     return new Suite(List.copyOf(compiled), Map.copyOf(byRecipe), !BUILT_INS.containsAll(supported));
   }
 

@@ -3,7 +3,6 @@ package com.lw.modularmachine.machine.recipe.search;
 import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.PortKind;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
@@ -20,40 +19,30 @@ public final class ChemicalOutputLayout {
   private final List<String> parts;
   private final ResourceSnapshot<ChemicalResourceKey> snapshot;
 
-  private final List<String> selectors;
-
   public ChemicalOutputLayout(RecipeExecutionTicket ticket) {
-
     var ids = new ArrayList<String>();
-    var labels = new ArrayList<String>();
     var spaces = new ArrayList<ResourceSnapshot.OutputSlot<ChemicalResourceKey>>();
     for (var port : ticket.ports()) {
       if (port.kind() == PortKind.CHEMICAL_OUTPUT) {
-        var stored = port.chemical();
         ids.add(port.partId());
-        labels.add(port.selector());
-        spaces.add(
-            new ResourceSnapshot.OutputSlot<>(
-                stored.isEmpty() ? null : new ChemicalResourceKey(stored.chemical(), port.selector()),
-                stored.amount(),
-                Math.max(stored.amount(), port.capacity())));
+        spaces.add(outputSlot(port.chemical(), port.selector(), port.capacity()));
       }
     }
     parts = List.copyOf(ids);
-    selectors = List.copyOf(labels);
     snapshot = new ResourceSnapshot<>(ticket.structureRevision(), Map.of(), spaces);
   }
 
+  static ResourceSnapshot.OutputSlot<ChemicalResourceKey> outputSlot(ChemicalStackData stored, String selector, long capacity) {
+    return new ResourceSnapshot.OutputSlot<>(
+        stored.isEmpty() ? null : new ChemicalResourceKey(stored.chemical(), selector),
+        stored.amount(),
+        Math.max(stored.amount(), capacity),
+        (key, limit) -> selector.equals(key.selector()) ? limit : 0L);
+  }
+
   public Planning plan(List<ChemicalRequirement> requirements) {
-    return planClaims(
-        requirements.stream()
-            .map(
-                value -> new RecipeCandidate.Output<>(
-                    new ChemicalResourceKey(value.chemical(), value.selector()),
-                    value.amount(),
-                    false,
-                    value.ignoreOutputCheck()))
-            .toList());
+    return planClaims(requirements.stream().map(value -> new RecipeCandidate.Output<>(
+            new ChemicalResourceKey(value.chemical(), value.selector()), value.amount(), false, value.ignoreOutputCheck())).toList());
   }
   public Planning planClaims(List<RecipeCandidate.Output<ChemicalResourceKey>> claims) {
     return new Planning(claims);
@@ -65,18 +54,7 @@ public final class ChemicalOutputLayout {
     private RecipePlanner.Status status;
 
     private Planning(List<RecipeCandidate.Output<ChemicalResourceKey>> claims) {
-      var spaces = new ArrayList<ResourceSnapshot.OutputSlot<ChemicalResourceKey>>();
-      for (int index = 0; index < snapshot.outputs().size(); index++) {
-        var slot = snapshot.outputs().get(index);
-        var limits = new HashMap<ChemicalResourceKey, Long>();
-        for (var claim : claims) {
-          limits.put(claim.key(), selectors.get(index).equals(claim.key().selector()) ? slot.capacity() : 0L);
-        }
-        spaces.add(new ResourceSnapshot.OutputSlot<>(slot.key(), slot.count(), slot.capacity(), limits));
-      }
-      var selectedDomain = new ResourceSnapshot<ChemicalResourceKey>(snapshot.revision(), Map.of(), spaces);
-      session = claims.isEmpty() ? null : RecipePlanner
-          .prepareOutputs(selectedDomain, RecipeCandidate.outputOnly("chemical_outputs", claims));
+      session = claims.isEmpty() ? null : RecipePlanner.prepareOutputs(snapshot, RecipeCandidate.outputOnly("chemical_outputs", claims));
       status = session == null ? RecipePlanner.Status.SELECTED : RecipePlanner.Status.BUDGET_EXHAUSTED;
     }
 

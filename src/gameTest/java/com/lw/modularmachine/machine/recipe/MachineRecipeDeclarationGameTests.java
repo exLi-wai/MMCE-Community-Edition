@@ -202,6 +202,39 @@ public final class MachineRecipeDeclarationGameTests {
   }
 
   @GameTest(template = "empty16")
+  public static void fixedAndRandomOutputsShareExactItemIdentity(GameTestHelper helper) {
+    var source = JsonParser.parseString("""
+        {"machine":"mmcece:test_recipe_resources","duration":5,"inputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}],
+         "outputs":[{"stack":{"id":"minecraft:iron_ingot"},"amount":4611686018427387903}],
+         "random_item_outputs":[{"alternatives":[{"resource":"item","item":{"id":"minecraft:iron_ingot"},"amount":2}]}]}
+        """).getAsJsonObject();
+    var registries = helper.getLevel().registryAccess();
+    var group = source.getAsJsonArray("random_item_outputs").get(0).getAsJsonObject();
+    var item = group.getAsJsonArray("alternatives").get(0).getAsJsonObject().getAsJsonObject("item");
+    var shared = MachineRecipeCompiler.compile(MachineRecipeJson.decode(source, registries));
+    helper.assertValueEqual(
+        RecipeRandomItemOutputs.arithmeticLimit(shared, 2, true),
+        1,
+        "Same key combines fixed and random amounts");
+
+    group.addProperty("selector", "other");
+    var routed = MachineRecipeCompiler.compile(MachineRecipeJson.decode(source, registries));
+    helper.assertValueEqual(
+        RecipeRandomItemOutputs.arithmeticLimit(routed, 2, true),
+        2,
+        "Different selectors keep independent totals");
+
+    group.addProperty("selector", "");
+    item.add("components", JsonParser.parseString("{\"minecraft:custom_model_data\":7}"));
+    var decorated = MachineRecipeCompiler.compile(MachineRecipeJson.decode(source, registries));
+    helper.assertValueEqual(
+        RecipeRandomItemOutputs.arithmeticLimit(decorated, 2, true),
+        2,
+        "Different components keep independent totals");
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16")
   public static void explicitFluidResourceReplacesAllConvenienceRows(GameTestHelper helper) {
     var registries = helper.getLevel().registryAccess();
     var builder = MachineRecipeBuilder.create(

@@ -3,7 +3,9 @@ plugins {
     id 'maven-publish'
     id 'net.neoforged.moddev' version '2.0.148'
     id 'idea'
+    /*
     id 'com.diffplug.spotless' version '8.10.4'
+    */
 }
 
 tasks.named('wrapper', Wrapper).configure {
@@ -226,7 +228,7 @@ idea {
         downloadJavadoc = true
     }
 }
-
+/*
 spotless {
     java {
         eclipse('4.35').configProperties(file('eclipse-formatter.properties').text)
@@ -242,3 +244,4 @@ spotless {
         trimTrailingWhitespace()
     }
 }
+ */

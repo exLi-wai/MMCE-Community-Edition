@@ -230,21 +230,6 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
     }
   }
 
-  private record StackIdentity(ItemStack prototype, String selector) {
-    @Override
-    public int hashCode() {
-      return 31 * (31 * System.identityHashCode(prototype.getItem()) + prototype.getComponents().hashCode()) + selector
-          .hashCode();
-    }
-
-    @Override
-    public boolean equals(Object other) {
-      return other instanceof StackIdentity key
-          && selector.equals(key.selector)
-          && ItemStack.isSameItemSameComponents(prototype, key.prototype);
-    }
-  }
-
   public ResourceLocation machineId() {
     return machineId;
   }

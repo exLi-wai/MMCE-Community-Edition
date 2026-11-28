@@ -47,8 +47,7 @@ public final class RecipeSearchResources {
   RecipeSearchResources(RecipeCatalog catalog, RecipeCatalog.CandidateFilter filter, RecipeSearch.LockedRestart restart) {
     this.catalog = Objects.requireNonNull(catalog, "catalog");
     this.restart = restart;
-    var target = filter != null && filter.allowedIds != null && filter.allowedIds.size() == 1 ? catalog
-        .searchEntry(filter.allowedIds.iterator().next()) : null;
+    var target = filter != null && filter.allowedIds != null && filter.allowedIds.size() == 1 ? catalog.searchEntry(filter.allowedIds.iterator().next()) : null;
     matchingSlots = target == null ? null : new RecipeItemInputAllocation.MatchingSlots();
     targetInputKeys = target == null || target.transformsInputs() ? null : target.inputs().input.keySet();
   }
@@ -91,10 +90,7 @@ public final class RecipeSearchResources {
             if (key != null) {
               long count = port.itemAmount(slot);
               var alias = inputAlias(key);
-              if (matchingSlots != null
-                  && (targetInputKeys == null
-                      || targetInputKeys.contains(key)
-                      || alias != null && targetInputKeys.contains(alias))) {
+              if (matchingSlots != null && (targetInputKeys == null || targetInputKeys.contains(key) || alias != null && targetInputKeys.contains(alias))) {
                 matchingSlots.add(port, slot, key);
               }
               input.counts.merge(key, count, Math::addExact);
@@ -117,8 +113,7 @@ public final class RecipeSearchResources {
           int slot = slotIndex++;
           int capacity = port.slotLimits().get(slot);
           var domain = new ItemSlotDomain(capacity, port.selector(), port.bulkItems());
-          var accepted = limits
-              .computeIfAbsent(domain, current -> current.outputLimits(catalog.recipes().outputKeys()));
+          var accepted = limits.computeIfAbsent(domain, current -> current.outputLimits(catalog.recipes().outputKeys()));
           var output = new ResourceSnapshot.OutputSlot<>(port.itemKey(slot), port.itemAmount(slot), capacity, accepted);
           outputRefs.add(new ItemSlotRef(port.partId(), slot));
           buildingOutputs.add(output);
@@ -205,9 +200,7 @@ public final class RecipeSearchResources {
       if (port.kind().resource() != ResourceType.FLUID) {
         continue;
       }
-      var stored = fluids.computeIfAbsent(
-          port,
-          current -> new StoredFluid(current.partId(), current.fluid(), current.capacity(), current.fluidAmount()));
+      var stored = fluids.computeIfAbsent(port, current -> new StoredFluid(current.partId(), current.fluid(), current.capacity(), current.fluidAmount()));
       if (port.kind() == PortKind.FLUID_INPUT) {
         if (!stored.stack.isEmpty()) {
           var key = new FluidRecipeIndex.Key(stored.stack.getFluid(), port.selector());
@@ -229,10 +222,7 @@ public final class RecipeSearchResources {
     var keys = new HashSet<ChemicalResourceKey>();
     for (var port : ticket.ports()) {
       if (port.kind() == PortKind.CHEMICAL_INPUT && !port.chemical().isEmpty()) {
-        keys.add(
-            chemicals.computeIfAbsent(
-                port,
-                current -> new ChemicalResourceKey(current.chemical().chemical(), current.selector())));
+        keys.add(chemicals.computeIfAbsent(port, current -> new ChemicalResourceKey(current.chemical().chemical(), current.selector())));
       }
     }
 
