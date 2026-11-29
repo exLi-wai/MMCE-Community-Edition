@@ -48,6 +48,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 public class MachinePortBlockEntity extends BlockEntity implements MenuProvider, MachineColorable {
+  private static final int ALL_AUTO_IO_FACES = 0x3F;
   private final PortKind kind;
   private final HatchTier tier;
   private final TransactionalItemStackHandler items;
@@ -76,7 +77,11 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     MachinePortBlock block = (MachinePortBlock) state.getBlock();
     kind = block.kind();
     tier = block.tier();
-    items = new TransactionalItemStackHandler(block.itemSlots(),block.itemSlotLimit(), this::assertMutationThread, this::beforeItemWrite, this::changed);
+    autoIoMask = defaultAutoIoMask();
+    items = new TransactionalItemStackHandler(
+        block.itemSlots(), block.itemSlotLimit(), this::assertMutationThread, this::beforeItemWrite, this::changed,
+        kind == PortKind.ITEM_INPUT,
+        kind.resource() == ResourceType.ITEM && type == MachineRegistries.PORT_ENTITY.get() ? autoTransfer::itemTransferAvailable : null);
     tank = new TransactionalFluidTank(block.fluidCapacity(), this::assertMutationThread, this::beforeResourceWrite, this::changed);
     chemicalTank = new TransactionalChemicalTank(block.chemicalCapacity(), this::assertMutationThread, this::beforeResourceWrite, this::changed);
     energy = new LongEnergyBuffer(
@@ -641,11 +646,15 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     return getType() == MachineRegistries.PORT_ENTITY.get() && kind.resource() != ResourceType.ENERGY;
   }
 
+  private int defaultAutoIoMask() {
+    return kind.resource() == ResourceType.ITEM && getType() == MachineRegistries.PORT_ENTITY.get() ? ALL_AUTO_IO_FACES : 0;
+  }
+
   public int autoIoMask() {
     if (getType() != MachineRegistries.PORT_ENTITY.get() || !schemaSupported()) {
       return 0;
     }
-    return kind.resource() == ResourceType.ENERGY ? 0x3F : autoIoMask;
+    return kind.resource() == ResourceType.ENERGY ? ALL_AUTO_IO_FACES : autoIoMask;
   }
 
   public boolean autoIoEnabled(Direction face) {
@@ -693,7 +702,7 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
         || RecipeLifecyclePublisher.isDispatching()
         || resourceTransactionInProgress()
         || faces == null && group == null
-        || faces != null && (!canConfigureAutoIo() || (faces & ~0x3F) != 0)
+        || faces != null && (!canConfigureAutoIo() || (faces & ~ALL_AUTO_IO_FACES) != 0)
         || group != null
             && (!canGroupInput() || groupRevision != expectedGroupRevision || groupRevision == Long.MAX_VALUE)) {
       return false;
@@ -841,7 +850,7 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     data.putInt("schema", 1);
     data.putInt("input_group", inputGroup);
     data.putInt("preferred_input_group", preferredInputGroup);
-    if (canConfigureAutoIo() && autoIoMask != 0) {
+    if (canConfigureAutoIo()) {
       data.putInt("auto_io_faces", autoIoMask);
     }
     if (kind.resource() == ResourceType.ITEM) {
@@ -883,7 +892,11 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
       return;
     }
     unsupportedData = null;
-    autoIoMask = canConfigureAutoIo() ? data.getInt("auto_io_faces") & 0x3F : 0;
+    // Existing port data omitted the mask when all faces were off.
+    autoIoMask = defaultAutoIoMask();
+    if (canConfigureAutoIo() && tag.contains("mmcece", Tag.TAG_COMPOUND)) {
+      autoIoMask = data.getInt("auto_io_faces") & ALL_AUTO_IO_FACES;
+    }
     inputGroup = data.contains("input_group") ? data.getInt("input_group") : -1;
     preferredInputGroup = data.contains("preferred_input_group") ? data.getInt("preferred_input_group") : Math.max(1, inputGroup);
     if (groupRevision == Long.MAX_VALUE) {

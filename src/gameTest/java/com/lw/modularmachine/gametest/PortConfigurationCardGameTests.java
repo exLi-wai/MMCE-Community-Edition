@@ -32,9 +32,9 @@ public final class PortConfigurationCardGameTests {
     var item = port(helper, 4, PortKind.ITEM_INPUT);
     var fluid = port(helper, 6, PortKind.FLUID_INPUT);
     var output = port(helper, 8, PortKind.FLUID_OUTPUT);
+    int mask = (1 << Direction.WEST.get3DDataValue()) | (1 << Direction.UP.get3DDataValue());
     source.configureInputGroup(7, source.groupRevision());
-    source.setAutoIoEnabled(Direction.WEST, true);
-    source.setAutoIoEnabled(Direction.UP, true);
+    source.configurePortSettings(mask, null, source.groupRevision());
     fluid.configureInputGroup(3, fluid.groupRevision());
     fluid.setAutoIoEnabled(Direction.DOWN, true);
     output.setAutoIoEnabled(Direction.SOUTH, true);
@@ -50,7 +50,6 @@ public final class PortConfigurationCardGameTests {
     } finally {
       buffer.release();
     }
-    int mask = source.autoIoMask();
     click(player, item, false);
     click(player, fluid, false);
     click(player, output, false);
@@ -70,6 +69,10 @@ public final class PortConfigurationCardGameTests {
     var player = player(helper, 2);
     target.configureInputGroup(4, target.groupRevision());
     target.setAutoIoEnabled(Direction.SOUTH, true);
+    helper.assertValueEqual(output.autoIoMask(), 63, "Fresh item output should enable all faces");
+    for (var face : Direction.values()) {
+      output.setAutoIoEnabled(face, false);
+    }
     click(player, output, true);
     var contents = player.getMainHandItem().get(MachineDataComponents.CONFIGURATION_CARD.get());
     helper.assertTrue(contents != null, "All-off source should fill a fresh card");
@@ -110,7 +113,7 @@ public final class PortConfigurationCardGameTests {
         MachineRegistries.NETWORK_PORTS.get("me_item_input_bus").get().defaultBlockState());
     var network = (MachinePortBlockEntity) level.getBlockEntity(networkPos);
     ordinary.configureInputGroup(3, ordinary.groupRevision());
-    ordinary.setAutoIoEnabled(Direction.UP, true);
+    ordinary.setAutoIoEnabled(Direction.UP, false);
     var player = player(helper, 3);
     click(player, ordinary, true);
     click(player, network, false);
@@ -118,7 +121,7 @@ public final class PortConfigurationCardGameTests {
         network.inputGroup() == 3 && network.autoIoMask() == 0,
         "Network input should accept the group from an ordinary input");
     network.configureInputGroup(5, network.groupRevision());
-    target.setAutoIoEnabled(Direction.DOWN, true);
+    target.setAutoIoEnabled(Direction.DOWN, false);
     int oldMask = target.autoIoMask();
     click(player, network, true);
     click(player, target, false);

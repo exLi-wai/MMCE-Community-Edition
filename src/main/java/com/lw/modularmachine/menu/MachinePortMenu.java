@@ -3,6 +3,7 @@ package com.lw.modularmachine.menu;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.storage.TransactionalItemStackHandler;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -186,6 +187,14 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
       position = new int[]{-10_000, -10_000};
     }
     return new SlotItemHandler(items, index, position[0], position[1]) {
+      @Override
+      public void setChanged() {
+        super.setChanged();
+        if (items instanceof TransactionalItemStackHandler inventory) {
+          inventory.menuSlotChanged(index);
+        }
+      }
+
       @Override
       public boolean isActive() {
         return visiblePortSlot(index);

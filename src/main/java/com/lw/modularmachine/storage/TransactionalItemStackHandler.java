@@ -1,5 +1,6 @@
 package com.lw.modularmachine.storage;
 
+import java.util.Arrays;
 import java.util.BitSet;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
@@ -9,6 +10,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.ApiStatus;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Owned inventory: no callbacks while swapping prepared contents; ordinary APIs
@@ -20,6 +22,9 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
   private final Runnable changed;
   private final int slotLimit;
   private final int writableSlots;
+  private final boolean watchInputSpace;
+  private final @Nullable Runnable onTransferAvailable;
+  private int @Nullable [] observedCounts;
   private Lease active;
 
   public TransactionalItemStackHandler(int size, Runnable threadCheck, Runnable beforeWrite, Runnable changed) {
@@ -27,6 +32,10 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
   }
 
   public TransactionalItemStackHandler(int size, int slotLimit, Runnable threadCheck, Runnable beforeWrite, Runnable changed) {
+    this(size, slotLimit, threadCheck, beforeWrite, changed, false, null);
+  }
+
+  public TransactionalItemStackHandler(int size, int slotLimit, Runnable threadCheck, Runnable beforeWrite, Runnable changed, boolean watchInputSpace, @Nullable Runnable onTransferAvailable) {
     super(size);
     if (slotLimit < 1) {
       throw new IllegalArgumentException("Invalid owned slot capacity");
@@ -36,6 +45,9 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
     this.threadCheck = threadCheck;
     this.beforeWrite = beforeWrite;
     this.changed = changed;
+    this.watchInputSpace = watchInputSpace;
+    this.onTransferAvailable = onTransferAvailable;
+    this.observedCounts = onTransferAvailable == null ? null : new int[size];
   }
 
   private void readAllowed() {
@@ -97,6 +109,7 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
       throw new IllegalArgumentException("Owned item bus has a fixed slot count");
     }
     super.setSize(size);
+    recordAllSlotCounts();
   }
 
   @Override
@@ -259,7 +272,50 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
 
   @Override
   protected void onContentsChanged(int slot) {
+    if (recordSlotCount(slot)) {
+      onTransferAvailable.run();
+    }
     changed.run();
+  }
+
+  /** Vanilla menu moves can change a live stack's count before calling Slot.setChanged(). */
+  public void menuSlotChanged(int slot) {
+    if (observedCounts != null && observedCounts[slot] != stacks.get(slot).getCount()) {
+      writeAllowed();
+      onContentsChanged(slot);
+    }
+  }
+
+  private boolean recordSlotCount(int slot) {
+    if (observedCounts == null) {
+      return false;
+    }
+    int previous = observedCounts[slot];
+    int count = stacks.get(slot).getCount();
+    observedCounts[slot] = count;
+    return watchInputSpace ? slot < writableSlots && count < previous : count > previous;
+  }
+
+  @Override
+  protected void onLoad() {
+    super.onLoad();
+    recordAllSlotCounts();
+  }
+
+  private void recordAllSlotCounts() {
+    if (observedCounts == null) {
+      return;
+    }
+    if (observedCounts.length != stacks.size()) {
+      observedCounts = Arrays.copyOf(observedCounts, stacks.size());
+    }
+    boolean available = false;
+    for (int slot = 0; slot < stacks.size(); slot++) {
+      available |= recordSlotCount(slot);
+    }
+    if (available) {
+      onTransferAvailable.run();
+    }
   }
 
   /**
@@ -320,6 +376,11 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
       }
       active = null;
       resolved = true;
+      if (commit && preparedSlot >= 0 && recordSlotCount(preparedSlot)) {
+        onTransferAvailable.run();
+      } else if (commit && stacks != before) {
+        recordAllSlotCounts();
+      }
     }
 
     @Override
