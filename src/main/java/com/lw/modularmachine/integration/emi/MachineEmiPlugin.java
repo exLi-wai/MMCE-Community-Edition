@@ -2,6 +2,8 @@ package com.lw.modularmachine.integration.emi;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.client.FactoryControllerScreen;
+import com.lw.modularmachine.client.MachinePortScreen;
+import com.lw.modularmachine.client.MachineResourceScreen;
 import com.lw.modularmachine.client.NetworkPortScreen;
 import com.lw.modularmachine.util.Mods;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout;
@@ -18,9 +20,12 @@ import dev.emi.emi.api.widget.Bounds;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeSet;
+import java.util.function.Consumer;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.ItemStack;
@@ -33,6 +38,9 @@ public final class MachineEmiPlugin implements EmiPlugin {
   @Override
   public void register(EmiRegistry registry) {
     EmiPreviewInput.register();
+    registry.addExclusionArea(MachinePortScreen.class, (screen, add) -> addAreas(screen.autoIoExclusionAreas(), add));
+    registry
+        .addExclusionArea(MachineResourceScreen.class, (screen, add) -> addAreas(screen.autoIoExclusionAreas(), add));
     registry.addExclusionArea(FactoryControllerScreen.class, (screen, add) -> {
       var editor = screen.threadEditorBounds();
       if (editor != null) {
@@ -87,6 +95,12 @@ public final class MachineEmiPlugin implements EmiPlugin {
         }
       }
     });
+  }
+
+  private static void addAreas(List<Rect2i> areas, Consumer<Bounds> add) {
+    for (var area : areas) {
+      add.accept(new Bounds(area.getX(), area.getY(), area.getWidth(), area.getHeight()));
+    }
   }
 
   private static ResourceLocation categoryId(ResourceLocation machine, String type) {

@@ -3,6 +3,8 @@ package com.lw.modularmachine.integration.jei;
 import com.lw.modularmachine.client.preview.ClientMachineCatalog;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.client.FactoryControllerScreen;
+import com.lw.modularmachine.client.MachinePortScreen;
+import com.lw.modularmachine.client.MachineResourceScreen;
 import com.lw.modularmachine.client.NetworkPortScreen;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
@@ -16,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.function.Function;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.VanillaTypes;
@@ -27,6 +30,7 @@ import mezz.jei.api.registration.IRecipeRegistration;
 import mezz.jei.api.registration.IRecipeTransferRegistration;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -47,13 +51,26 @@ public final class MachineJeiPlugin implements IModPlugin {
   @Override
   public void registerGuiHandlers(IGuiHandlerRegistration registration) {
     registration.addGhostIngredientHandler(NetworkPortScreen.class, new NetworkPortGhostIngredientHandler());
-    registration.addGuiContainerHandler(FactoryControllerScreen.class, new IGuiContainerHandler<FactoryControllerScreen>() {
+    registration.addGuiContainerHandler(MachinePortScreen.class, extraAreas(MachinePortScreen::autoIoExclusionAreas));
+    registration
+        .addGuiContainerHandler(MachineResourceScreen.class, extraAreas(MachineResourceScreen::autoIoExclusionAreas));
+    registration
+        .addGuiContainerHandler(FactoryControllerScreen.class, new IGuiContainerHandler<FactoryControllerScreen>() {
           @Override
           public List<Rect2i> getGuiExtraAreas(FactoryControllerScreen screen) {
             var editor = screen.threadEditorBounds();
             return editor == null ? List.of() : List.of(new Rect2i(editor.left(), editor.top(), editor.width(), editor.height()));
           }
         });
+  }
+
+  private static <S extends AbstractContainerScreen<?>> IGuiContainerHandler<S> extraAreas(Function<S, List<Rect2i>> areas) {
+    return new IGuiContainerHandler<>() {
+      @Override
+      public List<Rect2i> getGuiExtraAreas(S screen) {
+        return areas.apply(screen);
+      }
+    };
   }
 
   @Override

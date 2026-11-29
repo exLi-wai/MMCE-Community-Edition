@@ -16,7 +16,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-public final class MachineResourceScreen extends MachineContainerScreen<MachineResourceMenu> {
+public final class MachineResourceScreen extends PortAutoIoScreen<MachineResourceMenu> {
   private static final GuiTextures.Atlas BAR = new GuiTextures.Atlas(
       ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/guibar.png"),
       256,
@@ -74,6 +74,9 @@ public final class MachineResourceScreen extends MachineContainerScreen<MachineR
 
   @Override
   public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    if (isAutoIoPanelOpen()) {
+      return super.mouseClicked(mouseX, mouseY, button);
+    }
     if (button == 0
         && (menu.port().kind().resource() == ResourceType.FLUID
             || menu.port().kind().resource() == ResourceType.CHEMICAL)
@@ -98,7 +101,7 @@ public final class MachineResourceScreen extends MachineContainerScreen<MachineR
   @Override
   public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
     super.render(graphics, mouseX, mouseY, partialTick);
-    if (!GAUGE.containsPoint(mouseX - leftPos, mouseY - topPos)) {
+    if (isAutoIoPanelOpen() || !GAUGE.containsPoint(mouseX - leftPos, mouseY - topPos)) {
       return;
     }
     var status = menu.status();

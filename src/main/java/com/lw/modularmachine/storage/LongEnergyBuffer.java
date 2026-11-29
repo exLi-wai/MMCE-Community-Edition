@@ -167,6 +167,10 @@ public final class LongEnergyBuffer implements IEnergyStorage {
     }
   }
 
+  public boolean isInTransaction() {
+    return active != null;
+  }
+
   public Lease acquire() {
     readAllowed();
     beforeMutation.run();

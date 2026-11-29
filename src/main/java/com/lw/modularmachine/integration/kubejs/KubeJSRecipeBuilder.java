@@ -625,42 +625,42 @@ public final class KubeJSRecipeBuilder {
     }
 
     @Override
-    public RecipeBuilder addGasInput(ChemicalRequirement chemical) {
+    public RecipeBuilder addChemicalInput(ChemicalRequirement chemical) {
       return addChemical(chemicalInputs, chemical);
     }
 
     @Override
-    public RecipeBuilder addGasOutput(ChemicalRequirement chemical) {
+    public RecipeBuilder addChemicalOutput(ChemicalRequirement chemical) {
       return addChemical(chemicalOutputs, chemical);
     }
 
     @Override
-    public RecipeBuilder addGasPerTickInput(ChemicalRequirement chemical) {
+    public RecipeBuilder addChemicalPerTickInput(ChemicalRequirement chemical) {
       return addChemical(chemicalPerTick, chemical);
     }
 
     @Override
-    public RecipeBuilder addGasPerTickOutput(ChemicalRequirement chemical) {
+    public RecipeBuilder addChemicalPerTickOutput(ChemicalRequirement chemical) {
       return addChemical(chemicalPerTickOutputs, chemical);
     }
 
     @Override
-    public RecipeBuilder addGasInputs(List<ChemicalRequirement> chemicals) {
+    public RecipeBuilder addChemicalInputs(List<ChemicalRequirement> chemicals) {
       return addChemicals(chemicalInputs, chemicals);
     }
 
     @Override
-    public RecipeBuilder addGasOutputs(List<ChemicalRequirement> chemicals) {
+    public RecipeBuilder addChemicalOutputs(List<ChemicalRequirement> chemicals) {
       return addChemicals(chemicalOutputs, chemicals);
     }
 
     @Override
-    public RecipeBuilder addGasPerTickInputs(List<ChemicalRequirement> chemicals) {
+    public RecipeBuilder addChemicalPerTickInputs(List<ChemicalRequirement> chemicals) {
       return addChemicals(chemicalPerTick, chemicals);
     }
 
     @Override
-    public RecipeBuilder addGasPerTickOutputs(List<ChemicalRequirement> chemicals) {
+    public RecipeBuilder addChemicalPerTickOutputs(List<ChemicalRequirement> chemicals) {
       return addChemicals(chemicalPerTickOutputs, chemicals);
     }
 

@@ -254,7 +254,7 @@ public final class KubeJSAdapterResourcesRhinoGameTest {
     helper
         .assertValueEqual(resources.get(RecipeResourceDefinitions.EMBER).micros(), 1_250_000L, "Published ember input");
     assertPublishedChemicalRows(helper, recipe.chemicals());
-    var ordinary = (MachineRecipe) manager.byKey(ResourceLocation.parse("kubejs:chemical_aliases")).orElseThrow()
+    var ordinary = (MachineRecipe) manager.byKey(ResourceLocation.parse("kubejs:chemical_overloads")).orElseThrow()
         .value();
     assertPublishedChemicalRows(helper, ordinary.chemicals());
   }
@@ -274,7 +274,7 @@ public final class KubeJSAdapterResourcesRhinoGameTest {
   }
 
   @GameTest(template = "empty16")
-  public static void bulkAndSealedChemicalAliasesRejectFurtherEdits(GameTestHelper helper) {
+  public static void bulkAndSealedChemicalRowsRejectFurtherEdits(GameTestHelper helper) {
     var registration = new KubeJSRecipeAdapterRegistration(helper.getLevel().registryAccess());
     var context = new ContextFactory().enter();
     var scope = context.initStandardObjects();
@@ -288,10 +288,10 @@ public final class KubeJSAdapterResourcesRhinoGameTest {
     helper.assertValueEqual(bulk, true, "Bulk appends clear the last row");
     registration.seal();
     var sealed = context.evaluateString(scope, """
-        try { builder.addGasInput('mekanism:oxygen', 1); false }
+        try { builder.addChemicalInput('mekanism:oxygen', 1); false }
         catch (error) { String(error).includes('Recipe adapter registration is closed') }
         """, "adapter-chemical-sealed", 1, null);
-    helper.assertValueEqual(sealed, true, "Closed registrations reject inherited aliases");
+    helper.assertValueEqual(sealed, true, "Closed registrations reject chemical rows");
     helper.succeed();
   }
 }

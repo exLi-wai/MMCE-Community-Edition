@@ -135,6 +135,8 @@ configurations {
 dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+    // Vanilla's narration collector resolves text through the built-in Minecraft language resources.
+    testRuntimeOnly files(tasks.named('createMinecraftArtifacts').flatMap { it.resourcesArtifact })
     // Required tooltip integration, present at compile time and runtime.
     implementation "curse.maven:jade-324717:${jade_file_id}"
     implementation "curse.maven:kubejs-238086:${kubejs_file_id}"

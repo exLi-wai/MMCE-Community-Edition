@@ -7,7 +7,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 
-public final class MachinePortScreen extends MachineContainerScreen<MachinePortMenu> {
+public final class MachinePortScreen extends PortAutoIoScreen<MachinePortMenu> {
   private int pressedMouseButtons;
 
   public MachinePortScreen(MachinePortMenu menu, Inventory inventory, Component title) {
@@ -67,6 +67,9 @@ public final class MachinePortScreen extends MachineContainerScreen<MachinePortM
 
   @Override
   public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+    if (isAutoIoPanelOpen()) {
+      return true;
+    }
     if (menu.maximumScrollRow() == 0 || scrollY == 0 || !isHovering(16, 7, 154, 72, mouseX, mouseY)) {
       return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }

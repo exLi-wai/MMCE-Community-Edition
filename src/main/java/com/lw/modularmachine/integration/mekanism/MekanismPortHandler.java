@@ -14,12 +14,12 @@ import org.jetbrains.annotations.ApiStatus;
 record MekanismPortHandler(MachinePortBlockEntity port) implements IChemicalHandler {
   @Override
   public int getChemicalTanks() {
-    return 1;
+    return port.autoTransferBusy() ? 0 : 1;
   }
 
   @Override
   public ChemicalStack getChemicalInTank(int tank) {
-    return tank == 0 && port.schemaSupported() ? MekanismChemicalStacks.stack(port.chemicalTank().getStack()) : ChemicalStack.EMPTY;
+    return tank == 0 && port.schemaSupported() && !port.autoTransferBusy() ? MekanismChemicalStacks.stack(port.chemicalTank().getStack()) : ChemicalStack.EMPTY;
   }
 
   @Override
@@ -29,12 +29,12 @@ record MekanismPortHandler(MachinePortBlockEntity port) implements IChemicalHand
 
   @Override
   public long getChemicalTankCapacity(int tank) {
-    return tank == 0 ? port.chemicalTank().getCapacity() : 0;
+    return tank == 0 && !port.autoTransferBusy() ? port.chemicalTank().getCapacity() : 0;
   }
 
   @Override
   public boolean isValid(int tank, ChemicalStack stack) {
-    return tank == 0 && port.schemaSupported() && port.kind().isInput() && !stack.isEmpty();
+    return tank == 0 && port.schemaSupported() && !port.autoTransferBusy() && port.kind().isInput() && !stack.isEmpty();
   }
 
   @Override
@@ -49,7 +49,11 @@ record MekanismPortHandler(MachinePortBlockEntity port) implements IChemicalHand
 
   @Override
   public ChemicalStack extractChemical(int tank, long amount, Action action) {
-    if (tank != 0 || port.kind().isInput() || !port.schemaSupported() || !MekanismChemicalContainers.current(port)) {
+    if (tank != 0
+        || port.kind().isInput()
+        || !port.schemaSupported()
+        || port.autoTransferBusy()
+        || !MekanismChemicalContainers.current(port)) {
       return ChemicalStack.EMPTY;
     }
 

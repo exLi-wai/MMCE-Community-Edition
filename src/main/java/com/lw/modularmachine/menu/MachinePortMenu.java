@@ -14,7 +14,7 @@ import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
-public final class MachinePortMenu extends AbstractContainerMenu {
+public final class MachinePortMenu extends AbstractContainerMenu implements PortAutoIoMenu {
   public static final int OPEN_VERSION = 1;
   public static final int GRID_COLUMNS = 8;
   public static final int VISIBLE_ROWS = 4;
@@ -25,6 +25,7 @@ public final class MachinePortMenu extends AbstractContainerMenu {
   private final int portSlots;
   private final int writableSlots;
   private final boolean clientSide;
+  private final FaceSettings faceSettings;
   private final boolean legacyLayout;
   private int scrollRow;
 
@@ -66,6 +67,8 @@ public final class MachinePortMenu extends AbstractContainerMenu {
     this.items = items;
     this.writableSlots = writableSlots;
     clientSide = inventory.player.level().isClientSide;
+    faceSettings = new FaceSettings(port, inventory.player);
+    addDataSlot(faceSettings);
     portSlots = items.getSlots();
     legacyLayout = portSlots == writableSlots && portSlots == port.tier().capacity();
     for (int i = 0; i < portSlots; i++) {
@@ -97,11 +100,16 @@ public final class MachinePortMenu extends AbstractContainerMenu {
   }
 
   @Override
+  public FaceSettings faceSettings() {
+    return faceSettings;
+  }
+
+  @Override
   public boolean clickMenuButton(Player player, int button) {
     if (!stillValid(player)) {
       return false;
     }
-    if (button >= SCROLL_BUTTON_BASE) {
+    if (button >= SCROLL_BUTTON_BASE && button < FIRST_FACE_BUTTON) {
       int requested = button - SCROLL_BUTTON_BASE;
       if (requested > maximumScrollRow()) {
         return false;
@@ -109,7 +117,7 @@ public final class MachinePortMenu extends AbstractContainerMenu {
       scrollTo(requested);
       return true;
     }
-    return GroupInputMenu.open(player, port, button);
+    return handleAutoIoButton(player, button) || GroupInputMenu.open(player, port, button);
   }
 
   public int portSlots() {

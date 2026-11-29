@@ -3,6 +3,7 @@ package com.lw.modularmachine.blockentity;
 import com.lw.modularmachine.machine.structure.StructureChangeRouter;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.component.PortResourceAccess;
+import com.lw.modularmachine.machine.component.PortAutoTransfer;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.api.component.ChemicalStackData;
@@ -22,6 +23,7 @@ import com.lw.modularmachine.storage.TransactionalFluidTank;
 import com.lw.modularmachine.storage.TransactionalChemicalTank;
 import com.lw.modularmachine.storage.TransactionalItemStackHandler;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
@@ -43,6 +45,7 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
 
 public class MachinePortBlockEntity extends BlockEntity implements MenuProvider, MachineColorable {
   private final PortKind kind;
@@ -54,10 +57,13 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
   private final IItemHandler itemCapability;
   private final IFluidHandler fluidCapability;
   private final IEnergyStorage energyCapability;
+  private final PortAutoTransfer autoTransfer = new PortAutoTransfer();
+
   private long resourceRevision;
   private int inputGroup = InputGroup.SHARED;
   private long groupRevision;
   private int preferredInputGroup = 1;
+  private int autoIoMask;
   private CompoundTag unsupportedData;
   private final MachineColorState colorState = new MachineColorState();
 
@@ -86,17 +92,17 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
 
       @Override
       public int receiveEnergy(int amount, boolean simulate) {
-        return schemaSupported() ? energy.receiveEnergy(amount, simulate) : 0;
+        return schemaSupported() && !autoTransferBusy() ? energy.receiveEnergy(amount, simulate) : 0;
       }
 
       @Override
       public int extractEnergy(int amount, boolean simulate) {
-        return schemaSupported() ? energy.extractEnergy(amount, simulate) : 0;
+        return schemaSupported() && !autoTransferBusy() ? energy.extractEnergy(amount, simulate) : 0;
       }
 
       @Override
       public int getEnergyStored() {
-        return energy.getEnergyStored();
+        return autoTransferBusy() ? 0 : energy.getEnergyStored();
       }
 
       @Override
@@ -106,45 +112,49 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
 
       @Override
       public boolean canExtract() {
-        return schemaSupported() && energy.canExtract();
+        return schemaSupported() && !autoTransferBusy() && energy.canExtract();
       }
 
       @Override
       public boolean canReceive() {
-        return schemaSupported() && energy.canReceive();
+        return schemaSupported() && !autoTransferBusy() && energy.canReceive();
       }
     };
 
     itemCapability = new IItemHandler() {
       @Override
       public int getSlots() {
-        return items.getSlots();
+        return autoTransferBusy() ? 0 : items.getSlots();
       }
 
       @Override
       public ItemStack getStackInSlot(int slot) {
-        return items.getStackInSlot(slot);
+        return autoTransferBusy() ? ItemStack.EMPTY : items.getStackInSlot(slot);
       }
 
       @Override
       public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-        return unsupportedData == null && kind.isInput() ? items.insertItem(slot, stack, simulate) : stack;
+        return unsupportedData == null && kind.isInput() && !autoTransferBusy() ? items
+            .insertItem(slot, stack, simulate) : stack;
 
       }
 
       @Override
       public ItemStack extractItem(int slot, int amount, boolean simulate) {
-        return unsupportedData == null && (!kind.isInput() || slot >= items.writableSlots()) ? items.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
+        return unsupportedData == null
+            && !autoTransferBusy()
+            && (!kind.isInput() || slot >= items.writableSlots()) ? items
+                .extractItem(slot, amount, simulate) : ItemStack.EMPTY;
       }
 
       @Override
       public int getSlotLimit(int slot) {
-        return items.getSlotLimit(slot);
+        return autoTransferBusy() ? 0 : items.getSlotLimit(slot);
       }
 
       @Override
       public boolean isItemValid(int slot, ItemStack stack) {
-        return kind.isInput() && items.isItemValid(slot, stack);
+        return kind.isInput() && !autoTransferBusy() && items.isItemValid(slot, stack);
       }
     };
 
@@ -152,12 +162,12 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
 
       @Override
       public int getTanks() {
-        return tank.getTanks();
+        return autoTransferBusy() ? 0 : tank.getTanks();
       }
 
       @Override
       public FluidStack getFluidInTank(int index) {
-        return tank.getFluidInTank(index);
+        return autoTransferBusy() ? FluidStack.EMPTY : tank.getFluidInTank(index);
       }
 
       @Override
@@ -167,22 +177,24 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
 
       @Override
       public boolean isFluidValid(int index, FluidStack stack) {
-        return kind.isInput() && tank.isFluidValid(index, stack);
+        return kind.isInput() && !autoTransferBusy() && tank.isFluidValid(index, stack);
       }
 
       @Override
       public int fill(FluidStack stack, FluidAction action) {
-        return unsupportedData == null && kind.isInput() ? tank.fill(stack, action) : 0;
+        return unsupportedData == null && kind.isInput() && !autoTransferBusy() ? tank.fill(stack, action) : 0;
       }
 
       @Override
       public FluidStack drain(FluidStack stack, FluidAction action) {
-        return unsupportedData == null && !kind.isInput() ? tank.drain(stack, action) : FluidStack.EMPTY;
+        return unsupportedData == null && !kind.isInput() && !autoTransferBusy() ? tank
+            .drain(stack, action) : FluidStack.EMPTY;
       }
 
       @Override
       public FluidStack drain(int amount, FluidAction action) {
-        return unsupportedData == null && !kind.isInput() ? tank.drain(amount, action) : FluidStack.EMPTY;
+        return unsupportedData == null && !kind.isInput() && !autoTransferBusy() ? tank
+            .drain(amount, action) : FluidStack.EMPTY;
       }
 
     };
@@ -408,6 +420,14 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
       return inserted;
     }
 
+    public boolean transferExternalExact(long amount) {
+      assertMutationThread();
+      boolean transferred = kind.isInput() ? storage.receiveExternalExact(amount) : storage
+          .extractExternalExact(amount);
+      modified |= transferred;
+      return transferred;
+    }
+
     public void resolve(boolean commit) {
       assertMutationThread();
       if (resolved) {
@@ -530,6 +550,12 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
       modified = true;
     }
 
+    public void replaceSlot(int slot, ItemStack stack) {
+      assertMutationThread();
+      storage.replaceSlot(slot, stack);
+      modified = true;
+    }
+
     public void resolve(boolean commit) {
       assertMutationThread();
       if (resolved) {
@@ -599,6 +625,39 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     return resourceRevision;
   }
 
+  public PortAutoTransfer autoTransfer() {
+    return autoTransfer;
+  }
+
+  /**
+   * A neighboring pipe can route its capability callback back into this leased
+   * port.
+   */
+  public boolean autoTransferBusy() {
+    return autoTransfer.active() && resourceTransactionInProgress();
+  }
+
+  public boolean canConfigureAutoIo() {
+    return getType() == MachineRegistries.PORT_ENTITY.get() && kind.resource() != ResourceType.ENERGY;
+  }
+
+  public int autoIoMask() {
+    if (getType() != MachineRegistries.PORT_ENTITY.get() || !schemaSupported()) {
+      return 0;
+    }
+    return kind.resource() == ResourceType.ENERGY ? 0x3F : autoIoMask;
+  }
+
+  public boolean autoIoEnabled(Direction face) {
+    return (autoIoMask() & (1 << face.get3DDataValue())) != 0;
+  }
+
+  public boolean setAutoIoEnabled(Direction face, boolean enabled) {
+    assertMutationThread();
+    int bit = 1 << face.get3DDataValue();
+    return configurePortSettings(enabled ? autoIoMask | bit : autoIoMask & ~bit, null, groupRevision);
+  }
+
   public boolean canGroupInput() {
     return kind == PortKind.ITEM_INPUT || kind == PortKind.FLUID_INPUT || kind == PortKind.CHEMICAL_INPUT;
   }
@@ -616,28 +675,47 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
   }
 
   public boolean configureInputGroup(int group, long expectedRevision) {
+    return configurePortSettings(null, group, expectedRevision);
+  }
+
+  /**
+   * Applies the supplied settings together before notifying any resource
+   * observers.
+   */
+  public boolean configurePortSettings(@Nullable Integer faces, @Nullable Integer group, long expectedGroupRevision) {
     assertMutationThread();
-    InputGroup.require(group);
+    if (group != null) {
+      InputGroup.require(group);
+    }
     if (!(level instanceof ServerLevel)
-        || !canGroupInput()
-        || !schemaSupported()
         || isRemoved()
-        || groupRevision != expectedRevision
-        || groupRevision == Long.MAX_VALUE
-        || resourceTransactionInProgress()) {
+        || !schemaSupported()
+        || RecipeLifecyclePublisher.isDispatching()
+        || resourceTransactionInProgress()
+        || faces == null && group == null
+        || faces != null && (!canConfigureAutoIo() || (faces & ~0x3F) != 0)
+        || group != null
+            && (!canGroupInput() || groupRevision != expectedGroupRevision || groupRevision == Long.MAX_VALUE)) {
       return false;
     }
-    if (inputGroup == group) {
-      return true;
+    boolean groupChanged = group != null && inputGroup != group;
+    boolean facesChanged = faces != null && autoIoMask != faces;
+    if (groupChanged) {
+      beforeResourceWrite();
+      inputGroup = group;
+      if (group > 0) {
+        preferredInputGroup = group;
+      }
+      groupRevision++;
     }
-    beforeResourceWrite();
-    inputGroup = group;
-    if (group > 0) {
-      preferredInputGroup = group;
+    if (facesChanged) {
+      autoIoMask = faces;
     }
-    groupRevision++;
-    changed();
-
+    if (groupChanged) {
+      changed();
+    } else if (facesChanged) {
+      setChanged();
+    }
     return true;
   }
 
@@ -684,7 +762,10 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
   }
 
   public boolean resourceTransactionInProgress() {
-    if (items.isInTransaction() || tank.isInTransaction() || chemicalTank.isInTransaction()) {
+    if (items.isInTransaction()
+        || tank.isInTransaction()
+        || chemicalTank.isInTransaction()
+        || energy.isInTransaction()) {
       return true;
     }
     for (int index = 1; index < fluidTankCount(); index++) {
@@ -760,6 +841,9 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     data.putInt("schema", 1);
     data.putInt("input_group", inputGroup);
     data.putInt("preferred_input_group", preferredInputGroup);
+    if (canConfigureAutoIo() && autoIoMask != 0) {
+      data.putInt("auto_io_faces", autoIoMask);
+    }
     if (kind.resource() == ResourceType.ITEM) {
       data.put("items", items.serializeNBT(registries));
     }
@@ -799,6 +883,7 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
       return;
     }
     unsupportedData = null;
+    autoIoMask = canConfigureAutoIo() ? data.getInt("auto_io_faces") & 0x3F : 0;
     inputGroup = data.contains("input_group") ? data.getInt("input_group") : -1;
     preferredInputGroup = data.contains("preferred_input_group") ? data.getInt("preferred_input_group") : Math.max(1, inputGroup);
     if (groupRevision == Long.MAX_VALUE) {

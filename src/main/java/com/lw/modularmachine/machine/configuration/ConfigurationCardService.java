@@ -155,9 +155,13 @@ public final class ConfigurationCardService {
       );
     } else if (target instanceof ParallelControllerBlockEntity parallel && parallel.schemaSupported()) {
       copied = ConfigurationCardData.number(Kind.PARALLEL, parallel.parallelism());
-    } else if (target instanceof MachinePortBlockEntity port && port.schemaSupported() && port.canGroupInput()) {
-      copied = ConfigurationCardData
-          .number(port.kind().resource() == ResourceType.ITEM ? Kind.ITEM_GROUP : Kind.FLUID_GROUP, port.inputGroup());
+    } else if (target instanceof MachinePortBlockEntity port
+        && port.schemaSupported()
+        && (port.canConfigureAutoIo() || port.canGroupInput())) {
+      Kind kind = port.canGroupInput() ? groupKind(port) : Kind.PORT_FACES;
+      int group = port.canGroupInput() ? port.inputGroup() : 0;
+      copied = port.canConfigureAutoIo() ? ConfigurationCardData
+          .port(kind, group, port.autoIoMask()) : ConfigurationCardData.number(kind, group);
     } else if (target instanceof SmartInterfaceBlockEntity smart && smart.schemaSupported()) {
       var selected = interfaceSelection(player, smart);
       if (selected.entry() == null) {
@@ -205,15 +209,9 @@ public final class ConfigurationCardService {
         return;
       }
       applied = parallel.update(player, parallel.revision(), saved.number());
-    } else if ((saved.kind() == Kind.ITEM_GROUP || saved.kind() == Kind.FLUID_GROUP)
-        && target instanceof MachinePortBlockEntity port
-        && port.canGroupInput()) {
-      boolean item = port.kind().resource() == ResourceType.ITEM;
-      if (item != (saved.kind() == Kind.ITEM_GROUP)) {
-        message(player, "incompatible");
-        return;
-      }
-      applied = port.configureInputGroup(saved.number(), port.groupRevision());
+    } else if (target instanceof MachinePortBlockEntity port) {
+      pastePort(player, port, saved);
+      return;
     } else if (saved.kind() == Kind.SMART
         && target instanceof SmartInterfaceBlockEntity smart
         && smart.schemaSupported()) {
@@ -239,6 +237,22 @@ public final class ConfigurationCardService {
       return;
     }
     message(player, applied ? "applied" : "incompatible", typeName(saved.kind()));
+  }
+
+  private static Kind groupKind(MachinePortBlockEntity port) {
+    return port.kind().resource() == ResourceType.ITEM ? Kind.ITEM_GROUP : Kind.FLUID_GROUP;
+  }
+
+  private static void pastePort(ServerPlayer player, MachinePortBlockEntity port, ConfigurationCardData saved) {
+    Integer faces = port.canConfigureAutoIo() && saved.autoIoFaces() >= 0 ? saved.autoIoFaces() : null;
+    Integer group = port.canGroupInput() && saved.kind() == groupKind(port) ? saved.number() : null;
+    if (!port.configurePortSettings(faces, group, port.groupRevision())) {
+      message(player, "incompatible");
+    } else if (faces == null) {
+      message(player, "applied", typeName(saved.kind()));
+    } else {
+      message(player, group == null ? "applied_faces" : "applied_group_faces");
+    }
   }
 
   private static InterfaceSelection interfaceSelection(ServerPlayer player, SmartInterfaceBlockEntity smart) {

@@ -30,14 +30,16 @@ public record ConfigurationCardData(
     int number,
     String interfaceType,
     double interfaceValue,
-    Optional<PatternProviderReference> patternTarget) {
+    Optional<PatternProviderReference> patternTarget,
+    int autoIoFaces) {
   public enum Kind implements StringRepresentable {
     FACTORY("factory"),
     PARALLEL("parallel"),
     ITEM_GROUP("item_group"),
     FLUID_GROUP("fluid_group"),
     SMART("smart"),
-    PATTERN_PROVIDER("pattern_provider");
+    PATTERN_PROVIDER("pattern_provider"),
+    PORT_FACES("port_faces");
 
     private final String name;
 
@@ -78,15 +80,19 @@ public record ConfigurationCardData(
   }
 
   public static final Codec<ConfigurationCardData> CODEC = RecordCodecBuilder.create(
-      instance -> instance.group(
-          Codec.intRange(2, 2).fieldOf("version").forGetter(ConfigurationCardData::version),
-          StringRepresentable.fromEnum(Kind::values).fieldOf("kind").forGetter(ConfigurationCardData::kind),
-          ResourceLocation.CODEC.optionalFieldOf("compatibility_machine").forGetter(ConfigurationCardData::compatibilityMachine),
-          Channel.CODEC.listOf().fieldOf("channels").forGetter(ConfigurationCardData::channels),
-          Codec.INT.fieldOf("number").forGetter(ConfigurationCardData::number),
-          Codec.STRING.fieldOf("interface_type").forGetter(ConfigurationCardData::interfaceType),
-          Codec.DOUBLE.fieldOf("interface_value").forGetter(ConfigurationCardData::interfaceValue),
-          PatternProviderReference.CODEC.optionalFieldOf("pattern_target").forGetter(ConfigurationCardData::patternTarget))
+      instance -> instance
+          .group(
+              Codec.intRange(2, 3).fieldOf("version").forGetter(ConfigurationCardData::version),
+              StringRepresentable.fromEnum(Kind::values).fieldOf("kind").forGetter(ConfigurationCardData::kind),
+              ResourceLocation.CODEC.optionalFieldOf("compatibility_machine")
+                  .forGetter(ConfigurationCardData::compatibilityMachine),
+              Channel.CODEC.listOf().fieldOf("channels").forGetter(ConfigurationCardData::channels),
+              Codec.INT.fieldOf("number").forGetter(ConfigurationCardData::number),
+              Codec.STRING.fieldOf("interface_type").forGetter(ConfigurationCardData::interfaceType),
+              Codec.DOUBLE.fieldOf("interface_value").forGetter(ConfigurationCardData::interfaceValue),
+              PatternProviderReference.CODEC.optionalFieldOf("pattern_target")
+                  .forGetter(ConfigurationCardData::patternTarget),
+              Codec.intRange(0, 63).optionalFieldOf("auto_io_faces", -1).forGetter(ConfigurationCardData::autoIoFaces))
           .apply(instance, ConfigurationCardData::new));
 
   public static final StreamCodec<RegistryFriendlyByteBuf, ConfigurationCardData> STREAM_CODEC = StreamCodec
@@ -101,8 +107,13 @@ public record ConfigurationCardData(
     if (patternTarget.isPresent() != (kind == Kind.PATTERN_PROVIDER) || kind == Kind.PATTERN_PROVIDER && number != 0) {
       throw new IllegalArgumentException("Invalid pattern provider reference fields");
     }
-    if (version != 2
-        || channels.size() > FactoryThreadStateCodec.MAX_THREADS
+    boolean portConfiguration = kind == Kind.ITEM_GROUP || kind == Kind.FLUID_GROUP || kind == Kind.PORT_FACES;
+    if (!(version == 2 && autoIoFaces == -1 && kind != Kind.PORT_FACES
+        || version == 3 && portConfiguration && autoIoFaces >= 0 && autoIoFaces <= 63)
+        || kind == Kind.PORT_FACES && number != 0) {
+      throw new IllegalArgumentException("Invalid configuration card version or port faces");
+    }
+    if (channels.size() > FactoryThreadStateCodec.MAX_THREADS
         || interfaceType.length() > ResourceSelector.MAX_LENGTH
         || !Double.isFinite(interfaceValue)
         || compatibilityMachine.filter(id -> id.toString().length() > 256).isPresent()) {
@@ -144,15 +155,28 @@ public record ConfigurationCardData(
                 thread.priority(),
                 thread.parallelLimit()))
         .toList();
-    return new ConfigurationCardData(2, Kind.FACTORY, Optional.of(machine), channels, 0, "", 0, Optional.empty());
+    return new ConfigurationCardData(2, Kind.FACTORY, Optional.of(machine), channels, 0, "", 0, Optional.empty(), -1);
   }
 
   public static ConfigurationCardData number(Kind kind, int number) {
-    return new ConfigurationCardData(2, kind, Optional.empty(), List.of(), number, "", 0, Optional.empty());
+    return new ConfigurationCardData(2, kind, Optional.empty(), List.of(), number, "", 0, Optional.empty(), -1);
+  }
+
+  public static ConfigurationCardData port(Kind kind, int number, int faces) {
+    return new ConfigurationCardData(3, kind, Optional.empty(), List.of(), number, "", 0, Optional.empty(), faces);
   }
 
   public static ConfigurationCardData smart(ResourceLocation machine, String type, double value) {
-    return new ConfigurationCardData(2, Kind.SMART, Optional.of(machine), List.of(), 0, type, value, Optional.empty());
+    return new ConfigurationCardData(
+        2,
+        Kind.SMART,
+        Optional.of(machine),
+        List.of(),
+        0,
+        type,
+        value,
+        Optional.empty(),
+        -1);
   }
 
   public static ConfigurationCardData pattern(PatternProviderReference target) {
@@ -164,8 +188,8 @@ public record ConfigurationCardData(
         0,
         "",
         0,
-        Optional.of(target)
-    );
+        Optional.of(target),
+        -1);
   }
 
   public FactoryThreadPreset factoryPreset() {
@@ -198,10 +222,16 @@ public record ConfigurationCardData(
       buffer.writeBlockPos(target.position());
       buffer.writeUUID(target.provider());
     });
+    if (data.version() == 3) {
+      buffer.writeByte(data.autoIoFaces());
+    }
   }
 
   private static ConfigurationCardData read(RegistryFriendlyByteBuf buffer) {
     int version = buffer.readVarInt();
+    if (version != 2 && version != 3) {
+      throw new IllegalArgumentException("Unsupported configuration card version: " + version);
+    }
     var kind = buffer.readEnum(Kind.class);
     Optional<ResourceLocation> machine = buffer.readBoolean() ? Optional.of(buffer.readResourceLocation()) : Optional
         .empty();
@@ -228,7 +258,7 @@ public record ConfigurationCardData(
             new PatternProviderReference(
                 buffer.readResourceLocation(),
                 buffer.readBlockPos(),
-                buffer.readUUID())) : Optional.empty()
-    );
+                buffer.readUUID())) : Optional.empty(),
+        version == 3 ? buffer.readUnsignedByte() : -1);
   }
 }

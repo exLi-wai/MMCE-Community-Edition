@@ -81,97 +81,33 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
 
   public abstract B addChemicalInput(String chemical, String amount);
 
-  public abstract B addGasInput(ChemicalRequirement chemical);
+  public abstract B addChemicalInput(ChemicalRequirement chemical);
 
-  public abstract B addGasInputs(List<ChemicalRequirement> chemicals);
-
-  public B addGasInput(String chemical, Number amount) {
-    return addChemicalInput(chemical, amount);
-  }
-
-  public B addGasInput(String chemical, String amount) {
-    return addChemicalInput(chemical, amount);
-  }
-
-  public B addChemicalInput(ChemicalRequirement chemical) {
-    return addGasInput(chemical);
-  }
-
-  public B addChemicalInputs(List<ChemicalRequirement> chemicals) {
-    return addGasInputs(chemicals);
-  }
+  public abstract B addChemicalInputs(List<ChemicalRequirement> chemicals);
 
   public abstract B addChemicalOutput(String chemical, Number amount);
 
   public abstract B addChemicalOutput(String chemical, String amount);
 
-  public abstract B addGasOutput(ChemicalRequirement chemical);
+  public abstract B addChemicalOutput(ChemicalRequirement chemical);
 
-  public abstract B addGasOutputs(List<ChemicalRequirement> chemicals);
-
-  public B addGasOutput(String chemical, Number amount) {
-    return addChemicalOutput(chemical, amount);
-  }
-
-  public B addGasOutput(String chemical, String amount) {
-    return addChemicalOutput(chemical, amount);
-  }
-
-  public B addChemicalOutput(ChemicalRequirement chemical) {
-    return addGasOutput(chemical);
-  }
-
-  public B addChemicalOutputs(List<ChemicalRequirement> chemicals) {
-    return addGasOutputs(chemicals);
-  }
+  public abstract B addChemicalOutputs(List<ChemicalRequirement> chemicals);
 
   public abstract B addChemicalPerTickInput(String chemical, Number amount);
 
   public abstract B addChemicalPerTickInput(String chemical, String amount);
 
-  public abstract B addGasPerTickInput(ChemicalRequirement chemical);
+  public abstract B addChemicalPerTickInput(ChemicalRequirement chemical);
 
-  public abstract B addGasPerTickInputs(List<ChemicalRequirement> chemicals);
-
-  public B addGasPerTickInput(String chemical, Number amount) {
-    return addChemicalPerTickInput(chemical, amount);
-  }
-
-  public B addGasPerTickInput(String chemical, String amount) {
-    return addChemicalPerTickInput(chemical, amount);
-  }
-
-  public B addChemicalPerTickInput(ChemicalRequirement chemical) {
-    return addGasPerTickInput(chemical);
-  }
-
-  public B addChemicalPerTickInputs(List<ChemicalRequirement> chemicals) {
-    return addGasPerTickInputs(chemicals);
-  }
+  public abstract B addChemicalPerTickInputs(List<ChemicalRequirement> chemicals);
 
   public abstract B addChemicalPerTickOutput(String chemical, Number amount);
 
   public abstract B addChemicalPerTickOutput(String chemical, String amount);
 
-  public abstract B addGasPerTickOutput(ChemicalRequirement chemical);
+  public abstract B addChemicalPerTickOutput(ChemicalRequirement chemical);
 
-  public abstract B addGasPerTickOutputs(List<ChemicalRequirement> chemicals);
-
-  public B addGasPerTickOutput(String chemical, Number amount) {
-    return addChemicalPerTickOutput(chemical, amount);
-  }
-
-  public B addGasPerTickOutput(String chemical, String amount) {
-    return addChemicalPerTickOutput(chemical, amount);
-  }
-
-  public B addChemicalPerTickOutput(ChemicalRequirement chemical) {
-    return addGasPerTickOutput(chemical);
-  }
-
-  public B addChemicalPerTickOutputs(List<ChemicalRequirement> chemicals) {
-    return addGasPerTickOutputs(chemicals);
-  }
+  public abstract B addChemicalPerTickOutputs(List<ChemicalRequirement> chemicals);
 
   public B addLaserInput(Number amount) {
     requireMutable();

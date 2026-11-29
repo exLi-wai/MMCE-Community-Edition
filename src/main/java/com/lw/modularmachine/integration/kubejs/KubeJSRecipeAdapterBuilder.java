@@ -555,42 +555,42 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
   }
 
   @Override
-  public KubeJSRecipeAdapterBuilder addGasInput(ChemicalRequirement chemical) {
+  public KubeJSRecipeAdapterBuilder addChemicalInput(ChemicalRequirement chemical) {
     return addChemical(chemicalInputs, chemical);
   }
 
   @Override
-  public KubeJSRecipeAdapterBuilder addGasOutput(ChemicalRequirement chemical) {
+  public KubeJSRecipeAdapterBuilder addChemicalOutput(ChemicalRequirement chemical) {
     return addChemical(chemicalOutputs, chemical);
   }
 
   @Override
-  public KubeJSRecipeAdapterBuilder addGasPerTickInput(ChemicalRequirement chemical) {
+  public KubeJSRecipeAdapterBuilder addChemicalPerTickInput(ChemicalRequirement chemical) {
     return addChemical(chemicalPerTick, chemical);
   }
 
   @Override
-  public KubeJSRecipeAdapterBuilder addGasPerTickOutput(ChemicalRequirement chemical) {
+  public KubeJSRecipeAdapterBuilder addChemicalPerTickOutput(ChemicalRequirement chemical) {
     return addChemical(chemicalPerTickOutputs, chemical);
   }
 
   @Override
-  public KubeJSRecipeAdapterBuilder addGasInputs(List<ChemicalRequirement> chemicals) {
+  public KubeJSRecipeAdapterBuilder addChemicalInputs(List<ChemicalRequirement> chemicals) {
     return addChemicals(chemicalInputs, chemicals);
   }
 
   @Override
-  public KubeJSRecipeAdapterBuilder addGasOutputs(List<ChemicalRequirement> chemicals) {
+  public KubeJSRecipeAdapterBuilder addChemicalOutputs(List<ChemicalRequirement> chemicals) {
     return addChemicals(chemicalOutputs, chemicals);
   }
 
   @Override
-  public KubeJSRecipeAdapterBuilder addGasPerTickInputs(List<ChemicalRequirement> chemicals) {
+  public KubeJSRecipeAdapterBuilder addChemicalPerTickInputs(List<ChemicalRequirement> chemicals) {
     return addChemicals(chemicalPerTick, chemicals);
   }
 
   @Override
-  public KubeJSRecipeAdapterBuilder addGasPerTickOutputs(List<ChemicalRequirement> chemicals) {
+  public KubeJSRecipeAdapterBuilder addChemicalPerTickOutputs(List<ChemicalRequirement> chemicals) {
     return addChemicals(chemicalPerTickOutputs, chemicals);
   }
 

@@ -10,8 +10,9 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-public final class MachineResourceMenu extends PlayerInventoryMenu {
+public final class MachineResourceMenu extends PlayerInventoryMenu implements PortAutoIoMenu {
   private final MachinePortBlockEntity port;
+  private final FaceSettings faceSettings;
   private MachinePayloads.ResourcePortStatusPayload status;
   private MachinePayloads.ResourcePortStatusPayload lastSentStatus;
 
@@ -22,6 +23,8 @@ public final class MachineResourceMenu extends PlayerInventoryMenu {
   public MachineResourceMenu(int id, Inventory inventory, MachinePortBlockEntity port) {
     super(MachineRegistries.RESOURCE_MENU.get(), id, inventory, 84);
     this.port = port;
+    faceSettings = new FaceSettings(port, inventory.player);
+    addDataSlot(faceSettings);
     if (viewer instanceof ServerPlayer) {
       this.lastSentStatus = MachinePayloads.resourceStatus(port);
     }
@@ -32,8 +35,13 @@ public final class MachineResourceMenu extends PlayerInventoryMenu {
   }
 
   @Override
+  public FaceSettings faceSettings() {
+    return faceSettings;
+  }
+
+  @Override
   public boolean clickMenuButton(Player player, int button) {
-    return stillValid(player) && GroupInputMenu.open(player, port, button);
+    return stillValid(player) && (handleAutoIoButton(player, button) || GroupInputMenu.open(player, port, button));
   }
 
   public void acceptStatus(MachinePayloads.ResourcePortStatusPayload status) {

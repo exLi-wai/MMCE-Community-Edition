@@ -274,6 +274,8 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
 
   public final class Lease implements AutoCloseable {
     private final NonNullList<ItemStack> before;
+    private int preparedSlot = -1;
+    private ItemStack preparedStack;
     private boolean resolved;
 
     private Lease(NonNullList<ItemStack> before) {
@@ -289,7 +291,7 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
 
     public void replacePrepared(NonNullList<ItemStack> contents) {
       check();
-      if (contents == null || contents.size() != before.size()) {
+      if (preparedSlot >= 0 || contents == null || contents.size() != before.size()) {
         throw new IllegalArgumentException("Prepared slot count differs");
       }
       for (int slot = writableSlots; slot < before.size(); slot++) {
@@ -298,9 +300,22 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
       stacks = contents;
     }
 
+    /** Defer a single-slot write until commit, without copying the whole bus. */
+    public void replaceSlot(int slot, ItemStack stack) {
+      check();
+      if (stacks != before || preparedSlot >= 0) {
+        throw new IllegalStateException("Cannot mix prepared inventory writes");
+      }
+      requireRetainedChange(slot, before.get(slot), stack);
+      preparedSlot = slot;
+      preparedStack = stack;
+    }
+
     public void resolve(boolean commit) {
       check();
-      if (!commit) {
+      if (commit && preparedSlot >= 0) {
+        stacks.set(preparedSlot, preparedStack);
+      } else if (!commit) {
         stacks = before;
       }
       active = null;
