@@ -71,7 +71,7 @@ public final class FactoryRunResourceCommitter {
       if (!RecipeResourceRequirements.has(energyTicket, PortKind.ENERGY_INPUT, run.selectors().energyInput())) {
         return FactoryRunResourceResult.MISSING_ENERGY_INPUT;
       }
-      energyDebits = planEnergyDebits(energyTicket, run.energyPerTick(), run.selectors().energyInput());
+      energyDebits = EnergyDebit.plan(energyTicket.ports(), run.selectors().energyInput(), run.energyPerTick());
       if (energyDebits == null) {
         return applyResourceFailure(
             factory,
@@ -244,32 +244,10 @@ public final class FactoryRunResourceCommitter {
     }
     if (resource == RecipeLifecycleEvents.ResourceFailure.ENERGY) {
       var ticket = RecipeExecutionTicket.captureEnergyInputs(factory).orElse(null);
-      return ticket != null && planEnergyDebits(ticket, run.energyPerTick(), run.selectors().energyInput()) == null;
+      return ticket != null
+          && EnergyDebit.plan(ticket.ports(), run.selectors().energyInput(), run.energyPerTick()) == null;
     }
     return false;
-  }
-
-  private record EnergyDebit(RecipePortSnapshot port, long amount) {
-  }
-
-  private static List<EnergyDebit> planEnergyDebits(RecipeExecutionTicket ticket, long amount, String selector) {
-    long remaining = amount;
-    var result = new ArrayList<EnergyDebit>();
-    for (var port : ticket.ports()) {
-      if (port.kind() != PortKind.ENERGY_INPUT || !port.selector().equals(selector)) {
-        continue;
-      }
-      long available = Math.min(port.energy(), port.energyExtractable());
-      long take = Math.min(remaining, available);
-      if (take > 0) {
-        result.add(new EnergyDebit(port, take));
-        remaining -= take;
-      }
-      if (remaining == 0) {
-        return List.copyOf(result);
-      }
-    }
-    return null;
   }
 
 }

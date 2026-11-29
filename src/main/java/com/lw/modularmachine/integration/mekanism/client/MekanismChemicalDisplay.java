@@ -14,10 +14,7 @@ import org.jetbrains.annotations.ApiStatus;
 public final class MekanismChemicalDisplay {
   public static ChemicalDisplay.Appearance describe(ResourceLocation id) {
     if (!MekanismAPI.CHEMICAL_REGISTRY.containsKey(id)) {
-      return new ChemicalDisplay.Appearance(
-          MissingTextureAtlasSprite.getLocation(),
-          0xFFFFFF,
-          Component.literal(id.toString()));
+      return new ChemicalDisplay.Appearance(MissingTextureAtlasSprite.getLocation(), 0xFFFFFF, Component.literal(id.toString()));
     }
     var chemical = MekanismAPI.CHEMICAL_REGISTRY.get(id);
 

@@ -25,8 +25,7 @@ public final class PatternProviderBlockItem extends BlockItem {
   @Override
   protected BlockState getPlacementState(BlockPlaceContext context) {
     var data = context.getItemInHand().get(DataComponents.BLOCK_ENTITY_DATA);
-    if (data != null
-        && data.copyTag().contains(PatternProviderBlockEntity.DATA_TAG)
+    if (data != null && data.copyTag().contains(PatternProviderBlockEntity.DATA_TAG)
         && !PatternProviderBlockEntity.completeData(data.copyTag(), context.getLevel().registryAccess())) {
       return null;
     }

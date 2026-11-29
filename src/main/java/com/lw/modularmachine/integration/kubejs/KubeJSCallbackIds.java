@@ -17,8 +17,7 @@ final class KubeJSCallbackIds {
   public static ResourceLocation identity(ResourceLocation recipe, String role) {
     return ResourceLocation.fromNamespaceAndPath(
         "kubejs",
-        "mmcece_item_" + UUID.nameUUIDFromBytes((recipe + "/" + role).getBytes(StandardCharsets.UTF_8)).toString()
-            .replace("-", ""));
+        "mmcece_item_" + UUID.nameUUIDFromBytes((recipe + "/" + role).getBytes(StandardCharsets.UTF_8)).toString().replace("-", ""));
   }
 
 }

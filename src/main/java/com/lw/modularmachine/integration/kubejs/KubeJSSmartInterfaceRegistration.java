@@ -67,8 +67,7 @@ public final class KubeJSSmartInterfaceRegistration implements KubeEvent {
       throw new IllegalArgumentException("Invalid filtered smart interface observer");
     }
     onSmartInterfaceUpdate(id, context -> {
-      if (machine != null && !context.machine().equals(machine)
-          || reason != null && context.change().reason() != reason) {
+      if (machine != null && !context.machine().equals(machine) || reason != null && context.change().reason() != reason) {
         return;
       }
       listener.onUpdate(context);

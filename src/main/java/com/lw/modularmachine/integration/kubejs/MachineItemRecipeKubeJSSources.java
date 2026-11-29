@@ -200,7 +200,8 @@ public final class MachineItemRecipeKubeJSSources {
         skippedMachines,
         ordinaryFallbacks,
         recipeOrder,
-        callbackGeneration);
+        callbackGeneration
+    );
   }
 
   private static boolean isMachineRecipe(JsonElement root) {

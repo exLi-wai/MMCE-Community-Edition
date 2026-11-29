@@ -20,8 +20,7 @@ public final class MekanismRecipeIngredients {
 
   public static void addChemical(IRecipeSlotBuilder slot, ChemicalRequirement row) {
     MekanismAPI.CHEMICAL_REGISTRY.getHolder(row.chemical()).filter(holder -> !holder.is(MekanismAPI.EMPTY_CHEMICAL_KEY))
-        .ifPresent(
-            holder -> slot.addIngredient(MekanismJEI.TYPE_CHEMICAL, new ChemicalStack(holder, row.amount()))
+        .ifPresent(holder -> slot.addIngredient(MekanismJEI.TYPE_CHEMICAL, new ChemicalStack(holder, row.amount()))
                 .setCustomRenderer(MekanismJEI.TYPE_CHEMICAL, TOOLTIP));
   }
 }

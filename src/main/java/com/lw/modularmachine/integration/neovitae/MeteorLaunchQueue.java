@@ -17,9 +17,7 @@ import org.jetbrains.annotations.ApiStatus;
 @ApiStatus.Internal
 public final class MeteorLaunchQueue extends SavedData {
   private static final String NAME = "mmcece_detached_meteor_launches";
-  private static final Factory<MeteorLaunchQueue> FACTORY = new Factory<>(
-      MeteorLaunchQueue::new,
-      MeteorLaunchQueue::load);
+  private static final Factory<MeteorLaunchQueue> FACTORY = new Factory<>(MeteorLaunchQueue::new, MeteorLaunchQueue::load);
   private final LinkedHashMap<UUID, Launch> launches = new LinkedHashMap<>();
 
   private MeteorLaunchQueue() {

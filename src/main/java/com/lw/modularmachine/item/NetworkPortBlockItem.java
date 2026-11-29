@@ -23,8 +23,7 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public final class NetworkPortBlockItem extends BlockItem {
   private static final Map<ResourceType, Predicate<CompoundTag>> PORTABLE_BUFFERS = Map.of(
-      ResourceType.ITEM,
-      physical -> physical.contains("items", Tag.TAG_COMPOUND)
+      ResourceType.ITEM, physical -> physical.contains("items", Tag.TAG_COMPOUND)
           && physical.getCompound("items").contains("Size", Tag.TAG_INT)
           && physical.getCompound("items").contains("BulkItems", Tag.TAG_LIST),
       ResourceType.FLUID,

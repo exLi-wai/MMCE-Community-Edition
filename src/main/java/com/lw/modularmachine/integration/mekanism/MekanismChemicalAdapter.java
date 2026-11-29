@@ -16,8 +16,7 @@ import org.jetbrains.annotations.ApiStatus;
 final class MekanismChemicalAdapter implements ChemicalPlatform.Adapter {
   @Override
   public boolean contains(ResourceLocation chemical) {
-    return MekanismAPI.CHEMICAL_REGISTRY.getHolder(chemical)
-        .filter(holder -> !holder.is(MekanismAPI.EMPTY_CHEMICAL_KEY)).isPresent();
+    return MekanismAPI.CHEMICAL_REGISTRY.getHolder(chemical).filter(holder -> !holder.is(MekanismAPI.EMPTY_CHEMICAL_KEY)).isPresent();
   }
 
   @Override

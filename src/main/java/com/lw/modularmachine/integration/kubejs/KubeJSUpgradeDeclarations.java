@@ -282,7 +282,8 @@ public final class KubeJSUpgradeDeclarations {
                 RecipeModifier.Io.parse(io),
                 RecipeModifier.Operation.parse(operation),
                 value,
-                affectChance));
+                affectChance)
+        );
       } catch (RuntimeException invalid) {
         valid = false;
         throw invalid;
@@ -358,7 +359,8 @@ public final class KubeJSUpgradeDeclarations {
           new UpgradeType(ResourceLocation.parse(idText), localizedName, level, maxStack, dynamicType, descriptions),
           compile(),
           descriptionHandler,
-          busDescriptionHandler);
+          busDescriptionHandler
+      );
     }
 
     private UpgradeDefinition compile() {
@@ -552,16 +554,11 @@ public final class KubeJSUpgradeDeclarations {
             compiledTypes.put(
                 effect.effect().id(),
                 new UpgradeScriptType(
-                    new UpgradeType(
-                        effect.effect().id(),
-                        effect.effect().id().toString(),
-                        0,
-                        256,
-                        false,
-                        definition.descriptions),
+                    new UpgradeType(effect.effect().id(), effect.effect().id().toString(), 0, 256, false, definition.descriptions),
                     effect,
                     definition.descriptionHandler,
-                    definition.busDescriptionHandler));
+                    definition.busDescriptionHandler)
+            );
           }
         } catch (RuntimeException invalid) {
           valid = false;

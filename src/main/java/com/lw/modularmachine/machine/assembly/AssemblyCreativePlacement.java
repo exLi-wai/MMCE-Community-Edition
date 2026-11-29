@@ -87,7 +87,9 @@ final class AssemblyCreativePlacement {
           new CreativePlacement(
               snapshot(level, position, before),
               after,
-              displacedItems(level, position, before, after)));
+              displacedItems(level, position, before, after)
+          )
+      );
     }
 
     if (placements.isEmpty()) {
@@ -129,7 +131,8 @@ final class AssemblyCreativePlacement {
             placement.position(),
             placement.before().getState(),
             placement.after(),
-            Block.UPDATE_CLIENTS);
+            Block.UPDATE_CLIENTS
+        );
         level.updateNeighborsAt(placement.position(), placement.after().getBlock());
       }
     } finally {

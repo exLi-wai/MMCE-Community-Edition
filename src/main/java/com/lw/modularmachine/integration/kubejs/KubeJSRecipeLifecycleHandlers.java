@@ -10,10 +10,8 @@ import net.minecraft.resources.ResourceLocation;
 
 /** Replaces KubeJS recipe observers as one native listener snapshot. */
 final class KubeJSRecipeLifecycleHandlers {
-  private static final ResourceLocation DISPATCHER_ID = ResourceLocation
-      .fromNamespaceAndPath("kubejs", "mmcece_recipe_lifecycle_dispatcher");
-  private static final ResourceLocation FAILURE_POLICY_ID = ResourceLocation
-      .fromNamespaceAndPath("kubejs", "mmcece_recipe_failure_policy_dispatcher");
+  private static final ResourceLocation DISPATCHER_ID = ResourceLocation.fromNamespaceAndPath("kubejs", "mmcece_recipe_lifecycle_dispatcher");
+  private static final ResourceLocation FAILURE_POLICY_ID = ResourceLocation.fromNamespaceAndPath("kubejs", "mmcece_recipe_failure_policy_dispatcher");
 
   private KubeJSRecipeLifecycleHandlers() {
   }
@@ -57,7 +55,8 @@ final class KubeJSRecipeLifecycleHandlers {
                 handler.id(),
                 context.type(),
                 context.controllerPosition(),
-                failure);
+                failure
+            );
           }
         }
       }
@@ -87,7 +86,8 @@ final class KubeJSRecipeLifecycleHandlers {
                 entry.id(),
                 context.resource(),
                 context.controllerPosition(),
-                failure);
+                failure
+            );
           }
         }
       }

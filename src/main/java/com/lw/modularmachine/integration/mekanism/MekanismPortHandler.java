@@ -19,8 +19,7 @@ record MekanismPortHandler(MachinePortBlockEntity port) implements IChemicalHand
 
   @Override
   public ChemicalStack getChemicalInTank(int tank) {
-    return tank == 0 && port.schemaSupported() ? MekanismChemicalStacks
-        .stack(port.chemicalTank().getStack()) : ChemicalStack.EMPTY;
+    return tank == 0 && port.schemaSupported() ? MekanismChemicalStacks.stack(port.chemicalTank().getStack()) : ChemicalStack.EMPTY;
   }
 
   @Override

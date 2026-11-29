@@ -64,8 +64,7 @@ final class KubeJSScriptRegistration {
     var clientRegistration = new KubeJSMachineRegistration(true);
     var clientResult = machineHandlers.post(manager.scriptType, clientRegistration);
     var clientNext = clientRegistration.clientSnapshot();
-    KubeJSControllerClientBridge
-        .install(clientResult.pass() ? clientNext : KubeJSControllerClientRegistration.Snapshot.EMPTY);
+    KubeJSControllerClientBridge.install(clientResult.pass() ? clientNext : KubeJSControllerClientRegistration.Snapshot.EMPTY);
   }
 
   private void stageServer(ScriptManager manager) {
@@ -90,19 +89,15 @@ final class KubeJSScriptRegistration {
       smartNext.addAll(machineSmartHandlers);
     }
     if (smartNext.stream().map(KubeJSSmartInterfaceRegistration.Handler::id).distinct().count() != smartNext.size()) {
-      ModularMachine.LOGGER
-          .warn("Duplicate smart interface handler IDs across MMEvents and MMCECESmartInterfaceEvents");
+      ModularMachine.LOGGER.warn("Duplicate smart interface handler IDs across MMEvents and MMCECESmartInterfaceEvents");
       smartNext.clear();
     }
     var recipeRegistrations = new KubeJSRecipeLifecycleRegistration();
     var recipeResult = recipeHandlers.post(manager.scriptType, recipeRegistrations);
     recipeRegistrations.seal();
-    var recipeNext = recipeRegistrations.valid() && recipeResult.pass() ? recipeRegistrations
-        .snapshot() : List.<KubeJSRecipeLifecycleRegistration.Handler>of();
-    var failurePolicies = recipeRegistrations.valid() && recipeResult.pass() ? recipeRegistrations
-        .failurePolicies() : List.<KubeJSRecipeLifecycleRegistration.FailurePolicy>of();
-    var recipeCommands = recipeRegistrations.valid() && recipeResult.pass() ? recipeRegistrations
-        .commands() : List.<RecipeCommandActions.Action>of();
+    var recipeNext = recipeRegistrations.valid() && recipeResult.pass() ? recipeRegistrations.snapshot() : List.<KubeJSRecipeLifecycleRegistration.Handler>of();
+    var failurePolicies = recipeRegistrations.valid() && recipeResult.pass() ? recipeRegistrations.failurePolicies() : List.<KubeJSRecipeLifecycleRegistration.FailurePolicy>of();
+    var recipeCommands = recipeRegistrations.valid() && recipeResult.pass() ? recipeRegistrations.commands() : List.<RecipeCommandActions.Action>of();
     var adapterRegistrations = new KubeJSRecipeAdapterRegistration(manager.getRegistries().access());
     RecipeScriptCallbacks.beginAdapters();
     var adapterResult = recipeAdapters.post(manager.scriptType, adapterRegistrations);
@@ -111,8 +106,7 @@ final class KubeJSScriptRegistration {
     if (!adaptersValid) {
       RecipeScriptCallbacks.beginAdapters();
     }
-    RecipeAdapterScriptSources
-        .install(generation, adaptersValid ? adapterRegistrations.snapshot() : Map.of(), adaptersValid);
+    RecipeAdapterScriptSources.install(generation, adaptersValid ? adapterRegistrations.snapshot() : Map.of(), adaptersValid);
     KubeJSServerHandlers.stage(
         new KubeJSServerHandlers.Snapshot(
             generation,
@@ -122,7 +116,8 @@ final class KubeJSScriptRegistration {
             smartNext,
             recipeNext,
             failurePolicies,
-            recipeCommands));
+            recipeCommands)
+    );
     if (machineDeclarations != null
         && manager.scriptType.console.errors.isEmpty()
         && machineResult.pass()

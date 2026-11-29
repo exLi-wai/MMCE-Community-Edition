@@ -245,7 +245,8 @@ final class AssemblyFluidPlacement {
           original.getState(),
           desired,
           Block.UPDATE_ALL,
-          512);
+          512
+      );
       return PlacementOutcome.PLACED;
     } finally {
       try {

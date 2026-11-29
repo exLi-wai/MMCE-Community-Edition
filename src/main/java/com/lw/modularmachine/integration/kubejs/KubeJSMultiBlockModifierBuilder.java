@@ -92,17 +92,12 @@ public final class KubeJSMultiBlockModifierBuilder {
     }
     var result = new JsonObject();
     result.addProperty("id", "script_modifier_" + index);
-    result.addProperty(
-        "script_display",
-        session
-            .display(new StructureModifierDefinition.Display(name == null ? "" : name, description, descriptiveStack)));
+    result.addProperty("script_display", session.display(new StructureModifierDefinition.Display(name == null ? "" : name, description, descriptiveStack)));
     var parts = new JsonArray();
     for (var value : Objects.requireNonNull(blocks, "block array").capture(session)) {
       var part = value.getAsJsonObject();
       var pos = part.getAsJsonArray("offset");
-      part.addProperty(
-          "part_id",
-          machine.partId(new BlockPos(pos.get(0).getAsInt(), pos.get(1).getAsInt(), pos.get(2).getAsInt())));
+      part.addProperty("part_id", machine.partId(new BlockPos(pos.get(0).getAsInt(), pos.get(1).getAsInt(), pos.get(2).getAsInt())));
       part.remove("offset");
       if (part.has("selector") || part.has("interface") || part.has("field")) {
         throw new IllegalArgumentException("Modifier conditions require ordinary block parts");

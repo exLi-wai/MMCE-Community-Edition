@@ -60,8 +60,7 @@ public final class MachineConstructionTool extends Item {
         return InteractionResult.CONSUME;
       }
       if (context.getLevel().hasChunkAt(context.getClickedPos())
-          && context.getLevel()
-              .getBlockEntity(context.getClickedPos()) instanceof StructureService.StructureSubject controller) {
+          && context.getLevel().getBlockEntity(context.getClickedPos()) instanceof StructureService.StructureSubject controller) {
         AssemblyService.request(player, controller, false, context.getHand());
       } else {
         player.displayClientMessage(Component.translatable("message.mmcece.assembly.controller"), true);

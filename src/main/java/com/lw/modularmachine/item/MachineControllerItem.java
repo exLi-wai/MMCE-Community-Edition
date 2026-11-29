@@ -38,8 +38,7 @@ public final class MachineControllerItem extends ControllerBlockItem {
         var expected = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(MachineRegistries.CONTROLLER_ENTITY.get());
         if (!tag.contains("id", Tag.TAG_STRING) || !expected.toString().equals(tag.getString("id"))) {
           if (context.getPlayer() != null) {
-            context.getPlayer()
-                .displayClientMessage(Component.translatable("message.mmcece.placement_invalid_data"), true);
+            context.getPlayer().displayClientMessage(Component.translatable("message.mmcece.placement_invalid_data"), true);
           }
           return null;
         }

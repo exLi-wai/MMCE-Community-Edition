@@ -16,9 +16,6 @@ public final class PneumaticCraftIntegration {
   }
 
   private static void registerCapabilities(RegisterCapabilitiesEvent event) {
-    event.registerBlockEntity(
-        PNCCapabilities.AIR_HANDLER_MACHINE,
-        MachineRegistries.COMPRESSED_AIR_ENTITY.get(),
-        (hatch, side) -> hatch.handler());
+    event.registerBlockEntity(PNCCapabilities.AIR_HANDLER_MACHINE, MachineRegistries.COMPRESSED_AIR_ENTITY.get(), (hatch, side) -> hatch.handler());
   }
 }

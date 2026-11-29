@@ -141,8 +141,7 @@ public final class KubeJSStatedMachineComponentBuilder {
         }
       });
       for (var state : StatedMachineComponentBlock.WorkingState.values()) {
-        generator
-            .blockModel(id.withSuffix("_" + state.getSerializedName()), model -> model.parent(id.withPrefix("block/")));
+        generator.blockModel(id.withSuffix("_" + state.getSerializedName()), model -> model.parent(id.withPrefix("block/")));
       }
     }
 

@@ -21,8 +21,7 @@ public final class HeatHatchBlockEntity extends BufferedRecipeHatchBlockEntity i
   private final boolean input;
 
   public HeatHatchBlockEntity(BlockPos position, BlockState state) {
-    super(MachineRegistries.HEAT_ENTITY.get(), position, state, MachineConfig.heatHatchCapacity(), "mekanism_heat",
-        state.is(MachineRegistries.HEAT_INPUT.get()));
+    super(MachineRegistries.HEAT_ENTITY.get(), position, state, MachineConfig.heatHatchCapacity(), "mekanism_heat", state.is(MachineRegistries.HEAT_INPUT.get()));
     input = state.is(MachineRegistries.HEAT_INPUT.get());
   }
 

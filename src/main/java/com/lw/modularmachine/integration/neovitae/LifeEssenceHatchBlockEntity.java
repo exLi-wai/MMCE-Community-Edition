@@ -30,8 +30,7 @@ public final class LifeEssenceHatchBlockEntity extends BufferedRecipeHatchBlockE
   private final SimpleContainer inventory = new SimpleContainer(1);
 
   public LifeEssenceHatchBlockEntity(BlockPos position, BlockState state) {
-    super(MachineRegistries.LIFE_ESSENCE_ENTITY.get(), position, state, Integer.MAX_VALUE, "life_essence",
-        state.is(MachineRegistries.LIFE_ESSENCE_INPUT.get()));
+    super(MachineRegistries.LIFE_ESSENCE_ENTITY.get(), position, state, Integer.MAX_VALUE, "life_essence", state.is(MachineRegistries.LIFE_ESSENCE_INPUT.get()));
     input = state.is(MachineRegistries.LIFE_ESSENCE_INPUT.get());
     inventory.addListener(ignored -> setChanged());
   }

@@ -292,8 +292,7 @@ final class AssemblyProjectionCoordinator {
           && packets < packetBudget
           && projection.sent < projection.entries.size()
           && System.nanoTime() < projectionDeadline; sent++, packets++) {
-        projection.sent = ProjectionPayloads
-            .sendChunk(player, projection.pattern, projection.request, projection.entries, projection.sent);
+        projection.sent = ProjectionPayloads.sendChunk(player, projection.pattern, projection.request, projection.entries, projection.sent);
       }
     }
     return packets;

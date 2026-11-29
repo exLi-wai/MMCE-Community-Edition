@@ -17,8 +17,7 @@ public record MachineBlueprint(Direction front, int roll) {
   public record Binding(ResourceLocation machine, MachineOrientation orientation) {
   }
   public static final Codec<MachineBlueprint> CODEC = RecordCodecBuilder.create(
-      instance -> instance
-          .group(
+      instance -> instance.group(
               Direction.CODEC.fieldOf("front").forGetter(MachineBlueprint::front),
               Codec.intRange(0, 3).fieldOf("roll").forGetter(MachineBlueprint::roll))
           .apply(instance, MachineBlueprint::new));

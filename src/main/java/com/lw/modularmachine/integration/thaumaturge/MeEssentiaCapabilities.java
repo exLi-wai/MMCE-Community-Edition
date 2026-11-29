@@ -9,9 +9,6 @@ final class MeEssentiaCapabilities {
   }
 
   static void register(RegisterCapabilitiesEvent event) {
-    event.registerBlockEntity(
-        AECapabilities.IN_WORLD_GRID_NODE_HOST,
-        MachineRegistries.ME_ESSENTIA_ENTITY.get(),
-        (hatch, side) -> hatch);
+    event.registerBlockEntity(AECapabilities.IN_WORLD_GRID_NODE_HOST, MachineRegistries.ME_ESSENTIA_ENTITY.get(), (hatch, side) -> hatch);
   }
 }

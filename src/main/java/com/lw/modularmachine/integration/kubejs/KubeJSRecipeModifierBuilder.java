@@ -22,8 +22,7 @@ public final class KubeJSRecipeModifierBuilder {
   }
 
   public static Builder create(Context context, String type, String io, Number value, Number operation, boolean affectChance) {
-    return newBuilder(context).setRequirementType(type).setIOType(io).setValue(value).setOperation(operation)
-        .isAffectChance(affectChance);
+    return newBuilder(context).setRequirementType(type).setIOType(io).setValue(value).setOperation(operation).isAffectChance(affectChance);
   }
 
   private static void requireServerScript(Context context) {

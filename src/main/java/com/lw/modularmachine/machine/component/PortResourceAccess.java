@@ -38,26 +38,22 @@ public final class PortResourceAccess {
   private static Map<ResourceType, Adapter> frozen;
 
   static {
-    register(
-        ResourceType.ITEM,
-        new Adapter(
+    register(ResourceType.ITEM, new Adapter(
             port -> 1,
             (port, tank) -> 0,
             (port, tank) -> 0,
-            port -> Component.translatable("message.mmcece.item_port", port.inventory().getSlots())));
-    register(
-        ResourceType.FLUID,
-        new Adapter(
+            port -> Component.translatable("message.mmcece.item_port", port.inventory().getSlots()))
+    );
+    register(ResourceType.FLUID, new Adapter(
             MachinePortBlockEntity::fluidTankCount,
             (port, tank) -> port.fluidTank(tank).getFluidAmount(),
             (port, tank) -> port.fluidTank(tank).getCapacity(),
             port -> Component.translatable(
                 "message.mmcece.fluid_port",
                 port.fluidTank().getFluidAmount(),
-                port.fluidTank().getCapacity())));
-    register(
-        ResourceType.ENERGY,
-        new Adapter(
+                port.fluidTank().getCapacity()))
+    );
+    register(ResourceType.ENERGY, new Adapter(
             port -> 1,
             (port, tank) -> port.energy().stored(),
             (port, tank) -> port.energy().capacity(),
@@ -65,17 +61,17 @@ public final class PortResourceAccess {
                 "message.mmcece.energy_port",
                 port.energy().stored(),
                 port.energy().capacity(),
-                port.energy().transferLimit())));
-    register(
-        ResourceType.CHEMICAL,
-        new Adapter(
+                port.energy().transferLimit()))
+    );
+    register(ResourceType.CHEMICAL, new Adapter(
             MachinePortBlockEntity::chemicalTankCount,
             (port, tank) -> port.chemicalTank(tank).getAmount(),
             (port, tank) -> port.chemicalTank(tank).getCapacity(),
             port -> Component.translatable(
                 "message.mmcece.chemical_port",
                 port.chemicalTank().getAmount(),
-                port.chemicalTank().getCapacity())));
+                port.chemicalTank().getCapacity()))
+    );
   }
 
   private PortResourceAccess() {

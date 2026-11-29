@@ -61,8 +61,7 @@ public final class KubeJSIngredientArrayBuilder {
   }
 
   private static void replaceLastGroup(List<IngredientArrayData.Group> groups, IngredientArrayData.Group group, double chance, boolean unaffected, String selector) {
-    groups.set(
-        groups.size() - 1,
+    groups.set(groups.size() - 1,
         new IngredientArrayData.Group(
             group.alternatives(),
             chance,
@@ -70,7 +69,8 @@ public final class KubeJSIngredientArrayBuilder {
             selector,
             group.optional(),
             group.tooltips(),
-            group.recipeModifiers()));
+            group.recipeModifiers())
+    );
   }
 
   record GroupCallbacks(
@@ -113,10 +113,7 @@ public final class KubeJSIngredientArrayBuilder {
         return addIngredient(tagIngredient(ingredient));
       }
       var id = KubeJSRecipeArguments.identifier(ingredient, "item ingredient");
-      return addIngredient(
-          new ItemStack(
-              BuiltInRegistries.ITEM.getOptional(id)
-                  .orElseThrow(() -> new IllegalArgumentException("Unknown item ingredient " + id))));
+      return addIngredient(new ItemStack(BuiltInRegistries.ITEM.getOptional(id).orElseThrow(() -> new IllegalArgumentException("Unknown item ingredient " + id))));
     }
 
     public IngredientArrayPrimer addIngredient(Ingredient ingredient) {
@@ -162,8 +159,9 @@ public final class KubeJSIngredientArrayBuilder {
         return addIngredient(tagIngredient(chemical), amount);
       }
       return addChemical(
-          KubeJSRecipeArguments.identifier(chemical, "chemical ingredient"),
-          KubeJSRecipeArguments.integer(amount, "chemical ingredient amount", 1, Long.MAX_VALUE));
+              KubeJSRecipeArguments.identifier(chemical, "chemical ingredient"),
+              KubeJSRecipeArguments.integer(amount, "chemical ingredient amount", 1, Long.MAX_VALUE)
+      );
     }
 
     public IngredientArrayPrimer addIngredient(String chemical, String amount) {
@@ -172,7 +170,8 @@ public final class KubeJSIngredientArrayBuilder {
       }
       return addChemical(
           KubeJSRecipeArguments.identifier(chemical, "chemical ingredient"),
-          KubeJSRecipeArguments.integer(amount, "chemical ingredient amount", 1, Long.MAX_VALUE));
+          KubeJSRecipeArguments.integer(amount, "chemical ingredient amount", 1, Long.MAX_VALUE)
+      );
     }
 
     public IngredientArrayPrimer addIngredients(List<?> ingredients) {
@@ -242,13 +241,15 @@ public final class KubeJSIngredientArrayBuilder {
     public IngredientArrayPrimer setMinMaxAmount(Number min, Number max) {
       return setMinMaxAmount(
           KubeJSRecipeArguments.integer(min, "minimum ingredient amount", 0, Long.MAX_VALUE),
-          KubeJSRecipeArguments.integer(max, "maximum ingredient amount", 1, Long.MAX_VALUE));
+          KubeJSRecipeArguments.integer(max, "maximum ingredient amount", 1, Long.MAX_VALUE)
+      );
     }
 
     public IngredientArrayPrimer setMinMaxAmount(String min, String max) {
       return setMinMaxAmount(
           KubeJSRecipeArguments.integer(min, "minimum ingredient amount", 0, Long.MAX_VALUE),
-          KubeJSRecipeArguments.integer(max, "maximum ingredient amount", 1, Long.MAX_VALUE));
+          KubeJSRecipeArguments.integer(max, "maximum ingredient amount", 1, Long.MAX_VALUE)
+      );
     }
 
     private IngredientArrayPrimer setMinMaxAmount(long min, long max) {
@@ -374,8 +375,7 @@ public final class KubeJSIngredientArrayBuilder {
     }
 
     private static ResourceLocation nextId(String kind) {
-      return ResourceLocation
-          .fromNamespaceAndPath("kubejs", "mmcece/ingredient_array/" + IDS.incrementAndGet() + "/" + kind);
+      return ResourceLocation.fromNamespaceAndPath("kubejs", "mmcece/ingredient_array/" + IDS.incrementAndGet() + "/" + kind);
     }
   }
 

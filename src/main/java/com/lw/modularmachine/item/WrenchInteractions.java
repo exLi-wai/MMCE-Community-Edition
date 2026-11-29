@@ -43,11 +43,7 @@ public final class WrenchInteractions {
   }
 
   public static Component pose(MachineOrientation orientation) {
-    return Component.translatable(
-        "message.mmcece.orientation",
-        direction(orientation.front()),
-        direction(orientation.up()),
-        orientation.roll() * 90);
+    return Component.translatable("message.mmcece.orientation", direction(orientation.front()), direction(orientation.up()), orientation.roll() * 90);
   }
 
   @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -94,9 +90,7 @@ public final class WrenchInteractions {
     var target = ControllerOrientationActions
         .wrenchTarget(current, event.getHitVec().getDirection(), player.isSecondaryUseActive());
     var result = MachineControllerApi.reorient(player.serverLevel(), event.getPos(), target, player);
-    player.displayClientMessage(
-        Component.translatable("message.mmcece.wrench_" + result.name().toLowerCase(Locale.ROOT), pose(target)),
-        true);
+    player.displayClientMessage(Component.translatable("message.mmcece.wrench_" + result.name().toLowerCase(Locale.ROOT), pose(target)), true);
   }
 
   private static boolean isController(BlockState state) {

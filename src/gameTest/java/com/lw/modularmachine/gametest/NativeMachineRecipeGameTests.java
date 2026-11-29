@@ -539,76 +539,77 @@ public final class NativeMachineRecipeGameTests {
             var input = (MachinePortBlockEntity) level.getBlockEntity(inputPos);
             input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 4));
             var energy = (MachinePortBlockEntity) level.getBlockEntity(origin.above().offset(0, 0, 1));
-            energy.energy().receiveEnergy(128, false);
-            for (int i = 0; i < 200 && !factory.canCommitStructure(); i++) {
-              StructureService.advance(level, 512, 64, 50_000_000L);
-            }
-            helper.assertTrue(factory.canCommitStructure(), "Factory test structure was not confirmed");
-            for (int tick = 0; tick < 3; tick++) {
-              factory.serverTick();
-            }
-            var runA = factory.run("channel_a").orElse(null);
-            var runB = factory.run("channel_b").orElse(null);
-            helper.assertTrue(
-                runA != null && runB != null,
-                "Factory batch start missing run: A=" + factory.runSet("channel_a").runs().size() + ", B=" + factory
-                    .runSet("channel_b").runs().size() + ", threads=" + factory.scheduler()
-                        .channels() + ", input=" + input.inventory().getStackInSlot(0));
-            helper.assertTrue(
-                !runA.runId().equals(runB.runId())
-                    && factory.runSet("channel_a").runs().size() == 2
-                    && factory.runSet("channel_b").runs().size() == 2
-                    && runA.energyPerTick() == 3
-                    && runB.energyPerTick() == 3
-                    && runA.duration() == 3
-                    && runB.duration() == 3
-                    && input.inventory().getStackInSlot(0).isEmpty(),
-                "Factory channels did not atomically start parallel paid runs");
-
-            var saved = factory.saveWithFullMetadata(level.registryAccess());
-            var state = factory.getBlockState();
-            level.removeBlockEntity(origin);
-            var restored = (FactoryControllerBlockEntity) BlockEntity
-                .loadStatic(origin, state, saved, level.registryAccess());
-            level.setBlockEntity(restored);
-            restored.onLoad();
-            for (int i = 0; i < 200 && !restored.canCommitStructure(); i++) {
-              StructureService.advance(level, 512, 64, 50_000_000L);
-            }
-            var restoredA = restored.run("channel_a").orElse(null);
-            var restoredB = restored.run("channel_b").orElse(null);
-            helper.assertTrue(
-                restoredA != null
-                    && restoredB != null
-                    && runA != null
-                    && runB != null
-                    && restoredA.runId().equals(runA.runId())
-                    && restoredB.runId().equals(runB.runId())
-                    && restored.runSet("channel_a").runs().size() == 2
-                    && restored.runSet("channel_b").runs().size() == 2
-                    && restored.scheduler().channels().stream().allMatch(thread -> thread.state() == State.RUNNING),
-                "Factory paid runs or channel bindings did not survive BlockEntity rebuild");
-            helper.runAfterDelay(8, () -> {
-              var output = (MachinePortBlockEntity) level.getBlockEntity(outputPos);
-              int iron = 0;
-              for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-                var stack = output.inventory().getStackInSlot(slot);
-                if (stack.is(Items.IRON_INGOT)) {
-                  iron += stack.getCount();
-                }
-              }
-              helper.assertTrue(
-                  iron == 4
-                      && energy.energy().stored() < 128
-                      && restored.run("channel_a").isEmpty()
-                      && restored.run("channel_b").isEmpty(),
-                  "Factory outputs were lost, duplicated, or runs were not cleared");
-              helper.succeed();
-            });
+            // Keep the first batch from finishing while the other channel waits for a
+            // search retry.
+            var sequence = helper.startSequence();
+            sequence.thenWaitUntil(
+                () -> helper.assertTrue(
+                    factory.runSet("channel_a").runs().size() == 2 && factory.runSet("channel_b").runs().size() == 2,
+                    "Both factory channels must hold two paid runs"));
+            sequence.thenExecute(() -> energy.energy().receiveEnergy(128, false));
+            sequence.thenWaitUntil(
+                () -> helper.assertTrue(
+                    factory.scheduler().channels().stream().allMatch(thread -> thread.state() == State.RUNNING),
+                    "Both factory channels must resume once energy is available"));
+            sequence.thenExecute(() -> checkFactoryPersistence(helper, factory, input, outputPos, energy));
           } catch (RuntimeException | AssertionError error) {
             helper.runAfterDelay(1, () -> helper.fail("Factory channel persistence: " + error));
           }
         }));
+  }
+
+  private static void checkFactoryPersistence(GameTestHelper helper, FactoryControllerBlockEntity factory, MachinePortBlockEntity input, BlockPos outputPos, MachinePortBlockEntity energy) {
+    var level = helper.getLevel();
+    var origin = factory.getBlockPos();
+    var runA = factory.run("channel_a").orElseThrow();
+    var runB = factory.run("channel_b").orElseThrow();
+    helper.assertTrue(
+        !runA.runId().equals(runB.runId())
+            && factory.runSet("channel_a").runs().size() == 2
+            && factory.runSet("channel_b").runs().size() == 2
+            && runA.energyPerTick() == 3
+            && runB.energyPerTick() == 3
+            && runA.duration() == 3
+            && runB.duration() == 3
+            && input.inventory().getStackInSlot(0).isEmpty(),
+        "Factory channels did not atomically start parallel paid runs");
+
+    var saved = factory.saveWithFullMetadata(level.registryAccess());
+    var state = factory.getBlockState();
+    level.removeBlockEntity(origin);
+    var restored = (FactoryControllerBlockEntity) BlockEntity.loadStatic(origin, state, saved, level.registryAccess());
+    level.setBlockEntity(restored);
+    restored.onLoad();
+    for (int i = 0; i < 200 && !restored.canCommitStructure(); i++) {
+      StructureService.advance(level, 512, 64, 50_000_000L);
+    }
+    var restoredA = restored.run("channel_a").orElse(null);
+    var restoredB = restored.run("channel_b").orElse(null);
+    helper.assertTrue(
+        restoredA != null
+            && restoredB != null
+            && restoredA.runId().equals(runA.runId())
+            && restoredB.runId().equals(runB.runId())
+            && restored.runSet("channel_a").runs().size() == 2
+            && restored.runSet("channel_b").runs().size() == 2
+            && restored.scheduler().channels().stream().allMatch(thread -> thread.state() == State.RUNNING),
+        "Factory paid runs or channel bindings did not survive BlockEntity rebuild");
+    helper.succeedWhen(() -> {
+      var output = (MachinePortBlockEntity) level.getBlockEntity(outputPos);
+      int iron = 0;
+      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
+        var stack = output.inventory().getStackInSlot(slot);
+        if (stack.is(Items.IRON_INGOT)) {
+          iron += stack.getCount();
+        }
+      }
+      helper.assertTrue(
+          iron == 4
+              && energy.energy().stored() == 128 - 4 * runA.duration() * runA.energyPerTick()
+              && restored.run("channel_a").isEmpty()
+              && restored.run("channel_b").isEmpty(),
+          "Factory outputs, energy balance or remaining runs did not match four completed runs");
+    });
   }
 
   private static FactoryThreadState factoryThread(String threadId, ResourceLocation machine, ResourceLocation recipe, UpgradeSnapshot upgrades) {

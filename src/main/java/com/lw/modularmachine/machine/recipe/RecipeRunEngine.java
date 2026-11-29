@@ -76,9 +76,6 @@ public final class RecipeRunEngine {
     }
   }
 
-  private record EnergyDebit(RecipePortSnapshot port, long amount) {
-  }
-
   public RecipeRunStatus status() {
     return status;
   }
@@ -172,7 +169,7 @@ public final class RecipeRunEngine {
           if (!RecipeResourceRequirements.has(energyTicket, PortKind.ENERGY_INPUT, run.selectors().energyInput())) {
             return status = RecipeRunStatus.MISSING_ENERGY_INPUT;
           }
-          debits = planEnergyDebits(energyTicket, run.energyPerTick(), run.selectors().energyInput());
+          debits = EnergyDebit.plan(energyTicket.ports(), run.selectors().energyInput(), run.energyPerTick());
           if (debits == null) {
             return status = applyResourceFailure(controller, run, now, RecipeRunStatus.WAITING_ENERGY);
           }
@@ -369,29 +366,10 @@ public final class RecipeRunEngine {
     }
     if (resource == RecipeLifecycleEvents.ResourceFailure.ENERGY) {
       var ticket = RecipeExecutionTicket.captureEnergyInputs(controller).orElse(null);
-      return ticket != null && planEnergyDebits(ticket, run.energyPerTick(), run.selectors().energyInput()) == null;
+      return ticket != null
+          && EnergyDebit.plan(ticket.ports(), run.selectors().energyInput(), run.energyPerTick()) == null;
     }
     return false;
-  }
-
-  private static List<EnergyDebit> planEnergyDebits(RecipeExecutionTicket ticket, long amount, String selector) {
-    long remaining = amount;
-    var debits = new ArrayList<EnergyDebit>();
-    for (var port : ticket.ports()) {
-      if (port.kind() != PortKind.ENERGY_INPUT || !port.selector().equals(selector)) {
-        continue;
-      }
-      long debit = Math.min(remaining, port.energyExtractable());
-      if (debit > 0) {
-        debits.add(new EnergyDebit(port, debit));
-        remaining -= debit;
-      }
-      if (remaining == 0) {
-        return List.copyOf(debits);
-      }
-    }
-
-    return null;
   }
 
   private boolean qualified(MachineControllerBlockEntity controller, FrozenRecipeRun run) {

@@ -59,8 +59,7 @@ public record ConfigurationCardData(
       int parallelLimit) {
     static final Codec<Channel> CODEC = RecordCodecBuilder
         .create(
-            instance -> instance
-                .group(
+            instance -> instance.group(
                     Codec.STRING.fieldOf("id").forGetter(Channel::id),
                     ResourceLocation.CODEC.optionalFieldOf("locked_recipe").forGetter(Channel::lockedRecipe),
                     Codec.BOOL.fieldOf("enabled").forGetter(Channel::enabled),
@@ -82,14 +81,12 @@ public record ConfigurationCardData(
       instance -> instance.group(
           Codec.intRange(2, 2).fieldOf("version").forGetter(ConfigurationCardData::version),
           StringRepresentable.fromEnum(Kind::values).fieldOf("kind").forGetter(ConfigurationCardData::kind),
-          ResourceLocation.CODEC.optionalFieldOf("compatibility_machine")
-              .forGetter(ConfigurationCardData::compatibilityMachine),
+          ResourceLocation.CODEC.optionalFieldOf("compatibility_machine").forGetter(ConfigurationCardData::compatibilityMachine),
           Channel.CODEC.listOf().fieldOf("channels").forGetter(ConfigurationCardData::channels),
           Codec.INT.fieldOf("number").forGetter(ConfigurationCardData::number),
           Codec.STRING.fieldOf("interface_type").forGetter(ConfigurationCardData::interfaceType),
           Codec.DOUBLE.fieldOf("interface_value").forGetter(ConfigurationCardData::interfaceValue),
-          PatternProviderReference.CODEC.optionalFieldOf("pattern_target")
-              .forGetter(ConfigurationCardData::patternTarget))
+          PatternProviderReference.CODEC.optionalFieldOf("pattern_target").forGetter(ConfigurationCardData::patternTarget))
           .apply(instance, ConfigurationCardData::new));
 
   public static final StreamCodec<RegistryFriendlyByteBuf, ConfigurationCardData> STREAM_CODEC = StreamCodec
@@ -139,8 +136,7 @@ public record ConfigurationCardData(
   }
 
   public static ConfigurationCardData factory(ResourceLocation machine, FactoryThreadPreset preset) {
-    var channels = preset.threads().stream()
-        .map(
+    var channels = preset.threads().stream().map(
             thread -> new Channel(
                 thread.id(),
                 Optional.ofNullable(thread.lockedRecipe()),
@@ -168,7 +164,8 @@ public record ConfigurationCardData(
         0,
         "",
         0,
-        Optional.of(target));
+        Optional.of(target)
+    );
   }
 
   public FactoryThreadPreset factoryPreset() {
@@ -231,6 +228,7 @@ public record ConfigurationCardData(
             new PatternProviderReference(
                 buffer.readResourceLocation(),
                 buffer.readBlockPos(),
-                buffer.readUUID())) : Optional.empty());
+                buffer.readUUID())) : Optional.empty()
+    );
   }
 }

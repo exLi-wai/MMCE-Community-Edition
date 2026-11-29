@@ -21,15 +21,13 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
 
 /** Atomic per-tick fee transaction for every run in a parallel set. */
 public final class FactoryParallelResourceCommitter {
-
-  private record EnergyDebit(RecipePortSnapshot port, long amount) {
-  }
 
   private FactoryParallelResourceCommitter() {
   }
@@ -80,13 +78,9 @@ public final class FactoryParallelResourceCommitter {
         default -> FactoryRunResourceResult.STALE;
       };
     }
-    var energyRequirements = new LinkedHashMap<String, Long>();
+    Map<String, Long> energyRequirements;
     try {
-      for (var run : activeRuns) {
-        if (run.energyPerTick() > 0) {
-          energyRequirements.merge(run.selectors().energyInput(), run.energyPerTick(), Math::addExact);
-        }
-      }
+      energyRequirements = energyRequirements(activeRuns);
     } catch (ArithmeticException overflow) {
       return FactoryRunResourceResult.STALE;
     }
@@ -99,7 +93,7 @@ public final class FactoryParallelResourceCommitter {
       if (!RecipeResourceRequirements.has(energyTicket, PortKind.ENERGY_INPUT, requirement.getKey())) {
         return FactoryRunResourceResult.MISSING_ENERGY_INPUT;
       }
-      var planned = planEnergy(energyTicket, requirement.getValue(), requirement.getKey());
+      var planned = EnergyDebit.plan(energyTicket.ports(), requirement.getKey(), requirement.getValue());
       if (planned == null) {
         return applyFailure(
             factory,
@@ -294,45 +288,28 @@ public final class FactoryParallelResourceCommitter {
     if (resource.type() != ResourceType.ENERGY) {
       return RecipeResourceExecutionRegistry.stillUnavailable(factory, runs, resource.type());
     }
-    if (resource.type() == ResourceType.ENERGY) {
-      var ticket = RecipeExecutionTicket.captureEnergyInputs(factory).orElse(null);
-      if (ticket == null) {
-        return false;
-      }
-      var required = new LinkedHashMap<String, Long>();
-      try {
-        for (var run : runs) {
-          if (run.energyPerTick() > 0) {
-            required.merge(run.selectors().energyInput(), run.energyPerTick(), Math::addExact);
-          }
-        }
-      } catch (ArithmeticException overflow) {
-        return false;
-      }
-      return required.entrySet().stream()
-          .anyMatch(entry -> planEnergy(ticket, entry.getValue(), entry.getKey()) == null);
+    var ticket = RecipeExecutionTicket.captureEnergyInputs(factory).orElse(null);
+    if (ticket == null) {
+      return false;
     }
-
-    return false;
+    Map<String, Long> required;
+    try {
+      required = energyRequirements(runs);
+    } catch (ArithmeticException overflow) {
+      return false;
+    }
+    return required.entrySet().stream()
+        .anyMatch(entry -> EnergyDebit.plan(ticket.ports(), entry.getKey(), entry.getValue()) == null);
   }
 
-  private static List<EnergyDebit> planEnergy(RecipeExecutionTicket ticket, long amount, String selector) {
-    long remaining = amount;
-    var result = new ArrayList<EnergyDebit>();
-    for (var port : ticket.ports()) {
-      if (port.kind() != PortKind.ENERGY_INPUT || !port.selector().equals(selector)) {
-        continue;
-      }
-      long take = Math.min(remaining, Math.min(port.energy(), port.energyExtractable()));
-      if (take > 0) {
-        result.add(new EnergyDebit(port, take));
-        remaining -= take;
-      }
-      if (remaining == 0) {
-        return List.copyOf(result);
+  private static Map<String, Long> energyRequirements(List<FrozenRecipeRun> runs) {
+    var required = new LinkedHashMap<String, Long>();
+    for (var run : runs) {
+      if (run.energyPerTick() > 0) {
+        required.merge(run.selectors().energyInput(), run.energyPerTick(), Math::addExact);
       }
     }
-    return null;
+    return required;
   }
 
   private static void publishEnergy(MachinePortBlockEntity.EnergyStartLease lease) {

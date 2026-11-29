@@ -20,15 +20,6 @@ public final class CompressedAirGauge {
     float maximum = Math.max(PneumaticValues.MAX_PRESSURE_TIER_TWO, minimum);
     float target = minimum == 0 ? danger : minimum;
     graphics.flush();
-    PressureGaugeRenderer2D.drawPressureGauge(
-        graphics,
-        font,
-        -1,
-        maximum,
-        danger,
-        minimum == 0 ? -Float.MAX_VALUE : minimum,
-        target * progress,
-        x,
-        y);
+    PressureGaugeRenderer2D.drawPressureGauge(graphics, font, -1, maximum, danger, minimum == 0 ? -Float.MAX_VALUE : minimum, target * progress, x, y);
   }
 }

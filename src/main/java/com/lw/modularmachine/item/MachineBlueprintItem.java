@@ -38,8 +38,7 @@ public final class MachineBlueprintItem extends Item {
     if (!(stack.getItem() instanceof MachineBlueprintItem item)) {
       return null;
     }
-    var pose = stack
-        .getOrDefault(MachineDataComponents.BLUEPRINT.get(), MachineBlueprint.of(MachineOrientation.IDENTITY));
+    var pose = stack.getOrDefault(MachineDataComponents.BLUEPRINT.get(), MachineBlueprint.of(MachineOrientation.IDENTITY));
     return new MachineBlueprint.Binding(item.machineId(), pose.orientation());
   }
   @Override

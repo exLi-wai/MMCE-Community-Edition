@@ -80,10 +80,9 @@ final class KubeJSRecipeRows {
     }
 
     FluidRequirement requirement() {
-      var requirement = selector == null ? new FluidRequirement(
-          stack,
-          chance,
-          parallelUnaffected) : new FluidRequirement(stack, chance, parallelUnaffected, selector);
+      var requirement = selector == null ?
+              new FluidRequirement(stack, chance, parallelUnaffected) :
+              new FluidRequirement(stack, chance, parallelUnaffected, selector);
       return requirement.withIgnoreOutputCheck(ignoreOutputCheck);
     }
   }

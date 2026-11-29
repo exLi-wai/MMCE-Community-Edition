@@ -21,13 +21,8 @@ public final class SpiritusPoolAccess implements WorldPoolExecution.Access {
     if (data == null) {
       return null;
     }
-    return new ChunkPool(
-        level,
-        chunk,
-        () -> chunk.getExistingData(attachment).orElse(null) == data,
-        () -> data.getSpiritus(type),
-        () -> data.getMaxSpiritus(type),
-        value -> data.setSpiritus(type, value),
-        () -> WorldSpiritusHandler.syncChunkToTrackingPlayers(level, chunk.getPos(), data));
+    return new ChunkPool(level, chunk, () -> chunk.getExistingData(attachment).orElse(null) == data, () ->
+            data.getSpiritus(type), () -> data.getMaxSpiritus(type), value ->
+            data.setSpiritus(type, value), () -> WorldSpiritusHandler.syncChunkToTrackingPlayers(level, chunk.getPos(), data));
   }
 }

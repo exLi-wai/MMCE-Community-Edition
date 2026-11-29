@@ -1,6 +1,8 @@
 package com.lw.modularmachine.integration.kubejs;
 
 import com.google.gson.JsonParser;
+import com.lw.modularmachine.api.recipe.ChemicalRecipeData;
+import com.lw.modularmachine.api.recipe.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
 import com.lw.modularmachine.api.recipe.LaserRecipeData;
@@ -251,6 +253,45 @@ public final class KubeJSAdapterResourcesRhinoGameTest {
         "Published Vis input");
     helper
         .assertValueEqual(resources.get(RecipeResourceDefinitions.EMBER).micros(), 1_250_000L, "Published ember input");
-    helper.assertValueEqual(recipe.chemicals().inputs().getFirst().amount(), 1000L, "Published chemical input");
+    assertPublishedChemicalRows(helper, recipe.chemicals());
+    var ordinary = (MachineRecipe) manager.byKey(ResourceLocation.parse("kubejs:chemical_aliases")).orElseThrow()
+        .value();
+    assertPublishedChemicalRows(helper, ordinary.chemicals());
+  }
+
+  private static void assertPublishedChemicalRows(GameTestHelper helper, ChemicalRecipeData chemicals) {
+    var oxygen = ResourceLocation.parse("mekanism:oxygen");
+    var stages = List.of(chemicals.inputs(), chemicals.outputs(), chemicals.perTick(), chemicals.perTickOutputs());
+    for (int i = 0; i < stages.size(); i++) {
+      var expected = List.of(
+          new ChemicalRequirement(oxygen, 1000L + i, "", 0.25),
+          new ChemicalRequirement(oxygen, 9007199254740993L, "", 0.5),
+          new ChemicalRequirement(oxygen, 3L + i, "", 0.75),
+          new ChemicalRequirement(oxygen, 4L),
+          new ChemicalRequirement(oxygen, 5L));
+      helper.assertValueEqual(stages.get(i), expected, "Published chemical rows in stage " + i);
+    }
+  }
+
+  @GameTest(template = "empty16")
+  public static void bulkAndSealedChemicalAliasesRejectFurtherEdits(GameTestHelper helper) {
+    var registration = new KubeJSRecipeAdapterRegistration(helper.getLevel().registryAccess());
+    var context = new ContextFactory().enter();
+    var scope = context.initStandardObjects();
+    var adapter = registration.create("mmcece:ae", "minecraft:furnace");
+    context.addToScope(scope, "builder", adapter);
+    context.addToScope(scope, "chemical", KubeJSRecipeBuilder.chemical("mekanism:oxygen", 1));
+    var bulk = context.evaluateString(scope, """
+        try { builder.addChemicalOutputs([chemical]).setChance(0.5); false }
+        catch (error) { String(error).includes('Adapter chance requires the last single') }
+        """, "adapter-chemical-bulk", 1, null);
+    helper.assertValueEqual(bulk, true, "Bulk appends clear the last row");
+    registration.seal();
+    var sealed = context.evaluateString(scope, """
+        try { builder.addGasInput('mekanism:oxygen', 1); false }
+        catch (error) { String(error).includes('Recipe adapter registration is closed') }
+        """, "adapter-chemical-sealed", 1, null);
+    helper.assertValueEqual(sealed, true, "Closed registrations reject inherited aliases");
+    helper.succeed();
   }
 }

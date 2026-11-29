@@ -14,8 +14,7 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class AuraInputHatchBlockEntity extends BufferedRecipeHatchBlockEntity implements TickingRecipeHatchBlock.ServerTicking {
   private static final int RADIUS = 20;
   public AuraInputHatchBlockEntity(BlockPos position, BlockState state) {
-    super(MachineRegistries.AURA_INPUT_ENTITY.get(), position, state, MachineConfig.auraInputCapacity(),
-        "natural_aura");
+    super(MachineRegistries.AURA_INPUT_ENTITY.get(), position, state, MachineConfig.auraInputCapacity(), "natural_aura");
   }
 
   @Override

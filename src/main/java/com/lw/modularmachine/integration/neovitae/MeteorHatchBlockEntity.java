@@ -179,8 +179,7 @@ public final class MeteorHatchBlockEntity extends MachineCasingBlockEntity imple
     super.loadAdditional(tag, registries);
     var value = tag.getCompound(LAUNCH);
     var catalyst = ResourceLocation.tryParse(value.getString("catalyst"));
-    launch = catalyst != null
-        && value.hasUUID("id") ? new Launch(catalyst, value.getUUID("id"), value.getBoolean("spawned")) : null;
+    launch = catalyst != null && value.hasUUID("id") ? new Launch(catalyst, value.getUUID("id"), value.getBoolean("spawned")) : null;
   }
 
   @Override

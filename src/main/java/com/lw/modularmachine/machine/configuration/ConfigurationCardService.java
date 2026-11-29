@@ -150,7 +150,9 @@ public final class ConfigurationCardService {
           new PatternProviderReference(
               player.serverLevel().dimension().location(),
               provider.getBlockPos(),
-              provider.providerId()));
+              provider.providerId()
+          )
+      );
     } else if (target instanceof ParallelControllerBlockEntity parallel && parallel.schemaSupported()) {
       copied = ConfigurationCardData.number(Kind.PARALLEL, parallel.parallelism());
     } else if (target instanceof MachinePortBlockEntity port && port.schemaSupported() && port.canGroupInput()) {
@@ -256,8 +258,7 @@ public final class ConfigurationCardService {
         OWNERS.remove(player.getUUID());
         return new InterfaceSelection(null, "owner_required");
       }
-      var matches = entries.stream()
-          .filter(
+      var matches = entries.stream().filter(
               entry -> entry.binding().controller().equals(selected.position())
                   && entry.binding().machine().equals(selected.machine())
                   && entry.editable())

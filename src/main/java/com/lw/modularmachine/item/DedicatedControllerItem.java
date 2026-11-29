@@ -27,6 +27,7 @@ public final class DedicatedControllerItem extends ControllerBlockItem {
     super(block, properties);
     this.entry = entry;
   }
+
   public DedicatedControllerCatalog.Entry entry() {
     return entry;
   }
@@ -34,6 +35,7 @@ public final class DedicatedControllerItem extends ControllerBlockItem {
   public Component getName(ItemStack stack) {
     return DedicatedControllerCatalog.displayName(entry, getDescriptionId());
   }
+
   @Override
   protected BlockState getPlacementState(BlockPlaceContext context) {
     var state = super.getPlacementState(context);
@@ -73,9 +75,7 @@ public final class DedicatedControllerItem extends ControllerBlockItem {
         restoredMachine = entry.machine();
       }
       var definition = StructureService.definition(restoredMachine);
-      var pose = entry.factory() ? MachineOrientation.of(
-          state.getValue(FactoryControllerBlock.FACING),
-          state.getValue(FactoryControllerBlock.ROLL)) : MachineControllerBlock.orientationOf(state);
+      var pose = entry.factory() ? MachineOrientation.of(state.getValue(FactoryControllerBlock.FACING), state.getValue(FactoryControllerBlock.ROLL)) : MachineControllerBlock.orientationOf(state);
       if (definition == null || !definition.allows(pose)) {
         return null;
       }

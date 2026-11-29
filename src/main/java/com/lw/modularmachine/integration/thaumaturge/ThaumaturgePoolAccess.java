@@ -24,20 +24,16 @@ public final class ThaumaturgePoolAccess implements WorldPoolExecution.Access {
     if (data == null || !data.isInitialized()) {
       return null;
     }
-    return new ChunkPool(
-        level,
-        chunk,
-        () -> chunk.getExistingData(attachment).orElse(null) == data && data.isInitialized(),
-        flux ? data::getFlux : data::getVis,
-        () -> AuraManager.AURA_CEILING,
-        value -> {
+    return new ChunkPool(level, chunk, () -> chunk.getExistingData(attachment).orElse(null) == data && data.isInitialized(),
+        flux ? data::getFlux : data::getVis, () -> AuraManager.AURA_CEILING,
+            value -> {
           if (flux) {
             data.setFlux((float) value);
           } else {
             data.setVis((float) value);
           }
-        },
-        () -> {
-        });
+          },
+        () -> {}
+    );
   }
 }

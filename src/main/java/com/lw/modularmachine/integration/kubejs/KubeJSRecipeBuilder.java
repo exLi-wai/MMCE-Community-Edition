@@ -584,132 +584,84 @@ public final class KubeJSRecipeBuilder {
       return this;
     }
 
+    @Override
     public RecipeBuilder addChemicalInput(String chemical, Number amount) {
       return addChemical(chemicalInputs, chemical, chemicalAmount(amount));
     }
 
+    @Override
     public RecipeBuilder addChemicalInput(String chemical, String amount) {
       return addChemical(chemicalInputs, chemical, chemicalAmount(amount));
     }
 
+    @Override
     public RecipeBuilder addChemicalOutput(String chemical, Number amount) {
       return addChemical(chemicalOutputs, chemical, chemicalAmount(amount));
     }
 
+    @Override
     public RecipeBuilder addChemicalOutput(String chemical, String amount) {
       return addChemical(chemicalOutputs, chemical, chemicalAmount(amount));
     }
 
+    @Override
     public RecipeBuilder addChemicalPerTickInput(String chemical, Number amount) {
       return addChemical(chemicalPerTick, chemical, chemicalAmount(amount));
     }
 
+    @Override
     public RecipeBuilder addChemicalPerTickInput(String chemical, String amount) {
       return addChemical(chemicalPerTick, chemical, chemicalAmount(amount));
     }
 
+    @Override
     public RecipeBuilder addChemicalPerTickOutput(String chemical, Number amount) {
       return addChemical(chemicalPerTickOutputs, chemical, chemicalAmount(amount));
     }
 
+    @Override
     public RecipeBuilder addChemicalPerTickOutput(String chemical, String amount) {
       return addChemical(chemicalPerTickOutputs, chemical, chemicalAmount(amount));
     }
 
-    public RecipeBuilder addGasInput(String chemical, Number amount) {
-      return addChemicalInput(chemical, amount);
-    }
-
-    public RecipeBuilder addGasInput(String chemical, String amount) {
-      return addChemicalInput(chemical, amount);
-    }
-
-    public RecipeBuilder addGasOutput(String chemical, Number amount) {
-      return addChemicalOutput(chemical, amount);
-    }
-
-    public RecipeBuilder addGasOutput(String chemical, String amount) {
-      return addChemicalOutput(chemical, amount);
-    }
-
-    public RecipeBuilder addGasPerTickInput(String chemical, Number amount) {
-      return addChemicalPerTickInput(chemical, amount);
-    }
-
-    public RecipeBuilder addGasPerTickInput(String chemical, String amount) {
-      return addChemicalPerTickInput(chemical, amount);
-    }
-
-    public RecipeBuilder addGasPerTickOutput(String chemical, Number amount) {
-      return addChemicalPerTickOutput(chemical, amount);
-    }
-
-    public RecipeBuilder addGasPerTickOutput(String chemical, String amount) {
-      return addChemicalPerTickOutput(chemical, amount);
-    }
-
+    @Override
     public RecipeBuilder addGasInput(ChemicalRequirement chemical) {
       return addChemical(chemicalInputs, chemical);
     }
 
+    @Override
     public RecipeBuilder addGasOutput(ChemicalRequirement chemical) {
       return addChemical(chemicalOutputs, chemical);
     }
 
+    @Override
     public RecipeBuilder addGasPerTickInput(ChemicalRequirement chemical) {
       return addChemical(chemicalPerTick, chemical);
     }
 
+    @Override
     public RecipeBuilder addGasPerTickOutput(ChemicalRequirement chemical) {
       return addChemical(chemicalPerTickOutputs, chemical);
     }
 
+    @Override
     public RecipeBuilder addGasInputs(List<ChemicalRequirement> chemicals) {
       return addChemicals(chemicalInputs, chemicals);
     }
 
+    @Override
     public RecipeBuilder addGasOutputs(List<ChemicalRequirement> chemicals) {
       return addChemicals(chemicalOutputs, chemicals);
     }
 
+    @Override
     public RecipeBuilder addGasPerTickInputs(List<ChemicalRequirement> chemicals) {
       return addChemicals(chemicalPerTick, chemicals);
     }
 
+    @Override
     public RecipeBuilder addGasPerTickOutputs(List<ChemicalRequirement> chemicals) {
       return addChemicals(chemicalPerTickOutputs, chemicals);
-    }
-
-    public RecipeBuilder addChemicalInput(ChemicalRequirement chemical) {
-      return addGasInput(chemical);
-    }
-
-    public RecipeBuilder addChemicalOutput(ChemicalRequirement chemical) {
-      return addGasOutput(chemical);
-    }
-
-    public RecipeBuilder addChemicalPerTickInput(ChemicalRequirement chemical) {
-      return addGasPerTickInput(chemical);
-    }
-
-    public RecipeBuilder addChemicalPerTickOutput(ChemicalRequirement chemical) {
-      return addGasPerTickOutput(chemical);
-    }
-
-    public RecipeBuilder addChemicalInputs(List<ChemicalRequirement> chemicals) {
-      return addGasInputs(chemicals);
-    }
-
-    public RecipeBuilder addChemicalOutputs(List<ChemicalRequirement> chemicals) {
-      return addGasOutputs(chemicals);
-    }
-
-    public RecipeBuilder addChemicalPerTickInputs(List<ChemicalRequirement> chemicals) {
-      return addGasPerTickInputs(chemicals);
-    }
-
-    public RecipeBuilder addChemicalPerTickOutputs(List<ChemicalRequirement> chemicals) {
-      return addGasPerTickOutputs(chemicals);
     }
 
     private RecipeBuilder addChemical(List<ChemicalRow> rows, ChemicalRequirement chemical) {
