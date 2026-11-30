@@ -175,6 +175,11 @@ public final class TransactionalFluidTank extends FluidTank {
     return active != null;
   }
 
+  public int committedAmount() {
+    threadCheck.run();
+    return (active == null ? fluid : active.before).getAmount();
+  }
+
   public final class Lease implements AutoCloseable {
     private final FluidStack before;
     private boolean resolved, modified;

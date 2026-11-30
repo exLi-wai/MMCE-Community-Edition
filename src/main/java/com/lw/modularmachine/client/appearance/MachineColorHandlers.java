@@ -50,6 +50,7 @@ public final class MachineColorHandlers {
 
   public static void registerItems(RegisterColorHandlersEvent.Item event) {
     event.register(MachineColorHandlers::itemColor, colorableBlocks().stream().map(Block::asItem).toArray(Item[]::new));
+    event.register((stack, tintIndex) -> withOpaqueAlpha(MachineConfig.defaultCasingColor()), MachineRegistries.MODULARIUM_INGOT.get());
   }
 
   private static List<Block> colorableBlocks() {

@@ -47,9 +47,6 @@ public final class UpgradeBusMenu extends AbstractContainerMenu {
   public void acceptStatus(UpgradeBusPayloads.Status next) {
     if (next.containerId() == containerId
         && next.position().equals(bus.getBlockPos())
-        && (long) next.entries().size() + next.incompatible().size() <= upgradeSlots()
-        && next.bindings().stream()
-            .allMatch(binding -> (long) binding.entries().size() + binding.incompatible().size() <= upgradeSlots())
         && (status == null
             || next.revision() >= status.revision() && next.bindingRevision() >= status.bindingRevision())) {
       status = next;

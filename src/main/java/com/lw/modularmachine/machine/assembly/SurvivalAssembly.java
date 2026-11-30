@@ -42,6 +42,10 @@ final class SurvivalAssembly {
       return 0;
     }
     int used = 0;
+    if (job.awaitingFullSupply && job.materials != null && !job.materialPlanning.inventoryMatches(player)) {
+      job.restartBeforeFirstPlacement();
+      return 1;
+    }
     if (job.materials == null) {
       used += prepareMaterials(player, job, workBudget, deadline);
       if (job.materials == null || host.job(player.getUUID()) != job) {
@@ -49,6 +53,10 @@ final class SurvivalAssembly {
           job.waitedTick = serverTick;
         }
         return used;
+      }
+      if (job.awaitingFullSupply && (!job.materials.shortages.isEmpty() || job.report.hasProblems())) {
+        host.finish(player, job);
+        return Math.max(1, used);
       }
     }
     if (job.materialAttempt == null && !job.materials.hasAvailableMaterials()) {
@@ -64,6 +72,7 @@ final class SurvivalAssembly {
       var part = job.pattern.parts().get(job.cursor);
       var pos = part.position();
       boolean missing = false;
+      boolean matched = false;
       if (job.level.isOutsideBuildHeight(pos) || !job.level.getWorldBorder().isWithinBounds(pos)) {
         job.report.problem(pos, PlacementOutcome.OUTSIDE_WORLD);
       } else if (!job.level.hasChunkAt(pos)) {
@@ -71,12 +80,20 @@ final class SurvivalAssembly {
       } else {
         var actual = job.level.getBlockState(pos);
         if (part.matches(actual)) {
-          job.matched++;
+          matched = true;
         } else if (!PlacementMaterials.canReplace(part.states(), actual)) {
           job.report.occupied(pos, actual);
         } else if (!job.level.mayInteract(player, pos)) {
           job.report.problem(pos, PlacementOutcome.NO_PERMISSION);
         } else {
+          boolean needsFluid = !actual.isAir();
+          if (job.awaitingFullSupply
+              && (!job.demandPositions.get(job.cursor)
+                  || job.fluidOnlyDemand.get(job.cursor) != needsFluid
+                  || !job.materialPlanning.inventoryMatches(player))) {
+            job.restartBeforeFirstPlacement();
+            return used;
+          }
           AssemblyPlacement.begin();
           try {
             var result = place(player, job, part);
@@ -94,10 +111,11 @@ final class SurvivalAssembly {
             } else {
               var after = job.level.getBlockState(pos);
               if (part.matches(after)) {
-                job.matched++;
+                matched = true;
                 job.passPlaced++;
                 if (result == PlacementOutcome.PLACED) {
                   job.placed++;
+                  job.awaitingFullSupply = false;
                 }
               } else if (!PlacementMaterials.canReplace(part.states(), after)) {
                 job.report.occupied(pos, after);
@@ -115,11 +133,22 @@ final class SurvivalAssembly {
       if (host.job(player.getUUID()) != job) {
         return used;
       }
+      if (job.awaitingFullSupply && job.refreshMaterials) {
+        job.restartBeforeFirstPlacement();
+        return used;
+      }
+      if (job.awaitingFullSupply && missing) {
+        host.finish(player, job);
+        return used;
+      }
       if (job.materialAttempt != null) {
         job.materialAttempt.cancel();
         job.materialAttempt = null;
       }
-      if (!missing) {
+      if (matched) {
+        job.matched++;
+      }
+      if (!missing && (!job.awaitingFullSupply || matched)) {
         releaseDemand(job, job.cursor);
       }
       if (job.refreshMaterials) {

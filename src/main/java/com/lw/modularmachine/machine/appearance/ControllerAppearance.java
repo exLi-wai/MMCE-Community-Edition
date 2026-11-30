@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import org.jetbrains.annotations.ApiStatus;
@@ -25,6 +26,13 @@ public final class ControllerAppearance {
       .create("appearance", ControllerAppearanceState.class);
 
   private ControllerAppearance() {
+  }
+
+  public static int comparatorSignal(BlockState state) {
+    if (!state.getValue(FORMED)) {
+      return 0;
+    }
+    return state.getValue(APPEARANCE) == ControllerAppearanceState.RUNNING ? 15 : 1;
   }
 
   public static ControllerAppearanceState ordinary(VerificationState verification, boolean hasRun, RecipeRunStatus result, boolean signalPaused, boolean transferred, ControllerAppearanceState idleAppearance) {
@@ -121,8 +129,10 @@ public final class ControllerAppearance {
     if (controller instanceof StructureService.StructureSubject subject) {
       StructureService.updateWorkingComponents(subject, appearance == ControllerAppearanceState.RUNNING);
     }
-    if (next != state) {
-      level.setBlock(controller.getBlockPos(), next, 2);
+    if (next != state
+        && level.setBlock(controller.getBlockPos(), next, 2)
+        && comparatorSignal(next) != comparatorSignal(state)) {
+      level.updateNeighbourForOutputSignal(controller.getBlockPos(), next.getBlock());
     }
   }
 }

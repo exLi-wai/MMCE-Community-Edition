@@ -68,6 +68,21 @@ public class MachinePortBlock extends BaseEntityBlock {
   }
 
   @Override
+  protected boolean hasAnalogOutputSignal(BlockState state) {
+    return kind.resource() == ResourceType.ITEM
+        || kind.resource() == ResourceType.FLUID
+        || kind.resource() == ResourceType.ENERGY;
+  }
+
+  @Override
+  protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+    if (hasAnalogOutputSignal(state) && level.getBlockEntity(pos) instanceof MachinePortBlockEntity port) {
+      return port.comparatorSignal();
+    }
+    return 0;
+  }
+
+  @Override
   public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
     return new MachinePortBlockEntity(pos, state);
   }
@@ -162,19 +177,27 @@ public class MachinePortBlock extends BaseEntityBlock {
 
   @Override
   protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-    if (!player.isSecondaryUseActive() && kind.resource() == ResourceType.CHEMICAL && ChemicalPlatform.hasContainer(stack)) {
+    if (!player.isSecondaryUseActive()
+        && kind.resource() == ResourceType.CHEMICAL
+        && ChemicalPlatform.hasContainer(stack)) {
       if (level.isClientSide) {
         return ItemInteractionResult.SUCCESS;
       }
-      if (level.getBlockEntity(pos) instanceof MachinePortBlockEntity port && port.schemaSupported() && ChemicalPlatform.interact(player, hand, port)) {
+      if (level.getBlockEntity(pos) instanceof MachinePortBlockEntity port
+          && port.schemaSupported()
+          && ChemicalPlatform.interact(player, hand, port)) {
         return ItemInteractionResult.CONSUME;
       }
     }
-    if (!player.isSecondaryUseActive() && kind.resource() == ResourceType.FLUID && FluidUtil.getFluidHandler(stack).isPresent()) {
+    if (!player.isSecondaryUseActive()
+        && kind.resource() == ResourceType.FLUID
+        && FluidUtil.getFluidHandler(stack).isPresent()) {
       if (level.isClientSide) {
         return ItemInteractionResult.SUCCESS;
       }
-      if (level.getBlockEntity(pos) instanceof MachinePortBlockEntity port && port.schemaSupported() && FluidUtil.interactWithFluidHandler(player, hand, port.fluidTank())) {
+      if (level.getBlockEntity(pos) instanceof MachinePortBlockEntity port
+          && port.schemaSupported()
+          && FluidUtil.interactWithFluidHandler(player, hand, port.fluidTank())) {
         return ItemInteractionResult.CONSUME;
       }
     }
@@ -198,6 +221,9 @@ public class MachinePortBlock extends BaseEntityBlock {
       }
     }
     super.onRemove(state, level, pos, newState, isMoving);
+    if (!level.isClientSide && !state.is(newState.getBlock()) && hasAnalogOutputSignal(state)) {
+      level.updateNeighbourForOutputSignal(pos, this);
+    }
   }
 
   protected boolean dropContentsOnRemoval() {

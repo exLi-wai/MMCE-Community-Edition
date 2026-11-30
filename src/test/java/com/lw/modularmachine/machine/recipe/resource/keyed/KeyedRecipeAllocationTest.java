@@ -2,6 +2,7 @@ package com.lw.modularmachine.machine.recipe.resource.keyed;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
@@ -443,6 +444,58 @@ class KeyedRecipeAllocationTest {
   }
 
   @Test
+  void mixedOutputsUseSharedPhysicalRoomBeforeSpillingAndCanRollBack() {
+    var ordinary = new OutputPort(2, 20);
+    var meBuffer = new OutputPort(5, 0);
+    var plan = new KeyedRecipeExecution.Allocation(
+        List.of(Map.entry(AIR, 5L), Map.entry(FIRE, 7L)),
+        List.of(ordinary, meBuffer).iterator(),
+        true,
+        false,
+        false);
+
+    assertEquals(Status.READY, finishSliced(plan));
+    var first = plan.prepared(null);
+    assertTrue(first.current());
+    first.acquire();
+    first.resolve(false);
+    assertEquals(0, ordinary.stock.total());
+    assertEquals(0, meBuffer.stock.total());
+    assertTrue(ordinary.spilled.isEmpty());
+
+    var retry = plan.prepared(null);
+    retry.acquire();
+    retry.resolve(true);
+    assertEquals(2, ordinary.stock.amount(AIR));
+    assertEquals(3, meBuffer.stock.amount(AIR));
+    assertEquals(2, meBuffer.stock.amount(FIRE));
+    assertEquals(Map.of(FIRE, 5L), ordinary.spilled);
+  }
+
+  @Test
+  void newlyFreedRoomInAnUnassignedPortInvalidatesOverflow() {
+    var ordinary = new OutputPort(2, 20);
+    var meBuffer = new OutputPort(4, 0);
+    ordinary.stock.move(AIR, 2, false);
+    meBuffer.stock.move(AIR, 4, false);
+    var plan = new KeyedRecipeExecution.Allocation(
+        List.of(Map.entry(FIRE, 5L)),
+        List.of(ordinary, meBuffer).iterator(),
+        true,
+        false,
+        false);
+
+    assertEquals(Status.READY, finishSliced(plan));
+    var prepared = plan.prepared(null);
+    assertTrue(prepared.current());
+    meBuffer.stock.move(AIR, -1, false);
+    assertEquals(Status.REJECTED, finishSliced(plan.recheck(new ReplenishmentProof())));
+    assertFalse(prepared.current());
+    assertThrows(IllegalStateException.class, prepared::acquire);
+    assertTrue(ordinary.spilled.isEmpty());
+  }
+
+  @Test
   void aCompletedOutputProofBlocksFirstPublicationAfterTheHatchFills() {
     var output = new Port(8, Map.of());
     var outputPlan = new KeyedRecipeExecution.Allocation(
@@ -627,10 +680,39 @@ class KeyedRecipeAllocationTest {
     throw new AssertionError("Keyed allocation did not resume");
   }
 
-  private static final class Port implements KeyedResourcePort {
+  private static final class OutputPort extends Port {
+    private final long overflowRoom;
+    private final Map<ResourceLocation, Long> spilled = new HashMap<>();
+
+    private OutputPort(long room, long overflowRoom) {
+      super(room, Map.of());
+      this.overflowRoom = overflowRoom;
+    }
+
+    @Override
+    public long overflowSpace() {
+      return overflowRoom;
+    }
+
+    @Override
+    public RecipeResourceParticipant acquire(ResourceLocation key, long delta) {
+      long stored = Math.min(stock.space(), delta);
+      long excess = delta - stored;
+      assertTrue(excess <= overflowRoom);
+      var lease = stock.acquire(key, stored);
+      return commit -> {
+        lease.resolve(commit);
+        if (commit && excess > 0) {
+          spilled.merge(key, excess, Long::sum);
+        }
+      };
+    }
+  }
+
+  private static class Port implements KeyedResourcePort {
     private final Map<ResourceLocation, Long> supply;
     private final Map<ResourceLocation, Long> demands = new HashMap<>();
-    private final KeyedStock stock;
+    final KeyedStock stock;
     private final KeyedRequestObservers requestObservers = new KeyedRequestObservers();
     private boolean watchStock = true;
     private boolean connected = true;

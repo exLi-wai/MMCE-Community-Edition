@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [ " h ", "mbm", "cmc" ],
+  "key": {
+    "c": { "item": "minecraft:chest" },
+    "h": { "item": "minecraft:hopper" },
+    "m": { "item": "mmcece:modularium_ingot" },
+    "b": { "item": "mmcece:item_input_bus_tiny" }
+  },
+  "result": { "id": "mmcece:item_input_bus_small", "count": 1 }
+}

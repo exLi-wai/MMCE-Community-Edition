@@ -79,19 +79,31 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     tier = block.tier();
     autoIoMask = defaultAutoIoMask();
     items = new TransactionalItemStackHandler(
-        block.itemSlots(), block.itemSlotLimit(), this::assertMutationThread, this::beforeItemWrite, this::changed,
+        block.itemSlots(),
+        block.itemSlotLimit(),
+        this::assertMutationThread,
+        this::beforeItemWrite,
+        this::changed,
         kind == PortKind.ITEM_INPUT,
-        kind.resource() == ResourceType.ITEM && type == MachineRegistries.PORT_ENTITY.get() ? autoTransfer::itemTransferAvailable : null);
-    tank = new TransactionalFluidTank(block.fluidCapacity(), this::assertMutationThread, this::beforeResourceWrite, this::changed);
-    chemicalTank = new TransactionalChemicalTank(block.chemicalCapacity(), this::assertMutationThread, this::beforeResourceWrite, this::changed);
+        kind.resource() == ResourceType.ITEM
+            && type == MachineRegistries.PORT_ENTITY.get() ? autoTransfer::itemTransferAvailable : null);
+    tank = new TransactionalFluidTank(
+        block.fluidCapacity(),
+        this::assertMutationThread,
+        this::beforeResourceWrite,
+        this::changed);
+    chemicalTank = new TransactionalChemicalTank(
+        block.chemicalCapacity(),
+        this::assertMutationThread,
+        this::beforeResourceWrite,
+        this::changed);
     energy = new LongEnergyBuffer(
         kind.resource() == ResourceType.ENERGY ? MachineConfig.energyHatchCapacity(tier) : 1,
         kind.resource() == ResourceType.ENERGY ? MachineConfig.energyHatchTransfer(tier) : 1,
         kind.isInput(),
         () -> level == null ? 0 : level.getGameTime(),
         this::beforeResourceWrite,
-        this::changed
-    );
+        this::changed);
 
     energyCapability = new IEnergyStorage() {
 
@@ -647,7 +659,8 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
   }
 
   private int defaultAutoIoMask() {
-    return kind.resource() == ResourceType.ITEM && getType() == MachineRegistries.PORT_ENTITY.get() ? ALL_AUTO_IO_FACES : 0;
+    return kind.resource() == ResourceType.ITEM
+        && getType() == MachineRegistries.PORT_ENTITY.get() ? ALL_AUTO_IO_FACES : 0;
   }
 
   public int autoIoMask() {
@@ -730,6 +743,32 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
 
   public ItemStackHandler inventory() {
     return items;
+  }
+
+  /**
+   * Comparator reads can reenter from a neighbouring transfer during an active
+   * lease.
+   */
+  public int comparatorSignal() {
+    if (!schemaSupported()) {
+      return 0;
+    }
+    return switch (kind) {
+      case ITEM_INPUT, ITEM_OUTPUT -> {
+        double fill = items.committedFillRatio();
+        yield fill > 0 ? 1 + (int) (14 * fill) : 0;
+      }
+      case FLUID_INPUT, FLUID_OUTPUT -> storageSignal(tank.committedAmount(), tank.getCapacity());
+      case ENERGY_INPUT, ENERGY_OUTPUT -> storageSignal(energy.committedAmount(), energy.capacity());
+      default -> 0;
+    };
+  }
+
+  private static int storageSignal(long amount, long capacity) {
+    if (capacity <= 0) {
+      return 0;
+    }
+    return (int) Math.round(15 * ((double) Math.clamp(amount, 0L, capacity) / capacity));
   }
 
   public TransactionalFluidTank fluidTank() {
@@ -881,11 +920,17 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     colorState.restore(tag);
     boolean previouslySupported = schemaSupported();
     CompoundTag data = tag.getCompound("mmcece");
-    if (data.getInt("schema") > 1 || data.getInt("input_group") > 0
+    if (data.getInt("schema") > 1
+        || data.getInt("input_group") > 0
             && data.contains("preferred_input_group")
-            && data.getInt("input_group") != data.getInt("preferred_input_group") || data.contains("preferred_input_group")
-            && (!data.contains("preferred_input_group", Tag.TAG_INT) || data.getInt("preferred_input_group") <= 0) || data.contains("input_group")
-            && (!data.contains("input_group", Tag.TAG_INT) || data.getInt("input_group") != -1 && data.getInt("input_group") <= 0) || !canGroupInput() && data.contains("input_group") && data.getInt("input_group") != -1) {unsupportedData = data.copy();
+            && data.getInt("input_group") != data.getInt("preferred_input_group")
+        || data.contains("preferred_input_group")
+            && (!data.contains("preferred_input_group", Tag.TAG_INT) || data.getInt("preferred_input_group") <= 0)
+        || data.contains("input_group")
+            && (!data.contains("input_group", Tag.TAG_INT)
+                || data.getInt("input_group") != -1 && data.getInt("input_group") <= 0)
+        || !canGroupInput() && data.contains("input_group") && data.getInt("input_group") != -1) {
+      unsupportedData = data.copy();
       if (level instanceof ServerLevel server) {
         StructureChangeRouter.blockChanged(server, worldPosition);
       }
@@ -898,7 +943,8 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
       autoIoMask = data.getInt("auto_io_faces") & ALL_AUTO_IO_FACES;
     }
     inputGroup = data.contains("input_group") ? data.getInt("input_group") : -1;
-    preferredInputGroup = data.contains("preferred_input_group") ? data.getInt("preferred_input_group") : Math.max(1, inputGroup);
+    preferredInputGroup = data.contains("preferred_input_group") ? data.getInt("preferred_input_group") : Math
+        .max(1, inputGroup);
     if (groupRevision == Long.MAX_VALUE) {
       unsupportedData = data.copy();
       return;
@@ -999,6 +1045,9 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     if (kind.resource() != ResourceType.ITEM && player instanceof ServerPlayer serverPlayer) {
       PacketDistributor.sendToPlayer(serverPlayer, MachinePayloads.resourceStatus(this));
     }
-    return kind.resource() == ResourceType.ITEM ? new MachinePortMenu(id, inventory, this) : new MachineResourceMenu(id, inventory, this);
+    return kind.resource() == ResourceType.ITEM ? new MachinePortMenu(id, inventory, this) : new MachineResourceMenu(
+        id,
+        inventory,
+        this);
   }
 }

@@ -233,7 +233,7 @@ public abstract class EssentiaHatch extends MachineCasingBlockEntity implements 
     if (!live() || RecipeLifecyclePublisher.isDispatching() || transferring || (input ? delta >= 0 : delta <= 0)) {
       throw new IllegalStateException("Essentia hatch cannot acquire this resource change");
     }
-    var lease = stock.acquire(key, delta);
+    var lease = acquireStock(key, delta);
     reservations++;
     return commit -> {
       try {
@@ -242,6 +242,10 @@ public abstract class EssentiaHatch extends MachineCasingBlockEntity implements 
         reservations--;
       }
     };
+  }
+
+  protected RecipeResourceParticipant acquireStock(ResourceLocation key, long delta) {
+    return stock.acquire(key, delta);
   }
 
   protected final boolean live() {
@@ -278,12 +282,25 @@ public abstract class EssentiaHatch extends MachineCasingBlockEntity implements 
   }
 
   void dropContents() {
+    dropPhials();
+  }
+
+  protected long phialRecoveryLimit() {
+    return stock.total();
+  }
+
+  private void dropPhials() {
+    long budget = phialRecoveryLimit();
     for (var key : stock.keys()) {
+      if (budget == 0) {
+        break;
+      }
       var aspect = aspect(key);
       if (aspect == null) {
         continue;
       }
-      long remainder = -stock.move(key, -stock.amount(key), false);
+      long remainder = -stock.move(key, -Math.min(stock.amount(key), budget), false);
+      budget -= remainder;
       while (remainder > 0) {
         int amount = (int) Math.min(PhialItem.BASE_AMOUNT, remainder);
         var stack = PhialItem.makeFilled(aspect, amount);
@@ -297,7 +314,7 @@ public abstract class EssentiaHatch extends MachineCasingBlockEntity implements 
 
   void recoverContents() {
     if (mutable()) {
-      dropContents();
+      dropPhials();
       clearDemands();
       setChanged();
     }

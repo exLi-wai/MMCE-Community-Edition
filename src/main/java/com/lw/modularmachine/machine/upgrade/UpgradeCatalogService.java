@@ -13,11 +13,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
@@ -27,8 +32,10 @@ import net.neoforged.neoforge.server.ServerLifecycleHooks;
 public final class UpgradeCatalogService {
   public static final int MAX_DEFINITIONS = 1024;
 
-  private record ItemIndex(UpgradeDefinition fallback, Map<ItemResourceKey, UpgradeDefinition> exact) {
+  private record ItemIndex(List<UpgradeDefinition> fallback, Map<ItemResourceKey, List<UpgradeDefinition>> exact) {
     private ItemIndex {
+      fallback = List.copyOf(fallback);
+      exact.replaceAll((key, group) -> List.copyOf(group));
       exact = Map.copyOf(exact);
     }
   }
@@ -113,27 +120,57 @@ public final class UpgradeCatalogService {
     }
 
     public Optional<UpgradeDefinition> match(ItemStack stack) {
+      var selected = matches(stack);
+      return selected.size() == 1 ? Optional.of(selected.getFirst()) : Optional.empty();
+    }
+
+    public List<UpgradeDefinition> matches(ItemStack stack) {
       if (stack == null || stack.isEmpty()) {
-        return Optional.empty();
+        return List.of();
       }
-      var explicit = UpgradeEntryResolver.typeIdentifier(stack);
-      if (explicit != null && supportedItems.contains(stack.getItem().builtInRegistryHolder().key().location())) {
-        var type = types.get(explicit);
-        return type == null ? Optional.empty() : Optional
-            .of(type.template().forItem(stack.getItem().builtInRegistryHolder().key().location(), null));
+      var item = stack.getItem().builtInRegistryHolder().key().location();
+      var index = indexes.get(item);
+      var custom = stack.get(DataComponents.CUSTOM_DATA);
+      if (!supportedItems.contains(item) || custom == null || !custom.contains(UpgradeEntryResolver.TYPE_MARKER)) {
+        return fixedGroup(index, stack, null);
       }
-      var index = indexes.get(stack.getItem().builtInRegistryHolder().key().location());
+      var tag = custom.copyTag();
+      var explicit = UpgradeEntryResolver.typeIdentifiers(tag);
+      if (explicit.isEmpty()) {
+        return List.of();
+      }
+      var selected = new TreeMap<ResourceLocation, UpgradeDefinition>();
+      if (!tag.contains(UpgradeEntryResolver.TYPE_MARKER, Tag.TAG_STRING)) {
+        fixedGroup(index, stack, tag).forEach(definition -> selected.put(definition.effect().id(), definition));
+      }
+      for (var id : explicit) {
+        var type = types.get(id);
+        if (type == null) {
+          return List.of();
+        }
+        selected.computeIfAbsent(id, ignored -> type.template().forItem(item, null));
+      }
+      return List.copyOf(selected.values());
+    }
+
+    private static List<UpgradeDefinition> fixedGroup(ItemIndex index, ItemStack stack, CompoundTag appendedData) {
       if (index == null) {
-        return Optional.empty();
+        return List.of();
       }
-      if (!index.exact().isEmpty()) {
-        var selected = index.exact().get(ItemResourceKey.of(stack));
-        if (selected != null) {
-          return Optional.of(selected);
+      if (index.exact().isEmpty()) {
+        return index.fallback();
+      }
+      if (appendedData != null) {
+        boolean hadEmptyData = appendedData.contains(UpgradeEntryResolver.TYPE_MARKER, Tag.TAG_COMPOUND);
+        appendedData.remove(UpgradeEntryResolver.TYPE_MARKER);
+        stack = stack.copyWithCount(1);
+        if (appendedData.isEmpty() && !hadEmptyData) {
+          stack.remove(DataComponents.CUSTOM_DATA);
+        } else {
+          stack.set(DataComponents.CUSTOM_DATA, CustomData.of(appendedData));
         }
       }
-
-      return Optional.ofNullable(index.fallback());
+      return index.exact().getOrDefault(ItemResourceKey.of(stack), index.fallback());
     }
 
     public Map<ResourceLocation, UpgradeScriptType> types() {
@@ -225,23 +262,23 @@ public final class UpgradeCatalogService {
     }
     var indexes = new LinkedHashMap<ResourceLocation, ItemIndex>();
     for (var group : grouped.entrySet()) {
-      UpgradeDefinition fallback = null;
-      var exact = new LinkedHashMap<ItemResourceKey, UpgradeDefinition>();
+      var fallback = new ArrayList<UpgradeDefinition>();
+      var exact = new LinkedHashMap<ItemResourceKey, List<UpgradeDefinition>>();
       for (var definition : group.getValue()) {
+        List<UpgradeDefinition> matches = fallback;
         if (definition.exactComponents()) {
           try {
             var key = definition.compileMatcher(registries);
-            if (exact.putIfAbsent(key, definition) != null) {
-              throw new JsonParseException("Duplicate exact component matcher: " + definition.effect().id());
-            }
+            matches = exact.computeIfAbsent(key, ignored -> new ArrayList<>());
           } catch (RuntimeException invalid) {
             throw new JsonParseException(definition.effect().id() + ": Invalid exact upgrade matcher", invalid);
           }
-        } else if (fallback != null) {
-          throw new JsonParseException("Duplicate item-wide upgrade mapping: " + group.getKey());
-        } else {
-          fallback = definition;
         }
+        if (matches.size() >= UpgradeCatalog.MAX_SLOTS
+            || matches.stream().anyMatch(previous -> previous.effect().id().equals(definition.effect().id()))) {
+          throw new JsonParseException("Duplicate or excessive upgrade binding: " + definition.effect().id());
+        }
+        matches.add(definition);
       }
       indexes.put(group.getKey(), new ItemIndex(fallback, exact));
     }

@@ -1,6 +1,7 @@
 package com.lw.modularmachine.machine.assembly;
 
 import com.lw.modularmachine.machine.structure.StructureService;
+import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.util.minecraft.placement.PlacementMaterials;
 import com.lw.modularmachine.util.minecraft.placement.PlacementOutcome;
 import java.util.BitSet;
@@ -33,6 +34,7 @@ final class AssemblyJob {
   long nextPass;
   long waitedTick = -1;
   boolean refreshMaterials;
+  boolean awaitingFullSupply = MachineConfig.assemblyNeedsAllBlocks();
   AssemblyJob(StructureService.StructureSubject owner, AssemblyPattern pattern, ServerLevel level, InteractionHand hand) {
     this.owner = owner;
     this.pattern = pattern;
@@ -65,6 +67,24 @@ final class AssemblyJob {
       materialPlanning.cancel();
     }
     report.cancel();
+  }
+
+  void restartBeforeFirstPlacement() {
+    if (materialAttempt != null) {
+      materialAttempt.cancel();
+      materialAttempt = null;
+    }
+    materialPlanning.cancel();
+    materialPlanning = null;
+    materials = null;
+    refreshMaterials = false;
+    materialCursor = 0;
+    materialDemand.clear();
+    demandPositions.clear();
+    fluidOnlyDemand.clear();
+    cursor = 0;
+    matched = 0;
+    report.nextPass();
   }
 
   static final class MaterialAttempt {

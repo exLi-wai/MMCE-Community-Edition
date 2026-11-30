@@ -43,7 +43,9 @@ abstract class ControllerBlock extends BaseEntityBlock {
   ControllerBlock(Properties properties, Entry dedicated) {
     super(properties);
     this.dedicated = dedicated;
-    registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(rollProperty(), 0).setValue(FORMED, false).setValue(HIDDEN, false).setValue(APPEARANCE, ControllerAppearanceState.UNFORMED));
+    registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH)
+                .setValue(rollProperty(), 0).setValue(FORMED, false)
+                .setValue(HIDDEN, false).setValue(APPEARANCE, ControllerAppearanceState.UNFORMED));
   }
 
   /**
@@ -64,6 +66,24 @@ abstract class ControllerBlock extends BaseEntityBlock {
   @Override
   protected RenderShape getRenderShape(BlockState state) {
     return state.getValue(HIDDEN) ? RenderShape.INVISIBLE : RenderShape.MODEL;
+  }
+
+  @Override
+  protected boolean hasAnalogOutputSignal(BlockState state) {
+    return true;
+  }
+
+  @Override
+  protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+    return ControllerAppearance.comparatorSignal(state);
+  }
+
+  @Override
+  protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
+    super.onRemove(state, level, pos, newState, isMoving);
+    if (!level.isClientSide && !state.is(newState.getBlock())) {
+      level.updateNeighbourForOutputSignal(pos, this);
+    }
   }
 
   @Override
@@ -93,14 +113,20 @@ abstract class ControllerBlock extends BaseEntityBlock {
   protected BlockState rotate(BlockState state, Rotation rotation) {
     var orientation = orientationOf(state, rollProperty());
 
-    return withOrientation(state, MachineOrientation.fromFrontAndUp(rotation.rotate(orientation.front()), rotation.rotate(orientation.up())), rollProperty());
+    return withOrientation(
+        state,
+        MachineOrientation.fromFrontAndUp(rotation.rotate(orientation.front()), rotation.rotate(orientation.up())),
+        rollProperty());
   }
 
   @Override
   protected BlockState mirror(BlockState state, Mirror mirror) {
     var orientation = orientationOf(state, rollProperty());
 
-    return withOrientation(state, MachineOrientation.fromFrontAndUp(mirror.mirror(orientation.front()), mirror.mirror(orientation.up())), rollProperty());
+    return withOrientation(
+        state,
+        MachineOrientation.fromFrontAndUp(mirror.mirror(orientation.front()), mirror.mirror(orientation.up())),
+        rollProperty());
   }
 
   @Override

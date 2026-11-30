@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [ " m ", "mrm", " m " ],
+  "key": {
+    "r": { "tag": "c:storage_blocks/redstone" },
+    "m": { "item": "mmcece:modularium_ingot" }
+  },
+  "result": { "id": "mmcece:machine_casing_plain", "count": 2 }
+}

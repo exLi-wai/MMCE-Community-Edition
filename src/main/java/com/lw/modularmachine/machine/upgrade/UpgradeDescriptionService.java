@@ -12,6 +12,7 @@ import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.ApiStatus;
 
@@ -54,14 +55,26 @@ public final class UpgradeDescriptionService {
   public static List<String> describe(ItemStack stack, boolean bus, ResourceLocation machine, BlockPos position) {
     var server = UpgradeHandlerRegistry.requireServer();
     var catalog = UpgradeCatalogService.snapshot();
-    var definition = catalog.match(stack).orElse(null);
-    if (definition == null) {
-      return List.of();
+    var lines = new ArrayList<String>();
+    int limit = bus ? MAX_BUS_LINES : UpgradeDescriptions.MAX_LINES;
+    for (var definition : catalog.matches(stack)) {
+      var registered = catalog.types().get(definition.effect().id());
+      if (registered == null) {
+        continue;
+      }
+      var next = describeType(stack, bus, machine, position, catalog, registered, definition, server);
+      if (UpgradeCatalogService.snapshot() != catalog) {
+        return List.of();
+      }
+      lines.addAll(next.subList(0, Math.min(next.size(), limit - lines.size())));
+      if (lines.size() == limit) {
+        break;
+      }
     }
-    var registered = catalog.types().get(definition.effect().id());
-    if (registered == null) {
-      return List.of();
-    }
+    return List.copyOf(lines);
+  }
+
+  private static List<String> describeType(ItemStack stack, boolean bus, ResourceLocation machine, BlockPos position, UpgradeCatalogService.Snapshot catalog, UpgradeScriptType registered, UpgradeDefinition definition, MinecraftServer server) {
     var lines = new ArrayList<String>();
     lines.add(registered.type().localizedName());
     var handler = bus ? registered.busDescription() : registered.description();
@@ -97,10 +110,7 @@ public final class UpgradeDescriptionService {
         }
       }
     }
-    if (UpgradeCatalogService.snapshot() != catalog) {
-      return List.of();
-    }
-    return List.copyOf(lines.subList(0, Math.min(lines.size(), UpgradeDescriptions.MAX_LINES)));
+    return lines;
   }
 
   static void clear() {

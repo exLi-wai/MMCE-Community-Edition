@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [ "h", "m", "c" ],
+  "key": {
+    "c": { "item": "minecraft:bucket" },
+    "h": { "item": "minecraft:hopper" },
+    "m": { "item": "mmcece:machine_casing_plain" }
+  },
+  "result": { "id": "mmcece:fluid_input_hatch_tiny", "count": 1 }
+}

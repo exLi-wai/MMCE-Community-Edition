@@ -12,6 +12,7 @@ import static com.lw.modularmachine.registry.MachineRegistries.DEDICATED_FACTORI
 import static com.lw.modularmachine.registry.MachineRegistries.FACTORY_CONTROLLER;
 import static com.lw.modularmachine.registry.MachineRegistries.ME_PATTERN_MIRROR;
 import static com.lw.modularmachine.registry.MachineRegistries.ME_PATTERN_PROVIDER;
+import static com.lw.modularmachine.registry.MachineRegistries.MODULARIUM_INGOT;
 import static com.lw.modularmachine.registry.MachineRegistries.NETWORK_PORTS;
 import static com.lw.modularmachine.registry.MachineRegistries.PARALLEL_CONTROLLERS;
 import static com.lw.modularmachine.registry.MachineRegistries.PORTS;
@@ -49,6 +50,7 @@ final class MachineCreativeTab {
     }
     PARALLEL_CONTROLLERS.values().forEach(block -> output.accept(block.get()));
     UPGRADE_BUSES.values().forEach(block -> output.accept(block.get()));
+    output.accept(MODULARIUM_INGOT.get());
     output.accept(WRENCH.get());
     output.accept(CONFIGURATION_CARD.get());
     BLUEPRINTS.values().forEach(blueprint -> output.accept(blueprint.get()));

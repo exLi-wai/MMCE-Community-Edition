@@ -21,6 +21,13 @@ public interface KeyedResourcePort {
 
   long totalSpace();
 
+  /**
+   * Extra output accepted after all matching ports have used their physical room.
+   */
+  default long overflowSpace() {
+    return 0;
+  }
+
   boolean watchInput(ReplenishmentProof proof);
 
   default boolean watchInputAmount(ReplenishmentProof proof) {

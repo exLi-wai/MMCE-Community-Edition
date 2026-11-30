@@ -3,10 +3,13 @@ package com.lw.modularmachine.integration.thaumaturge;
 import com.leclowndu93150.thaumaturge.api.aspect.AspectList;
 import com.leclowndu93150.thaumaturge.api.aspect.IAspect;
 import com.leclowndu93150.thaumaturge.api.aspect.IAspectSource;
+import com.leclowndu93150.thaumaturge.api.aspect.TTAspects;
+import com.leclowndu93150.thaumaturge.api.aura.AuraHelper;
 import com.leclowndu93150.thaumaturge.api.essentia.EssentiaCapabilities;
 import com.leclowndu93150.thaumaturge.api.essentia.EssentiaPull;
 import com.leclowndu93150.thaumaturge.api.essentia.IEssentiaConduit;
 import com.lw.modularmachine.config.MachineConfig;
+import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.HashMap;
 import java.util.Map;
@@ -24,19 +27,105 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
   private static final int REMOTE_OFFER_TICKS = 240;
   private static final int MAX_REMOTE_OFFERS = 64;
   private final Map<ResourceLocation, Long> remoteOffers = new HashMap<>();
+  private final int outputCapacity;
+  private final String fullAction;
+  private double committedPollution;
 
   public PipeEssentiaHatch(BlockPos position, BlockState state) {
     this(position, state, state.is(MachineRegistries.ESSENTIA_INPUT.get()));
   }
 
   private PipeEssentiaHatch(BlockPos position, BlockState state, boolean input) {
-    super(MachineRegistries.PIPE_ESSENTIA_ENTITY.get(), position, state, input,
-        input ? CAPACITY : MachineConfig.essentiaOutputCapacity());
+    super(MachineRegistries.PIPE_ESSENTIA_ENTITY.get(), position, state, input, input ? CAPACITY : Integer.MAX_VALUE);
+    outputCapacity = MachineConfig.essentiaOutputCapacity();
+    fullAction = MachineConfig.essentiaOutputFullAction();
   }
 
   @Override
   protected int savedAmountLimit() {
-    return input ? CAPACITY : MachineConfig.MAX_ESSENTIA_OUTPUT_CAPACITY;
+    // Random spills drain overfilled stock over time, including across restarts or
+    // mode changes.
+    return input ? CAPACITY : Integer.MAX_VALUE;
+  }
+
+  @Override
+  public long totalSpace() {
+    return !input && live() ? remainingCapacity() : 0;
+  }
+
+  @Override
+  public long overflowSpace() {
+    if (input || !live()) {
+      return 0;
+    }
+    return switch (fullAction) {
+      case "spill_random" -> stock.space() - remainingCapacity();
+      case "spill_all" -> Long.MAX_VALUE;
+      default -> 0;
+    };
+  }
+
+  private long remainingCapacity() {
+    return Math.max(0, outputCapacity - stock.total());
+  }
+
+  @Override
+  protected RecipeResourceParticipant acquireStock(ResourceLocation key, long delta) {
+    if (input || delta <= remainingCapacity() || fullAction.equals("spill_random")) {
+      return super.acquireStock(key, delta);
+    }
+    if (!fullAction.equals("spill_all")) {
+      throw new IllegalStateException("Essentia output exceeds hatch capacity");
+    }
+    long stored = remainingCapacity();
+    var lease = super.acquireStock(key, stored);
+    double excessPollution = (delta - stored) * fluxPerUnit(key);
+    return commit -> {
+      lease.resolve(commit);
+      if (commit) {
+        committedPollution += excessPollution;
+      }
+    };
+  }
+
+  private static double fluxPerUnit(ResourceLocation key) {
+    return TTAspects.VITIUM.location().equals(key) ? 1.0 : 0.25;
+  }
+
+  @Override
+  protected long phialRecoveryLimit() {
+    return input ? super.phialRecoveryLimit() : MachineConfig.MAX_ESSENTIA_OUTPUT_CAPACITY;
+  }
+
+  @Override
+  void dropContents() {
+    long excess = Math.max(0, stock.total() - phialRecoveryLimit());
+    super.dropContents();
+    if (excess == 0) {
+      return;
+    }
+    double pollution = 0;
+    for (var key : stock.keys()) {
+      long spilled = -stock.move(key, -Math.min(excess, stock.amount(key)), false);
+      pollution += spilled * fluxPerUnit(key);
+      excess -= spilled;
+      if (excess == 0) {
+        break;
+      }
+    }
+    if (pollution > 0) {
+      AuraHelper.polluteAura(level, worldPosition, (float) pollution, true);
+    }
+  }
+
+  @Override
+  public void publish() {
+    super.publish();
+    if (committedPollution > 0) {
+      float pollution = (float) committedPollution;
+      committedPollution = 0;
+      AuraHelper.polluteAura(level, worldPosition, pollution, true);
+    }
   }
 
   @Override
@@ -93,7 +182,17 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
 
   @Override
   public void tickHatch() {
-    if (!input || !mutable() || Math.floorMod(level.getGameTime() + worldPosition.asLong(), 10) != 0) {
+    if (!input) {
+      if (fullAction.equals("spill_random") && stock.total() > outputCapacity && mutable()) {
+        var keys = stock.keys();
+        var key = keys.get(level.random.nextInt(keys.size()));
+        stock.move(key, -1, false);
+        setChanged();
+        AuraHelper.polluteAura(level, worldPosition, (float) fluxPerUnit(key), true);
+      }
+      return;
+    }
+    if (!mutable() || Math.floorMod(level.getGameTime() + worldPosition.asLong(), 10) != 0) {
       return;
     }
     var key = requested();

@@ -67,6 +67,23 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
     return active != null;
   }
 
+  /**
+   * Average physical slot fullness; retained extraction-only slots keep their
+   * original stack capacity.
+   */
+  public double committedFillRatio() {
+    threadCheck.run();
+    var contents = active == null ? stacks : active.before;
+    double fill = 0;
+    for (var stack : contents) {
+      if (!stack.isEmpty()) {
+        int capacity = Math.min(slotLimit, stack.getMaxStackSize());
+        fill += Math.min(1.0, (double) stack.getCount() / capacity);
+      }
+    }
+    return contents.isEmpty() ? 0 : fill / contents.size();
+  }
+
   @Override
   public int getSlots() {
     readAllowed();
@@ -278,7 +295,10 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
     changed.run();
   }
 
-  /** Vanilla menu moves can change a live stack's count before calling Slot.setChanged(). */
+  /**
+   * Vanilla menu moves can change a live stack's count before calling
+   * Slot.setChanged().
+   */
   public void menuSlotChanged(int slot) {
     if (observedCounts != null && observedCounts[slot] != stacks.get(slot).getCount()) {
       writeAllowed();

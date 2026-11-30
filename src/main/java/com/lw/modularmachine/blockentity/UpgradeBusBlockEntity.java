@@ -81,7 +81,11 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     super(MachineRegistries.UPGRADE_BUS_ENTITY.get(), pos, state);
     tier = ((UpgradeBusBlock) state.getBlock()).tier();
     slots = MachineConfig.upgradeBusSlots(tier);
-    inventory = new TransactionalItemStackHandler(slots, this::requireMutationThread, this::beforeInventoryChange, this::onInventoryChanged);
+    inventory = new TransactionalItemStackHandler(
+        slots,
+        this::requireMutationThread,
+        this::beforeInventoryChange,
+        this::onInventoryChanged);
     rebuildContexts();
   }
 
@@ -141,7 +145,8 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
   private UpgradeBusContext context(ResourceLocation machine) {
     requireMutationThread();
     var result = contexts.get(machine);
-    return result != null ? result : UpgradeBusContext.unavailable(machine, upgradeRevision, UpgradeCatalogService.snapshot().epoch());
+    return result != null ? result : UpgradeBusContext
+        .unavailable(machine, upgradeRevision, UpgradeCatalogService.snapshot().epoch());
   }
 
   private UpgradeBusContext context(UpgradeBusOwner factory) {
@@ -392,10 +397,12 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
             itemProof = null;
           }
         }
-        var definition = definitions.match(stack).orElse(null);
-        if (definition != null && definition.compatibility().allows(factory.machineId())) {
+        for (var definition : definitions.matches(stack)) {
+          if (!definition.compatibility().allows(factory.machineId())) {
+            continue;
+          }
           if (definition.tickCost().present()) {
-            actual.add(new StartCostSlot(slot, definition.tickCost()));
+            StartCostSlot.add(actual, slot, definition.tickCost());
           }
           actualData.add(definition, slot);
           actualFinishData.add(definition, slot);
@@ -792,11 +799,20 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     }
   }
 
-  public record StartCostSlot(int stackSlot, UpgradeStartCost cost) {
+  public record StartCostSlot(int stackSlot, UpgradeStartCost.Total cost) {
     public StartCostSlot {
       Objects.requireNonNull(cost, "cost");
-      if (stackSlot < 0 || stackSlot >= UpgradeCatalog.MAX_SLOTS || !cost.present()) {
+      if (stackSlot < 0 || stackSlot >= UpgradeCatalog.MAX_SLOTS || cost.consume() == 0 && cost.durability() == 0) {
         throw new IllegalArgumentException("Invalid upgrade start cost slot");
+      }
+    }
+
+    /** Called in physical slot order while compiling and auditing the same bus. */
+    public static void add(List<StartCostSlot> slots, int slot, UpgradeStartCost charge) {
+      if (!slots.isEmpty() && slots.getLast().stackSlot() == slot) {
+        slots.set(slots.size() - 1, new StartCostSlot(slot, slots.getLast().cost().plus(charge)));
+      } else {
+        slots.add(new StartCostSlot(slot, new UpgradeStartCost.Total(charge.durability(), charge.consume())));
       }
     }
   }
@@ -1092,7 +1108,8 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     if (lifecycleNotification
         || rebuildingCatalog
         || inventory.isInTransaction()
-        || level instanceof ServerLevel && (RecipeLifecyclePublisher.isDispatching() || SmartInterfaceEventPublisher.isDispatching())) {
+        || level instanceof ServerLevel
+            && (RecipeLifecyclePublisher.isDispatching() || SmartInterfaceEventPublisher.isDispatching())) {
       throw new IllegalStateException("Upgrade bus load during an active transaction or callback");
     }
   }

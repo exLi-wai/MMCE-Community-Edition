@@ -103,14 +103,29 @@ public record UpgradeBusContext(
     var finishGroups = new UpgradeRuntimeDataHandlers.Subscriptions(UpgradeRuntimeData.Phase.FINISHED);
     try {
       var slots = new ArrayList<Selected>();
+      for (int index = 0; index < contents.size(); index++) {
+        var stack = contents.get(index);
+        var matches = definitions.matches(stack);
+        if (matches.isEmpty() && UpgradeEntryResolver.isMarked(stack)) {
+          slots.add(new Selected(index, stack, null));
+        }
+        if (matches.size() > 1 && UpgradeEntryResolver.hasNumericOverride(stack)) {
+          throw new IllegalArgumentException("Numeric upgrade override requires one fixed definition");
+        }
+        for (var definition : matches) {
+          slots.add(new Selected(index, stack, definition));
+        }
+        if (slots.size() > UpgradeCatalog.MAX_SLOTS) {
+          throw new IllegalArgumentException("Too many installed upgrades on one bus");
+        }
+      }
       var costs = new ArrayList<UpgradeBusBlockEntity.StartCostSlot>();
       boolean checksRequired = false, modifiersRequired = false, costsRequired = false, itemDataRequired = false,
           busDataRequired = false;
       boolean runtimeDataRequired = false;
-      for (int index = 0; index < contents.size(); index++) {
-        var stack = contents.get(index);
-        var definition = definitions.match(stack).orElse(null);
-        slots.add(new Selected(index, stack, definition));
+      for (var selected : slots) {
+        var definition = selected.definition();
+        int index = selected.slot();
         if (definition == null || !definition.compatibility().allows(machine)) {
           continue;
         }
@@ -121,10 +136,10 @@ public record UpgradeBusContext(
         busDataRequired |= definition.startBusDataHandler() != null;
         runtimeDataRequired |= definition.tickDataHandler() != null || definition.finishDataHandler() != null;
         if (definition.startCost().present()) {
-          costs.add(new UpgradeBusBlockEntity.StartCostSlot(index, definition.startCost()));
+          UpgradeBusBlockEntity.StartCostSlot.add(costs, index, definition.startCost());
         }
         if (definition.tickCost().present()) {
-          tickCosts.add(new UpgradeBusBlockEntity.StartCostSlot(index, definition.tickCost()));
+          UpgradeBusBlockEntity.StartCostSlot.add(tickCosts, index, definition.tickCost());
         }
         runtimeGroups.add(definition, index);
         finishGroups.add(definition, index);

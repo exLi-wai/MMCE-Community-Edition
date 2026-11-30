@@ -232,7 +232,7 @@ public final class UpgradeTickCosts {
       var beforeData = bus.busDataSnapshot();
       for (var cost : costs) {
         var stack = prepared.get(cost.stackSlot());
-        if (canPay(cost.cost(), stack)) {
+        if (cost.cost().maxRuns(stack) >= instances) {
           prepared.set(cost.stackSlot(), cost.cost().apply(stack, Math.toIntExact(instances)));
         } else {
           status = Status.INSUFFICIENT;

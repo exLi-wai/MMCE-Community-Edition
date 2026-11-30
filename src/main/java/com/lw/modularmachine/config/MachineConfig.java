@@ -38,6 +38,7 @@ public final class MachineConfig {
   public static final ModConfigSpec.IntValue FACTORY_SEARCH_WORK;
   public static final ModConfigSpec.IntValue FACTORY_OUTPUT_WORK;
   public static final ModConfigSpec.ConfigValue<String> ASSEMBLY_ITEM;
+  private static final ModConfigSpec.BooleanValue ASSEMBLY_NEED_ALL_BLOCKS;
   public static final ModConfigSpec.IntValue ASSEMBLY_TIME_BUDGET_MILLIS;
   public static final ModConfigSpec.IntValue ASSEMBLY_WORK_PER_TICK;
   public static final ModConfigSpec.IntValue ASSEMBLY_SLICE_WORK;
@@ -52,6 +53,7 @@ public final class MachineConfig {
   private static final Map<EmberHatchTier, ModConfigSpec.IntValue> EMBER_CAPACITIES;
   private static final Map<StarlightInputTier, ModConfigSpec.IntValue> STARLIGHT_CAPACITIES;
   private static final ModConfigSpec.IntValue ESSENTIA_OUTPUT_CAPACITY;
+  private static final ModConfigSpec.ConfigValue<String> ESSENTIA_OUTPUT_FULL_ACTION;
   private static final ModConfigSpec.IntValue SPARK_MANA_CAPACITY;
   private static final ModConfigSpec.IntValue AURA_INPUT_CAPACITY;
   private static final ModConfigSpec.LongValue LASER_INPUT_CAPACITY;
@@ -60,40 +62,37 @@ public final class MachineConfig {
   static {
     ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
     builder.translation("mmcece.config.general").push("general");
-    RECIPE_COMMAND_PERMISSION_LEVEL = builder.translation("mmcece.config.general.recipeCommandPermissionLevel")
-            .comment("Maximum command permission for registered recipe actions," +
-                    " between 0 and 2. Owner sources also retain the owner's actual permission ceiling."
-            )
-            .defineInRange("recipe-command-permission-level", 2, 0, 2);
-    ENABLE_SECURITY_SYSTEM = builder.translation("mmcece.config.general.enableSecuritySystem")
-            .comment("Prevent non-creative players from breaking another player's controller or placing a controller item owned by another player.",
-                    "Unowned controllers remain usable. This does not restrict GUI access or change paid recipe runs."
-            )
-            .define("enable-security-system", false);
+    RECIPE_COMMAND_PERMISSION_LEVEL = builder.translation("mmcece.config.general.recipeCommandPermissionLevel").comment(
+        "Maximum command permission for registered recipe actions," + " between 0 and 2. Owner sources also retain the owner's actual permission ceiling.")
+        .defineInRange("recipe-command-permission-level", 2, 0, 2);
+    ENABLE_SECURITY_SYSTEM = builder.translation("mmcece.config.general.enableSecuritySystem").comment(
+        "Prevent non-creative players from breaking another player's controller or placing a controller item owned by another player.",
+        "Unowned controllers remain usable. This does not restrict GUI access or change paid recipe runs.")
+        .define("enable-security-system", false);
     CLEAN_CUSTOM_DATA_ON_STRUCTURE_CHECK_FAILED = builder
         .translation("mmcece.config.general.cleanCustomDataOnStructureCheckFailed")
-        .comment("Clear only controller-owned script custom data and custom modifiers after a definite structure mismatch.",
-                "Pending verification, unloaded chunks, rotation and definition reload do not clear script data.",
-                "Inventories, upgrade-source data and paid recipe runs are preserved."
-        )
+        .comment(
+            "Clear only controller-owned script custom data and custom modifiers after a definite structure mismatch.",
+            "Pending verification, unloaded chunks, rotation and definition reload do not clear script data.",
+            "Inventories, upgrade-source data and paid recipe runs are preserved.")
         .define("clean-custom-data-on-structure-check-failed", false);
     ENABLE_DURATION_MULTIPLIER = builder.translation("mmcece.config.general.enableDurationMultiplier")
         .comment(
             "Scale per-tick energy by original duration / modified duration when compiling new recipe candidates.",
-            "Paid runs retain their frozen duration and energy cost. Fluid costs do not use this multiplier."
-        )
+            "Paid runs retain their frozen duration and energy cost. Fluid costs do not use this multiplier.")
         .define("enable-duration-multiplier", false);
     DEFAULT_FAILURE_ACTION = builder.translation("mmcece.config.general.defaultFailureAction")
         .comment("Default progress policy for recipes without an explicit failure_action: reset, still or decrease.")
-        .define("default-failure-actions",
+        .define(
+            "default-failure-actions",
             "still",
-            value -> value instanceof String action && Set.of("reset", "still", "decrease").contains(action)
-        );
+            value -> value instanceof String action && Set.of("reset", "still", "decrease").contains(action));
     builder.pop();
     builder.translation("mmcece.config.structure_detection").push("structure_detection");
 
     CONSERVATIVE_COMMIT_CHECK = builder.translation("mmcece.config.structure_detection.conservativeProductionCheck")
-        .comment("Keep enabled until all external mutation paths are audited; a full check precedes actual production, not idle ticks.")
+        .comment(
+            "Keep enabled until all external mutation paths are audited; a full check precedes actual production, not idle ticks.")
         .define("conservativeProductionCheck", true);
     builder.pop();
     builder.translation("mmcece.config.item_recipe").push("item_recipe");
@@ -105,9 +104,9 @@ public final class MachineConfig {
     builder.translation("mmcece.config.factory_controller").push("factory_controller");
 
     DEFAULT_FACTORY_MAX_THREADS = builder.translation("mmcece.config.factory_controller.defaultMaxThreads")
-        .comment("Default maximum number of recipe threads per factory, separate from the per-tick work budget.",
-                "Machine factory.maximum_threads overrides this default; reload machine definitions to apply changes."
-        )
+        .comment(
+            "Default maximum number of recipe threads per factory, separate from the per-tick work budget.",
+            "Machine factory.maximum_threads overrides this default; reload machine definitions to apply changes.")
         .defineInRange("default-factory-max-thread", 10, 1, FactoryThreadStateCodec.MAX_THREADS);
     FACTORY_THREADS_PER_TICK = builder.translation("mmcece.config.factory_controller.threadsPerTick")
         .comment("Maximum number of factory recipe threads visited per controller tick.")
@@ -122,35 +121,44 @@ public final class MachineConfig {
     builder.translation("mmcece.config.parallel_controller").push("parallel_controller");
 
     MACHINE_PARALLEL_DEFAULT = builder.translation("mmcece.config.parallel_controller.machineDefault")
-        .comment("Default machine parallelizable value; explicit machine declarations override it.",
-                "Reload machine definitions after changing this default."
-        )
+        .comment(
+            "Default machine parallelizable value; explicit machine declarations override it.",
+            "Reload machine definitions after changing this default.")
         .define("machine-parallelize-enabled-bydefault", true);
     RECIPE_PARALLEL_DEFAULT = builder.translation("mmcece.config.parallel_controller.recipeDefault")
-        .comment("Default recipe parallelized value; explicit recipe declarations override it.",
-                "New candidates use this default, while paid runs keep their frozen instance count."
-        )
+        .comment(
+            "Default recipe parallelized value; explicit recipe declarations override it.",
+            "New candidates use this default, while paid runs keep their frozen instance count.")
         .define("recipe-parallelize-enabled-bydefault", true);
     DEFAULT_MAX_MACHINE_PARALLELISM = builder.translation("mmcece.config.parallel_controller.defaultMaximum")
-        .comment("Default machine parallel.maximum; explicit machine declarations override it.",
-                "Reload machine definitions after changing this default. Actual resources still limit admission."
-        )
+        .comment(
+            "Default machine parallel.maximum; explicit machine declarations override it.",
+            "Reload machine definitions after changing this default. Actual resources still limit admission.")
         .defineInRange("max-machine-parallelism", 2048, 1, Integer.MAX_VALUE);
     var maxima = new EnumMap<ParallelControllerTier, ModConfigSpec.IntValue>(ParallelControllerTier.class);
     for (var tier : ParallelControllerTier.values()) {
       if (!tier.configurable()) {
         continue;
       }
-      maxima.put(tier, builder.translation("mmcece.config.parallel_controller." + tier.path()).defineInRange(tier.path(), tier.defaultMaximum(), 1, Integer.MAX_VALUE));
+      maxima.put(
+          tier,
+          builder.translation("mmcece.config.parallel_controller." + tier.path())
+              .defineInRange(tier.path(), tier.defaultMaximum(), 1, Integer.MAX_VALUE));
     }
     PARALLEL_CONTROLLER_MAXIMA = Map.copyOf(maxima);
     builder.pop();
     builder.translation("mmcece.config.auto_assembly").push("auto_assembly");
     ASSEMBLY_ITEM = builder.translation("mmcece.config.auto_assembly.itemName")
-        .comment("Item used in the main hand to right-click a controller and start construction without projection.",
-                "Legacy itemName binding; unknown item IDs fall back to minecraft:stick. The item is not consumed."
-        )
-        .define("itemName", "minecraft:stick", value -> value instanceof String name && ResourceLocation.tryParse(name) != null);
+        .comment(
+            "Item used in the main hand to right-click a controller and start construction without projection.",
+            "Legacy itemName binding; unknown item IDs fall back to minecraft:stick. The item is not consumed.")
+        .define(
+            "itemName",
+            "minecraft:stick",
+            value -> value instanceof String name && ResourceLocation.tryParse(name) != null);
+    ASSEMBLY_NEED_ALL_BLOCKS = builder.translation("mmcece.config.auto_assembly.needAllBlocks")
+        .comment("Require materials for the whole remaining structure before starting survival placement.")
+        .define("needAllBlocks", false);
     ASSEMBLY_TIME_BUDGET_MILLIS = builder.translation("mmcece.config.auto_assembly.timeBudgetMillis").comment(
         "Shared server-thread time budget for survival material planning and construction each tick, in milliseconds.",
         "Individual capability and placement callbacks finish atomically and cannot be preempted.")
@@ -159,9 +167,9 @@ public final class MachineConfig {
         .comment("Maximum shared material capture and construction work each tick; the time budget also applies.")
         .defineInRange("workPerTick", 4096, 1, 262144);
     ASSEMBLY_SLICE_WORK = builder.translation("mmcece.config.auto_assembly.sliceWork")
-        .comment("Maximum work for one player's construction slice before rotating to the next player.",
-                "A player may receive more slices in the same tick while shared budget remains."
-        )
+        .comment(
+            "Maximum work for one player's construction slice before rotating to the next player.",
+            "A player may receive more slices in the same tick while shared budget remains.")
         .defineInRange("sliceWork", 64, 1, 4096);
     builder.pop();
 
@@ -186,11 +194,16 @@ public final class MachineConfig {
         "Ordinary output hatch capacity in essentia units."
     )
         .defineInRange("essentia_output", 4_096, 1, MAX_ESSENTIA_OUTPUT_CAPACITY);
+    ESSENTIA_OUTPUT_FULL_ACTION = builder.translation("mmcece.config.addon_hatch.essentia_output_full_action").comment(
+        "Ordinary essentia output hatch overflow: halt, spill_random (one unit per tick), or spill_all (the entire excess on output).")
+        .worldRestart().define(
+            "essentia_output_full_action",
+            "halt",
+            value -> value instanceof String action && Set.of("halt", "spill_random", "spill_all").contains(action));
     SPARK_MANA_CAPACITY = addonCapacity(
         builder,
         "spark_mana",
-        "Capacity in Mana, shared by both spark hatch directions."
-    )
+        "Capacity in Mana, shared by both spark hatch directions.")
         .defineInRange("spark_mana", 1_000_000, 1, Integer.MAX_VALUE);
     AURA_INPUT_CAPACITY = addonCapacity(builder, "aura_input", "Local input buffer capacity in Nature's Aura units.")
         .defineInRange("aura_input", 500_000, 1, Integer.MAX_VALUE);
@@ -202,8 +215,9 @@ public final class MachineConfig {
     builder.translation("mmcece.config.addon_hatch.ember").push("ember");
     var emberCapacities = new EnumMap<EmberHatchTier, ModConfigSpec.IntValue>(EmberHatchTier.class);
     for (var tier : EmberHatchTier.values()) {
-      emberCapacities.put(tier,
-              addonCapacity(builder, "ember." + tier.path(), "Capacity in whole Ember units.")
+      emberCapacities.put(
+          tier,
+          addonCapacity(builder, "ember." + tier.path(), "Capacity in whole Ember units.")
               .defineInRange(tier.path(), tier.capacity(), 1, Integer.MAX_VALUE));
     }
     EMBER_CAPACITIES = Map.copyOf(emberCapacities);
@@ -212,8 +226,9 @@ public final class MachineConfig {
     builder.translation("mmcece.config.addon_hatch.starlight").push("starlight");
     var starlightCapacities = new EnumMap<StarlightInputTier, ModConfigSpec.IntValue>(StarlightInputTier.class);
     for (var tier : StarlightInputTier.values()) {
-      starlightCapacities.put(tier,
-              addonCapacity(builder, "starlight." + tier.path(), "Capacity in whole Starlight units.")
+      starlightCapacities.put(
+          tier,
+          addonCapacity(builder, "starlight." + tier.path(), "Capacity in whole Starlight units.")
               .defineInRange(tier.path(), tier.capacity(), 1, Integer.MAX_VALUE / 1_000));
     }
     STARLIGHT_CAPACITIES = Map.copyOf(starlightCapacities);
@@ -270,6 +285,10 @@ public final class MachineConfig {
     return milliseconds * 1_000_000L;
   }
 
+  public static boolean assemblyNeedsAllBlocks() {
+    return SPEC.isLoaded() && ASSEMBLY_NEED_ALL_BLOCKS.get();
+  }
+
   public static int assemblyWorkPerTick() {
     return SPEC.isLoaded() ? ASSEMBLY_WORK_PER_TICK.get() : 4096;
   }
@@ -309,6 +328,10 @@ public final class MachineConfig {
 
   public static int essentiaOutputCapacity() {
     return configuredCapacity(ESSENTIA_OUTPUT_CAPACITY);
+  }
+
+  public static String essentiaOutputFullAction() {
+    return SPEC.isLoaded() ? ESSENTIA_OUTPUT_FULL_ACTION.get() : ESSENTIA_OUTPUT_FULL_ACTION.getDefault();
   }
 
   public static int sparkManaCapacity() {
@@ -354,8 +377,7 @@ public final class MachineConfig {
   }
 
   private static ModConfigSpec.Builder addonCapacity(ModConfigSpec.Builder builder, String key, String comment) {
-    return builder.translation("mmcece.config.addon_hatch." + key)
-            .comment(comment, "Re-enter the world after changing. Keep client and server values matching.").worldRestart();
+    return builder.translation("mmcece.config.addon_hatch." + key).comment(comment, "Re-enter the world after changing. Keep client and server values matching.").worldRestart();
   }
 
   private static <T extends Number> T configuredCapacity(ModConfigSpec.ConfigValue<T> value) {

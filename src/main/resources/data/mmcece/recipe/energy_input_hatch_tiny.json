@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [ " d ", "dmd", "ere" ],
+  "key": {
+    "r": { "tag": "c:storage_blocks/redstone" },
+    "e": { "item": "minecraft:repeater" },
+    "d": { "tag": "c:dusts/redstone" },
+    "m": { "item": "mmcece:machine_casing_plain" }
+  },
+  "result": { "id": "mmcece:energy_input_hatch_tiny", "count": 1 }
+}
