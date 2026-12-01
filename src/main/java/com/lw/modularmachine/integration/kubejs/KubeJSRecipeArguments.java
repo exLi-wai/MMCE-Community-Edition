@@ -1,9 +1,16 @@
 package com.lw.modularmachine.integration.kubejs;
 
 import com.lw.modularmachine.util.math.ExactIntegers;
+import com.lw.modularmachine.api.recipe.ChemicalRequirement;
+import dev.latvian.mods.kubejs.plugin.builtin.wrapper.ItemWrapper;
+import dev.latvian.mods.rhino.Context;
 import java.math.BigDecimal;
 import java.util.Objects;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.neoforged.neoforge.fluids.FluidStack;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.ApiStatus;
 
 /**
@@ -13,6 +20,43 @@ import org.jetbrains.annotations.ApiStatus;
 @ApiStatus.Internal
 final class KubeJSRecipeArguments {
   private KubeJSRecipeArguments() {
+  }
+
+  @Nullable
+  static Ingredient itemIngredient(Object value) {
+    if (value instanceof CharSequence text && text.toString().startsWith("#")) {
+      return KubeJSIngredientArrayBuilder.tagIngredient(text.toString());
+    }
+    return value instanceof Ingredient ingredient ? ingredient : null;
+  }
+
+  static ItemStack itemStack(Context context, Object value) {
+    return value instanceof ItemStack stack ? stack : ItemWrapper.wrap(context, value);
+  }
+
+  static long itemAmount(Object amount) {
+    if (amount instanceof Number number) {
+      return integer(number, "item amount", 1, Long.MAX_VALUE);
+    }
+    if (amount instanceof CharSequence text) {
+      return integer(text.toString(), "item amount", 1, Long.MAX_VALUE);
+    }
+    throw new IllegalArgumentException("Expected a numeric item amount or an exact decimal string");
+  }
+
+  static KubeJSIngredientArrayBuilder.IngredientArrayPrimer catalyst(Context context, Object value) {
+    if (value instanceof KubeJSIngredientArrayBuilder.IngredientArrayPrimer primer) {
+      return primer;
+    }
+    var group = KubeJSIngredientArrayBuilder.newBuilder();
+    if (value instanceof FluidStack fluid) {
+      return group.addIngredient(fluid);
+    }
+    if (value instanceof ChemicalRequirement chemical) {
+      return group.addIngredient(chemical);
+    }
+    var ingredient = itemIngredient(value);
+    return ingredient != null ? group.addIngredient(ingredient) : group.addIngredient(itemStack(context, value));
   }
 
   static ResourceLocation identifier(String text, String field) {

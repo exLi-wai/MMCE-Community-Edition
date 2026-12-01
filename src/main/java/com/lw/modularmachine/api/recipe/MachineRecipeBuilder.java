@@ -33,6 +33,7 @@ public final class MachineRecipeBuilder {
   private final int duration;
   private final List<ItemAmount> inputs = new ArrayList<>();
   private final List<ItemAmount> outputs = new ArrayList<>();
+  private final List<IngredientArrayData.Group> ingredientInputs = new ArrayList<>();
   private final List<FluidRequirement> fluidInputs = new ArrayList<>();
   private final List<FluidRequirement> fluidOutputs = new ArrayList<>();
   private final List<ChemicalRequirement> chemicalInputs = new ArrayList<>();
@@ -231,6 +232,11 @@ public final class MachineRecipeBuilder {
     return this;
   }
 
+  public MachineRecipeBuilder ingredientArrayInput(IngredientArrayData.Group group) {
+    ingredientInputs.add(Objects.requireNonNull(group, "group"));
+    return this;
+  }
+
   public MachineRecipeBuilder itemOutput(ItemStack stack, long amount) {
     return itemOutput(stack, amount, 1, "");
   }
@@ -365,7 +371,7 @@ public final class MachineRecipeBuilder {
         selectors,
         executionOptions,
         RecipeScriptOptions.NONE,
-        IngredientArrayData.NONE,
+        new IngredientArrayData(ingredientInputs),
         TriggeredResourceData.NONE,
         modifiers,
         false

@@ -71,8 +71,7 @@ final class MachineBlockEntityFactories {
   static BlockEntityType<MachineControllerBlockEntity> machineController() {
     return BlockEntityType.Builder.of(
         MachineControllerBlockEntity::new,
-        Stream.concat(Stream.of(CONTROLLER.get()), DEDICATED_CONTROLLERS.values().stream().map(DeferredBlock::get))
-            .toArray(Block[]::new))
+        Stream.concat(Stream.of(CONTROLLER.get()), DEDICATED_CONTROLLERS.values().stream().map(DeferredBlock::get)).toArray(Block[]::new))
         .build(null);
   }
 
@@ -103,9 +102,7 @@ final class MachineBlockEntityFactories {
 
   static BlockEntityType<EmberInputHatchBlockEntity> emberInputHatch() {
     return BlockEntityType.Builder
-        .of(
-            EmberInputHatchBlockEntity::new,
-            MachineRegistries.EMBER_INPUT_HATCHES.values().stream().map(DeferredBlock::get).toArray(Block[]::new))
+        .of(EmberInputHatchBlockEntity::new, MachineRegistries.EMBER_INPUT_HATCHES.values().stream().map(DeferredBlock::get).toArray(Block[]::new))
         .build(null);
   }
 

@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jetbrains.annotations.ApiStatus;
@@ -88,8 +89,11 @@ public final class PatternProductionService {
       UpgradeSnapshot upgrades) {
   }
 
-  private record Declaration(Map<String, Map<PatternResourceKey, Long>> inputs, Map<PatternResourceKey, Long> outputs) {
-    private static final Declaration INVALID = new Declaration(Map.of(), Map.of());
+  private record Declaration(
+      Map<String, Map<PatternResourceKey, Long>> inputs,
+      Map<PatternResourceKey, Long> outputs,
+      PatternIngredientInputs ingredients) {
+    private static final Declaration INVALID = new Declaration(Map.of(), Map.of(), PatternIngredientInputs.NONE);
   }
 
   /** Called with the actual ordinary or factory-thread context catalog. */
@@ -341,7 +345,7 @@ public final class PatternProductionService {
                 var recipe = catalog.definition(candidate.id());
                 return recipe != null
                     && recipe.executionOptions().accepts(key.thread())
-                    && matches(pattern, gateway.selector(), recipe, upgrades, level);
+                    && matches(pattern, gateway.selector(), recipe, upgrades, level.registryAccess());
               });
             });
             if (matches) {
@@ -419,7 +423,8 @@ public final class PatternProductionService {
     var upgrades = ticket.owner() instanceof MachineControllerBlockEntity ? ticket
         .ordinaryUpgrades() : currentUpgrades(ticket.owner(), factoryThread);
 
-    return upgrades != null && matches(source.definition(), source.selector(), recipe, upgrades, ticket.level());
+    return upgrades != null
+        && matches(source.definition(), source.selector(), recipe, upgrades, ticket.level().registryAccess());
   }
 
   /**
@@ -440,7 +445,7 @@ public final class PatternProductionService {
     return fixed ? Math.min(limit, 1) : limit;
   }
 
-  private static boolean matches(PatternRecipeDefinition pattern, String selector, MachineRecipe recipe, UpgradeSnapshot upgrades, ServerLevel level) {
+  static boolean matches(PatternRecipeDefinition pattern, String selector, MachineRecipe recipe, UpgradeSnapshot upgrades, HolderLookup.Provider registries) {
     TickCosts costs;
     try {
       costs = new TickCosts(
@@ -454,22 +459,22 @@ public final class PatternProductionService {
     if (cache.size() >= 64 && !cache.containsKey(costs)) {
       cache.clear();
     }
-    var declaration = cache.computeIfAbsent(costs, ignored -> declaration(recipe, costs, level));
+    var declaration = cache.computeIfAbsent(costs, ignored -> declaration(recipe, costs, registries));
     if (declaration == Declaration.INVALID) {
       return false;
     }
     var input = declaration.inputs().getOrDefault(selector, Map.of());
 
-    return pattern.matchesNativeDeclaration(input, declaration.outputs());
+    return declaration.ingredients().resolve(pattern.inputs(), input, selector, registries)
+        .filter(resolved -> pattern.matchesNativeDeclaration(resolved, declaration.outputs())).isPresent();
   }
 
-  private static Declaration declaration(MachineRecipe recipe, TickCosts costs, ServerLevel level) {
+  private static Declaration declaration(MachineRecipe recipe, TickCosts costs, HolderLookup.Provider registries) {
     var inputs = new HashMap<String, Map<PatternResourceKey, Long>>();
     var outputs = new HashMap<PatternResourceKey, Long>();
     try {
       if (!recipe.itemPayments().isEmpty()
           || !recipe.triggeredResources().isEmpty()
-          || !recipe.ingredientArrays().inputs().isEmpty()
           || !recipe.ingredientArrays().randomOutputs().isEmpty()
           || !recipe.triggeredResources().rows().isEmpty()
           || recipe.inputs().stream().anyMatch(row -> row.minimumAmount() != row.amount())
@@ -487,21 +492,22 @@ public final class PatternProductionService {
           || recipe.scriptOptions().itemCallbacks().stream().anyMatch(value -> !value.modifiers().isEmpty())) {
         return Declaration.INVALID;
       }
+      var ingredients = PatternIngredientInputs.capture(recipe.ingredientArrays().inputs(), registries);
       for (var item : recipe.inputs()) {
         if (item.chance() != 1 || item.ignoresComponents()) {
           return Declaration.INVALID;
         }
         add(
             inputs.computeIfAbsent(item.selector(), ignored -> new HashMap<>()),
-            new NetworkPortResource.Item(item.prototype(level.registryAccess())),
+            new NetworkPortResource.Item(item.prototype(registries)),
             item.amount(),
-            level);
+            registries);
       }
       for (var item : recipe.outputs()) {
         if (item.chance() != 1 || item.ignoresComponents()) {
           return Declaration.INVALID;
         }
-        add(outputs, new NetworkPortResource.Item(item.prototype(level.registryAccess())), item.amount(), level);
+        add(outputs, new NetworkPortResource.Item(item.prototype(registries)), item.amount(), registries);
       }
       for (var row : recipe.fluidInputRequirements()) {
         var fluid = row.stack();
@@ -509,10 +515,10 @@ public final class PatternProductionService {
             inputs.computeIfAbsent(row.selector(recipe.selectors().fluidInput()), ignored -> new HashMap<>()),
             new NetworkPortResource.Fluid(fluid),
             fluid.getAmount(),
-            level);
+            registries);
       }
       for (var fluid : recipe.fluidOutputs()) {
-        add(outputs, new NetworkPortResource.Fluid(fluid), fluid.getAmount(), level);
+        add(outputs, new NetworkPortResource.Fluid(fluid), fluid.getAmount(), registries);
       }
       for (int index = 0; index < recipe.fluidPerTickInputs().size(); index++) {
         var row = recipe.fluidPerTickInputs().get(index);
@@ -521,37 +527,37 @@ public final class PatternProductionService {
             inputs.computeIfAbsent(row.selector(recipe.selectors().fluidPerTick()), ignored -> new HashMap<>()),
             new NetworkPortResource.Fluid(perTick),
             costs.totalPerTick(costs.fluids().get(index)),
-            level);
+            registries);
       }
       for (var chemical : recipe.chemicals().inputs()) {
         add(
             inputs.computeIfAbsent(chemical.selector(), ignored -> new HashMap<>()),
             new NetworkPortResource.Chemical(chemical.chemical()),
             chemical.amount(),
-            level);
+            registries);
       }
       for (var chemical : recipe.chemicals().outputs()) {
-        add(outputs, new NetworkPortResource.Chemical(chemical.chemical()), chemical.amount(), level);
+        add(outputs, new NetworkPortResource.Chemical(chemical.chemical()), chemical.amount(), registries);
       }
       for (var chemical : recipe.chemicals().perTick()) {
         add(
             inputs.computeIfAbsent(chemical.selector(), ignored -> new HashMap<>()),
             new NetworkPortResource.Chemical(chemical.chemical()),
             costs.totalPerTick(chemical.amount()),
-            level);
+            registries);
       }
       inputs.replaceAll((selector, resources) -> Map.copyOf(resources));
-      return new Declaration(Map.copyOf(inputs), Map.copyOf(outputs));
+      return new Declaration(Map.copyOf(inputs), Map.copyOf(outputs), ingredients);
     } catch (IllegalArgumentException | ArithmeticException invalid) {
       return Declaration.INVALID;
     }
   }
 
-  private static void add(Map<PatternResourceKey, Long> target, NetworkPortResource resource, long amount, ServerLevel level) {
+  private static void add(Map<PatternResourceKey, Long> target, NetworkPortResource resource, long amount, HolderLookup.Provider registries) {
     if (amount <= 0) {
       throw new IllegalArgumentException("Nonpositive native pattern quantity");
     }
-    target.merge(PatternResourceKey.capture(resource, level.registryAccess()), amount, Math::addExact);
+    target.merge(PatternResourceKey.capture(resource, registries), amount, Math::addExact);
   }
 
   /**

@@ -66,31 +66,52 @@ class RecipeSearchSessionTest {
   }
 
   @Test
-  void lockAndGroupLimitsAlsoApplyToDynamicallyPreparedRecipes() {
+  void lockAndGroupLimitsAlsoApplyToUnindexedSearchExtensions() {
     var recipes = new CompiledRecipeSet<>(
         List.of(recipe("b", 2, "b", 1), recipe("a", 2, "a", 1), recipe("d", 1, "d", 1), recipe("c", 1, "c", 1)));
     var dynamic = new BitSet();
     dynamic.set(recipes.rankOf("a"));
     dynamic.set(recipes.rankOf("d"));
-    var locked = new RecipeCatalog.CandidateFilter(recipes, dynamic, Set.of("b", "missing"));
+    var extensions = new RecipeSearchExtensionRegistry.Suite(List.of(), dynamic, dynamic, false);
+    var locked = new RecipeCatalog.CandidateFilter(recipes, extensions, Set.of("b", "missing"));
     var results = new BitSet();
-    locked.includeDynamic(results, recipes.size(), null);
+    locked.includeFallback(results, recipes.size(), null);
     assertTrue(results.isEmpty());
     assertEquals(recipes.rankOf("b"), locked.firstRank);
 
-    var multi = new RecipeCatalog.CandidateFilter(recipes, dynamic, Set.of("a", "b", "d"));
+    var multi = new RecipeCatalog.CandidateFilter(recipes, extensions, Set.of("a", "b", "d"));
     var rejectedInFirstGroup = new BitSet();
     rejectedInFirstGroup.set(recipes.rankOf("a"));
     results.set(recipes.rankOf("b"));
-    multi.includeDynamic(results, recipes.rankOf("c"), rejectedInFirstGroup);
+    multi.includeFallback(results, recipes.rankOf("c"), rejectedInFirstGroup);
     assertEquals(List.of("b"), recipes.candidatesAt(results).stream().map(RecipeCandidate::id).toList());
     results.clear();
-    multi.includeDynamic(results, recipes.rankOf("b"), null);
+    multi.includeFallback(results, recipes.rankOf("b"), null);
     assertEquals(List.of("a"), recipes.candidatesAt(results).stream().map(RecipeCandidate::id).toList());
     results.clear();
-    var single = new RecipeCatalog.CandidateFilter(recipes, dynamic, Set.of("d"));
-    single.includeDynamic(results, recipes.size(), null);
+    var single = new RecipeCatalog.CandidateFilter(recipes, extensions, Set.of("d"));
+    single.includeFallback(results, recipes.size(), null);
     assertEquals(List.of("d"), recipes.candidatesAt(results).stream().map(RecipeCandidate::id).toList());
+  }
+
+  @Test
+  void indexedInputExtensionsDoNotGetReaddedToTheUnindexedFallback() {
+    var recipes = new CompiledRecipeSet<>(
+        List.of(recipe("b", 2, "b", 1), recipe("a", 2, "a", 1), recipe("d", 1, "d", 1), recipe("c", 1, "c", 1)));
+    var transformed = new BitSet();
+    transformed.set(recipes.rankOf("a"));
+    transformed.set(recipes.rankOf("d"));
+    var fallback = new BitSet();
+    fallback.set(recipes.rankOf("d"));
+    var extensions = new RecipeSearchExtensionRegistry.Suite(List.of(), transformed, fallback, false);
+    var filter = new RecipeCatalog.CandidateFilter(recipes, extensions, null);
+    var selected = new BitSet();
+    selected.set(recipes.rankOf("b"));
+
+    filter.includeFallback(selected, recipes.size(), null);
+
+    assertEquals(List.of("b", "d"), recipes.candidatesAt(selected).stream().map(RecipeCandidate::id).toList());
+    assertTrue(extensions.transformedRanks().get(recipes.rankOf("a")));
   }
 
   @Test

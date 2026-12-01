@@ -132,7 +132,8 @@ final class RecipeIngredientItemExpansion {
       prototypeIndex = 0;
     }
     if (prototypes.isEmpty()) {
-      groups.get(groupIndex).add(new Selection(choiceIndex++, Optional.empty()));
+      // Item-only choices can only resolve against a real component prototype.
+      choiceIndex++;
       prototypes = null;
       return;
     }

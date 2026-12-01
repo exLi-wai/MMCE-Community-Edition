@@ -538,15 +538,50 @@ public final class RecipeExecutionTicket {
     return refreshIfUnchanged().filter(RecipeCommitGuard::validate);
   }
 
+  /**
+   * Retain detached preparation across native FE transfers, then recapture full
+   * current-tick authority. Other contents and energy configuration stay fenced;
+   * unscoped extension tickets retain the original strict proof.
+   */
+  public Optional<RecipeExecutionTicket> refreshForPreparation() {
+    requireServerThread();
+    if (recipePorts == null || proof.mode != CaptureMode.ALL) {
+      return currentForCommit();
+    }
+    if (!preparationDependenciesCurrent()) {
+      return Optional.empty();
+    }
+    if (RecipeCommitGuard.validate(this)) {
+      return Optional.of(this);
+    }
+    var fresh = RecipeResourceCapture.capture(proof.owner, proof.mode)
+        .map(ticket -> ticket.withInputGroup(inputGroup).withPatternSource(patternSource).forRecipePorts(recipePorts))
+        .filter(RecipeCommitGuard::validate);
+
+    // Capture and component comparisons can reenter the owner. A fresh ticket
+    // cannot authorize deductions prepared under an obsolete original context.
+    return preparationDependenciesCurrent() ? fresh.filter(RecipeCommitGuard::validate) : Optional.empty();
+  }
+
+  public boolean preparationDependenciesCurrent() {
+    return preparationDependenciesCurrent(true);
+  }
+
+  boolean preparationRevisionsCurrent() {
+    return preparationDependenciesCurrent(false);
+  }
+
+  private boolean preparationDependenciesCurrent(boolean compareContents) {
+    requireServerThread();
+    if (recipePorts == null || proof.mode != CaptureMode.ALL) {
+      return dependenciesCurrent(compareContents);
+    }
+    return proof.matchesDependencies(patternSource, selectedPorts, compareContents, true);
+  }
+
   @ApiStatus.Internal
   public boolean dependenciesCurrent() {
     return dependenciesCurrent(true);
-  }
-
-  // Detached batch preparation may resume on unchanged revisions. Commit still
-  // compares contents.
-  boolean planningRevisionsCurrent() {
-    return dependenciesCurrent(false);
   }
 
   private boolean dependenciesCurrent(boolean compareContents) {

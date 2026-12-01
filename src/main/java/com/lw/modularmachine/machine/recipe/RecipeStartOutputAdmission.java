@@ -94,7 +94,7 @@ final class RecipeStartOutputAdmission {
   }
 
   private boolean refreshTicket() {
-    var refreshed = ticket.currentForCommit();
+    var refreshed = ticket.refreshForPreparation();
     if (refreshed.isEmpty() || !plan.catalog().isCurrent() || !plan.inputPreparationCurrent()) {
       return false;
     }

@@ -1,3 +1,18 @@
+ServerEvents.tags('item', event => {
+  const probe = Java.loadClass('com.lw.modularmachine.integration.kubejs.KubeJSAdapterResourcesRhinoGameTest')
+  event.add('mmcece_test:reload_choice', probe.tagMember())
+})
+
+function addTaggedItemRows(builder) {
+  return builder.addItemInput('#c:ingots/iron', 2)
+    .addItemInputs(['minecraft:flint', '#minecraft:planks', Item.of('minecraft:paper', 3)])
+    .addInput('#minecraft:wool')
+    .addInputs(['#minecraft:logs', Item.of('minecraft:clay_ball', 4)])
+    .addCatalystInput('#minecraft:planks', ['optional planks'], [])
+    .addIngredientArrayInput(IngredientArrayBuilder.newBuilder().addChancedIngredient('#minecraft:wool', 0.25))
+    .addItemInput('#mmcece_test:reload_choice', 3)
+}
+
 function addChemicalRows(builder) {
   const oxygen = 'mekanism:oxygen'
   const stages = ['Input', 'Output', 'PerTickInput', 'PerTickOutput']
@@ -16,7 +31,8 @@ function addChemicalRows(builder) {
 }
 
 MMCECERecipeAdapterEvents.register(event => {
-  addChemicalRows(event.create('mmcece:test_missing_resource_ports', 'minecraft:furnace'))
+  const builder = event.create('mmcece:test_missing_resource_ports', 'minecraft:furnace')
+  addChemicalRows(addTaggedItemRows(builder))
     .setImportId('typed_resource_probe')
     .setSourceRecipes(['minecraft:iron_ingot_from_smelting_iron_ore'])
     .addManaInput(100)
@@ -28,8 +44,8 @@ MMCECERecipeAdapterEvents.register(event => {
 })
 
 ServerEvents.recipes(event => {
-  const recipe = addChemicalRows(RecipeBuilder.newBuilder(event, 'kubejs:chemical_overloads',
-    'mmcece:test_missing_resource_ports', 20))
+  const builder = RecipeBuilder.newBuilder(event, 'kubejs:chemical_overloads', 'mmcece:test_missing_resource_ports', 20)
+  const recipe = addChemicalRows(addTaggedItemRows(builder).addItemInputIgnoringComponents('#minecraft:logs', 7))
   try {
     recipe.setChance(0.125)
     throw new Error('setChance accepted a bulk chemical append')

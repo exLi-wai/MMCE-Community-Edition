@@ -15,8 +15,12 @@ final class MachineRecipeCopies {
   }
 
   static MachineRecipeDeclaration copy(MachineRecipeDeclaration source, ResourceLocation target, RecipeAdapterImport settings, RecipeAdapterCustomizations additions) {
+    return copy(source, target, settings, additions, false);
+  }
+
+  static MachineRecipeDeclaration copy(MachineRecipeDeclaration source, ResourceLocation target, RecipeAdapterImport settings, RecipeAdapterCustomizations additions, boolean groupedSourceInput) {
     int duration = settings.duration() > 0 ? settings.duration() : source.duration();
     int priority = settings.prioritySpecified() ? settings.priority() : source.priority();
-    return additions.apply(source, target, priority, duration, settings.energyPerTick());
+    return additions.apply(source, target, priority, duration, settings.energyPerTick(), groupedSourceInput);
   }
 }

@@ -43,7 +43,7 @@ public final class RecipeCatalog {
   private final Map<String, RecipeSelectors> selectors;
   private final ItemRecipeIndex itemIndex;
   private final RecipeSearchResourceRegistry.Suite resourceSearches;
-  private final BitSet dynamicInputRanks;
+  private final RecipeSearchExtensionRegistry.Suite searchExtensions;
   private final Set<RecipeResourceRequirements.RequiredPort> requiredPorts;
   record SearchEntry(ResourceLocation id, boolean transformsInputs, CompiledRecipeSet.Entry<ItemResourceKey> inputs) {
   }
@@ -103,9 +103,10 @@ public final class RecipeCatalog {
     this.contextRules = List.copyOf(contextRules);
     this.selectors = Map.copyOf(selectors);
     itemIndex = new ItemRecipeIndex(recipes);
-    dynamicInputRanks = new BitSet(recipes.size());
     var ports = new HashSet<RecipeResourceRequirements.RequiredPort>();
     var planningEntries = new HashMap<String, SearchEntry>();
+    searchExtensions = RecipeSearchExtensionRegistry.compile(recipes, this.definitions);
+    var transformedRanks = searchExtensions.transformedRanks();
     for (int rank = 0; rank < recipes.candidates().size(); rank++) {
       var entry = recipes.entries().get(rank);
       var definition = this.definitions.get(entry.recipe.id());
@@ -113,19 +114,13 @@ public final class RecipeCatalog {
         ports.addAll(definition.requiredPorts());
       }
       var candidate = RecipeItemPreparation.inputCandidate(entry.recipe, definition);
-      boolean transforms = definition != null
-          && (!definition.ingredientArrays().isEmpty()
-              || definition.scriptOptions().itemCallbacks().stream()
-                  .anyMatch(binding -> binding.io() == RecipeModifier.Io.INPUT && !binding.modifiers().isEmpty()));
+      boolean transforms = transformedRanks.get(rank);
       planningEntries.put(
           candidate.id(),
           new SearchEntry(
               definition == null ? null : ResourceLocation.parse(candidate.id()),
               transforms,
               candidate == entry.recipe ? entry : CompiledRecipeSet.compileCandidate(candidate)));
-      if (transforms) {
-        dynamicInputRanks.set(rank);
-      }
     }
     searchEntries = Map.copyOf(planningEntries);
     requiredPorts = Set.copyOf(ports);
@@ -144,7 +139,7 @@ public final class RecipeCatalog {
     selectors = prepared.selectors;
     itemIndex = prepared.itemIndex;
     resourceSearches = prepared.resourceSearches;
-    dynamicInputRanks = prepared.dynamicInputRanks;
+    searchExtensions = prepared.searchExtensions;
     searchEntries = prepared.searchEntries;
     requiredPorts = prepared.requiredPorts;
   }
@@ -167,11 +162,11 @@ public final class RecipeCatalog {
   }
 
   boolean hasDynamicInputRecipes() {
-    return !dynamicInputRanks.isEmpty();
+    return searchExtensions.hasTransformedInputs();
   }
 
   boolean supportsLockedRestart() {
-    return !resourceSearches.externalStrategies();
+    return !resourceSearches.externalStrategies() && !searchExtensions.external();
   }
 
   boolean allDiagnosticRolesPresent(RecipeResourceRequirements roles, CandidateFilter filter) {
@@ -192,22 +187,30 @@ public final class RecipeCatalog {
   static final class CandidateFilter {
     final Set<String> allowedIds;
     final int firstRank;
-    private final BitSet dynamicRanks;
+    private final BitSet transformedRanks;
+    private final BitSet fallbackRanks;
 
-    CandidateFilter(CompiledRecipeSet<?> recipes, BitSet dynamic, Set<String> allowed) {
+    CandidateFilter(CompiledRecipeSet<?> recipes, RecipeSearchExtensionRegistry.Suite extensions, Set<String> allowed) {
       allowedIds = allowed == null ? null : Set.copyOf(allowed);
+      var transformed = extensions.transformedRanks();
+      var fallback = extensions.fallbackRanks();
       if (allowedIds == null) {
         firstRank = 0;
-        dynamicRanks = dynamic;
+        transformedRanks = transformed;
+        fallbackRanks = fallback;
       } else {
         int first = recipes.size();
-        dynamicRanks = new BitSet();
+        transformedRanks = new BitSet();
+        fallbackRanks = new BitSet();
         for (var id : allowedIds) {
           int rank = recipes.rankOf(id);
           if (rank >= 0) {
             first = Math.min(first, rank);
-            if (dynamic.get(rank)) {
-              dynamicRanks.set(rank);
+            if (transformed.get(rank)) {
+              transformedRanks.set(rank);
+            }
+            if (fallback.get(rank)) {
+              fallbackRanks.set(rank);
             }
           }
         }
@@ -215,8 +218,8 @@ public final class RecipeCatalog {
       }
     }
 
-    void includeDynamic(BitSet selected, int rankLimit, BitSet rejected) {
-      selected.or(dynamicRanks);
+    void includeFallback(BitSet selected, int rankLimit, BitSet rejected) {
+      selected.or(fallbackRanks);
       if (rankLimit < selected.length()) {
         selected.clear(rankLimit, selected.length());
       }
@@ -227,7 +230,7 @@ public final class RecipeCatalog {
   }
 
   CandidateFilter candidateFilter(Set<String> allowed) {
-    return new CandidateFilter(recipes, dynamicInputRanks, allowed);
+    return new CandidateFilter(recipes, searchExtensions, allowed);
   }
 
   Set<ItemResourceKey> itemInputAliases() {
@@ -261,7 +264,7 @@ public final class RecipeCatalog {
       all.add(captured);
       if (strategy instanceof FluidRecipeSearchResource) {
         fluidInputs = captured.inputs();
-      } else if (!resourceSearches.externalStrategies()) {
+      } else if (!resourceSearches.externalStrategies() && !searchExtensions.external()) {
         otherInputAnchors |= captured.inputs().hasAnchors();
       }
     }
@@ -271,8 +274,9 @@ public final class RecipeCatalog {
     }
 
     boolean missingPhysicalInputs(Map<ItemResourceKey, Long> items, CandidateFilter filter) {
-      if (!filter.dynamicRanks.isEmpty()
+      if (!filter.transformedRanks.isEmpty()
           || resourceSearches.externalStrategies()
+          || searchExtensions.external()
           || filter.firstRank >= recipes.size()) {
         return false;
       }
@@ -319,7 +323,7 @@ public final class RecipeCatalog {
 
   RecipeExecutionTicket ticketForRecipe(RecipeExecutionTicket ticket, RecipeCandidate<ItemResourceKey> candidate, MachineRecipe definition) {
     // An extension may inspect any physical port, including undeclared roles.
-    return resourceSearches.externalStrategies() ? ticket : ticket
+    return resourceSearches.externalStrategies() || searchExtensions.external() ? ticket : ticket
         .forRecipePorts(RecipeResourceRequirements.forCandidate(this, candidate, definition));
   }
 
@@ -331,7 +335,7 @@ public final class RecipeCatalog {
     }
 
     var selected = ResourceCandidateSelection.select(queries, filter.allowedIds, rankLimit);
-    filter.includeDynamic(selected, rankLimit, rejected);
+    filter.includeFallback(selected, rankLimit, rejected);
     return recipes.candidatesAt(selected);
   }
 

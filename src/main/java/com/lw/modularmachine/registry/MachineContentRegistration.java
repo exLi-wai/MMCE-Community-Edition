@@ -116,8 +116,7 @@ final class MachineContentRegistration {
     if (!Mods.NEO_VITAE.isLoaded()) {
       return null;
     }
-    DeferredBlock<TickingRecipeHatchBlock> hatch = BLOCKS
-        .register(id, () -> new LifeEssenceHatchBlock(properties().strength(3F, 10F)));
+    DeferredBlock<TickingRecipeHatchBlock> hatch = BLOCKS.register(id, () -> new LifeEssenceHatchBlock(properties().strength(3F, 10F)));
     MachineRegistries.TICKING_RECIPE_HATCHES.put(id, hatch);
     ITEMS.registerSimpleBlockItem(hatch);
     return hatch;
@@ -127,8 +126,7 @@ final class MachineContentRegistration {
     if (!Mods.ASTRAL_SORCERY.isLoaded()) {
       return null;
     }
-    DeferredBlock<TickingRecipeHatchBlock> hatch = BLOCKS
-        .register(id, () -> new StarlightHatchBlock(properties().strength(3F, 10F), input));
+    DeferredBlock<TickingRecipeHatchBlock> hatch = BLOCKS.register(id, () -> new StarlightHatchBlock(properties().strength(3F, 10F), input));
     MachineRegistries.TICKING_RECIPE_HATCHES.put(id, hatch);
     ITEMS.registerSimpleBlockItem(hatch);
     return hatch;
@@ -136,12 +134,8 @@ final class MachineContentRegistration {
 
   private static void registerPatternItems() {
     if (ME_PATTERN_PROVIDER != null) {
-      ITEMS.register(
-          "me_pattern_provider",
-          () -> new PatternProviderBlockItem(ME_PATTERN_PROVIDER.get(), new Item.Properties()));
-      ITEMS.register(
-          "me_pattern_mirror",
-          () -> new PatternMirrorBlockItem(ME_PATTERN_MIRROR.get(), new Item.Properties()));
+      ITEMS.register("me_pattern_provider", () -> new PatternProviderBlockItem(ME_PATTERN_PROVIDER.get(), new Item.Properties()));
+      ITEMS.register("me_pattern_mirror", () -> new PatternMirrorBlockItem(ME_PATTERN_MIRROR.get(), new Item.Properties()));
     }
   }
 
@@ -170,8 +164,7 @@ final class MachineContentRegistration {
 
   private static void registerBaseItems() {
     ITEMS.register("machine_controller", () -> new MachineControllerItem(CONTROLLER.get(), new Item.Properties()));
-    ITEMS
-        .register("factory_controller", () -> new ControllerBlockItem(FACTORY_CONTROLLER.get(), new Item.Properties()));
+    ITEMS.register("factory_controller", () -> new ControllerBlockItem(FACTORY_CONTROLLER.get(), new Item.Properties()));
     ITEMS.registerSimpleBlockItem(SMART_INTERFACE);
     if (MachineRegistries.LASER_INPUT_HATCH != null) {
       ITEMS.registerSimpleBlockItem(MachineRegistries.LASER_INPUT_HATCH);
@@ -202,8 +195,7 @@ final class MachineContentRegistration {
     ITEMS.registerSimpleBlockItem(environment);
     for (String name : new String[]{"plain", "vent", "firebox", "gearbox", "reinforced", "circuitry"}) {
       String id = "machine_casing_" + name;
-      DeferredBlock<MachineCasingBlock> block = BLOCKS
-          .register(id, () -> new MachineCasingBlock(properties().strength(2F, 10F)));
+      DeferredBlock<MachineCasingBlock> block = BLOCKS.register(id, () -> new MachineCasingBlock(properties().strength(2F, 10F)));
       CASINGS.put(name, block);
       ITEMS.registerSimpleBlockItem(block);
     }
@@ -216,8 +208,7 @@ final class MachineContentRegistration {
       }
       for (HatchTier tier : HatchTier.forResource(kind.resource())) {
         String id = kind.path() + "_" + tier.name();
-        DeferredBlock<MachinePortBlock> block = BLOCKS
-            .register(id, () -> new MachinePortBlock(properties().strength(3F, 10F), kind, tier));
+        DeferredBlock<MachinePortBlock> block = BLOCKS.register(id, () -> new MachinePortBlock(properties().strength(3F, 10F), kind, tier));
         PORTS.put(id, block);
         ITEMS.registerSimpleBlockItem(block);
       }

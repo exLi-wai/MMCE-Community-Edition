@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.ApiStatus;
@@ -226,7 +227,7 @@ public final class RecipeIngredientArrayResolution {
       boolean optional = group.has("optional") && group.get("optional").getAsBoolean();
       validateGroupFlags(group);
       validateCatalystRules(group, optional);
-      String kind = validateAlternatives(group.getAsJsonArray("alternatives"));
+      String kind = validateAlternatives(group.get("alternatives"));
       validateFixedParallel(group, kind);
     }
   }
@@ -236,11 +237,7 @@ public final class RecipeIngredientArrayResolution {
       throw new IllegalArgumentException("An ingredient group must be an object");
     }
     var group = element.getAsJsonObject();
-    if (!GROUP_FIELDS.containsAll(group.keySet())
-        || !group.has("alternatives")
-        || !group.get("alternatives").isJsonArray()
-        || group.getAsJsonArray("alternatives").isEmpty()
-        || group.getAsJsonArray("alternatives").size() > IngredientArrayData.MAX_ALTERNATIVES) {
+    if (!GROUP_FIELDS.containsAll(group.keySet()) || !group.has("alternatives")) {
       throw new IllegalArgumentException("An ingredient group needs bounded alternatives");
     }
 
@@ -268,9 +265,17 @@ public final class RecipeIngredientArrayResolution {
     }
   }
 
-  private static String validateAlternatives(JsonArray alternatives) {
+  private static String validateAlternatives(JsonElement alternatives) {
+    if (alternatives.isJsonObject()) {
+      return validateUniformItems(alternatives.getAsJsonObject());
+    }
+    if (!alternatives.isJsonArray()
+        || alternatives.getAsJsonArray().isEmpty()
+        || alternatives.getAsJsonArray().size() > IngredientArrayData.MAX_ALTERNATIVES) {
+      throw new IllegalArgumentException("An ingredient group needs bounded alternatives");
+    }
     String kind = null;
-    for (var element : alternatives) {
+    for (var element : alternatives.getAsJsonArray()) {
       var candidate = requireAlternative(element);
       String resource = candidate.get("resource").getAsString();
       if (!RESOURCE_KINDS.contains(resource) || kind != null && !kind.equals(resource)) {
@@ -283,6 +288,34 @@ public final class RecipeIngredientArrayResolution {
     }
 
     return kind;
+  }
+
+  private static String validateUniformItems(JsonObject uniform) {
+    if (!uniform.keySet().equals(Set.of("first", "remaining_items")) || !uniform.get("remaining_items").isJsonArray()) {
+      throw new IllegalArgumentException("Large item groups need one input rule and the remaining item ids");
+    }
+    var first = requireAlternative(uniform.get("first"));
+    if (!first.get("resource").getAsString().equals("item")
+        || !first.has("match")
+        || !first.get("match").getAsString().equals("item")) {
+      throw new IllegalArgumentException("Large item groups require item-only input matching");
+    }
+    validatePrototype(first, "item");
+    validateAmount(first, "item");
+    probability(first, "chance");
+    var remaining = uniform.getAsJsonArray("remaining_items");
+    if (remaining.size() < IngredientArrayData.MAX_ALTERNATIVES
+        || remaining.size() >= IngredientArrayData.MAX_UNIFORM_ITEMS) {
+      throw new IllegalArgumentException("Large item groups need a bounded list of remaining item ids");
+    }
+    for (var id : remaining) {
+      if (!id.isJsonPrimitive()
+          || !id.getAsJsonPrimitive().isString()
+          || ResourceLocation.tryParse(id.getAsString()) == null) {
+        throw new IllegalArgumentException("Invalid item id in a large ingredient group");
+      }
+    }
+    return "item";
   }
 
   private static JsonObject requireAlternative(JsonElement element) {
@@ -337,7 +370,8 @@ public final class RecipeIngredientArrayResolution {
     validate(declaration);
     for (var element : declaration.getAsJsonArray()) {
       var group = element.getAsJsonObject();
-      if (group.has("optional") && group.get("optional").getAsBoolean()
+      if (group.get("alternatives").isJsonObject()
+          || group.has("optional") && group.get("optional").getAsBoolean()
           || group.has("tooltips") && !group.getAsJsonArray("tooltips").isEmpty()
           || group.has("recipe_modifiers") && !group.getAsJsonArray("recipe_modifiers").isEmpty()) {
         throw new IllegalArgumentException("Random item outputs cannot declare optional catalyst rules");

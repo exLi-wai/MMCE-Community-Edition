@@ -333,6 +333,10 @@ public final class RecipePortSnapshot {
     if (pattern != null) {
       return pattern.current();
     }
+    return sameLiveIdentity(level) && identity.resourceRevision() == revision;
+  }
+
+  private boolean sameLiveIdentity(ServerLevel level) {
     return level.hasChunkAt(position)
         && !identity.isRemoved()
         && identity.getLevel() == level
@@ -340,8 +344,21 @@ public final class RecipePortSnapshot {
         && identity.schemaSupported()
         && identity.kind() == kind
         && identity.bulkItems() == bulkItems
-        && identity.resourceRevision() == revision
         && identity.inputGroup() == inputGroup;
+  }
+
+  boolean samePreparationStamp(ServerLevel level) {
+    if (pattern != null || kind.resource() != ResourceType.ENERGY) {
+      return sameLiveStamp(level);
+    }
+    return sameLiveIdentity(level)
+        && !identity.resourceTransactionInProgress()
+        && capacity == identity.energy().capacity()
+        && transferLimit == identity.energy().transferLimit();
+  }
+
+  boolean matchesPreparation(ServerLevel level) {
+    return kind.resource() == ResourceType.ENERGY ? samePreparationStamp(level) : matches(level);
   }
 
   boolean matches(ServerLevel level) {

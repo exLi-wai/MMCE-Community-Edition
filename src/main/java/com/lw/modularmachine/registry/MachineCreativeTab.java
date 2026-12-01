@@ -31,8 +31,7 @@ final class MachineCreativeTab {
   }
 
   static CreativeModeTab create() {
-    return CreativeModeTab.builder().title(Component.translatable("itemGroup.mmcece.machines"))
-        .icon(() -> CONTROLLER.asItem().getDefaultInstance()).displayItems(MachineCreativeTab::displayItems).build();
+    return CreativeModeTab.builder().title(Component.translatable("itemGroup.mmcece.machines")).icon(() -> CONTROLLER.asItem().getDefaultInstance()).displayItems(MachineCreativeTab::displayItems).build();
   }
 
   private static void displayItems(CreativeModeTab.ItemDisplayParameters parameters, CreativeModeTab.Output output) {

@@ -8,6 +8,7 @@ import dev.latvian.mods.kubejs.event.EventHandler;
 import dev.latvian.mods.kubejs.plugin.ClassFilter;
 import dev.latvian.mods.kubejs.plugin.KubeJSPlugin;
 import dev.latvian.mods.kubejs.recipe.RecipesKubeEvent;
+import dev.latvian.mods.kubejs.recipe.schema.RecipeSchemaRegistry;
 import dev.latvian.mods.kubejs.script.ScriptManager;
 import dev.latvian.mods.kubejs.script.BindingRegistry;
 import java.util.Map;
@@ -46,6 +47,11 @@ public final class MMCECEKubeJSPlugin implements KubeJSPlugin {
   @Override
   public void registerBindings(BindingRegistry registry) {
     KubeJSScriptBindings.registerBindings(registry);
+  }
+
+  @Override
+  public void registerRecipeSchemas(RecipeSchemaRegistry schemas) {
+    SCRIPT_REGISTRATION.registerRecipeAdapters(schemas);
   }
 
   @Override

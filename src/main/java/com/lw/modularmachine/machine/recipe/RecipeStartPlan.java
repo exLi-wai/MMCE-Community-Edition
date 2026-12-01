@@ -270,7 +270,7 @@ public final class RecipeStartPlan {
   public UpgradeRecipeCheckHandlers.Result advanceFactoryChecks(UpgradeBusOwner factory, String threadId, int budget) {
     source.requireServerThread();
     if (source.owner() != factory
-        || !source.dependenciesCurrent()
+        || !source.preparationDependenciesCurrent()
         || !catalog.isCurrent()
         || !inputPreparationCurrent()
         || !modifierContextCurrent(factory, threadId)) {
@@ -308,7 +308,7 @@ public final class RecipeStartPlan {
       result = new UpgradeRecipeCheckHandlers.Result(status, used);
     }
 
-    return source.dependenciesCurrent()
+    return source.preparationDependenciesCurrent()
         && catalog.isCurrent()
         && preparationCurrent() ? result : new UpgradeRecipeCheckHandlers.Result(
             UpgradeRecipeCheckHandlers.Status.STALE,
@@ -316,7 +316,7 @@ public final class RecipeStartPlan {
   }
 
   public boolean factoryAdmissionCurrent(UpgradeBusOwner factory, String threadId) {
-    return factoryChecksCurrent(factory, threadId) && source.dependenciesCurrent();
+    return factoryChecksCurrent(factory, threadId) && source.preparationDependenciesCurrent();
   }
 
   boolean factoryChecksCurrent(UpgradeBusOwner factory, String threadId) {
@@ -765,7 +765,7 @@ public final class RecipeStartPlan {
   }
 
   public boolean resourcesCurrent() {
-    return source.dependenciesCurrent();
+    return source.preparationDependenciesCurrent();
   }
 
   /**
@@ -776,7 +776,7 @@ public final class RecipeStartPlan {
     return catalog.isCurrent()
         && inputPreparationCurrent()
         && preparationCurrent()
-        && source.planningRevisionsCurrent();
+        && source.preparationRevisionsCurrent();
   }
 
   Optional<RecipeExecutionTicket> checkedTicket() {
@@ -784,7 +784,7 @@ public final class RecipeStartPlan {
     if (!catalog.isCurrent() || !inputPreparationCurrent() || !preparationCurrent()) {
       return Optional.empty();
     }
-    var fresh = source.currentForCommit();
+    var fresh = source.refreshForPreparation();
     return catalog.isCurrent() && inputPreparationCurrent() && preparationCurrent() ? fresh : Optional.empty();
   }
 

@@ -125,6 +125,15 @@ final class RecipeIngredientArrayPreparation {
       if (!expansion.complete()) {
         return;
       }
+      for (int group = 0; group < choices.length; group++) {
+        if (expansion.alternativeCount(group) == 0) {
+          if (!source.ingredientArrays().inputs().get(group).optional()) {
+            stage = Stage.FINISHED;
+            return;
+          }
+          choices[group] = -1;
+        }
+      }
     }
     var registries = ticket.level().registryAccess();
     var ops = registries.createSerializationContext(JsonOps.INSTANCE);
@@ -143,7 +152,7 @@ final class RecipeIngredientArrayPreparation {
   private boolean advanceCurrentBranch(int budget, HolderLookup.Provider registries, DynamicOps<JsonElement> ops) {
     // Reservations only read the captured ticket. Revalidate once before the
     // checker runs.
-    if (branchTicket != null && inputAllocation == null && !branchTicket.dependenciesCurrent()) {
+    if (branchTicket != null && inputAllocation == null && !branchTicket.preparationDependenciesCurrent()) {
       workUsed++;
       advanceBranch();
       return true;
@@ -379,7 +388,7 @@ final class RecipeIngredientArrayPreparation {
         RecipeItemCallbackService.compilePrepared(definition, ResourceLocation.parse(original.id()), registries),
         definition);
     branchTicket = catalog.ticketForRecipe(ticket, candidate, definition);
-    if (!branchTicket.dependenciesCurrent()) {
+    if (!branchTicket.preparationDependenciesCurrent()) {
       return false;
     }
     planner = RecipePlanner.prepareEntries(snapshot, List.of(CompiledRecipeSet.compileCandidate(candidate)));
@@ -400,7 +409,7 @@ final class RecipeIngredientArrayPreparation {
       return null;
     }
     workUsed++;
-    if (!branchTicket.dependenciesCurrent()) {
+    if (!branchTicket.preparationDependenciesCurrent()) {
       inputAllocation = null;
       return RecipeItemCallbackService.InputCheck.STALE;
     }
@@ -458,7 +467,9 @@ final class RecipeIngredientArrayPreparation {
     for (int group = choices.length - 1; group >= 0; group--) {
       var declaration = source.ingredientArrays().inputs().get(group);
       if (choices[group] == -1) {
-        choices[group] = 0;
+        if (expansion.alternativeCount(group) > 0) {
+          choices[group] = 0;
+        }
         continue;
       }
       if (++choices[group] < expansion.alternativeCount(group)) {

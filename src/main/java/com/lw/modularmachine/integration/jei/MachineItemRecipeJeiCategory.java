@@ -93,11 +93,22 @@ final class MachineItemRecipeJeiCategory implements IRecipeCategory<MachineRecip
       }
       switch (part.kind()) {
         case ITEM -> {
-          var amount = part.itemAmount(recipe);
-          var display = amount.displayStack();
-          slot.addItemStack(amount.ingredientStack()).setCustomRenderer(
-                  VanillaTypes.ITEM_STACK,
-                  new RecipeSlotTooltipRenderer<>(itemTooltip, 16, stack -> display));
+          var alternatives = layout.itemAlternatives(part);
+          if (alternatives.isEmpty()) {
+            var amount = part.itemAmount(recipe);
+            var display = amount.displayStack();
+            slot.addItemStack(amount.ingredientStack()).setCustomRenderer(
+                VanillaTypes.ITEM_STACK,
+                new RecipeSlotTooltipRenderer<>(itemTooltip, 16, stack -> display));
+          } else {
+            slot.setSlotName(alternativeSlotName(part));
+            for (var choice : alternatives) {
+              var stack = choice.item().orElseThrow();
+              stack.setCount((int) Math.min(choice.amount(), Integer.MAX_VALUE));
+              slot.addItemStack(stack);
+            }
+            slot.setCustomRenderer(VanillaTypes.ITEM_STACK, new RecipeSlotTooltipRenderer<>(itemTooltip, 16));
+          }
         }
         case FLUID -> slot.addIngredient(fluidType, layout.copyFluid(part)).setCustomRenderer(fluidType, fluidTooltip);
         case CHEMICAL -> {
@@ -115,7 +126,32 @@ final class MachineItemRecipeJeiCategory implements IRecipeCategory<MachineRecip
   @Override
   public void draw(MachineRecipeJeiPage page, IRecipeSlotsView slots, GuiGraphics graphics, double mouseX, double mouseY) {
     var recipe = page.recipes().getFirst().value();
-    MachineRecipeDisplay.draw(graphics, recipe, layouts.get(recipe));
+    var layout = layouts.get(recipe);
+    MachineRecipeDisplay.draw(graphics, recipe, layout);
+    if (recipe.ingredientArrays().inputs().isEmpty()) {
+      return;
+    }
+    for (var part : layout.parts) {
+      var alternatives = layout.itemAlternatives(part);
+      if (alternatives.isEmpty()) {
+        continue;
+      }
+      slots.findSlotByName(alternativeSlotName(part))
+          .ifPresent(slot -> slot.getDisplayedIngredient().ifPresent(selected -> {
+            // Focus and visibility can narrow the rotation. Keep the selected entry's full
+            // long quantity.
+            var stack = selected.getIngredient(VanillaTypes.ITEM_STACK).orElseThrow();
+            alternatives.stream()
+                .filter(choice -> choice.item().filter(candidate -> ItemStack.isSameItemSameComponents(candidate, stack)).isPresent())
+                .findFirst()
+                .ifPresent(choice -> MachineRecipeDisplay
+                    .drawItem(graphics, stack, choice.amount(), part.x() + 1, part.y() + 1));
+          }));
+    }
+  }
+
+  private static String alternativeSlotName(MachineRecipeLayout.Part part) {
+    return "item_alternatives_" + part.index();
   }
   @Override
   public void createRecipeExtras(IRecipeExtrasBuilder extras, MachineRecipeJeiPage page, IFocusGroup focuses) {

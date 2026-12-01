@@ -59,7 +59,7 @@ final class RecipeAdapterCustomizations {
         row.match());
   }
 
-  MachineRecipeDeclaration apply(MachineRecipeDeclaration source, ResourceLocation machine, int priority, int duration, long addedEnergy) {
+  MachineRecipeDeclaration apply(MachineRecipeDeclaration source, ResourceLocation machine, int priority, int duration, long addedEnergy, boolean groupedSourceInput) {
     if (settings.equals(RecipeAdapterCustomization.NONE)
         && source.machineId().equals(machine)
         && priority == source.priority()
@@ -72,21 +72,44 @@ final class RecipeAdapterCustomizations {
     var sourceItems = original.get(RecipeResourceDefinitions.ITEM);
     var inputs = append(sourceItems.inputs(), extra.inputs());
     var outputs = new ArrayList<>(sourceItems.outputs());
+    var inputGroups = append(source.ingredientArrays().inputs(), extra.groups().inputs());
     for (var edit : settings.itemParallelism()) {
-      var rows = edit.io() == RecipeModifier.Io.INPUT ? inputs : outputs;
-      if (edit.row() >= rows.size()) {
+      boolean input = edit.io() == RecipeModifier.Io.INPUT;
+      int index = edit.row();
+      if (input && groupedSourceInput) {
+        if (index == 0) {
+          var group = inputGroups.getFirst();
+          inputGroups.set(
+              0,
+              new IngredientArrayData.Group(
+                  group.alternatives(),
+                  group.chance(),
+                  edit.unaffected(),
+                  group.selector(),
+                  group.optional(),
+                  group.tooltips(),
+                  group.recipeModifiers()));
+          continue;
+        }
+        index--;
+      }
+      var rows = input ? inputs : outputs;
+      if (index >= rows.size()) {
         throw new IllegalArgumentException("Adapter parallel flag refers to a missing source item row");
       }
-      var row = rows.get(edit.row());
-      rows.set(edit.row(), row.withParallelUnaffected(edit.unaffected()));
+      var row = rows.get(index);
+      rows.set(index, row.withParallelUnaffected(edit.unaffected()));
     }
     outputs.addAll(settings.itemOutputs());
     var tools = new ArrayList<>(sourceItems.payments().tools());
     extra.payments().tools().forEach(
         tool -> tools
             .add(new ItemPaymentData.Tool(Math.addExact(sourceItems.inputs().size(), tool.row()), tool.durability())));
-    var inputGroups = append(source.ingredientArrays().inputs(), extra.groups().inputs());
-    var callbacks = itemCallbacks(source.scriptOptions(), sourceItems.outputs().size());
+    var callbacks = itemCallbacks(
+        source.scriptOptions(),
+        sourceItems.outputs().size(),
+        groupedSourceInput,
+        inputGroups);
     if (!extra.inputs().isEmpty()
         && inputs.size() > 1
         && inputs.getFirst().ignoresComponents()
@@ -213,7 +236,7 @@ final class RecipeAdapterCustomizations {
         values.get(Phase.ENERGY_OUTPUT));
   }
 
-  private List<RecipeScriptOptions.ItemCallbacks> itemCallbacks(RecipeScriptOptions source, int originalOutputRows) {
+  private List<RecipeScriptOptions.ItemCallbacks> itemCallbacks(RecipeScriptOptions source, int originalOutputRows, boolean groupedSourceInput, List<IngredientArrayData.Group> groups) {
     record Row(RecipeModifier.Io io, int index) {
     }
     var bindings = new LinkedHashMap<Row, RecipeScriptOptions.ItemCallbacks>();
@@ -221,20 +244,56 @@ final class RecipeAdapterCustomizations {
     for (var addition : settings.itemCallbacks()) {
       var callback = addition.callback();
       int index = addition.addedOutput() ? Math.addExact(originalOutputRows, callback.row()) : callback.row();
+      if (groupedSourceInput && callback.io() == RecipeModifier.Io.INPUT) {
+        if (index == 0) {
+          var group = groups.getFirst();
+          var choices = group.alternatives().stream().map(choice -> withCallbacks(choice, callback)).toList();
+          groups.set(
+              0,
+              new IngredientArrayData.Group(
+                  choices,
+                  group.chance(),
+                  group.parallelUnaffected(),
+                  group.selector(),
+                  group.optional(),
+                  group.tooltips(),
+                  group.recipeModifiers()));
+          continue;
+        }
+        index--;
+      }
       var key = new Row(callback.io(), index);
       var previous = bindings.get(key);
       var checker = callback.checker();
       var modifiers = callback.modifiers();
       if (previous != null) {
-        if (previous.checker().isPresent() && checker.isPresent() && !previous.checker().equals(checker)) {
-          throw new IllegalArgumentException("Adapter customization conflicts with a source item checker");
-        }
-        checker = checker.or(previous::checker);
+        checker = mergeChecker(previous.checker(), checker);
         modifiers = append(previous.modifiers(), modifiers);
       }
       bindings.put(key, new RecipeScriptOptions.ItemCallbacks(callback.io(), index, checker, modifiers));
     }
     return new ArrayList<>(bindings.values());
+  }
+
+  private static IngredientArrayData.Choice withCallbacks(IngredientArrayData.Choice choice, RecipeScriptOptions.ItemCallbacks callback) {
+    return new IngredientArrayData.Choice(
+        choice.resource(),
+        choice.prototype(),
+        choice.chemical(),
+        choice.amount(),
+        choice.chance(),
+        mergeChecker(choice.checker(), callback.checker()),
+        append(choice.modifiers(), callback.modifiers()),
+        choice.minAmount(),
+        choice.maxAmount(),
+        choice.match());
+  }
+
+  private static Optional<ResourceLocation> mergeChecker(Optional<ResourceLocation> existing, Optional<ResourceLocation> added) {
+    if (existing.isPresent() && added.isPresent() && !existing.equals(added)) {
+      throw new IllegalArgumentException("Adapter customization conflicts with a source item checker");
+    }
+    return added.or(() -> existing);
   }
 
   private static void convertItemOnlyInput(List<ItemAmount> inputs, List<IngredientArrayData.Group> groups, List<RecipeScriptOptions.ItemCallbacks> callbacks, List<ItemPaymentData.Tool> tools) {

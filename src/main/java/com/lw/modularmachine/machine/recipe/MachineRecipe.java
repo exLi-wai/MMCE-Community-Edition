@@ -53,7 +53,7 @@ import org.jetbrains.annotations.ApiStatus;
  * or bypass machine admission.
  */
 public final class MachineRecipe implements Recipe<RecipeInput> {
-  private static final int WIRE_VERSION = 20;
+  private static final int WIRE_VERSION = 21;
 
   private record Extras(
       RecipeExecutionOptions executionOptions,

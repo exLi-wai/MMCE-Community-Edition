@@ -3,6 +3,7 @@ package com.lw.modularmachine.integration.kubejs;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.recipe.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.ChemicalRequirement;
+import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
 import com.lw.modularmachine.api.recipe.LaserRecipeData;
@@ -11,6 +12,11 @@ import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import dev.latvian.mods.rhino.ContextFactory;
 import java.util.List;
+import java.util.stream.Collectors;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -19,16 +25,24 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 @GameTestHolder("mmcece_kubejs_adapter_resources")
 @PrefixGameTestTemplate(false)
 public final class KubeJSAdapterResourcesRhinoGameTest {
+  private static volatile boolean reloading;
+
+  public static String tagMember() {
+    return reloading ? "minecraft:feather" : "minecraft:brick";
+  }
+
   @GameTest(template = "empty16")
   public static void triggerKeepsOnlyRetainedAppendedOutputBindings(GameTestHelper helper) {
     var registries = helper.getLevel().registryAccess();
@@ -186,7 +200,7 @@ public final class KubeJSAdapterResourcesRhinoGameTest {
     helper.succeed();
   }
 
-  @GameTest(template = "empty16")
+  @GameTest(template = "empty16", batch = "mmcece_adapter_script_reload", timeoutTicks = 600)
   public static void adapterChainCapturesChemicalAndEachLegacyResourceFamily(GameTestHelper helper) {
     var registration = new KubeJSRecipeAdapterRegistration(helper.getLevel().registryAccess());
     var context = new ContextFactory().enter();
@@ -228,6 +242,22 @@ public final class KubeJSAdapterResourcesRhinoGameTest {
     helper.assertValueEqual(((LaserRecipeData) laser.entry().data()).input(), 9007199254740993L, "Exact laser amount");
     if (Boolean.getBoolean("mmcece.adapter.legacyScriptSmoke")) {
       assertPublishedProbe(helper);
+      var server = helper.getLevel().getServer();
+      reloading = true;
+      server.reloadResources(server.getPackRepository().getSelectedIds())
+          .whenComplete((ignored, failure) -> server.execute(() -> helper.runAfterDelay(1, () -> {
+            try {
+              if (failure != null) {
+                helper.fail("KubeJS recipe reload failed: " + failure);
+                return;
+              }
+              assertPublishedProbe(helper);
+              helper.succeed();
+            } finally {
+              reloading = false;
+            }
+          })));
+      return;
     }
     helper.succeed();
   }
@@ -235,11 +265,12 @@ public final class KubeJSAdapterResourcesRhinoGameTest {
   private static void assertPublishedProbe(GameTestHelper helper) {
     var manager = helper.getLevel().getRecipeManager();
     var machine = ResourceLocation.parse("mmcece:test_missing_resource_ports");
-    var recipe = manager.getRecipes().stream().filter(holder -> holder.id().getPath().startsWith("mmcece/adapted/"))
+    var adapted = manager.getRecipes().stream().filter(holder -> holder.id().getPath().startsWith("mmcece/adapted/"))
         .map(holder -> holder.value())
         .filter(value -> value instanceof MachineRecipe candidate && candidate.machineId().equals(machine))
-        .map(MachineRecipe.class::cast).findFirst()
-        .orElseThrow(() -> new IllegalStateException("The real KubeJS script did not publish a recipe"));
+        .map(MachineRecipe.class::cast).toList();
+    helper.assertValueEqual(adapted.size(), 1, "One adapted recipe for the selected furnace source");
+    var recipe = adapted.getFirst();
     var resources = recipe.resourceData();
     helper.assertValueEqual(resources.get(RecipeResourceDefinitions.MANA).input(), 100L, "Published mana input");
     helper.assertValueEqual(resources.get(RecipeResourceDefinitions.AURA).input(), 100L, "Published aura input");
@@ -257,6 +288,51 @@ public final class KubeJSAdapterResourcesRhinoGameTest {
     var ordinary = (MachineRecipe) manager.byKey(ResourceLocation.parse("kubejs:chemical_overloads")).orElseThrow()
         .value();
     assertPublishedChemicalRows(helper, ordinary.chemicals());
+    helper.assertValueEqual(recipe.inputs().size(), 4, "Source and added item inputs");
+    helper.assertTrue(recipe.inputs().getFirst().ingredientStack().is(Items.IRON_ORE), "Furnace source input");
+    helper.assertValueEqual(ordinary.inputs().size(), 3, "Ordinary fixed item inputs");
+    for (var candidate : List.of(recipe, ordinary)) {
+      var fixed = candidate.inputs();
+      var flint = fixed.get(fixed.size() - 3);
+      var paper = fixed.get(fixed.size() - 2);
+      var clay = fixed.getLast();
+      helper.assertTrue(flint.ingredientStack().is(Items.FLINT) && flint.amount() == 1, "Mixed bulk item ID");
+      helper.assertTrue(paper.ingredientStack().is(Items.PAPER) && paper.amount() == 3, "Mixed bulk counted stack");
+      helper.assertTrue(clay.ingredientStack().is(Items.CLAY_BALL) && clay.amount() == 4, "Generic bulk counted stack");
+      var groups = candidate.ingredientArrays().inputs();
+      helper.assertValueEqual(groups.size(), candidate == ordinary ? 8 : 7, "One OR group per tag declaration");
+      assertPublishedTag(helper, groups.get(0), Tags.Items.INGOTS_IRON, 2, false, 1);
+      assertPublishedTag(helper, groups.get(1), ItemTags.PLANKS, 1, false, 1);
+      assertPublishedTag(helper, groups.get(2), ItemTags.WOOL, 1, false, 1);
+      assertPublishedTag(helper, groups.get(3), ItemTags.LOGS, 1, false, 1);
+      assertPublishedTag(helper, groups.get(4), ItemTags.PLANKS, 1, true, 1);
+      assertPublishedTag(helper, groups.get(5), ItemTags.WOOL, 1, false, 0.25);
+      var current = groups.get(6).alternatives();
+      helper.assertValueEqual(current.size(), 1, "One tag member in the current generation");
+      helper.assertTrue(
+          current.getFirst().item().orElseThrow().is(reloading ? Items.FEATHER : Items.BRICK),
+          "Current reload tag member");
+      helper.assertValueEqual(current.getFirst().amount(), 3L, "Current reload tag amount");
+      helper.assertValueEqual(groups.get(4).tooltips(), List.of("optional planks"), "Direct tag catalyst hints");
+      helper.assertTrue(groups.get(1).alternatives().size() > 1, "Bulk tag must exercise multiple alternatives");
+    }
+    var ignoringComponents = ordinary.ingredientArrays().inputs().getLast();
+    assertPublishedTag(helper, ignoringComponents, ItemTags.LOGS, 7, false, 1);
+    helper.assertTrue(
+        ignoringComponents.alternatives().stream().allMatch(choice -> choice.match().equals("item")),
+        "Item-only log choices");
+  }
+
+  private static void assertPublishedTag(GameTestHelper helper, IngredientArrayData.Group group, TagKey<Item> tag, long amount, boolean optional, double chance) {
+    var expected = helper.getLevel().registryAccess().registryOrThrow(Registries.ITEM).getTag(tag).orElseThrow()
+        .stream().map(Holder::value).collect(Collectors.toSet());
+    var alternatives = group.alternatives();
+    var actual = alternatives.stream().map(choice -> choice.item().orElseThrow().getItem()).collect(Collectors.toSet());
+    helper.assertValueEqual(actual, expected, "Published choices for " + tag.location());
+    helper.assertValueEqual(alternatives.size(), expected.size(), "One choice per tag member");
+    helper.assertValueEqual(group.optional(), optional, "Tag input optionality");
+    helper.assertTrue(alternatives.stream().allMatch(choice -> choice.amount() == amount), "Tag input quantity");
+    helper.assertTrue(alternatives.stream().allMatch(choice -> choice.chance() == chance), "Tag input member chance");
   }
 
   private static void assertPublishedChemicalRows(GameTestHelper helper, ChemicalRecipeData chemicals) {

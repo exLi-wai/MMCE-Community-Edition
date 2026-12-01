@@ -91,6 +91,10 @@ final class RecipeTicketProof {
   }
 
   boolean matchesDependencies(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents) {
+    return matchesDependencies(patternSource, contents, compareContents, false);
+  }
+
+  boolean matchesDependencies(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents, boolean preparation) {
     if (patternSource != null && !patternSource.current()) {
       return false;
     }
@@ -129,7 +133,7 @@ final class RecipeTicketProof {
     }
     if (compareContents) {
       for (var port : contents) {
-        if (!port.matches(level)) {
+        if (!(preparation ? port.matchesPreparation(level) : port.matches(level))) {
           return false;
         }
       }
@@ -138,7 +142,8 @@ final class RecipeTicketProof {
     // after all content
     // reads.
     for (var port : contents) {
-      if (!port.sameLiveStamp(level) || !port.patternInput() && port.identity().resourceTransactionInProgress()) {
+      if (!(preparation ? port.samePreparationStamp(level) : port.sameLiveStamp(level))
+          || !port.patternInput() && port.identity().resourceTransactionInProgress()) {
         return false;
       }
     }

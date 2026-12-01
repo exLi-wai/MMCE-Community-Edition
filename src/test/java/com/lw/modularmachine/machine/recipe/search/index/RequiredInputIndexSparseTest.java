@@ -3,13 +3,16 @@ package com.lw.modularmachine.machine.recipe.search.index;
 import com.lw.modularmachine.machine.recipe.search.ResourceSnapshot;
 import java.util.AbstractSet;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.Random;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -77,6 +80,48 @@ class RequiredInputIndexSparseTest {
     mutableSet.clear();
     assertEquals(1, fromMap.candidateCount());
     assertEquals(1, fromSet.candidateCount());
+  }
+
+  @Test
+  void primitivePostingsMatchTheReferenceAnchorQueryAcrossSparseSnapshots() {
+    var recipes = new ArrayList<RequiredInputIndex.RecipeInputs<Integer>>();
+    var random = new Random(0x5EEDL);
+    for (int rank = 0; rank < 1024; rank++) {
+      var keys = new LinkedHashSet<Integer>();
+      int count = random.nextInt(5);
+      for (int index = 0; index < count; index++) {
+        keys.add(random.nextInt(256));
+      }
+      recipes.add(new RequiredInputIndex.RecipeInputs<>("r" + rank, List.copyOf(keys)));
+    }
+    var index = new RequiredInputIndex<>(recipes);
+
+    for (int attempt = 0; attempt < 100; attempt++) {
+      var available = new HashSet<Integer>();
+      for (int key = 0; key < 256; key++) {
+        if (random.nextBoolean()) {
+          available.add(key);
+        }
+      }
+      Set<String> allowed = attempt % 3 == 0 ? IntStream.range(0, 1024).filter(rank -> random.nextInt(4) == 0)
+          .mapToObj(rank -> "r" + rank).collect(Collectors.toSet()) : null;
+      var expected = new BitSet();
+      var expectedAll = new BitSet();
+      for (int rank = 0; rank < recipes.size(); rank++) {
+        var anchor = index.anchorKey(rank);
+        if (anchor == null || available.contains(anchor)) {
+          expectedAll.set(rank);
+          if (allowed == null || allowed.contains("r" + rank)) {
+            expected.set(rank);
+          }
+        }
+      }
+
+      var actual = index.select(available, allowed);
+
+      assertEquals(expected, actual);
+      assertEquals(expectedAll.cardinality(), index.candidateCount(available));
+    }
   }
 
   private static final class CountingKey {

@@ -5,6 +5,7 @@ import com.lw.modularmachine.api.recipe.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.machine.recipe.RecipeScriptCallbacks;
+import dev.latvian.mods.rhino.util.HideFromJS;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -103,11 +104,35 @@ public final class KubeJSIngredientArrayBuilder {
       }
     }
 
+    // Dispatch before Rhino can coerce a tag into a single ItemStack or FluidStack.
+    public IngredientArrayPrimer addIngredient(Object value) {
+      appendIngredient(value);
+      return this;
+    }
+
+    public IngredientArrayPrimer addIngredient(Object value, Object amount) {
+      var ingredient = KubeJSRecipeArguments.itemIngredient(value);
+      long count = KubeJSRecipeArguments.itemAmount(amount);
+      if (ingredient != null) {
+        return addIngredient(ingredient, count);
+      }
+      if (value instanceof CharSequence chemical) {
+        return addChemical(KubeJSRecipeArguments.identifier(chemical.toString(), "chemical ingredient"), count);
+      }
+      if (value instanceof ItemStack stack) {
+        return addItem(stack, count);
+      }
+      throw new IllegalArgumentException(
+          "A counted ingredient requires an item stack, an item ingredient or a chemical ID");
+    }
+
+    @HideFromJS
     public IngredientArrayPrimer addIngredient(ItemStack stack) {
       Objects.requireNonNull(stack, "item ingredient");
       return addItem(stack, stack.getCount());
     }
 
+    @HideFromJS
     public IngredientArrayPrimer addIngredient(String ingredient) {
       if (ingredient != null && ingredient.startsWith("#")) {
         return addIngredient(tagIngredient(ingredient));
@@ -116,14 +141,17 @@ public final class KubeJSIngredientArrayBuilder {
       return addIngredient(new ItemStack(BuiltInRegistries.ITEM.getOptional(id).orElseThrow(() -> new IllegalArgumentException("Unknown item ingredient " + id))));
     }
 
+    @HideFromJS
     public IngredientArrayPrimer addIngredient(Ingredient ingredient) {
       return addIngredient(ingredient, 1L);
     }
 
+    @HideFromJS
     public IngredientArrayPrimer addIngredient(Ingredient ingredient, Number amount) {
       return addIngredient(ingredient, KubeJSRecipeArguments.integer(amount, "ingredient amount", 1, Long.MAX_VALUE));
     }
 
+    @HideFromJS
     public IngredientArrayPrimer addIngredient(Ingredient ingredient, String amount) {
       return addIngredient(ingredient, KubeJSRecipeArguments.integer(amount, "ingredient amount", 1, Long.MAX_VALUE));
     }
@@ -135,6 +163,7 @@ public final class KubeJSIngredientArrayBuilder {
       return append(choice);
     }
 
+    @HideFromJS
     public IngredientArrayPrimer addIngredient(FluidStack stack) {
       Objects.requireNonNull(stack, "fluid ingredient");
       requireMutable();
@@ -144,16 +173,19 @@ public final class KubeJSIngredientArrayBuilder {
       return append(new Choice("fluid", null, stack.copyWithAmount(1), null, stack.getAmount()));
     }
 
+    @HideFromJS
     public IngredientArrayPrimer addIngredient(ChemicalStackData stack) {
       Objects.requireNonNull(stack, "chemical ingredient");
       return addChemical(stack.chemical(), stack.amount());
     }
 
+    @HideFromJS
     public IngredientArrayPrimer addIngredient(ChemicalRequirement stack) {
       Objects.requireNonNull(stack, "chemical ingredient");
       return addChemical(stack.chemical(), stack.amount()).setChance(stack.chance());
     }
 
+    @HideFromJS
     public IngredientArrayPrimer addIngredient(String chemical, Number amount) {
       if (chemical != null && chemical.startsWith("#")) {
         return addIngredient(tagIngredient(chemical), amount);
@@ -164,6 +196,7 @@ public final class KubeJSIngredientArrayBuilder {
       );
     }
 
+    @HideFromJS
     public IngredientArrayPrimer addIngredient(String chemical, String amount) {
       if (chemical != null && chemical.startsWith("#")) {
         return addIngredient(tagIngredient(chemical), amount);
@@ -193,29 +226,38 @@ public final class KubeJSIngredientArrayBuilder {
         addIngredient(chemical);
       } else if (ingredient instanceof Ingredient item) {
         addIngredient(item);
-      } else if (ingredient instanceof String item) {
-        addIngredient(item);
+      } else if (ingredient instanceof CharSequence item) {
+        addIngredient(item.toString());
       } else {
         throw new IllegalArgumentException("Ingredient arrays accept Item.of, Fluid.of or a chemical declaration");
       }
     }
 
+    public IngredientArrayPrimer addChancedIngredient(Object ingredient, Number chance) {
+      return addIngredient(ingredient).setChance(chance);
+    }
+
+    @HideFromJS
     public IngredientArrayPrimer addChancedIngredient(ItemStack stack, Number chance) {
       return addIngredient(stack).setChance(chance);
     }
 
+    @HideFromJS
     public IngredientArrayPrimer addChancedIngredient(Ingredient ingredient, Number chance) {
       return addIngredient(ingredient).setChance(chance);
     }
 
+    @HideFromJS
     public IngredientArrayPrimer addChancedIngredient(FluidStack stack, Number chance) {
       return addIngredient(stack).setChance(chance);
     }
 
+    @HideFromJS
     public IngredientArrayPrimer addChancedIngredient(ChemicalStackData stack, Number chance) {
       return addIngredient(stack).setChance(chance);
     }
 
+    @HideFromJS
     public IngredientArrayPrimer addChancedIngredient(ChemicalRequirement stack, Number chance) {
       return addIngredient(stack).setChance(chance);
     }

@@ -42,6 +42,7 @@ import dev.latvian.mods.kubejs.recipe.RecipesKubeEvent;
 import dev.latvian.mods.kubejs.script.KubeJSContext;
 import dev.latvian.mods.kubejs.script.ScriptType;
 import dev.latvian.mods.rhino.Context;
+import dev.latvian.mods.rhino.util.HideFromJS;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,8 +54,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Ingredient;
-import dev.latvian.mods.kubejs.plugin.builtin.wrapper.ItemWrapper;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.ApiStatus;
 
@@ -198,26 +197,14 @@ public final class KubeJSRecipeBuilder {
     }
 
     public RecipeBuilder addItemInput(Context context, Object ingredient, Object amount) {
-      return addScriptItem(context, inputs, ingredient, scriptItemAmount(amount));
-    }
-
-    private static long scriptItemAmount(Object amount) {
-      if (amount instanceof Number number) {
-        return KubeJSRecipeArguments.integer(number, "item amount", 1, Long.MAX_VALUE);
-      }
-      if (amount instanceof CharSequence text) {
-        return KubeJSRecipeArguments.integer(text.toString(), "item amount", 1, Long.MAX_VALUE);
-      }
-      throw new IllegalArgumentException("Expected a numeric item amount or an exact decimal string");
+      return addScriptItem(context, inputs, ingredient, KubeJSRecipeArguments.itemAmount(amount));
     }
 
     // Rhino gives ItemStack and Ingredient equal conversion priority for script
     // strings.
     private RecipeBuilder addScriptItem(Context context, List<ItemRow> rows, Object value, Long amount) {
-      if (value instanceof CharSequence text && text.toString().startsWith("#")) {
-        value = KubeJSIngredientArrayBuilder.tagIngredient(text.toString());
-      }
-      if (value instanceof Ingredient ingredient) {
+      var ingredient = KubeJSRecipeArguments.itemIngredient(value);
+      if (ingredient != null) {
         long count = amount == null ? 1L : amount;
         if (rows == inputs) {
           return addIngredientArrayInput(
@@ -226,7 +213,7 @@ public final class KubeJSRecipeBuilder {
         var prototype = KubeJSIngredientArrayBuilder.itemCandidates(ingredient, event.registries.access()).getFirst();
         return addItem(outputs, prototype, count);
       }
-      var stack = value instanceof ItemStack item ? item : ItemWrapper.wrap(context, value);
+      var stack = KubeJSRecipeArguments.itemStack(context, value);
       return addItem(rows, stack, amount == null ? stack.getCount() : amount);
     }
 
@@ -247,6 +234,11 @@ public final class KubeJSRecipeBuilder {
       return this;
     }
 
+    public RecipeBuilder addInput(Context context, Object value) {
+      return value instanceof FluidStack fluid ? addFluidInput(fluid) : addItemInput(context, value);
+    }
+
+    @HideFromJS
     public RecipeBuilder addInput(ItemStack stack) {
       return addItem(inputs, stack, stack.getCount());
     }
@@ -267,18 +259,26 @@ public final class KubeJSRecipeBuilder {
       return this;
     }
 
+    public RecipeBuilder addCatalystInput(Context context, Object value, List<String> hints, List<RecipeModifier> rules) {
+      return addCatalystInput(KubeJSRecipeArguments.catalyst(context, value), hints, rules);
+    }
+
+    @HideFromJS
     public RecipeBuilder addCatalystInput(ItemStack ingredient, List<String> hints, List<RecipeModifier> rules) {
       return addCatalystInput(KubeJSIngredientArrayBuilder.newBuilder().addIngredient(ingredient), hints, rules);
     }
 
+    @HideFromJS
     public RecipeBuilder addCatalystInput(FluidStack ingredient, List<String> hints, List<RecipeModifier> rules) {
       return addCatalystInput(KubeJSIngredientArrayBuilder.newBuilder().addIngredient(ingredient), hints, rules);
     }
 
+    @HideFromJS
     public RecipeBuilder addCatalystInput(ChemicalRequirement ingredient, List<String> hints, List<RecipeModifier> rules) {
       return addCatalystInput(KubeJSIngredientArrayBuilder.newBuilder().addIngredient(ingredient), hints, rules);
     }
 
+    @HideFromJS
     public RecipeBuilder addCatalystInput(KubeJSIngredientArrayBuilder.IngredientArrayPrimer ingredients, List<String> hints, List<RecipeModifier> rules) {
       addIngredientArrayInput(ingredients);
       var group = ingredientArrays.getLast();
@@ -296,6 +296,7 @@ public final class KubeJSRecipeBuilder {
       return this;
     }
 
+    @HideFromJS
     public RecipeBuilder addInput(FluidStack stack) {
       return addFluidInput(stack);
     }
@@ -308,29 +309,29 @@ public final class KubeJSRecipeBuilder {
       return addFluidOutput(stack);
     }
 
+    public RecipeBuilder addInputs(Context context, List<?> stacks) {
+      requireMutable();
+      for (var value : Objects.requireNonNull(stacks, "resources")) {
+        addInput(context, value);
+      }
+      last = LastRequirement.NONE;
+      lastItem = null;
+      lastFluid = null;
+      return this;
+    }
+
+    @HideFromJS
     public RecipeBuilder addInputs(List<?> stacks) {
-      return addResources(stacks, false);
+      return addInputs(null, stacks);
     }
 
     public RecipeBuilder addOutputs(List<?> stacks) {
-      return addResources(stacks, true);
-    }
-
-    private RecipeBuilder addResources(List<?> stacks, boolean output) {
       requireMutable();
       for (Object value : Objects.requireNonNull(stacks, "resources")) {
         if (value instanceof ItemStack item) {
-          if (output) {
-            addItem(outputs, item, item.getCount());
-          } else {
-            addItem(inputs, item, item.getCount());
-          }
+          addItem(outputs, item, item.getCount());
         } else if (value instanceof FluidStack fluid) {
-          if (output) {
-            addFluidOutput(fluid);
-          } else {
-            addFluidInput(fluid);
-          }
+          addFluidOutput(fluid);
         } else {
           throw new IllegalArgumentException("Mixed resources require Item.of(...) or Fluid.of(...) values");
         }
@@ -377,14 +378,35 @@ public final class KubeJSRecipeBuilder {
       return this;
     }
 
+    public RecipeBuilder addItemInputIgnoringComponents(Context context, Object value) {
+      return addScriptItemIgnoringComponents(context, value, null);
+    }
+
+    public RecipeBuilder addItemInputIgnoringComponents(Context context, Object value, Object amount) {
+      return addScriptItemIgnoringComponents(context, value, KubeJSRecipeArguments.itemAmount(amount));
+    }
+
+    private RecipeBuilder addScriptItemIgnoringComponents(Context context, Object value, Long amount) {
+      var ingredient = KubeJSRecipeArguments.itemIngredient(value);
+      if (ingredient != null) {
+        // Native ingredient alternatives already match each candidate by item identity.
+        return addScriptItem(context, inputs, ingredient, amount);
+      }
+      var stack = KubeJSRecipeArguments.itemStack(context, value);
+      return addItemIgnoringComponents(stack, amount == null ? stack.getCount() : amount);
+    }
+
+    @HideFromJS
     public RecipeBuilder addItemInputIgnoringComponents(ItemStack stack) {
       return addItemInputIgnoringComponents(stack, stack == null ? null : stack.getCount());
     }
 
+    @HideFromJS
     public RecipeBuilder addItemInputIgnoringComponents(ItemStack stack, Number amount) {
       return addItemIgnoringComponents(stack, KubeJSRecipeArguments.integer(amount, "item amount", 1, Long.MAX_VALUE));
     }
 
+    @HideFromJS
     public RecipeBuilder addItemInputIgnoringComponents(ItemStack stack, String amount) {
       return addItemIgnoringComponents(stack, KubeJSRecipeArguments.integer(amount, "item amount", 1, Long.MAX_VALUE));
     }
@@ -404,9 +426,20 @@ public final class KubeJSRecipeBuilder {
     }
 
     public RecipeBuilder addItemOutput(Context context, Object ingredient, Object amount) {
-      return addScriptItem(context, outputs, ingredient, scriptItemAmount(amount));
+      return addScriptItem(context, outputs, ingredient, KubeJSRecipeArguments.itemAmount(amount));
     }
 
+    public RecipeBuilder addItemInputs(Context context, List<?> values) {
+      requireMutable();
+      for (var value : values) {
+        addItemInput(context, value);
+      }
+      last = LastRequirement.NONE;
+      lastItem = null;
+      return this;
+    }
+
+    @HideFromJS
     public RecipeBuilder addItemInputs(List<ItemStack> stacks) {
       return addItems(inputs, stacks);
     }

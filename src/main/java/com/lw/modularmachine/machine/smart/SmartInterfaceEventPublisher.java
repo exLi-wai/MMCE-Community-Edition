@@ -90,7 +90,8 @@ public final class SmartInterfaceEventPublisher {
         owner instanceof FactoryControllerBlockEntity,
         level.getGameTime(),
         actor,
-        change);
+        change
+    );
     var deliveries = HANDLERS.orderedSnapshot();
     activeOwner = owner;
     try {
@@ -106,7 +107,8 @@ public final class SmartInterfaceEventPublisher {
                 change.reason(),
                 delivery.getKey(),
                 source.getBlockPos(),
-                failure);
+                failure
+            );
           }
         }
       }

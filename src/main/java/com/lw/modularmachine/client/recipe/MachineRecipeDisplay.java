@@ -68,8 +68,10 @@ public final class MachineRecipeDisplay {
         }
         case ITEM -> {
           drawCell(graphics, x, y);
-          var item = layout.item(part);
-          drawItem(graphics, item.stack(), item.amount(), x + 1, y + 1);
+          if (layout.itemGroup(part) == null) {
+            var item = layout.item(part);
+            drawItem(graphics, item.stack(), item.amount(), x + 1, y + 1);
+          }
         }
         case FLUID -> {
           drawCell(graphics, x, y);
@@ -138,7 +140,16 @@ public final class MachineRecipeDisplay {
 
   public static List<Component> tooltip(MachineRecipe recipe, MachineRecipeLayout layout, MachineRecipeLayout.Part part) {
     return switch (part.kind()) {
-      case ITEM -> itemTooltip(part.itemAmount(recipe), part.input());
+      case ITEM -> {
+        var group = layout.itemGroup(part);
+        if (group == null) {
+          yield itemTooltip(part.itemAmount(recipe), part.input());
+        }
+        var lines = new ArrayList<Component>();
+        groupDetails(lines, group, false);
+        addChanceTooltip(lines, group.chance(), true);
+        yield List.copyOf(lines);
+      }
       case FLUID -> fluidTooltip(recipe, layout.fluid(part), part.input(), part.index());
       case CHEMICAL -> chemicalTooltip(recipe, part);
       case ENERGY -> List.of(selector(part.input() ? recipe.selectors().energyInput() : recipe.selectors().energyOutput()));
@@ -299,7 +310,6 @@ public final class MachineRecipeDisplay {
       result.add(Component.translatable("jei.mmcece.machine_item.more_alternatives", group.alternatives().size() - shown));
     }
     group.tooltips().forEach(line -> result.add(Component.literal(line)));
-    result.add(selector(group.selector()));
   }
 
   private static List<Component> chemicalTooltip(ChemicalRequirement row, boolean input, boolean perTick) {
@@ -337,7 +347,7 @@ public final class MachineRecipeDisplay {
     return Component.translatable("jei.mmcece.machine_item.selector", selector.isEmpty() ? "-" : selector);
   }
 
-  private static void drawItem(GuiGraphics graphics, ItemStack stack, long amount, int x, int y) {
+  public static void drawItem(GuiGraphics graphics, ItemStack stack, long amount, int x, int y) {
     if (stack.isEmpty()) {
       return;
     }

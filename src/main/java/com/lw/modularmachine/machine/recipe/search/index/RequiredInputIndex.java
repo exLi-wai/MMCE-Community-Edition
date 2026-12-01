@@ -2,11 +2,18 @@ package com.lw.modularmachine.machine.recipe.search.index;
 
 import java.util.ArrayList;
 import java.util.BitSet;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntList;
+import it.unimi.dsi.fastutil.ints.IntLists;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import it.unimi.dsi.fastutil.objects.Object2IntMaps;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import java.util.LinkedHashSet;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
@@ -19,28 +26,30 @@ import org.jetbrains.annotations.Nullable;
 @ApiStatus.Internal
 public final class RequiredInputIndex<K> {
   private final List<Anchor<K>> anchors;
-  private final Map<String, Integer> ranksById;
-  private final Map<K, List<Integer>> ranksByAnchor;
-  private final List<Integer> ranksWithoutAnchor;
+  private final Object2IntMap<String> ranksById;
+  private final Object2ObjectMap<K, IntList> ranksByAnchor;
+  private final IntList ranksWithoutAnchor;
 
   /**
    * The list order must be the owning catalog's priority/ID order. Resource
    * indexes combined in one query must use that same catalog and rank space.
    */
   public RequiredInputIndex(List<RecipeInputs<K>> recipes) {
-    var frequency = new HashMap<K, Integer>();
+    var frequency = new Object2IntOpenHashMap<K>();
+    frequency.defaultReturnValue(0);
     for (var recipe : recipes) {
       for (var key : recipe.keys()) {
-        frequency.merge(key, 1, Math::addExact);
+        frequency.addTo(key, 1);
       }
     }
     var compiled = new ArrayList<Anchor<K>>(recipes.size());
-    var ids = new HashMap<String, Integer>();
-    var anchored = new HashMap<K, List<Integer>>();
-    var unanchored = new ArrayList<Integer>();
+    var ids = new Object2IntOpenHashMap<String>();
+    ids.defaultReturnValue(-1);
+    var anchored = new Object2ObjectOpenHashMap<K, IntArrayList>();
+    var unanchored = new IntArrayList();
     for (var recipe : recipes) {
       int rank = compiled.size();
-      if (ids.put(recipe.recipeId(), rank) != null) {
+      if (ids.put(recipe.recipeId(), rank) != -1) {
         throw new IllegalArgumentException("Duplicate recipe ID: " + recipe.recipeId());
       }
       K anchor = null;
@@ -53,15 +62,16 @@ public final class RequiredInputIndex<K> {
       if (anchor == null) {
         unanchored.add(rank);
       } else {
-        anchored.computeIfAbsent(anchor, ignored -> new ArrayList<>()).add(rank);
+        anchored.computeIfAbsent(anchor, ignored -> new IntArrayList()).add(rank);
       }
     }
-    var frozen = new HashMap<K, List<Integer>>();
-    anchored.forEach((key, ranks) -> frozen.put(key, List.copyOf(ranks)));
+    var frozen = new Object2ObjectOpenHashMap<K, IntList>(anchored.size());
+    anchored.object2ObjectEntrySet()
+        .forEach(entry -> frozen.put(entry.getKey(), IntLists.unmodifiable(entry.getValue())));
     anchors = List.copyOf(compiled);
-    ranksById = Map.copyOf(ids);
-    ranksByAnchor = Map.copyOf(frozen);
-    ranksWithoutAnchor = List.copyOf(unanchored);
+    ranksById = Object2IntMaps.unmodifiable(ids);
+    ranksByAnchor = Object2ObjectMaps.unmodifiable(frozen);
+    ranksWithoutAnchor = IntLists.unmodifiable(unanchored);
   }
 
   public boolean hasAnchors() {
@@ -85,8 +95,8 @@ public final class RequiredInputIndex<K> {
     var selected = new BitSet(anchors.size());
     if (allowedIds != null && preferIdLookup(available, allowedIds.size())) {
       for (var id : allowedIds) {
-        var rank = ranksById.get(id);
-        if (rank != null && matches(rank, available)) {
+        var rank = ranksById.getInt(id);
+        if (rank >= 0 && matches(rank, available)) {
           selected.set(rank);
         }
       }
@@ -94,21 +104,25 @@ public final class RequiredInputIndex<K> {
     }
     include(selected, ranksWithoutAnchor, allowedIds);
     if (available.size() > ranksByAnchor.size()) {
-      for (var posting : ranksByAnchor.entrySet()) {
+      for (var posting : ranksByAnchor.object2ObjectEntrySet()) {
         if (available.contains(posting.getKey())) {
           include(selected, posting.getValue(), allowedIds);
         }
       }
     } else {
       for (var key : available) {
-        include(selected, ranksByAnchor.getOrDefault(key, List.of()), allowedIds);
+        var posting = ranksByAnchor.get(key);
+        if (posting != null) {
+          include(selected, posting, allowedIds);
+        }
       }
     }
     return selected;
   }
 
-  private void include(BitSet selected, List<Integer> ranks, Set<String> allowedIds) {
-    for (int rank : ranks) {
+  private void include(BitSet selected, IntList ranks, Set<String> allowedIds) {
+    for (int index = 0; index < ranks.size(); index++) {
+      int rank = ranks.getInt(index);
       if (allowedIds == null || allowedIds.contains(anchors.get(rank).recipeId())) {
         selected.set(rank);
       }
@@ -147,7 +161,7 @@ public final class RequiredInputIndex<K> {
   private int countMatches(Set<K> available, int stopAt) {
     int count = ranksWithoutAnchor.size();
     if (available.size() > ranksByAnchor.size()) {
-      for (var posting : ranksByAnchor.entrySet()) {
+      for (var posting : ranksByAnchor.object2ObjectEntrySet()) {
         if (available.contains(posting.getKey())) {
           count += posting.getValue().size();
           if (count >= stopAt) {
@@ -157,9 +171,12 @@ public final class RequiredInputIndex<K> {
       }
     } else {
       for (var key : available) {
-        count += ranksByAnchor.getOrDefault(key, List.of()).size();
-        if (count >= stopAt) {
-          return count;
+        var posting = ranksByAnchor.get(key);
+        if (posting != null) {
+          count += posting.size();
+          if (count >= stopAt) {
+            return count;
+          }
         }
       }
     }

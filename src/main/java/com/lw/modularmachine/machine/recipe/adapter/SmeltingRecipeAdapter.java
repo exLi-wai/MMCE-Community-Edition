@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.adapter;
 
+import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.adapter.MachineRecipeAdapter;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterContext;
@@ -7,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -51,14 +53,53 @@ public final class SmeltingRecipeAdapter implements MachineRecipeAdapter {
       if (output.isEmpty()) {
         throw new IllegalArgumentException(source.id() + ": Smelting output must not be empty");
       }
-      for (var candidate : candidates.entrySet()) {
-        result.add(
-            context.builder(source.id(), candidate.getKey().toString(), recipe.getCookingTime())
-                .itemInputIgnoringComponents(candidate.getValue(), 1)
-                .itemOutput(output.copyWithCount(1), output.getCount()));
+      if (candidates.isEmpty()) {
+        continue;
       }
+      MachineRecipeBuilder builder;
+      if (isSingleItem(ingredient)) {
+        // Preserve the IDs of imports that have always had one explicit item.
+        var only = candidates.firstEntry();
+        builder = context.builder(source.id(), only.getKey().toString(), recipe.getCookingTime())
+            .itemInputIgnoringComponents(only.getValue(), 1);
+      } else {
+        if (candidates.size() > IngredientArrayData.MAX_UNIFORM_ITEMS) {
+          throw new IllegalArgumentException(
+              source.id() + ": Smelting input has " + candidates
+                  .size() + " distinct items; maximum is " + IngredientArrayData.MAX_UNIFORM_ITEMS);
+        }
+        var alternatives = candidates.values().stream().map(SmeltingRecipeAdapter::itemChoice).toList();
+        builder = context.builder(source.id(), "", recipe.getCookingTime())
+            .ingredientArrayInput(new IngredientArrayData.Group(alternatives, 1, false, ""));
+      }
+      result.add(builder.itemOutput(output.copyWithCount(1), output.getCount()));
     }
     return List.copyOf(result);
+  }
+
+  private static boolean isSingleItem(Ingredient ingredient) {
+    if (ingredient.isCustom()) {
+      return false;
+    }
+    var values = ingredient.getValues();
+
+    return values.length == 1 && values[0] instanceof Ingredient.ItemValue;
+  }
+
+  private static IngredientArrayData.Choice itemChoice(ItemStack stack) {
+    return new IngredientArrayData.Choice(
+        "item",
+        Optional.of(new ItemStack(stack.getItem())),
+        Optional.empty(),
+        Optional.empty(),
+        1,
+        1,
+        Optional.empty(),
+        List.of(),
+        1,
+        1,
+        "item"
+    );
   }
 
   private static void collect(Ingredient ingredient, RecipeAdapterContext context, ResourceLocation source, TreeMap<ResourceLocation, ItemStack> candidates, Set<Ingredient> active, int depth) {

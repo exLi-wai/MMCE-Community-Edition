@@ -2,6 +2,7 @@ package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
+import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import java.util.stream.Collectors;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterContext;
@@ -14,16 +15,21 @@ import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
+import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
+import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -43,6 +49,27 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("mmcece_adapter")
 @PrefixGameTestTemplate(false)
 public final class RecipeAdapterGameTests {
+  private static volatile boolean expandedSourceTag;
+
+  public static boolean expandedSourceTag() {
+    return expandedSourceTag;
+  }
+
+  public static String taggedImportId() {
+    var source = ResourceLocation.parse("mmcece_test:smelt_tag");
+    var settings = new RecipeAdapterImport(
+        "grouped_sources",
+        SmeltingRecipeAdapter.ID,
+        List.of(source),
+        false,
+        0,
+        0,
+        0);
+    var machine = ResourceLocation.parse("mmcece:test_missing_resource_ports");
+    return new RecipeAdapterContext(machine, settings, RegistryAccess.EMPTY, List.of(), new RecipeAdapterTags(Map.of()))
+        .importedId(source, "").toString();
+  }
+
   @GameTest(template = "empty16", timeoutTicks = 160)
   public static void absent_energy_component_registers_without_paying_start_inputs(GameTestHelper helper) {
     var machine = ResourceLocation.fromNamespaceAndPath("mmcece", "test_missing_resource_ports");
@@ -113,7 +140,7 @@ public final class RecipeAdapterGameTests {
         "golden_leggings",
         "golden_boots",
         "golden_horse_armor");
-    var goldInputs = inputs(gold, registries);
+    var goldInputs = sourceChoices(helper, gold, registries);
     helper.assertTrue(
         goldInputs.equals(expected.stream().map(item -> "minecraft:" + item).collect(Collectors.toSet())),
         "Vanilla gold recycling must retain all ten ordinary OR inputs");
@@ -148,7 +175,8 @@ public final class RecipeAdapterGameTests {
     var tags = new RecipeAdapterTags(Map.of(tagId, List.of(Items.IRON_ORE, Items.DEEPSLATE_IRON_ORE)));
     var expanded = adapter.adapt(new RecipeAdapterContext(machine, nestedSettings, registries, List.of(nested), tags));
     helper.assertTrue(
-        inputs(expanded, registries).equals(Set.of("minecraft:iron_ore", "minecraft:deepslate_iron_ore")),
+        sourceChoices(helper, expanded, registries)
+            .equals(Set.of("minecraft:iron_ore", "minecraft:deepslate_iron_ore")),
         "Nested OR must use staged tag members and deduplicate repeated item leaves");
     var empty = adapter.adapt(
         new RecipeAdapterContext(
@@ -158,9 +186,126 @@ public final class RecipeAdapterGameTests {
             List.of(nested),
             new RecipeAdapterTags(Map.of())));
     helper.assertTrue(
-        inputs(empty, registries).equals(Set.of("minecraft:iron_ore")),
+        sourceChoices(helper, empty, registries).equals(Set.of("minecraft:iron_ore")),
         "Empty staged tag must add no BARRIER or stale member to an OR");
+    helper.assertValueEqual(
+        expanded.getFirst().id(),
+        empty.getFirst().id(),
+        "Compound source keeps its ID with one remaining member");
     helper.succeed();
+  }
+
+  @GameTest(template = "empty16", batch = "mmcece_adapter_source_reload", timeoutTicks = 600)
+  public static void tagged_smelting_source_keeps_its_recipe_id_across_reload(GameTestHelper helper) {
+    if (!Boolean.getBoolean("mmcece.adapter.kubejsSmoke")) {
+      helper.succeed();
+      return;
+    }
+    var server = helper.getLevel().getServer();
+    var machine = ResourceLocation.parse("mmcece:test_missing_resource_ports");
+    var declaration = RecipeAdapterScriptSources.snapshot().imports().get(machine).stream()
+        .filter(value -> value.id().equals("grouped_sources")).findFirst().orElseThrow();
+    var context = new RecipeAdapterContext(machine, declaration, server.registryAccess(), List.of());
+    var tagRecipe = context.importedId(ResourceLocation.parse("mmcece_test:smelt_tag"), "");
+    var itemRecipe = context.importedId(ResourceLocation.parse("mmcece_test:smelt_brick"), "minecraft:brick");
+    assertPublishedSources(helper, tagRecipe, itemRecipe, Set.of("minecraft:brick"));
+    expandedSourceTag = true;
+    server.reloadResources(server.getPackRepository().getSelectedIds())
+        .whenComplete((ignored, failure) -> server.execute(() -> helper.runAfterDelay(1, () -> {
+          try {
+            if (failure != null) {
+              helper.fail("Smelting source reload failed: " + failure);
+              return;
+            }
+            assertPublishedSources(helper, tagRecipe, itemRecipe, Set.of("minecraft:brick", "minecraft:feather"));
+            helper.succeed();
+          } finally {
+            expandedSourceTag = false;
+          }
+        })));
+  }
+
+  @GameTest(template = "empty16")
+  public static void large_smelting_tag_retains_all_members_in_json_and_network(GameTestHelper helper) {
+    var registries = helper.getLevel().registryAccess();
+    var machine = ResourceLocation.parse("mmcece:adapter_smoke");
+    var id = ResourceLocation.parse("mmcece_test:large_tag_source");
+    var tag = TagKey.create(Registries.ITEM, ResourceLocation.parse("mmcece_test:large_source_tag"));
+    var members = BuiltInRegistries.ITEM.stream().filter(item -> item != Items.AIR).limit(350).toList();
+    var expected = members.stream().map(item -> BuiltInRegistries.ITEM.getKey(item).toString())
+        .collect(Collectors.toSet());
+    helper.assertValueEqual(expected.size(), 350, "Large source fixture must exceed the old alternative limit");
+    var settings = new RecipeAdapterImport("large", SmeltingRecipeAdapter.ID, List.of(id), false, 0, 0, 0);
+    var holder = new RecipeHolder<>(
+        id,
+        new SmeltingRecipe("", CookingBookCategory.MISC, Ingredient.of(tag), new ItemStack(Items.IRON_INGOT), 0, 20));
+    var context = new RecipeAdapterContext(
+        machine,
+        settings,
+        registries,
+        List.of(holder),
+        new RecipeAdapterTags(Map.of(tag.location(), members)));
+    var recipes = new SmeltingRecipeAdapter().adapt(context);
+    helper.assertValueEqual(recipes.size(), 1, "One native large tag recipe");
+    var source = recipes.getFirst().build(registries);
+    var json = MachineRecipeJson.decode(MachineRecipeJson.encode(source, registries), registries);
+    var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), registries);
+    try {
+      MachineRecipe.STREAM_CODEC.encode(buffer, MachineRecipeCompiler.compile(json));
+      var synced = MachineRecipe.STREAM_CODEC.decode(buffer);
+      for (var arrays : List.of(source.ingredientArrays(), json.ingredientArrays(), synced.ingredientArrays())) {
+        helper.assertValueEqual(arrays.inputs().size(), 1, "Each representation retains one group");
+        helper.assertValueEqual(
+            sourceChoices(helper, arrays.inputs().getFirst()),
+            expected,
+            "All 350 source tag members");
+      }
+    } finally {
+      buffer.release();
+    }
+    helper.succeed();
+  }
+
+  private static void assertPublishedSources(GameTestHelper helper, ResourceLocation tagId, ResourceLocation itemId, Set<String> members) {
+    var manager = helper.getLevel().getRecipeManager();
+    var upstream = ResourceLocation.parse("mmcece:test_missing_resource_ports");
+    var target = ResourceLocation.parse("mmcece:test_fluid_row_routes");
+    var recipes = manager.getRecipes().stream()
+        .filter(
+            holder -> holder.value() instanceof MachineRecipe recipe
+                && holder.id().getPath().startsWith("mmcece/adapted/")
+                && recipe.machineId().equals(upstream)
+                && recipe.outputs().getFirst().ingredientStack().is(Items.AMETHYST_SHARD))
+        .collect(Collectors.toMap(RecipeHolder::id, holder -> (MachineRecipe) holder.value()));
+    helper.assertValueEqual(
+        recipes.keySet(),
+        Set.of(tagId, itemId),
+        "Exactly one stable native recipe per smelting source");
+    var tag = recipes.get(tagId);
+    helper.assertValueEqual(tag.duration(), 29, "Tagged source duration");
+    helper.assertValueEqual(recipes.get(itemId).duration(), 37, "Separate plain item source duration");
+    helper.assertValueEqual(tag.ingredientArrays().inputs().size(), 1, "Only the source produces an OR group");
+    helper.assertValueEqual(
+        sourceChoices(helper, tag.ingredientArrays().inputs().getFirst()),
+        members,
+        "Current source tag members");
+    helper.assertValueEqual(tag.inputs().size(), 1, "Extra fixed input stays separate from alternatives");
+    var extra = tag.inputs().getFirst();
+    helper.assertTrue(
+        extra.ingredientStack().is(Items.FLINT) && extra.amount() == 2,
+        "Adapter keeps its added flint cost");
+    var copies = manager.getRecipes().stream().map(RecipeHolder::value)
+        .filter(
+            value -> value instanceof MachineRecipe candidate
+                && candidate.machineId().equals(target)
+                && candidate.outputs().stream().anyMatch(output -> output.ingredientStack().is(Items.AMETHYST_SHARD)))
+        .map(MachineRecipe.class::cast).toList();
+    helper.assertValueEqual(copies.size(), 1, "Downstream copies only the tagged source");
+    var copy = copies.getFirst();
+    var copiedGroup = copy.ingredientArrays().inputs().getFirst();
+    helper.assertValueEqual(sourceChoices(helper, copiedGroup), members, "Copy retains current source tag choices");
+    helper.assertTrue(copiedGroup.parallelUnaffected(), "Downstream source row zero must affect the tag group");
+    helper.assertValueEqual(copy.inputs(), tag.inputs(), "Downstream fixed flag leaves extra flint unchanged");
   }
 
   @GameTest(template = "empty16", timeoutTicks = 100)
@@ -324,15 +469,23 @@ public final class RecipeAdapterGameTests {
     helper.succeed();
   }
 
-  private static Set<String> inputs(List<MachineRecipeBuilder> recipes, HolderLookup.Provider registries) {
-    var values = new HashSet<String>();
-    for (var builder : recipes) {
-      var input = builder.toJson(registries).getAsJsonArray("inputs").get(0).getAsJsonObject();
-      if (!input.get("match").getAsString().equals("item")) {
-        throw new IllegalStateException("Converted smelting inputs must preserve item-only matching");
-      }
-      values.add(input.getAsJsonObject("stack").get("id").getAsString());
-    }
-    return values;
+  private static Set<String> sourceChoices(GameTestHelper helper, List<MachineRecipeBuilder> recipes, HolderLookup.Provider registries) {
+    helper.assertValueEqual(recipes.size(), 1, "One native recipe per source");
+    var groups = recipes.getFirst().build(registries).ingredientArrays().inputs();
+    helper.assertValueEqual(groups.size(), 1, "One source OR group");
+    return sourceChoices(helper, groups.getFirst());
+  }
+
+  private static Set<String> sourceChoices(GameTestHelper helper, IngredientArrayData.Group group) {
+    helper.assertFalse(group.optional(), "Furnace source must be required");
+    var alternatives = group.alternatives();
+    helper.assertTrue(
+        alternatives.stream().allMatch(choice -> choice.match().equals("item") && choice.amount() == 1),
+        "Furnace candidates match one item by ID");
+    var ids = alternatives.stream()
+        .map(choice -> BuiltInRegistries.ITEM.getKey(choice.item().orElseThrow().getItem()).toString())
+        .collect(Collectors.toSet());
+    helper.assertValueEqual(alternatives.size(), ids.size(), "Duplicate source items must be deduplicated");
+    return ids;
   }
 }

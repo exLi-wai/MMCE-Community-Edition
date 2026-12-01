@@ -344,7 +344,7 @@ public final class RecipeResourceExecutionRegistry {
     Supplier<RecipeResourcePlanning> outputs = () -> {
       var output = binding.admission().prepare(
           new RecipeResourceExecution.Input<>(
-              currentPreparationTicket(ticket),
+              currentAdmissionTicket(ticket),
               resources.get(binding.type()),
               instances));
       if (liveOutputs != null && output instanceof RecipeResourceExecution.Output live) {
@@ -359,13 +359,17 @@ public final class RecipeResourceExecutionRegistry {
       return new AdmissionPlanning(
           null,
           () -> binding.plannedStart().prepare(
-              currentPreparationTicket(ticket),
+              currentAdmissionTicket(ticket),
               List.of(binding.freeze().freeze(resources.get(binding.type()), instances))),
           outputs);
     }
     return new AdmissionPlanning(
-        () -> prepareStart(binding, currentPreparationTicket(ticket), resources, instances),
+        () -> prepareStart(binding, currentAdmissionTicket(ticket), resources, instances),
         outputs);
+  }
+
+  private static RecipeExecutionTicket currentAdmissionTicket(RecipeExecutionTicket ticket) {
+    return ticket.refreshForPreparation().orElseThrow(UpgradeRecipeCheckHandlers.StaleException::new);
   }
 
   private static RecipeExecutionTicket currentPreparationTicket(RecipeExecutionTicket ticket) {

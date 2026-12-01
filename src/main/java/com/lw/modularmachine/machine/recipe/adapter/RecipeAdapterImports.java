@@ -99,6 +99,9 @@ public final class RecipeAdapterImports {
     private final Map<ResourceLocation, RecipeHolder<?>> originalsById = new LinkedHashMap<>();
     private final Map<ResourceLocation, MachineRecipe> recipes = new LinkedHashMap<>();
     private final Map<ResourceLocation, MachineRecipeDeclaration> declarations = new LinkedHashMap<>();
+    // A furnace's alternatives occupy input row zero across downstream machine
+    // copies.
+    private final Set<ResourceLocation> groupedFurnaceInputs = new LinkedHashSet<>();
     private final Map<ResourceLocation, Map<ResourceLocation, MachineRecipeDeclaration>> machineSources = new LinkedHashMap<>();
     private final Map<ResourceLocation, Set<ResourceLocation>> omittedMachineSources = new LinkedHashMap<>();
     private final Map<ResourceLocation, Set<ResourceLocation>> explicitlySelected = new LinkedHashMap<>();
@@ -209,8 +212,9 @@ public final class RecipeAdapterImports {
           throw new IllegalArgumentException(machine.id() + ": Missing machine recipe adapter source " + sourceId);
         }
         var id = context.importedId(sourceId, "");
-        var declaration = MachineRecipeCopies.copy(source, machine.id(), settings, additions);
-        addGenerated(id, declaration, machine.id());
+        boolean groupedSourceInput = groupedFurnaceInputs.contains(sourceId);
+        var declaration = MachineRecipeCopies.copy(source, machine.id(), settings, additions, groupedSourceInput);
+        addGenerated(id, declaration, machine.id(), groupedSourceInput);
       }
     }
 
@@ -256,8 +260,11 @@ public final class RecipeAdapterImports {
       for (var builder : builders) {
         var id = builder.id();
         var original = builder.build(registries);
-        var declaration = additions.apply(original, original.machineId(), original.priority(), original.duration(), 0);
-        addGenerated(id, declaration, machine.id());
+        boolean groupedSourceInput = settings.adapter().equals(SmeltingRecipeAdapter.ID)
+            && !original.ingredientArrays().inputs().isEmpty();
+        var declaration = additions
+            .apply(original, original.machineId(), original.priority(), original.duration(), 0, groupedSourceInput);
+        addGenerated(id, declaration, machine.id(), groupedSourceInput);
       }
     }
 
@@ -277,7 +284,7 @@ public final class RecipeAdapterImports {
       return selected;
     }
 
-    private void addGenerated(ResourceLocation id, MachineRecipeDeclaration declaration, ResourceLocation machine) {
+    private void addGenerated(ResourceLocation id, MachineRecipeDeclaration declaration, ResourceLocation machine, boolean groupedSourceInput) {
       if (!id.getPath().startsWith("mmcece/adapted/") || originalsById.containsKey(id) || recipes.containsKey(id)) {
         throw new IllegalArgumentException(
             id + ": Recipe adapter ID is outside its directory or collides with an existing recipe");
@@ -293,6 +300,9 @@ public final class RecipeAdapterImports {
       recipes.put(id, recipe);
       declarations.put(id, source);
       machineSources.get(machine).put(id, source);
+      if (groupedSourceInput) {
+        groupedFurnaceInputs.add(id);
+      }
     }
   }
 }

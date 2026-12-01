@@ -1,15 +1,20 @@
 package com.lw.modularmachine.api.recipe;
 
 import com.lw.modularmachine.machine.recipe.ResourceSelector;
+import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
 
@@ -17,6 +22,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
 public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs) {
   public static final int MAX_GROUPS = 64;
   public static final int MAX_ALTERNATIVES = 256;
+  public static final int MAX_UNIFORM_ITEMS = 16_384;
   public static final IngredientArrayData NONE = new IngredientArrayData(List.of(), List.of());
   public static final Codec<IngredientArrayData> CODEC = Group.CODEC.listOf().xmap(IngredientArrayData::new, IngredientArrayData::inputs);
   public static final MapCodec<IngredientArrayData> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
@@ -61,7 +67,7 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
       List<RecipeModifier> recipeModifiers) {
     public static final Codec<Group> CODEC = RecordCodecBuilder.create(
         instance -> instance.group(
-            Choice.CODEC.listOf().fieldOf("alternatives").forGetter(Group::alternatives),
+            UniformItems.ALTERNATIVES.fieldOf("alternatives").forGetter(Group::alternatives),
             Codec.DOUBLE.optionalFieldOf("chance", 1.0D).forGetter(Group::chance),
             Codec.BOOL.optionalFieldOf("parallel_unaffected", false).forGetter(Group::parallelUnaffected),
             Codec.STRING.optionalFieldOf("selector", "").forGetter(Group::selector),
@@ -78,8 +84,11 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
       alternatives = List.copyOf(alternatives);
       tooltips = new RecipeScriptOptions(tooltips, List.of()).tooltips();
       recipeModifiers = List.copyOf(recipeModifiers);
-      if (alternatives.isEmpty() || alternatives.size() > MAX_ALTERNATIVES || !validChance(chance)) {
+      if (alternatives.isEmpty() || alternatives.size() > MAX_UNIFORM_ITEMS || !validChance(chance)) {
         throw new IllegalArgumentException("Ingredient groups need bounded alternatives and a probability within 0..1");
+      }
+      if (alternatives.size() > MAX_ALTERNATIVES) {
+        UniformItems.validate(alternatives);
       }
       String resource = alternatives.getFirst().resource();
       if (alternatives.stream().anyMatch(choice -> !choice.resource().equals(resource))) {
@@ -96,6 +105,69 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
 
     public String resource() {
       return alternatives.getFirst().resource();
+    }
+  }
+
+  /**
+   * Large item-only inputs repeat one rule for every distinct item in a source
+   * ingredient.
+   */
+  private record UniformItems(Choice first, List<Item> remaining) {
+    private static final Codec<UniformItems> CODEC = RecordCodecBuilder.create(
+        instance -> instance.group(
+            Choice.CODEC.fieldOf("first").forGetter(UniformItems::first),
+            Codec.lazyInitialized(() -> BuiltInRegistries.ITEM.byNameCodec()).listOf(MAX_ALTERNATIVES, MAX_UNIFORM_ITEMS - 1).fieldOf("remaining_items").forGetter(UniformItems::remaining))
+            .apply(instance, UniformItems::new));
+    private static final Codec<List<Choice>> ALTERNATIVES = Codec
+        .either(Choice.CODEC.listOf(1, MAX_ALTERNATIVES), CODEC).xmap(
+            value -> value.map(list -> list, UniformItems::expand),
+            choices -> choices.size() <= MAX_ALTERNATIVES ? Either.left(choices) : Either.right(pack(choices)));
+
+    private static void validate(List<Choice> choices) {
+      var first = choices.getFirst();
+      var seen = new HashSet<Item>();
+      for (var choice : choices) {
+        var item = choice.item().orElseThrow(() -> new IllegalArgumentException("Large ingredient groups require items"));
+        if (!choice.match().equals("item")
+            || !item.isComponentsPatchEmpty()
+            || !seen.add(item.getItem())
+            || choice.amount() != first.amount()
+            || choice.chance() != first.chance()
+            || choice.minAmount() != first.minAmount()
+            || choice.maxAmount() != first.maxAmount()
+            || !choice.checker().equals(first.checker())
+            || !choice.modifiers().equals(first.modifiers())) {
+          throw new IllegalArgumentException(
+              "Large ingredient groups require distinct item identities with the same input rule");
+        }
+      }
+    }
+
+    private static UniformItems pack(List<Choice> choices) {
+      return new UniformItems(
+          choices.getFirst(),
+          choices.stream().skip(1).map(choice -> choice.item().orElseThrow().getItem()).toList());
+    }
+
+    private List<Choice> expand() {
+      var choices = new ArrayList<Choice>(remaining.size() + 1);
+      choices.add(first);
+      for (var item : remaining) {
+        choices.add(
+            new Choice(
+                "item",
+                Optional.of(new ItemStack(item)),
+                Optional.empty(),
+                Optional.empty(),
+                first.amount(),
+                first.chance(),
+                first.checker(),
+                first.modifiers(),
+                first.minAmount(),
+                first.maxAmount(),
+                first.match()));
+      }
+      return choices;
     }
   }
 
@@ -204,7 +276,8 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
           modifiers,
           minAmount,
           maxAmount,
-          match);
+          match
+      );
     }
 
     public Optional<ItemStack> item() {

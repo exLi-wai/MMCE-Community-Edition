@@ -1,5 +1,7 @@
 package com.lw.modularmachine.integration.emi;
 
+import com.google.common.collect.Iterators;
+import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.ItemAmount;
 import com.lw.modularmachine.client.recipe.MachineRecipeDisplay;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout;
@@ -11,8 +13,10 @@ import com.lw.modularmachine.util.Mods;
 import dev.emi.emi.api.neoforge.NeoForgeEmiStack;
 import dev.emi.emi.api.recipe.BasicEmiRecipe;
 import dev.emi.emi.api.recipe.EmiRecipeCategory;
+import dev.emi.emi.api.stack.Comparison;
 import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
+import dev.emi.emi.api.stack.ListEmiIngredient;
 import dev.emi.emi.api.widget.SlotWidget;
 import dev.emi.emi.api.widget.WidgetHolder;
 import java.util.ArrayList;
@@ -25,26 +29,30 @@ import net.minecraft.resources.ResourceLocation;
 final class MachineEmiItemRecipe extends BasicEmiRecipe {
   private final MachineRecipe recipe;
   private final MachineRecipeLayout layout;
-  private final boolean hasExactChemicalCosts;
+  private final boolean hasExactCosts;
 
   MachineEmiItemRecipe(EmiRecipeCategory category, ResourceLocation id, MachineRecipe recipe, MachineRecipeLayout layout) {
     super(category, id, layout.width, layout.height);
     this.recipe = recipe;
     this.layout = layout;
-    inputs = allInputs(recipe);
+    inputs = allInputs(recipe, layout.itemInputGroups());
     outputs = allOutputs(recipe);
     long maxPerTick = Long.MAX_VALUE / recipe.duration();
     var chemicals = recipe.chemicals();
     int itemAndFluidCount = recipe.inputs().size() + recipe.outputs().size() + recipe.fluidInputRequirements().size() + recipe.fluidOutputRequirements().size() + recipe.fluidPerTickInputs().size() + recipe.fluidPerTickOutputs().size();
     int chemicalCount = chemicals.inputs().size() + chemicals.outputs().size() + chemicals.perTick().size() + chemicals.perTickOutputs().size();
-    hasExactChemicalCosts = inputs.size() + outputs.size() == itemAndFluidCount + chemicalCount
+    var groups = layout.itemInputGroups();
+    hasExactCosts = inputs.size() + outputs.size() == itemAndFluidCount + groups.size() + chemicalCount
+        && recipe.ingredientArrays().inputs().size() == groups.size()
+        && recipe.ingredientArrays().randomOutputs().isEmpty()
+        && groups.stream().allMatch(MachineEmiItemRecipe::hasFixedAlternatives)
         && chemicals.perTick().stream().noneMatch(row -> row.amount() > maxPerTick)
         && chemicals.perTickOutputs().stream().noneMatch(row -> row.amount() > maxPerTick);
   }
 
   @Override
   public boolean supportsRecipeTree() {
-    return super.supportsRecipeTree() && hasExactChemicalCosts;
+    return super.supportsRecipeTree() && hasExactCosts;
   }
 
   MachineRecipe definition() {
@@ -60,8 +68,17 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
     for (var part : layout.parts) {
       switch (part.kind()) {
         case ITEM -> {
-          var amount = part.itemAmount(recipe);
-          addSlot(widgets, part, EmiStack.of(amount.ingredientStack(), amount.amount()), EmiStack.of(amount.displayStack(), amount.amount()));
+          var alternatives = layout.itemAlternatives(part);
+          if (alternatives.isEmpty()) {
+            var amount = part.itemAmount(recipe);
+            addSlot(
+                widgets,
+                part,
+                EmiStack.of(amount.ingredientStack(), amount.amount()),
+                EmiStack.of(amount.displayStack(), amount.amount()));
+          } else {
+            addAlternativeSlot(widgets, part, alternatives);
+          }
         }
         case FLUID -> {
           var stack = NeoForgeEmiStack.of(layout.copyFluid(part));
@@ -93,9 +110,56 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
     }
   }
 
-  private static List<EmiIngredient> allInputs(MachineRecipe recipe) {
+  private void addAlternativeSlot(WidgetHolder widgets, MachineRecipeLayout.Part part, List<IngredientArrayData.Choice> choices) {
+    var stacks = alternativeStacks(choices);
+    SlotWidget slot;
+    if (stacks.stream().allMatch(stack -> stack.getAmount() == stacks.getFirst().getAmount())) {
+      slot = widgets.addSlot(groupIngredient(stacks), part.x(), part.y());
+    } else {
+      // EMI list ingredients draw a shared quantity. Cycle complete stacks for
+      // different costs.
+      var cycle = Iterators.cycle(stacks);
+      slot = widgets.addGeneratedSlot(ignored -> cycle.next(), part.index(), part.x(), part.y());
+    }
+    slot.drawBack(false);
+    MachineRecipeDisplay.tooltip(recipe, layout, part).forEach(slot::appendTooltip);
+  }
+
+  private static List<EmiStack> alternativeStacks(List<IngredientArrayData.Choice> choices) {
+    return choices.stream().map(choice -> {
+      var stack = EmiStack.of(choice.item().orElseThrow(), choice.amount());
+      return choice.match().equals("exact") ? stack.comparison(Comparison.compareComponents()) : stack;
+    }).toList();
+  }
+
+  private static EmiIngredient groupIngredient(List<EmiStack> stacks) {
+    if (stacks.size() == 1) {
+      return stacks.getFirst();
+    }
+    long amount = stacks.getFirst().getAmount();
+    if (stacks.stream().allMatch(stack -> stack.getAmount() == amount)) {
+      return new ListEmiIngredient(stacks.stream().map(stack -> stack.copy().setAmount(1)).toList(), amount);
+    }
+    return new ListEmiIngredient(stacks, 1);
+  }
+
+  private static boolean hasFixedAlternatives(IngredientArrayData.Group group) {
+    long amount = group.alternatives().getFirst().amount();
+    return !group.parallelUnaffected()
+        && group.alternatives().stream().allMatch(
+            choice -> choice.amount() == amount
+                && choice.minAmount() == amount
+                && choice.chance() == 1
+                && choice.checker().isEmpty()
+                && choice.modifiers().isEmpty());
+  }
+
+  private static List<EmiIngredient> allInputs(MachineRecipe recipe, List<IngredientArrayData.Group> groups) {
     var result = new ArrayList<EmiIngredient>();
     recipe.inputs().forEach(value -> result.add(item(value)));
+    groups.forEach(
+        group -> result
+            .add(groupIngredient(alternativeStacks(group.alternatives())).setChance((float) group.chance())));
     recipe.fluidPerTickInputs().forEach(row -> result.add(perTickFluid(row, recipe.duration())));
     recipe.fluidInputRequirements().forEach(row -> result.add(NeoForgeEmiStack.of(row.stack()).setChance((float) row.chance())));
     recipe.chemicals().inputs().forEach(row -> addChemical(result, row, 1));

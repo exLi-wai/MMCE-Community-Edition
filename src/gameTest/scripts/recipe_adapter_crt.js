@@ -9,6 +9,12 @@ function addSelectorProbeFluids(builder) {
     .setFluidOutputTag('drain')
 }
 
+ServerEvents.tags('item', event => {
+  event.add('mmcece_test:smelting_source', 'minecraft:brick')
+  const probe = Java.loadClass('com.lw.modularmachine.gametest.RecipeAdapterGameTests')
+  if (probe.expandedSourceTag()) event.add('mmcece_test:smelting_source', 'minecraft:feather')
+})
+
 MMCECERecipeAdapterEvents.register(event => {
   event.create('mmcece:test_missing_resource_ports', 'minecraft:furnace')
     .setImportId('crt_naming_smoke')
@@ -25,10 +31,30 @@ MMCECERecipeAdapterEvents.register(event => {
     .build()
 
   event.create('mmcece:test_missing_resource_ports', 'minecraft:furnace')
+    .setImportId('grouped_sources')
+    .setSourceRecipes(['mmcece_test:smelt_tag', 'mmcece_test:smelt_brick'])
+    .addItemInput('minecraft:flint', 2)
+    .build()
+
+  const probe = Java.loadClass('com.lw.modularmachine.gametest.RecipeAdapterGameTests')
+  event.create('mmcece:test_fluid_row_routes', 'mmcece:test_missing_resource_ports')
+    .setImportId('copy_grouped_sources')
+    .setSourceRecipes([probe.taggedImportId()])
+    .setItemInputParallelizeUnaffected(0, true)
+    .build()
+
+  event.create('mmcece:test_missing_resource_ports', 'minecraft:furnace')
     .setImportId('not_built')
 })
 
 ServerEvents.recipes(event => {
+  const smeltingProbe = (id, ingredient, time) => event.custom({
+    type: 'minecraft:smelting', ingredient: ingredient, result: { id: 'minecraft:amethyst_shard' },
+    cookingtime: time, experience: 0
+  }).id('mmcece_test:' + id)
+  smeltingProbe('smelt_tag', { tag: 'mmcece_test:smelting_source' }, 29)
+  smeltingProbe('smelt_brick', { item: 'minecraft:brick' }, 37)
+
   RecipeBuilder.newBuilder(event, 'typed_test:kjs', 'mmcece:test_missing_resource_ports', 20)
     .addEnergyPerTickInput(32)
     .addItemInput('minecraft:dirt')
