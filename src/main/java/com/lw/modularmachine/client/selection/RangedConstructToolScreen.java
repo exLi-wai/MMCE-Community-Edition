@@ -6,33 +6,22 @@ import com.lw.modularmachine.client.preview.StructurePreviewScreen;
 import com.lw.modularmachine.client.selection.RangedSelectionClient.Target;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Design;
-import com.lw.modularmachine.machine.structure.MachineDefinitionConfig;
+import com.lw.modularmachine.machine.selection.RangedSelectionExportFile;
 import com.lw.modularmachine.registry.MachineRegistries;
-import com.lw.modularmachine.util.client.gui.GuiTextures;
-import java.io.IOException;
+import com.lw.modularmachine.util.client.gui.GuiButtons;
+import static com.lw.modularmachine.util.client.gui.GuiPanelDraw.trimmedText;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.ApiStatus;
 
 /** Client design draft and selected-world preview using the shared viewer. */
 @ApiStatus.Internal
 public final class RangedConstructToolScreen extends StructurePreviewScreen {
-  private static final GuiTextures.NineSlice BUTTON = new GuiTextures.NineSlice(
-      ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/button.png"),
-      0,
-      0,
-      200,
-      20,
-      200,
-      20,
-      2);
+
   private final ItemStack icon = new ItemStack(MachineRegistries.RANGED_CONSTRUCT_TOOL.get());
   private final RangedSelectionDesignPanel designPanel = new RangedSelectionDesignPanel(this);
   private MachinePreviewDefinition shown;
@@ -42,7 +31,7 @@ public final class RangedConstructToolScreen extends StructurePreviewScreen {
   private Component exportStatus;
   private boolean saving;
 
-  private record ExportRequest(Design design, RangedSelectionCapture capture, String name) {
+  private record ExportRequest(Design design, RangedSelectionCapture capture, String baseName) {
   }
 
   public RangedConstructToolScreen() {
@@ -117,7 +106,7 @@ public final class RangedConstructToolScreen extends StructurePreviewScreen {
       left += designPanel.panelWidth(panel) + 8;
     }
     if (materialListVisible()) {
-      right -= materialListWidth() + 8;
+      right -= materialListWidth(panel) + 8;
     }
     return new PreviewArea(left, panel.top() + 58, Math.max(0, right - left), Math.max(0, panel.height() - 116));
   }
@@ -201,13 +190,22 @@ public final class RangedConstructToolScreen extends StructurePreviewScreen {
     }
     RangedSelectionClient.clearInteractionError();
     exportDesign = RangedSelectionClient.design();
+    boolean append = exportDesign.append();
+    if (append && exportDesign.targetFile().isBlank()) {
+      exportStatus = RangedSelectionClient.text("append_target_required");
+      return;
+    }
+    if (append && exportDesign.appendOrigin() == null) {
+      exportStatus = RangedSelectionClient.text("append_origin_required");
+      return;
+    }
     try {
-      String name = RangedSelectionExportFile.fileName(exportDesign.fileName());
-      exportRequest = new ExportRequest(exportDesign, RangedSelectionClient.capture(), name);
+      String baseName = append ? RangedSelectionExportFile.targetName(exportDesign.targetFile()) : RangedSelectionExportFile.baseName(exportDesign.fileName());
+      exportRequest = new ExportRequest(exportDesign, RangedSelectionClient.capture(), baseName);
       exportStatus = RangedSelectionClient.text("export_waiting");
       advanceExport();
     } catch (IllegalArgumentException invalid) {
-      exportStatus = RangedSelectionClient.text("export_invalid_name");
+      exportStatus = RangedSelectionClient.text(append ? "append_target_required" : "export_invalid_name");
     }
   }
 
@@ -251,28 +249,31 @@ public final class RangedConstructToolScreen extends StructurePreviewScreen {
     saving = true;
     exportStatus = RangedSelectionClient.text("export_saving");
     var client = minecraft;
-    var directory = MachineDefinitionConfig.directory().resolve("mmcece");
-    CompletableFuture.supplyAsync(() -> {
-      try {
-        return RangedSelectionExportFile
-            .save(directory, request.name(), snapshot.root(request.design(), request.name()));
-      } catch (IOException failure) {
-        throw new CompletionException(failure);
-      }
-    }, Util.ioPool()).whenComplete((saved, failure) -> client.execute(() -> {
+    var publication = RangedSelectionExportClient.save(snapshot, request.design(), request.baseName());
+    publication.whenComplete((saved, failure) -> client.execute(() -> {
       saving = false;
       if (failure == null) {
-        exportStatus = RangedSelectionClient.text("export_saved", saved.file().toString());
+        if (!request.design().append()) {
+          RangedSelectionClient.exported(request.capture(), request.design(), saved.name());
+        }
+        exportStatus = saved.message();
       } else {
-        Throwable cause = failure instanceof CompletionException && failure.getCause() != null ? failure
-            .getCause() : failure;
-        String detail = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
-        exportStatus = RangedSelectionClient.text("export_failed", detail.substring(0, Math.min(512, detail.length())));
+        exportStatus = exportFailure(failure);
       }
       if (RangedSelectionClient.capture() == request.capture() && client.player != null) {
         client.player.displayClientMessage(exportStatus, false);
       }
     }));
+  }
+
+  private static Component exportFailure(Throwable failure) {
+    Throwable cause = failure instanceof CompletionException && failure.getCause() != null ? failure
+        .getCause() : failure;
+    if (cause instanceof RangedSelectionExportClient.Failure rejected) {
+      return rejected.message();
+    }
+    String detail = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
+    return RangedSelectionClient.text("export_failed", detail.substring(0, Math.min(512, detail.length())));
   }
 
   private void cancelExport(String reason) {
@@ -316,18 +317,8 @@ public final class RangedConstructToolScreen extends StructurePreviewScreen {
   }
 
   private void drawButton(GuiGraphics graphics, PickButton button, Component title, int mouseX, int mouseY) {
-    GuiTextures.blitNineSlice(graphics, BUTTON, button.x(), button.y(), button.width(), 20);
-    String label = font.plainSubstrByWidth(title.getString(), button.width() - 8);
-    graphics.drawString(
-        font,
-        label,
-        button.x() + (button.width() - font.width(label)) / 2,
-        button.y() + 6,
-        0xFF202020,
-        false);
-    if (button.contains(mouseX, mouseY)) {
-      graphics.renderOutline(button.x(), button.y(), button.width(), 20, 0xFF205A70);
-    }
+    boolean hovered = button.contains(mouseX, mouseY);
+    GuiButtons.Style.TOOL.draw(graphics, font, button.x(), button.y(), button.width(), 20, title, true, hovered);
   }
 
   @Override
@@ -346,7 +337,8 @@ public final class RangedConstructToolScreen extends StructurePreviewScreen {
     String exportLabel = saving ? "export_saving" : exportRequest != null ? "export_waiting" : "export";
     drawButton(graphics, export, RangedSelectionClient.text(exportLabel), mouseX, mouseY);
     if (export.contains(mouseX, mouseY)) {
-      graphics.renderTooltip(font, font.split(RangedSelectionClient.text("export_help"), 260), mouseX, mouseY);
+      String help = RangedSelectionClient.design().append() ? "append_help" : "export_help";
+      graphics.renderTooltip(font, font.split(RangedSelectionClient.text(help), 260), mouseX, mouseY);
     }
     var first = button(Target.MAIN);
     int statusX = first.x() + first.width() + 12;
@@ -357,13 +349,7 @@ public final class RangedConstructToolScreen extends StructurePreviewScreen {
       status = error;
     }
     if (available > 0) {
-      graphics.drawString(
-          font,
-          font.plainSubstrByWidth(status.getString(), available),
-          statusX,
-          first.y() + 6,
-          0xFF606060,
-          false);
+      trimmedText(graphics, font, status, statusX, first.y() + 6, available, 0xFF606060);
       if (mouseX >= statusX && mouseX < statusX + available && mouseY >= first.y() && mouseY < first.y() + 20) {
         graphics.renderTooltip(font, font.split(status, 240), mouseX, mouseY);
       }

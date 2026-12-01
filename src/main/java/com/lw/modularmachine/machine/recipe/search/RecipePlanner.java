@@ -1,10 +1,14 @@
 package com.lw.modularmachine.machine.recipe.search;
 
 import org.jetbrains.annotations.ApiStatus;
+import com.lw.modularmachine.machine.recipe.RecipeOutputClaims;
+import java.util.Iterator;
+import java.util.HashSet;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -17,6 +21,7 @@ import java.util.Set;
 @ApiStatus.Internal
 public final class RecipePlanner {
   private static final int DEFAULT_SEARCH_BUDGET = 65_536;
+  private static final int MAX_SNAPSHOT_INPUT_KEYS = 65_536;
   public static final int MAX_OUTPUT_SLOTS = 8192;
 
   private RecipePlanner() {
@@ -55,15 +60,32 @@ public final class RecipePlanner {
   }
 
   public static <K> Session<K> prepare(ResourceSnapshot<K> snapshot, CompiledRecipeSet<K> recipes) {
-    return new Session<>(snapshot, recipes, false, null);
+    return prepare(snapshot, recipes, null);
   }
 
   static <K> Session<K> prepare(ResourceSnapshot<K> snapshot, CompiledRecipeSet<K> recipes, Set<String> allowedIds) {
-    return new Session<>(snapshot, recipes, false, allowedIds);
+    return prepareEntries(snapshot, recipes.entriesFor(snapshot, false, allowedIds));
+  }
+
+  static <K> Session<K> prepareEntries(ResourceSnapshot<K> snapshot, List<CompiledRecipeSet.Entry<K>> candidates) {
+    return new Session<>(snapshot, List.copyOf(candidates), false);
   }
 
   public static <K> Session<K> prepareOutputs(ResourceSnapshot<K> snapshot, RecipeCandidate<K> paidOutput) {
-    return new Session<>(snapshot, new CompiledRecipeSet<>(List.of(paidOutput)), true, null);
+    return new Session<>(snapshot, List.of(CompiledRecipeSet.compileCandidate(paidOutput)), true);
+  }
+
+  public static final class PaidOutputs<K> {
+    private final List<CompiledRecipeSet.Entry<K>> entries;
+
+    public PaidOutputs(String id, RecipeOutputClaims.FrozenRows<K> rows) {
+      var candidate = RecipeCandidate.outputOnly(id, rows);
+      entries = List.of(new CompiledRecipeSet.Entry<>(0, candidate, Map.of(), rows.required(), null));
+    }
+
+    public Session<K> prepare(ResourceSnapshot<K> snapshot) {
+      return new Session<>(snapshot, entries, true);
+    }
   }
 
   /**
@@ -76,13 +98,14 @@ public final class RecipePlanner {
       INPUT,
       EXISTING,
       CAPACITY,
-      EMPTY
+      EMPTY,
+      OVERFLOW
     }
 
     private final ResourceSnapshot<K> snapshot;
     private final List<CompiledRecipeSet.Entry<K>> candidates;
     private final boolean outputOnly;
-    private final List<RecipePlan.Insertion<K>> insertions = new ArrayList<>();
+    private final Map<Integer, RecipePlan.Insertion<K>> insertions = new LinkedHashMap<>();
     private final List<Integer> emptySlots = new ArrayList<>();
     private Phase phase = Phase.NEXT;
     private CompiledRecipeSet.Entry<K> current;
@@ -96,14 +119,21 @@ public final class RecipePlanner {
     private BigInteger emptyCapacity;
     private int capacityKey, capacitySlot;
     private long capacityCount;
+    private Iterator<RecipeCandidate.Output<K>> overflow;
+    private RecipeCandidate.Output<K> overflowOutput;
+    private int overflowSlot;
+    private long overflowRemaining;
+    private Set<K> discardedOverflow = Set.of();
 
-    private Session(ResourceSnapshot<K> snapshot, CompiledRecipeSet<K> recipes, boolean outputOnly, Set<String> allowedIds) {
+    public Set<K> discardedOverflow() {
+      return Set.copyOf(discardedOverflow);
+    }
+
+    private Session(ResourceSnapshot<K> snapshot, List<CompiledRecipeSet.Entry<K>> candidates, boolean outputOnly) {
       this.snapshot = Objects.requireNonNull(snapshot, "snapshot");
-      Objects.requireNonNull(recipes, "recipes");
       this.outputOnly = outputOnly;
-      candidates = recipes.entriesFor(snapshot, outputOnly, allowedIds);
-      if (snapshot.outputs().size() > MAX_OUTPUT_SLOTS
-          || snapshot.inputs().size() > CompiledRecipeSet.MAX_TOTAL_REQUIREMENTS) {
+      this.candidates = candidates;
+      if (snapshot.outputs().size() > MAX_OUTPUT_SLOTS || snapshot.inputs().size() > MAX_SNAPSHOT_INPUT_KEYS) {
         throw new IllegalArgumentException("Snapshot exceeds planner support limits");
       }
       if (candidates.isEmpty()) {
@@ -142,6 +172,7 @@ public final class RecipePlanner {
           case EXISTING -> fillExisting();
           case CAPACITY -> checkCapacity();
           case EMPTY -> assignEmpty();
+          case OVERFLOW -> placeOverflow();
         }
       }
       return new SearchResult<>(
@@ -164,6 +195,7 @@ public final class RecipePlanner {
       missingTypes = remaining.length;
       inputCursor = outputCursor = depth = 0;
       insertions.clear();
+      discardedOverflow = Set.of();
       emptySlots.clear();
       emptyCapacity = BigInteger.ZERO;
       phase = outputOnly ? Phase.EXISTING : Phase.INPUT;
@@ -222,7 +254,7 @@ public final class RecipePlanner {
       if (remaining[key] == 0) {
         missingTypes--;
       }
-      insertions.add(new RecipePlan.Insertion<>(slotIndex, slot.key(), amount));
+      insertions.put(slotIndex, new RecipePlan.Insertion<>(slotIndex, slot.key(), amount));
       if (missingTypes == 0) {
         finish();
       }
@@ -322,14 +354,65 @@ public final class RecipePlanner {
     private void finish() {
       for (int i = 0; i < depth; i++) {
         if (chosen[i] >= 0) {
-          insertions.add(new RecipePlan.Insertion<>(emptySlots.get(i), current.outputKeys.get(chosen[i]), amounts[i]));
+          insertions.put(
+              emptySlots.get(i),
+              new RecipePlan.Insertion<>(emptySlots.get(i), current.outputKeys.get(chosen[i]), amounts[i]));
         }
       }
+      overflow = current.overflowOutputs.iterator();
+      nextOverflow();
+      phase = Phase.OVERFLOW;
+    }
+
+    private void nextOverflow() {
+      overflowSlot = 0;
+      overflowOutput = overflow.hasNext() ? overflow.next() : null;
+      overflowRemaining = overflowOutput == null ? 0 : overflowOutput.count();
+    }
+
+    /**
+     * Required outputs own their space first; explicit overflow rows use the
+     * remainder.
+     */
+    private void placeOverflow() {
+      if (overflowOutput == null) {
+        select();
+        return;
+      }
+      if (overflowRemaining == 0 || overflowSlot == snapshot.outputs().size()) {
+        if (overflowRemaining > 0) {
+          if (discardedOverflow.isEmpty()) {
+            discardedOverflow = new HashSet<>();
+          }
+          discardedOverflow.add(overflowOutput.key());
+        }
+        nextOverflow();
+        return;
+      }
+      var output = overflowOutput;
+      int index = overflowSlot++;
+      var slot = snapshot.outputs().get(index);
+      var prior = insertions.get(index);
+      K storedKey = prior == null ? slot.key() : prior.key();
+      if (storedKey != null && !storedKey.equals(output.key())) {
+        return;
+      }
+      long count = Math.addExact(slot.count(), prior == null ? 0 : prior.count());
+      long amount = Math.min(overflowRemaining, Math.max(0, slot.capacityFor(output.key()) - count));
+      if (amount > 0) {
+        insertions.put(
+            index,
+            new RecipePlan.Insertion<>(index, output.key(), Math.addExact(amount, prior == null ? 0 : prior.count())));
+        overflowRemaining -= amount;
+      }
+    }
+
+    private void select() {
       selected = new RecipePlan<>(
           snapshot.revision(),
           current.recipe,
           outputOnly ? Map.of() : current.input,
-          insertions);
+          List.copyOf(insertions.values()));
       terminal = Status.SELECTED;
     }
   }

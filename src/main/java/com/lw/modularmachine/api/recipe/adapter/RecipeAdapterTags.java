@@ -38,8 +38,7 @@ public final class RecipeAdapterTags {
   public static RecipeAdapterTags from(HolderLookup.Provider registries) {
     Objects.requireNonNull(registries, "registries");
     var tags = new LinkedHashMap<ResourceLocation, List<Item>>();
-    registries.lookupOrThrow(Registries.ITEM).listTags()
-        .forEach(tag -> tags.put(tag.key().location(), tag.stream().map(Holder::value).toList()));
+    registries.lookupOrThrow(Registries.ITEM).listTags().forEach(tag -> tags.put(tag.key().location(), tag.stream().map(Holder::value).toList()));
 
     return new RecipeAdapterTags(tags);
   }

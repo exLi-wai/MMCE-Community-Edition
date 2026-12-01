@@ -1,0 +1,252 @@
+package com.lw.modularmachine.machine.factory;
+
+import com.lw.modularmachine.machine.recipe.FactoryRunResourceResult;
+import com.lw.modularmachine.machine.recipe.FactoryOutputEngine;
+import com.lw.modularmachine.machine.recipe.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
+import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.Type;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import com.lw.modularmachine.ModularMachine;
+import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.UUID;
+import org.jetbrains.annotations.ApiStatus;
+import java.util.Objects;
+
+/**
+ * Advances the factory's paid batches before new searches, sharing existing
+ * resource committers.
+ */
+@ApiStatus.Internal
+public final class FactoryRunCoordinator {
+  private final FactoryThreadConfiguration threadConfiguration;
+  private final FactoryRunState runState;
+  private final Host host;
+  private final FactoryOutputEngine outputEngine = new FactoryOutputEngine();
+  private record FailureKey(String thread, ResourceLocation recipe, String stage, Class<?> type) {
+  }
+  private record Report(long tick, long suppressed) {
+  }
+  private final LinkedHashMap<FailureKey, Report> failures = new LinkedHashMap<>();
+
+  public void warnFailure(String threadId, String stage, BlockPos position, RuntimeException failure) {
+    var runs = runState.runSet(threadId).runs();
+    var key = new FailureKey(threadId, runs.isEmpty() ? null : runs.getFirst().recipeId(), stage, failure.getClass());
+    long tick = host.gameTime();
+    var prior = failures.get(key);
+    if (prior != null && tick >= prior.tick() && tick - prior.tick() < 200) {
+      failures.put(key, new Report(prior.tick(), prior.suppressed() + 1));
+      return;
+    }
+    if (prior == null && failures.size() >= 128) {
+      failures.pollFirstEntry();
+    }
+    failures.put(key, new Report(tick, 0));
+    ModularMachine.LOGGER.warn(
+        "Factory {} failed at {} thread {} recipe {} ({} repeats suppressed)",
+        stage,
+        position,
+        threadId,
+        key.recipe(),
+        prior == null ? 0 : prior.suppressed(),
+        failure);
+  }
+
+  public interface Host {
+    boolean confirmed();
+    HolderLookup.Provider registries();
+    long gameTime();
+    boolean bindingsCurrent(FrozenRecipeRun run);
+    boolean mayHaveUpgradeTickWork();
+    default boolean beforeTick(String threadId, List<FrozenRecipeRun> runs) {
+      return true;
+    }
+    FactoryRunResourceResult tickParallel(String threadId, FactoryRunSet set);
+    FactoryRunResourceResult tickSingle(String threadId, FrozenRecipeRun run);
+    FactoryOutputEngine.Result advanceOutput(FactoryOutputEngine engine, String threadId, FactoryRunSet set);
+    void advanced(String threadId, List<FrozenRecipeRun> before, List<FrozenRecipeRun> after);
+    void markChanged();
+  }
+
+  public FactoryRunCoordinator(FactoryThreadConfiguration threads, FactoryRunState runs, Host host) {
+    threadConfiguration = Objects.requireNonNull(threads, "threads");
+    runState = Objects.requireNonNull(runs, "runs");
+    this.host = Objects.requireNonNull(host, "host");
+  }
+
+  /**
+   * Keep per-tick attempt fences across same-instance reload and topology
+   * changes.
+   */
+  public void invalidateOutput() {
+    outputEngine.invalidate();
+  }
+
+  public void unloadOutput() {
+    outputEngine.clear();
+    failures.clear();
+  }
+
+  public FactoryOutputEngine.Result advanceOutput(String threadId, FactoryRunSet set) {
+    return host.advanceOutput(outputEngine, threadId, set);
+  }
+
+  public boolean hasRuns(String threadId) {
+    return !runState.runSet(threadId).runs().isEmpty();
+  }
+
+  public void advance() {
+    if (!host.confirmed()) {
+      outputEngine.invalidate();
+      return;
+    }
+    for (var entry : List.copyOf(runState.view().entrySet())) {
+      advanceThread(entry);
+    }
+  }
+
+  private void advanceThread(Map.Entry<String, FactoryRunSet> entry) {
+    String threadId = entry.getKey();
+    var thread = threadConfiguration.scheduler().channel(threadId);
+    if (thread == null || !thread.enabled()) {
+      return;
+    }
+    if (entry.getValue().allPendingOutput()) {
+      advancePendingOutput(threadId, entry.getValue());
+      return;
+    }
+    var expected = entry.getValue();
+    var active = expected.runs().stream()
+        .filter(run -> !run.pendingOutput() && run.lastProgressTick() < host.gameTime()).toList();
+    if (!active.isEmpty() && (!host.beforeTick(threadId, active) || runState.runSet(threadId) != expected)) {
+      threadConfiguration
+          .updateThreadState(thread.threadId(), FactoryThreadState.State.WAITING, FactoryThreadState.Reason.NONE);
+      return;
+    }
+    if (entry.getValue().runs().size() > 1
+        && entry.getValue().runs().stream().anyMatch(
+            run -> run.energyPerTick() > 0
+                || run.energyOutputPerTick() > 0
+                || !run.fluidPerTick(host.registries()).isEmpty()
+                || RecipeResourceExecutionRegistry.hasTickResources(run, host.registries()))
+        || host.mayHaveUpgradeTickWork()) {
+      var result = host.tickParallel(threadId, entry.getValue());
+      var status = FactoryRunStatus.from(result);
+      threadConfiguration.updateThreadState(thread.threadId(), status.state(), status.reason());
+      if (result == FactoryRunResourceResult.ADVANCED) {
+        advancePendingOutput(threadId, runState.runSet(threadId));
+      }
+      return;
+    }
+    advanceRuns(threadId, thread, entry);
+  }
+
+  private void advanceRuns(String threadId, FactoryThreadState thread, Map.Entry<String, FactoryRunSet> entry) {
+    FactoryThreadState.State threadState = FactoryThreadState.State.RUNNING;
+    FactoryThreadState.Reason threadReason = FactoryThreadState.Reason.NONE;
+    var replacements = new HashMap<UUID, FrozenRecipeRun>();
+    for (var run : entry.getValue().runs()) {
+      if (run.pendingOutput()) {
+        continue;
+      }
+      if (run.energyPerTick() > 0
+          || run.energyOutputPerTick() > 0
+          || !run.fluidPerTick(host.registries()).isEmpty()
+          || RecipeResourceExecutionRegistry.hasTickResources(run, host.registries())) {
+        var result = host.tickSingle(threadId, run);
+        if (result != FactoryRunResourceResult.ADVANCED) {
+          var status = FactoryRunStatus.from(result);
+          threadState = status.state();
+          threadReason = status.reason();
+        }
+        continue;
+      }
+      if (!host.bindingsCurrent(run)) {
+        threadState = FactoryThreadState.State.WAITING;
+        threadReason = FactoryThreadState.Reason.STALE_RESOURCES;
+        break;
+      }
+      var advanced = run.advanced(host.gameTime());
+      if (advanced == run) {
+        continue;
+      }
+      if (advanced.progress() == advanced.duration()) {
+        advanced = advanced.finished();
+        threadState = FactoryThreadState.State.WAITING;
+        threadReason = FactoryThreadState.Reason.OUTPUT_PLANNING;
+      }
+      replacements.put(run.runId(), advanced);
+    }
+    if (threadReason == FactoryThreadState.Reason.STALE_RESOURCES) {
+      // All free-run replacements are still private; reject the whole batch.
+      threadConfiguration.updateThreadState(thread.threadId(), threadState, threadReason);
+      return;
+    }
+    if (!replacements.isEmpty()) {
+      var updated = entry.getValue().replaceAll(replacements);
+      if (runState.replaceRunSetIfSame(threadId, entry.getValue(), updated)) {
+        host.markChanged();
+        if (RecipeLifecyclePublisher.hasListeners(Type.TICK)) {
+          var before = entry.getValue().runs().stream().filter(run -> replacements.containsKey(run.runId())).toList();
+          var after = before.stream().map(run -> replacements.get(run.runId())).toList();
+          host.advanced(threadId, before, after);
+        }
+      } else {
+        threadState = FactoryThreadState.State.WAITING;
+        threadReason = FactoryThreadState.Reason.STALE_RESOURCES;
+      }
+    }
+    if (runState.runSet(threadId).runs().isEmpty()) {
+      threadState = FactoryThreadState.State.IDLE;
+      threadReason = FactoryThreadState.Reason.NONE;
+    }
+    var currentSet = runState.runSet(threadId);
+    if (currentSet.allPendingOutput()) {
+      advancePendingOutput(threadId, currentSet);
+      return;
+    }
+    threadConfiguration.updateThreadState(threadId, threadState, threadReason);
+  }
+
+  private void advancePendingOutput(String threadId, FactoryRunSet completed) {
+    var thread = threadConfiguration.scheduler().channel(threadId);
+    if (thread == null || completed == null || !completed.allPendingOutput()) {
+      return;
+    }
+    var result = advanceOutput(threadId, completed);
+    switch (result) {
+      case PLANNING -> threadConfiguration.updateThreadState(
+          thread.threadId(),
+          FactoryThreadState.State.WAITING,
+          FactoryThreadState.Reason.OUTPUT_PLANNING);
+      case BLOCKED -> threadConfiguration.updateThreadState(
+          thread.threadId(),
+          FactoryThreadState.State.BLOCKED,
+          FactoryThreadState.Reason.OUTPUT_BLOCKED);
+      case STALE -> threadConfiguration.updateThreadState(
+          thread.threadId(),
+          FactoryThreadState.State.WAITING,
+          FactoryThreadState.Reason.STALE_RESOURCES);
+      case COMMITTED -> threadConfiguration
+          .updateThreadState(thread.threadId(), FactoryThreadState.State.IDLE, FactoryThreadState.Reason.NONE);
+      case UPGRADE_PENDING -> threadConfiguration.updateThreadState(
+          thread.threadId(),
+          FactoryThreadState.State.WAITING,
+          FactoryThreadState.Reason.UPGRADE_DATA_PENDING);
+      case WAITING_UPGRADE -> threadConfiguration.updateThreadState(
+          thread.threadId(),
+          FactoryThreadState.State.WAITING,
+          FactoryThreadState.Reason.WAITING_UPGRADE_COST);
+      case UPGRADE_ERROR -> threadConfiguration.updateThreadState(
+          thread.threadId(),
+          FactoryThreadState.State.WAITING,
+          FactoryThreadState.Reason.UPGRADE_ERROR);
+    }
+  }
+
+}

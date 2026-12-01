@@ -2,12 +2,9 @@ package com.lw.modularmachine.integration.jade;
 
 import com.lw.modularmachine.api.controller.MachineControllerApi;
 import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
-import com.lw.modularmachine.machine.recipe.ControllerMetrics;
+import com.lw.modularmachine.presentation.ControllerStatusFormat;
 import com.lw.modularmachine.machine.structure.StructureService;
-import com.lw.modularmachine.presentation.MachineDiagnosticText;
 import java.util.Locale;
-import net.minecraft.ChatFormatting;
-import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -45,15 +42,11 @@ final class FactoryControllerTooltipProvider implements IBlockComponentProvider,
     data.putString(PREFIX + "failure", factory.verificationFailure().name());
     if (factory.getLevel() instanceof ServerLevel level) {
       ControllerOwnershipTooltip.appendServerData(data, level, factory.getBlockPos());
-      MachineControllerApi.structureDiagnostic(level, factory.getBlockPos()).ifPresent(diagnostic -> {
-        data.putLong(DIAGNOSTIC + "_position", diagnostic.position().asLong());
-        data.putString(DIAGNOSTIC + "_part", diagnostic.partId());
-        data.putString(DIAGNOSTIC + "_expected", diagnostic.expected());
-        data.putString(DIAGNOSTIC + "_actual", diagnostic.actual());
-      });
+      MachineControllerApi.structureDiagnostic(level, factory.getBlockPos()).ifPresent(diagnostic -> ControllerDiagnosticTooltip.capture(data, DIAGNOSTIC, diagnostic));
     }
-    data.putInt(PREFIX + "tick_micros", ControllerMetrics.averageTickMicros());
-    data.putInt(PREFIX + "search_micros", ControllerMetrics.averageSearchMicros());
+    var performance = factory.performance();
+    data.putInt(PREFIX + "tick_micros", performance.tickMicros());
+    data.putInt(PREFIX + "search_micros", performance.searchMicros());
     var threads = factory.scheduler().channels();
     int count = Math.min(threads.size(), 8);
     data.putInt(PREFIX + "count", count);
@@ -63,14 +56,6 @@ final class FactoryControllerTooltipProvider implements IBlockComponentProvider,
       data.putString(key + "id", thread.threadId());
       data.putString(key + "state", thread.state().name());
       data.putString(key + "reason", thread.reason().name());
-      data.putInt(key + "parallel", thread.parallelLimit());
-      var upgrade = thread.upgradeSnapshot();
-      data.putInt(key + "speed_num", upgrade.speedNumerator());
-      data.putInt(key + "speed_den", upgrade.speedDenominator());
-      data.putInt(key + "energy_num", upgrade.energyNumerator());
-      data.putInt(key + "energy_den", upgrade.energyDenominator());
-      data.putInt(key + "fluid_num", upgrade.fluidNumerator());
-      data.putInt(key + "fluid_den", upgrade.fluidDenominator());
       factory.run(thread.threadId()).ifPresentOrElse(run -> {
         data.putBoolean(key + "has_run", true);
         data.putString(key + "recipe", run.recipeId().toString());
@@ -93,65 +78,29 @@ final class FactoryControllerTooltipProvider implements IBlockComponentProvider,
       tooltip.add(Component.translatable("jade.mmcece.factory.structure." + structure));
     }
     if ("invalid".equals(structure)) {
-      tooltip.add(
-          Component.translatable("jade.mmcece.failure." + data.getString(PREFIX + "failure").toLowerCase(Locale.ROOT)));
+      tooltip.add(ControllerStatusFormat.structureFailure(data.getString(PREFIX + "failure")));
     }
-    if (data.contains(DIAGNOSTIC + "_position")) {
-      tooltip.add(
-          Component.translatable(
-              "jade.mmcece.diagnostic.position",
-              data.getString(DIAGNOSTIC + "_part"),
-              BlockPos.of(data.getLong(DIAGNOSTIC + "_position")).toShortString()));
-      tooltip.add(
-          Component.translatable(
-              "jade.mmcece.diagnostic.expected",
-              MachineDiagnosticText.localized(data.getString(DIAGNOSTIC + "_expected"))));
-      tooltip.add(
-          Component.translatable(
-              "jade.mmcece.diagnostic.actual",
-              MachineDiagnosticText.localized(data.getString(DIAGNOSTIC + "_actual"))));
-    }
+    ControllerDiagnosticTooltip.append(tooltip, data, DIAGNOSTIC);
     int count = Math.min(data.getInt(PREFIX + "count"), 8);
     for (int i = 0; i < count; i++) {
       String key = PREFIX + i + "_";
       tooltip.add(
-          Component.translatable(
-              "jade.mmcece.factory.thread",
-              data.getString(key + "id"),
-              Component.translatable(
-                  "menu.mmcece.factory.thread_state." + data.getString(key + "state").toLowerCase(Locale.ROOT))));
-      tooltip.add(Component.translatable("jade.mmcece.factory.parallel", data.getInt(key + "parallel")));
-      tooltip.add(
-          Component.translatable(
-              "jade.mmcece.factory.upgrades",
-              data.getInt(key + "speed_num"),
-              data.getInt(key + "speed_den"),
-              data.getInt(key + "energy_num"),
-              data.getInt(key + "energy_den"),
-              data.getInt(key + "fluid_num"),
-              data.getInt(key + "fluid_den")));
+              Component.translatable("jade.mmcece.factory.thread", data.getString(key + "id"),
+              ControllerStatusFormat.factoryThreadState(data.getString(key + "state"))));
       String reason = data.getString(key + "reason");
       if (!"NONE".equals(reason)) {
-        tooltip.add(
-            Component.translatable(
-                "jade.mmcece.factory.reason",
-                Component.translatable("menu.mmcece.factory.reason." + reason.toLowerCase(Locale.ROOT))));
+        tooltip.add(Component.translatable("jade.mmcece.factory.reason", ControllerStatusFormat.factoryThreadReason(reason)));
       }
       if (data.getBoolean(key + "has_run")) {
         int progress = data.getInt(key + "progress");
         int duration = data.getInt(key + "duration");
-        int percent = duration <= 0 ? 0 : Math.min(100, progress * 100 / duration);
-        tooltip.add(Component.translatable("jade.mmcece.factory.progress", percent + "%"));
+        tooltip.add(Component.translatable("jade.mmcece.factory.progress", ControllerStatusFormat.progressPercent(progress, duration)));
       }
     }
-    tooltip.add(
-        Component.translatable(
-            "jade.mmcece.performance",
-            data.getInt(PREFIX + "tick_micros"),
-            String.format(Locale.ROOT, "%.2f", data.getInt(PREFIX + "search_micros") / 1000.0)));
-    tooltip.add(
-        Component.translatable(
-            "jade.mmcece.workmode",
-            Component.literal(StructureService.workMode()).withStyle(ChatFormatting.GREEN)));
+    ControllerDiagnosticTooltip.appendPerformance(
+        tooltip,
+        data.getInt(PREFIX + "tick_micros"),
+        data.getInt(PREFIX + "search_micros"),
+        StructureService.workMode());
   }
 }

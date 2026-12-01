@@ -1,8 +1,12 @@
 package com.lw.modularmachine.util.client.gui;
 
 import java.util.Objects;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
+import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.ApiStatus;
 
 /**
@@ -11,6 +15,19 @@ import org.jetbrains.annotations.ApiStatus;
  */
 @ApiStatus.Internal
 public final class GuiTextures {
+  /** Pixel regions sampled at their native size from the same texture. */
+  public record Atlas(ResourceLocation texture, int width, int height) {
+    public void draw(GuiGraphics graphics, int x, int y, int u, int v, int regionWidth, int regionHeight) {
+      GuiPanelDraw.region(graphics, texture, x, y, u, v, regionWidth, regionHeight, width, height);
+    }
+  }
+
+  public static final NineSlice LEGACY_BUTTON = new NineSlice(
+      ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/button.png"),
+      200,
+      20,
+      2);
+
   /**
    * Pixel coordinates describe one region of a texture, including its fixed
    * border.
@@ -24,6 +41,10 @@ public final class GuiTextures {
       int textureWidth,
       int textureHeight,
       int border) {
+    public NineSlice(ResourceLocation texture, int width, int height, int border) {
+      this(texture, 0, 0, width, height, width, height, border);
+    }
+
     public NineSlice {
       Objects.requireNonNull(texture, "texture");
       if (u < 0
@@ -43,6 +64,25 @@ public final class GuiTextures {
   }
 
   private GuiTextures() {
+  }
+
+  public static void fluidSprite(GuiGraphics graphics, FluidStack fluid, int x, int y, int width, int height) {
+    var extension = IClientFluidTypeExtensions.of(fluid.getFluidType());
+    tintedSprite(graphics, extension.getStillTexture(fluid), x, y, width, height, extension.getTintColor(fluid));
+  }
+
+  /**
+   * Draws a block-atlas sprite with an opaque RGB tint and restores the GUI's
+   * white shader color.
+   */
+  public static void tintedSprite(GuiGraphics graphics, ResourceLocation texture, int x, int y, int width, int height, int tint) {
+    var sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(texture);
+    graphics.setColor((tint >> 16 & 255) / 255F, (tint >> 8 & 255) / 255F, (tint & 255) / 255F, 1);
+    try {
+      graphics.blit(x, y, 0, width, height, sprite);
+    } finally {
+      graphics.setColor(1, 1, 1, 1);
+    }
   }
 
   /**

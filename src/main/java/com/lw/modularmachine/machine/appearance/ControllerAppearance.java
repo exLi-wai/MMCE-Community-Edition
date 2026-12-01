@@ -1,17 +1,19 @@
 package com.lw.modularmachine.machine.appearance;
 
+import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.machine.factory.FactoryRunSet;
 import com.lw.modularmachine.machine.factory.FactoryThreadState;
-import com.lw.modularmachine.machine.recipe.ItemRunEngine;
-import com.lw.modularmachine.machine.structure.VerificationState;
+import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import org.jetbrains.annotations.ApiStatus;
+import com.lw.modularmachine.machine.structure.StructureService;
 
 /**
  * Internal common controller appearance mapping and server-owned publication.
@@ -26,13 +28,20 @@ public final class ControllerAppearance {
   private ControllerAppearance() {
   }
 
-  public static ControllerAppearanceState ordinary(VerificationState verification, boolean hasRun, ItemRunEngine.Result result, boolean signalPaused, boolean transferred, ControllerAppearanceState idleAppearance) {
+  public static int comparatorSignal(BlockState state) {
+    if (!state.getValue(FORMED)) {
+      return 0;
+    }
+    return state.getValue(APPEARANCE) == ControllerAppearanceState.RUNNING ? 15 : 1;
+  }
+
+  public static ControllerAppearanceState ordinary(VerificationState verification, boolean hasRun, RecipeRunStatus result, boolean signalPaused, boolean transferred, ControllerAppearanceState idleAppearance) {
     if (verification != VerificationState.CONFIRMED) {
       return ControllerAppearanceState.UNFORMED;
     }
-    if (result == ItemRunEngine.Result.UPGRADE_CONFLICT
-        || result == ItemRunEngine.Result.UPGRADE_ERROR
-        || hasRun && result == ItemRunEngine.Result.ERROR) {
+    if (result == RecipeRunStatus.UPGRADE_CONFLICT
+        || result == RecipeRunStatus.UPGRADE_ERROR
+        || hasRun && result == RecipeRunStatus.ERROR) {
       return ControllerAppearanceState.ERROR;
     }
     if (signalPaused) {
@@ -117,8 +126,13 @@ public final class ControllerAppearance {
       return;
     }
     var next = state.setValue(FORMED, formed).setValue(HIDDEN, hidden).setValue(APPEARANCE, appearance);
-    if (next != state) {
-      level.setBlock(controller.getBlockPos(), next, 2);
+    if (controller instanceof StructureService.StructureSubject subject) {
+      StructureService.updateWorkingComponents(subject, appearance == ControllerAppearanceState.RUNNING);
+    }
+    if (next != state
+        && level.setBlock(controller.getBlockPos(), next, 2)
+        && comparatorSignal(next) != comparatorSignal(state)) {
+      level.updateNeighbourForOutputSignal(controller.getBlockPos(), next.getBlock());
     }
   }
 }

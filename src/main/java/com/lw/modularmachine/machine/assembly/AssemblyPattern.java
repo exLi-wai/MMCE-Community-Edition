@@ -156,8 +156,9 @@ public record AssemblyPattern(
             activeAlternatives = new ArrayList<>();
           } else if (!ports.containsKey(activeRule.port())) {
             portScan = Stream.<MachinePortBlock>concat(
-                MachineRegistries.PORTS.values().stream().map(DeferredBlock::get),
-                MachineRegistries.NETWORK_PORTS.values().stream().map(DeferredBlock::get)).iterator();
+                    MachineRegistries.PORTS.values().stream().map(DeferredBlock::get),
+                    MachineRegistries.NETWORK_PORTS.values().stream().map(DeferredBlock::get)
+            ).iterator();
             portStates = new ArrayList<>();
           }
           used++;
@@ -202,7 +203,8 @@ public record AssemblyPattern(
                 origin.offset(orientation.toWorldOffset(definition.parts().get(cursor).offset())),
                 activeRule,
                 states,
-                activeAlternatives));
+                activeAlternatives)
+        );
         activeRule = null;
         activeStates = null;
         activeAlternatives = null;
@@ -236,7 +238,8 @@ public record AssemblyPattern(
           definition.sourceDefinition(),
           definition.dynamicLengths(),
           selectedModifierGroups,
-          frozen);
+          frozen
+      );
     }
   }
 
@@ -258,7 +261,9 @@ public record AssemblyPattern(
                   Math.addExact(target.getY(), offset.getY()),
                   Math.addExact(target.getZ(), offset.getZ())),
               part.rule(),
-              part.states()));
+              part.states()
+          )
+      );
     }
     return new AssemblyPattern(
         machine,
@@ -268,6 +273,7 @@ public record AssemblyPattern(
         sourceDefinition,
         dynamicLengths,
         selectedModifierGroups,
-        relocated);
+        relocated
+    );
   }
 }

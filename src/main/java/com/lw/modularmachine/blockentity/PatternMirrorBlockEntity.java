@@ -1,12 +1,12 @@
 package com.lw.modularmachine.blockentity;
 
+import com.lw.modularmachine.machine.structure.StructureChangeRouter;
 import com.lw.modularmachine.api.component.MachineColorable;
-import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.factory.UpgradeLifecyclePublisher;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
+import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
-import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.Optional;
@@ -32,8 +32,7 @@ public final class PatternMirrorBlockEntity extends BlockEntity implements Machi
   private PatternProviderReference target;
   private long bindingRevision;
   private Tag opaque;
-  private int machineColor = MachineConfig.defaultCasingColor();
-  private boolean machineColorAssigned;
+  private final MachineColorState colorState = new MachineColorState();
 
   public PatternMirrorBlockEntity(BlockPos position, BlockState state) {
     super(MachineRegistries.PATTERN_MIRROR_ENTITY.get(), position, state);
@@ -41,12 +40,15 @@ public final class PatternMirrorBlockEntity extends BlockEntity implements Machi
   public UUID instanceId() {
     return instance;
   }
+
   public long bindingRevision() {
     return bindingRevision;
   }
+
   public Optional<PatternProviderReference> binding() {
     return Optional.ofNullable(target);
   }
+
   public boolean schemaSupported() {
     return opaque == null;
   }
@@ -117,41 +119,44 @@ public final class PatternMirrorBlockEntity extends BlockEntity implements Machi
 
   @Override
   public int machineColor() {
-    return machineColor;
+    return colorState.color();
   }
+
   @Override
   public boolean machineColorAssigned() {
-    return machineColorAssigned;
+    return colorState.assigned();
   }
+
   @Override
   public void setMachineColor(int color) {
-    color &= 0xFFFFFF;
-    boolean changed = !machineColorAssigned || machineColor != color;
-    machineColorAssigned = true;
-    machineColor = color;
-    if (changed) {
+    if (colorState.assign(color)) {
       MachineColorable.update(this);
     }
   }
+
   @Override
   public void onLoad() {
     super.onLoad();
     notifyStructure();
   }
+
   @Override
   public void setRemoved() {
     notifyStructure();
     super.setRemoved();
   }
+
   @Override
   public void onChunkUnloaded() {
     notifyStructure();
     super.onChunkUnloaded();
   }
+
   private void notifyStructure() {
     if (level instanceof ServerLevel server) {
-      StructureService.blockChanged(server, worldPosition);
+      StructureChangeRouter.blockChanged(server, worldPosition);
     }
+
   }
 
   private void notifyProviders(PatternProviderBlockEntity previous) {
@@ -168,7 +173,7 @@ public final class PatternMirrorBlockEntity extends BlockEntity implements Machi
   @Override
   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.saveAdditional(tag, registries);
-    MachineColorable.save(this, tag, machineColor);
+    MachineColorable.save(this, tag, machineColor());
     if (opaque != null) {
       tag.put(DATA_TAG, opaque.copy());
       return;
@@ -197,8 +202,7 @@ public final class PatternMirrorBlockEntity extends BlockEntity implements Machi
         && level.hasChunkAt(worldPosition)
         && level.getBlockEntity(worldPosition) == this;
     var previous = live ? resolveProvider().orElse(null) : null;
-    machineColorAssigned = tag.contains(COLOR_TAG);
-    machineColor = MachineColorable.load(tag);
+    colorState.restore(tag);
     if (level != null && level.isClientSide) {
       return;
     }
@@ -239,7 +243,7 @@ public final class PatternMirrorBlockEntity extends BlockEntity implements Machi
   @Override
   public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
     var tag = new CompoundTag();
-    MachineColorable.save(this, tag, machineColor);
+    MachineColorable.save(this, tag, machineColor());
     return tag;
   }
 }

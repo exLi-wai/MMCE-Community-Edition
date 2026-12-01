@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [ "cmc", "mbm", " h " ],
+  "key": {
+    "c": { "item": "minecraft:bucket" },
+    "h": { "item": "minecraft:hopper" },
+    "m": { "item": "mmcece:modularium_ingot" },
+    "b": { "item": "mmcece:fluid_output_hatch_tiny" }
+  },
+  "result": { "id": "mmcece:fluid_output_hatch_small", "count": 1 }
+}

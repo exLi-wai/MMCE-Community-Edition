@@ -124,4 +124,5 @@ final class TransparentMesh implements AutoCloseable {
       array = -1;
     }
   }
+
 }

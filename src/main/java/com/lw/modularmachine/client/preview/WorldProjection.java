@@ -30,8 +30,10 @@ public final class WorldProjection {
   private static ProjectionPayloads.Snapshot indexingHeader;
   private static int indexingColor;
   private static CompletableFuture<PreviewRenderScene> indexing;
+
   private WorldProjection() {
   }
+
   public static void receive(ProjectionPayloads.Snapshot packet) {
     if (packet.request() < latest || packet.request() <= cancelledThrough) {
       return;
@@ -51,11 +53,7 @@ public final class WorldProjection {
       return;
     }
     if (packet.start() == 0) {
-      ModularMachine.LOGGER.debug(
-          "Projection {} incoming: {} entries, first packet {}",
-          packet.request(),
-          packet.total(),
-          packet.entries().size());
+      ModularMachine.LOGGER.debug("Projection {} incoming: {} entries, first packet {}", packet.request(), packet.total(), packet.entries().size());
       indexing = null;
       indexingEntries = null;
       indexingHeader = null;
@@ -91,11 +89,7 @@ public final class WorldProjection {
       var capturedHeader = indexingHeader;
       var capturedEntries = indexingEntries;
       int capturedColor = indexingColor;
-      indexing = PreviewMeshData.submitWork(
-          () -> PreviewRenderScene.create(
-              capturedHeader.request(),
-              capturedHeader.dimension(),
-              ProjectionPreviewAdapter.sceneData(capturedColor, capturedEntries)));
+      indexing = PreviewMeshData.submitWork(() -> PreviewRenderScene.create(capturedHeader.request(), capturedHeader.dimension(), ProjectionPreviewAdapter.sceneData(capturedColor, capturedEntries)));
     }
     if (indexing == null || !indexing.isDone()) {
       return;
@@ -106,8 +100,7 @@ public final class WorldProjection {
         activeOrigin = indexingHeader.origin();
         activeRequest = indexingHeader.request();
         CACHE.setScene(scene);
-        ModularMachine.LOGGER
-            .debug("Projection {} scene published: {} batches", activeRequest, scene.sections().size());
+        ModularMachine.LOGGER.debug("Projection {} scene published: {} batches", activeRequest, scene.sections().size());
       }
     } catch (RuntimeException failure) {
       ModularMachine.LOGGER.warn("Projection scene indexing failed", failure);
@@ -154,12 +147,14 @@ public final class WorldProjection {
     }
     clear();
   }
+
   @SubscribeEvent
   public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
     clear();
     latest = -1;
     cancelledThrough = -1;
   }
+
   @SubscribeEvent
   public static void tick(ClientTickEvent.Post event) {
     var mc = Minecraft.getInstance();
@@ -176,6 +171,7 @@ public final class WorldProjection {
     }
     advanceIndexing();
   }
+
   @SubscribeEvent
   public static void render(RenderLevelStageEvent event) {
     if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
@@ -189,4 +185,5 @@ public final class WorldProjection {
     }
     CACHE.draw(event);
   }
+
 }

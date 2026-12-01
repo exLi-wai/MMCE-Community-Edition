@@ -1,15 +1,26 @@
 package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
+import com.lw.modularmachine.machine.factory.FactoryThreadConfiguration.Change;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
+import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.FactoryRecipeStarter;
+import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
+import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
+import com.lw.modularmachine.machine.recipe.MachineRecipeService;
+import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
+import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
 import com.lw.modularmachine.machine.factory.FactoryThreadState;
-import com.lw.modularmachine.api.upgrade.FactoryUpgradeSnapshot;
+import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -36,6 +47,212 @@ public final class FactoryOutputPlanningGameTests {
     MachinePortBlockEntity input;
     MachinePortBlockEntity output;
     MachinePortBlockEntity fluid;
+  }
+
+  @AfterBatch(batch = "factory_output_component_copy")
+  public static void clearComponentCallback(ServerLevel level) {
+    TestOutputComponent.ON_OUTPUT_COPY.remove();
+  }
+
+  @GameTest(template = "empty16", batch = "factory_output_component_copy", timeoutTicks = 300)
+  public static void output_copy_revalidates_an_unreported_change_to_another_slot(GameTestHelper helper) {
+    var fixture = build(helper);
+    var inventory = fixture.output.inventory();
+    var marker = new ItemStack(Items.STICK);
+    marker.set(TestOutputComponent.TYPE, 1);
+    inventory.setStackInSlot(1, marker);
+    inventory.setStackInSlot(2, new ItemStack(Items.FLINT));
+    long[] editTick = {-1L};
+    TestOutputComponent.ON_OUTPUT_COPY.set(() -> {
+      long revision = fixture.output.resourceRevision();
+      inventory.getStackInSlot(2).grow(1);
+      helper.assertTrue(fixture.output.resourceRevision() == revision, "Component edit unexpectedly changed revision");
+      editTick[0] = helper.getLevel().getGameTime();
+    });
+    fixture.input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+    until(helper, 200, () -> countIron(fixture) == 1, () -> {
+      helper.assertTrue(
+          editTick[0] >= 0 && inventory.getStackInSlot(2).getCount() == 2,
+          "Output replacement overwrote an in-place slot edit during component serialization");
+      helper.assertTrue(
+          fixture.fluid.fluidTank().getFluidAmount() == 40 && fixture.input.inventory().getStackInSlot(0).isEmpty(),
+          "Replanning must settle the paid outputs exactly once");
+      helper.succeed();
+    });
+  }
+
+  @GameTest(template = "empty16", batch = "factory_locked_restart", timeoutTicks = 400)
+  public static void locked_item_only_restart_debits_current_components_in_mixed_catalog(GameTestHelper helper) {
+    var machine = id("test_recipe_lifecycle");
+    var recipe = id("mmcece/test_lifecycle_locked_item_only");
+    var fixture = build(helper, machine, recipe);
+    after(helper, () -> {
+      confirm(helper, fixture.factory);
+      fixture.factory.serverTick();
+      var catalog = MachineRecipeService.catalogFor(fixture.factory).orElseThrow();
+      var exact = catalog.recipes().candidate(id("mmcece/test_lifecycle_simple").toString()).orElseThrow();
+      var alias = catalog.recipes().candidate(recipe.toString()).orElseThrow();
+      helper.assertTrue(
+          !exact.inputs().getFirst().key().ignoresComponents() && alias.inputs().getFirst().key().ignoresComponents(),
+          "Expected exact and item-only recipes for dirt in the same catalog");
+      var firstStack = new ItemStack(Items.DIRT);
+      firstStack.set(DataComponents.CUSTOM_NAME, Component.literal("first physical components"));
+      fixture.input.inventory().setStackInSlot(0, firstStack);
+      var allowed = Set.of(recipe.toString());
+      var first = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed).orElseThrow();
+      var initial = first.advance(65_536).plan().orElseThrow();
+      helper.assertTrue(
+          FactoryRecipeStarter.start(fixture.factory, THREAD, initial, 65_536) == FactoryRecipeStarter.Result.STARTED,
+          "Cold item-only search failed to debit the named physical input");
+      var hint = first.lockedRestart(recipe.toString(), fixture.factory.threadConfiguration().revision());
+      helper.assertTrue(hint != null, "Locked item-only recipe did not yield a single-route hint");
+      until(helper, 100, () -> fixture.factory.run(THREAD).isEmpty(), () -> {
+        var nextStack = new ItemStack(Items.DIRT);
+        nextStack.set(DataComponents.CUSTOM_NAME, Component.literal("second physical components"));
+        fixture.input.inventory().setStackInSlot(2, nextStack);
+        fixture.input.inventory().setStackInSlot(3, new ItemStack(Items.DIRT));
+        var cold = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed).orElseThrow();
+        var hot = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed, hint).orElseThrow();
+        var coldPlan = cold.advance(65_536).plan().orElseThrow();
+        var hotPlan = hot.advance(65_536).plan().orElseThrow();
+        var debit = hotPlan.deductions().getFirst();
+        helper.assertTrue(
+            hot.totalWork() < cold.totalWork()
+                && hotPlan.deductions().equals(coldPlan.deductions())
+                && debit.slot().slot() == 2
+                && !debit.key().ignoresComponents()
+                && debit.key().matches(nextStack)
+                && !debit.key().matches(firstStack),
+            "Hot item-only search lost the physical components or selected another slot");
+        helper.assertTrue(
+            FactoryRecipeStarter.start(fixture.factory, THREAD, hotPlan, 65_536) == FactoryRecipeStarter.Result.STARTED
+                && fixture.input.inventory().getStackInSlot(2).isEmpty()
+                && fixture.input.inventory().getStackInSlot(3).getCount() == 1,
+            "Hot item-only start did not debit the chosen named item exactly once");
+        helper.succeed();
+      });
+    });
+  }
+
+  @GameTest(template = "empty16", batch = "factory_locked_restart", timeoutTicks = 400)
+  public static void locked_restart_replans_changed_slots_and_falls_back_for_grouped_routes(GameTestHelper helper) {
+    var fixture = build(helper);
+    after(helper, () -> {
+      confirm(helper, fixture.factory);
+      fixture.factory.serverTick();
+      for (var phase : List.of(RecipePreparationEvents.Type.POST_CHECK, RecipePreparationEvents.Type.PRE_TICK)) {
+        var empty = RecipePreparationHandlers
+            .begin(fixture.factory, id("unregistered_prepare_check"), THREAD, phase, 3, null);
+        helper.assertTrue(
+            empty.current()
+                && empty.complete()
+                && !empty.rejected()
+                && empty.parallelism() == 3
+                && empty.advance(0) == 0,
+            "An unsubscribed preparation phase changed its admission or budget");
+      }
+      var recipe = fixture.factory.scheduler().requireChannel(THREAD).lockedRecipe().toString();
+      var catalog = MachineRecipeService.catalogFor(fixture.factory).orElseThrow();
+      var allowed = Set.of(recipe);
+      fixture.input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+      fixture.input.inventory().setStackInSlot(1, new ItemStack(Items.GOLD_INGOT));
+      fixture.input.inventory().setStackInSlot(2, new ItemStack(Items.FLINT));
+      var first = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed).orElseThrow();
+      var original = first.advance(65_536).plan().orElseThrow();
+      helper.assertTrue(
+          FactoryRecipeStarter.start(fixture.factory, THREAD, original, 65_536) == FactoryRecipeStarter.Result.STARTED,
+          "Initial locked recipe failed to debit the first slot");
+      var hint = first.lockedRestart(recipe, fixture.factory.threadConfiguration().revision());
+      helper.assertTrue(hint != null, "Locked single-route start produced no restart metadata");
+      until(helper, 100, () -> fixture.factory.run(THREAD).isEmpty(), () -> {
+        var empty = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed, hint).orElseThrow();
+        helper.assertTrue(
+            empty.advance(65_536).status() == RecipePlanner.Status.NO_MATCH,
+            "Locked restart reused a paid input after it was consumed");
+        var namedDirt = new ItemStack(Items.DIRT);
+        namedDirt.set(DataComponents.CUSTOM_NAME, Component.literal("different input components"));
+        fixture.input.inventory().setStackInSlot(3, namedDirt);
+        var different = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed, hint).orElseThrow();
+        helper.assertTrue(
+            different.advance(65_536).status() == RecipePlanner.Status.NO_MATCH,
+            "Single-input restart accepted a different component stack");
+        fixture.input.inventory().setStackInSlot(3, new ItemStack(Items.DIRT));
+        var storedWater = fixture.fluid.fluidTank().getFluid().copy();
+        fixture.fluid.fluidTank().setFluid(new FluidStack(Fluids.LAVA, 100));
+        var blocked = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed, hint).orElseThrow();
+        helper.assertTrue(
+            blocked.advance(65_536).status() == RecipePlanner.Status.NO_MATCH,
+            "Locked restart skipped a resource strategy's current output check");
+        fixture.fluid.fluidTank().setFluid(storedWater);
+        var cold = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed).orElseThrow();
+        var hot = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed, hint).orElseThrow();
+        var coldPlan = cold.advance(65_536).plan().orElseThrow();
+        var hotPlan = hot.advance(65_536).plan().orElseThrow();
+        helper.assertTrue(
+            hot.totalWork() + 4 <= cold.totalWork()
+                && hotPlan != original
+                && hotPlan.deductions().equals(coldPlan.deductions())
+                && hotPlan.deductions().getFirst().slot().slot() == 3,
+            "Locked restart did not narrow search work and rebuild the debit from slot 3: " + hot
+                .totalWork() + " / " + cold.totalWork());
+        helper.assertTrue(
+            fixture.input.configureInputGroup(1, fixture.input.groupRevision()),
+            "Could not create a second route");
+        var grouped = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed, hint).orElseThrow();
+        var groupedCold = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed).orElseThrow();
+        var groupedPlan = grouped.advance(65_536).plan().orElseThrow();
+        var groupedColdPlan = groupedCold.advance(65_536).plan().orElseThrow();
+        helper.assertTrue(
+            grouped.totalWork() == groupedCold.totalWork()
+                && grouped.lockedRestart(recipe, fixture.factory.threadConfiguration().revision()) == null
+                && groupedPlan.deductions().equals(groupedColdPlan.deductions()),
+            "A multi-route search accepted stale single-route metadata");
+        helper.assertTrue(
+            FactoryRecipeStarter
+                .start(fixture.factory, THREAD, groupedPlan, 65_536) == FactoryRecipeStarter.Result.STARTED
+                && fixture.input.inventory().getStackInSlot(3).isEmpty()
+                && countIron(fixture) == 1,
+            "Replanned factory start did not commit exactly one debit");
+        helper.succeed();
+      });
+    });
+  }
+
+  @GameTest(template = "empty16", batch = "factory_output_planning")
+  public static void same_tick_factory_capture_reuses_only_current_port_contents(GameTestHelper helper) {
+    var fixture = build(helper);
+    var before = RecipeExecutionTicket.captureTickItems(fixture.factory).orElseThrow();
+    helper.assertTrue(
+        RecipeExecutionTicket.captureTickItems(fixture.factory).orElseThrow() == before,
+        "Unchanged item ports were captured twice in one tick");
+    fixture.input.inventory().setStackInSlot(0, new ItemStack(Items.FLINT, 2));
+    var after = RecipeExecutionTicket.captureTickItems(fixture.factory).orElseThrow();
+    helper.assertTrue(
+        after != before && !before.dependenciesCurrent(),
+        "Same-tick inventory mutation kept the old item ticket current");
+    var live = fixture.input.inventory().getStackInSlot(0);
+    var name = Component.literal("before");
+    live.set(DataComponents.CUSTOM_NAME, name);
+    var firstFull = RecipeExecutionTicket.capture(fixture.factory).orElseThrow();
+    var firstPort = firstFull.ports().stream().filter(port -> port.position().equals(fixture.input.getBlockPos()))
+        .findFirst().orElseThrow();
+    live.grow(1);
+    var nextFull = RecipeExecutionTicket.capture(fixture.factory).orElseThrow();
+    var nextPort = nextFull.ports().stream().filter(port -> port.position().equals(fixture.input.getBlockPos()))
+        .findFirst().orElseThrow();
+    helper.assertTrue(
+        firstPort.itemAmount(0) == 2 && nextPort.itemAmount(0) == 3 && !firstFull.dependenciesCurrent(),
+        "Reusing detached components changed an earlier ticket's count");
+    name.append(" edited");
+    var changed = RecipeExecutionTicket.capture(fixture.factory).orElseThrow();
+    var changedPort = changed.ports().stream().filter(port -> port.position().equals(fixture.input.getBlockPos()))
+        .findFirst().orElseThrow();
+    helper.assertTrue(
+        !nextFull.dependenciesCurrent()
+            && !nextPort.itemKey(0).equals(changedPort.itemKey(0))
+            && changedPort.itemKey(0).matches(live),
+        "A nested component edit was missed by a fresh factory ticket");
+    helper.succeed();
   }
 
   @AfterBatch(batch = "factory_output_planning")
@@ -76,7 +293,168 @@ public final class FactoryOutputPlanningGameTests {
         })));
   }
 
-  @GameTest(template = "empty16", batch = "factory_output_planning", timeoutTicks = 400)
+  @AfterBatch(batch = "factory_output_continuous")
+  public static void cleanupContinuous(ServerLevel level) {
+    cleanup(level);
+  }
+
+  @AfterBatch(batch = "factory_batch_output_budget")
+  public static void cleanupBatchOutput(ServerLevel level) {
+    cleanup(level);
+  }
+
+  @AfterBatch(batch = "factory_scoped_output")
+  public static void cleanupScopedOutput(ServerLevel level) {
+    cleanup(level);
+  }
+
+  @AfterBatch(batch = "factory_shared_selector_output")
+  public static void cleanupSharedSelectorOutput(ServerLevel level) {
+    cleanup(level);
+  }
+
+  @GameTest(template = "empty16", batch = "factory_shared_selector_output", timeoutTicks = 460)
+  public static void paid_output_settles_while_either_same_selector_bus_changes(GameTestHelper helper) {
+    var level = helper.getLevel();
+    var secondPos = helper.absolutePos(new BlockPos(7, 4, 8));
+    level.setBlockAndUpdate(secondPos, MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+    var second = (MachinePortBlockEntity) level.getBlockEntity(secondPos);
+    var fixture = build(helper, id("test_factory_shared_output"), id("mmcece/test_factory_shared_output"));
+    savedBudget = MachineConfig.FACTORY_OUTPUT_WORK.get();
+    MachineConfig.FACTORY_OUTPUT_WORK.set(4);
+    fixture.output.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 8));
+    second.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 8));
+    settleUnderChurn(helper, fixture, second, () -> {
+      helper.assertTrue(countIron(fixture) == 9, "The stable first stack did not receive the paid output");
+      settleUnderChurn(helper, fixture, fixture.output, () -> {
+        var first = fixture.output.inventory().getStackInSlot(0);
+        var last = second.inventory().getStackInSlot(0);
+        helper.assertTrue(
+            first.is(Items.IRON_INGOT)
+                && last.is(Items.IRON_INGOT)
+                && first.getCount() + last.getCount() == 18
+                && fixture.input.inventory().getStackInSlot(0).isEmpty(),
+            "Two paid runs must add exactly two ingots to the partial stacks");
+        cleanup(level);
+        helper.succeed();
+      });
+    });
+  }
+
+  private static void settleUnderChurn(GameTestHelper helper, Fixture fixture, MachinePortBlockEntity noisy, Runnable next) {
+    fixture.input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+    until(
+        helper,
+        100,
+        () -> fixture.factory.run(THREAD).map(run -> run.pendingOutput()).orElse(false),
+        () -> until(helper, 100, () -> {
+          int amount = 1 + (int) (helper.getLevel().getGameTime() % 32);
+          noisy.inventory().setStackInSlot(1, new ItemStack(Items.FLINT, amount));
+          fixture.factory.serverTick();
+          var live = noisy.inventory().getStackInSlot(1);
+          helper.assertTrue(
+              live.is(Items.FLINT) && live.getCount() == amount,
+              "Planning overwrote the pipe's last change");
+          return fixture.factory.run(THREAD).isEmpty();
+        }, next));
+  }
+
+  @GameTest(template = "empty16", batch = "factory_scoped_output", timeoutTicks = 500)
+  public static void unrelated_output_churn_preserves_planning_and_target_changes_still_block(GameTestHelper helper) {
+    var level = helper.getLevel();
+    var otherPos = helper.absolutePos(new BlockPos(7, 4, 8));
+    level.setBlockAndUpdate(otherPos, MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+    var other = (MachinePortBlockEntity) level.getBlockEntity(otherPos);
+    var fixture = build(helper, id("test_factory_scoped_output"), id("mmcece/test_factory_scoped_output"));
+    savedBudget = MachineConfig.FACTORY_OUTPUT_WORK.get();
+    MachineConfig.FACTORY_OUTPUT_WORK.set(1);
+    fixture.input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+    until(helper, 100, () -> fixture.factory.run(THREAD).map(run -> run.pendingOutput()).orElse(false), () -> {
+      var paid = fixture.factory.run(THREAD).orElseThrow().runId();
+      Runnable churn = () -> {
+        int amount = 1 + (int) (level.getGameTime() % 32);
+        other.inventory().setStackInSlot(0, new ItemStack(Items.FLINT, amount));
+        fixture.fluid.fluidTank().setFluid(new FluidStack(Fluids.WATER, amount));
+        fixture.factory.serverTick();
+        helper.assertTrue(
+            other.inventory().getStackInSlot(0).getCount() == amount
+                && fixture.fluid.fluidTank().getFluidAmount() == amount,
+            "Output planning overwrote unrelated storage");
+      };
+      int[] visits = {0};
+      until(helper, 150, () -> {
+        if (++visits[0] == 7) {
+          for (int slot = 0; slot < fixture.output.inventory().getSlots(); slot++) {
+            fixture.output.inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
+          }
+        }
+        churn.run();
+        return reason(fixture) == FactoryThreadState.Reason.OUTPUT_BLOCKED;
+      }, () -> {
+        helper.assertTrue(
+            countIron(fixture) == 0 && fixture.factory.run(THREAD).orElseThrow().runId().equals(paid),
+            "A full target should retain the original paid run");
+        fixture.output.inventory().setStackInSlot(0, ItemStack.EMPTY);
+        until(helper, 150, () -> {
+          churn.run();
+          return fixture.factory.run(THREAD).isEmpty();
+        }, () -> {
+          helper.assertTrue(
+              countIron(fixture) == 1 && fixture.input.inventory().getStackInSlot(0).isEmpty(),
+              "Output did not settle exactly once under continuous unrelated output changes");
+          cleanup(level);
+          helper.succeed();
+        });
+      });
+    });
+  }
+
+  @GameTest(template = "empty16", batch = "factory_batch_output_budget", timeoutTicks = 800)
+  public static void parallel_output_claims_share_the_layout_budget_and_resume_after_blockage(GameTestHelper helper) {
+    var fixture = build(helper);
+    after(helper, () -> {
+      confirm(helper, fixture.factory);
+      int copies = 8;
+      var thread = fixture.factory.scheduler().requireChannel(THREAD);
+      helper.assertTrue(
+          fixture.factory.threadConfiguration()
+              .update(THREAD, thread.revision(), Change.parallelLimit(copies, thread.upgradeRevision() + 1)),
+          "Could not configure eight factory instances");
+      savedBudget = MachineConfig.FACTORY_OUTPUT_WORK.get();
+      MachineConfig.FACTORY_OUTPUT_WORK.set(1);
+      fixture.input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, copies));
+      until(helper, 100, () -> fixture.factory.runSet(THREAD).runs().size() == copies, () -> {
+        fixture.fluid.fluidTank().setFluid(new FluidStack(Fluids.LAVA, 100));
+        until(
+            helper,
+            100,
+            () -> fixture.factory.runSet(THREAD).runs().stream().allMatch(run -> run.pendingOutput()),
+            () -> {
+              helper.runAfterDelay(12, () -> {
+                helper.assertTrue(
+                    reason(fixture) == FactoryThreadState.Reason.OUTPUT_PLANNING
+                        && fixture.factory.runSet(THREAD).runs().size() == copies
+                        && countIron(fixture) == 0,
+                    "Eight paid item/fluid rows reached a blocked tank before the twelve one-work slices elapsed");
+                until(helper, 150, () -> reason(fixture) == FactoryThreadState.Reason.OUTPUT_BLOCKED, () -> {
+                  fixture.fluid.fluidTank().setFluid(FluidStack.EMPTY);
+                  until(helper, 150, () -> fixture.factory.runSet(THREAD).runs().isEmpty(), () -> {
+                    helper.assertTrue(
+                        countIron(fixture) == copies
+                            && fixture.fluid.fluidTank().getFluidAmount() == copies * 40
+                            && fixture.input.inventory().getStackInSlot(0).isEmpty(),
+                        "Budgeted output lost or duplicated frozen products");
+                    cleanup(helper.getLevel());
+                    helper.succeed();
+                  });
+                });
+              });
+            });
+      });
+    });
+  }
+
+  @GameTest(template = "empty16", batch = "factory_output_continuous", timeoutTicks = 400)
   public static void available_outputs_commit_and_next_recipe_starts_in_the_completion_tick(GameTestHelper helper) {
     var server = helper.getLevel().getServer();
     server.reloadResources(server.getPackRepository().getSelectedIds())
@@ -90,8 +468,8 @@ public final class FactoryOutputPlanningGameTests {
           var fixture = build(helper);
           var thread = fixture.factory.scheduler().channel(THREAD);
           helper.assertTrue(
-              fixture.factory
-                  .updateThread(THREAD, thread.revision(), false, null, null, 1, thread.upgradeRevision() + 1),
+              fixture.factory.threadConfiguration()
+                  .update(THREAD, thread.revision(), Change.parallelLimit(1, thread.upgradeRevision() + 1)),
               "Could not set single-run factory throughput for seamless completion test");
           fixture.input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
           until(helper, 100, () -> {
@@ -193,7 +571,8 @@ public final class FactoryOutputPlanningGameTests {
   private static void startSingleRun(GameTestHelper helper, Fixture fixture) {
     var thread = fixture.factory.scheduler().channels().getFirst();
     helper.assertTrue(
-        fixture.factory.updateThread(THREAD, thread.revision(), false, null, null, 1, thread.upgradeRevision() + 1),
+        fixture.factory.threadConfiguration()
+            .update(THREAD, thread.revision(), Change.parallelLimit(1, thread.upgradeRevision() + 1)),
         "Could not switch the same output engine to a single run");
     fixture.input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
     until(helper, 100, () -> {
@@ -207,6 +586,10 @@ public final class FactoryOutputPlanningGameTests {
   }
 
   private static Fixture build(GameTestHelper helper) {
+    return build(helper, MACHINE, id("mmcece/test_factory_output_planning"));
+  }
+
+  private static Fixture build(GameTestHelper helper, ResourceLocation machine, ResourceLocation recipe) {
     var level = helper.getLevel();
     var position = helper.absolutePos(new BlockPos(7, 5, 7));
     level.setBlockAndUpdate(position, MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState());
@@ -221,13 +604,13 @@ public final class FactoryOutputPlanningGameTests {
         MachineRegistries.PORTS.get("fluid_output_hatch_normal").get().defaultBlockState());
     var fixture = new Fixture();
     fixture.factory = (FactoryControllerBlockEntity) level.getBlockEntity(position);
-    fixture.factory.bindMachine(MACHINE);
-    fixture.factory.replaceThreads(
+    fixture.factory.bindMachine(machine);
+    fixture.factory.threadConfiguration().replaceThreads(
         List.of(
             new FactoryThreadState(
                 THREAD,
-                MACHINE,
-                id("mmcece/test_factory_output_planning"),
+                machine,
+                recipe,
                 true,
                 0,
                 2,
@@ -235,7 +618,7 @@ public final class FactoryOutputPlanningGameTests {
                 FactoryThreadState.State.IDLE,
                 FactoryThreadState.Reason.NONE,
                 0,
-                new FactoryUpgradeSnapshot(0, 2, 1, 1, 1, 1, 1, 1))));
+                new UpgradeSnapshot(0, 2, 1, 1, 1, 1, 1, 1))));
     fixture.input = (MachinePortBlockEntity) level.getBlockEntity(position.offset(-1, 0, 1));
     fixture.output = (MachinePortBlockEntity) level.getBlockEntity(position.offset(1, 0, 1));
     fixture.fluid = (MachinePortBlockEntity) level.getBlockEntity(position.offset(0, 1, 1));

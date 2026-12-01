@@ -1,0 +1,6 @@
+{
+  "parent": "mmcece:block/life_essence_hatch",
+  "textures": {
+    "indicator": "mmcece:block/overlay/inputs/life_essence_indicator"
+  }
+}

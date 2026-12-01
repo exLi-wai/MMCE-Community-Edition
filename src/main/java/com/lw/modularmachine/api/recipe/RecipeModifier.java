@@ -13,25 +13,21 @@ public record RecipeModifier(Target target, Io io, Operation operation, double v
           Codec.STRING.fieldOf("io").forGetter(rule -> rule.io().serialized()),
           Codec.STRING.fieldOf("operation").forGetter(rule -> rule.operation().serialized()),
           Codec.DOUBLE.fieldOf("value").forGetter(RecipeModifier::value),
-          Codec.BOOL.optionalFieldOf("affect_chance", false).forGetter(RecipeModifier::affectChance)).apply(
-              instance,
-              (target, io, operation, value, chance) -> new RecipeModifier(
-                  Target.parse(target),
-                  Io.parse(io),
-                  Operation.parse(operation),
-                  value,
-                  chance)));
+          Codec.BOOL.optionalFieldOf("affect_chance", false).forGetter(RecipeModifier::affectChance))
+              .apply(instance, (target, io, operation, value, chance) -> new RecipeModifier(Target.parse(target), Io.parse(io), Operation.parse(operation), value, chance)));
 
   public RecipeModifier {
     Objects.requireNonNull(target, "target");
     Objects.requireNonNull(io, "io");
     Objects.requireNonNull(operation, "operation");
+
     if (!Double.isFinite(value)
         || operation == Operation.MULTIPLY && value < 0
         || target == Target.DURATION && io != Io.INPUT
-        || affectChance && (target != Target.ITEM && target != Target.FLUID || io != Io.OUTPUT)) {
+        || affectChance && target != Target.ITEM && target != Target.FLUID && target != Target.CHEMICAL) {
       throw new IllegalArgumentException("Unsupported modifier target/IO/chance or invalid numeric value");
     }
+
   }
 
   public enum Target {
@@ -72,6 +68,7 @@ public record RecipeModifier(Target target, Io io, Operation operation, double v
         default -> throw new IllegalArgumentException("Unknown modifier IO: " + value);
       };
     }
+
   }
 
   public enum Operation {
@@ -89,5 +86,7 @@ public record RecipeModifier(Target target, Io io, Operation operation, double v
         default -> throw new IllegalArgumentException("Unknown modifier operation: " + value);
       };
     }
+
   }
+
 }

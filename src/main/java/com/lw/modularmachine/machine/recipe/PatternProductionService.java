@@ -1,6 +1,7 @@
 package com.lw.modularmachine.machine.recipe;
 
-import com.lw.modularmachine.api.upgrade.FactoryUpgradeSnapshot;
+import com.lw.modularmachine.api.recipe.ItemAmount;
+import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.PatternMirrorBlockEntity;
@@ -11,7 +12,6 @@ import com.lw.modularmachine.machine.network.pattern.PatternJobs;
 import com.lw.modularmachine.machine.network.pattern.PatternDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderState;
 import com.lw.modularmachine.machine.network.pattern.PatternRecipeDefinition;
-import com.lw.modularmachine.machine.network.pattern.PatternRecipeDefinition.ExecutionCosts;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceLedger.JobStatus;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
@@ -30,6 +30,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jetbrains.annotations.ApiStatus;
+import java.util.stream.Stream;
+import com.lw.modularmachine.machine.factory.FactoryThreadPreset;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * Internal recipe ownership and per-container source expansion. Cached
@@ -40,7 +43,7 @@ import org.jetbrains.annotations.ApiStatus;
 public final class PatternProductionService {
   private static final Map<StructureService.StructureSubject, OwnerState> OWNERS = new WeakHashMap<>();
   private static final Map<RecipeCatalog, Map<Compatibility, Boolean>> COMPATIBILITY = new WeakHashMap<>();
-  private static final Map<MachineRecipe, Map<ExecutionCosts, Declaration>> DECLARATIONS = new WeakHashMap<>();
+  private static final Map<MachineRecipe, Map<TickCosts, Declaration>> DECLARATIONS = new WeakHashMap<>();
   private static final Map<PatternProviderBlockEntity, ProviderCache> PROVIDERS = new WeakHashMap<>();
 
   private record ProviderCache(
@@ -61,6 +64,16 @@ public final class PatternProductionService {
   private record Gateway(BlockPos position, String selector) {
   }
 
+  private record TickCosts(int duration, List<Integer> fluids) {
+    private TickCosts {
+      fluids = List.copyOf(fluids);
+    }
+
+    long totalPerTick(long amount) {
+      return Math.multiplyExact(amount, duration);
+    }
+  }
+
   private record ProviderSelector(PatternProviderBlockEntity provider, String selector) {
   }
 
@@ -72,7 +85,7 @@ public final class PatternProductionService {
       String selector,
       String lockedRecipe,
       String thread,
-      FactoryUpgradeSnapshot upgrades) {
+      UpgradeSnapshot upgrades) {
   }
 
   private record Declaration(Map<String, Map<PatternResourceKey, Long>> inputs, Map<PatternResourceKey, Long> outputs) {
@@ -106,6 +119,16 @@ public final class PatternProductionService {
         gateway.provider().connection().patternsChanged();
       }
     }
+  }
+
+  static boolean hasObservedNoGateways(StructureService.StructureSubject owner) {
+    var state = OWNERS.get(owner);
+    var registration = owner.structureRegistration();
+    return registration != null
+        && state != null
+        && state.registration.get() == registration
+        && state.structureRevision == registration.verifier.revision()
+        && state.gateways.isEmpty();
   }
 
   public static List<PatternInputSource> sources(StructureService.StructureSubject owner) {
@@ -305,16 +328,22 @@ public final class PatternProductionService {
             if (cache.size() >= 1024 && !cache.containsKey(key)) {
               cache.clear();
             }
-            boolean matches = cache
-                .computeIfAbsent(key, ignored -> catalog.recipes().candidates().stream().anyMatch(candidate -> {
-                  if (!key.lockedRecipe().isEmpty() && !candidate.id().equals(key.lockedRecipe())) {
-                    return false;
-                  }
-                  var recipe = catalog.definition(candidate.id());
-                  return recipe != null
-                      && recipe.executionOptions().accepts(key.thread())
-                      && matches(pattern, gateway.selector(), recipe, upgrades, level);
-                }));
+            boolean matches = cache.computeIfAbsent(key, ignored -> {
+              var recipes = catalog.recipes();
+              var candidates = key.lockedRecipe().isEmpty() ? recipes.candidates().stream() : recipes
+                  .candidate(key.lockedRecipe()).stream();
+              return candidates.anyMatch(candidate -> {
+                if (owner instanceof FactoryControllerBlockEntity factory
+                    && !FactoryThreadPreset
+                        .accepts(factory.structureMachineId(), key.thread(), ResourceLocation.parse(candidate.id()))) {
+                  return false;
+                }
+                var recipe = catalog.definition(candidate.id());
+                return recipe != null
+                    && recipe.executionOptions().accepts(key.thread())
+                    && matches(pattern, gateway.selector(), recipe, upgrades, level);
+              });
+            });
             if (matches) {
               return true;
             }
@@ -326,7 +355,7 @@ public final class PatternProductionService {
     return false;
   }
 
-  private static FactoryUpgradeSnapshot currentUpgrades(StructureService.StructureSubject owner, String threadId) {
+  private static UpgradeSnapshot currentUpgrades(StructureService.StructureSubject owner, String threadId) {
     if (owner instanceof MachineControllerBlockEntity ordinary) {
       var upgrades = ordinary.upgradeSnapshot();
       return ordinary.upgradeSnapshotCurrent(upgrades) ? upgrades : null;
@@ -345,7 +374,7 @@ public final class PatternProductionService {
     return null;
   }
 
-  private static boolean contextCurrent(StructureService.StructureSubject owner, RecipeCatalog catalog, FactoryUpgradeSnapshot upgrades, ServerLevel level) {
+  private static boolean contextCurrent(StructureService.StructureSubject owner, RecipeCatalog catalog, UpgradeSnapshot upgrades, ServerLevel level) {
     var expected = new ArrayList<>(owner.structureRegistration().activeRecipeModifiers(level));
     expected.addAll(upgrades.recipeModifiers());
     expected.addAll(MachineControllerScriptDataService.modifiers(owner));
@@ -403,18 +432,21 @@ public final class PatternProductionService {
     if (!(ticket.owner() instanceof MachineControllerBlockEntity) || source == null || source.container() == null) {
       return limit;
     }
-    boolean fixed = recipe.inputs().stream().anyMatch(MachineRecipe.ItemAmount::parallelUnaffected)
-        || recipe.outputs().stream().anyMatch(MachineRecipe.ItemAmount::parallelUnaffected)
+    boolean fixed = recipe.inputs().stream().anyMatch(ItemAmount::parallelUnaffected)
+        || recipe.outputs().stream().anyMatch(ItemAmount::parallelUnaffected)
         || recipe.fluidInputRequirements().stream().anyMatch(value -> value.parallelUnaffected())
         || recipe.fluidOutputRequirements().stream().anyMatch(value -> value.parallelUnaffected());
 
     return fixed ? Math.min(limit, 1) : limit;
   }
 
-  private static boolean matches(PatternRecipeDefinition pattern, String selector, MachineRecipe recipe, FactoryUpgradeSnapshot upgrades, ServerLevel level) {
-    ExecutionCosts costs;
+  private static boolean matches(PatternRecipeDefinition pattern, String selector, MachineRecipe recipe, UpgradeSnapshot upgrades, ServerLevel level) {
+    TickCosts costs;
     try {
-      costs = PatternRecipeDefinition.executionCosts(recipe.duration(), recipe.fluidPerTick().getAmount(), upgrades);
+      costs = new TickCosts(
+          upgrades.durationFor(recipe.duration()),
+          recipe.fluidPerTickInputs().stream()
+              .map(row -> Math.toIntExact(upgrades.fluidPerTick(row.stack().getAmount()))).toList());
     } catch (IllegalArgumentException | ArithmeticException invalid) {
       return false;
     }
@@ -431,12 +463,27 @@ public final class PatternProductionService {
     return pattern.matchesNativeDeclaration(input, declaration.outputs());
   }
 
-  private static Declaration declaration(MachineRecipe recipe, ExecutionCosts costs, ServerLevel level) {
+  private static Declaration declaration(MachineRecipe recipe, TickCosts costs, ServerLevel level) {
     var inputs = new HashMap<String, Map<PatternResourceKey, Long>>();
     var outputs = new HashMap<PatternResourceKey, Long>();
     try {
-      if (recipe.fluidInputRequirements().stream().anyMatch(value -> value.chance() != 1)
+      if (!recipe.itemPayments().isEmpty()
+          || !recipe.triggeredResources().isEmpty()
+          || !recipe.ingredientArrays().inputs().isEmpty()
+          || !recipe.ingredientArrays().randomOutputs().isEmpty()
+          || !recipe.triggeredResources().rows().isEmpty()
+          || recipe.inputs().stream().anyMatch(row -> row.minimumAmount() != row.amount())
+          || recipe.outputs().stream().anyMatch(row -> row.minimumAmount() != row.amount())
+          || recipe.outputs().stream().anyMatch(ItemAmount::ignoreOutputCheck)
+          || recipe.fluidOutputRequirements().stream().anyMatch(value -> value.ignoreOutputCheck())
+          || recipe.chemicals().outputs().stream().anyMatch(value -> value.ignoreOutputCheck())
+          || recipe.fluidInputRequirements().stream().anyMatch(value -> value.chance() != 1)
           || recipe.fluidOutputRequirements().stream().anyMatch(value -> value.chance() != 1)
+          || recipe.fluidPerTickInputs().stream().anyMatch(value -> value.chance() != 1)
+          || !recipe.fluidPerTickOutputs().isEmpty()
+          || !recipe.chemicals().perTickOutputs().isEmpty()
+          || Stream.of(recipe.chemicals().inputs(), recipe.chemicals().outputs(), recipe.chemicals().perTick())
+              .flatMap(List::stream).anyMatch(value -> value.chance() != 1)
           || recipe.scriptOptions().itemCallbacks().stream().anyMatch(value -> !value.modifiers().isEmpty())) {
         return Declaration.INVALID;
       }
@@ -456,9 +503,10 @@ public final class PatternProductionService {
         }
         add(outputs, new NetworkPortResource.Item(item.prototype(level.registryAccess())), item.amount(), level);
       }
-      for (var fluid : recipe.fluidInputs()) {
+      for (var row : recipe.fluidInputRequirements()) {
+        var fluid = row.stack();
         add(
-            inputs.computeIfAbsent(recipe.selectors().fluidInput(), ignored -> new HashMap<>()),
+            inputs.computeIfAbsent(row.selector(recipe.selectors().fluidInput()), ignored -> new HashMap<>()),
             new NetworkPortResource.Fluid(fluid),
             fluid.getAmount(),
             level);
@@ -466,12 +514,13 @@ public final class PatternProductionService {
       for (var fluid : recipe.fluidOutputs()) {
         add(outputs, new NetworkPortResource.Fluid(fluid), fluid.getAmount(), level);
       }
-      var perTick = recipe.fluidPerTick();
-      if (!perTick.isEmpty()) {
+      for (int index = 0; index < recipe.fluidPerTickInputs().size(); index++) {
+        var row = recipe.fluidPerTickInputs().get(index);
+        var perTick = row.stack();
         add(
-            inputs.computeIfAbsent(recipe.selectors().fluidPerTick(), ignored -> new HashMap<>()),
+            inputs.computeIfAbsent(row.selector(recipe.selectors().fluidPerTick()), ignored -> new HashMap<>()),
             new NetworkPortResource.Fluid(perTick),
-            costs.totalPerTick(costs.fluidPerTick()),
+            costs.totalPerTick(costs.fluids().get(index)),
             level);
       }
       for (var chemical : recipe.chemicals().inputs()) {

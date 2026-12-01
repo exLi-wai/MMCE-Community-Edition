@@ -23,36 +23,34 @@ final class BlueprintCommands {
   static LiteralArgumentBuilder<CommandSourceStack> tree() {
     return Commands.literal("blueprint").then(
         Commands.argument("machine", ResourceLocationArgument.id())
-            .suggests(
-                (context, builder) -> SharedSuggestionProvider
-                    .suggestResource(StructureService.definitionsSnapshot().keySet(), builder))
-            .executes(context -> {
-              var player = context.getSource().getPlayerOrException();
-              if (!AssemblyService.canEdit(player)) {
-                return 0;
-              }
-              var machine = ResourceLocationArgument.getId(context, "machine");
-              var definition = StructureService.definition(machine);
-              if (definition == null) {
-                context.getSource().sendFailure(Component.translatable("message.mmcece.blueprint.invalid"));
-                return 0;
-              }
-              var pose = MachineOrientation.all().stream().filter(definition::allows).findFirst().orElseThrow();
-              var registered = MachineRegistries.BLUEPRINTS.get(machine);
-              if (registered == null) {
-                context.getSource().sendFailure(Component.translatable("commands.mmcece.controllers.restart_required"));
-                return 0;
-              }
-              var stack = registered.get().getDefaultInstance();
-              stack.set(MachineDataComponents.BLUEPRINT.get(), MachineBlueprint.of(pose));
-              if (!player.getInventory().add(stack)) {
-                player.drop(stack, false);
-              }
-              player.inventoryMenu.broadcastChanges();
-              context.getSource().sendSuccess(
-                  () -> Component.translatable("message.mmcece.blueprint.bound", machine.toString()),
-                  false);
-              return 1;
-            }));
+                .suggests((context, builder) -> SharedSuggestionProvider
+                .suggestResource(StructureService.definitionsSnapshot().keySet(), builder))
+                .executes(context -> {
+                    var player = context.getSource().getPlayerOrException();
+                    if (!AssemblyService.canEdit(player)) {
+                        return 0;
+                    }
+                    var machine = ResourceLocationArgument.getId(context, "machine");
+                    var definition = StructureService.definition(machine);
+                    if (definition == null) {
+                        context.getSource().sendFailure(Component.translatable("message.mmcece.blueprint.invalid"));
+                        return 0;
+                    }
+                    var pose = MachineOrientation.all().stream().filter(definition::allows).findFirst().orElseThrow();
+                    var registered = MachineRegistries.BLUEPRINTS.get(machine);
+                    if (registered == null) {
+                        context.getSource().sendFailure(Component.translatable("commands.mmcece.controllers.restart_required"));
+                        return 0;
+                    }
+                    var stack = registered.get().getDefaultInstance();
+                    stack.set(MachineDataComponents.BLUEPRINT.get(), MachineBlueprint.of(pose));
+                    if (!player.getInventory().add(stack)) {
+                        player.drop(stack, false);
+                    }
+                    player.inventoryMenu.broadcastChanges();
+                    context.getSource().sendSuccess(() -> Component.translatable("message.mmcece.blueprint.bound", machine.toString()), false);
+                    return 1;
+                })
+    );
   }
 }

@@ -13,7 +13,7 @@ import net.minecraft.resources.ResourceLocation;
  * Immutable display text and pure callback identities; executable functions are
  * never recipe data.
  */
-public record RecipeScriptOptions(List<String> tooltips, List<ItemCallbacks> itemCallbacks) {
+public record RecipeScriptOptions(List<String> tooltips, List<ItemCallbacks> itemCallbacks, boolean loadJei) {
   public static final int MAX_TOOLTIP_LINES = 64;
   public static final int MAX_TOOLTIP_LENGTH = 512;
   public static final int MAX_ITEM_CALLBACKS = 256;
@@ -22,9 +22,13 @@ public record RecipeScriptOptions(List<String> tooltips, List<ItemCallbacks> ite
   public static final MapCodec<RecipeScriptOptions> CODEC = RecordCodecBuilder.mapCodec(
       instance -> instance.group(
           Codec.STRING.listOf().optionalFieldOf("recipe_tooltips", List.of()).forGetter(RecipeScriptOptions::tooltips),
-          ItemCallbacks.CODEC.listOf().optionalFieldOf("item_callbacks", List.of())
-              .forGetter(RecipeScriptOptions::itemCallbacks))
+          ItemCallbacks.CODEC.listOf().optionalFieldOf("item_callbacks", List.of()).forGetter(RecipeScriptOptions::itemCallbacks),
+          Codec.BOOL.optionalFieldOf("load_jei", true).forGetter(RecipeScriptOptions::loadJei))
           .apply(instance, RecipeScriptOptions::new));
+
+  public RecipeScriptOptions(List<String> tooltips, List<ItemCallbacks> itemCallbacks) {
+    this(tooltips, itemCallbacks, true);
+  }
 
   public RecipeScriptOptions {
     tooltips = List.copyOf(tooltips);
@@ -41,12 +45,14 @@ public record RecipeScriptOptions(List<String> tooltips, List<ItemCallbacks> ite
         throw new IllegalArgumentException("Recipe tooltips require nonempty bounded single lines");
       }
     }
+
     var rows = new HashSet<String>();
     for (var binding : itemCallbacks) {
       if (!rows.add(binding.io().serialized() + ":" + binding.row())) {
         throw new IllegalArgumentException("Duplicate recipe item callback row");
       }
     }
+
   }
 
   public void validateRows(int inputRows, int outputRows) {
@@ -65,8 +71,7 @@ public record RecipeScriptOptions(List<String> tooltips, List<ItemCallbacks> ite
       List<ResourceLocation> modifiers) {
     public static final Codec<ItemCallbacks> CODEC = RecordCodecBuilder.create(
         instance -> instance.group(
-            Codec.STRING.xmap(RecipeModifier.Io::parse, RecipeModifier.Io::serialized).fieldOf("io")
-                .forGetter(ItemCallbacks::io),
+            Codec.STRING.xmap(RecipeModifier.Io::parse, RecipeModifier.Io::serialized).fieldOf("io").forGetter(ItemCallbacks::io),
             Codec.INT.fieldOf("row").forGetter(ItemCallbacks::row),
             ResourceLocation.CODEC.optionalFieldOf("checker").forGetter(ItemCallbacks::checker),
             ResourceLocation.CODEC.listOf().optionalFieldOf("modifiers", List.of()).forGetter(ItemCallbacks::modifiers))

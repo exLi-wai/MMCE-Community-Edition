@@ -18,13 +18,7 @@ import java.util.function.Supplier;
  */
 final class PreviewMeshData {
   static final int QUADS_PER_PAGE = 2048;
-  private static final ThreadPoolExecutor WORKERS = new ThreadPoolExecutor(
-      1,
-      2,
-      30,
-      TimeUnit.SECONDS,
-      new ArrayBlockingQueue<>(8),
-      runnable -> {
+  private static final ThreadPoolExecutor WORKERS = new ThreadPoolExecutor(1, 2, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(8), runnable -> {
         var thread = new Thread(runnable, "mmcece-preview-pack");
         thread.setDaemon(true);
         return thread;
@@ -46,6 +40,7 @@ final class PreviewMeshData {
     Quad {
       vertices = vertices.clone();
     }
+
   }
   record Page(int[] vertices, boolean translucent, byte[] uploadBytes) {
     Page(int[] vertices, boolean translucent) {
@@ -114,8 +109,7 @@ final class PreviewMeshData {
           data[cursor++] = Float.floatToRawIntBits(Float.intBitsToFloat(quad.vertices()[index + 2]) + quad.z());
           data[cursor++] = quad.vertices()[index + 4];
           data[cursor++] = quad.vertices()[index + 5];
-          data[cursor++] = quad.alpha() << 24 | channel(quad.red()) << 16 | channel(quad.green()) << 8 | channel(
-              quad.blue());
+          data[cursor++] = quad.alpha() << 24 | channel(quad.red()) << 16 | channel(quad.green()) << 8 | channel(quad.blue());
         }
       }
       if (cursor > 0) {

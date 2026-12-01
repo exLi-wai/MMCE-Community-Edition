@@ -6,12 +6,7 @@ import java.util.List;
 public record AssemblyPage(long request, int start, int totalParts, List<AssemblyPart> parts) {
   public AssemblyPage {
     parts = List.copyOf(parts);
-    if (request < 0
-        || start < 0
-        || totalParts < 0
-        || start > totalParts
-        || parts.size() > MachineAssemblyApi.MAX_PAGE_PARTS
-        || (long) start + parts.size() > totalParts) {
+    if (request < 0 || start < 0 || totalParts < 0 || start > totalParts || parts.size() > MachineAssemblyApi.MAX_PAGE_PARTS || (long) start + parts.size() > totalParts) {
       throw new IllegalArgumentException("Invalid assembly page");
     }
   }

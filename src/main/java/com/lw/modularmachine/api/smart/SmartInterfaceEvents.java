@@ -29,9 +29,8 @@ public final class SmartInterfaceEvents {
       Objects.requireNonNull(before, "before");
       Objects.requireNonNull(after, "after");
       if ((reason == Reason.BOUND) != before.isEmpty()
-          || before.isPresent()
-              && (!before.orElseThrow().controller().equals(after.controller())
-                  || before.orElseThrow().revision() >= after.revision())) {
+              || before.isPresent() && (!before.orElseThrow().controller().equals(after.controller())
+              || before.orElseThrow().revision() >= after.revision())) {
         throw new IllegalArgumentException("Invalid smart interface change");
       }
       if (reason == Reason.VALUE_CHANGED
@@ -40,7 +39,9 @@ public final class SmartInterfaceEvents {
               || Double.compare(before.orElseThrow().value(), after.value()) == 0)) {
         throw new IllegalArgumentException("Invalid smart interface value change");
       }
+
     }
+
   }
 
   public record Context(

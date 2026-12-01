@@ -38,11 +38,8 @@ public final class ParallelControllerBlock extends BaseEntityBlock {
   public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
     String key = "tooltip.mmcece.parallel_controller" + (tier.configurable() ? "" : ".fixed");
     tooltip.add(Component.translatable(key, tier.maximum()).withStyle(ChatFormatting.GRAY));
-    if (tier == ParallelControllerTier.PIG) {
-      tooltip.add(
-          Component.translatable("tooltip.mmcece.parallel_controller.pig.description").withStyle(ChatFormatting.GRAY));
-      tooltip.add(
-          Component.translatable("tooltip.mmcece.parallel_controller.pig.technology").withStyle(ChatFormatting.BLACK));
+    if (tier == ParallelControllerTier.PIG) {tooltip.add(Component.translatable("tooltip.mmcece.parallel_controller.pig.description").withStyle(ChatFormatting.GRAY));
+      tooltip.add(Component.translatable("tooltip.mmcece.parallel_controller.pig.technology").withStyle(ChatFormatting.BLACK));
     }
   }
 

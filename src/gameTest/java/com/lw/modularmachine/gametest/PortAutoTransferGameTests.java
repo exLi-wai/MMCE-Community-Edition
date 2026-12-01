@@ -1,0 +1,416 @@
+package com.lw.modularmachine.gametest;
+
+import com.lw.modularmachine.api.component.ChemicalStackData;
+import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.config.MachineConfig;
+import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.menu.PortAutoIoMenu;
+import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.util.Mods;
+import com.mojang.authlib.GameProfile;
+import java.util.Map;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.function.BiFunction;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.energy.EnergyStorage;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
+
+@GameTestHolder("mmcece_port_auto_io")
+@PrefixGameTestTemplate(false)
+@EventBusSubscriber(modid = "mmcece")
+public final class PortAutoTransferGameTests {
+  private record Battery(Direction side, EnergyStorage energy) {
+  }
+
+  // Only barrels explicitly placed by the FE test expose this capability.
+  private static final Map<BarrelBlockEntity, Battery> BATTERIES = new WeakHashMap<>();
+
+  @SubscribeEvent
+  public static void registerTestEnergy(RegisterCapabilitiesEvent event) {
+    event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, BlockEntityType.BARREL, (barrel, side) -> {
+      var battery = BATTERIES.get(barrel);
+      return battery != null && battery.side() == side ? battery.energy() : null;
+    });
+  }
+
+  @GameTest(template = "empty16", timeoutTicks = 220)
+  public static void itemPortsPullAndPushOnSelectedFaces(GameTestHelper helper) {
+    checkPair(helper, PortKind.ITEM_OUTPUT, PortKind.ITEM_INPUT);
+  }
+
+  @GameTest(template = "empty16")
+  public static void fluidPortsPullAndPushOnSelectedFaces(GameTestHelper helper) {
+    checkPair(helper, PortKind.FLUID_OUTPUT, PortKind.FLUID_INPUT);
+  }
+
+  @GameTest(template = "empty16")
+  public static void chemicalPortsPullAndPushOnSelectedFaces(GameTestHelper helper) {
+    if (Mods.MEKANISM.isLoaded()) {
+      checkPair(helper, PortKind.CHEMICAL_OUTPUT, PortKind.CHEMICAL_INPUT);
+    } else {
+      helper.succeed();
+    }
+  }
+
+  private static void checkPair(GameTestHelper helper, PortKind sourceKind, PortKind targetKind) {
+    var pos = helper.absolutePos(new BlockPos(4, 4, 4));
+    var source = port(helper, pos, sourceKind);
+    var target = port(helper, pos.east(), targetKind);
+    int expected = sourceKind == PortKind.ITEM_OUTPUT ? 63 : 0;
+    helper.assertValueEqual(source.autoIoMask(), expected, "Default output faces");
+    helper.assertValueEqual(target.autoIoMask(), expected, "Default input faces");
+    source.setAutoIoEnabled(Direction.EAST, false);
+    target.setAutoIoEnabled(Direction.WEST, false);
+    target.setAutoIoEnabled(Direction.EAST, true);
+    seed(source);
+    helper.startSequence().thenExecuteAfter(12, () -> {
+      helper.assertTrue(amount(target) == 0 && amount(source) == 17, "Unselected face transferred");
+      target.setAutoIoEnabled(Direction.WEST, true);
+    }).thenWaitUntil(() -> helper.assertTrue(amount(target) == 17 && amount(source) == 0, "Waiting for input pull"))
+        .thenExecute(() -> {
+          target.setAutoIoEnabled(Direction.WEST, false);
+          seed(source);
+        }).thenExecuteAfter(12, () -> {
+          helper.assertTrue(amount(target) == 17 && amount(source) == 17, "Disabled face kept pulling");
+          source.setAutoIoEnabled(Direction.EAST, true);
+        })
+        .thenWaitUntil(() -> helper.assertTrue(amount(target) == 34 && amount(source) == 0, "Waiting for output push"))
+        .thenSucceed();
+  }
+
+  private static MachinePortBlockEntity port(GameTestHelper helper, BlockPos pos, PortKind kind) {
+    helper.getLevel()
+        .setBlockAndUpdate(pos, MachineRegistries.PORTS.get(kind.path() + "_normal").get().defaultBlockState());
+    return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(pos);
+  }
+
+  static MachinePortBlockEntity configuredItemBus(GameTestHelper helper, BlockPos pos, PortKind kind, String tier, int slots) {
+    return configuredItemBus(helper, pos, kind, tier, slots, null);
+  }
+
+  static MachinePortBlockEntity configuredItemBus(GameTestHelper helper, BlockPos pos, PortKind kind, String tier, int slots, @Nullable BiFunction<BlockPos, BlockState, MachinePortBlockEntity> replacement) {
+    var level = helper.getLevel();
+    var setting = (kind.isInput() ? MachineConfig.ITEM_INPUT_BUS_SLOTS : MachineConfig.ITEM_OUTPUT_BUS_SLOTS).get(tier);
+    int effective = setting.get();
+    int configured = setting.getRaw();
+    try {
+      setting.set(slots);
+      setting.clearCache();
+      var state = MachineRegistries.PORTS.get(kind.path() + "_" + tier).get().defaultBlockState();
+      level.setBlockAndUpdate(pos, state);
+      if (replacement != null) {
+        level.removeBlockEntity(pos);
+        level.setBlockEntity(replacement.apply(pos, state));
+      }
+      var bus = (MachinePortBlockEntity) level.getBlockEntity(pos);
+      helper.assertTrue(
+          bus.writableItemSlots() == slots && bus.inventory().getSlots() == slots,
+          "Expected " + slots + " writable slots");
+      return bus;
+    } finally {
+      // Preserve both the active value and a possible pending world-restart change.
+      setting.set(effective);
+      setting.clearCache();
+      setting.get();
+      setting.set(configured);
+    }
+  }
+
+  @GameTest(template = "empty16")
+  public static void itemInputPullsNineStacksFromChestInOneTick(GameTestHelper helper) {
+    checkChestBatch(helper, PortKind.ITEM_INPUT);
+  }
+
+  @GameTest(template = "empty16")
+  public static void itemOutputPushesNineStacksToChestInOneTick(GameTestHelper helper) {
+    checkChestBatch(helper, PortKind.ITEM_OUTPUT);
+  }
+
+  private static void checkChestBatch(GameTestHelper helper, PortKind kind) {
+    var level = helper.getLevel();
+    var pos = helper.absolutePos(new BlockPos(4, 4, 4));
+    var bus = configuredItemBus(helper, pos, kind, "reinforced", 9);
+    level.setBlockAndUpdate(pos.below(), Blocks.CHEST.defaultBlockState());
+    var chest = (ChestBlockEntity) level.getBlockEntity(pos.below());
+    for (int i = 0; i < 9; i++) {
+      var stack = new ItemStack(Items.DIAMOND, 64);
+      if (kind.isInput()) {
+        chest.setItem(i, stack);
+      } else {
+        bus.inventory().setStackInSlot(i, stack);
+      }
+    }
+    bus.autoTransfer().tick(level, bus);
+    for (int i = 0; i < 9; i++) {
+      var received = kind.isInput() ? bus.inventory().getStackInSlot(i) : chest.getItem(i);
+      var spent = kind.isInput() ? chest.getItem(i) : bus.inventory().getStackInSlot(i);
+      helper.assertTrue(
+          received.is(Items.DIAMOND) && received.getCount() == 64 && spent.isEmpty(),
+          "First working tick should move a full stack from source slot " + i);
+    }
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16", timeoutTicks = 430)
+  public static void itemBusRampsFromSixtyIdleTicksToFiveBusyTicks(GameTestHelper helper) {
+    var level = helper.getLevel();
+    var pos = helper.absolutePos(new BlockPos(4, 4, 4));
+    var bus = configuredItemBus(helper, pos, PortKind.ITEM_INPUT, "normal", 1);
+    level.setBlockAndUpdate(pos.east(), Blocks.BARREL.defaultBlockState());
+    var barrel = (BarrelBlockEntity) level.getBlockEntity(pos.east());
+    bus.autoTransfer().tick(level, bus);
+    barrel.setItem(0, new ItemStack(Items.DIAMOND));
+    var sequence = helper.startSequence();
+    for (int delivery = 1; delivery <= 13; delivery++) {
+      int delivered = delivery;
+      int interval = Math.max(5, 60 - 5 * (delivery - 1));
+      sequence.thenExecuteAfter(interval - 1, () -> {
+        bus.autoTransfer().tick(level, bus);
+        helper.assertValueEqual(amount(bus), (long) delivered - 1, "Transfer ran during cooldown");
+      }).thenExecuteAfter(1, () -> {
+        bus.autoTransfer().tick(level, bus);
+        helper.assertValueEqual(amount(bus), (long) delivered, "Delivery at interval " + interval);
+        helper.assertTrue(barrel.getItem(0).isEmpty(), "Transferred item left in barrel");
+        barrel.setItem(0, new ItemStack(Items.DIAMOND));
+      });
+    }
+    sequence.thenSucceed();
+  }
+
+  private static void seed(MachinePortBlockEntity source) {
+    switch (source.kind()) {
+      case ITEM_OUTPUT -> source.inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 17));
+      case FLUID_OUTPUT -> source.fluidTank().setFluid(new FluidStack(Fluids.WATER, 17));
+      case CHEMICAL_OUTPUT ->
+        source.chemicalTank().setStack(new ChemicalStackData(ResourceLocation.parse("mekanism:oxygen"), 17));
+      default -> throw new AssertionError(source.kind());
+    }
+  }
+
+  private static long amount(MachinePortBlockEntity port) {
+    return switch (port.kind()) {
+      case ITEM_INPUT, ITEM_OUTPUT -> {
+        int total = 0;
+        for (int i = 0; i < port.inventory().getSlots(); i++) {
+          var stack = port.inventory().getStackInSlot(i);
+          if (!stack.isEmpty() && !stack.is(Items.DIAMOND)) {
+            throw new AssertionError("Wrong item");
+          }
+          total += stack.getCount();
+        }
+        yield total;
+      }
+      case FLUID_INPUT, FLUID_OUTPUT -> port.fluidTank().getFluidAmount();
+      case CHEMICAL_INPUT, CHEMICAL_OUTPUT -> port.chemicalTank().getAmount();
+      default -> throw new AssertionError(port.kind());
+    };
+  }
+
+  @GameTest(template = "empty16")
+  public static void faceSettingsSurviveBlockEntityReplacement(GameTestHelper helper) {
+    var level = helper.getLevel();
+    var pos = helper.absolutePos(new BlockPos(4, 4, 4));
+    var source = port(helper, pos, PortKind.ITEM_INPUT);
+    source.configurePortSettings(
+        (1 << Direction.UP.get3DDataValue()) | (1 << Direction.WEST.get3DDataValue()),
+        null,
+        source.groupRevision());
+    var saved = source.saveWithoutMetadata(level.registryAccess());
+    level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+    var restored = port(helper, pos, PortKind.ITEM_INPUT);
+    restored.loadWithComponents(saved, level.registryAccess());
+    for (var face : Direction.values()) {
+      helper.assertValueEqual(
+          restored.autoIoEnabled(face),
+          face == Direction.UP || face == Direction.WEST,
+          face.getName());
+    }
+    restored.configurePortSettings(0, null, restored.groupRevision());
+    var allOff = restored.saveWithoutMetadata(level.registryAccess());
+    level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+    var disabled = port(helper, pos, PortKind.ITEM_INPUT);
+    disabled.loadWithComponents(allOff, level.registryAccess());
+    helper.assertValueEqual(disabled.autoIoMask(), 0, "Explicit all-off setting after reload");
+    allOff.getCompound("mmcece").remove("auto_io_faces");
+    disabled.loadWithComponents(allOff, level.registryAccess());
+    helper.assertValueEqual(disabled.autoIoMask(), 0, "Legacy item bus saved without face settings");
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16")
+  public static void menuActionsArePerFaceAndRequireTheCurrentReachablePort(GameTestHelper helper) {
+    var level = helper.getLevel();
+    var player = FakePlayerFactory.get(level, new GameProfile(new UUID(0, 0xAC710), "port_faces"));
+    player.setGameMode(GameType.SURVIVAL);
+    var pos = helper.absolutePos(new BlockPos(4, 4, 4));
+    try {
+      for (var kind : new PortKind[]{PortKind.ITEM_INPUT, PortKind.FLUID_OUTPUT, PortKind.ENERGY_INPUT}) {
+        var port = port(helper, pos, kind);
+        player.setPos(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 1.5);
+        var menu = port.createMenu(2, player.getInventory(), player);
+        player.containerMenu = menu;
+        var settings = (PortAutoIoMenu) menu;
+        int eastOn = PortAutoIoMenu.button(Direction.EAST, true, 1);
+        int upOn = PortAutoIoMenu.button(Direction.UP, true, 2);
+        int eastOff = PortAutoIoMenu.button(Direction.EAST, false, 3);
+        if (kind == PortKind.ENERGY_INPUT) {
+          helper.assertFalse(settings.mayEditAutoIo(), "Energy menu advertised editable faces");
+          helper.assertFalse(menu.clickMenuButton(player, eastOff), "Energy menu accepted configurable I/O");
+          helper.assertTrue(settings.autoIoEnabled(Direction.EAST), "Rejected action changed energy I/O");
+          continue;
+        }
+        helper.assertTrue(settings.mayEditAutoIo(), "Survival player cannot edit");
+        helper.assertTrue(
+            menu.clickMenuButton(player, eastOn)
+                && menu.clickMenuButton(player, eastOn)
+                && menu.clickMenuButton(player, upOn),
+            "Valid and repeated face commands should succeed");
+        helper.assertTrue(
+            settings.autoIoEnabled(Direction.EAST) && settings.autoIoEnabled(Direction.UP),
+            "Face commands interfered with one another");
+        helper.assertTrue(
+            menu.clickMenuButton(player, eastOff)
+                && menu.clickMenuButton(player, eastOff)
+                && !settings.autoIoEnabled(Direction.EAST)
+                && settings.autoIoEnabled(Direction.UP),
+            "Duplicate disable toggled a face");
+        helper.assertValueEqual(settings.autoIoAcknowledgement(), 3, "Duplicate packet changed the acknowledgement");
+        player.setGameMode(GameType.ADVENTURE);
+        helper.assertFalse(settings.mayEditAutoIo(), "Adventure player sees editable face settings");
+        helper.assertFalse(
+            menu.clickMenuButton(player, PortAutoIoMenu.button(Direction.EAST, true, 4)),
+            "Read-only face edit was accepted");
+        helper.assertValueEqual(settings.autoIoAcknowledgement(), 4, "Rejected edit did not echo the request sequence");
+        helper.assertFalse(settings.autoIoEnabled(Direction.EAST), "Read-only request changed a face");
+        player.setGameMode(GameType.SURVIVAL);
+        helper.assertTrue(settings.mayEditAutoIo(), "Permission was not restored in the open menu");
+        player.setPos(pos.getX() + 20.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+        helper.assertFalse(menu.clickMenuButton(player, eastOn), "Distant player changed face settings");
+        player.setPos(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 1.5);
+        level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        var replacement = port(helper, pos, kind);
+        helper.assertFalse(menu.clickMenuButton(player, eastOn), "Stale menu changed a replacement port");
+        helper.assertTrue(
+            replacement.autoIoMask() == (kind == PortKind.ITEM_INPUT ? 63 : 0)
+                && !settings.autoIoEnabled(Direction.EAST),
+            "Rejected commands modified face settings");
+      }
+    } finally {
+      player.containerMenu = player.inventoryMenu;
+    }
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16")
+  public static void networkItemPortDoesNotPullAdjacentInventory(GameTestHelper helper) {
+    if (!Mods.AE2.isLoaded()) {
+      helper.succeed();
+      return;
+    }
+    var level = helper.getLevel();
+    var pos = helper.absolutePos(new BlockPos(4, 4, 4));
+    level.setBlockAndUpdate(pos, MachineRegistries.NETWORK_PORTS.get("me_item_input_bus").get().defaultBlockState());
+    var network = (MachinePortBlockEntity) level.getBlockEntity(pos);
+    level.setBlockAndUpdate(pos.east(), Blocks.BARREL.defaultBlockState());
+    var barrel = (BarrelBlockEntity) level.getBlockEntity(pos.east());
+    barrel.setItem(0, new ItemStack(Items.DIAMOND, 17));
+    helper.assertFalse(network.setAutoIoEnabled(Direction.EAST, true), "Network bus accepted ordinary-port setting");
+    helper.startSequence().thenExecuteAfter(20, () -> {
+      helper.assertTrue(
+          network.autoIoMask() == 0 && barrel.getItem(0).getCount() == 17,
+          "Network bus pulled from barrel");
+    }).thenSucceed();
+  }
+
+  @GameTest(template = "empty16")
+  public static void energyTransfersShareThePassiveCapabilityTickLimit(GameTestHelper helper) {
+    var level = helper.getLevel();
+    int offset = 0;
+    for (var kind : new PortKind[]{PortKind.ENERGY_INPUT, PortKind.ENERGY_OUTPUT}) {
+      var pos = helper.absolutePos(new BlockPos(4 + offset, 4, 4));
+      offset += 5;
+      var port = port(helper, pos, kind);
+      int limit = Math.toIntExact(port.energy().transferLimit());
+      if (!kind.isInput()) {
+        port.energy().load(limit * 2L);
+      }
+      var peer = new EnergyStorage(limit, limit, limit, kind.isInput() ? limit : 0);
+      level.setBlockAndUpdate(pos.east(), Blocks.BARREL.defaultBlockState());
+      var barrel = (BarrelBlockEntity) level.getBlockEntity(pos.east());
+      BATTERIES.put(barrel, new Battery(Direction.WEST, peer));
+      level.invalidateCapabilities(pos.east());
+      var passive = level.getCapability(Capabilities.EnergyStorage.BLOCK, pos, Direction.DOWN);
+      int first = kind.isInput() ? passive.receiveEnergy(limit - 1, false) : passive.extractEnergy(limit - 1, false);
+      helper.assertValueEqual(first, limit - 1, "Passive transfer must consume the tick allowance");
+      port.autoTransfer().tick(level, port);
+      helper.assertValueEqual(
+          peer.getEnergyStored(),
+          kind.isInput() ? limit - 1 : 1,
+          "Active transfer used the remaining FE");
+      helper.assertValueEqual(
+          port.energy().stored(),
+          (long) limit,
+          "Passive and active transfers total the port's limit");
+      port.autoTransfer().tick(level, port);
+      int last = kind.isInput() ? passive.receiveEnergy(1, false) : passive.extractEnergy(1, false);
+      helper.assertValueEqual(last, 0, "Exhausted port accepted another passive transfer");
+      helper.assertValueEqual(port.energy().stored(), (long) limit, "Exhausted port repeated the active transfer");
+    }
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16")
+  public static void energyPortsActivelyUseAllSixOppositeCapabilities(GameTestHelper helper) {
+    var level = helper.getLevel();
+    var input = port(helper, helper.absolutePos(new BlockPos(4, 4, 4)), PortKind.ENERGY_INPUT);
+    var output = port(helper, helper.absolutePos(new BlockPos(10, 4, 4)), PortKind.ENERGY_OUTPUT);
+    output.energy().load(48);
+    for (var port : new MachinePortBlockEntity[]{input, output}) {
+      for (var face : Direction.values()) {
+        helper.assertTrue(port.autoIoEnabled(face) && !port.setAutoIoEnabled(face, false), "Fixed energy face " + face);
+        var neighbor = port.getBlockPos().relative(face);
+        level.setBlockAndUpdate(neighbor, Blocks.BARREL.defaultBlockState());
+        var barrel = (BarrelBlockEntity) level.getBlockEntity(neighbor);
+        var energy = port == input ? new EnergyStorage(8, 0, 8, 8) : new EnergyStorage(8, 8, 0);
+        BATTERIES.put(barrel, new Battery(face.getOpposite(), energy));
+        level.invalidateCapabilities(neighbor);
+      }
+    }
+    helper.startSequence().thenWaitUntil(() -> {
+      helper.assertTrue(
+          input.energy().stored() == 48 && output.energy().stored() == 0,
+          "Waiting for active FE transfers");
+      for (var face : Direction.values()) {
+        for (var port : new MachinePortBlockEntity[]{input, output}) {
+          var barrel = level.getBlockEntity(port.getBlockPos().relative(face));
+          helper.assertValueEqual(
+              BATTERIES.get(barrel).energy().getEnergyStored(),
+              port == input ? 0 : 8,
+              face.getName());
+        }
+      }
+    }).thenSucceed();
+  }
+}

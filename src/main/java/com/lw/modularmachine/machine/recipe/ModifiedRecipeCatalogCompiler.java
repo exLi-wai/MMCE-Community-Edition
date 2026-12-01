@@ -1,10 +1,9 @@
 package com.lw.modularmachine.machine.recipe;
 
-import com.lw.modularmachine.machine.recipe.search.CompiledRecipeSet;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.api.recipe.RecipeSelectors;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.machine.structure.MachineDefinition;
 import java.util.ArrayList;
@@ -14,7 +13,6 @@ import java.util.Map;
 import java.util.function.BooleanSupplier;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.fluids.FluidStack;
 
 /**
  * Bounded preparation per rule signature; never falls back to unmodified
@@ -27,7 +25,7 @@ final class ModifiedRecipeCatalogCompiler {
   private final Map<ResourceLocation, RecipeModifierTemplate> templates;
   private final List<RecipeModifier> rules;
   private final boolean durationMultiplier;
-  private final MachineRecipeJson.Defaults defaults;
+  private final MachineRecipeCompiler.Defaults defaults;
   private final BooleanSupplier authority;
   private final List<String> ids;
   private final List<RecipeCandidate<ItemResourceKey>> candidates = new ArrayList<>();
@@ -46,10 +44,10 @@ final class ModifiedRecipeCatalogCompiler {
   }
 
   ModifiedRecipeCatalogCompiler(RecipeCatalog base, MachineDefinition machine, Map<ResourceLocation, RecipeModifierTemplate> templates, List<RecipeModifier> rules, boolean durationMultiplier, BooleanSupplier authority) {
-    this(base, machine, templates, rules, durationMultiplier, authority, MachineRecipeJson.currentDefaults());
+    this(base, machine, templates, rules, durationMultiplier, authority, MachineRecipeCompiler.currentDefaults());
   }
 
-  ModifiedRecipeCatalogCompiler(RecipeCatalog base, MachineDefinition machine, Map<ResourceLocation, RecipeModifierTemplate> templates, List<RecipeModifier> rules, boolean durationMultiplier, BooleanSupplier authority, MachineRecipeJson.Defaults defaults) {
+  ModifiedRecipeCatalogCompiler(RecipeCatalog base, MachineDefinition machine, Map<ResourceLocation, RecipeModifierTemplate> templates, List<RecipeModifier> rules, boolean durationMultiplier, BooleanSupplier authority, MachineRecipeCompiler.Defaults defaults) {
     this.base = base;
     this.machine = machine;
     this.templates = templates;
@@ -73,32 +71,16 @@ final class ModifiedRecipeCatalogCompiler {
         if (template == null) {
           throw new IllegalArgumentException("Missing original modifier template: " + id);
         }
-        var recipe = template.resolve(rules, registries, durationMultiplier, defaults);
+        var recipe = template.resolve(rules, durationMultiplier, defaults);
         MachineRecipeService.validatePorts(id, recipe, machine);
+        RecipeResourceExecutionRegistry.validateDefinition(id, recipe.resourceData(), registries);
         candidates.add(recipe.compile(id, registries));
         definitions.put(id.toString(), recipe);
         cursor++;
         used++;
       }
       if (cursor == ids.size()) {
-        var inputs = new HashMap<String, List<FluidStack>>();
-        var outputs = new HashMap<String, List<FluidStack>>();
-        var selectors = new HashMap<String, RecipeSelectors>();
-        definitions.forEach((id, recipe) -> {
-          inputs.put(id, recipe.fluidInputs());
-          outputs.put(id, recipe.guaranteedFluidOutputs());
-          selectors.put(id, recipe.selectors());
-        });
-        result = new RecipeCatalog(
-            base.machineId(),
-            new CompiledRecipeSet<>(candidates),
-            inputs,
-            outputs,
-            authority,
-            base,
-            definitions,
-            rules,
-            selectors);
+        result = RecipeCatalog.fromDefinitions(base.machineId(), candidates, definitions, authority, base, rules);
         candidates.clear();
         definitions.clear();
       }

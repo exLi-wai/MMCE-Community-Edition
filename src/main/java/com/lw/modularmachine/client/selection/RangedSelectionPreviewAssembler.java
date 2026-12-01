@@ -76,8 +76,7 @@ public final class RangedSelectionPreviewAssembler {
     if (incoming.size() != packet.total()) {
       return Optional.empty();
     }
-    var complete = incoming.stream()
-        .map(entry -> new PreviewSceneData.Entry(entry.position(), entry.states(), entry.properties())).toList();
+    var complete = incoming.stream().map(entry -> new PreviewSceneData.Entry(entry.position(), entry.states(), entry.properties())).toList();
     var scene = new PreviewSceneData(value.color(), complete);
     incoming.clear();
     header = null;

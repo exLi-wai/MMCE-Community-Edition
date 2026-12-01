@@ -1,24 +1,22 @@
 package com.lw.modularmachine.client;
 
-import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
 import com.lw.modularmachine.menu.NetworkPortMenu;
 import com.lw.modularmachine.network.NetworkPortPayloads;
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.InventoryMenu;
-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * Shared resource-specific interface configuration and legacy output-buffer
@@ -29,16 +27,21 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
       .fromNamespaceAndPath("mmcece", "textures/gui/interface.png");
   private static final ResourceLocation OUTPUT_TEXTURE = ResourceLocation
       .fromNamespaceAndPath("mmcece", "textures/gui/me_output.png");
+  private static final SlotGrid CONFIG_SLOTS = new SlotGrid(8, 53, 9, 1);
   private final boolean input;
+  private final SlotGrid bufferSlots;
   private final Button[] amountButtons = new Button[9];
   private NetworkPortAmountScreen amountScreen;
+  private NetworkPortGhostPicker ghostPicker;
   private int selected;
 
   public NetworkPortScreen(NetworkPortMenu menu, Inventory inventory, Component title) {
     super(menu, inventory, title);
     input = menu.port().kind().isInput();
+    bufferSlots = input ? new SlotGrid(8, 71, 9, 1) : new SlotGrid(8, 24, 9, 4);
     imageWidth = 176;
     imageHeight = input ? 207 : 195;
+    titleLabelY = 8;
     inventoryLabelY = input ? 112 : 101;
   }
 
@@ -51,6 +54,7 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
 
   @Override
   protected void init() {
+    closeGhostPicker();
     super.init();
     if (input) {
       for (int index = 0; index < amountButtons.length; index++) {
@@ -75,6 +79,9 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
     if (amountScreen != null) {
       amountScreen.tick();
     }
+    if (ghostPicker != null && !ghostPicker.current()) {
+      closeGhostPicker();
+    }
   }
 
   private void syncStatus() {
@@ -92,7 +99,7 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
     var status = menu.status();
     if (status != null && status.editable() && status.snapshot().rows().get(slot).configured() != null) {
       selected = slot;
-      amountScreen = new NetworkPortAmountScreen(this, slot, () -> amountScreen = null);
+      amountScreen = new NetworkPortAmountScreen(menu, slot, () -> amountScreen = null);
       amountScreen.init(minecraft, width, height);
     }
   }
@@ -109,11 +116,14 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
    * ghosts.
    */
   public boolean canAcceptGhosts() {
+    return !hasGhostPicker() && Minecraft.getInstance().screen == this && ghostRowEditable();
+  }
+
+  private boolean ghostRowEditable() {
     var client = Minecraft.getInstance();
     var status = menu.status();
     return input
         && amountScreen == null
-        && client.screen == this
         && client.player != null
         && client.player.containerMenu == menu
         && status != null
@@ -121,10 +131,12 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
   }
 
   public Rect2i ghostArea(int slot) {
-    if (slot < 0 || slot >= 9) {
-      throw new IndexOutOfBoundsException(slot);
-    }
-    return new Rect2i(leftPos + 8 + slot * 18, topPos + 54, 16, 16);
+    var bounds = CONFIG_SLOTS.cellBounds(slot);
+    return new Rect2i(leftPos + bounds.left(), topPos + bounds.top(), bounds.width(), bounds.height());
+  }
+
+  public int ghostSlotAt(int mouseX, int mouseY) {
+    return input ? CONFIG_SLOTS.indexAt(mouseX - leftPos, mouseY - topPos) : -1;
   }
 
   public void acceptGhost(int slot, NetworkPortResource resource, UUID session, long revision) {
@@ -133,9 +145,54 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
     }
   }
 
+  boolean isGhostEditCurrent(UUID session, long revision) {
+    var status = menu.status();
+    return ghostRowEditable() && session.equals(status.session()) && revision == status.snapshot().configRevision();
+  }
+
+  public void chooseGhost(int slot, List<NetworkPortResource> candidates, UUID session, long revision) {
+    if (hasGhostPicker()
+        || minecraft.screen != this
+        || !isGhostEditCurrent(session, revision)
+        || candidates.isEmpty()) {
+      return;
+    }
+    if (candidates.size() == 1) {
+      acceptGhost(slot, candidates.getFirst(), session, revision);
+    } else {
+      ghostPicker = new NetworkPortGhostPicker(this, slot, candidates, session, revision);
+    }
+  }
+
+  public boolean hasGhostPicker() {
+    return ghostPicker != null;
+  }
+
+  public boolean isOverGhostPicker(int x, int y) {
+    return ghostPicker != null && ghostPicker.contains(x, y);
+  }
+
+  public void renderGhostPicker(GuiGraphics graphics, int mouseX, int mouseY) {
+    if (ghostPicker != null) {
+      ghostPicker.render(graphics, mouseX, mouseY);
+    }
+  }
+
+  void closeGhostPicker() {
+    ghostPicker = null;
+  }
+
+  @Override
+  public void removed() {
+    closeGhostPicker();
+    super.removed();
+  }
+
   @Override
   public void onClose() {
-    if (amountScreen != null) {
+    if (hasGhostPicker()) {
+      closeGhostPicker();
+    } else if (amountScreen != null) {
       amountScreen.onClose();
     } else {
       super.onClose();
@@ -144,6 +201,12 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
 
   @Override
   public boolean keyPressed(int key, int scanCode, int modifiers) {
+    if (hasGhostPicker()) {
+      if (key == GLFW.GLFW_KEY_ESCAPE) {
+        closeGhostPicker();
+      }
+      return true;
+    }
     if (amountScreen != null) {
       return amountScreen.keyPressed(key, scanCode, modifiers);
     }
@@ -153,13 +216,14 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
 
   @Override
   public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    if (ghostPicker != null) {
+      return ghostPicker.mouseClicked(mouseX, mouseY, button);
+    }
     if (amountScreen != null) {
       return amountScreen.mouseClicked(mouseX, mouseY, button);
     }
-    int x = (int) mouseX - leftPos;
-    int y = (int) mouseY - topPos;
-    int slot = slotAt(x, y, 54, 1);
-    if (input && slot >= 0 && (button == 0 || button == 1)) {
+    int slot = ghostSlotAt((int) mouseX, (int) mouseY);
+    if (slot >= 0 && (button == 0 || button == 1)) {
       selected = slot;
       if (button == 1) {
         request(NetworkPortPayloads.Operation.CLEAR, 0);
@@ -176,113 +240,73 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
 
   @Override
   public boolean charTyped(char value, int modifiers) {
+    if (hasGhostPicker()) {
+      return true;
+    }
     return amountScreen == null ? super.charTyped(value, modifiers) : amountScreen.charTyped(value, modifiers);
   }
 
   @Override
   public boolean keyReleased(int key, int scanCode, int modifiers) {
+    if (hasGhostPicker()) {
+      return true;
+    }
     return amountScreen == null ? super.keyReleased(key, scanCode, modifiers) : amountScreen
         .keyReleased(key, scanCode, modifiers);
   }
 
   @Override
   public boolean mouseReleased(double x, double y, int button) {
+    if (ghostPicker != null) {
+      return ghostPicker.mouseReleased(x, y, button);
+    }
     return amountScreen == null ? super.mouseReleased(x, y, button) : amountScreen.mouseReleased(x, y, button);
   }
 
   @Override
   public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+    if (ghostPicker != null) {
+      return ghostPicker.mouseDragged(x, y, button, dx, dy);
+    }
     return amountScreen == null ? super.mouseDragged(x, y, button, dx, dy) : amountScreen
         .mouseDragged(x, y, button, dx, dy);
   }
 
   @Override
   public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
+    if (ghostPicker != null) {
+      return ghostPicker.mouseScrolled(x, y, scrollX, scrollY);
+    }
     return amountScreen == null ? super.mouseScrolled(x, y, scrollX, scrollY) : amountScreen
         .mouseScrolled(x, y, scrollX, scrollY);
   }
 
   @Override
   protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-    graphics.blit(input ? INPUT_TEXTURE : OUTPUT_TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
-    var status = menu.status();
-    if (status == null) {
-      return;
-    }
-    var rows = status.snapshot().rows();
-    for (int index = 0; index < rows.size(); index++) {
-      var row = rows.get(index);
-      int x = leftPos + 8 + index % 9 * 18;
-      if (input) {
-        drawResource(graphics, row.configured(), row.target(), x, topPos + 54);
-        drawResource(graphics, row.buffered(), row.stored(), x, topPos + 72);
-      } else {
-        drawResource(graphics, row.buffered(), row.stored(), x, topPos + 24 + index / 9 * 18);
+    GuiPanelDraw.at(graphics, leftPos, topPos, 0, imageWidth, imageHeight, panel -> {
+      panel.background(input ? INPUT_TEXTURE : OUTPUT_TEXTURE, 256, 256);
+      var status = menu.status();
+      if (status == null) {
+        return;
       }
-    }
-  }
-
-  void drawResource(GuiGraphics graphics, NetworkPortResource resource, long count, int x, int y) {
-    drawResource(graphics, resource, count, x, y, true);
-  }
-
-  void drawResource(GuiGraphics graphics, NetworkPortResource resource, long count, int x, int y, boolean showQuantity) {
-    drawResource(graphics, font, resource, count, x, y, showQuantity);
-  }
-
-  static void drawResource(GuiGraphics graphics, Font font, NetworkPortResource resource, long count, int x, int y, boolean showQuantity) {
-    if (resource == null || count <= 0) {
-      return;
-    }
-    switch (resource) {
-      case NetworkPortResource.Item item -> graphics.renderItem(item.stack(), x, y);
-      case NetworkPortResource.Fluid fluid -> {
-        var stack = fluid.stack();
-        var extension = IClientFluidTypeExtensions.of(stack.getFluidType());
-        drawSprite(graphics, extension.getStillTexture(stack), extension.getTintColor(stack), x, y);
+      var rows = status.snapshot().rows();
+      for (int index = 0; index < rows.size(); index++) {
+        var row = rows.get(index);
+        if (input) {
+          var cell = CONFIG_SLOTS.cellBounds(index);
+          NetworkResourceDisplay
+              .drawResource(graphics, font, row.configured(), row.target(), cell.left(), cell.top(), true);
+        }
+        var cell = bufferSlots.cellBounds(index);
+        NetworkResourceDisplay
+            .drawResource(graphics, font, row.buffered(), row.stored(), cell.left(), cell.top(), true);
       }
-      case NetworkPortResource.Chemical chemical -> {
-        var appearance = ChemicalDisplay.describe(new ChemicalStackData(chemical.id(), 1));
-        drawSprite(graphics, appearance.texture(), appearance.tint(), x, y);
-      }
-    }
-    if (!showQuantity) {
-      return;
-    }
-    String quantity = compact(count);
-    graphics.pose().pushPose();
-    graphics.pose().translate(x + 16, y + 12, 200);
-    graphics.pose().scale(0.5F, 0.5F, 1);
-    graphics.drawString(font, quantity, -font.width(quantity), 0, 0xFFFFFF, true);
-    graphics.pose().popPose();
-  }
-
-  private static void drawSprite(GuiGraphics graphics, ResourceLocation texture, int tint, int x, int y) {
-    TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(texture);
-    graphics.setColor((tint >> 16 & 255) / 255.0F, (tint >> 8 & 255) / 255.0F, (tint & 255) / 255.0F, 1);
-    graphics.blit(x, y, 0, 16, 16, sprite);
-    graphics.setColor(1, 1, 1, 1);
-  }
-
-  private static String compact(long value) {
-    if (value < 1000) {
-      return Long.toString(value);
-    }
-    String[] units = {"k", "M", "G", "T", "P", "E"};
-    double scaled = value;
-    int index = -1;
-    do {
-      scaled /= 1000;
-      index++;
-    } while (scaled >= 1000 && index + 1 < units.length);
-
-    return String.format(Locale.ROOT, "%.1f%s", scaled, units[index]);
+    });
   }
 
   @Override
   protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-    graphics.drawString(font, title, 8, 8, 0x404040, false);
-    graphics.drawString(font, playerInventoryTitle, 8, inventoryLabelY, 0x404040, false);
+    super.renderLabels(graphics, mouseX, mouseY);
     if (input) {
       var status = menu.status();
       if (status != null) {
@@ -290,30 +314,16 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
         graphics.drawString(font, Component.translatable("menu.mmcece.network." + key), 8, 97, 0x404040, false);
       }
     }
-    int firstY = input ? 54 : 24;
-    int slot = slotAt(mouseX - leftPos, mouseY - topPos, firstY, input ? 2 : 4);
+    var grid = resourceGrid(mouseY);
+    int slot = grid.indexAt(mouseX - leftPos, mouseY - topPos);
     if (slot >= 0) {
-      renderSlotHighlight(graphics, 8 + slot % 9 * 18, firstY + slot / 9 * 18, 0);
+      var cell = grid.cellBounds(slot);
+      renderSlotHighlight(graphics, cell.left(), cell.top(), 0);
     }
   }
 
-  private static int slotAt(int x, int y, int firstY, int rows) {
-    int column = (x - 8) / 18;
-    int row = (y - firstY) / 18;
-    if (x < 8 || y < firstY || column >= 9 || row >= rows || (x - 8) % 18 >= 16 || (y - firstY) % 18 >= 16) {
-      return -1;
-    }
-
-    return row * 9 + column;
-  }
-
-  static Component resourceName(NetworkPortResource value) {
-    return switch (value) {
-      case NetworkPortResource.Item item -> item.stack().getHoverName();
-      case NetworkPortResource.Fluid fluid -> fluid.stack().getHoverName();
-      case NetworkPortResource.Chemical chemical ->
-        ChemicalDisplay.describe(new ChemicalStackData(chemical.id(), 1)).name();
-    };
+  private SlotGrid resourceGrid(int mouseY) {
+    return input && mouseY - topPos < bufferSlots.y() ? CONFIG_SLOTS : bufferSlots;
   }
 
   @Override
@@ -322,26 +332,27 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
       amountScreen.render(graphics, mouseX, mouseY, partialTick);
       return;
     }
+    if (ghostPicker != null) {
+      // Draw the container without hover effects underneath the picker.
+      super.render(graphics, -1, -1, partialTick);
+      return;
+    }
     super.render(graphics, mouseX, mouseY, partialTick);
     renderTooltip(graphics, mouseX, mouseY);
     var status = menu.status();
     if (status == null) {
       return;
     }
-    int x = mouseX - leftPos;
-    int y = mouseY - topPos;
-    int slot = input ? slotAt(x, y, 54, 1) : -1;
-    boolean configured = slot >= 0;
-    if (!configured) {
-      slot = slotAt(x, y, input ? 72 : 24, input ? 1 : 4);
-    }
+    var grid = resourceGrid(mouseY);
+    int slot = grid.indexAt(mouseX - leftPos, mouseY - topPos);
     if (slot >= 0) {
+      boolean configured = grid == CONFIG_SLOTS;
       var row = status.snapshot().rows().get(slot);
       var resource = configured ? row.configured() : row.buffered();
       long count = configured ? row.target() : row.stored();
       var tooltip = new ArrayList<Component>();
       if (resource != null) {
-        tooltip.add(resourceName(resource));
+        tooltip.add(NetworkResourceDisplay.resourceName(resource));
         tooltip.add(
             Component.translatable(
                 configured ? "menu.mmcece.network.target" : "menu.mmcece.network.stored",

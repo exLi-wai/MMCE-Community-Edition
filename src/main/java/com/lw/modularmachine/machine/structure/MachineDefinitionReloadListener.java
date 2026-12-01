@@ -3,25 +3,33 @@ package com.lw.modularmachine.machine.structure;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
+import net.neoforged.neoforge.common.conditions.ICondition;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
+import java.util.function.Supplier;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.neoforged.neoforge.resource.ContextAwareReloadListener;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.slf4j.Logger;
 
 /**
@@ -30,44 +38,88 @@ import org.slf4j.Logger;
  */
 public final class MachineDefinitionReloadListener extends ContextAwareReloadListener implements PreparableReloadListener {
   private static final Logger LOGGER = LogUtils.getLogger();
+  private final RecipeManager target;
+  private final Supplier<Path> configurationDirectory;
 
-  private record Input(
+  MachineDefinitionReloadListener(RecipeManager target) {
+    this(target, MachineDefinitionConfig::ensureDirectory);
+  }
+
+  MachineDefinitionReloadListener(RecipeManager target, Supplier<Path> configurationDirectory) {
+    this.target = target;
+    this.configurationDirectory = configurationDirectory;
+  }
+
+  private record Fixture<T>(JsonElement root, T descriptors) {
+  }
+
+  private record Inputs<T>(
       Map<ResourceLocation, JsonElement> roots,
-      List<StateOrientationAdapters.BlockReference> references) {
+      T descriptors,
+      Map<ResourceLocation, Fixture<T>> fixtures) {
   }
 
   private record Captured(
-      Map<ResourceLocation, JsonElement> roots,
-      StateOrientationAdapters.RegistrySnapshot registry,
+      Inputs<StateOrientationAdapters.RegistrySnapshot> inputs,
       MachineDefinitionDefaults defaults) {
   }
 
-  private record Candidate(Map<ResourceLocation, MachineDefinition> definitions, MachineDefinitionDefaults defaults) {
+  private record Candidate(
+      Map<ResourceLocation, MachineDefinition> definitions,
+      MachineDefinitionDefaults defaults,
+      MachineDefinitionScripts.Snapshot scripts) {
+  }
+
+  private record Prepared(Candidate candidate, Throwable failure) {
   }
 
   @Override
   public CompletableFuture<Void> reload(PreparationBarrier barrier, ResourceManager resources, ProfilerFiller prepareProfiler, ProfilerFiller applyProfiler, Executor backgroundExecutor, Executor gameExecutor) {
-    return CompletableFuture.supplyAsync(() -> readResources(resources), backgroundExecutor)
-        .thenApplyAsync(roots -> new Input(roots, MachineDefinition.blockReferences(roots)), backgroundExecutor)
-        .thenCompose(
-            input -> CompletableFuture.supplyAsync(
-                () -> new Captured(
-                    input.roots(),
-                    StateOrientationAdapters.capture(input.references()),
-                    MachineDefinitionDefaults.capture()),
-                gameExecutor))
+    var server = ServerLifecycleHooks.getCurrentServer();
+    var scripts = MachineDefinitionScripts.snapshot();
+    return CompletableFuture
+        .supplyAsync(
+            () -> MachineDefinitionScripts.compile(scripts, () -> readInputs(resources, scripts)),
+            backgroundExecutor)
+        .thenApplyAsync(MachineDefinitionReloadListener::capture, gameExecutor)
         .thenApplyAsync(
             captured -> new Candidate(
-                compileCandidate(captured.roots(), captured.registry(), captured.defaults()),
-                captured.defaults()),
+                MachineDefinitionScripts.compile(scripts, () -> compile(captured)),
+                captured.defaults(),
+                scripts),
             backgroundExecutor)
-        .thenCompose(barrier::wait).thenAcceptAsync(candidate -> {
-          if (!candidate.defaults().equals(MachineDefinitionDefaults.capture())) {
-            throw new IllegalStateException(
-                "Machine defaults changed during reload; reload again to publish a consistent generation");
-          }
-          StructureService.replaceDefinitions(candidate.definitions());
-        }, gameExecutor);
+        .handle((candidate, failure) -> new Prepared(candidate, unwrap(failure))).thenCompose(barrier::wait)
+        .thenAcceptAsync(prepared -> apply(server, prepared), gameExecutor);
+  }
+
+  private void apply(MinecraftServer server, Prepared prepared) {
+    if (server != ServerLifecycleHooks.getCurrentServer() || (server != null && server.isStopped())) {
+      throw new IllegalStateException("Server changed during machine definition reload");
+    }
+    var candidate = prepared.candidate();
+    var failure = prepared.failure();
+    if (failure == null
+        && (!candidate.defaults().equals(MachineDefinitionDefaults.capture())
+            || !MachineDefinitionScripts.current(candidate.scripts()))) {
+      failure = new IllegalStateException(
+          "Machine defaults or script declarations changed during reload; reload again to publish a consistent generation");
+    }
+    if (failure != null) {
+      if (failure instanceof Error || !StructureService.keepDefinitionsAfterRejection(server, target, failure)) {
+        throw new CompletionException(failure);
+      }
+      LOGGER.warn("Keeping the previous machine definition generation after reload rejected the candidate", failure);
+      return;
+    }
+    StructureService.replaceDefinitions(server, target, candidate.definitions());
+  }
+
+  private static Throwable unwrap(Throwable failure) {
+    var cause = failure;
+    while ((cause instanceof CompletionException || cause instanceof ExecutionException) && cause.getCause() != null) {
+      cause = cause.getCause();
+    }
+    return cause;
   }
 
   /**
@@ -78,13 +130,13 @@ public final class MachineDefinitionReloadListener extends ContextAwareReloadLis
     return compileCandidate(data, snapshot, MachineDefinitionDefaults.capture());
   }
 
-  private static Map<ResourceLocation, MachineDefinition> compileCandidate(Map<ResourceLocation, JsonElement> data, StateOrientationAdapters.RegistrySnapshot snapshot, MachineDefinitionDefaults defaults) {
+  public static Map<ResourceLocation, MachineDefinition> compileCandidate(Map<ResourceLocation, JsonElement> data, StateOrientationAdapters.RegistrySnapshot snapshot, MachineDefinitionDefaults defaults) {
     Map<ResourceLocation, MachineDefinition> candidate = new LinkedHashMap<>();
     data.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
       if (!entry.getValue().isJsonObject()) {
         throw new JsonParseException(entry.getKey() + ": $: Expected object");
       }
-      MachineDefinition definition = MachineDefinition
+      MachineDefinition definition = MachineDefinitionParser
           .parse(entry.getKey(), entry.getValue().getAsJsonObject(), snapshot, defaults);
       candidate.put(entry.getKey(), definition);
       var compilation = definition.orientationCompilation();
@@ -108,44 +160,90 @@ public final class MachineDefinitionReloadListener extends ContextAwareReloadLis
    * A malformed file aborts the candidate instead of silently deleting its old
    * definition.
    */
-  private static Map<ResourceLocation, JsonElement> readResources(ResourceManager resources) {
-    var converter = new FileToIdConverter("mmcece/machines", ".json");
-    Map<ResourceLocation, JsonElement> result = new LinkedHashMap<>();
-    readGameTestFixtures(resources, converter, result);
-    Path root = MachineDefinitionConfig.ensureDirectory();
+  private Inputs<List<StateOrientationAdapters.BlockReference>> readInputs(ResourceManager resources, MachineDefinitionScripts.Snapshot scripts) {
+    Map<ResourceLocation, JsonElement> roots;
     try {
-      var files = MachineDefinitionFiles.jsonFiles(root);
-      var machineFiles = files.stream().filter(path -> !MachineDefinitionFiles.variable(path)).toList();
-      if (machineFiles.size() > 1024) {
-        throw new JsonParseException("At most 1024 machine definitions per reload");
-      }
-      var variables = MachineDefinitionFiles.readVariables(root, files);
-      long totalBytes = 0;
-      for (Path file : machineFiles) {
-        long size = Files.size(file);
-        if (size > 67_108_864L || (totalBytes = Math.addExact(totalBytes, size)) > 1_073_741_824L) {
-          throw new JsonParseException(file + ": Machine definition size limit exceeded");
-        }
-        ResourceLocation id = MachineDefinitionConfig.id(root.relativize(file));
-        try (var reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-          var rootJson = JsonParser.parseReader(reader).getAsJsonObject();
-          put(result, id, variables.expand(rootJson, file.toString()), file.toString());
-        } catch (IOException | IllegalArgumentException | JsonParseException exception) {
-          throw new JsonParseException(id + ": $: Failed reading " + file, exception);
-        }
-      }
-    } catch (IOException exception) {
-      throw new JsonParseException("Failed scanning machine definition directory " + root, exception);
+      roots = MachineDefinitionFiles.readDefinitions(configurationDirectory.get(), null).roots();
+    } catch (IOException | RuntimeException exception) {
+      throw new JsonParseException("Failed reading machine definitions: " + exception.getMessage(), exception);
     }
-    return Map.copyOf(result);
+    var fixtures = readGameTestFixtures(resources);
+    if (fixtures.isEmpty()) {
+      MachineDefinitionScripts.applyInPlace(roots, scripts);
+    } else {
+      var scriptRoots = new LinkedHashMap<>(fixtures);
+      scriptRoots.putAll(roots);
+      MachineDefinitionScripts.applyInPlace(scriptRoots, scripts);
+    }
+    var configuration = MachineDefinitionParser.collectReferences(roots);
+    var budget = configuration.cost();
+    var fixtureInputs = new LinkedHashMap<ResourceLocation, Fixture<List<StateOrientationAdapters.BlockReference>>>();
+    for (var entry : fixtures.entrySet()) {
+      var id = entry.getKey();
+      var root = entry.getValue();
+      try {
+        var collected = MachineDefinitionParser.collectReferences(Map.of(id, root));
+        budget = budget.plus(collected.cost(), id + ": $");
+        fixtureInputs.put(id, new Fixture<>(root, collected.references()));
+      } catch (RuntimeException invalid) {
+        skipFixture(id, invalid);
+      }
+    }
+    return new Inputs<>(roots, configuration.references(), fixtureInputs);
   }
 
-  private static void readGameTestFixtures(ResourceManager resources, FileToIdConverter converter, Map<ResourceLocation, JsonElement> result) {
+  private static Captured capture(Inputs<List<StateOrientationAdapters.BlockReference>> inputs) {
+    var registry = StateOrientationAdapters.capture(inputs.descriptors());
+    var fixtures = new LinkedHashMap<ResourceLocation, Fixture<StateOrientationAdapters.RegistrySnapshot>>();
+    // A bad fixture property must not invalidate a block descriptor shared by real
+    // machines.
+    inputs.fixtures().forEach((id, fixture) -> {
+      try {
+        fixtures.put(id, new Fixture<>(fixture.root(), StateOrientationAdapters.capture(fixture.descriptors())));
+      } catch (JsonParseException | IllegalArgumentException invalid) {
+        skipFixture(id, invalid);
+      }
+    });
+    return new Captured(new Inputs<>(inputs.roots(), registry, fixtures), MachineDefinitionDefaults.capture());
+  }
+
+  private static Map<ResourceLocation, MachineDefinition> compile(Captured captured) {
+    var inputs = captured.inputs();
+    var configuration = compileCandidate(inputs.roots(), inputs.descriptors(), captured.defaults());
+    if (inputs.fixtures().isEmpty()) {
+      return configuration;
+    }
+    var definitions = new LinkedHashMap<>(configuration);
+    inputs.fixtures().forEach((id, fixture) -> {
+      Map<ResourceLocation, MachineDefinition> compiled;
+      try {
+        compiled = compileCandidate(Map.of(id, fixture.root()), fixture.descriptors(), captured.defaults());
+      } catch (RuntimeException invalid) {
+        skipFixture(id, invalid);
+        return;
+      }
+      if (definitions.putIfAbsent(id, compiled.get(id)) != null) {
+        throw new JsonParseException(id + ": $: Duplicate machine definition from GameTest fixtures");
+      }
+    });
+    return Map.copyOf(definitions);
+  }
+
+  private static void skipFixture(ResourceLocation id, RuntimeException invalid) {
+    if (invalid instanceof CancellationException) {
+      throw invalid;
+    }
+    LOGGER.warn("Skipping invalid GameTest machine definition fixture {}", id, invalid);
+  }
+
+  private static Map<ResourceLocation, JsonElement> readGameTestFixtures(ResourceManager resources) {
     boolean gameTestEnabled = Arrays.stream(System.getProperty("neoforge.enabledGameTestNamespaces", "").split(","))
         .map(String::trim).anyMatch(ModularMachine.MODID::equals);
     if (!gameTestEnabled) {
-      return;
+      return Map.of();
     }
+    var converter = new FileToIdConverter("mmcece/machines", ".json");
+    Map<ResourceLocation, JsonElement> result = new TreeMap<>();
     var fixtures = converter.listMatchingResources(resources);
     for (var entry : fixtures.entrySet()) {
       ResourceLocation id = converter.fileToId(entry.getKey());
@@ -153,19 +251,18 @@ public final class MachineDefinitionReloadListener extends ContextAwareReloadLis
         continue;
       }
       try (var reader = entry.getValue().openAsReader()) {
-        if (result.containsKey(id)) {
-          continue;
+        var fixture = JsonParser.parseReader(reader).getAsJsonObject();
+        var conditions = fixture.remove("neoforge:conditions");
+        if (conditions == null
+            || ICondition.LIST_CODEC.parse(JsonOps.INSTANCE, conditions).getOrThrow().stream()
+                .allMatch(condition -> condition.test(ICondition.IContext.EMPTY))) {
+          result.put(id, fixture);
         }
-        put(result, id, JsonParser.parseReader(reader), entry.getKey().toString());
-      } catch (IOException | IllegalArgumentException | JsonParseException exception) {
-        throw new JsonParseException(id + ": $: Failed reading GameTest fixture " + entry.getKey(), exception);
+      } catch (IOException | RuntimeException exception) {
+        LOGGER.warn("Skipping invalid GameTest machine definition fixture {}", entry.getKey(), exception);
       }
     }
+    return result;
   }
 
-  private static void put(Map<ResourceLocation, JsonElement> target, ResourceLocation id, JsonElement value, String source) {
-    if (target.putIfAbsent(id, value) != null) {
-      throw new JsonParseException(id + ": $: Duplicate machine definition from " + source);
-    }
-  }
 }

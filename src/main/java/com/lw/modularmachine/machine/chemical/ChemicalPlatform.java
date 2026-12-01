@@ -3,6 +3,9 @@ package com.lw.modularmachine.machine.chemical;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import java.util.Objects;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
@@ -26,6 +29,10 @@ public final class ChemicalPlatform {
     boolean hasContainer(ItemStack stack);
 
     boolean interact(Player player, InteractionHand hand, MachinePortBlockEntity port);
+
+    default long transferAdjacent(ServerLevel level, MachinePortBlockEntity port, BlockPos neighbor, Direction face, long cursor) {
+      return cursor;
+    }
 
     default ChemicalStackData sampleContainer(ItemStack stack) {
       return ChemicalStackData.EMPTY;
@@ -57,5 +64,9 @@ public final class ChemicalPlatform {
 
   public static boolean interact(Player player, InteractionHand hand, MachinePortBlockEntity port) {
     return adapter != null && adapter.interact(player, hand, port);
+  }
+
+  public static long transferAdjacent(ServerLevel level, MachinePortBlockEntity port, BlockPos neighbor, Direction face, long cursor) {
+    return adapter == null ? cursor : adapter.transferAdjacent(level, port, neighbor, face, cursor);
   }
 }

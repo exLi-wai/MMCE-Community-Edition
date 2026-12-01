@@ -3,6 +3,8 @@ package com.lw.modularmachine.client;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
 import com.lw.modularmachine.menu.NetworkPortMenu;
 import com.lw.modularmachine.network.NetworkPortPayloads;
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
+import com.lw.modularmachine.util.client.gui.GuiTextures.Atlas;
 import java.util.UUID;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -19,11 +21,12 @@ import org.lwjgl.glfw.GLFW;
 final class NetworkPortAmountScreen extends Screen {
   private static final ResourceLocation TEXTURE = ResourceLocation
       .fromNamespaceAndPath("ae2", "textures/guis/craft_amt.png");
-  private static final ResourceLocation TEXT_FIELD = ResourceLocation
-      .fromNamespaceAndPath("ae2", "textures/guis/text_field.png");
+  private static final Atlas TEXT_FIELD = new Atlas(
+      ResourceLocation.fromNamespaceAndPath("ae2", "textures/guis/text_field.png"),
+      128,
+      128);
   private static final int[] STEPS = {1, 10, 100, 1000};
   private static final int[] MODIFIED_STEPS = {1, 16, 32, 64};
-  private final NetworkPortScreen parent;
   private final NetworkPortMenu menu;
   private final int slot;
   private final UUID session;
@@ -39,10 +42,9 @@ final class NetworkPortAmountScreen extends Screen {
   private int left;
   private int top;
 
-  NetworkPortAmountScreen(NetworkPortScreen parent, int slot, Runnable returnToPort) {
+  NetworkPortAmountScreen(NetworkPortMenu menu, int slot, Runnable returnToPort) {
     super(Component.translatable("menu.mmcece.network.amount"));
-    this.parent = parent;
-    menu = parent.getMenu();
+    this.menu = menu;
     this.slot = slot;
     this.returnToPort = returnToPort;
     var status = menu.status();
@@ -58,10 +60,8 @@ final class NetworkPortAmountScreen extends Screen {
     left = (width - 176) / 2;
     top = (height - 107) / 2;
     String value = amount == null ? Integer.toString(initialAmount) : amount.getValue();
-    amount = addRenderableWidget(new EditBox(font, left + 50, top + 57, 62 - font.width("_"), 8, title));
+    amount = addRenderableWidget(IntegerFields.create(font, left + 50, top + 57, 62 - font.width("_"), 8, title));
     amount.setBordered(false);
-    amount.setMaxLength(10);
-    amount.setFilter(text -> text.matches("[0-9]*"));
     amount.setValue(value);
     setInitialFocus(amount);
     amount.setHighlightPos(0);
@@ -102,11 +102,7 @@ final class NetworkPortAmountScreen extends Screen {
   }
 
   private int parsedAmount() {
-    try {
-      return Math.max(0, Integer.parseInt(amount.getValue()));
-    } catch (NumberFormatException invalid) {
-      return 0;
-    }
+    return IntegerFields.read(amount).orElse(0);
   }
 
   private static int step(int index) {
@@ -165,14 +161,16 @@ final class NetworkPortAmountScreen extends Screen {
     // Screen.render calls this before its widgets. Match container screens and
     // never run the generic blur pass after drawing the quantity panel.
     renderTransparentBackground(graphics);
-    graphics.blit(TEXTURE, left, top, 0, 0, 176, 107, 256, 256);
-    // AE draws this separately from craft_amt.png around a borderless EditBox.
-    int fieldV = !amount.active ? 12 : amount.isFocused() ? 24 : 0;
-    graphics.blit(TEXT_FIELD, left + 48, top + 55, 0, fieldV, 1, 12, 128, 128);
-    graphics.blit(TEXT_FIELD, left + 49, top + 55, 1, fieldV, 64, 12, 128, 128);
-    graphics.blit(TEXT_FIELD, left + 113, top + 55, 127, fieldV, 1, 12, 128, 128);
-    graphics.drawString(font, title, left + 8, top + 6, 0x404040, false);
-    parent.drawResource(graphics, resource, 1, left + 23, top + 53, false);
+    GuiPanelDraw.at(graphics, left, top, 0, 176, 107, panel -> {
+      panel.background(TEXTURE, 256, 256);
+      // AE draws this separately from craft_amt.png around a borderless EditBox.
+      int fieldV = !amount.active ? 12 : amount.isFocused() ? 24 : 0;
+      TEXT_FIELD.draw(graphics, 48, 55, 0, fieldV, 1, 12);
+      TEXT_FIELD.draw(graphics, 49, 55, 1, fieldV, 64, 12);
+      TEXT_FIELD.draw(graphics, 113, 55, 127, fieldV, 1, 12);
+      graphics.drawString(font, title, 8, 6, 0x404040, false);
+      NetworkResourceDisplay.drawResource(graphics, font, resource, 1, 23, 53, false);
+    });
   }
 
   @Override
@@ -184,7 +182,7 @@ final class NetworkPortAmountScreen extends Screen {
     } else if (back.isMouseOver(mouseX, mouseY)) {
       graphics.renderTooltip(font, back.getMessage(), mouseX, mouseY);
     } else if (mouseX >= left + 23 && mouseX < left + 39 && mouseY >= top + 53 && mouseY < top + 69) {
-      graphics.renderTooltip(font, NetworkPortScreen.resourceName(resource), mouseX, mouseY);
+      graphics.renderTooltip(font, NetworkResourceDisplay.resourceName(resource), mouseX, mouseY);
     }
   }
 }

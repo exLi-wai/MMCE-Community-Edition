@@ -4,7 +4,7 @@ import com.lw.modularmachine.item.MachineBlueprintItem;
 import com.lw.modularmachine.machine.controller.DedicatedControllerCatalog;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.network.MachinePayloads;
-import java.util.Locale;
+import com.lw.modularmachine.presentation.ControllerStatusFormat;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -14,14 +14,43 @@ import net.minecraft.world.item.ItemStack;
 
 /** Shared original-style labels for the controller status panels. */
 final class ControllerStatusLabels {
+  static final int TEXT_WIDTH = 187;
+  static final float SCALE = .72F;
   private static final int BLUEPRINT_SLOT = 36;
   private static final String STATE = "menu.mmcece.controller.state.";
 
   private ControllerStatusLabels() {
   }
 
+  static void drawWaiting(GuiGraphics graphics, Font font, AbstractContainerMenu menu, int x, int y) {
+    y = drawBlueprint(graphics, font, menu, x, y, false);
+    drawParagraph(graphics, font, x, y, tr("menu.mmcece.controller.status_waiting"));
+  }
+
+  static int drawStatus(GuiGraphics graphics, Font font, AbstractContainerMenu menu, int x, int y, String structure, ResourceLocation machineId, Component state) {
+    y = drawBlueprint(graphics, font, menu, x, y, "CONFIRMED".equals(structure));
+    y = drawParagraph(graphics, font, x, y, structureLine(structure, machineId));
+    return drawParagraph(graphics, font, x, y, Component.translatable("menu.mmcece.controller.status", state));
+  }
+
+  private static int drawBlueprint(GuiGraphics graphics, Font font, AbstractContainerMenu menu, int x, int y, boolean formed) {
+    Component blueprint = blueprintName(menu);
+    return formed && blueprint == null ? y : drawParagraph(graphics, font, x, y, blueprintLine(blueprint));
+  }
+
+  /**
+   * Returns the top of the next paragraph, including the original five-pixel gap.
+   */
+  static int drawParagraph(GuiGraphics graphics, Font font, int x, int y, Component text) {
+    for (var line : font.split(text, TEXT_WIDTH)) {
+      graphics.drawString(font, line, x, y, 0xFFFFFF, true);
+      y += 10;
+    }
+    return y + 5;
+  }
+
   /** Blueprint machine name, or null when the blueprint slot is empty. */
-  static Component blueprint(AbstractContainerMenu menu) {
+  static Component blueprintName(AbstractContainerMenu menu) {
     if (menu == null || menu.slots.size() <= BLUEPRINT_SLOT) {
       return null;
     }
@@ -29,47 +58,34 @@ final class ControllerStatusLabels {
     return stack.getItem() instanceof MachineBlueprintItem item ? item.machineName() : null;
   }
 
-  /** Found machine name, or null until the structure is confirmed. */
-  static Component structure(String state, ResourceLocation machine) {
-    return "CONFIRMED".equals(state) && machine != null ? machine(machine) : null;
+  static Component blueprintLine(Component blueprintName) {
+    return Component.translatable("menu.mmcece.controller.blueprint", blueprintName == null ? none() : blueprintName);
+  }
+
+  static Component structureLine(String state, ResourceLocation machineId) {
+    Component name = "CONFIRMED".equals(state) && machineId != null ? machine(machineId) : none();
+    return Component.translatable("menu.mmcece.controller.structure", name);
+  }
+
+  static Component progressLine(int progressTicks, int durationTicks) {
+    return Component.translatable(
+        "menu.mmcece.controller.progress",
+        ControllerStatusFormat.progressPercent(progressTicks, durationTicks));
   }
 
   static Component state(MachinePayloads.ControllerStatusPayload status) {
     if (!"CONFIRMED".equals(status.structureState())) {
-      return "PENDING".equals(status.structureState()) ? tr(STATE + "pending") : tr(STATE + "missing_structure");
+      return unconfirmedStructure(status.structureState());
     }
-    return switch (status.recipeStatus()) {
-      case "IDLE" -> status.recipeId().isEmpty() ? tr(STATE + "no_recipe") : tr(STATE + "idle");
-      case "ADVANCED", "WAITING_TICK" -> tr(STATE + "crafting");
-      case "WAITING_ENERGY" -> tr(STATE + "missing_energy");
-      case "WAITING_FLUID" -> tr(STATE + "missing_fluid");
-      case "WAITING_CHEMICAL" -> tr(STATE + "waiting_chemical");
-      case "MISSING_ITEM_INPUT" -> tr(STATE + "missing_item_input");
-      case "MISSING_ITEM_OUTPUT" -> tr(STATE + "missing_item_output");
-      case "MISSING_ENERGY_INPUT" -> tr(STATE + "missing_energy_input");
-      case "MISSING_ENERGY_OUTPUT" -> tr(STATE + "missing_energy_output");
-      case "MISSING_FLUID_INPUT" -> tr(STATE + "missing_fluid_input");
-      case "MISSING_FLUID_OUTPUT" -> tr(STATE + "missing_fluid_output");
-      case "MISSING_CHEMICAL_INPUT" -> tr(STATE + "missing_chemical_input");
-      case "MISSING_CHEMICAL_OUTPUT" -> tr(STATE + "missing_chemical_output");
-      case "OUTPUT_PLANNING" -> tr(STATE + "output_planning");
-      case "OUTPUT_BLOCKED" -> tr(STATE + "output_blocked");
-      case "FINISHED" -> tr(STATE + "finished");
-      case "PAUSED" -> tr(STATE + "paused");
-      case "BINDING_CHANGED" -> tr(STATE + "binding_changed");
-      case "STALE" -> tr(STATE + "stale");
-      case "ERROR" -> tr(STATE + "error");
-      case "WAITING_UPGRADE_COST" -> tr(STATE + "waiting_upgrade_cost");
-      case "UPGRADE_DATA_PENDING" -> tr(STATE + "upgrade_data_pending");
-      case "UPGRADE_CONFLICT" -> tr(STATE + "upgrade_conflict");
-      case "UPGRADE_ERROR" -> tr(STATE + "upgrade_error");
-      default -> tr(STATE + status.recipeStatus().toLowerCase(Locale.ROOT));
-    };
+    if (!status.recipeFailureMessage().isEmpty()) {
+      return Component.translatable(status.recipeFailureMessage());
+    }
+    return ControllerStatusFormat.menuRecipeStatus(status.recipeStatus(), !status.recipeId().isEmpty());
   }
 
   static Component factoryState(MachinePayloads.FactoryStatusPayload status) {
     if (!"CONFIRMED".equals(status.structureState())) {
-      return "PENDING".equals(status.structureState()) ? tr(STATE + "pending") : tr(STATE + "missing_structure");
+      return unconfirmedStructure(status.structureState());
     }
     if (!status.persistentStateValid()) {
       return tr(STATE + "opaque");
@@ -78,8 +94,11 @@ final class ControllerStatusLabels {
       return tr(STATE + "crafting");
     }
     for (var thread : status.threads()) {
+      if (!thread.recipeFailureMessage().isEmpty()) {
+        return Component.translatable(thread.recipeFailureMessage());
+      }
       if (!"IDLE".equals(thread.state()) && !"NONE".equals(thread.reason())) {
-        return tr("menu.mmcece.factory.reason." + thread.reason().toLowerCase(Locale.ROOT));
+        return ControllerStatusFormat.factoryThreadReason(thread.reason());
       }
     }
     if (status.threads().stream().anyMatch(thread -> !"IDLE".equals(thread.state()))) {
@@ -93,7 +112,7 @@ final class ControllerStatusLabels {
     return Component.translatable(
         "menu.mmcece.controller.performance",
         averageTickMicros,
-        String.format(Locale.ROOT, "%.2f", averageSearchMicros / 1000.0));
+        ControllerStatusFormat.searchMilliseconds(averageSearchMicros));
   }
 
   /** Draws the average line and a second green WorkMode line. */
@@ -111,15 +130,12 @@ final class ControllerStatusLabels {
         true);
   }
 
-  static int percent(int progress, int duration) {
-    if (duration <= 0) {
-      return 0;
-    }
-    return (int) Math.max(0L, Math.min(100L, (long) progress * 100L / duration));
+  private static Component none() {
+    return tr("menu.mmcece.controller.none");
   }
 
-  static Component none() {
-    return tr("menu.mmcece.controller.none");
+  private static Component unconfirmedStructure(String state) {
+    return tr(STATE + ("PENDING".equals(state) ? "pending" : "missing_structure"));
   }
 
   private static Component machine(ResourceLocation id) {

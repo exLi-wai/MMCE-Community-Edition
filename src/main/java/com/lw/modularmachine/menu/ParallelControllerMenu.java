@@ -7,40 +7,20 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-public final class ParallelControllerMenu extends AbstractContainerMenu {
+public final class ParallelControllerMenu extends PlayerInventoryMenu {
   private final ParallelControllerBlockEntity parallel;
-  private final Player viewer;
   private ParallelControllerPayloads.Status status, lastSent;
 
   public ParallelControllerMenu(int id, Inventory inventory, FriendlyByteBuf data) {
-    this(id, inventory, require(inventory, data));
-  }
-
-  private static ParallelControllerBlockEntity require(Inventory inventory, FriendlyByteBuf data) {
-    if (inventory.player.level()
-        .getBlockEntity(data.readBlockPos()) instanceof ParallelControllerBlockEntity parallel) {
-      return parallel;
-    }
-    throw new IllegalStateException("Missing parallel controller while opening menu");
+    this(id, inventory,
+        MenuBlockEntities.read(inventory, data, ParallelControllerBlockEntity.class, "parallel controller"));
   }
 
   public ParallelControllerMenu(int id, Inventory inventory, ParallelControllerBlockEntity parallel) {
-    super(MachineRegistries.PARALLEL_CONTROLLER_MENU.get(), id);
+    super(MachineRegistries.PARALLEL_CONTROLLER_MENU.get(), id, inventory, 84);
     this.parallel = parallel;
-    viewer = inventory.player;
-    for (int row = 0; row < 3; row++) {
-      for (int col = 0; col < 9; col++) {
-        addSlot(new Slot(inventory, 9 + row * 9 + col, 8 + col * 18, 84 + row * 18));
-      }
-    }
-    for (int col = 0; col < 9; col++) {
-      addSlot(new Slot(inventory, col, 8 + col * 18, 142));
-    }
   }
 
   public ParallelControllerPayloads.Status status() {
@@ -85,9 +65,7 @@ public final class ParallelControllerMenu extends AbstractContainerMenu {
     return parallel.tier().configurable()
         && !parallel.isRemoved()
         && parallel.schemaSupported()
-        && parallel.getLevel() == player.level()
-        && player.level().getBlockEntity(parallel.getBlockPos()) == parallel
-        && player.distanceToSqr(parallel.getBlockPos().getCenter()) <= 64;
+        && PlayerInventorySlots.withinReach(player, parallel);
   }
 
   @Override
@@ -110,25 +88,5 @@ public final class ParallelControllerMenu extends AbstractContainerMenu {
         PacketDistributor.sendToPlayer(serverPlayer, current);
       }
     }
-  }
-
-  @Override
-  public ItemStack quickMoveStack(Player player, int index) {
-    if (!stillValid(player) || index < 0 || index >= slots.size() || !slots.get(index).hasItem()) {
-      return ItemStack.EMPTY;
-    }
-    var slot = slots.get(index);
-    var original = slot.getItem().copy();
-    if (!moveItemStackTo(slot.getItem(), index < 27 ? 27 : 0, index < 27 ? 36 : 27, false)) {
-      return ItemStack.EMPTY;
-    }
-    if (slot.getItem().isEmpty()) {
-      slot.setByPlayer(ItemStack.EMPTY);
-    } else {
-      slot.setChanged();
-    }
-    slot.onTake(player, slot.getItem());
-
-    return original;
   }
 }

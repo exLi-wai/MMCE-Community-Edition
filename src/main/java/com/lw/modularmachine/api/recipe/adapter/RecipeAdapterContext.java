@@ -1,6 +1,7 @@
 package com.lw.modularmachine.api.recipe.adapter;
 
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
+import com.lw.modularmachine.machine.recipe.RecipeDeclarationSnapshots;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -26,7 +27,7 @@ public record RecipeAdapterContext(
     Objects.requireNonNull(machine, "machine");
     Objects.requireNonNull(settings, "settings");
     Objects.requireNonNull(registries, "registries");
-    sources = List.copyOf(sources);
+    sources = RecipeDeclarationSnapshots.adapterSources(sources, registries);
     Objects.requireNonNull(tags, "tags");
   }
 
@@ -35,6 +36,12 @@ public record RecipeAdapterContext(
    */
   public RecipeAdapterContext(ResourceLocation machine, RecipeAdapterImport settings, HolderLookup.Provider registries, List<RecipeHolder<?>> sources) {
     this(machine, settings, registries, sources, RecipeAdapterTags.from(registries));
+  }
+
+  /** Each adapter read owns the mutable components in its customization. */
+  @Override
+  public RecipeAdapterImport settings() {
+    return RecipeDeclarationSnapshots.adapterSettings(settings, registries);
   }
 
   /**
@@ -49,25 +56,22 @@ public record RecipeAdapterContext(
     int duration = settings.duration() == 0 ? sourceDuration : settings.duration();
     var id = importedId(source, variant);
 
-    return MachineRecipeBuilder.create(id, machine, duration).energyPerTick(settings.energyPerTick())
-        .priority(settings.priority());
+    return MachineRecipeBuilder.create(id, machine, duration).energyPerTick(settings.energyPerTick()).priority(settings.priority());
   }
 
-  private ResourceLocation importedId(ResourceLocation source, String variant) {
+  public ResourceLocation importedId(ResourceLocation source, String variant) {
     final MessageDigest digest;
     try {
       digest = MessageDigest.getInstance("SHA-256");
     } catch (NoSuchAlgorithmException unavailable) {
       throw new IllegalStateException("SHA-256 is unavailable", unavailable);
     }
-    for (String field : List
-        .of(machine.toString(), settings.id(), settings.adapter().toString(), source.toString(), variant)) {
+    for (String field : List.of(machine.toString(), settings.id(), settings.adapter().toString(), source.toString(), variant)) {
       var bytes = field.getBytes(StandardCharsets.UTF_8);
       digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
       digest.update(bytes);
     }
 
-    return ResourceLocation
-        .fromNamespaceAndPath("mmcece", "mmcece/adapted/" + HexFormat.of().formatHex(digest.digest()));
+    return ResourceLocation.fromNamespaceAndPath("mmcece", "mmcece/adapted/" + HexFormat.of().formatHex(digest.digest()));
   }
 }

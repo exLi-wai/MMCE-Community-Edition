@@ -1,12 +1,12 @@
 package com.lw.modularmachine.blockentity;
 
+import com.lw.modularmachine.machine.structure.StructureChangeRouter;
 import com.lw.modularmachine.api.component.MachineColorable;
-import com.lw.modularmachine.config.MachineConfig;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.block.ParallelControllerBlock;
 import com.lw.modularmachine.machine.ParallelControllerTier;
 import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
-import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.menu.ParallelControllerMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
@@ -31,8 +31,7 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public final class ParallelControllerBlockEntity extends BlockEntity implements MenuProvider, MachineColorable {
   private final ParallelControllerTier tier;
-  private int machineColor = MachineConfig.defaultCasingColor();
-  private boolean machineColorAssigned;
+  private final MachineColorState colorState = new MachineColorState();
   private UUID instance = UUID.randomUUID();
   private Integer configured;
   private long revision;
@@ -69,21 +68,17 @@ public final class ParallelControllerBlockEntity extends BlockEntity implements 
 
   @Override
   public int machineColor() {
-    return machineColor;
+    return colorState.color();
   }
 
   @Override
   public boolean machineColorAssigned() {
-    return machineColorAssigned;
+    return colorState.assigned();
   }
 
   @Override
   public void setMachineColor(int color) {
-    color &= 0xFFFFFF;
-    boolean wasAssigned = machineColorAssigned;
-    machineColorAssigned = true;
-    if (!wasAssigned || machineColor != color) {
-      machineColor = color;
+    if (colorState.assign(color)) {
       MachineColorable.update(this);
     }
   }
@@ -140,14 +135,14 @@ public final class ParallelControllerBlockEntity extends BlockEntity implements 
 
   private void notifyStructure() {
     if (level instanceof ServerLevel server) {
-      StructureService.blockChanged(server, worldPosition);
+      StructureChangeRouter.blockChanged(server, worldPosition);
     }
   }
 
   @Override
   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.saveAdditional(tag, registries);
-    MachineColorable.save(this, tag, machineColor);
+    MachineColorable.save(this, tag, colorState.color());
     if (opaque != null) {
       tag.put("parallel_controller", opaque.copy());
       return;
@@ -171,8 +166,7 @@ public final class ParallelControllerBlockEntity extends BlockEntity implements 
       }
     }
     super.loadAdditional(tag, registries);
-    machineColorAssigned = tag.contains(MachineColorable.COLOR_TAG);
-    machineColor = MachineColorable.load(tag);
+    colorState.restore(tag);
     configured = null;
     opaque = null;
     revision = 0;

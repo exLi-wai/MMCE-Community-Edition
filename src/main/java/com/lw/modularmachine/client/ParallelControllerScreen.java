@@ -5,22 +5,15 @@ import com.lw.modularmachine.network.ParallelControllerPayloads;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
-import org.lwjgl.glfw.GLFW;
 
-public final class ParallelControllerScreen extends AbstractContainerScreen<ParallelControllerMenu> {
-  private static final ResourceLocation TEXTURE = ResourceLocation
-      .fromNamespaceAndPath("mmcece", "textures/gui/guismartinterface.png");
+public final class ParallelControllerScreen extends MachineContainerScreen<ParallelControllerMenu> {
   private EditBox input;
   private ParallelControllerPayloads.Status displayed;
 
   public ParallelControllerScreen(ParallelControllerMenu menu, Inventory inventory, Component title) {
-    super(menu, inventory, title);
-    imageWidth = 176;
-    imageHeight = 166;
+    super(menu, inventory, title, SMART_INTERFACE_TEXTURE, 166);
   }
 
   @Override
@@ -28,9 +21,7 @@ public final class ParallelControllerScreen extends AbstractContainerScreen<Para
     super.init();
     displayed = null;
     input = addRenderableWidget(
-        new EditBox(font, leftPos + 73, topPos + 48, 95, 10, Component.translatable("menu.mmcece.parallel.input")));
-    input.setMaxLength(10);
-    input.setFilter(text -> text.matches("[0-9]*"));
+        IntegerFields.create(font, leftPos + 73, topPos + 48, Component.translatable("menu.mmcece.parallel.input")));
     int[] steps = {1, 10, 100};
     int[] columns = {7, 72, 139};
     for (int index = 0; index < steps.length; index++) {
@@ -70,52 +61,22 @@ public final class ParallelControllerScreen extends AbstractContainerScreen<Para
 
   @Override
   public boolean keyPressed(int key, int scanCode, int modifiers) {
-    if (input.isFocused() && (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER)) {
-      try {
-        menu.requestValue(Integer.parseInt(input.getValue()));
-      } catch (NumberFormatException ignored) {
-      }
-      input.setValue("");
-      input.setFocused(false);
-      return true;
-    }
-    if (input.isFocused() && key != GLFW.GLFW_KEY_ESCAPE) {
-      return input.keyPressed(key, scanCode, modifiers);
-    }
-
-    return super.keyPressed(key, scanCode, modifiers);
+    return IntegerFields
+        .keyPressed(input, key, scanCode, modifiers, this::submit, () -> super.keyPressed(key, scanCode, modifiers));
   }
 
-  @Override
-  protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-    graphics.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight, 256, 256);
+  private void submit() {
+    IntegerFields.read(input).ifPresent(menu::requestValue);
+    input.setValue("");
   }
 
   @Override
   protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-    graphics.drawString(font, Component.translatable("menu.mmcece.parallel.title"), 4, 4, 0xFFFFFF, true);
+    drawSettingLabel(graphics, 4, 4, "menu.mmcece.parallel.title");
     var status = menu.status();
     if (status != null) {
-      graphics.drawString(
-          font,
-          Component.translatable("menu.mmcece.parallel.maximum", status.maximum()),
-          6,
-          16,
-          0xFFFFFF,
-          true);
-      graphics.drawString(
-          font,
-          Component.translatable("menu.mmcece.parallel.current", status.value()),
-          6,
-          49,
-          0xFFFFFF,
-          true);
+      drawSettingLabel(graphics, 6, 16, "menu.mmcece.parallel.maximum", status.maximum());
+      drawSettingLabel(graphics, 6, 49, "menu.mmcece.parallel.current", status.value());
     }
-  }
-
-  @Override
-  public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-    super.render(graphics, mouseX, mouseY, partialTick);
-    renderTooltip(graphics, mouseX, mouseY);
   }
 }

@@ -1,14 +1,14 @@
 package com.lw.modularmachine.gametest;
 
-import com.lw.modularmachine.machine.factory.UpgradeLifecyclePublisher;
+import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.factory.FactoryThreadState;
-import com.lw.modularmachine.machine.factory.FactoryUpgradeDefinition;
-import com.lw.modularmachine.api.upgrade.FactoryUpgradeRecipeChecks;
-import com.lw.modularmachine.machine.factory.FactoryUpgradeService;
+import com.lw.modularmachine.machine.upgrade.UpgradeDefinition;
+import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks;
+import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
 import com.lw.modularmachine.machine.recipe.FactoryParallelStarter;
 import com.lw.modularmachine.machine.recipe.FactoryRecipeStarter;
 import com.lw.modularmachine.machine.recipe.RecipeStartPlan;
@@ -44,8 +44,9 @@ public final class UpgradeRecipeCheckGameTests {
   private static final ResourceLocation HANDLER = id("test_upgrade_recipe_gate");
   private static final ResourceLocation A = id("mmcece/test_upgrade_check_a");
   private static final ResourceLocation B = id("mmcece/test_upgrade_check_b");
+  private static final ResourceLocation ARRAY = id("mmcece/test_upgrade_check_array");
   private static final String THREAD = "upgrade_thread";
-  private static List<FactoryUpgradeDefinition> savedDefinitions;
+  private static List<UpgradeDefinition> savedDefinitions;
 
   private record Fixture(
       FactoryControllerBlockEntity factory,
@@ -65,9 +66,9 @@ public final class UpgradeRecipeCheckGameTests {
   }
 
   private static void cleanup() {
-    FactoryUpgradeRecipeChecks.remove(HANDLER);
+    UpgradeRecipeChecks.remove(HANDLER);
     if (savedDefinitions != null) {
-      FactoryUpgradeService.replaceDefinitions(savedDefinitions);
+      UpgradeCatalogService.replaceDefinitions(savedDefinitions);
       savedDefinitions = null;
     }
   }
@@ -79,7 +80,7 @@ public final class UpgradeRecipeCheckGameTests {
 
   private static void verifyVeto(GameTestHelper helper, Fixture fixture) {
     fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
-    fixture.factory().serverTick();
+    finishSearchSlice(fixture);
     helper
         .assertTrue(
             fixture.factory().run(THREAD).isEmpty()
@@ -92,7 +93,7 @@ public final class UpgradeRecipeCheckGameTests {
     fixture.input().inventory().setStackInSlot(0, ItemStack.EMPTY);
     var mode = new AtomicInteger();
     var calls = new ArrayList<ResourceLocation>();
-    FactoryUpgradeRecipeChecks.Checker checker = (context, upgrade) -> {
+    UpgradeRecipeChecks.Checker checker = (context, upgrade) -> {
       calls.add(context.recipeId());
       helper.assertTrue(
           context.machine().equals(MACHINE)
@@ -111,12 +112,25 @@ public final class UpgradeRecipeCheckGameTests {
             "Check context dropped probabilistic output metadata");
       }
 
+      if (context.recipeId().equals(ARRAY)) {
+        return UpgradeRecipeChecks.Decision.ALLOW;
+      }
       return mode.get() != 0
-          && context.recipeId()
-              .equals(B) ? FactoryUpgradeRecipeChecks.Decision.ALLOW : FactoryUpgradeRecipeChecks.Decision.REJECT;
+          && context.recipeId().equals(B) ? UpgradeRecipeChecks.Decision.ALLOW : UpgradeRecipeChecks.Decision.REJECT;
     };
-    FactoryUpgradeRecipeChecks.register(HANDLER, checker);
+    UpgradeRecipeChecks.register(HANDLER, checker);
     synchronizeUpgrades(helper, fixture);
+    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.CLAY_BALL));
+    var rawArray = RecipeSearch.begin(fixture.factory(), Set.of(ARRAY.toString())).orElseThrow();
+    helper.assertTrue(
+        budgeted(helper, rawArray, calls).status() == RecipePlanner.Status.NO_MATCH && calls.isEmpty(),
+        "Threadless search tried to prepare an IngredientArray without a factory thread");
+    var threadedArray = RecipeSearch.beginFactory(fixture.factory(), THREAD).orElseThrow();
+    helper.assertTrue(
+        budgeted(helper, threadedArray, calls).plan().orElseThrow().recipe().id().equals(ARRAY.toString())
+            && calls.equals(List.of(ARRAY, ARRAY)),
+        "A real factory thread could not prepare the same IngredientArray");
+    calls.clear();
     fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     var rejected = RecipeSearch.beginFactory(fixture.factory(), THREAD).orElseThrow();
     helper.assertTrue(
@@ -131,7 +145,7 @@ public final class UpgradeRecipeCheckGameTests {
     helper.assertTrue(
         calls.size() == 2 && fixture.input().inventory().getStackInSlot(0).getCount() == 2,
         "Cached rejections reran callbacks or consumed input");
-    FactoryUpgradeRecipeChecks.invalidate(HANDLER);
+    UpgradeRecipeChecks.invalidate(HANDLER);
     synchronizeUpgrades(helper, fixture);
     helper.assertTrue(!rejected.dependenciesCurrent(), "Invalidation retained negative search proof");
 
@@ -161,15 +175,20 @@ public final class UpgradeRecipeCheckGameTests {
     }
     helper.assertTrue(calls.size() == acceptedCalls, "Selected plan repeated pure checkers");
     var rawA = rawPlan(fixture, A);
+    var singleVeto = FactoryRecipeStarter.start(fixture.factory(), THREAD, rawA);
+    var parallelVeto = FactoryParallelStarter.commit(fixture.factory(), THREAD, Collections.nCopies(2, rawA));
     helper.assertTrue(
-        FactoryRecipeStarter.start(fixture.factory(), THREAD, rawA) == FactoryRecipeStarter.Result.CHECK_REJECTED
-            && FactoryParallelStarter.commit(
-                fixture.factory(),
-                THREAD,
-                Collections.nCopies(2, rawA)) == FactoryParallelStarter.Result.CHECK_REJECTED
+        singleVeto == FactoryRecipeStarter.Result.CHECK_REJECTED
+            && parallelVeto == FactoryParallelStarter.Result.CHECK_REJECTED
             && fixture.input().inventory().getStackInSlot(0).getCount() == 2
             && fixture.factory().run(THREAD).isEmpty(),
-        "Direct single or parallel starter bypassed checker veto");
+        "Direct single or parallel starter bypassed checker veto: " + singleVeto + ", " + parallelVeto + ", parallel limit=" + fixture
+            .factory()
+            .effectiveParallelLimit(THREAD) + ", machine max=" + fixture.factory()
+                .structureRegistration().pattern.definition
+                .maxParallelism() + ", machine parallel=" + fixture.factory().structureRegistration().pattern.definition
+                    .parallelizable() + ", snapshot=" + fixture.factory().scheduler().requireChannel(THREAD)
+                        .upgradeSnapshot() + ", sources=" + fixture.factory().upgrades().sources());
     int beforeCommit = calls.size();
     helper.assertTrue(
         FactoryRecipeStarter.start(fixture.factory(), THREAD, accepted) == FactoryRecipeStarter.Result.STARTED
@@ -178,20 +197,20 @@ public final class UpgradeRecipeCheckGameTests {
             && fixture.input().inventory().getStackInSlot(0).getCount() == 1,
         "Admitted plan reran callbacks or failed atomic startup");
     fixture.input().inventory().setStackInSlot(0, ItemStack.EMPTY);
-    FactoryUpgradeRecipeChecks.register(HANDLER, (context, upgrade) -> {
+    UpgradeRecipeChecks.register(HANDLER, (context, upgrade) -> {
       calls.add(context.recipeId());
-      return FactoryUpgradeRecipeChecks.Decision.REJECT;
+      return UpgradeRecipeChecks.Decision.REJECT;
     });
     int frozenCalls = calls.size();
     awaitOutput(helper, fixture, 1, 120, () -> {
       helper.assertTrue(calls.size() == frozenCalls, "Paid run was rechecked against a replacement policy");
-      FactoryUpgradeRecipeChecks.register(HANDLER, checker);
+      UpgradeRecipeChecks.register(HANDLER, checker);
       fixture.bus().inventory().setStackInSlot(0, new ItemStack(Items.SUGAR));
       fixture.bus().inventory().setStackInSlot(1, ItemStack.EMPTY);
       synchronizeUpgrades(helper, fixture);
       fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
       int beforeAuto = calls.size();
-      fixture.factory().serverTick();
+      finishSearchSlice(fixture);
       helper.assertTrue(
           fixture.factory().runSet(THREAD).runs().size() == 2
               && calls.subList(beforeAuto, calls.size()).equals(List.of(A, B))
@@ -220,34 +239,34 @@ public final class UpgradeRecipeCheckGameTests {
     data.putInt("parallel_add", -1);
     invalid.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
     fixture.bus().inventory().setStackInSlot(0, invalid);
-    fixture.factory().serverTick();
-    helper
-        .assertTrue(
-            fixture.bus().recipeCheckRequired()
-                && fixture.factory().run(THREAD).isEmpty()
-                && fixture.factory().scheduler().channels().getFirst()
-                    .reason() == FactoryThreadState.Reason.CHECK_ERROR,
-            "Earlier invalid slot hid a required checker in the next slot");
+    finishSearchSlice(fixture);
+    helper.assertTrue(
+        fixture.bus().recipeCheckRequired()
+            && fixture.factory().run(THREAD).isEmpty()
+            && fixture.factory().scheduler().channels().getFirst().reason() == FactoryThreadState.Reason.CHECK_ERROR,
+        "Earlier invalid slot hid a required checker in the next slot: bound=" + fixture.bus()
+            .isBoundTo(fixture.factory()) + ", required=" + fixture.bus()
+                .recipeCheckRequired() + ", reason=" + fixture.factory().scheduler().channels().getFirst().reason());
     fixture.bus().inventory().setStackInSlot(0, new ItemStack(Items.SUGAR));
     var count = new AtomicInteger();
-    FactoryUpgradeRecipeChecks.Checker throwing = (context, upgrade) -> {
+    UpgradeRecipeChecks.Checker throwing = (context, upgrade) -> {
       count.incrementAndGet();
       throw new IllegalStateException("expected recipe check failure");
     };
-    FactoryUpgradeRecipeChecks.register(HANDLER, throwing);
-    var published = FactoryUpgradeService.snapshot();
-    FactoryUpgradeRecipeChecks.register(HANDLER, throwing);
-    FactoryUpgradeRecipeChecks.remove(id("unknown_recipe_checker"));
+    UpgradeRecipeChecks.register(HANDLER, throwing);
+    var published = UpgradeCatalogService.snapshot();
+    UpgradeRecipeChecks.register(HANDLER, throwing);
+    UpgradeRecipeChecks.remove(id("unknown_recipe_checker"));
     boolean workerRejected = CompletableFuture.supplyAsync(() -> {
       try {
-        FactoryUpgradeRecipeChecks.register(HANDLER, throwing);
+        UpgradeRecipeChecks.register(HANDLER, throwing);
         return false;
       } catch (IllegalStateException expected) {
         return true;
       }
     }).join();
     helper.assertTrue(
-        workerRejected && FactoryUpgradeService.snapshot() == published,
+        workerRejected && UpgradeCatalogService.snapshot() == published,
         "Worker or no-op registration changed checker catalog");
     synchronizeUpgrades(helper, fixture);
     for (int attempt = 0; attempt < 100; attempt++) {
@@ -261,51 +280,52 @@ public final class UpgradeRecipeCheckGameTests {
                 && fixture.factory().scheduler().channels().getFirst()
                     .reason() == FactoryThreadState.Reason.CHECK_ERROR,
             "Checker exception retried every tick, fell back, or consumed input");
-    FactoryUpgradeRecipeChecks.invalidate(HANDLER);
+    UpgradeRecipeChecks.invalidate(HANDLER);
     synchronizeUpgrades(helper, fixture);
-    fixture.factory().serverTick();
+    finishSearchSlice(fixture);
     helper.assertTrue(
         count.get() == 2 && fixture.factory().run(THREAD).isEmpty(),
         "Explicit invalidation did not retry failed check");
-    FactoryUpgradeRecipeChecks.register(HANDLER, (context, upgrade) -> null);
+    UpgradeRecipeChecks.register(HANDLER, (context, upgrade) -> null);
     synchronizeUpgrades(helper, fixture);
-    fixture.factory().serverTick();
+    finishSearchSlice(fixture);
     helper.assertTrue(
         fixture.factory().run(THREAD).isEmpty()
             && fixture.factory().scheduler().channels().getFirst().reason() == FactoryThreadState.Reason.CHECK_ERROR,
         "Null check result was treated as acceptance");
-    FactoryUpgradeRecipeChecks.register(HANDLER, (context, upgrade) -> {
+    UpgradeRecipeChecks.register(HANDLER, (context, upgrade) -> {
       fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
-      return FactoryUpgradeRecipeChecks.Decision.ALLOW;
+      return UpgradeRecipeChecks.Decision.ALLOW;
     });
     synchronizeUpgrades(helper, fixture);
-    fixture.factory().serverTick();
+    finishSearchSlice(fixture);
     helper.assertTrue(
         fixture.factory().run(THREAD).isEmpty()
             && fixture.input().inventory().getStackInSlot(0).getCount() == 1
             && fixture.factory().scheduler().channels().getFirst()
                 .reason() == FactoryThreadState.Reason.STALE_RESOURCES,
-        "Resource mutation inside checker retained a start proof");
+        "Resource mutation inside checker retained a start proof: run=" + fixture.factory()
+            .run(THREAD) + ", input=" + fixture.input().inventory().getStackInSlot(0)
+                .getCount() + ", reason=" + fixture.factory().scheduler().channels().getFirst().reason());
     fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
-    FactoryUpgradeRecipeChecks.Checker stable = (context, upgrade) -> {
+    UpgradeRecipeChecks.Checker stable = (context, upgrade) -> {
       count.incrementAndGet();
       try {
         fixture.bus().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND));
         helper.fail("Checker modified owned upgrade inventory");
       } catch (IllegalStateException expected) {
       }
-      helper.assertTrue(!fixture.factory().beginRunStart(THREAD), "Checker reentered factory startup");
+      helper.assertTrue(!fixture.factory().runState().beginRunStart(THREAD), "Checker reentered factory startup");
       fixture.factory().serverTick();
 
-      return context.recipeId()
-          .equals(B) ? FactoryUpgradeRecipeChecks.Decision.ALLOW : FactoryUpgradeRecipeChecks.Decision.REJECT;
+      return context.recipeId().equals(B) ? UpgradeRecipeChecks.Decision.ALLOW : UpgradeRecipeChecks.Decision.REJECT;
     };
-    FactoryUpgradeRecipeChecks.register(HANDLER, (context, upgrade) -> {
-      FactoryUpgradeRecipeChecks.register(HANDLER, stable);
-      return FactoryUpgradeRecipeChecks.Decision.ALLOW;
+    UpgradeRecipeChecks.register(HANDLER, (context, upgrade) -> {
+      UpgradeRecipeChecks.register(HANDLER, stable);
+      return UpgradeRecipeChecks.Decision.ALLOW;
     });
     synchronizeUpgrades(helper, fixture);
-    fixture.factory().serverTick();
+    finishSearchSlice(fixture);
     helper.assertTrue(
         fixture.factory().run(THREAD).isEmpty()
             && fixture.input().inventory().getStackInSlot(0).getCount() == 2
@@ -314,19 +334,19 @@ public final class UpgradeRecipeCheckGameTests {
         "Self-replacing checker published an old accepted result");
     synchronizeUpgrades(helper, fixture);
     var rawB = rawPlan(fixture, B);
-    int oldBudget = MachineConfig.RECIPE_OUTPUT_WORK.get();
+    int oldBudget = MachineConfig.FACTORY_SEARCH_WORK.get();
     int before = count.get();
     try {
-      MachineConfig.RECIPE_OUTPUT_WORK.set(1);
+      MachineConfig.FACTORY_SEARCH_WORK.set(1);
+      var partial = FactoryParallelStarter.commit(fixture.factory(), THREAD, Collections.nCopies(2, rawB));
       helper.assertTrue(
-          FactoryParallelStarter.commit(
-              fixture.factory(),
-              THREAD,
-              Collections.nCopies(2, rawB)) == FactoryParallelStarter.Result.CHECK_PENDING
+          partial == FactoryParallelStarter.Result.CHECK_PENDING
               && fixture.factory().run(THREAD).isEmpty()
               && count.get() == before + 1
               && fixture.input().inventory().getStackInSlot(0).getCount() == 2,
-          "Partial checker budget consumed input or failed to resume");
+          "Partial checker budget consumed input or failed to resume: " + partial + ", calls=" + (count
+              .get() - before) + ", parallel limit=" + fixture.factory().effectiveParallelLimit(THREAD));
+      MachineConfig.FACTORY_SEARCH_WORK.set(oldBudget);
       helper.assertTrue(
           FactoryParallelStarter
               .commit(fixture.factory(), THREAD, Collections.nCopies(2, rawB)) == FactoryParallelStarter.Result.STARTED
@@ -334,7 +354,7 @@ public final class UpgradeRecipeCheckGameTests {
               && fixture.factory().runSet(THREAD).runs().size() == 2,
           "Direct parallel startup repeated checks per run or lost continuation");
     } finally {
-      MachineConfig.RECIPE_OUTPUT_WORK.set(oldBudget);
+      MachineConfig.FACTORY_SEARCH_WORK.set(oldBudget);
     }
     awaitOutput(helper, fixture, 2, 120, () -> {
       helper.assertTrue(
@@ -353,12 +373,12 @@ public final class UpgradeRecipeCheckGameTests {
             return;
           }
           GameTestUpgradeFixtures.install();
-          savedDefinitions = FactoryUpgradeService.snapshot().definitions();
+          savedDefinitions = UpgradeCatalogService.snapshot().definitions();
           var definition = savedDefinitions.stream()
               .filter(value -> value.effect().id().equals(id("test_recipe_check_upgrade"))).findFirst().orElseThrow();
           helper.assertTrue(HANDLER.equals(definition.recipeCheckHandler()), "Recipe check declaration was not loaded");
-          FactoryUpgradeService.replaceDefinitions(List.of(definition));
-          FactoryUpgradeRecipeChecks.remove(HANDLER);
+          UpgradeCatalogService.replaceDefinitions(List.of(definition));
+          UpgradeRecipeChecks.remove(HANDLER);
           var origin = helper.absolutePos(new BlockPos(7, 5, 7));
           var factory = UpgradeBusGameTests.buildUpgradeFactory(helper, origin, MACHINE);
           helper.getLevel().setBlockAndUpdate(
@@ -371,6 +391,9 @@ public final class UpgradeRecipeCheckGameTests {
           bus.inventory().setStackInSlot(0, new ItemStack(Items.SUGAR, 2));
           bus.inventory().setStackInSlot(1, new ItemStack(Items.SUGAR));
           UpgradeBusGameTests.confirm(helper, factory);
+          bus.bindOwner(factory);
+          helper.assertTrue(bus.hasOwnerBinding(factory), "Checker fixture could not bind upgrade source");
+          bus.serverTick();
           next.accept(
               new Fixture(
                   factory,
@@ -382,9 +405,20 @@ public final class UpgradeRecipeCheckGameTests {
 
   private static void synchronizeUpgrades(GameTestHelper helper, Fixture fixture) {
     fixture.bus().serverTick();
-    helper
-        .assertTrue(fixture.factory().beginRunStart(THREAD), "Checker fixture could not synchronize upgrade snapshot");
-    fixture.factory().finishRunStart(THREAD, false);
+    helper.assertTrue(
+        fixture.factory().runState().beginRunStart(THREAD),
+        "Checker fixture could not synchronize upgrade snapshot");
+    fixture.factory().runState().finishRunStart(THREAD, false);
+  }
+
+  private static void finishSearchSlice(Fixture fixture) {
+    for (int visit = 0; visit < 600; visit++) {
+      fixture.factory().serverTick();
+      if (fixture.factory().scheduler().requireChannel(THREAD).reason() != FactoryThreadState.Reason.SEARCH_BUDGET) {
+        return;
+      }
+    }
+    throw new IllegalStateException("Factory search did not finish within its work slices");
   }
 
   private static RecipeSearch.Result budgeted(GameTestHelper helper, RecipeSearch search, List<ResourceLocation> calls) {
@@ -402,8 +436,13 @@ public final class UpgradeRecipeCheckGameTests {
   }
 
   private static RecipeStartPlan rawPlan(Fixture fixture, ResourceLocation recipe) {
-    return RecipeSearch.begin(fixture.factory(), Set.of(recipe.toString())).orElseThrow().advance(65_536).plan()
-        .orElseThrow();
+    var search = RecipeSearch.begin(fixture.factory(), Set.of(recipe.toString()))
+        .orElseThrow(() -> new IllegalStateException("Cannot capture generic factory search for " + recipe));
+    var result = search.advance(65_536);
+    return result.plan().orElseThrow(
+        () -> new IllegalStateException(
+            "Generic factory search for " + recipe + " ended with " + result.status() + " and missing role " + search
+                .missingResource()));
   }
 
   private static void awaitOutput(GameTestHelper helper, Fixture fixture, int expected, int remaining, Runnable complete) {

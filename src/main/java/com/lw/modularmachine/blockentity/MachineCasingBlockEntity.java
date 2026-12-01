@@ -1,39 +1,39 @@
 package com.lw.modularmachine.blockentity;
 
 import com.lw.modularmachine.api.component.MachineColorable;
-import com.lw.modularmachine.config.MachineConfig;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.registry.MachineRegistries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class MachineCasingBlockEntity extends BlockEntity implements MachineColorable {
-  private int machineColor = MachineConfig.defaultCasingColor();
-  private boolean machineColorAssigned;
+public class MachineCasingBlockEntity extends BlockEntity implements MachineColorable {
+  private final MachineColorState colorState = new MachineColorState();
 
   public MachineCasingBlockEntity(BlockPos pos, BlockState state) {
-    super(MachineRegistries.CASING_ENTITY.get(), pos, state);
+    this(MachineRegistries.CASING_ENTITY.get(), pos, state);
+  }
+
+  protected MachineCasingBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+    super(type, pos, state);
   }
 
   @Override
   public int machineColor() {
-    return machineColor;
+    return colorState.color();
   }
 
   @Override
   public boolean machineColorAssigned() {
-    return machineColorAssigned;
+    return colorState.assigned();
   }
 
   @Override
   public void setMachineColor(int color) {
-    color &= 0xFFFFFF;
-    boolean wasAssigned = machineColorAssigned;
-    machineColorAssigned = true;
-    if (!wasAssigned || machineColor != color) {
-      machineColor = color;
+    if (colorState.assign(color)) {
       MachineColorable.update(this);
     }
   }
@@ -41,14 +41,13 @@ public final class MachineCasingBlockEntity extends BlockEntity implements Machi
   @Override
   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.saveAdditional(tag, registries);
-    MachineColorable.save(this, tag, machineColor);
+    MachineColorable.save(this, tag, colorState.color());
   }
 
   @Override
   protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.loadAdditional(tag, registries);
-    machineColorAssigned = tag.contains(MachineColorable.COLOR_TAG);
-    machineColor = MachineColorable.load(tag);
+    colorState.restore(tag);
   }
 
   @Override

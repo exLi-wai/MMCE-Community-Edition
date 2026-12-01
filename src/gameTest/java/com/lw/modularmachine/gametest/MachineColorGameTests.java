@@ -27,6 +27,52 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class MachineColorGameTests {
   @GameTest(template = "empty16", batch = "machine_color", timeoutTicks = 80)
+  public static void port_persists_first_explicit_default_color_and_ignores_reassignment(GameTestHelper helper) {
+    var level = helper.getLevel();
+    var pos = helper.absolutePos(new BlockPos(7, 5, 7));
+    var state = MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState();
+    level.setBlockAndUpdate(pos, state);
+    level.setBlockAndUpdate(pos.east(), state);
+    var port = (MachinePortBlockEntity) level.getBlockEntity(pos);
+    var neighbor = (MachinePortBlockEntity) level.getBlockEntity(pos.east());
+    var registries = level.registryAccess();
+    int defaultColor = port.machineColor();
+    helper.assertFalse(port.machineColorAssigned(), "New port color already explicit");
+    helper.assertFalse(
+        port.saveWithFullMetadata(registries).contains(MachineColorable.COLOR_TAG),
+        "New port saved a color");
+    var chunk = level.getChunkAt(pos);
+    try {
+      chunk.setUnsaved(false);
+      port.setMachineColor(defaultColor | 0xFF000000);
+      helper.assertTrue(
+          chunk.isUnsaved() && port.machineColorAssigned(),
+          "First default-color assignment did not mark the port changed");
+      var saved = port.saveWithFullMetadata(registries);
+      helper.assertTrue(
+          saved.contains(MachineColorable.COLOR_TAG) && saved.getInt(MachineColorable.COLOR_TAG) == defaultColor,
+          "Explicit default color did not survive 24-bit normalization");
+      var restored = (MachinePortBlockEntity) BlockEntity.loadStatic(pos, state, saved, registries);
+      helper.assertTrue(
+          restored != null && restored.machineColorAssigned() && restored.machineColor() == defaultColor,
+          "Reload lost the explicit default color");
+      level.setBlockEntity(restored);
+      chunk.setUnsaved(false);
+      restored.setMachineColor(defaultColor);
+      helper.assertFalse(chunk.isUnsaved(), "Same normalized color marked the rebuilt port changed");
+      int changedColor = defaultColor ^ 0x00FFFF;
+      restored.setMachineColor(changedColor);
+      helper.assertTrue(chunk.isUnsaved() && restored.machineColor() == changedColor, "A changed RGB was ignored");
+      helper.assertTrue(
+          !neighbor.machineColorAssigned() && neighbor.machineColor() == defaultColor,
+          "One port changed another port's color state");
+    } finally {
+      chunk.setUnsaved(true);
+    }
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16", batch = "machine_color", timeoutTicks = 80)
   public static void tinted_machine_components_persist_color_across_rebuild(GameTestHelper helper) {
     var level = helper.getLevel();
     var position = helper.absolutePos(new BlockPos(7, 5, 7));

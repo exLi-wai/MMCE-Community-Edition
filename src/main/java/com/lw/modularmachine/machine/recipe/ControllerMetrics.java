@@ -1,64 +1,62 @@
 package com.lw.modularmachine.machine.recipe;
 
-/**
- * Server-wide controller timings. Each metric collects samples for one normal
- * 40-tick window (about two seconds at 20 TPS) and publishes the arithmetic
- * mean when that window closes. The published value is held until the next
- * completed window, so menu, Jade, and observer payloads see the same result.
- */
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+
+/** Per-controller server timings for the last completed 40-tick window. */
 public final class ControllerMetrics {
   public static final long SAMPLE_WINDOW_TICKS = 40L;
-  private static final Window TICK = new Window();
-  private static final Window SEARCH = new Window();
+  private long window = Long.MIN_VALUE;
+  private long tickMicros;
+  private long tickSamples;
+  private long searchNanos;
+  private int averageTickMicros;
+  private int averageSearchMicros;
 
-  private ControllerMetrics() {
-  }
-
-  public static void recordTick(long nanos, long gameTick) {
-    TICK.record(nanos, gameTick);
-  }
-
-  public static void recordSearch(long nanos, long gameTick) {
-    SEARCH.record(nanos, gameTick);
-  }
-
-  public static int averageTickMicros() {
-    return TICK.averageMicros();
-  }
-
-  public static int averageSearchMicros() {
-    return SEARCH.averageMicros();
-  }
-
-  private static final class Window {
-    private long startTick = Long.MIN_VALUE;
-    private long totalMicros;
-    private long samples;
-    private int averageMicros;
-
-    synchronized void record(long nanos, long gameTick) {
-      long micros = Math.max(0L, nanos / 1_000L);
-      if (startTick == Long.MIN_VALUE) {
-        startTick = gameTick;
-      } else if (gameTick < startTick || gameTick - startTick >= SAMPLE_WINDOW_TICKS) {
-        publish();
-        startTick = gameTick;
-        totalMicros = 0L;
-        samples = 0L;
-      }
-      totalMicros = totalMicros > Long.MAX_VALUE - micros ? Long.MAX_VALUE : totalMicros + micros;
-      samples = samples == Long.MAX_VALUE ? Long.MAX_VALUE : samples + 1L;
+  public void recordTick(long nanos, long gameTick) {
+    advance(gameTick);
+    tickMicros = addDuration(tickMicros, nanos / 1_000L);
+    if (tickSamples < Long.MAX_VALUE) {
+      tickSamples++;
     }
+  }
 
-    synchronized int averageMicros() {
-      return averageMicros;
-    }
+  public void recordSearch(long nanos, long gameTick) {
+    advance(gameTick);
+    searchNanos = addDuration(searchNanos, nanos);
+  }
 
-    private void publish() {
-      if (samples > 0L) {
-        averageMicros = clamp(totalMicros / samples);
-      }
+  public record Snapshot(int tickMicros, int searchMicros) {
+  }
+
+  public Snapshot snapshot(Level level) {
+    return level instanceof ServerLevel server ? snapshot(server.getServer().getTickCount()) : new Snapshot(0, 0);
+  }
+
+  Snapshot snapshot(long gameTick) {
+    advance(gameTick);
+    return new Snapshot(averageTickMicros, averageSearchMicros);
+  }
+
+  private void advance(long gameTick) {
+    long next = Math.floorDiv(gameTick, SAMPLE_WINDOW_TICKS);
+    if (next == window) {
+      return;
     }
+    boolean previousWindow = next == window + 1;
+    averageTickMicros = previousWindow && tickSamples > 0 ? clamp(tickMicros / tickSamples) : 0;
+    // Searches on all factory threads share these server ticks, including idle
+    // ticks.
+    averageSearchMicros = previousWindow ? clamp(searchNanos / SAMPLE_WINDOW_TICKS / 1_000L) : 0;
+    window = next;
+    tickMicros = 0;
+    tickSamples = 0;
+    searchNanos = 0;
+  }
+
+  private static long addDuration(long total, long elapsed) {
+    long duration = Math.max(0L, elapsed);
+    return total > Long.MAX_VALUE - duration ? Long.MAX_VALUE : total + duration;
   }
 
   private static int clamp(long value) {

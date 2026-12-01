@@ -2,13 +2,15 @@ package com.lw.modularmachine.network;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
-import com.lw.modularmachine.machine.UpgradeBusTier;
-import com.lw.modularmachine.machine.factory.FactoryUpgradeCatalog;
-import com.lw.modularmachine.api.upgrade.FactoryUpgradeEntry;
-import com.lw.modularmachine.machine.factory.FactoryUpgradeRestrictions;
-import com.lw.modularmachine.machine.factory.UpgradeBusBinding;
+import com.lw.modularmachine.machine.upgrade.UpgradeCatalog;
+import com.lw.modularmachine.api.upgrade.UpgradeEntry;
+import com.lw.modularmachine.machine.upgrade.UpgradeRestrictions;
+import com.lw.modularmachine.machine.upgrade.UpgradeBusBinding;
+import com.lw.modularmachine.machine.upgrade.UpgradeDescriptionService;
+import com.lw.modularmachine.api.upgrade.UpgradeDescriptions;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -29,8 +31,6 @@ public final class UpgradeBusPayloads {
       ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "upgrade_bus_status"));
   public static final StreamCodec<RegistryFriendlyByteBuf, Status> CODEC = StreamCodec
       .of(UpgradeBusPayloads::write, UpgradeBusPayloads::read);
-  private static final int MAX_BOUND_SLOTS = UpgradeBusBinding.MAX_BINDINGS * Arrays.stream(UpgradeBusTier.values())
-      .mapToInt(UpgradeBusTier::slots).max().orElseThrow();
   private static volatile Consumer<Status> receiver = ignored -> {
   };
 
@@ -42,7 +42,7 @@ public final class UpgradeBusPayloads {
       ResourceLocation machine,
       boolean valid,
       boolean active,
-      List<FactoryUpgradeEntry> entries,
+      List<UpgradeEntry> entries,
       List<ResourceLocation> incompatible,
       int conflictCount,
       List<ResourceLocation> conflicts) {
@@ -51,7 +51,7 @@ public final class UpgradeBusPayloads {
       if (machine == null
           || machine.getPath().isEmpty()
           || machine.toString().length() > 256
-          || (long) entries.size() + incompatible.size() > FactoryUpgradeCatalog.MAX_SLOTS
+          || (long) entries.size() + incompatible.size() > UpgradeCatalog.MAX_SLOTS
           || !valid && (!entries.isEmpty() || !incompatible.isEmpty())
           || active && !valid
           || conflictCount < 0) {
@@ -61,7 +61,7 @@ public final class UpgradeBusPayloads {
       incompatible = List.copyOf(incompatible);
       conflicts = List.copyOf(conflicts);
       validateIdentifiers(entries, incompatible, conflicts);
-      if (conflictCount == 0 && !conflicts.isEmpty() || conflicts.size() > FactoryUpgradeRestrictions.MAX_DIAGNOSTICS) {
+      if (conflictCount == 0 && !conflicts.isEmpty() || conflicts.size() > UpgradeRestrictions.MAX_DIAGNOSTICS) {
         throw new IllegalArgumentException("Invalid bound upgrade conflicts");
       }
     }
@@ -72,23 +72,28 @@ public final class UpgradeBusPayloads {
       BlockPos position,
       long revision,
       boolean valid,
-      List<FactoryUpgradeEntry> entries,
+      List<UpgradeEntry> entries,
       ResourceLocation machine,
       List<ResourceLocation> incompatible,
       int conflictCount,
       List<ResourceLocation> conflicts,
       long bindingRevision,
-      List<BindingView> bindings) implements CustomPacketPayload {
-    public Status(int containerId, BlockPos position, long revision, boolean valid, List<FactoryUpgradeEntry> entries, ResourceLocation machine, List<ResourceLocation> incompatible, int conflictCount, List<ResourceLocation> conflicts) {
+      List<BindingView> bindings,
+      List<String> descriptions) implements CustomPacketPayload {
+    public Status(int containerId, BlockPos position, long revision, boolean valid, List<UpgradeEntry> entries, ResourceLocation machine, List<ResourceLocation> incompatible, int conflictCount, List<ResourceLocation> conflicts, long bindingRevision, List<BindingView> bindings) {
+      this(containerId, position, revision, valid, entries, machine, incompatible, conflictCount, conflicts,
+          bindingRevision, bindings, List.of());
+    }
+    public Status(int containerId, BlockPos position, long revision, boolean valid, List<UpgradeEntry> entries, ResourceLocation machine, List<ResourceLocation> incompatible, int conflictCount, List<ResourceLocation> conflicts) {
       this(containerId, position, revision, valid, entries, machine, incompatible, conflictCount, conflicts, 0,
           List.of());
     }
 
-    public Status(int containerId, BlockPos position, long revision, boolean valid, List<FactoryUpgradeEntry> entries, ResourceLocation machine, List<ResourceLocation> incompatible) {
+    public Status(int containerId, BlockPos position, long revision, boolean valid, List<UpgradeEntry> entries, ResourceLocation machine, List<ResourceLocation> incompatible) {
       this(containerId, position, revision, valid, entries, machine, incompatible, 0, List.of());
     }
 
-    public Status(int containerId, BlockPos position, long revision, boolean valid, List<FactoryUpgradeEntry> entries) {
+    public Status(int containerId, BlockPos position, long revision, boolean valid, List<UpgradeEntry> entries) {
       this(containerId, position, revision, valid, entries, null, List.of());
     }
 
@@ -96,7 +101,7 @@ public final class UpgradeBusPayloads {
       if (containerId < 0
           || revision < 0
           || bindingRevision < 0
-          || (long) entries.size() + incompatible.size() > FactoryUpgradeCatalog.MAX_SLOTS
+          || (long) entries.size() + incompatible.size() > UpgradeCatalog.MAX_SLOTS
           || !valid && (!entries.isEmpty() || !incompatible.isEmpty())
           || machine != null && (machine.getPath().isEmpty() || machine.toString().length() > 256)) {
         throw new IllegalArgumentException("Invalid upgrade bus status");
@@ -106,15 +111,18 @@ public final class UpgradeBusPayloads {
       incompatible = List.copyOf(incompatible);
       conflicts = List.copyOf(conflicts);
       bindings = List.copyOf(bindings);
+      descriptions = List.copyOf(descriptions);
+      if (descriptions.size() > UpgradeDescriptionService.MAX_BUS_LINES
+          || descriptions.stream()
+              .anyMatch(line -> line == null || line.length() > UpgradeDescriptions.MAX_LINE_LENGTH)) {
+        throw new IllegalArgumentException("Upgrade bus descriptions exceed their text budget");
+      }
       validateIdentifiers(entries, incompatible, conflicts);
       if (conflictCount < 0
           || (conflictCount == 0) != conflicts.isEmpty()
-          || conflicts.size() > FactoryUpgradeRestrictions.MAX_DIAGNOSTICS
+          || conflicts.size() > UpgradeRestrictions.MAX_DIAGNOSTICS
           || bindings.size() > UpgradeBusBinding.MAX_BINDINGS
-          || bindings.stream().mapToLong(view -> (long) view.entries().size() + view.incompatible().size())
-              .sum() > MAX_BOUND_SLOTS
-          || bindings.stream().mapToLong(view -> view.conflicts().size())
-              .sum() > FactoryUpgradeRestrictions.MAX_DIAGNOSTICS) {
+          || bindings.stream().mapToLong(view -> view.conflicts().size()).sum() > UpgradeRestrictions.MAX_DIAGNOSTICS) {
         throw new IllegalArgumentException("Upgrade status description budget exceeded");
       }
       var owners = new HashSet<BlockPos>();
@@ -129,7 +137,7 @@ public final class UpgradeBusPayloads {
     }
   }
 
-  private static void validateIdentifiers(List<FactoryUpgradeEntry> entries, List<ResourceLocation> incompatible, List<ResourceLocation> conflicts) {
+  private static void validateIdentifiers(List<UpgradeEntry> entries, List<ResourceLocation> incompatible, List<ResourceLocation> conflicts) {
     if (entries.stream().anyMatch(entry -> entry.id().toString().length() > 256)
         || incompatible.stream().anyMatch(id -> id.toString().length() > 256)
         || conflicts.stream().anyMatch(id -> id.toString().length() > 256)
@@ -139,8 +147,9 @@ public final class UpgradeBusPayloads {
   }
 
   public static void register(RegisterPayloadHandlersEvent event) {
-    event.registrar("4")
+    event.registrar("6")
         .playToClient(TYPE, CODEC, (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)));
+    UpgradeDescriptionPayloads.register(event);
   }
 
   public static void setClientReceiver(Consumer<Status> clientReceiver) {
@@ -153,7 +162,7 @@ public final class UpgradeBusPayloads {
     boolean valid = bus.schemaSupported() && bus.upgradeCatalogValid();
     var restrictions = bus.upgradeRestrictionStatus();
     var bindings = new ArrayList<BindingView>();
-    int remainingIds = FactoryUpgradeRestrictions.MAX_DIAGNOSTICS;
+    int remainingIds = UpgradeRestrictions.MAX_DIAGNOSTICS;
     for (var binding : bus.bindings()) {
       var description = bus.description(binding);
       boolean readable = bus.descriptionValid(binding);
@@ -182,13 +191,14 @@ public final class UpgradeBusPayloads {
         restrictions.totalViolations(),
         restrictions.upgradeIds(),
         bus.bindingRevision(),
-        bindings);
+        bindings,
+        valid ? UpgradeDescriptionService.bus(bus) : List.of());
   }
 
-  private static void writeEntries(RegistryFriendlyByteBuf buffer, List<FactoryUpgradeEntry> entries) {
+  private static void writeEntries(RegistryFriendlyByteBuf buffer, List<UpgradeEntry> entries, Map<ResourceLocation, Integer> ids) {
     buffer.writeVarInt(entries.size());
     for (var entry : entries) {
-      buffer.writeUtf(entry.id().toString(), 256);
+      buffer.writeVarInt(ids.get(entry.id()));
       buffer.writeVarInt(entry.parallelAdd());
       buffer.writeVarInt(entry.speedNumerator());
       buffer.writeVarInt(entry.speedDenominator());
@@ -199,13 +209,13 @@ public final class UpgradeBusPayloads {
     }
   }
 
-  private static List<FactoryUpgradeEntry> readEntries(RegistryFriendlyByteBuf buffer, int limit) {
+  private static List<UpgradeEntry> readEntries(RegistryFriendlyByteBuf buffer, int limit, List<ResourceLocation> ids) {
     int size = readSize(buffer, limit);
-    var entries = new ArrayList<FactoryUpgradeEntry>();
+    var entries = new ArrayList<UpgradeEntry>();
     for (int index = 0; index < size; index++) {
       entries.add(
-          new FactoryUpgradeEntry(
-              ResourceLocation.parse(buffer.readUtf(256)),
+          new UpgradeEntry(
+              ids.get(readSize(buffer, ids.size() - 1)),
               buffer.readVarInt(),
               buffer.readVarInt(),
               buffer.readVarInt(),
@@ -241,17 +251,50 @@ public final class UpgradeBusPayloads {
     return size;
   }
 
+  private static void indexRows(Map<ResourceLocation, Integer> ids, List<UpgradeEntry> entries, List<ResourceLocation> incompatible) {
+    for (var entry : entries) {
+      ids.computeIfAbsent(entry.id(), ignored -> ids.size());
+    }
+    for (var id : incompatible) {
+      ids.computeIfAbsent(id, ignored -> ids.size());
+    }
+  }
+
+  private static void writeReferences(RegistryFriendlyByteBuf buffer, List<ResourceLocation> values, Map<ResourceLocation, Integer> ids) {
+    buffer.writeVarInt(values.size());
+    values.forEach(id -> buffer.writeVarInt(ids.get(id)));
+  }
+
+  private static List<ResourceLocation> readReferences(RegistryFriendlyByteBuf buffer, int limit, List<ResourceLocation> ids) {
+    int count = readSize(buffer, limit);
+    var result = new ArrayList<ResourceLocation>(count);
+    for (int i = 0; i < count; i++) {
+      result.add(ids.get(readSize(buffer, ids.size() - 1)));
+    }
+    return result;
+  }
+
   private static void write(RegistryFriendlyByteBuf buffer, Status status) {
     buffer.writeVarInt(status.containerId());
     buffer.writeBlockPos(status.position());
     buffer.writeVarLong(status.revision());
     buffer.writeBoolean(status.valid());
-    writeEntries(buffer, status.entries());
+    // The same installed types can appear in every owner's interpretation.
+    var ids = new LinkedHashMap<ResourceLocation, Integer>();
+    indexRows(ids, status.entries(), status.incompatible());
+    for (var binding : status.bindings()) {
+      indexRows(ids, binding.entries(), binding.incompatible());
+    }
+    if (ids.size() > 2 * UpgradeCatalog.MAX_SLOTS) {
+      throw new IllegalArgumentException("Too many distinct installed upgrade identifiers");
+    }
+    writeIds(buffer, List.copyOf(ids.keySet()));
+    writeEntries(buffer, status.entries(), ids);
     buffer.writeBoolean(status.machine() != null);
     if (status.machine() != null) {
       buffer.writeUtf(status.machine().toString(), 256);
     }
-    writeIds(buffer, status.incompatible());
+    writeReferences(buffer, status.incompatible(), ids);
     buffer.writeVarInt(status.conflictCount());
     writeIds(buffer, status.conflicts());
     buffer.writeVarLong(status.bindingRevision());
@@ -261,10 +304,14 @@ public final class UpgradeBusPayloads {
       buffer.writeUtf(binding.machine().toString(), 256);
       buffer.writeBoolean(binding.valid());
       buffer.writeBoolean(binding.active());
-      writeEntries(buffer, binding.entries());
-      writeIds(buffer, binding.incompatible());
+      writeEntries(buffer, binding.entries(), ids);
+      writeReferences(buffer, binding.incompatible(), ids);
       buffer.writeVarInt(binding.conflictCount());
       writeIds(buffer, binding.conflicts());
+    }
+    buffer.writeVarInt(status.descriptions().size());
+    for (var line : status.descriptions()) {
+      buffer.writeUtf(line, UpgradeDescriptions.MAX_LINE_LENGTH);
     }
   }
 
@@ -273,26 +320,23 @@ public final class UpgradeBusPayloads {
     var position = buffer.readBlockPos();
     long revision = buffer.readVarLong();
     boolean valid = buffer.readBoolean();
-    var entries = readEntries(buffer, FactoryUpgradeCatalog.MAX_SLOTS);
+    var ids = readIds(buffer, 2 * UpgradeCatalog.MAX_SLOTS);
+    var entries = readEntries(buffer, UpgradeCatalog.MAX_SLOTS, ids);
     var machine = buffer.readBoolean() ? ResourceLocation.parse(buffer.readUtf(256)) : null;
-    var incompatible = readIds(buffer, FactoryUpgradeCatalog.MAX_SLOTS - entries.size());
+    var incompatible = readReferences(buffer, UpgradeCatalog.MAX_SLOTS - entries.size(), ids);
     int conflictCount = buffer.readVarInt();
-    var conflicts = readIds(buffer, FactoryUpgradeRestrictions.MAX_DIAGNOSTICS);
+    var conflicts = readIds(buffer, UpgradeRestrictions.MAX_DIAGNOSTICS);
     long bindingRevision = buffer.readVarLong();
     int count = readSize(buffer, UpgradeBusBinding.MAX_BINDINGS);
     var bindings = new ArrayList<BindingView>();
-    int remainingSlots = MAX_BOUND_SLOTS;
-    int remainingIds = FactoryUpgradeRestrictions.MAX_DIAGNOSTICS;
+    int remainingIds = UpgradeRestrictions.MAX_DIAGNOSTICS;
     for (int index = 0; index < count; index++) {
       var owner = buffer.readBlockPos();
       var ownerMachine = ResourceLocation.parse(buffer.readUtf(256));
       boolean ownerValid = buffer.readBoolean();
       boolean active = buffer.readBoolean();
-      var ownerEntries = readEntries(buffer, Math.min(remainingSlots, FactoryUpgradeCatalog.MAX_SLOTS));
-      var ownerIncompatible = readIds(
-          buffer,
-          Math.min(remainingSlots - ownerEntries.size(), FactoryUpgradeCatalog.MAX_SLOTS - ownerEntries.size()));
-      remainingSlots -= ownerEntries.size() + ownerIncompatible.size();
+      var ownerEntries = readEntries(buffer, UpgradeCatalog.MAX_SLOTS, ids);
+      var ownerIncompatible = readReferences(buffer, UpgradeCatalog.MAX_SLOTS - ownerEntries.size(), ids);
       int ownerConflictCount = buffer.readVarInt();
       var ownerConflicts = readIds(buffer, remainingIds);
       remainingIds -= ownerConflicts.size();
@@ -307,6 +351,11 @@ public final class UpgradeBusPayloads {
               ownerConflictCount,
               ownerConflicts));
     }
+    int descriptionCount = readSize(buffer, UpgradeDescriptionService.MAX_BUS_LINES);
+    var descriptions = new ArrayList<String>();
+    for (int i = 0; i < descriptionCount; i++) {
+      descriptions.add(buffer.readUtf(UpgradeDescriptions.MAX_LINE_LENGTH));
+    }
     return new Status(
         container,
         position,
@@ -318,6 +367,7 @@ public final class UpgradeBusPayloads {
         conflictCount,
         conflicts,
         bindingRevision,
-        bindings);
+        bindings,
+        descriptions);
   }
 }

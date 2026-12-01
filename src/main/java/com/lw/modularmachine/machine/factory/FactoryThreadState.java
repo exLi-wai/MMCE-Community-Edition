@@ -1,8 +1,9 @@
 package com.lw.modularmachine.machine.factory;
 
-import com.lw.modularmachine.api.upgrade.FactoryUpgradeSnapshot;
+import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import java.util.Objects;
 import net.minecraft.resources.ResourceLocation;
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 
 /**
  * Immutable independent logical recipe-thread state owned by a factory
@@ -19,13 +20,13 @@ public record FactoryThreadState(
     State state,
     Reason reason,
     long revision,
-    FactoryUpgradeSnapshot upgradeSnapshot) {
+    UpgradeSnapshot upgradeSnapshot) {
   public static final int MIN_PRIORITY = -100_000;
   public static final int MAX_PRIORITY = 100_000;
 
   public FactoryThreadState {
     if (threadId == null
-        || !threadId.matches("[a-zA-Z0-9_.-]{1,64}")
+        || !RecipeExecutionOptions.validThreadName(threadId)
         || machineId == null
         || priority < MIN_PRIORITY
         || priority > MAX_PRIORITY
@@ -121,7 +122,7 @@ public record FactoryThreadState(
     if (nextLimit == parallelLimit && nextUpgradeRevision == upgradeRevision) {
       return this;
     }
-    var nextSnapshot = new FactoryUpgradeSnapshot(
+    var nextSnapshot = new UpgradeSnapshot(
         nextUpgradeRevision,
         nextLimit,
         upgradeSnapshot.speedNumerator(),
@@ -145,7 +146,7 @@ public record FactoryThreadState(
         nextSnapshot);
   }
 
-  public FactoryThreadState withUpgradeSnapshot(FactoryUpgradeSnapshot snapshot) {
+  public FactoryThreadState withUpgradeSnapshot(UpgradeSnapshot snapshot) {
     if (snapshot == null || snapshot.revision() < upgradeRevision) {
       throw new IllegalArgumentException("Invalid factory upgrade snapshot revision");
     }
@@ -206,6 +207,8 @@ public record FactoryThreadState(
     MISSING_FLUID_OUTPUT,
     MISSING_CHEMICAL_INPUT,
     MISSING_CHEMICAL_OUTPUT,
-    MISSING_ENERGY_OUTPUT
+    MISSING_ENERGY_OUTPUT,
+    WAITING_RESOURCE,
+    MISSING_RESOURCE_INPUT
   }
 }

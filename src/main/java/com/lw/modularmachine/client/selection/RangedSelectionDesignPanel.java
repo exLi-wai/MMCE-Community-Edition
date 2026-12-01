@@ -6,7 +6,9 @@ import com.lw.modularmachine.machine.selection.RangedSelectionData;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.PartEdit;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Settings;
-import com.lw.modularmachine.util.client.gui.GuiTextures;
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
+import com.lw.modularmachine.util.client.gui.GuiButtons;
+import static com.lw.modularmachine.util.client.gui.GuiPanelDraw.trimmedText;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -20,10 +22,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
@@ -44,15 +46,6 @@ final class RangedSelectionDesignPanel {
 
   private static final Direction[] DIRECTIONS = {Direction.SOUTH, Direction.NORTH, Direction.WEST, Direction.EAST,
       Direction.UP, Direction.DOWN};
-  private static final GuiTextures.NineSlice BUTTON = new GuiTextures.NineSlice(
-      ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/button.png"),
-      0,
-      0,
-      200,
-      20,
-      200,
-      20,
-      2);
 
   private static final class Form {
     final Map<String, String> values = new LinkedHashMap<>();
@@ -64,6 +57,11 @@ final class RangedSelectionDesignPanel {
   }
 
   private record Bounds(int left, int top, int width, int height) {
+    ScreenRectangle tab(Page page) {
+      int tabWidth = (width - 20) / 3;
+      return new ScreenRectangle(left + 8 + page.ordinal() * (tabWidth + 2), top + 6, tabWidth, 18);
+    }
+
     int bottom() {
       return top + height;
     }
@@ -220,7 +218,6 @@ final class RangedSelectionDesignPanel {
       result.values.put("file_name", draft.fileName());
       result.values.put("target_file", draft.targetFile());
       result.values.put("append", Boolean.toString(draft.append()));
-      result.values.put("deduplicate", Boolean.toString(draft.deduplicate()));
       result.values.put("include_air", Boolean.toString(draft.includeAir()));
       result.values.put("requires_blueprint", Boolean.toString(draft.requiresBlueprint()));
       result.values.put("has_factory", Boolean.toString(draft.hasFactory()));
@@ -260,11 +257,10 @@ final class RangedSelectionDesignPanel {
 
   private void globalPage() {
     var draft = RangedSelectionClient.design();
-    label(tr("files_draft"));
+    label(tr("export_mode_help"));
     field("file_name", tr("file_name"), 256, false, !flag("append"));
     toggle("append");
     field("target_file", tr("target_file"), 256, false, flag("append"));
-    toggle("deduplicate");
     toggle("include_air");
     field("color", tr("color"), 7, false, true);
     label(tr("color_help"));
@@ -392,8 +388,7 @@ final class RangedSelectionDesignPanel {
       Component name = tr(key);
       if (key.startsWith("step_") || key.startsWith("origin_")) {
         int split = key.lastIndexOf('_');
-        name = tr(key.substring(0, split)).copy()
-            .append(" " + key.substring(split + 1).toUpperCase(java.util.Locale.ROOT));
+        name = tr(key.substring(0, split)).copy().append(" " + key.substring(split + 1).toUpperCase(Locale.ROOT));
       }
       field = new EditBox(font, 0, 0, width, 18, name);
       field.setMaxLength(maximum);
@@ -577,14 +572,13 @@ final class RangedSelectionDesignPanel {
   private boolean applyGlobal() {
     var draft = RangedSelectionClient.design();
     String fileName = value("file_name").strip(), targetFile = value("target_file").strip();
-    boolean append = flag("append"), deduplicate = flag("deduplicate"), includeAir = flag("include_air");
+    boolean append = flag("append"), includeAir = flag("include_air");
     boolean requiresBlueprint = flag("requires_blueprint"), hasFactory = flag("has_factory"),
         factoryOnly = flag("factory_only");
     String color = colorValue();
     if (draft.fileName().equals(fileName)
         && draft.targetFile().equals(targetFile)
         && draft.append() == append
-        && draft.deduplicate() == deduplicate
         && draft.includeAir() == includeAir
         && draft.requiresBlueprint() == requiresBlueprint
         && draft.hasFactory() == hasFactory
@@ -592,9 +586,9 @@ final class RangedSelectionDesignPanel {
         && draft.color().equals(color)) {
       return true;
     }
-    boolean capture = draft.deduplicate() != deduplicate || draft.includeAir() != includeAir;
+    boolean capture = draft.append() != append || draft.includeAir() != includeAir;
     return RangedSelectionClient.update(
-        current -> current.withOptions(fileName, append, targetFile, deduplicate, includeAir)
+        current -> current.withOptions(fileName, append, targetFile, includeAir)
             .withMachineFlags(requiresBlueprint, hasFactory, factoryOnly).withColor(color),
         capture,
         false);
@@ -753,19 +747,28 @@ final class RangedSelectionDesignPanel {
     }
     graphics.fill(area.left(), area.top(), area.left() + area.width(), area.bottom(), 0xE6D5D5D5);
     graphics.renderOutline(area.left(), area.top(), area.width(), area.height(), 0xFF555555);
-    int tabWidth = (area.width() - 20) / 3;
     for (var tab : Page.values()) {
-      var control = new Control(tr(tab.label), tab.ordinal() * (tabWidth + 2), 0, tabWidth, true, () -> {
-      });
-      drawControl(graphics, control, area.left() + 8, area.top() + 6, mouseX, mouseY);
-      if (tab == page) {
-        graphics.renderOutline(area.left() + 8 + control.x(), area.top() + 6, tabWidth, 18, 0xFF205A70);
-      }
+      var bounds = area.tab(tab);
+      boolean highlighted = tab == page || bounds.containsPoint(mouseX, mouseY);
+      GuiButtons.Style.DESIGN.draw(
+          graphics,
+          font,
+          bounds.left(),
+          bounds.top(),
+          bounds.width(),
+          bounds.height(),
+          tr(tab.label),
+          true,
+          highlighted);
     }
-    Component hovered = null;
     int bodyLeft = area.left() + 8, bodyTop = area.bodyTop() - form.scroll;
-    graphics.enableScissor(area.left() + 2, area.bodyTop(), area.left() + area.width() - 2, area.bodyBottom());
-    try {
+    var body = new ScreenRectangle(
+        area.left() + 2,
+        area.bodyTop(),
+        area.width() - 4,
+        area.bodyBottom() - area.bodyTop());
+    var hovered = GuiPanelDraw.clipped(graphics, body, () -> {
+      Component hoveredLabel = null;
       for (var label : labels) {
         int y = bodyTop + label.y();
         for (var line : font.split(label.text(), area.bodyWidth())) {
@@ -779,9 +782,9 @@ final class RangedSelectionDesignPanel {
         if (bodyTop + control.y() + 18 <= area.bodyTop() || bodyTop + control.y() >= area.bodyBottom()) {
           continue;
         }
-        drawControl(graphics, control, bodyLeft, bodyTop, mouseX, mouseY);
-        if (area.bodyContains(mouseX, mouseY) && control.contains(mouseX, mouseY, bodyLeft, bodyTop)) {
-          hovered = control.label();
+        boolean overControl = drawControl(graphics, control, bodyLeft, bodyTop, mouseX, mouseY);
+        if (overControl && area.bodyContains(mouseX, mouseY)) {
+          hoveredLabel = control.label();
         }
       }
       for (var field : fields) {
@@ -789,18 +792,12 @@ final class RangedSelectionDesignPanel {
           field.widget().render(graphics, mouseX, mouseY, partial);
         }
       }
-    } finally {
-      graphics.disableScissor();
-    }
-    var apply = applyControl();
+      return hoveredLabel;
+    });
+    var apply = applyControl(area);
     drawControl(graphics, apply, area.left() + 8, area.bottom() - 40, mouseX, mouseY);
-    graphics.drawString(
-        font,
-        font.plainSubstrByWidth(form.status.getString(), area.bodyWidth()),
-        area.left() + 8,
-        area.bottom() - 15,
-        form.error ? 0xFFAA0000 : 0xFF606060,
-        false);
+    int statusColor = form.error ? 0xFFAA0000 : 0xFF606060;
+    trimmedText(graphics, font, form.status, area.left() + 8, area.bottom() - 15, area.bodyWidth(), statusColor);
     int maximum = maximumScroll(area);
     int track = area.bodyBottom() - area.bodyTop();
     if (maximum > 0 && track > 0) {
@@ -816,25 +813,17 @@ final class RangedSelectionDesignPanel {
     }
   }
 
-  private Control applyControl() {
+  private Control applyControl(Bounds area) {
     boolean active = page != Page.PART || RangedSelectionClient.partEditor() != null;
-    return new Control(tr(page == Page.PART ? "save_part" : "apply"), 0, 0, bounds().bodyWidth(), active, this::apply);
+    return new Control(tr(page == Page.PART ? "save_part" : "apply"), 0, 0, area.bodyWidth(), active, this::apply);
   }
 
-  private void drawControl(GuiGraphics graphics, Control control, int left, int top, int mouseX, int mouseY) {
+  private boolean drawControl(GuiGraphics graphics, Control control, int left, int top, int mouseX, int mouseY) {
     int x = left + control.x(), y = top + control.y();
-    GuiTextures.blitNineSlice(graphics, BUTTON, x, y, control.width(), 18);
-    String text = font.plainSubstrByWidth(control.label().getString(), Math.max(1, control.width() - 6));
-    graphics.drawString(
-        font,
-        text,
-        x + (control.width() - font.width(text)) / 2,
-        y + 5,
-        control.enabled() ? 0xFF202020 : 0xFF888888,
-        false);
-    if (control.enabled() && control.contains(mouseX, mouseY, left, top)) {
-      graphics.renderOutline(x, y, control.width(), 18, 0xFF205A70);
-    }
+    boolean hovered = control.contains(mouseX, mouseY, left, top);
+    GuiButtons.Style.DESIGN
+        .draw(graphics, font, x, y, control.width(), 18, control.label(), control.enabled(), hovered);
+    return hovered;
   }
 
   boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -845,27 +834,20 @@ final class RangedSelectionDesignPanel {
       return true;
     }
     var area = bounds();
-    int tabWidth = (area.width() - 20) / 3;
-    if (mouseY >= area.top() + 6 && mouseY < area.top() + 24) {
-      for (var tab : Page.values()) {
-        int x = area.left() + 8 + tab.ordinal() * (tabWidth + 2);
-        if (mouseX >= x && mouseX < x + tabWidth) {
-          if (tab != page && !commitPending()) {
-            return true;
-          }
+    int pixelX = (int) Math.floor(mouseX), pixelY = (int) Math.floor(mouseY);
+    for (var tab : Page.values()) {
+      if (area.tab(tab).containsPoint(pixelX, pixelY)) {
+        if (tab == page || commitPending()) {
           host.focusDesignField(null);
           page = tab;
           rebuild();
-          return true;
         }
+        return true;
       }
     }
-    var apply = applyControl();
+    var apply = applyControl(area);
     if (apply.contains(mouseX, mouseY, area.left() + 8, area.bottom() - 40)) {
-      host.focusDesignField(null);
-      if (apply.enabled()) {
-        apply.action().run();
-      }
+      press(apply);
       return true;
     }
     if (area.bodyContains(mouseX, mouseY)) {
@@ -878,16 +860,20 @@ final class RangedSelectionDesignPanel {
       }
       for (var control : controls) {
         if (control.contains(mouseX, mouseY, area.left() + 8, area.bodyTop() - form.scroll)) {
-          host.focusDesignField(null);
-          if (control.enabled()) {
-            control.action().run();
-          }
+          press(control);
           return true;
         }
       }
     }
     host.focusDesignField(null);
     return true;
+  }
+
+  private void press(Control control) {
+    host.focusDesignField(null);
+    if (control.enabled()) {
+      control.action().run();
+    }
   }
 
   boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {

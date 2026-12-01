@@ -1,0 +1,19 @@
+package com.lw.modularmachine.menu;
+
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.level.block.entity.BlockEntity;
+
+/** Resolves the block entity named in a menu's opening data. */
+final class MenuBlockEntities {
+  private MenuBlockEntities() {
+  }
+
+  static <T extends BlockEntity> T read(Inventory inventory, FriendlyByteBuf data, Class<T> type, String name) {
+    var entity = inventory.player.level().getBlockEntity(data.readBlockPos());
+    if (type.isInstance(entity)) {
+      return type.cast(entity);
+    }
+    throw new IllegalStateException("Missing " + name + " while opening menu");
+  }
+}

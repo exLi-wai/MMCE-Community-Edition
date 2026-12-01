@@ -2,6 +2,7 @@ package com.lw.modularmachine.machine.recipe.search;
 
 import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.smart.SmartNumberRequirement;
+import com.lw.modularmachine.machine.recipe.RecipeOutputClaims;
 import java.util.List;
 import java.util.Objects;
 
@@ -21,7 +22,9 @@ public record RecipeCandidate<K>(
       throw new IllegalArgumentException("Recipe id is required");
     }
     inputs = List.copyOf(Objects.requireNonNull(inputs, "inputs"));
-    outputs = List.copyOf(Objects.requireNonNull(outputs, "outputs"));
+    if (!(outputs instanceof RecipeOutputClaims.FrozenRows<?>)) {
+      outputs = List.copyOf(Objects.requireNonNull(outputs, "outputs"));
+    }
     interfaceInputs = List.copyOf(interfaceInputs);
   }
 
@@ -36,7 +39,10 @@ public record RecipeCandidate<K>(
     return new RecipeCandidate<>(id, 0, List.of(), outputs);
   }
 
-  public record Input<K>(K key, long count, double chance, boolean parallelUnaffected) {
+  public record Input<K>(K key, long count, double chance, boolean parallelUnaffected, long minimumCount) {
+    public Input(K key, long count, double chance, boolean parallelUnaffected) {
+      this(key, count, chance, parallelUnaffected, count);
+    }
     public Input(K key, long count) {
       this(key, count, 1.0D, false);
     }
@@ -49,6 +55,8 @@ public record RecipeCandidate<K>(
       Objects.requireNonNull(key, "key");
       if (key instanceof String text && text.isBlank()
           || count <= 0
+          || minimumCount < 0
+          || minimumCount > count
           || !Double.isFinite(chance)
           || chance < 0
           || chance > 1) {
@@ -57,7 +65,10 @@ public record RecipeCandidate<K>(
     }
   }
 
-  public record Output<K>(K key, long count, boolean parallelUnaffected) {
+  public record Output<K>(K key, long count, boolean parallelUnaffected, boolean ignoreOutputCheck) {
+    public Output(K key, long count, boolean parallelUnaffected) {
+      this(key, count, parallelUnaffected, false);
+    }
     public Output(K key, long count) {
       this(key, count, false);
     }

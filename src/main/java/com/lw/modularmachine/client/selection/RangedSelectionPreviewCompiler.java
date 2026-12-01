@@ -146,7 +146,7 @@ final class RangedSelectionPreviewCompiler {
     }
     if (!mainDone) {
       if (main == null) {
-        main = positions(design.main());
+        main = positions(design.captureMain());
       }
       if (!main.hasNext()) {
         mainDone = true;
@@ -161,10 +161,7 @@ final class RangedSelectionPreviewCompiler {
         return;
       }
       if (assigned.contains(position.asLong())) {
-        if (!design.deduplicate()) {
-          throw new Failure("preview_main_overlap", position.toShortString());
-        }
-        return;
+        throw new Failure("preview_main_overlap", position.toShortString());
       }
       part(fixed, fixedDeclarations, null, position, SelectionGeometry.local(position, origin, orientation), state);
       return;
@@ -212,7 +209,7 @@ final class RangedSelectionPreviewCompiler {
       this.source = source;
       this.key = key;
       for (var box : new Box[]{source.body(), source.start(), source.end()}) {
-        if (box != null && design.controller() != null && contains(box, design.controller())) {
+        if (box != null && design.controller() != null && box.contains(design.controller())) {
           throw new Failure("preview_controller_dynamic");
         }
       }
@@ -272,7 +269,8 @@ final class RangedSelectionPreviewCompiler {
           step,
           headDeclarations,
           bodyDeclarations,
-          tailDeclarations);
+          tailDeclarations
+      );
     }
   }
 
@@ -317,10 +315,11 @@ final class RangedSelectionPreviewCompiler {
   private LocalState localState(BlockState state) {
     var values = new LinkedHashMap<Property<?>, Comparable<?>>();
     for (var entry : state.getValues().entrySet()) {
-      var value = entry.getValue();
-      if (value instanceof Direction direction) {
+      Comparable<?> value = entry.getValue();
+      Object capturedValue = value;
+      if (capturedValue instanceof Direction direction) {
         value = orientation.toLocalDirection(direction);
-      } else if (value instanceof Direction.Axis axis) {
+      } else if (capturedValue instanceof Direction.Axis axis) {
         value = orientation.toLocalAxis(axis);
       }
       if (!entry.getKey().getPossibleValues().contains(value)) {
@@ -372,8 +371,7 @@ final class RangedSelectionPreviewCompiler {
         if (declaration.has("properties") || declaration.has("properties_space")) {
           throw new Failure("preview_property", names.getFirst());
         }
-        ports = Stream
-            .concat(
+        ports = Stream.concat(
                 MachineRegistries.PORTS.values().stream().map(holder -> holder.get()),
                 MachineRegistries.NETWORK_PORTS.values().stream().map(holder -> holder.get()))
             .filter(block -> block.kind() == port).map(Block::defaultBlockState).iterator();
@@ -481,22 +479,7 @@ final class RangedSelectionPreviewCompiler {
     if (box == null) {
       return List.<BlockPos>of().iterator();
     }
-    return BlockPos.betweenClosed(
-        Math.min(box.first().getX(), box.second().getX()),
-        Math.min(box.first().getY(), box.second().getY()),
-        Math.min(box.first().getZ(), box.second().getZ()),
-        Math.max(box.first().getX(), box.second().getX()),
-        Math.max(box.first().getY(), box.second().getY()),
-        Math.max(box.first().getZ(), box.second().getZ())).iterator();
-  }
-
-  private static boolean contains(Box box, BlockPos position) {
-    return position.getX() >= Math.min(box.first().getX(), box.second().getX())
-        && position.getX() <= Math.max(box.first().getX(), box.second().getX())
-        && position.getY() >= Math.min(box.first().getY(), box.second().getY())
-        && position.getY() <= Math.max(box.first().getY(), box.second().getY())
-        && position.getZ() >= Math.min(box.first().getZ(), box.second().getZ())
-        && position.getZ() <= Math.max(box.first().getZ(), box.second().getZ());
+    return box.positions().iterator();
   }
 
   static Component detail(Throwable failure) {

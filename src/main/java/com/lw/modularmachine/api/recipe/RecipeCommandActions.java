@@ -37,9 +37,7 @@ public final class RecipeCommandActions {
       if (id.toString().length() > 256
           || machine.toString().length() > 256
           || recipe.isPresent() && recipe.get().toString().length() > 256
-          || type != RecipeLifecycleEvents.Type.STARTED
-              && type != RecipeLifecycleEvents.Type.TICK
-              && type != RecipeLifecycleEvents.Type.FINISHED
+          || type != RecipeLifecycleEvents.Type.STARTED && type != RecipeLifecycleEvents.Type.TICK && type != RecipeLifecycleEvents.Type.FINISHED
           || interval < 1
           || type != RecipeLifecycleEvents.Type.TICK && interval != 1
           || permissionLevel < 0

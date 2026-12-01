@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [ "gig", "iri", "ror" ],
+  "key": {
+    "r": { "tag": "c:dusts/redstone" },
+    "g": { "tag": "c:ingots/gold" },
+    "i": { "tag": "c:ingots/iron" },
+    "o": { "tag": "c:dusts/glowstone" }
+  },
+  "result": { "id": "mmcece:modularium_ingot", "count": 5 }
+}

@@ -3,7 +3,9 @@ plugins {
     id 'maven-publish'
     id 'net.neoforged.moddev' version '2.0.148'
     id 'idea'
+    /*
     id 'com.diffplug.spotless' version '8.10.4'
+    */
 }
 
 tasks.named('wrapper', Wrapper).configure {
@@ -133,6 +135,8 @@ configurations {
 dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+    // Vanilla's narration collector resolves text through the built-in Minecraft language resources.
+    testRuntimeOnly files(tasks.named('createMinecraftArtifacts').flatMap { it.resourcesArtifact })
     // Required tooltip integration, present at compile time and runtime.
     implementation "curse.maven:jade-324717:${jade_file_id}"
     implementation "curse.maven:kubejs-238086:${kubejs_file_id}"
@@ -154,6 +158,10 @@ dependencies {
     compileOnly 'com.github.Towdium:PinIn:1.6.0'
     compileOnly "curse.maven:mek-268560:${mek_file_id}"
     compileOnly "curse.maven:appmek-574300:${appmek_file_id}"
+    compileOnly "curse.maven:PneumaticCraft-281849:${PneumaticCraft_file_id}"
+    compileOnly "curse.maven:apptt-1718689:${apptt_file_id}"
+    compileOnly "curse.maven:Embers-1579725:${embers_file_id}"
+    compileOnly "curse.maven:Athena-841890:${athena_file_id}"
 
     localRuntime "mezz.jei:jei-1.21.1-neoforge:${jei_version}"
     localRuntime "dev.latvian.mods:rhino:${rhino_version}"
@@ -170,6 +178,11 @@ dependencies {
     localRuntime("vazkii.botania:botania-neoforge-1.21.1:${botania_version}") {exclude group: 'mezz.jei'}
     localRuntime "curse.maven:mek-268560:${mek_file_id}"
     localRuntime "curse.maven:appmek-574300:${appmek_file_id}"
+    localRuntime "curse.maven:PneumaticCraft-281849:${PneumaticCraft_file_id}"
+    localRuntime "curse.maven:apptt-1718689:${apptt_file_id}"
+    localRuntime "curse.maven:Embers-1579725:${embers_file_id}"
+    localRuntime "curse.maven:Athena-841890:${athena_file_id}"
+    localRuntime "curse.maven:emi-580555:${emi_file_id}"
 }
 
 tasks.named('test', Test).configure {
@@ -217,7 +230,7 @@ idea {
         downloadJavadoc = true
     }
 }
-
+/*
 spotless {
     java {
         eclipse('4.35').configProperties(file('eclipse-formatter.properties').text)
@@ -226,6 +239,11 @@ spotless {
             '(?m)^([ \\t]*(?:(?:public|protected|private|abstract|final|static|sealed|non-sealed)\\s+)*(?:class|interface)\\s+[A-Za-z_$][A-Za-z0-9_$]*[^\\r\\n]*)\\r?\\n[ \\t]+(?=(?:extends|implements)\\b)',
             '$1 ')
         removeUnusedImports()
+        replaceRegex(
+            'keep imports contiguous',
+            '(?m)^(import [^\\r\\n]+;)\\r?\\n(?:[ \\t]*\\r?\\n)+(?=import )',
+            '$1\n')
         trimTrailingWhitespace()
     }
 }
+ */

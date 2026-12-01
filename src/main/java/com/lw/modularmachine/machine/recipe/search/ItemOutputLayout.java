@@ -1,7 +1,9 @@
 package com.lw.modularmachine.machine.recipe.search;
 
+import com.lw.modularmachine.machine.PortKind;
 import com.lw.modularmachine.machine.recipe.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.RecipePortSnapshot;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -13,47 +15,87 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.ApiStatus;
 
 /**
- * Detached output slot images and their shared capacity domain. Nothing is
- * inserted during planning.
+ * Detached item-output slot images and their shared capacity domain. Full
+ * resource tickets are accepted, but input storage never contributes space.
+ * Nothing is inserted during planning.
  */
 @ApiStatus.Internal
 public final class ItemOutputLayout {
-  private record Slot(String part, int index, ItemStack before, ItemSlotDomain domain) {
+  private record Slot(RecipePortSnapshot port, int index, ItemSlotDomain domain) {
   }
 
   private final List<Slot> slots;
-  private final Map<String, List<ItemStack>> images;
   private final ResourceSnapshot<ItemResourceKey> snapshot;
 
   public ItemOutputLayout(RecipeExecutionTicket ticket, Set<ItemResourceKey> keys) {
-    var refs = new ArrayList<Slot>();
-    var spaces = new ArrayList<ResourceSnapshot.OutputSlot<ItemResourceKey>>();
-    var copied = new HashMap<String, List<ItemStack>>();
-    var limitsBySize = new HashMap<ItemSlotDomain, Map<ItemResourceKey, Long>>();
-    for (var port : ticket.ports()) {
-      var items = port.items();
-      copied.put(port.partId(), items);
-      for (int i = 0; i < items.size(); i++) {
-        var stack = items.get(i);
+    this(new Capture(ticket, keys).finish());
+  }
+
+  private ItemOutputLayout(Capture capture) {
+    slots = List.copyOf(capture.refs);
+    snapshot = new ResourceSnapshot<>(capture.ticket.structureRevision(), Map.of(), capture.spaces);
+  }
+
+  public static final class Capture {
+    private final RecipeExecutionTicket ticket;
+    private final Set<ItemResourceKey> keys;
+    private final List<Slot> refs = new ArrayList<>();
+    private final List<ResourceSnapshot.OutputSlot<ItemResourceKey>> spaces = new ArrayList<>();
+    private final Map<ItemSlotDomain, ResourceSnapshot.SlotLimit<ItemResourceKey>> limitsBySize = new HashMap<>();
+    private int portIndex, slot;
+
+    public Capture(RecipeExecutionTicket ticket, Set<ItemResourceKey> keys) {
+      this.ticket = ticket;
+      this.keys = Set.copyOf(keys);
+    }
+
+    public int advance(int budget) {
+      int used = 0;
+      while (portIndex < ticket.ports().size() && used < budget) {
+        used++;
+        var port = ticket.ports().get(portIndex);
+        if (port.kind() != PortKind.ITEM_OUTPUT || slot == port.itemSlotCount()) {
+          portIndex++;
+          slot = 0;
+          continue;
+        }
+        int i = slot++;
         int limit = port.slotLimits().get(i);
         var domain = new ItemSlotDomain(limit, port.selector(), port.bulkItems());
-        var limits = limitsBySize.computeIfAbsent(domain, current -> current.limits(keys));
-        refs.add(new Slot(port.partId(), i, stack, domain));
-        spaces.add(
-            new ResourceSnapshot.OutputSlot<>(
-                stack.isEmpty() ? null : ItemResourceKey.of(stack).withSelector(port.selector()),
-                stack.getCount(),
-                limit,
-                limits));
+        var limits = limitsBySize.computeIfAbsent(domain, current -> current.outputLimits(keys));
+        refs.add(new Slot(port, i, domain));
+        spaces.add(new ResourceSnapshot.OutputSlot<>(port.itemKey(i), port.itemAmount(i), limit, limits));
       }
+      return used;
     }
-    slots = List.copyOf(refs);
-    images = Map.copyOf(copied);
-    snapshot = new ResourceSnapshot<>(ticket.structureRevision(), Map.of(), spaces);
+
+    private Capture finish() {
+      advance(Integer.MAX_VALUE);
+      return this;
+    }
+
+    public boolean complete() {
+      return portIndex == ticket.ports().size();
+    }
+
+    public ItemOutputLayout layout() {
+      if (!complete()) {
+        throw new IllegalStateException("Incomplete item output capture");
+      }
+      return new ItemOutputLayout(this);
+    }
   }
 
   public ResourceSnapshot<ItemResourceKey> snapshot() {
     return snapshot;
+  }
+
+  public Set<String> targetParts(RecipePlan<ItemResourceKey> placement) {
+    var targets = new HashSet<String>();
+    for (var insertion : placement.insertions()) {
+      targets.add(slots.get(insertion.slot()).port().partId());
+    }
+    return targets;
   }
 
   public Map<String, NonNullList<ItemStack>> prepare(RecipePlan<ItemResourceKey> placement) {
@@ -64,26 +106,20 @@ public final class ItemOutputLayout {
         throw new IllegalArgumentException("Output slot claimed twice");
       }
       var slot = slots.get(insertion.slot());
-      var contents = changed.computeIfAbsent(slot.part(), part -> {
-        var image = images.get(part);
-        var result = NonNullList.withSize(image.size(), ItemStack.EMPTY);
-        for (int i = 0; i < image.size(); i++) {
-          result.set(i, image.get(i));
-        }
-        return result;
-      });
+      var contents = changed.computeIfAbsent(slot.port().partId(), part -> slot.port().copyItemContents());
+      var before = contents.get(slot.index());
       int amount = Math.toIntExact(insertion.count());
-      int total = Math.addExact(slot.before().getCount(), amount);
+      int total = Math.addExact(before.getCount(), amount);
       if (amount <= 0 || total > slot.domain().capacityFor(insertion.key())) {
         throw new IllegalStateException("Output stack limit exceeded");
       }
-      if (slot.before().isEmpty()) {
+      if (before.isEmpty()) {
         contents.set(slot.index(), insertion.key().stack(1).copyWithCount(total));
       } else {
-        if (!insertion.key().matches(slot.before())) {
+        if (!insertion.key().matches(before)) {
           throw new IllegalStateException("Output component mismatch");
         }
-        contents.set(slot.index(), slot.before().copyWithCount(total));
+        contents.set(slot.index(), before.copyWithCount(total));
       }
     }
     return Map.copyOf(changed);

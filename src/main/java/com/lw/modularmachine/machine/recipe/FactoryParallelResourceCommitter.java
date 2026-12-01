@@ -1,17 +1,21 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.api.component.ResourceType;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.TickStatus;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements;
-import com.lw.modularmachine.machine.factory.UpgradeLifecyclePublisher;
+import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
-import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity.StartCostLease;
 import com.lw.modularmachine.machine.PortKind;
 import com.lw.modularmachine.machine.factory.FactoryRunSet;
-import com.lw.modularmachine.api.upgrade.FactoryUpgradeRuntimeData.Phase;
-import com.lw.modularmachine.machine.factory.FactoryUpgradeStartCosts;
-import com.lw.modularmachine.machine.factory.FactoryUpgradeTickCosts;
+import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData.Phase;
+import com.lw.modularmachine.machine.upgrade.UpgradeStartCosts;
+import com.lw.modularmachine.machine.upgrade.UpgradeTickCosts;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -21,54 +25,32 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
-import net.neoforged.neoforge.fluids.FluidStack;
 
 /** Atomic per-tick fee transaction for every run in a parallel set. */
 public final class FactoryParallelResourceCommitter {
-  public enum Result {
-    ADVANCED,
-    WAITING_ENERGY,
-    WAITING_FLUID,
-    WAITING_CHEMICAL,
-    WAITING_UPGRADE,
-    UPGRADE_ERROR,
-    STALE,
-    UPGRADE_PENDING,
-    MISSING_ENERGY_INPUT,
-    MISSING_ENERGY_OUTPUT,
-    OUTPUT_BLOCKED,
-    MISSING_FLUID_INPUT,
-    MISSING_CHEMICAL_INPUT
-  }
-
-  private record EnergyDebit(RecipeExecutionTicket.PortSnapshot port, long amount) {
-  }
-
-  private record FluidDebit(RecipeExecutionTicket.PortSnapshot port, FluidStack amount) {
-  }
 
   private FactoryParallelResourceCommitter() {
   }
 
-  public static Result tick(FactoryControllerBlockEntity factory, String threadId, FactoryRunSet set) {
+  public static FactoryRunResourceResult tick(FactoryControllerBlockEntity factory, String threadId, FactoryRunSet set) {
     if (!(factory.getLevel() instanceof ServerLevel level)
         || set.runs().isEmpty()
         || UpgradeLifecyclePublisher.isDispatching(factory)) {
-      return Result.STALE;
+      return FactoryRunResourceResult.STALE;
     }
     var activeRuns = set.runs().stream().filter(run -> !run.pendingOutput()).toList();
     if (activeRuns.isEmpty()) {
-      return Result.STALE;
+      return FactoryRunResourceResult.STALE;
     }
     if (activeRuns.stream().anyMatch(run -> run.lastProgressTick() == level.getGameTime())) {
-      return Result.STALE;
+      return FactoryRunResourceResult.STALE;
     }
     if (!factory.canCommitStructure()
-        || activeRuns.stream().anyMatch(run -> !run.matchesBindings(factory.registration().pattern.definition))) {
-      return Result.STALE;
+        || activeRuns.stream().anyMatch(run -> !run.matchesBindings(factory.registration().pattern))) {
+      return FactoryRunResourceResult.STALE;
     }
     if (activeRuns.stream().anyMatch(run -> !PatternRunSources.available(factory, run))) {
-      return Result.STALE;
+      return FactoryRunResourceResult.STALE;
     }
     long instances = 0;
     try {
@@ -76,165 +58,125 @@ public final class FactoryParallelResourceCommitter {
         instances = Math.addExact(instances, run.parallelInstances());
       }
     } catch (ArithmeticException overflow) {
-      return Result.UPGRADE_ERROR;
+      return FactoryRunResourceResult.UPGRADE_ERROR;
     }
     var tickCosts = factory.upgradeRuntimeWork().prepare(threadId, activeRuns);
-    if (tickCosts.status() == FactoryUpgradeTickCosts.Status.INSUFFICIENT) {
-      return Result.WAITING_UPGRADE;
+    if (tickCosts.status() == UpgradeTickCosts.Status.INSUFFICIENT) {
+      return FactoryRunResourceResult.WAITING_UPGRADE;
     }
-    if (tickCosts.status() == FactoryUpgradeTickCosts.Status.PENDING) {
-      return Result.UPGRADE_PENDING;
+    if (tickCosts.status() == UpgradeTickCosts.Status.PENDING) {
+      return FactoryRunResourceResult.UPGRADE_PENDING;
     }
-    if (tickCosts.status() != FactoryUpgradeTickCosts.Status.READY) {
-      return Result.UPGRADE_ERROR;
+    if (tickCosts.status() != UpgradeTickCosts.Status.READY) {
+      return FactoryRunResourceResult.UPGRADE_ERROR;
     }
     var energyOutputs = EnergyOutputTransactions.prepare(factory, activeRuns);
     if (energyOutputs.status() != EnergyOutputTransactions.Status.READY) {
       return switch (energyOutputs.status()) {
-        case MISSING_PORT -> Result.MISSING_ENERGY_OUTPUT;
-        case BLOCKED -> Result.OUTPUT_BLOCKED;
-        default -> Result.STALE;
+        case MISSING_PORT -> FactoryRunResourceResult.MISSING_ENERGY_OUTPUT;
+        case BLOCKED -> FactoryRunResourceResult.OUTPUT_BLOCKED;
+        default -> FactoryRunResourceResult.STALE;
       };
     }
-    var energyRequirements = new LinkedHashMap<String, Long>();
-    var fluidRequirements = new LinkedHashMap<FrozenItemRun, FluidStack>();
+    Map<String, Long> energyRequirements;
     try {
-      for (var run : activeRuns) {
-        if (run.energyPerTick() > 0) {
-          energyRequirements.merge(run.selectors().energyInput(), run.energyPerTick(), Math::addExact);
-        }
-        var fluid = run.fluidPerTick(level.registryAccess());
-        if (!fluid.isEmpty()) {
-          fluidRequirements.put(run, fluid);
-        }
-      }
+      energyRequirements = energyRequirements(activeRuns);
     } catch (ArithmeticException overflow) {
-      return Result.STALE;
+      return FactoryRunResourceResult.STALE;
     }
-    var energyTicket = energyRequirements.isEmpty() ? null : RecipeExecutionTicket.captureEnergyInputs(factory)
-        .orElse(null);
+    var energyTicket = energyRequirements.isEmpty() ? null : energyOutputs.inputs(factory).orElse(null);
     if (!energyRequirements.isEmpty() && energyTicket == null) {
-      return Result.WAITING_ENERGY;
-    }
-    var fluidTicket = fluidRequirements.isEmpty() ? null : RecipeExecutionTicket.captureFluidInputs(factory)
-        .orElse(null);
-    if (!fluidRequirements.isEmpty() && fluidTicket == null) {
-      return Result.WAITING_FLUID;
-    }
-    if (fluidTicket != null && activeRuns.stream().anyMatch(run -> !run.matchesInputGroups(fluidTicket))) {
-      return Result.STALE;
+      return FactoryRunResourceResult.WAITING_ENERGY;
     }
     var energyDebits = new ArrayList<EnergyDebit>();
     for (var requirement : energyRequirements.entrySet()) {
       if (!RecipeResourceRequirements.has(energyTicket, PortKind.ENERGY_INPUT, requirement.getKey())) {
-        return Result.MISSING_ENERGY_INPUT;
+        return FactoryRunResourceResult.MISSING_ENERGY_INPUT;
       }
-      var planned = planEnergy(energyTicket, requirement.getValue(), requirement.getKey());
+      var planned = EnergyDebit.plan(energyTicket.ports(), requirement.getKey(), requirement.getValue());
       if (planned == null) {
-        return applyFailure(factory, threadId, set, activeRuns, level.getGameTime(), Result.WAITING_ENERGY);
+        return applyFailure(
+            factory,
+            threadId,
+            set,
+            activeRuns,
+            level.getGameTime(),
+            FactoryRunResourceResult.WAITING_ENERGY);
       }
       energyDebits.addAll(planned);
     }
-    var fluidDebits = new ArrayList<FluidDebit>();
-    var reservedFluids = new HashMap<Object, Long>();
-    var scopedTickets = new ArrayList<RecipeExecutionTicket>();
-    for (var requirement : fluidRequirements.entrySet()) {
-      var run = requirement.getKey();
-      var source = fluidTicket.forRun(run).orElse(null);
-      if (source == null) {
-        return Result.STALE;
-      }
-      scopedTickets.add(source);
-      if (!RecipeResourceRequirements.has(source, PortKind.FLUID_INPUT, run.selectors().fluidPerTick())) {
-        return Result.MISSING_FLUID_INPUT;
-      }
-      var planned = planFluids(
-          source,
-          List.of(requirement.getValue()),
-          run.inputGroup(),
-          run.selectors().fluidPerTick(),
-          reservedFluids);
-      if (planned == null) {
-        return applyFailure(factory, threadId, set, activeRuns, level.getGameTime(), Result.WAITING_FLUID);
-      }
-      fluidDebits.addAll(planned);
+    var resourceTick = RecipeResourceExecutionRegistry.prepareTick(factory, activeRuns);
+    if (resourceTick.status() == TickStatus.STALE) {
+      return FactoryRunResourceResult.STALE;
     }
-    boolean hasChemicals = activeRuns.stream().anyMatch(run -> !run.chemicalPerTick().isEmpty());
-    var chemicalTicket = hasChemicals ? RecipeExecutionTicket.captureChemicalInputs(factory).orElse(null) : null;
-    ChemicalTransactions.Batch chemicals = null;
-    if (hasChemicals) {
-      if (chemicalTicket == null || activeRuns.stream().anyMatch(run -> !run.matchesInputGroups(chemicalTicket))) {
-        return Result.STALE;
+    if (resourceTick.status() == TickStatus.MISSING_INPUT) {
+      if (resourceTick.resource() == RecipeResourceDefinitions.FLUID) {
+        return FactoryRunResourceResult.MISSING_FLUID_INPUT;
       }
-      for (var run : activeRuns) {
-        var source = chemicalTicket.forRun(run).orElse(null);
-        if (source == null) {
-          return Result.STALE;
-        }
-        scopedTickets.add(source);
-        if (ChemicalTransactions.missingInputs(source, run.chemicalPerTick())) {
-          return Result.MISSING_CHEMICAL_INPUT;
-        }
-      }
-      chemicals = ChemicalTransactions.fees(chemicalTicket, activeRuns);
-      if (chemicals == null) {
-        return applyFailure(factory, threadId, set, activeRuns, level.getGameTime(), Result.WAITING_CHEMICAL);
-      }
+      return resourceTick
+          .resource() == RecipeResourceDefinitions.CHEMICAL ? FactoryRunResourceResult.MISSING_CHEMICAL_INPUT : FactoryRunResourceResult.MISSING_RESOURCE_INPUT;
     }
+    if (resourceTick.status() == TickStatus.MISSING_OUTPUT || resourceTick.status() == TickStatus.OUTPUT_BLOCKED) {
+      return FactoryRunResourceResult.OUTPUT_BLOCKED;
+    }
+    if (resourceTick.status() == TickStatus.INSUFFICIENT) {
+      var waiting = resourceTick
+          .resource() == RecipeResourceDefinitions.CHEMICAL ? FactoryRunResourceResult.WAITING_CHEMICAL : FactoryRunResourceResult.WAITING_RESOURCE;
+      if (resourceTick.resource() == RecipeResourceDefinitions.FLUID) {
+        waiting = FactoryRunResourceResult.WAITING_FLUID;
+      }
+      return applyFailure(
+          factory,
+          threadId,
+          set,
+          activeRuns,
+          level.getGameTime(),
+          waiting,
+          RecipeLifecycleEvents.ResourceFailure.of(resourceTick.resource().resourceType()));
+    }
+    var additionalResources = resourceTick.prepared();
     if (!tickCosts.current()
-        || !energyOutputs.current()
-        || energyTicket == null && fluidTicket == null && !factory.revalidateStructure(factory.registration())
-        || energyTicket != null && !RecipeCommitGuard.validate(energyTicket)
-        || fluidTicket != null && !RecipeCommitGuard.validate(fluidTicket)
-        || chemicalTicket != null && !RecipeCommitGuard.validate(chemicalTicket)
-        || scopedTickets.stream().anyMatch(ticket -> !RecipeCommitGuard.validate(ticket))
+        || energyTicket == null && !factory.revalidateStructure(factory.registration())
+        || !energyOutputs.current(energyTicket)
+        || !additionalResources.current()
         || !tickCosts.versionsCurrent()) {
-      return Result.STALE;
+      return FactoryRunResourceResult.STALE;
     }
     var energyLeases = new ArrayList<MachinePortBlockEntity.EnergyStartLease>();
-    var fluidLeases = new HashMap<Object, MachinePortBlockEntity.FluidStartLease>();
     var patterns = new PatternInputTransaction();
-    for (var debit : fluidDebits) {
-      if (debit.port().patternInput()) {
-        patterns.consumeFluid(debit.port(), debit.amount());
-      }
-    }
-    if (chemicals != null) {
-      chemicals.addPatterns(patterns);
+    if (additionalResources != null) {
+      additionalResources.addPatterns(patterns);
     }
     var tickCostLeases = new ArrayList<StartCostLease>();
-    List<FrozenItemRun> advancedRuns = List.of();
+    var resourceTransaction = new RecipeResourceTransaction();
+    resourceTransaction.phase().enlist(energyOutputs);
+    var energyResources = resourceTransaction.phase();
+    resourceTransaction.phase().track(tickCostLeases, StartCostLease::resolve);
+    resourceTransaction.phase().enlist(additionalResources);
+    resourceTransaction.phase().enlist(patterns);
+    List<FrozenRecipeRun> advancedRuns = List.of();
     boolean committed = false;
     try {
       patterns.acquire();
       tickCosts.acquireInto(tickCostLeases);
-      if (chemicals != null) {
-        chemicals.acquire();
+      if (additionalResources != null) {
+        additionalResources.acquire();
       }
       for (var debit : energyDebits) {
-        var lease = debit.port().identity().acquireEnergyStart(debit.port().revision());
+        var lease = energyResources.enlist(
+            debit.port().identity().acquireEnergyStart(debit.port().revision()),
+            MachinePortBlockEntity.EnergyStartLease::resolve);
         energyLeases.add(lease);
         if (!lease.extractExact(debit.amount())) {
-          return Result.STALE;
+          return FactoryRunResourceResult.STALE;
         }
       }
       energyOutputs.acquire();
-      for (var debit : fluidDebits) {
-        if (debit.port().patternInput()) {
-          continue;
-        }
-        var lease = fluidLeases.computeIfAbsent(
-            debit.port().physicalIdentity(),
-            ignored -> debit.port().identity().acquireFluidStart(debit.port().revision(), debit.port().tankIndex()));
-        if (!lease.drainExact(debit.amount())) {
-          return Result.STALE;
-        }
-      }
-      var replacements = new HashMap<UUID, FrozenItemRun>();
+      var replacements = new HashMap<UUID, FrozenRecipeRun>();
       for (var run : activeRuns) {
         var next = run.advanced(level.getGameTime());
         if (next == run) {
-          return Result.STALE;
+          return FactoryRunResourceResult.STALE;
         }
         if (next.progress() == next.duration()) {
           next = next.finished();
@@ -245,60 +187,50 @@ public final class FactoryParallelResourceCommitter {
         advancedRuns = activeRuns.stream().map(run -> replacements.get(run.runId())).toList();
       }
       var replacement = set.replaceAll(replacements);
-      if (!factory.replaceRunSetIfSame(threadId, set, replacement)) {
-        return Result.STALE;
+      if (!factory.runState().replaceRunSetIfSame(threadId, set, replacement)) {
+        return FactoryRunResourceResult.STALE;
       }
       committed = true;
     } catch (RuntimeException failure) {
-      ModularMachine.LOGGER.warn("Parallel factory fee commit failed at {}", factory.getBlockPos(), failure);
-      return Result.STALE;
+      factory.runCoordinator().warnFailure(threadId, "parallel fee commit", factory.getBlockPos(), failure);
+      return FactoryRunResourceResult.STALE;
     } finally {
-      energyOutputs.resolve(committed);
-      for (var lease : energyLeases) {
-        lease.resolve(committed);
-      }
-      for (var lease : fluidLeases.values()) {
-        lease.resolve(committed);
-      }
-      for (var lease : tickCostLeases) {
-        lease.resolve(committed);
-      }
-      if (chemicals != null) {
-        chemicals.resolve(committed);
-      }
-      patterns.resolve(committed);
+      resourceTransaction.resolve(committed);
       if (committed) {
         energyOutputs.publish();
         patterns.publish();
-        if (chemicals != null) {
-          chemicals.publish();
+        if (additionalResources != null) {
+          additionalResources.publish();
         }
         factory.upgradeRuntimeWork().clear(Phase.TICK, threadId);
-        FactoryUpgradeStartCosts.publish(factory, tickCostLeases);
+        UpgradeStartCosts.publish(factory, tickCostLeases);
         if (!advancedRuns.isEmpty()) {
           RecipeLifecyclePublisher.advanced(factory, threadId, activeRuns, advancedRuns);
         }
         energyLeases.forEach(FactoryParallelResourceCommitter::publishEnergy);
-        fluidLeases.values().forEach(FactoryParallelResourceCommitter::publishFluid);
         factory.setChanged();
       }
     }
-    return Result.ADVANCED;
+    return FactoryRunResourceResult.ADVANCED;
   }
 
-  private static Result applyFailure(FactoryControllerBlockEntity factory, String threadId, FactoryRunSet set, List<FrozenItemRun> activeRuns, long tick, Result result) {
-    var replacements = new HashMap<UUID, FrozenItemRun>();
-    var discarded = new HashSet<UUID>();
+  private static FactoryRunResourceResult applyFailure(FactoryControllerBlockEntity factory, String threadId, FactoryRunSet set, List<FrozenRecipeRun> activeRuns, long tick, FactoryRunResourceResult result) {
     var resource = switch (result) {
       case WAITING_ENERGY -> RecipeLifecycleEvents.ResourceFailure.ENERGY;
       case WAITING_CHEMICAL -> RecipeLifecycleEvents.ResourceFailure.CHEMICAL;
       default -> RecipeLifecycleEvents.ResourceFailure.FLUID;
     };
+    return applyFailure(factory, threadId, set, activeRuns, tick, result, resource);
+  }
+
+  private static FactoryRunResourceResult applyFailure(FactoryControllerBlockEntity factory, String threadId, FactoryRunSet set, List<FrozenRecipeRun> activeRuns, long tick, FactoryRunResourceResult result, RecipeLifecycleEvents.ResourceFailure resource) {
+    var replacements = new HashMap<UUID, FrozenRecipeRun>();
+    var discarded = new HashSet<UUID>();
     boolean notify = RecipeLifecyclePublisher.hasListeners(RecipeLifecycleEvents.Type.RESOURCE_FAILURE);
     boolean notifyDiscard = RecipeLifecyclePublisher.hasListeners(RecipeLifecycleEvents.Type.DISCARDED);
-    List<FrozenItemRun> before = notify ? new ArrayList<>() : List.of();
-    List<FrozenItemRun> after = notify ? new ArrayList<>() : List.of();
-    List<FrozenItemRun> discardedRuns = notifyDiscard ? new ArrayList<>() : List.of();
+    List<FrozenRecipeRun> before = notify ? new ArrayList<>() : List.of();
+    List<FrozenRecipeRun> after = notify ? new ArrayList<>() : List.of();
+    List<FrozenRecipeRun> discardedRuns = notifyDiscard ? new ArrayList<>() : List.of();
     for (var run : activeRuns) {
       var decision = RecipeLifecyclePublisher.decideResourceFailure(factory, Optional.of(threadId), run, resource);
       if (decision == RecipeLifecycleEvents.FailureDecision.DISCARD) {
@@ -319,8 +251,8 @@ public final class FactoryParallelResourceCommitter {
     }
     if (factory.runSet(threadId) != set
         || !factory.canCommitStructure()
-        || !resourceStillUnavailable(factory, activeRuns, result)) {
-      return Result.STALE;
+        || !resourceStillUnavailable(factory, activeRuns, resource)) {
+      return FactoryRunResourceResult.STALE;
     }
     if (replacements.isEmpty() && discarded.isEmpty()) {
       return result;
@@ -331,9 +263,9 @@ public final class FactoryParallelResourceCommitter {
       patterns = PatternInputTransaction
           .release(factory, activeRuns.stream().filter(run -> discarded.contains(run.runId())).toList());
       patterns.acquire();
-      applied = factory.applyRunFailureDecisionsIfSame(threadId, set, replacements, discarded);
+      applied = factory.runState().applyRunFailureDecisionsIfSame(threadId, set, replacements, discarded);
     } catch (RuntimeException unavailable) {
-      return Result.STALE;
+      return FactoryRunResourceResult.STALE;
     } finally {
       if (patterns != null) {
         patterns.resolve(applied);
@@ -352,110 +284,32 @@ public final class FactoryParallelResourceCommitter {
     return result;
   }
 
-  private static boolean resourceStillUnavailable(FactoryControllerBlockEntity factory, List<FrozenItemRun> runs, Result result) {
-    if (result == Result.WAITING_CHEMICAL) {
-      return ChemicalTransactions.stillUnavailable(factory, runs);
+  private static boolean resourceStillUnavailable(FactoryControllerBlockEntity factory, List<FrozenRecipeRun> runs, RecipeLifecycleEvents.ResourceFailure resource) {
+    if (resource.type() != ResourceType.ENERGY) {
+      return RecipeResourceExecutionRegistry.stillUnavailable(factory, runs, resource.type());
     }
-    if (result == Result.WAITING_ENERGY) {
-      var ticket = RecipeExecutionTicket.captureEnergyInputs(factory).orElse(null);
-      if (ticket == null) {
-        return false;
-      }
-      var required = new LinkedHashMap<String, Long>();
-      try {
-        for (var run : runs) {
-          if (run.energyPerTick() > 0) {
-            required.merge(run.selectors().energyInput(), run.energyPerTick(), Math::addExact);
-          }
-        }
-      } catch (ArithmeticException overflow) {
-        return false;
-      }
-      return required.entrySet().stream()
-          .anyMatch(entry -> planEnergy(ticket, entry.getValue(), entry.getKey()) == null);
-    }
-
-    var ticket = RecipeExecutionTicket.captureFluidInputs(factory).orElse(null);
-    if (ticket == null || runs.stream().anyMatch(run -> !run.matchesInputGroups(ticket))) {
+    var ticket = RecipeExecutionTicket.captureEnergyInputs(factory).orElse(null);
+    if (ticket == null) {
       return false;
     }
-    var required = new LinkedHashMap<FrozenItemRun, FluidStack>();
+    Map<String, Long> required;
     try {
-      for (var run : runs) {
-        var fee = run.fluidPerTick(((ServerLevel) factory.getLevel()).registryAccess());
-        if (!fee.isEmpty()) {
-          required.put(run, fee);
-        }
-      }
-    } catch (RuntimeException invalid) {
+      required = energyRequirements(runs);
+    } catch (ArithmeticException overflow) {
       return false;
     }
-    var reserved = new HashMap<Object, Long>();
-    for (var entry : required.entrySet()) {
-      var run = entry.getKey();
-      var source = ticket.forRun(run).orElse(null);
-      if (source == null) {
-        return false;
-      }
-      if (planFluids(
-          source,
-          List.of(entry.getValue()),
-          run.inputGroup(),
-          run.selectors().fluidPerTick(),
-          reserved) == null) {
-        return true;
-      }
-    }
-
-    return false;
+    return required.entrySet().stream()
+        .anyMatch(entry -> EnergyDebit.plan(ticket.ports(), entry.getKey(), entry.getValue()) == null);
   }
 
-  private static List<EnergyDebit> planEnergy(RecipeExecutionTicket ticket, long amount, String selector) {
-    long remaining = amount;
-    var result = new ArrayList<EnergyDebit>();
-    for (var port : ticket.ports()) {
-      if (port.kind() != PortKind.ENERGY_INPUT || !port.selector().equals(selector)) {
-        continue;
-      }
-      long take = Math.min(remaining, Math.min(port.energy(), port.energyExtractable()));
-      if (take > 0) {
-        result.add(new EnergyDebit(port, take));
-        remaining -= take;
-      }
-      if (remaining == 0) {
-        return List.copyOf(result);
+  private static Map<String, Long> energyRequirements(List<FrozenRecipeRun> runs) {
+    var required = new LinkedHashMap<String, Long>();
+    for (var run : runs) {
+      if (run.energyPerTick() > 0) {
+        required.merge(run.selectors().energyInput(), run.energyPerTick(), Math::addExact);
       }
     }
-    return null;
-  }
-
-  private static List<FluidDebit> planFluids(RecipeExecutionTicket ticket, List<FluidStack> requirements, int group, String selector, Map<Object, Long> reserved) {
-    var result = new ArrayList<FluidDebit>();
-    for (var requirement : requirements) {
-      int remaining = requirement.getAmount();
-      for (var port : ticket.withInputGroup(group).ports()) {
-        if (port.kind() != PortKind.FLUID_INPUT
-            || !port.selector().equals(selector)
-            || !InputGroup.includes(group, port.inputGroup())
-            || !FluidStack.isSameFluidSameComponents(port.fluid(), requirement)) {
-          continue;
-        }
-        long already = reserved.getOrDefault(port.physicalIdentity(), 0L);
-        int take = (int) Math.min(remaining, Math.max(0, port.fluidAmount() - already));
-        if (take > 0) {
-          reserved.put(port.physicalIdentity(), already + take);
-          result.add(new FluidDebit(port, requirement.copyWithAmount(take)));
-          remaining -= take;
-        }
-        if (remaining == 0) {
-          break;
-        }
-      }
-      if (remaining > 0) {
-        return null;
-      }
-    }
-    return List.copyOf(result);
+    return required;
   }
 
   private static void publishEnergy(MachinePortBlockEntity.EnergyStartLease lease) {
@@ -465,10 +319,4 @@ public final class FactoryParallelResourceCommitter {
     }
   }
 
-  private static void publishFluid(MachinePortBlockEntity.FluidStartLease lease) {
-    try {
-      lease.publish();
-    } catch (RuntimeException ignored) {
-    }
-  }
 }

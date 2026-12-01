@@ -4,7 +4,7 @@ import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.structure.MachineDefinition;
 import com.lw.modularmachine.machine.structure.StructureService;
-import com.lw.modularmachine.machine.structure.VerificationState;
+import com.lw.modularmachine.api.controller.VerificationState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -19,11 +19,9 @@ final class ControllerBlockGeometry {
   static VoxelShape shape(BlockGetter level, BlockPos pos) {
     BlockEntity entity = level.getBlockEntity(pos);
     MachineDefinition definition = null;
-    if (entity instanceof MachineControllerBlockEntity controller
-        && controller.verificationState() == VerificationState.CONFIRMED) {
+    if (entity instanceof MachineControllerBlockEntity controller && controller.verificationState() == VerificationState.CONFIRMED) {
       definition = StructureService.definition(controller.machineId());
-    } else if (entity instanceof FactoryControllerBlockEntity factory
-        && factory.verificationState() == VerificationState.CONFIRMED) {
+    } else if (entity instanceof FactoryControllerBlockEntity factory && factory.verificationState() == VerificationState.CONFIRMED) {
       definition = StructureService.definition(factory.machineId());
     }
     if (definition == null) {

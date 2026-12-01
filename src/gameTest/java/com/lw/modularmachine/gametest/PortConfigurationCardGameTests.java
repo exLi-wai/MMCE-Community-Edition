@@ -1,0 +1,156 @@
+package com.lw.modularmachine.gametest;
+
+import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.registry.MachineDataComponents;
+import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.util.Mods;
+import com.mojang.authlib.GameProfile;
+import io.netty.buffer.Unpooled;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder("mmcece_port_auto_io")
+@PrefixGameTestTemplate(false)
+public final class PortConfigurationCardGameTests {
+  @GameTest(template = "empty16")
+  public static void savedInputCardTransfersFacesAcrossKindsAndPreservesGroupCompatibility(GameTestHelper helper) {
+    var source = port(helper, 2, PortKind.ITEM_INPUT);
+    var item = port(helper, 4, PortKind.ITEM_INPUT);
+    var fluid = port(helper, 6, PortKind.FLUID_INPUT);
+    var output = port(helper, 8, PortKind.FLUID_OUTPUT);
+    int mask = (1 << Direction.WEST.get3DDataValue()) | (1 << Direction.UP.get3DDataValue());
+    source.configureInputGroup(7, source.groupRevision());
+    source.configurePortSettings(mask, null, source.groupRevision());
+    fluid.configureInputGroup(3, fluid.groupRevision());
+    fluid.setAutoIoEnabled(Direction.DOWN, true);
+    output.setAutoIoEnabled(Direction.SOUTH, true);
+    var player = player(helper, 1);
+    click(player, source, true);
+    var registries = helper.getLevel().registryAccess();
+    var saved = ItemStack.parse(registries, player.getMainHandItem().save(registries)).orElseThrow();
+    var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), registries);
+    try {
+      ItemStack.STREAM_CODEC.encode(buffer, saved);
+      player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.STREAM_CODEC.decode(buffer));
+      helper.assertValueEqual(buffer.readableBytes(), 0, "Unconsumed configuration card bytes");
+    } finally {
+      buffer.release();
+    }
+    click(player, item, false);
+    click(player, fluid, false);
+    click(player, output, false);
+    helper.assertValueEqual(item.inputGroup(), 7, "Compatible item input group");
+    helper.assertValueEqual(fluid.inputGroup(), 3, "Cross-kind paste overwrote a fluid group");
+    helper.assertTrue(
+        item.autoIoMask() == mask && fluid.autoIoMask() == mask && output.autoIoMask() == mask,
+        "Repeated pastes must replace exactly the six faces on compatible and cross-kind ports");
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16")
+  public static void outputCardCanClearAllFacesAndBypassesEnergyPorts(GameTestHelper helper) {
+    var output = port(helper, 2, PortKind.ITEM_OUTPUT);
+    var target = port(helper, 4, PortKind.FLUID_INPUT);
+    var energy = port(helper, 6, PortKind.ENERGY_OUTPUT);
+    var player = player(helper, 2);
+    target.configureInputGroup(4, target.groupRevision());
+    target.setAutoIoEnabled(Direction.SOUTH, true);
+    helper.assertValueEqual(output.autoIoMask(), 63, "Fresh item output should enable all faces");
+    for (var face : Direction.values()) {
+      output.setAutoIoEnabled(face, false);
+    }
+    click(player, output, true);
+    var contents = player.getMainHandItem().get(MachineDataComponents.CONFIGURATION_CARD.get());
+    helper.assertTrue(contents != null, "All-off source should fill a fresh card");
+    click(player, energy, true);
+    helper.assertValueEqual(
+        player.getMainHandItem().get(MachineDataComponents.CONFIGURATION_CARD.get()),
+        contents,
+        "Unsupported energy copy replaced existing card data");
+    click(player, energy, false);
+    helper.assertValueEqual(energy.autoIoMask(), 63, "Energy directions must remain fixed");
+    click(player, target, false);
+    helper.assertValueEqual(target.autoIoMask(), 0, "Explicit zero should clear previously enabled faces");
+    helper.assertValueEqual(target.inputGroup(), 4, "Output source has no input group");
+    if (Mods.MEKANISM.isLoaded()) {
+      var chemical = port(helper, 8, PortKind.CHEMICAL_INPUT);
+      target.setAutoIoEnabled(Direction.NORTH, true);
+      click(player, target, true);
+      click(player, chemical, false);
+      helper.assertTrue(
+          chemical.inputGroup() == 4 && chemical.autoIoMask() == target.autoIoMask(),
+          "Chemical input did not retain the existing fluid-group compatibility and faces");
+    }
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16")
+  public static void networkInputStillExchangesOnlyCompatibleGroupSettings(GameTestHelper helper) {
+    if (!Mods.AE2.isLoaded()) {
+      helper.succeed();
+      return;
+    }
+    var ordinary = port(helper, 2, PortKind.ITEM_INPUT);
+    var target = port(helper, 4, PortKind.ITEM_INPUT);
+    var networkPos = helper.absolutePos(new BlockPos(6, 4, 4));
+    var level = helper.getLevel();
+    level.setBlockAndUpdate(
+        networkPos,
+        MachineRegistries.NETWORK_PORTS.get("me_item_input_bus").get().defaultBlockState());
+    var network = (MachinePortBlockEntity) level.getBlockEntity(networkPos);
+    ordinary.configureInputGroup(3, ordinary.groupRevision());
+    ordinary.setAutoIoEnabled(Direction.UP, false);
+    var player = player(helper, 3);
+    click(player, ordinary, true);
+    click(player, network, false);
+    helper.assertTrue(
+        network.inputGroup() == 3 && network.autoIoMask() == 0,
+        "Network input should accept the group from an ordinary input");
+    network.configureInputGroup(5, network.groupRevision());
+    target.setAutoIoEnabled(Direction.DOWN, false);
+    int oldMask = target.autoIoMask();
+    click(player, network, true);
+    click(player, target, false);
+    helper.assertTrue(
+        target.inputGroup() == 5 && target.autoIoMask() == oldMask,
+        "Group-only card should preserve the target's faces");
+    helper.succeed();
+  }
+
+  private static MachinePortBlockEntity port(GameTestHelper helper, int x, PortKind kind) {
+    var pos = helper.absolutePos(new BlockPos(x, 4, 4));
+    var level = helper.getLevel();
+    level.setBlockAndUpdate(pos, MachineRegistries.PORTS.get(kind.path() + "_normal").get().defaultBlockState());
+    return (MachinePortBlockEntity) level.getBlockEntity(pos);
+  }
+
+  private static FakePlayer player(GameTestHelper helper, int index) {
+    var player = FakePlayerFactory
+        .get(helper.getLevel(), new GameProfile(new UUID(0, 0xCD000 + index), "port_card" + index));
+    player.setGameMode(GameType.SURVIVAL);
+    player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(MachineRegistries.CONFIGURATION_CARD.get()));
+    return player;
+  }
+
+  private static void click(FakePlayer player, MachinePortBlockEntity port, boolean copy) {
+    var pos = port.getBlockPos();
+    player.setPos(pos.getX() + 0.5, pos.getY() - 1, pos.getZ() - 2);
+    player.setShiftKeyDown(copy);
+    var hit = new BlockHitResult(Vec3.atCenterOf(pos).add(0, 0, -0.5), Direction.NORTH, pos, false);
+    player.gameMode.useItemOn(player, player.serverLevel(), player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+  }
+}

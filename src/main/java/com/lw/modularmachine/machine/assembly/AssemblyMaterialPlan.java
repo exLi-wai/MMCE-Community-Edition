@@ -69,12 +69,9 @@ final class AssemblyMaterialPlan {
       this.assignments = assignments;
       this.shortages = List.copyOf(shortages);
       this.incomplete = incomplete;
-      reservedBlocks = assignments.keySet().stream().flatMap(choices -> choices.items().stream())
-          .collect(Collectors.toUnmodifiableSet());
+      reservedBlocks = assignments.keySet().stream().flatMap(choices -> choices.items().stream()).collect(Collectors.toUnmodifiableSet());
       resources = supplies.stream().map(Supply::resource).toList();
-      remaining = supplies.stream()
-          .mapToLong(supply -> supply.quantity() / (supply.resource().item() == null ? FluidType.BUCKET_VOLUME : 1))
-          .toArray();
+      remaining = supplies.stream().mapToLong(supply -> supply.quantity() / (supply.resource().item() == null ? FluidType.BUCKET_VOLUME : 1)).toArray();
       for (int index = 0; index < resources.size(); index++) {
         resourceIndices.put(resources.get(index), index);
       }
@@ -457,7 +454,8 @@ final class AssemblyMaterialPlan {
                 groups.get(group),
                 1,
                 supply.resource().fluid(),
-                FluidType.BUCKET_VOLUME - supply.quantity() % FluidType.BUCKET_VOLUME));
+                FluidType.BUCKET_VOLUME - supply.quantity() % FluidType.BUCKET_VOLUME)
+        );
       }
       if (allocation.remaining()[group] > 0) {
         shortages.add(
@@ -465,7 +463,8 @@ final class AssemblyMaterialPlan {
                 groups.get(group),
                 allocation.remaining()[group],
                 FluidStack.EMPTY,
-                allocation.remaining()[group] * FluidType.BUCKET_VOLUME));
+                allocation.remaining()[group] * FluidType.BUCKET_VOLUME)
+        );
       }
     }
     return new Result(assignments, shortages, incomplete, supplies);

@@ -40,9 +40,7 @@ final class PreviewBlockEntityRenderer implements AutoCloseable {
   PreviewBlockEntityRenderer(PreviewRenderScene scene) {
     for (var section : scene.sections()) {
       var selected = section.entries().stream().filter(
-          entry -> entry.states().stream()
-              .anyMatch(state -> state.hasBlockEntity() || state.getRenderShape() == RenderShape.ENTITYBLOCK_ANIMATED))
-          .toList();
+              entry -> entry.states().stream().anyMatch(state -> state.hasBlockEntity() || state.getRenderShape() == RenderShape.ENTITYBLOCK_ANIMATED)).toList();
       if (!selected.isEmpty()) {
         entries.put(section.key(), selected);
       }
@@ -62,8 +60,7 @@ final class PreviewBlockEntityRenderer implements AutoCloseable {
       Lighting.setupFor3DItems();
     }
     var pose = new PoseStack();
-    var transform = new Matrix4f(RenderSystem.getModelViewMatrix()).invert().mul(matrix)
-        .translate((float) -translation.x, (float) -translation.y, (float) -translation.z);
+    var transform = new Matrix4f(RenderSystem.getModelViewMatrix()).invert().mul(matrix).translate((float) -translation.x, (float) -translation.y, (float) -translation.z);
     pose.last().pose().set(transform);
     transform.get3x3(pose.last().normal()).invert().transpose();
     long classificationDeadline = System.nanoTime() + 1_000_000L;
@@ -73,8 +70,7 @@ final class PreviewBlockEntityRenderer implements AutoCloseable {
           if (System.nanoTime() >= classificationDeadline) {
             continue;
           }
-          var drawable = entries.get(section.key()).stream()
-              .filter(entry -> entry.states().stream().anyMatch(state -> supports(state, entry, view))).toList();
+          var drawable = entries.get(section.key()).stream().filter(entry -> entry.states().stream().anyMatch(state -> supports(state, entry, view))).toList();
           if (drawable.isEmpty()) {
             entries.remove(section.key());
           } else {
@@ -90,27 +86,22 @@ final class PreviewBlockEntityRenderer implements AutoCloseable {
           if (failed.contains(state) || !supports(state, entry, view)) {
             continue;
           }
-          var actual = minecraft.level.hasChunkAt(entry.position()) ? minecraft.level
-              .getBlockState(entry.position()) : null;
+          var actual = minecraft.level.hasChunkAt(entry.position()) ? minecraft.level.getBlockState(entry.position()) : null;
           if (!preview && actual != null && entry.matches(actual)) {
             continue;
           }
           boolean missing = actual == null || actual.isAir();
-          MultiBufferSource target = preview ? buffers : type -> new GhostVertex(
-              buffers.getBuffer(ghosts.computeIfAbsent(type, PreviewBlockEntityRenderer::ghost)),
-              missing);
+          MultiBufferSource target = preview ? buffers : type -> new GhostVertex(buffers.getBuffer(ghosts.computeIfAbsent(type, PreviewBlockEntityRenderer::ghost)), missing);
           pose.pushPose();
           try {
             pose.translate(entry.position().getX(), entry.position().getY(), entry.position().getZ());
             var entity = view.getBlockEntity(entry.position());
             boolean fallback = entity == null;
             if (entity != null) {
-              fallback = minecraft.getBlockEntityRenderDispatcher()
-                  .renderItem(entity, pose, target, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+              fallback = minecraft.getBlockEntityRenderDispatcher().renderItem(entity, pose, target, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
             }
             if (fallback && state.getRenderShape() == RenderShape.ENTITYBLOCK_ANIMATED) {
-              minecraft.getBlockRenderer()
-                  .renderSingleBlock(state, pose, target, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+              minecraft.getBlockRenderer().renderSingleBlock(state, pose, target, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
             }
           } catch (RuntimeException failure) {
             failed.add(state);
@@ -124,6 +115,7 @@ final class PreviewBlockEntityRenderer implements AutoCloseable {
       buffers.endBatch();
       RenderSystem.depthMask(true);
     }
+
   }
 
   private boolean supports(BlockState state, PreviewSceneData.Entry entry, PreviewBlockView view) {
@@ -142,8 +134,7 @@ final class PreviewBlockEntityRenderer implements AutoCloseable {
       return true;
     }
     var entity = view.getBlockEntity(entry.position());
-    boolean result = entity != null
-        && Minecraft.getInstance().getBlockEntityRenderDispatcher().getRenderer(entity) != null;
+    boolean result = entity != null && Minecraft.getInstance().getBlockEntityRenderDispatcher().getRenderer(entity) != null;
     supported.put(state, result);
     return result;
   }
@@ -171,40 +162,47 @@ final class PreviewBlockEntityRenderer implements AutoCloseable {
   }
 
   private record GhostVertex(VertexConsumer delegate, boolean missing) implements VertexConsumer {
+
     @Override
     public VertexConsumer addVertex(float x, float y, float z) {
       delegate.addVertex(x, y, z);
       return this;
     }
+
     @Override
     public VertexConsumer setColor(int red, int green, int blue, int alpha) {
       delegate.setColor(
           missing ? red * 45 / 100 : red,
           missing ? green * 85 / 100 : green / 4,
-          missing ? blue : blue / 4,
-          alpha * 100 / 255);
+          missing ? blue : blue / 4, alpha * 100 / 255
+      );
       return this;
     }
+
     @Override
     public VertexConsumer setUv(float u, float v) {
       delegate.setUv(u, v);
       return this;
     }
+
     @Override
     public VertexConsumer setUv1(int u, int v) {
       delegate.setUv1(u, v);
       return this;
     }
+
     @Override
     public VertexConsumer setUv2(int u, int v) {
       delegate.setUv2(u, v);
       return this;
     }
+
     @Override
     public VertexConsumer setNormal(float x, float y, float z) {
       delegate.setNormal(x, y, z);
       return this;
     }
+
   }
 
   @Override
@@ -220,4 +218,5 @@ final class PreviewBlockEntityRenderer implements AutoCloseable {
     classified.clear();
     entries.clear();
   }
+
 }

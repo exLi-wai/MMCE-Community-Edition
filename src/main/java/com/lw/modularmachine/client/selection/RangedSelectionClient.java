@@ -6,6 +6,7 @@ import com.lw.modularmachine.block.FactoryControllerBlock;
 import com.lw.modularmachine.block.MachineControllerBlock;
 import com.lw.modularmachine.item.RangedConstructToolItem;
 import com.lw.modularmachine.machine.selection.PartOverrides;
+import com.lw.modularmachine.machine.selection.RangedSelectionExportFile;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Design;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.PartEdit;
@@ -13,7 +14,9 @@ import com.lw.modularmachine.machine.selection.RangedSelectionData.PartEditor;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Segment;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Settings;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
@@ -54,17 +57,21 @@ public final class RangedSelectionClient {
     CONTROLLER("controller");
 
     private final String label;
+
     Target(String label) {
       this.label = label;
     }
+
     public Component title() {
       return text(label);
     }
+
   }
 
   private static final class Session {
     final ClientLevel level;
     final RangedSelectionCapture capture = new RangedSelectionCapture();
+    final ExportOrigins exportOrigins = new ExportOrigins();
     final Set<Long> dirtySections = ConcurrentHashMap.newKeySet();
     final Set<Long> dirtyChunks = ConcurrentHashMap.newKeySet();
     volatile List<Box> watched = List.of();
@@ -80,6 +87,39 @@ public final class RangedSelectionClient {
     Session(ClientLevel level) {
       this.level = level;
       capture.select(level, 0, design);
+    }
+  }
+
+  /** World origins of this session's exports made with the retained main box. */
+  static final class ExportOrigins {
+    private final Map<String, BlockPos> origins = new HashMap<>();
+    private Box main;
+
+    void selectMain(@Nullable Box selected) {
+      if (main != selected) {
+        main = selected;
+        origins.clear();
+      }
+    }
+
+    void remember(String name, Design exported) {
+      if (!exported.append() && exported.controller() == null && main != null && exported.main() == main) {
+        origins.put(name, exported.previewOrigin());
+      }
+    }
+
+    BlockPos previewOrigin(Design design) {
+      if (design.append() && design.controller() == null && design.main() == main && !origins.isEmpty()) {
+        try {
+          var origin = origins.get(RangedSelectionExportFile.targetName(design.targetFile()));
+          if (origin != null) {
+            return origin;
+          }
+        } catch (IllegalArgumentException incompleteTarget) {
+          // The settings page may preview a draft before a target filename is valid.
+        }
+      }
+      return design.previewOrigin();
     }
   }
 
@@ -171,8 +211,9 @@ public final class RangedSelectionClient {
     try {
       var current = session;
       var next = change.apply(current.design);
-      if (capture) {
-        current.capture.select(current.level, current.revision + 1, next);
+      current.exportOrigins.selectMain(next.main());
+      if (capture || next.append() && !next.targetFile().equals(current.design.targetFile())) {
+        current.capture.select(current.level, current.revision + 1, next, current.exportOrigins.previewOrigin(next));
       }
       current.design = next;
       current.revision++;
@@ -191,6 +232,19 @@ public final class RangedSelectionClient {
     } catch (IllegalArgumentException | ArithmeticException invalid) {
       error(invalid.getMessage());
       return false;
+    }
+  }
+
+  static void exported(RangedSelectionCapture capture, Design exported, String name) {
+    var current = session;
+    if (current == null || capture != current.capture) {
+      return;
+    }
+    var previous = current.exportOrigins.previewOrigin(current.design);
+    current.exportOrigins.remember(name, exported);
+    var origin = current.exportOrigins.previewOrigin(current.design);
+    if (!origin.equals(previous)) {
+      current.capture.select(current.level, ++current.revision, current.design, origin);
     }
   }
 
@@ -221,7 +275,8 @@ public final class RangedSelectionClient {
               old.origin(),
               old.sampleLength(),
               old.selector(),
-              old.interfaceType()));
+              old.interfaceType())
+      );
     }, false, false);
   }
 
@@ -273,7 +328,8 @@ public final class RangedSelectionClient {
             old.settings(),
             target == Target.DYNAMIC ? box : old.body(),
             target == Target.START ? box : old.start(),
-            target == Target.END ? box : old.end()));
+            target == Target.END ? box : old.end())
+    );
     return draft.withSegments(segments, draft.keys());
   }
 
@@ -286,8 +342,7 @@ public final class RangedSelectionClient {
     session.error = Component.empty();
     Minecraft.getInstance().setScreen(null);
     boolean single = target == Target.PART || target == Target.CONTROLLER;
-    Minecraft.getInstance().player
-        .displayClientMessage(text(single ? "pick_single" : "pick_first", target.title()), true);
+    Minecraft.getInstance().player.displayClientMessage(text(single ? "pick_single" : "pick_first", target.title()), true);
   }
 
   public static void pick(BlockPos position) {
@@ -328,7 +383,7 @@ public final class RangedSelectionClient {
   private static void pickPart(BlockPos position) {
     var current = session;
     var state = current.level.getBlockState(position);
-    if (current.watched.stream().noneMatch(box -> contains(box, position))
+    if (current.watched.stream().noneMatch(box -> box.contains(position))
         || state.getBlock() instanceof MachineControllerBlock
         || state.getBlock() instanceof FactoryControllerBlock
         || state.isAir() && !current.design.includeAir()) {
@@ -343,7 +398,8 @@ public final class RangedSelectionClient {
         position,
         BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(),
         properties,
-        edit);
+        edit
+    );
     open();
     current.editor.showPartEditor();
   }
@@ -369,7 +425,8 @@ public final class RangedSelectionClient {
           previous.position(),
           previous.observedBlock(),
           previous.observedProperties(),
-          edit == null ? PartEdit.inherit() : edit);
+          edit == null ? PartEdit.inherit() : edit
+      );
     }
     return saved;
   }
@@ -434,8 +491,9 @@ public final class RangedSelectionClient {
 
   private static List<Box> boxes(Design design) {
     var boxes = new ArrayList<Box>();
-    if (design.main() != null) {
-      boxes.add(design.main());
+    var main = design.captureMain();
+    if (main != null) {
+      boxes.add(main);
     }
     for (var segment : design.segments()) {
       if (segment.body() != null) {
@@ -449,15 +507,6 @@ public final class RangedSelectionClient {
       }
     }
     return List.copyOf(boxes);
-  }
-
-  private static boolean contains(Box box, BlockPos position) {
-    return position.getX() >= Math.min(box.first().getX(), box.second().getX())
-        && position.getX() <= Math.max(box.first().getX(), box.second().getX())
-        && position.getY() >= Math.min(box.first().getY(), box.second().getY())
-        && position.getY() <= Math.max(box.first().getY(), box.second().getY())
-        && position.getZ() >= Math.min(box.first().getZ(), box.second().getZ())
-        && position.getZ() <= Math.max(box.first().getZ(), box.second().getZ());
   }
 
   /**
@@ -498,10 +547,12 @@ public final class RangedSelectionClient {
   public static void chunkLoaded(ChunkEvent.Load event) {
     chunkChanged(event);
   }
+
   @SubscribeEvent
   public static void chunkUnloaded(ChunkEvent.Unload event) {
     chunkChanged(event);
   }
+
 
   @SubscribeEvent
   public static void tick(ClientTickEvent.Post event) {
@@ -542,4 +593,5 @@ public final class RangedSelectionClient {
       previous.dirtyChunks.clear();
     }
   }
+
 }

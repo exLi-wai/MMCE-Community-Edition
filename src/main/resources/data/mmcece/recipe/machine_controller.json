@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [ " d ", "rmr", "grg" ],
+  "key": {
+    "r": { "tag": "c:storage_blocks/redstone" },
+    "d": { "tag": "c:gems/diamond" },
+    "g": { "tag": "c:ingots/gold" },
+    "m": { "item": "mmcece:machine_casing_plain" }
+  },
+  "result": { "id": "mmcece:machine_controller", "count": 1 }
+}

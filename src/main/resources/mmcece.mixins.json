@@ -7,9 +7,12 @@
     "KubeJSRecipesEventMixin",
     "Ae2CraftingCpuMixin",
     "Ae2CraftingClusterMixin",
-    "LevelChunkMixin"
+    "LevelChunkMixin",
+    "LevelBlockEntityChangeMixin",
+    "MinecraftServerReloadMixin"
   ],
   "client": [
+    "EmiGhostPickerInputMixin",
     "PreviewLevelRendererMixin"
   ],
   "injectors": {"defaultRequire": 1}

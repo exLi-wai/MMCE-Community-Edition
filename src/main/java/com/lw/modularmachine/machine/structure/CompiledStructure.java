@@ -1,8 +1,11 @@
 package com.lw.modularmachine.machine.structure;
 
+import com.lw.modularmachine.api.controller.VerificationFailure;
+import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.block.ParallelControllerBlock;
 import com.lw.modularmachine.block.PatternProviderBlock;
 import com.lw.modularmachine.block.PatternMirrorBlock;
+import com.lw.modularmachine.block.StatedMachineComponentBlock;
 import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
 import com.lw.modularmachine.blockentity.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
@@ -14,17 +17,22 @@ import com.lw.modularmachine.machine.orientation.OrientationCompilation;
 import com.lw.modularmachine.machine.orientation.PropertySpace;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CancellationException;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.ApiStatus;
+import java.util.stream.Collectors;
 
 /**
  * Immutable absolute layout. Production uses Builder; synchronous constructors
@@ -39,6 +47,9 @@ public final class CompiledStructure {
   public final Direction facing;
 
   private final List<BlockPos> positions;
+  private final List<Integer> recipePartIndices;
+  private final Set<BlockPos> recipePartPositions;
+  private final Map<Block, List<Integer>> componentIndices;
   private final Map<Long, Integer> sectionGroups;
   private final Map<BlockPos, Integer> contentGroups;
   private final int[][] groups;
@@ -49,6 +60,7 @@ public final class CompiledStructure {
   private final Rotation inverseRotation;
   private final List<MachineDefinition.Rule> resolvedRules;
   private final StructureModifierTracker.Plan modifierPlan;
+  private final BitSet workingSensitiveParts;
 
   public CompiledStructure(MachineDefinition definition, BlockPos origin, Direction facing) {
     this(definition, origin, MachineOrientation.of(facing, 0));
@@ -64,6 +76,9 @@ public final class CompiledStructure {
     orientation = data.orientation;
     facing = orientation.front();
     positions = data.positions;
+    recipePartIndices = data.recipePartIndices;
+    recipePartPositions = recipePartIndices.stream().map(positions::get).collect(Collectors.toUnmodifiableSet());
+    componentIndices = data.componentIndices;
     sectionGroups = data.sections;
     contentGroups = data.contents;
     groups = data.groups;
@@ -78,6 +93,7 @@ public final class CompiledStructure {
     rotateProperties = data.rotateProperties;
     resolvedRules = data.rules;
     modifierPlan = data.modifiers;
+    workingSensitiveParts = data.workingSensitiveParts;
     inverseRotation = definition.parts().stream().anyMatch(
         part -> part.propertiesSpace() == PropertySpace.LEGACY
             && part.rule().alternatives().stream()
@@ -140,7 +156,7 @@ public final class CompiledStructure {
       }
       indices.get(group).add(index);
       var part = definition.parts().get(index);
-      if (part.field() != null) {
+      if (watchesContents(part) || modifierPlan.contentParts.contains(index)) {
         contents.put(pos, group);
       }
       if (part.rule().port() == PortKind.ENERGY_INPUT) {
@@ -162,6 +178,8 @@ public final class CompiledStructure {
             target.immutable(),
             orientation,
             List.copyOf(shifted),
+            recipePartIndices,
+            componentIndices,
             Map.copyOf(sections),
             Map.copyOf(contents),
             indices.stream().map(values -> values.stream().mapToInt(Integer::intValue).toArray()).toArray(int[][]::new),
@@ -170,6 +188,7 @@ public final class CompiledStructure {
             rotateProperties,
             resolvedRules,
             modifierPlan,
+            workingSensitiveParts,
             lowX,
             lowY,
             lowZ,
@@ -194,6 +213,8 @@ public final class CompiledStructure {
       BlockPos origin,
       MachineOrientation orientation,
       List<BlockPos> positions,
+      List<Integer> recipePartIndices,
+      Map<Block, List<Integer>> componentIndices,
       Map<Long, Integer> sections,
       Map<BlockPos, Integer> contents,
       int[][] groups,
@@ -202,6 +223,7 @@ public final class CompiledStructure {
       boolean[] rotateProperties,
       List<MachineDefinition.Rule> rules,
       StructureModifierTracker.Plan modifiers,
+      BitSet workingSensitiveParts,
       int minX,
       int minY,
       int minZ,
@@ -221,10 +243,13 @@ public final class CompiledStructure {
     private final OrientationCompilation.RulePreparation rules;
     private final StructureModifierTracker.Builder modifiers;
     private final List<BlockPos> positions = new ArrayList<>();
+    private final List<Integer> recipePartIndices = new ArrayList<>();
+    private final Map<Block, List<Integer>> componentIndices = new LinkedHashMap<>();
     private final Map<Long, Integer> sections = new LinkedHashMap<>();
     private final Map<BlockPos, Integer> contents = new LinkedHashMap<>();
     private final List<List<Integer>> groupIndices = new ArrayList<>();
     private final boolean[] rotateProperties;
+    private final BitSet workingSensitiveParts = new BitSet();
     private int cursor;
     private int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
     private int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
@@ -273,12 +298,25 @@ public final class CompiledStructure {
       used += modifiers.advance(budget - used);
       while (used < budget && cursor < definition.parts().size()) {
         var part = definition.parts().get(cursor);
+        if (part.rule().port() != null || !part.interfaceType().isEmpty()) {
+          recipePartIndices.add(cursor);
+        }
+        if (watchesWorkingState(rules.result().get(cursor), part.scriptCondition())
+            || modifiers.result().workingSensitiveParts.contains(cursor)) {
+          workingSensitiveParts.set(cursor);
+        }
         BlockPos offset = orientation.toWorldOffset(part.offset());
         BlockPos position = new BlockPos(
             Math.addExact(origin.getX(), offset.getX()),
             Math.addExact(origin.getY(), offset.getY()),
             Math.addExact(origin.getZ(), offset.getZ()));
         positions.add(position);
+        for (var alternative : part.rule().alternatives()) {
+          var indices = componentIndices.computeIfAbsent(alternative.block(), ignored -> new ArrayList<>());
+          if (indices.isEmpty() || indices.getLast() != cursor) {
+            indices.add(cursor);
+          }
+        }
         long section = SectionPos.asLong(position);
         Integer group = sections.get(section);
         if (group == null) {
@@ -287,7 +325,7 @@ public final class CompiledStructure {
           groupIndices.add(new ArrayList<>());
         }
         groupIndices.get(group).add(cursor);
-        if (part.field() != null) {
+        if (watchesContents(part) || modifiers.result().contentParts.contains(cursor)) {
           contents.put(position, group);
         }
         if (part.rule().port() == PortKind.ENERGY_INPUT) {
@@ -313,11 +351,14 @@ public final class CompiledStructure {
         // callbacks.
         int[][] groups = groupIndices.stream().map(indices -> indices.stream().mapToInt(Integer::intValue).toArray())
             .toArray(int[][]::new);
+        componentIndices.replaceAll((block, indices) -> List.copyOf(indices));
         data = new Data(
             definition,
             origin,
             orientation,
             List.copyOf(positions),
+            List.copyOf(recipePartIndices),
+            Map.copyOf(componentIndices),
             Map.copyOf(sections),
             Map.copyOf(contents),
             groups,
@@ -326,6 +367,7 @@ public final class CompiledStructure {
             rotateProperties,
             rules.result(),
             modifiers.result(),
+            workingSensitiveParts,
             minX,
             minY,
             minZ,
@@ -368,6 +410,9 @@ public final class CompiledStructure {
       state = state.rotate(inverse);
     }
     if (!rule.matches(state)) {
+      return CheckResult.MISMATCH;
+    }
+    if (part.scriptCondition() != null && !part.scriptCondition().matches(level, pos, level.getBlockState(pos))) {
       return CheckResult.MISMATCH;
     }
     if (part.rule().port() != null) {
@@ -440,6 +485,21 @@ public final class CompiledStructure {
 
   StructureModifierTracker.Plan modifierPlan() {
     return modifierPlan;
+  }
+
+  boolean watchesWorkingState(int part) {
+    return workingSensitiveParts.get(part);
+  }
+
+  static boolean watchesWorkingState(MachineDefinition.Rule rule, StructureScriptChecks.Condition script) {
+    return script != null && script.needsData()
+        || rule != null
+            && rule.alternatives().stream().anyMatch(
+                alternative -> alternative.properties().containsKey(StatedMachineComponentBlock.WORKING_STATE));
+  }
+
+  static boolean watchesContents(MachineDefinition.Part part) {
+    return part.field() != null || part.scriptCondition() != null && part.scriptCondition().needsData();
   }
 
   /**
@@ -537,6 +597,28 @@ public final class CompiledStructure {
 
   public BlockPos position(int index) {
     return positions.get(index);
+  }
+
+  /** Typed resource ports and smart interfaces in definition order. */
+  @ApiStatus.Internal
+  public List<Integer> recipePartIndices() {
+    return recipePartIndices;
+  }
+
+  boolean hasRecipePartAt(BlockPos pos) {
+    return recipePartPositions.contains(pos);
+  }
+
+  @ApiStatus.Internal
+  public List<Integer> componentIndices(Set<? extends Block> blocks) {
+    if (blocks.size() == 1) {
+      return componentIndices.getOrDefault(blocks.iterator().next(), List.of());
+    }
+    var indices = new TreeSet<Integer>();
+    for (var block : blocks) {
+      indices.addAll(componentIndices.getOrDefault(block, List.of()));
+    }
+    return List.copyOf(indices);
   }
 
   public BlockPos energyInputPosition() {

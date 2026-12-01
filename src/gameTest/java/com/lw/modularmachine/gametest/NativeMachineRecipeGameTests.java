@@ -7,9 +7,10 @@ import com.lw.modularmachine.block.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.factory.FactoryThreadConfiguration;
 import com.lw.modularmachine.machine.factory.FactoryThreadState.State;
 import com.lw.modularmachine.machine.factory.FactoryThreadState;
-import com.lw.modularmachine.api.upgrade.FactoryUpgradeSnapshot;
+import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
@@ -20,9 +21,12 @@ import com.lw.modularmachine.registry.MachineRegistries;
 import com.mojang.serialization.JsonOps;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.DecoderException;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -32,15 +36,19 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.PackType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.apache.commons.io.FileUtils;
 
 @GameTestHolder("mmcece")
 @PrefixGameTestTemplate(false)
@@ -309,9 +317,13 @@ public final class NativeMachineRecipeGameTests {
             helper.assertTrue(
                 manager == server.getRecipeManager()
                     && view != manager.getRecipes()
-                    && !plan.validateForStart()
-                    && MachineRecipeService.catalogFor(controller).isEmpty(),
+                    && !catalog.isCurrent()
+                    && !plan.validateForStart(),
                 "Same-manager replacement reused stale catalog authority");
+            var refreshed = MachineRecipeService.catalogFor(controller).orElseThrow();
+            helper.assertTrue(
+                refreshed.isCurrent() && refreshed != catalog && !legacyPlan.validateForStart(),
+                "Publishing the replacement view revived a previous plan");
             helper.assertTrue(
                 input.inventory().getStackInSlot(0).getCount() == 2
                     && output.inventory().getStackInSlot(0).getCount() == 63,
@@ -346,6 +358,148 @@ public final class NativeMachineRecipeGameTests {
         }));
   }
 
+  @GameTest(template = "empty16", batch = "factory_lock_recipe_rebuild", timeoutTicks = 200)
+  public static void factory_lock_survives_foreign_recipe_rebuild_and_rejects_changed_machine_recipes(GameTestHelper helper) {
+    var level = helper.getLevel();
+    var server = level.getServer();
+    var manager = server.getRecipeManager();
+    var machine = id("test_recipe_resources");
+    var recipeId = id("mmcece/test_native_a");
+    var recipe = MachineRecipeService.definition(server, recipeId).orElseThrow();
+    var origin = helper.absolutePos(new BlockPos(7, 5, 7));
+    var controller = RecipeResourceTicketGameTests.build(helper, origin, MachineOrientation.IDENTITY);
+    var input = RecipeResourceTicketGameTests.port(helper, controller, "item_in");
+    var output = RecipeResourceTicketGameTests.port(helper, controller, "item_out");
+    level.setBlockAndUpdate(
+        origin,
+        MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState()
+            .setValue(FactoryControllerBlock.FACING, Direction.NORTH).setValue(FactoryControllerBlock.ROLL, 0));
+    var factory = (FactoryControllerBlockEntity) level.getBlockEntity(origin);
+    var configuration = factory.threadConfiguration();
+    helper.assertTrue(
+        configuration.configureMachine(machine) == FactoryThreadConfiguration.ConfigurationResult.SUCCESS,
+        "Factory did not install its main thread");
+    for (int i = 0; i < 200 && !factory.canCommitStructure(); i++) {
+      StructureService.advance(level, 512, 64, 50_000_000L);
+    }
+    helper.assertTrue(factory.canCommitStructure(), "Factory fixture did not form");
+
+    var originals = List.copyOf(manager.getRecipes());
+    var ordinary = originals.stream().filter(holder -> !(holder.value() instanceof MachineRecipe)).findFirst()
+        .orElseThrow();
+    var changed = new ArrayList<RecipeHolder<?>>(originals);
+    changed.removeIf(holder -> holder.id().equals(recipeId));
+    changed.add(new RecipeHolder<>(recipeId, recipe));
+    changed.add(new RecipeHolder<>(id("test_foreign_generated"), ordinary.value()));
+    try {
+      manager.replaceRecipes(changed);
+      var thread = factory.scheduler().channel("main");
+      helper.assertTrue(
+          configuration.update("main", thread.revision(), FactoryThreadConfiguration.Change.lockedRecipe(recipeId))
+              && recipeId.equals(factory.scheduler().channel("main").lockedRecipe()),
+          "Adding an ordinary recipe prevented the factory lock");
+      changed.remove(ordinary);
+      manager.replaceRecipes(changed);
+      helper.assertTrue(
+          MachineRecipeService.definition(server, recipeId).orElseThrow() == recipe,
+          "Removing an ordinary recipe hid the validated machine recipe");
+
+      var extraId = id("mmcece/test_unvalidated_machine");
+      changed.add(new RecipeHolder<>(extraId, recipe));
+      manager.replaceRecipes(changed);
+      helper
+          .assertTrue(MachineRecipeService.catalogFor(factory).isEmpty(), "An unvalidated machine recipe was accepted");
+      changed.removeIf(holder -> holder.id().equals(extraId));
+      changed.removeIf(holder -> holder.id().equals(recipeId));
+      manager.replaceRecipes(changed);
+      helper.assertTrue(MachineRecipeService.catalogFor(factory).isEmpty(), "A missing machine recipe was accepted");
+      var ops = level.registryAccess().createSerializationContext(JsonOps.INSTANCE);
+      var copy = Recipe.CODEC.parse(ops, Recipe.CODEC.encodeStart(ops, recipe).getOrThrow()).getOrThrow();
+      changed.add(new RecipeHolder<>(recipeId, copy));
+      manager.replaceRecipes(changed);
+      helper.assertTrue(
+          MachineRecipeService.catalogFor(factory).isEmpty(),
+          "A new recipe instance reused its validated ID");
+    } finally {
+      manager.replaceRecipes(originals);
+    }
+    helper.assertTrue(
+        MachineRecipeService.definition(server, recipeId).orElseThrow() == recipe,
+        "Restoring the validated recipes did not recover the factory catalog");
+    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    helper.succeedWhen(() -> {
+      var produced = output.inventory().getStackInSlot(0);
+      helper.assertTrue(
+          produced.is(Items.IRON_INGOT)
+              && produced.getCount() == 1
+              && input.inventory().getStackInSlot(0).isEmpty()
+              && recipeId.equals(factory.scheduler().channel("main").lockedRecipe()),
+          "Factory did not finish its locked recipe after a table rebuild");
+    });
+  }
+
+  @GameTest(templateNamespace = "mmcece_recipe_codec", template = "empty16", batch = "native_recipe_delta", timeoutTicks = 600)
+  public static void native_reload_reuses_unchanged_catalog_and_applies_recipe_changes(GameTestHelper helper)
+      throws IOException {
+    var server = helper.getLevel().getServer();
+    var repository = server.getPackRepository();
+    var originalPacks = List.copyOf(repository.getSelectedIds());
+    var selected = new ArrayList<>(originalPacks);
+    var origin = helper.absolutePos(new BlockPos(9, 5, 9));
+    var controller = RecipeResourceTicketGameTests.build(helper, origin, MachineOrientation.IDENTITY);
+    var original = MachineRecipeService.catalogFor(controller).orElseThrow();
+    var edited = id("mmcece/test_incremental_edit");
+    var deleted = id("mmcece/test_incremental_delete");
+    var pack = Files.createTempDirectory(server.getWorldPath(LevelResource.DATAPACK_DIR), "mmcece-recipe-delta-");
+    try {
+      int format = SharedConstants.getCurrentVersion().getPackVersion(PackType.SERVER_DATA);
+      Files.writeString(
+          pack.resolve("pack.mcmeta"),
+          "{\"pack\":{\"pack_format\":" + format + ",\"description\":\"MMCE recipe delta test\"}}");
+      var directory = Files.createDirectories(pack.resolve("data/mmcece/recipe/mmcece"));
+      var editedFile = directory.resolve("test_incremental_edit.json");
+      var deletedFile = directory.resolve("test_incremental_delete.json");
+      var recipe = root();
+      recipe.addProperty("machine", "mmcece:test_recipe_reentrant");
+      Files.writeString(editedFile, recipe.toString());
+      Files.writeString(deletedFile, recipe.toString());
+      repository.reload();
+      selected.add("file/" + pack.getFileName());
+      server.reloadResources(selected).join();
+
+      var afterAdd = MachineRecipeService
+          .catalogFor(RecipeResourceTicketGameTests.build(helper, origin, MachineOrientation.IDENTITY)).orElseThrow();
+      helper.assertTrue(
+          original != afterAdd && !original.isCurrent() && original.recipes() == afterAdd.recipes(),
+          "Adding unrelated recipes did not retain the immutable index under a fresh catalog");
+      helper.assertTrue(
+          MachineRecipeService.definition(server, edited).orElseThrow().duration() == 40
+              && server.getRecipeManager().byKey(deleted).isPresent(),
+          "New recipes were not visible after reload");
+
+      recipe.addProperty("duration", 63);
+      Files.writeString(editedFile, recipe.toString());
+      Files.delete(deletedFile);
+      server.reloadResources(selected).join();
+
+      var afterChanges = MachineRecipeService
+          .catalogFor(RecipeResourceTicketGameTests.build(helper, origin, MachineOrientation.IDENTITY)).orElseThrow();
+      helper.assertTrue(
+          afterAdd != afterChanges && !afterAdd.isCurrent() && original.recipes() == afterChanges.recipes(),
+          "Editing and deleting unrelated recipes did not retain the immutable index under a fresh catalog");
+      helper.assertTrue(
+          MachineRecipeService.definition(server, edited).orElseThrow().duration() == 63
+              && MachineRecipeService.definition(server, deleted).isEmpty()
+              && server.getRecipeManager().byKey(deleted).isEmpty(),
+          "Edited or deleted recipes remained in the old state after reload");
+    } finally {
+      FileUtils.deleteDirectory(pack.toFile());
+      repository.reload();
+      server.reloadResources(originalPacks).join();
+    }
+    helper.succeed();
+  }
+
   @GameTest(template = "empty16", batch = "factory_run_persistence", timeoutTicks = 600)
   public static void factory_channels_keep_independent_paid_runs_across_block_entity_rebuild(GameTestHelper helper) {
     var server = helper.getLevel().getServer();
@@ -377,87 +531,88 @@ public final class NativeMachineRecipeGameTests {
                 MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
             var factory = (FactoryControllerBlockEntity) level.getBlockEntity(origin);
             factory.bindMachine(machine);
-            var upgrades = new FactoryUpgradeSnapshot(0, 2, 2, 1, 3, 1, 1, 1);
-            factory.replaceThreads(
+            var upgrades = new UpgradeSnapshot(0, 2, 2, 1, 3, 1, 1, 1);
+            factory.threadConfiguration().replaceThreads(
                 List.of(
                     factoryThread("channel_a", machine, recipe, upgrades),
                     factoryThread("channel_b", machine, recipe, upgrades)));
             var input = (MachinePortBlockEntity) level.getBlockEntity(inputPos);
             input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 4));
             var energy = (MachinePortBlockEntity) level.getBlockEntity(origin.above().offset(0, 0, 1));
-            energy.energy().receiveEnergy(128, false);
-            for (int i = 0; i < 200 && !factory.canCommitStructure(); i++) {
-              StructureService.advance(level, 512, 64, 50_000_000L);
-            }
-            helper.assertTrue(factory.canCommitStructure(), "Factory test structure was not confirmed");
-            for (int tick = 0; tick < 3; tick++) {
-              factory.serverTick();
-            }
-            var runA = factory.run("channel_a").orElse(null);
-            var runB = factory.run("channel_b").orElse(null);
-            helper.assertTrue(
-                runA != null && runB != null,
-                "Factory batch start missing run: A=" + factory.runSet("channel_a").runs().size() + ", B=" + factory
-                    .runSet("channel_b").runs().size() + ", threads=" + factory.scheduler()
-                        .channels() + ", input=" + input.inventory().getStackInSlot(0));
-            helper.assertTrue(
-                !runA.runId().equals(runB.runId())
-                    && factory.runSet("channel_a").runs().size() == 2
-                    && factory.runSet("channel_b").runs().size() == 2
-                    && runA.energyPerTick() == 3
-                    && runB.energyPerTick() == 3
-                    && runA.duration() == 3
-                    && runB.duration() == 3
-                    && input.inventory().getStackInSlot(0).isEmpty(),
-                "Factory channels did not atomically start parallel paid runs");
-
-            var saved = factory.saveWithFullMetadata(level.registryAccess());
-            var state = factory.getBlockState();
-            level.removeBlockEntity(origin);
-            var restored = (FactoryControllerBlockEntity) BlockEntity
-                .loadStatic(origin, state, saved, level.registryAccess());
-            level.setBlockEntity(restored);
-            restored.onLoad();
-            for (int i = 0; i < 200 && !restored.canCommitStructure(); i++) {
-              StructureService.advance(level, 512, 64, 50_000_000L);
-            }
-            var restoredA = restored.run("channel_a").orElse(null);
-            var restoredB = restored.run("channel_b").orElse(null);
-            helper.assertTrue(
-                restoredA != null
-                    && restoredB != null
-                    && runA != null
-                    && runB != null
-                    && restoredA.runId().equals(runA.runId())
-                    && restoredB.runId().equals(runB.runId())
-                    && restored.runSet("channel_a").runs().size() == 2
-                    && restored.runSet("channel_b").runs().size() == 2
-                    && restored.scheduler().channels().stream().allMatch(thread -> thread.state() == State.RUNNING),
-                "Factory paid runs or channel bindings did not survive BlockEntity rebuild");
-            helper.runAfterDelay(8, () -> {
-              var output = (MachinePortBlockEntity) level.getBlockEntity(outputPos);
-              int iron = 0;
-              for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-                var stack = output.inventory().getStackInSlot(slot);
-                if (stack.is(Items.IRON_INGOT)) {
-                  iron += stack.getCount();
-                }
-              }
-              helper.assertTrue(
-                  iron == 4
-                      && energy.energy().stored() < 128
-                      && restored.run("channel_a").isEmpty()
-                      && restored.run("channel_b").isEmpty(),
-                  "Factory outputs were lost, duplicated, or runs were not cleared");
-              helper.succeed();
-            });
+            // Keep the first batch from finishing while the other channel waits for a
+            // search retry.
+            var sequence = helper.startSequence();
+            sequence.thenWaitUntil(
+                () -> helper.assertTrue(
+                    factory.runSet("channel_a").runs().size() == 2 && factory.runSet("channel_b").runs().size() == 2,
+                    "Both factory channels must hold two paid runs"));
+            sequence.thenExecute(() -> energy.energy().receiveEnergy(128, false));
+            sequence.thenWaitUntil(
+                () -> helper.assertTrue(
+                    factory.scheduler().channels().stream().allMatch(thread -> thread.state() == State.RUNNING),
+                    "Both factory channels must resume once energy is available"));
+            sequence.thenExecute(() -> checkFactoryPersistence(helper, factory, input, outputPos, energy));
           } catch (RuntimeException | AssertionError error) {
             helper.runAfterDelay(1, () -> helper.fail("Factory channel persistence: " + error));
           }
         }));
   }
 
-  private static FactoryThreadState factoryThread(String threadId, ResourceLocation machine, ResourceLocation recipe, FactoryUpgradeSnapshot upgrades) {
+  private static void checkFactoryPersistence(GameTestHelper helper, FactoryControllerBlockEntity factory, MachinePortBlockEntity input, BlockPos outputPos, MachinePortBlockEntity energy) {
+    var level = helper.getLevel();
+    var origin = factory.getBlockPos();
+    var runA = factory.run("channel_a").orElseThrow();
+    var runB = factory.run("channel_b").orElseThrow();
+    helper.assertTrue(
+        !runA.runId().equals(runB.runId())
+            && factory.runSet("channel_a").runs().size() == 2
+            && factory.runSet("channel_b").runs().size() == 2
+            && runA.energyPerTick() == 3
+            && runB.energyPerTick() == 3
+            && runA.duration() == 3
+            && runB.duration() == 3
+            && input.inventory().getStackInSlot(0).isEmpty(),
+        "Factory channels did not atomically start parallel paid runs");
+
+    var saved = factory.saveWithFullMetadata(level.registryAccess());
+    var state = factory.getBlockState();
+    level.removeBlockEntity(origin);
+    var restored = (FactoryControllerBlockEntity) BlockEntity.loadStatic(origin, state, saved, level.registryAccess());
+    level.setBlockEntity(restored);
+    restored.onLoad();
+    for (int i = 0; i < 200 && !restored.canCommitStructure(); i++) {
+      StructureService.advance(level, 512, 64, 50_000_000L);
+    }
+    var restoredA = restored.run("channel_a").orElse(null);
+    var restoredB = restored.run("channel_b").orElse(null);
+    helper.assertTrue(
+        restoredA != null
+            && restoredB != null
+            && restoredA.runId().equals(runA.runId())
+            && restoredB.runId().equals(runB.runId())
+            && restored.runSet("channel_a").runs().size() == 2
+            && restored.runSet("channel_b").runs().size() == 2
+            && restored.scheduler().channels().stream().allMatch(thread -> thread.state() == State.RUNNING),
+        "Factory paid runs or channel bindings did not survive BlockEntity rebuild");
+    helper.succeedWhen(() -> {
+      var output = (MachinePortBlockEntity) level.getBlockEntity(outputPos);
+      int iron = 0;
+      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
+        var stack = output.inventory().getStackInSlot(slot);
+        if (stack.is(Items.IRON_INGOT)) {
+          iron += stack.getCount();
+        }
+      }
+      helper.assertTrue(
+          iron == 4
+              && energy.energy().stored() == 128 - 4 * runA.duration() * runA.energyPerTick()
+              && restored.run("channel_a").isEmpty()
+              && restored.run("channel_b").isEmpty(),
+          "Factory outputs, energy balance or remaining runs did not match four completed runs");
+    });
+  }
+
+  private static FactoryThreadState factoryThread(String threadId, ResourceLocation machine, ResourceLocation recipe, UpgradeSnapshot upgrades) {
     return new FactoryThreadState(
         threadId,
         machine,

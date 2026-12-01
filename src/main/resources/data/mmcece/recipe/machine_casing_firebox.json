@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [ "rfr", "c c", "rir" ],
+  "key": {
+    "r": { "tag": "c:dusts/redstone" },
+    "i": { "tag": "c:ingots/iron" },
+    "c": { "item": "mmcece:machine_casing_plain" },
+    "f": { "item": "minecraft:flint" }
+  },
+  "result": { "id": "mmcece:machine_casing_firebox", "count": 2 }
+}

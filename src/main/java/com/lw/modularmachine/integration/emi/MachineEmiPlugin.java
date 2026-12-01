@@ -1,8 +1,13 @@
 package com.lw.modularmachine.integration.emi;
 
 import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.client.FactoryControllerScreen;
+import com.lw.modularmachine.client.MachinePortScreen;
+import com.lw.modularmachine.client.MachineResourceScreen;
+import com.lw.modularmachine.client.NetworkPortScreen;
+import com.lw.modularmachine.util.Mods;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout;
-import com.lw.modularmachine.integration.jei.ClientMachineJeiCatalog;
+import com.lw.modularmachine.client.preview.ClientMachineCatalog;
 import com.lw.modularmachine.util.minecraft.registry.RegisteredMachineItems;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
@@ -11,12 +16,16 @@ import dev.emi.emi.api.EmiEntrypoint;
 import dev.emi.emi.api.EmiPlugin;
 import dev.emi.emi.api.EmiRegistry;
 import dev.emi.emi.api.stack.EmiStack;
+import dev.emi.emi.api.widget.Bounds;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeSet;
+import java.util.function.Consumer;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.ItemStack;
@@ -29,15 +38,27 @@ public final class MachineEmiPlugin implements EmiPlugin {
   @Override
   public void register(EmiRegistry registry) {
     EmiPreviewInput.register();
+    registry.addExclusionArea(MachinePortScreen.class, (screen, add) -> addAreas(screen.autoIoExclusionAreas(), add));
+    registry
+        .addExclusionArea(MachineResourceScreen.class, (screen, add) -> addAreas(screen.autoIoExclusionAreas(), add));
+    registry.addExclusionArea(FactoryControllerScreen.class, (screen, add) -> {
+      var editor = screen.threadEditorBounds();
+      if (editor != null) {
+        add.accept(new Bounds(editor.left(), editor.top(), editor.width(), editor.height()));
+      }
+    });
+    if (Mods.AE2.isLoaded()) {
+      registry.addDragDropHandler(NetworkPortScreen.class, NetworkPortEmiDragDropHandler.INSTANCE);
+      registry.addRecipeHandler(MachineRegistries.NETWORK_PORT_MENU.get(), new NetworkPortEmiRecipeHandler());
+    }
     Map<ResourceLocation, MachineEmiCategory> recipeCategories = new LinkedHashMap<>();
-    Map<ResourceLocation, MachineRecipeLayout> layouts = new LinkedHashMap<>();
     Map<ResourceLocation, ArrayList<RecipeHolder<MachineRecipe>>> recipes = new LinkedHashMap<>();
     registry.getRecipeManager().getAllRecipesFor(MachineRecipeRegistries.ITEM_TYPE.get()).stream()
-        .sorted(Comparator.comparing(holder -> holder.id().toString())).forEach(
-            holder -> recipes.computeIfAbsent(holder.value().machineId(), ignored -> new ArrayList<>()).add(holder));
-    var machineIds = new TreeSet<ResourceLocation>(ClientMachineJeiCatalog.machines().keySet());
+        .filter(holder -> holder.value().scriptOptions().loadJei())
+        .sorted(Comparator.comparing(holder -> holder.id().toString())).forEach(holder -> recipes.computeIfAbsent(holder.value().machineId(), ignored -> new ArrayList<>()).add(holder));
+    var machineIds = new TreeSet<ResourceLocation>(ClientMachineCatalog.machines().keySet());
     machineIds.addAll(recipes.keySet());
-    var displays = machineIds.stream().map(ClientMachineJeiCatalog.machines()::get).filter(Objects::nonNull).toList();
+    var displays = machineIds.stream().map(ClientMachineCatalog.machines()::get).filter(Objects::nonNull).toList();
     MachineEmiCategory structure = displays.isEmpty() ? null : new MachineEmiCategory(
         ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "machines/structure"),
         EmiStack.of(MachineRegistries.CONTROLLER.get()),
@@ -49,39 +70,41 @@ public final class MachineEmiPlugin implements EmiPlugin {
       registry.addWorkstation(structure, EmiStack.of(MachineRegistries.FACTORY_CONTROLLER.get()));
     }
     for (var machine : machineIds) {
-      var display = ClientMachineJeiCatalog.machines().get(machine);
+      var display = ClientMachineCatalog.machines().get(machine);
       if (display == null) {
         continue;
       }
       var recipe = new MachineEmiCategory(categoryId(machine, "recipe"), icon(machine), display, false);
-      layouts.put(
-          machine,
-          new MachineRecipeLayout(
-              recipes.getOrDefault(machine, new ArrayList<>()).stream().map(holder -> holder.value()).toList()));
       recipeCategories.put(machine, recipe);
       registry.addCategory(recipe);
       addRecipeWorkstations(registry, recipe, machine);
     }
     registry.addDeferredRecipes(add -> {
       for (var machine : machineIds) {
-        var display = ClientMachineJeiCatalog.machines().get(machine);
+        var display = ClientMachineCatalog.machines().get(machine);
         if (display != null && structure != null) {
           add.accept(new MachineEmiRecipe(structure, display));
         }
         var recipe = recipeCategories.get(machine);
         if (recipe != null) {
-          for (var holder : recipes.getOrDefault(machine, new ArrayList<>())) {
-            add.accept(new MachineEmiItemRecipe(recipe, holder.id(), holder.value(), layouts.get(machine)));
+          var pages = recipes.getOrDefault(machine, new ArrayList<>());
+          var layouts = MachineRecipeLayout.perRecipe(pages.stream().map(RecipeHolder::value).toList());
+          for (var holder : pages) {
+            add.accept(new MachineEmiItemRecipe(recipe, holder.id(), holder.value(), layouts.get(holder.value())));
           }
         }
       }
     });
   }
 
+  private static void addAreas(List<Rect2i> areas, Consumer<Bounds> add) {
+    for (var area : areas) {
+      add.accept(new Bounds(area.getX(), area.getY(), area.getWidth(), area.getHeight()));
+    }
+  }
+
   private static ResourceLocation categoryId(ResourceLocation machine, String type) {
-    return ResourceLocation.fromNamespaceAndPath(
-        ModularMachine.MODID,
-        "machine/" + machine.getNamespace() + "/" + machine.getPath() + "/" + type);
+    return ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "machine/" + machine.getNamespace() + "/" + machine.getPath() + "/" + type);
   }
 
   private static EmiStack icon(ResourceLocation machine) {

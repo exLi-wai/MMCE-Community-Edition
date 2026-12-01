@@ -1,12 +1,28 @@
 package com.lw.modularmachine.integration.kubejs;
 
-import com.google.gson.JsonArray;
+import com.lw.modularmachine.api.recipe.ItemAmount;
+import com.lw.modularmachine.machine.recipe.RecipeDeclaredObservers;
+import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
+import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
+import com.lw.modularmachine.integration.kubejs.KubeJSRecipeRows.ItemRow;
+import com.lw.modularmachine.integration.kubejs.KubeJSRecipeRows.FluidRow;
+import com.lw.modularmachine.integration.kubejs.KubeJSRecipeRows.ChemicalRow;
+import com.lw.modularmachine.machine.recipe.RecipeScriptCallbacks;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.ChemicalRequirement;
+import com.lw.modularmachine.api.recipe.IngredientArrayData;
+import com.lw.modularmachine.api.recipe.TriggeredResourceData;
+import com.lw.modularmachine.api.recipe.ItemPaymentData;
+import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
+import com.lw.modularmachine.api.recipe.resource.RecipeResources;
+import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
+import com.lw.modularmachine.machine.recipe.resource.EnergyRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.FluidRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.ItemRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RecipeSelectors;
 import com.lw.modularmachine.api.recipe.FluidRequirement;
@@ -16,7 +32,6 @@ import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import com.lw.modularmachine.machine.recipe.ItemStackSnapshots;
-import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.ResourceSelector;
 import com.lw.modularmachine.machine.recipe.RecipeModifiers;
@@ -26,20 +41,20 @@ import com.mojang.serialization.JsonOps;
 import dev.latvian.mods.kubejs.recipe.RecipesKubeEvent;
 import dev.latvian.mods.kubejs.script.KubeJSContext;
 import dev.latvian.mods.kubejs.script.ScriptType;
-import dev.latvian.mods.kubejs.util.KubeResourceLocation;
 import dev.latvian.mods.rhino.Context;
-import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Map;
-import java.util.LinkedHashMap;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
+import dev.latvian.mods.kubejs.plugin.builtin.wrapper.ItemWrapper;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.ApiStatus;
 
@@ -57,6 +72,18 @@ public final class KubeJSRecipeBuilder {
     return RecipeItemCallbacks.requirement(stack, amount);
   }
 
+  public static ChemicalRequirement chemical(String chemical, Number amount) {
+    return chemical(chemical, KubeJSRecipeArguments.integer(amount, "chemical amount", 1, Long.MAX_VALUE));
+  }
+
+  public static ChemicalRequirement chemical(String chemical, String amount) {
+    return chemical(chemical, KubeJSRecipeArguments.integer(amount, "chemical amount", 1, Long.MAX_VALUE));
+  }
+
+  private static ChemicalRequirement chemical(String chemical, long amount) {
+    return new ChemicalRequirement(KubeJSRecipeArguments.identifier(chemical, "chemical"), amount, "");
+  }
+
   public static RecipeBuilder newBuilder(Context context, RecipesKubeEvent event, String recipeName, String machineName, Number processingTickTime) {
     return newBuilder(context, event, recipeName, machineName, processingTickTime, 0);
   }
@@ -64,16 +91,16 @@ public final class KubeJSRecipeBuilder {
   public static RecipeBuilder newBuilder(Context context, RecipesKubeEvent event, String recipeName, String machineName, Number processingTickTime, Number sortingPriority) {
     requireServerScript(context);
     Objects.requireNonNull(event, "recipe event");
-    var id = identifier(recipeName, "recipe");
+    var id = KubeJSRecipeArguments.identifier(recipeName, "recipe");
     if (recipeName.indexOf(':') < 0) {
       id = ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, id.getPath());
     }
     return new RecipeBuilder(
         event,
         id,
-        identifier(machineName, "machine"),
-        (int) integer(processingTickTime, "processing tick time", 1, Integer.MAX_VALUE),
-        (int) integer(sortingPriority, "sorting priority", Integer.MIN_VALUE, Integer.MAX_VALUE));
+        KubeJSRecipeArguments.identifier(machineName, "machine"),
+        (int) KubeJSRecipeArguments.integer(processingTickTime, "processing tick time", 1, Integer.MAX_VALUE),
+        (int) KubeJSRecipeArguments.integer(sortingPriority, "sorting priority", Integer.MIN_VALUE, Integer.MAX_VALUE));
   }
 
   private static void requireServerScript(Context context) {
@@ -82,98 +109,20 @@ public final class KubeJSRecipeBuilder {
     }
   }
 
-  private static ResourceLocation identifier(String text, String field) {
-    var id = text == null ? null : ResourceLocation.tryParse(text);
-    if (id == null) {
-      throw new IllegalArgumentException("Invalid machine recipe " + field + " ID: " + text);
-    }
-    return id;
-  }
-
-  private static long integer(Number value, String field, long minimum, long maximum) {
-    Objects.requireNonNull(value, field);
-    if ((value instanceof Double || value instanceof Float) && Math.abs(value.doubleValue()) > 9007199254740991D) {
-      throw new IllegalArgumentException("Large " + field + " values require an exact decimal string");
-    }
-    final long amount;
-    try {
-      amount = new BigDecimal(value.toString()).longValueExact();
-    } catch (ArithmeticException | NumberFormatException invalid) {
-      throw new IllegalArgumentException(field + " requires an exact integer", invalid);
-    }
-    if (amount < minimum || amount > maximum) {
-      throw new IllegalArgumentException(field + " is outside its integer range");
-    }
-    return amount;
-  }
-
-  private static long integer(String value, String field, long minimum, long maximum) {
-    Objects.requireNonNull(value, field);
-    if (!value.matches("[0-9]+")) {
-      throw new IllegalArgumentException(field + " requires an exact decimal integer string");
-    }
-    return integer(new BigDecimal(value), field, minimum, maximum);
-  }
-
-  public static final class RecipeBuilder {
+  public static final class RecipeBuilder extends KubeJSResourceRecipeBuilder<RecipeBuilder> {
     private enum LastRequirement {
       NONE,
       ITEM,
+      FUEL,
       ENERGY,
       ENERGY_OUTPUT,
       FLUID_INPUT,
       FLUID_OUTPUT,
       FLUID_PER_TICK,
+      FLUID_PER_TICK_OUTPUT,
+      INGREDIENT_ARRAY,
+      RANDOM_OUTPUT,
       CHEMICAL
-    }
-
-    private static final class ItemRow {
-      final ItemStack prototype;
-      final long amount;
-      double chance = 1;
-      boolean parallelUnaffected;
-      String selector = "";
-      String match = "exact";
-      ItemStack preview;
-      ResourceLocation checker;
-      RecipeItemCallbacks.Checker inlineChecker;
-      final List<ResourceLocation> itemModifiers = new ArrayList<>();
-      final Map<ResourceLocation, RecipeItemCallbacks.Modifier> inlineModifiers = new LinkedHashMap<>();
-      final Map<ResourceLocation, RecipeItemCallbacks.InputModifier> inlineInputModifiers = new LinkedHashMap<>();
-
-      ItemRow(ItemStack prototype, long amount) {
-        this.prototype = prototype;
-        this.amount = amount;
-      }
-    }
-
-    private static final class ChemicalRow {
-      final ResourceLocation chemical;
-      final long amount;
-      String selector = "";
-
-      ChemicalRow(ResourceLocation chemical, long amount) {
-        this.chemical = chemical;
-        this.amount = amount;
-      }
-
-      ChemicalRequirement requirement() {
-        return new ChemicalRequirement(chemical, amount, selector);
-      }
-    }
-
-    private static final class FluidRow {
-      final FluidStack stack;
-      double chance = 1;
-      boolean parallelUnaffected;
-
-      FluidRow(FluidStack stack) {
-        this.stack = stack;
-      }
-
-      FluidRequirement requirement() {
-        return new FluidRequirement(stack, chance, parallelUnaffected);
-      }
     }
 
     private final RecipesKubeEvent event;
@@ -181,14 +130,19 @@ public final class KubeJSRecipeBuilder {
     private final int duration, priority;
     private final Thread owner = Thread.currentThread();
     private final List<ItemRow> inputs = new ArrayList<>(), outputs = new ArrayList<>();
-    private final List<FluidRow> fluidInputs = new ArrayList<>(), fluidOutputs = new ArrayList<>();
+    private final List<ItemPaymentData.Fuel> fuelInputs = new ArrayList<>();
+    private final List<FluidRow> fluidInputs = new ArrayList<>(), fluidOutputs = new ArrayList<>(),
+        fluidPerTickInputs = new ArrayList<>(), fluidPerTickOutputs = new ArrayList<>();
     private final List<ChemicalRow> chemicalInputs = new ArrayList<>(), chemicalOutputs = new ArrayList<>(),
-        chemicalPerTick = new ArrayList<>();
+        chemicalPerTick = new ArrayList<>(), chemicalPerTickOutputs = new ArrayList<>();
     private final List<SmartNumberRequirement> interfaceInputs = new ArrayList<>();
     private final List<RecipeModifier> modifiers = new ArrayList<>();
     private final List<String> tooltips = new ArrayList<>();
-    private final List<KubeJSRecipeBuilderHandlers.Handler> lifecycleHandlers = new ArrayList<>();
-    private FluidStack fluidPerTick = FluidStack.EMPTY;
+    private final List<RecipeDeclaredObservers.Handler> lifecycleHandlers = new ArrayList<>();
+    private final List<RecipePreparationHandlers.Handler> preparationHandlers = new ArrayList<>();
+    private final List<IngredientArrayData.Group> ingredientArrays = new ArrayList<>();
+    private final List<IngredientArrayData.Group> randomItemOutputs = new ArrayList<>();
+    private final List<KubeJSIngredientArrayBuilder.GroupCallbacks> ingredientArrayCallbacks = new ArrayList<>();
     private long energyPerTick;
     private long energyOutputPerTick;
     private int energyRequirements;
@@ -201,6 +155,7 @@ public final class KubeJSRecipeBuilder {
     private boolean fluidInputTagged, fluidOutputTagged, fluidPerTickTagged, energyTagged;
     private boolean energyOutputTagged;
     private long randomSeed;
+    private boolean loadJei = true;
     private Boolean parallelized;
     private RecipeFailureAction failureAction;
     private LastRequirement last = LastRequirement.NONE;
@@ -217,18 +172,128 @@ public final class KubeJSRecipeBuilder {
       this.priority = priority;
     }
 
-    private void requireMutable() {
+    @Override
+    void requireMutable() {
       if (built || Thread.currentThread() != owner) {
         throw new IllegalStateException("Machine recipe builder is built or used outside its recipe thread");
       }
     }
 
-    public RecipeBuilder addItemInput(ItemStack stack) {
-      return addItemInput(stack, stack == null ? null : stack.getCount());
+    @Override
+    HolderLookup.Provider resourceRegistries() {
+      return event.registries.access();
+    }
+
+    @Override
+    RecipeBuilder clearLastResourceRow() {
+      last = LastRequirement.NONE;
+      lastItem = null;
+      lastChemical = null;
+      lastFluid = null;
+      return this;
+    }
+
+    public RecipeBuilder addItemInput(Context context, Object ingredient) {
+      return addScriptItem(context, inputs, ingredient, null);
+    }
+
+    public RecipeBuilder addItemInput(Context context, Object ingredient, Object amount) {
+      return addScriptItem(context, inputs, ingredient, scriptItemAmount(amount));
+    }
+
+    private static long scriptItemAmount(Object amount) {
+      if (amount instanceof Number number) {
+        return KubeJSRecipeArguments.integer(number, "item amount", 1, Long.MAX_VALUE);
+      }
+      if (amount instanceof CharSequence text) {
+        return KubeJSRecipeArguments.integer(text.toString(), "item amount", 1, Long.MAX_VALUE);
+      }
+      throw new IllegalArgumentException("Expected a numeric item amount or an exact decimal string");
+    }
+
+    // Rhino gives ItemStack and Ingredient equal conversion priority for script
+    // strings.
+    private RecipeBuilder addScriptItem(Context context, List<ItemRow> rows, Object value, Long amount) {
+      if (value instanceof CharSequence text && text.toString().startsWith("#")) {
+        value = KubeJSIngredientArrayBuilder.tagIngredient(text.toString());
+      }
+      if (value instanceof Ingredient ingredient) {
+        long count = amount == null ? 1L : amount;
+        if (rows == inputs) {
+          return addIngredientArrayInput(
+              KubeJSIngredientArrayBuilder.newBuilder().addIngredient(ingredient, Long.valueOf(count)));
+        }
+        var prototype = KubeJSIngredientArrayBuilder.itemCandidates(ingredient, event.registries.access()).getFirst();
+        return addItem(outputs, prototype, count);
+      }
+      var stack = value instanceof ItemStack item ? item : ItemWrapper.wrap(context, value);
+      return addItem(rows, stack, amount == null ? stack.getCount() : amount);
+    }
+
+    public RecipeBuilder addIngredientArrayInput(KubeJSIngredientArrayBuilder.IngredientArrayPrimer ingredients) {
+      requireMutable();
+      Objects.requireNonNull(ingredients, "ingredient array");
+      if (ingredientArrays.size() >= IngredientArrayData.MAX_GROUPS) {
+        throw new IllegalArgumentException("Too many ingredient array inputs");
+      }
+      var group = ingredients.snapshot(event.registries.access());
+      ingredientArrays.add(group);
+      ingredientArrayCallbacks.add(ingredients.callbacksFor(group));
+      last = LastRequirement.INGREDIENT_ARRAY;
+      lastItem = null;
+      lastChemical = null;
+      lastFluid = null;
+
+      return this;
     }
 
     public RecipeBuilder addInput(ItemStack stack) {
-      return addItemInput(stack);
+      return addItem(inputs, stack, stack.getCount());
+    }
+
+    public RecipeBuilder addRandomItemOutput(KubeJSIngredientArrayBuilder.IngredientArrayPrimer ingredients) {
+      requireMutable();
+      var group = Objects.requireNonNull(ingredients, "random output ingredients")
+          .snapshotForOutput(event.registries.access());
+      IngredientArrayData.validateRandomOutput(group);
+      if (randomItemOutputs.size() >= IngredientArrayData.MAX_GROUPS) {
+        throw new IllegalArgumentException("Too many random item output groups");
+      }
+      randomItemOutputs.add(group);
+      ingredientArrayCallbacks.add(ingredients.callbacksFor(group));
+      last = LastRequirement.RANDOM_OUTPUT;
+      lastItem = null;
+
+      return this;
+    }
+
+    public RecipeBuilder addCatalystInput(ItemStack ingredient, List<String> hints, List<RecipeModifier> rules) {
+      return addCatalystInput(KubeJSIngredientArrayBuilder.newBuilder().addIngredient(ingredient), hints, rules);
+    }
+
+    public RecipeBuilder addCatalystInput(FluidStack ingredient, List<String> hints, List<RecipeModifier> rules) {
+      return addCatalystInput(KubeJSIngredientArrayBuilder.newBuilder().addIngredient(ingredient), hints, rules);
+    }
+
+    public RecipeBuilder addCatalystInput(ChemicalRequirement ingredient, List<String> hints, List<RecipeModifier> rules) {
+      return addCatalystInput(KubeJSIngredientArrayBuilder.newBuilder().addIngredient(ingredient), hints, rules);
+    }
+
+    public RecipeBuilder addCatalystInput(KubeJSIngredientArrayBuilder.IngredientArrayPrimer ingredients, List<String> hints, List<RecipeModifier> rules) {
+      addIngredientArrayInput(ingredients);
+      var group = ingredientArrays.getLast();
+      ingredientArrays.set(
+          ingredientArrays.size() - 1,
+          new IngredientArrayData.Group(
+              group.alternatives(),
+              group.chance(),
+              !group.resource().equals("chemical"),
+              group.selector(),
+              true,
+              hints,
+              rules));
+
+      return this;
     }
 
     public RecipeBuilder addInput(FluidStack stack) {
@@ -236,7 +301,7 @@ public final class KubeJSRecipeBuilder {
     }
 
     public RecipeBuilder addOutput(ItemStack stack) {
-      return addItemOutput(stack);
+      return addItem(outputs, stack, stack.getCount());
     }
 
     public RecipeBuilder addOutput(FluidStack stack) {
@@ -256,9 +321,9 @@ public final class KubeJSRecipeBuilder {
       for (Object value : Objects.requireNonNull(stacks, "resources")) {
         if (value instanceof ItemStack item) {
           if (output) {
-            addItemOutput(item);
+            addItem(outputs, item, item.getCount());
           } else {
-            addItemInput(item);
+            addItem(inputs, item, item.getCount());
           }
         } else if (value instanceof FluidStack fluid) {
           if (output) {
@@ -276,12 +341,40 @@ public final class KubeJSRecipeBuilder {
       return this;
     }
 
-    public RecipeBuilder addItemInput(ItemStack stack, Number amount) {
-      return addItem(inputs, stack, integer(amount, "item amount", 1, Long.MAX_VALUE));
+    public RecipeBuilder addFuelItemInput(Number requiredTotalBurnTime) {
+      return addFuelItemInput(
+          KubeJSRecipeArguments.integer(requiredTotalBurnTime, "fuel burn time", 1, Long.MAX_VALUE));
     }
 
-    public RecipeBuilder addItemInput(ItemStack stack, String amount) {
-      return addItem(inputs, stack, integer(amount, "item amount", 1, Long.MAX_VALUE));
+    public RecipeBuilder addFuelItemInput(String requiredTotalBurnTime) {
+      return addFuelItemInput(
+          KubeJSRecipeArguments.integer(requiredTotalBurnTime, "fuel burn time", 1, Long.MAX_VALUE));
+    }
+
+    private RecipeBuilder addFuelItemInput(long requiredTotalBurnTime) {
+      requireMutable();
+      if (fuelInputs.size() >= MachineRecipeJson.MAX_DEMANDS) {
+        throw new IllegalArgumentException("Too many fuel requirements");
+      }
+      fuelInputs.add(new ItemPaymentData.Fuel(requiredTotalBurnTime, 1, false, ""));
+      last = LastRequirement.FUEL;
+      lastItem = null;
+      lastFluid = null;
+      lastChemical = null;
+      return this;
+    }
+
+    public RecipeBuilder consumeDurability(Number durability) {
+      requireMutable();
+      if (last != LastRequirement.ITEM || lastItem == null || !inputs.contains(lastItem)) {
+        throw new IllegalStateException("consumeDurability requires the last item input");
+      }
+      int amount = (int) KubeJSRecipeArguments.integer(durability, "tool durability", 0, Integer.MAX_VALUE);
+      if (amount > 0 && !lastItem.prototype.isDamageableItem()) {
+        throw new IllegalArgumentException("consumeDurability requires a damageable item");
+      }
+      lastItem.consumeDurability = amount;
+      return this;
     }
 
     public RecipeBuilder addItemInputIgnoringComponents(ItemStack stack) {
@@ -289,11 +382,11 @@ public final class KubeJSRecipeBuilder {
     }
 
     public RecipeBuilder addItemInputIgnoringComponents(ItemStack stack, Number amount) {
-      return addItemIgnoringComponents(stack, integer(amount, "item amount", 1, Long.MAX_VALUE));
+      return addItemIgnoringComponents(stack, KubeJSRecipeArguments.integer(amount, "item amount", 1, Long.MAX_VALUE));
     }
 
     public RecipeBuilder addItemInputIgnoringComponents(ItemStack stack, String amount) {
-      return addItemIgnoringComponents(stack, integer(amount, "item amount", 1, Long.MAX_VALUE));
+      return addItemIgnoringComponents(stack, KubeJSRecipeArguments.integer(amount, "item amount", 1, Long.MAX_VALUE));
     }
 
     private RecipeBuilder addItemIgnoringComponents(ItemStack stack, long amount) {
@@ -306,16 +399,12 @@ public final class KubeJSRecipeBuilder {
       return this;
     }
 
-    public RecipeBuilder addItemOutput(ItemStack stack) {
-      return addItemOutput(stack, stack == null ? null : stack.getCount());
+    public RecipeBuilder addItemOutput(Context context, Object ingredient) {
+      return addScriptItem(context, outputs, ingredient, null);
     }
 
-    public RecipeBuilder addItemOutput(ItemStack stack, Number amount) {
-      return addItem(outputs, stack, integer(amount, "item amount", 1, Long.MAX_VALUE));
-    }
-
-    public RecipeBuilder addItemOutput(ItemStack stack, String amount) {
-      return addItem(outputs, stack, integer(amount, "item amount", 1, Long.MAX_VALUE));
+    public RecipeBuilder addItemOutput(Context context, Object ingredient, Object amount) {
+      return addScriptItem(context, outputs, ingredient, scriptItemAmount(amount));
     }
 
     public RecipeBuilder addItemInputs(List<ItemStack> stacks) {
@@ -359,11 +448,11 @@ public final class KubeJSRecipeBuilder {
     }
 
     public RecipeBuilder addEnergyPerTickInput(Number amount) {
-      return addEnergy(integer(amount, "FE/t", 0, Long.MAX_VALUE));
+      return addEnergy(KubeJSRecipeArguments.integer(amount, "FE/t", 0, Long.MAX_VALUE));
     }
 
     public RecipeBuilder addEnergyPerTickInput(String amount) {
-      return addEnergy(integer(amount, "FE/t", 0, Long.MAX_VALUE));
+      return addEnergy(KubeJSRecipeArguments.integer(amount, "FE/t", 0, Long.MAX_VALUE));
     }
 
     private RecipeBuilder addEnergy(long amount) {
@@ -379,11 +468,11 @@ public final class KubeJSRecipeBuilder {
     }
 
     public RecipeBuilder addEnergyPerTickOutput(Number amount) {
-      return addEnergyOutput(integer(amount, "output FE/t", 0, Long.MAX_VALUE));
+      return addEnergyOutput(KubeJSRecipeArguments.integer(amount, "output FE/t", 0, Long.MAX_VALUE));
     }
 
     public RecipeBuilder addEnergyPerTickOutput(String amount) {
-      return addEnergyOutput(integer(amount, "output FE/t", 0, Long.MAX_VALUE));
+      return addEnergyOutput(KubeJSRecipeArguments.integer(amount, "output FE/t", 0, Long.MAX_VALUE));
     }
 
     private RecipeBuilder addEnergyOutput(long amount) {
@@ -423,13 +512,49 @@ public final class KubeJSRecipeBuilder {
     }
 
     public RecipeBuilder addFluidPerTickInput(FluidStack fluid) {
+      return addTickFluid(fluidPerTickInputs, fluid, false);
+    }
+
+    public RecipeBuilder addFluidPerTickOutput(FluidStack fluid) {
+      return addTickFluid(fluidPerTickOutputs, fluid, true);
+    }
+
+    public RecipeBuilder addFluidPerTickInputs(List<FluidStack> fluids) {
+      return addTickFluids(fluids, false);
+    }
+
+    public RecipeBuilder addFluidPerTickOutputs(List<FluidStack> fluids) {
+      return addTickFluids(fluids, true);
+    }
+
+    private RecipeBuilder addTickFluid(List<FluidRow> rows, FluidStack fluid, boolean output) {
       requireMutable();
-      if (!fluidPerTick.isEmpty()) {
-        throw new IllegalStateException("Only one fluid-per-tick requirement is supported");
+      if (rows.size() >= MachineRecipeJson.MAX_DEMANDS) {
+        throw new IllegalArgumentException("Too many fluid-per-tick requirements");
       }
-      fluidPerTick = detachedFluid(fluid);
-      last = LastRequirement.FLUID_PER_TICK;
+      lastFluid = new FluidRow(detachedFluid(fluid));
+      lastFluid.selector = output ? "" : fluidPerTickSelector;
+      rows.add(lastFluid);
+      last = output ? LastRequirement.FLUID_PER_TICK_OUTPUT : LastRequirement.FLUID_PER_TICK;
       lastItem = null;
+      lastChemical = null;
+
+      return this;
+    }
+
+    private RecipeBuilder addTickFluids(List<FluidStack> fluids, boolean output) {
+      requireMutable();
+      Objects.requireNonNull(fluids, "fluid-per-tick requirements");
+      for (var fluid : fluids) {
+        if (output) {
+          addFluidPerTickOutput(fluid);
+        } else {
+          addFluidPerTickInput(fluid);
+        }
+      }
+      last = LastRequirement.NONE;
+      lastFluid = null;
+
       return this;
     }
 
@@ -459,28 +584,109 @@ public final class KubeJSRecipeBuilder {
       return this;
     }
 
+    @Override
     public RecipeBuilder addChemicalInput(String chemical, Number amount) {
       return addChemical(chemicalInputs, chemical, chemicalAmount(amount));
     }
 
+    @Override
     public RecipeBuilder addChemicalInput(String chemical, String amount) {
       return addChemical(chemicalInputs, chemical, chemicalAmount(amount));
     }
 
+    @Override
     public RecipeBuilder addChemicalOutput(String chemical, Number amount) {
       return addChemical(chemicalOutputs, chemical, chemicalAmount(amount));
     }
 
+    @Override
     public RecipeBuilder addChemicalOutput(String chemical, String amount) {
       return addChemical(chemicalOutputs, chemical, chemicalAmount(amount));
     }
 
+    @Override
     public RecipeBuilder addChemicalPerTickInput(String chemical, Number amount) {
       return addChemical(chemicalPerTick, chemical, chemicalAmount(amount));
     }
 
+    @Override
     public RecipeBuilder addChemicalPerTickInput(String chemical, String amount) {
       return addChemical(chemicalPerTick, chemical, chemicalAmount(amount));
+    }
+
+    @Override
+    public RecipeBuilder addChemicalPerTickOutput(String chemical, Number amount) {
+      return addChemical(chemicalPerTickOutputs, chemical, chemicalAmount(amount));
+    }
+
+    @Override
+    public RecipeBuilder addChemicalPerTickOutput(String chemical, String amount) {
+      return addChemical(chemicalPerTickOutputs, chemical, chemicalAmount(amount));
+    }
+
+    @Override
+    public RecipeBuilder addChemicalInput(ChemicalRequirement chemical) {
+      return addChemical(chemicalInputs, chemical);
+    }
+
+    @Override
+    public RecipeBuilder addChemicalOutput(ChemicalRequirement chemical) {
+      return addChemical(chemicalOutputs, chemical);
+    }
+
+    @Override
+    public RecipeBuilder addChemicalPerTickInput(ChemicalRequirement chemical) {
+      return addChemical(chemicalPerTick, chemical);
+    }
+
+    @Override
+    public RecipeBuilder addChemicalPerTickOutput(ChemicalRequirement chemical) {
+      return addChemical(chemicalPerTickOutputs, chemical);
+    }
+
+    @Override
+    public RecipeBuilder addChemicalInputs(List<ChemicalRequirement> chemicals) {
+      return addChemicals(chemicalInputs, chemicals);
+    }
+
+    @Override
+    public RecipeBuilder addChemicalOutputs(List<ChemicalRequirement> chemicals) {
+      return addChemicals(chemicalOutputs, chemicals);
+    }
+
+    @Override
+    public RecipeBuilder addChemicalPerTickInputs(List<ChemicalRequirement> chemicals) {
+      return addChemicals(chemicalPerTick, chemicals);
+    }
+
+    @Override
+    public RecipeBuilder addChemicalPerTickOutputs(List<ChemicalRequirement> chemicals) {
+      return addChemicals(chemicalPerTickOutputs, chemicals);
+    }
+
+    private RecipeBuilder addChemical(List<ChemicalRow> rows, ChemicalRequirement chemical) {
+      Objects.requireNonNull(chemical, "chemical requirement");
+      addChemical(rows, chemical.chemical().toString(), chemical.amount());
+      lastChemical.selector = chemical.selector();
+      lastChemical.chance = chemical.chance();
+      lastChemical.ignoreOutputCheck = chemical.ignoreOutputCheck();
+
+      return this;
+    }
+
+    private RecipeBuilder addChemicals(List<ChemicalRow> rows, List<ChemicalRequirement> chemicals) {
+      requireMutable();
+      Objects.requireNonNull(chemicals, "chemical requirements");
+      if (chemicals.size() > ChemicalRecipeData.MAX_REQUIREMENTS - rows.size()) {
+        throw new IllegalArgumentException("Too many chemical requirements");
+      }
+      for (var chemical : chemicals) {
+        addChemical(rows, chemical);
+      }
+      last = LastRequirement.NONE;
+      lastChemical = null;
+
+      return this;
     }
 
     private RecipeBuilder addChemical(List<ChemicalRow> rows, String chemical, long amount) {
@@ -488,7 +694,7 @@ public final class KubeJSRecipeBuilder {
       if (rows.size() >= ChemicalRecipeData.MAX_REQUIREMENTS) {
         throw new IllegalArgumentException("Too many machine recipe chemical requirements");
       }
-      var row = new ChemicalRow(identifier(chemical, "chemical"), amount);
+      var row = new ChemicalRow(KubeJSRecipeArguments.identifier(chemical, "chemical"), amount);
       rows.add(row);
       last = LastRequirement.CHEMICAL;
       lastChemical = row;
@@ -497,11 +703,11 @@ public final class KubeJSRecipeBuilder {
     }
 
     private static long chemicalAmount(Number value) {
-      return integer(value, "chemical amount", 1, Long.MAX_VALUE);
+      return KubeJSRecipeArguments.integer(value, "chemical amount", 1, Long.MAX_VALUE);
     }
 
     private static long chemicalAmount(String value) {
-      return integer(value, "chemical amount", 1, Long.MAX_VALUE);
+      return KubeJSRecipeArguments.integer(value, "chemical amount", 1, Long.MAX_VALUE);
     }
 
     private FluidStack detachedFluid(FluidStack fluid) {
@@ -538,6 +744,10 @@ public final class KubeJSRecipeBuilder {
       return this;
     }
 
+    public RecipeBuilder addSmartInterfaceDataInput(String type, Number value) {
+      return addSmartInterfaceDataInput(type, value, value);
+    }
+
     public RecipeBuilder addModifier(RecipeModifier modifier) {
       requireMutable();
       if (modifiers.size() >= RecipeModifiers.MAX_RULES) {
@@ -561,13 +771,57 @@ public final class KubeJSRecipeBuilder {
 
     public RecipeBuilder setRandomSeed(Number seed) {
       requireMutable();
-      randomSeed = integer(seed, "random seed", 0, Long.MAX_VALUE);
+      randomSeed = KubeJSRecipeArguments.integer(seed, "random seed", 0, Long.MAX_VALUE);
       return this;
     }
 
     public RecipeBuilder setRandomSeed(String seed) {
       requireMutable();
-      randomSeed = integer(seed, "random seed", 0, Long.MAX_VALUE);
+      randomSeed = KubeJSRecipeArguments.integer(seed, "random seed", 0, Long.MAX_VALUE);
+      return this;
+    }
+
+    public RecipeBuilder setTriggerTime(Number ticks) {
+      requireMutable();
+      int tick = (int) KubeJSRecipeArguments.integer(ticks, "trigger time", 0, duration);
+      if (tick > 0
+          && (last == LastRequirement.ITEM && lastItem != null && lastItem.ignoreOutputCheck
+              || (last == LastRequirement.FLUID_INPUT || last == LastRequirement.FLUID_OUTPUT)
+                  && lastFluid != null
+                  && lastFluid.ignoreOutputCheck
+              || last == LastRequirement.CHEMICAL && lastChemical != null && lastChemical.ignoreOutputCheck)) {
+        throw new IllegalStateException("Triggered outputs require complete output space");
+      }
+      switch (last) {
+        case ITEM -> lastItem.triggerTime = tick;
+        case FLUID_INPUT, FLUID_OUTPUT -> lastFluid.triggerTime = tick;
+        case CHEMICAL -> {
+          if (chemicalPerTick.contains(lastChemical) || chemicalPerTickOutputs.contains(lastChemical)) {
+            throw new IllegalStateException(
+                "Trigger time applies to startup/final resource IO; per-tick rows already execute every tick");
+          }
+          lastChemical.triggerTime = tick;
+        }
+        default ->
+          throw new IllegalStateException("Trigger time requires a last item, fluid or chemical startup/final row");
+      }
+      return this;
+    }
+
+    public RecipeBuilder setTriggerRepeatable(boolean repeatable) {
+      requireMutable();
+      switch (last) {
+        case ITEM -> lastItem.triggerRepeatable = repeatable;
+        case FLUID_INPUT, FLUID_OUTPUT -> lastFluid.triggerRepeatable = repeatable;
+        case CHEMICAL -> {
+          if (chemicalPerTick.contains(lastChemical) || chemicalPerTickOutputs.contains(lastChemical)) {
+            throw new IllegalStateException("Trigger repeatability requires a startup/final resource row");
+          }
+          lastChemical.triggerRepeatable = repeatable;
+        }
+        default -> throw new IllegalStateException(
+            "Trigger repeatability requires a last item, fluid or chemical startup/final row");
+      }
       return this;
     }
 
@@ -580,10 +834,24 @@ public final class KubeJSRecipeBuilder {
       }
       if (last == LastRequirement.ITEM && lastItem != null) {
         lastItem.chance = value;
-      } else if ((last == LastRequirement.FLUID_INPUT || last == LastRequirement.FLUID_OUTPUT) && lastFluid != null) {
+      } else if (last == LastRequirement.FUEL) {
+        var fuel = fuelInputs.getLast();
+        fuelInputs.set(
+            fuelInputs.size() - 1,
+            new ItemPaymentData.Fuel(fuel.burnTime(), value, fuel.parallelUnaffected(), fuel.selector()));
+      } else if (last == LastRequirement.RANDOM_OUTPUT) {
+        KubeJSIngredientArrayBuilder.setLastGroupChance(randomItemOutputs, value);
+      } else if (last == LastRequirement.INGREDIENT_ARRAY) {
+        KubeJSIngredientArrayBuilder.setLastGroupChance(ingredientArrays, value);
+      } else if (last == LastRequirement.CHEMICAL && lastChemical != null) {
+        lastChemical.chance = value;
+      } else if ((last == LastRequirement.FLUID_INPUT
+          || last == LastRequirement.FLUID_OUTPUT
+          || last == LastRequirement.FLUID_PER_TICK
+          || last == LastRequirement.FLUID_PER_TICK_OUTPUT) && lastFluid != null) {
         lastFluid.chance = value;
       } else {
-        throw new IllegalStateException("Chance requires the last item or start/output fluid requirement");
+        throw new IllegalStateException("Chance requires the last item, chemical or fluid requirement");
       }
       return this;
     }
@@ -592,6 +860,18 @@ public final class KubeJSRecipeBuilder {
       requireMutable();
       if (last == LastRequirement.ITEM && lastItem != null) {
         lastItem.parallelUnaffected = unaffected;
+      } else if (last == LastRequirement.FUEL) {
+        var fuel = fuelInputs.getLast();
+        fuelInputs.set(
+            fuelInputs.size() - 1,
+            new ItemPaymentData.Fuel(fuel.burnTime(), fuel.chance(), unaffected, fuel.selector()));
+      } else if (last == LastRequirement.RANDOM_OUTPUT) {
+        KubeJSIngredientArrayBuilder.setLastGroupParallelUnaffected(randomItemOutputs, unaffected);
+      } else if (last == LastRequirement.INGREDIENT_ARRAY) {
+        if (ingredientArrays.getLast().resource().equals("chemical")) {
+          throw new IllegalStateException("Fixed parallel quantities are not supported for chemical ingredients");
+        }
+        KubeJSIngredientArrayBuilder.setLastGroupParallelUnaffected(ingredientArrays, unaffected);
       } else if ((last == LastRequirement.FLUID_INPUT || last == LastRequirement.FLUID_OUTPUT) && lastFluid != null) {
         lastFluid.parallelUnaffected = unaffected;
       } else {
@@ -600,26 +880,69 @@ public final class KubeJSRecipeBuilder {
       return this;
     }
 
+    public RecipeBuilder setIgnoreOutputCheck(boolean ignored) {
+      requireMutable();
+      if (last == LastRequirement.ITEM && lastItem != null) {
+        if (outputs.contains(lastItem)) {
+          if (lastItem.triggerTime > 0 && ignored) {
+            throw new IllegalStateException("Triggered outputs require complete output space");
+          }
+          lastItem.ignoreOutputCheck = ignored;
+        }
+      } else if (last == LastRequirement.FLUID_OUTPUT && lastFluid != null) {
+        if (lastFluid.triggerTime > 0 && ignored) {
+          throw new IllegalStateException("Triggered outputs require complete output space");
+        }
+        lastFluid.ignoreOutputCheck = ignored;
+      } else if (last == LastRequirement.CHEMICAL && lastChemical != null) {
+        if (chemicalOutputs.contains(lastChemical)) {
+          if (lastChemical.triggerTime > 0 && ignored) {
+            throw new IllegalStateException("Triggered outputs require complete output space");
+          }
+          lastChemical.ignoreOutputCheck = ignored;
+        } else if (chemicalPerTickOutputs.contains(lastChemical) && ignored) {
+          throw new IllegalStateException("Per-tick outputs require complete output space");
+        }
+      } else if (last == LastRequirement.ENERGY_OUTPUT
+          || last == LastRequirement.FLUID_PER_TICK_OUTPUT
+          || last == LastRequirement.RANDOM_OUTPUT
+          || last == LastRequirement.NONE) {
+        if (ignored) {
+          throw new IllegalStateException(
+              "Ignoring output capacity requires one completion item, fluid or chemical row");
+        }
+      }
+
+      return this;
+    }
+
     public RecipeBuilder setTag(String selector) {
       requireMutable();
       ResourceSelector.require(selector);
       if (last == LastRequirement.ITEM && lastItem != null) {
         lastItem.selector = selector;
+      } else if (last == LastRequirement.FUEL) {
+        var fuel = fuelInputs.getLast();
+        fuelInputs.set(
+            fuelInputs.size() - 1,
+            new ItemPaymentData.Fuel(fuel.burnTime(), fuel.chance(), fuel.parallelUnaffected(), selector));
+      } else if (last == LastRequirement.RANDOM_OUTPUT) {
+        KubeJSIngredientArrayBuilder.setLastGroupSelector(randomItemOutputs, selector);
+      } else if (last == LastRequirement.INGREDIENT_ARRAY) {
+        KubeJSIngredientArrayBuilder.setLastGroupSelector(ingredientArrays, selector);
       } else if (last == LastRequirement.ENERGY && energyRequirements == 1) {
         setEnergyInputTag(selector);
       } else if (last == LastRequirement.ENERGY_OUTPUT && energyOutputRequirements == 1) {
         setEnergyOutputTag(selector);
       } else if (last == LastRequirement.CHEMICAL && lastChemical != null) {
         lastChemical.selector = selector;
-      } else if (last == LastRequirement.FLUID_INPUT) {
-        setFluidInputTag(selector);
-      } else if (last == LastRequirement.FLUID_OUTPUT) {
-        setFluidOutputTag(selector);
-      } else if (last == LastRequirement.FLUID_PER_TICK) {
-        setFluidPerTickTag(selector);
+      } else if (last == LastRequirement.FLUID_INPUT
+          || last == LastRequirement.FLUID_OUTPUT
+          || last == LastRequirement.FLUID_PER_TICK
+          || last == LastRequirement.FLUID_PER_TICK_OUTPUT) {
+        lastFluid.selector = selector;
       } else {
-        throw new IllegalStateException(
-            "Tags require a last item, chemical, fluid phase, or unique energy requirement");
+        throw new IllegalStateException("Tags require a last item, chemical, fluid, or unique energy requirement");
       }
       return this;
     }
@@ -642,6 +965,7 @@ public final class KubeJSRecipeBuilder {
       requireMutable();
       fluidPerTickSelector = phaseTag(fluidPerTickSelector, fluidPerTickTagged, selector);
       fluidPerTickTagged = true;
+      fluidPerTickInputs.forEach(row -> row.selector = selector);
       return this;
     }
 
@@ -681,7 +1005,8 @@ public final class KubeJSRecipeBuilder {
 
     public RecipeBuilder setMaxThreads(Number maximum) {
       requireMutable();
-      maxThreads = (int) integer(maximum, "maximum recipe threads", 0, RecipeExecutionOptions.MAX_THREADS);
+      maxThreads = (int) KubeJSRecipeArguments
+          .integer(maximum, "maximum recipe threads", 0, RecipeExecutionOptions.MAX_THREADS);
       return this;
     }
 
@@ -726,14 +1051,14 @@ public final class KubeJSRecipeBuilder {
 
     public RecipeBuilder setNBTChecker(String handler) {
       var row = requireInputItem();
-      row.checker = identifier(handler, "item checker");
+      row.checker = KubeJSRecipeArguments.identifier(handler, "item checker");
       row.inlineChecker = null;
       return this;
     }
 
     public RecipeBuilder setNBTChecker(RecipeItemCallbacks.Checker checker) {
       var row = requireInputItem();
-      row.checker = KubeJSRecipeItemCallbacks.identity(id, "input/" + inputs.indexOf(row) + "/checker");
+      row.checker = KubeJSCallbackIds.identity(id, "input/" + inputs.indexOf(row) + "/checker");
       row.inlineChecker = Objects.requireNonNull(checker, "item checker");
       return this;
     }
@@ -751,7 +1076,7 @@ public final class KubeJSRecipeBuilder {
         throw new IllegalArgumentException("Too many item modifiers in one row");
       }
       boolean input = inputs.contains(row);
-      return KubeJSRecipeItemCallbacks.identity(
+      return KubeJSCallbackIds.identity(
           id,
           (input ? "input/" : "output/") + (input ? inputs.indexOf(row) : outputs
               .indexOf(row)) + "/modifier/" + row.itemModifiers.size());
@@ -760,7 +1085,7 @@ public final class KubeJSRecipeBuilder {
     public RecipeBuilder addItemModifier(String handler) {
       var row = requireLastItem();
       modifierIdentity(row);
-      var callback = identifier(handler, "item modifier");
+      var callback = KubeJSRecipeArguments.identifier(handler, "item modifier");
       if (row.itemModifiers.contains(callback)) {
         throw new IllegalArgumentException("Duplicate item modifier in one row");
       }
@@ -793,6 +1118,45 @@ public final class KubeJSRecipeBuilder {
       return addLifecycleHandler(RecipeLifecycleEvents.Type.STARTED, false, handler);
     }
 
+    public RecipeBuilder addPreCheckHandler(RecipePreparationEvents.Handler handler) {
+      return addPreparationHandler(RecipePreparationEvents.Type.PRE_CHECK, false, handler);
+    }
+
+    public RecipeBuilder addPostCheckHandler(RecipePreparationEvents.Handler handler) {
+      return addPreparationHandler(RecipePreparationEvents.Type.POST_CHECK, false, handler);
+    }
+
+    /** Original deprecated entry receives both check phases. */
+    @Deprecated
+    public RecipeBuilder addCheckHandler(RecipePreparationEvents.Handler handler) {
+      addPreCheckHandler(handler);
+      return addPostCheckHandler(handler);
+    }
+
+    public RecipeBuilder addPreTickHandler(RecipePreparationEvents.Handler handler) {
+      return addPreparationHandler(RecipePreparationEvents.Type.PRE_TICK, false, handler);
+    }
+
+    public RecipeBuilder addFactoryPreTickHandler(RecipePreparationEvents.Handler handler) {
+      return addPreparationHandler(RecipePreparationEvents.Type.PRE_TICK, true, handler);
+    }
+
+    private RecipeBuilder addPreparationHandler(RecipePreparationEvents.Type type, boolean factoryOnly, RecipePreparationEvents.Handler handler) {
+      requireMutable();
+      if (preparationHandlers.size() >= 256) {
+        throw new IllegalArgumentException("Too many inline recipe preparation handlers");
+      }
+      preparationHandlers.add(
+          new RecipePreparationHandlers.Handler(
+              KubeJSCallbackIds.identity(id, "preparation/" + preparationHandlers.size()),
+              machine,
+              id,
+              type,
+              factoryOnly,
+              Objects.requireNonNull(handler, "recipe preparation handler")));
+      return this;
+    }
+
     public RecipeBuilder addPostTickHandler(RecipeLifecycleEvents.Listener handler) {
       return addLifecycleHandler(RecipeLifecycleEvents.Type.TICK, false, handler);
     }
@@ -809,14 +1173,26 @@ public final class KubeJSRecipeBuilder {
       return addLifecycleHandler(RecipeLifecycleEvents.Type.FINISHED, true, handler);
     }
 
+    public RecipeBuilder addFailureHandler(RecipeLifecycleEvents.Listener handler) {
+      return addLifecycleHandler(RecipeLifecycleEvents.Type.RESOURCE_FAILURE, false, handler);
+    }
+
+    public RecipeBuilder addFactoryFailureHandler(RecipeLifecycleEvents.Listener handler) {
+      return addLifecycleHandler(RecipeLifecycleEvents.Type.RESOURCE_FAILURE, true, handler);
+    }
+
+    public RecipeBuilder addFactoryPostTickHandler(RecipeLifecycleEvents.Listener handler) {
+      return addLifecycleHandler(RecipeLifecycleEvents.Type.TICK, true, handler);
+    }
+
     private RecipeBuilder addLifecycleHandler(RecipeLifecycleEvents.Type type, boolean factoryOnly, RecipeLifecycleEvents.Listener handler) {
       requireMutable();
       if (lifecycleHandlers.size() >= 256) {
         throw new IllegalArgumentException("Too many inline recipe lifecycle handlers");
       }
       lifecycleHandlers.add(
-          new KubeJSRecipeBuilderHandlers.Handler(
-              KubeJSRecipeItemCallbacks.identity(id, "lifecycle/" + lifecycleHandlers.size()),
+          new RecipeDeclaredObservers.Handler(
+              KubeJSCallbackIds.identity(id, "lifecycle/" + lifecycleHandlers.size()),
               machine,
               id,
               type,
@@ -825,137 +1201,285 @@ public final class KubeJSRecipeBuilder {
       return this;
     }
 
+    public RecipeBuilder setMinMaxAmount(Number minimum, Number maximum) {
+      return setItemRange(
+          KubeJSRecipeArguments.integer(minimum, "minimum item amount", 0, Long.MAX_VALUE),
+          KubeJSRecipeArguments.integer(maximum, "maximum item amount", 1, Long.MAX_VALUE));
+    }
+
+    public RecipeBuilder setMinMaxAmount(String minimum, String maximum) {
+      return setItemRange(
+          KubeJSRecipeArguments.integer(minimum, "minimum item amount", 0, Long.MAX_VALUE),
+          KubeJSRecipeArguments.integer(maximum, "maximum item amount", 1, Long.MAX_VALUE));
+    }
+
+    private RecipeBuilder setItemRange(long min, long max) {
+      requireMutable();
+      if (min > max) {
+        throw new IllegalArgumentException("Minimum item amount exceeds maximum");
+      }
+      if (last == LastRequirement.INGREDIENT_ARRAY) {
+        var group = ingredientArrays.getLast();
+        if (!group.resource().equals("item")) {
+          throw new IllegalStateException("Quantity ranges require an item ingredient group");
+        }
+        var choices = group.alternatives().stream()
+            .map(
+                choice -> new IngredientArrayData.Choice(
+                    choice.resource(),
+                    choice.item(),
+                    choice.fluid(),
+                    choice.chemical(),
+                    max,
+                    choice.chance(),
+                    choice.checker(),
+                    choice.modifiers(),
+                    min,
+                    max,
+                    choice.match()))
+            .toList();
+        ingredientArrays.set(
+            ingredientArrays.size() - 1,
+            new IngredientArrayData.Group(
+                choices,
+                group.chance(),
+                group.parallelUnaffected(),
+                group.selector(),
+                group.optional(),
+                group.tooltips(),
+                group.recipeModifiers()));
+        return this;
+      }
+      if (last != LastRequirement.ITEM || lastItem == null) {
+        throw new IllegalStateException("setMinMaxAmount requires an item row");
+      }
+      lastItem.amount = max;
+      lastItem.minAmount = min;
+      lastItem.maxAmount = max;
+
+      return this;
+    }
+
+    public RecipeBuilder setLoadJEI(boolean load) {
+      requireMutable();
+      loadJei = load;
+
+      return this;
+    }
+
     private RecipeScriptOptions scriptOptions() {
       var callbacks = new ArrayList<RecipeScriptOptions.ItemCallbacks>();
       collectCallbacks(callbacks, inputs, RecipeModifier.Io.INPUT);
       collectCallbacks(callbacks, outputs, RecipeModifier.Io.OUTPUT);
-      return new RecipeScriptOptions(tooltips, callbacks);
+      return new RecipeScriptOptions(tooltips, callbacks, loadJei);
     }
 
     private void collectCallbacks(List<RecipeScriptOptions.ItemCallbacks> callbacks, List<ItemRow> rows, RecipeModifier.Io io) {
+      int visibleIndex = 0;
       for (int index = 0; index < rows.size(); index++) {
         var row = rows.get(index);
+        if (row.triggerTime > 0) {
+          if (row.checker != null || !row.itemModifiers.isEmpty()) {
+            throw new IllegalStateException("Triggered item rows cannot attach item callbacks");
+          }
+          continue;
+        }
         if (row.checker != null || !row.itemModifiers.isEmpty()) {
           callbacks.add(
-              new RecipeScriptOptions.ItemCallbacks(io, index, Optional.ofNullable(row.checker), row.itemModifiers));
+              new RecipeScriptOptions.ItemCallbacks(
+                  io,
+                  visibleIndex,
+                  Optional.ofNullable(row.checker),
+                  row.itemModifiers));
         }
+        visibleIndex++;
       }
     }
 
-    private void captureCallbacks() {
-      lifecycleHandlers.forEach(KubeJSRecipeItemCallbacks::lifecycle);
+    private RecipeScriptCallbacks.Bindings callbacks() {
+      var checkers = new LinkedHashMap<ResourceLocation, RecipeItemCallbacks.Checker>();
+      var modifiers = new LinkedHashMap<ResourceLocation, RecipeItemCallbacks.Modifier>();
+      var inputModifiers = new LinkedHashMap<ResourceLocation, RecipeItemCallbacks.InputModifier>();
+      for (var group : ingredientArrayCallbacks) {
+        checkers.putAll(group.checkers());
+        modifiers.putAll(group.modifiers());
+      }
       for (var rows : List.of(inputs, outputs)) {
         for (var row : rows) {
           if (row.inlineChecker != null) {
-            KubeJSRecipeItemCallbacks.checker(row.checker, row.inlineChecker);
+            checkers.put(row.checker, row.inlineChecker);
           }
-          row.inlineModifiers.forEach(KubeJSRecipeItemCallbacks::modifier);
-          row.inlineInputModifiers.forEach(KubeJSRecipeItemCallbacks::inputModifier);
+          modifiers.putAll(row.inlineModifiers);
+          inputModifiers.putAll(row.inlineInputModifiers);
         }
       }
+      return new RecipeScriptCallbacks.Bindings(
+          checkers,
+          modifiers,
+          inputModifiers,
+          lifecycleHandlers,
+          preparationHandlers);
     }
 
     public void build(Context context) {
       requireMutable();
       requireServerScript(context);
-      var json = new JsonObject();
-      json.addProperty("type", MachineRecipeJson.TYPE);
-      json.addProperty("machine", machine.toString());
-      json.addProperty("duration", duration);
-      json.addProperty("priority", priority);
-      json.add("inputs", itemRows(inputs));
-      json.add("outputs", itemRows(outputs));
-      if (energyPerTick > 0) {
-        json.addProperty("energy_per_tick", energyPerTick);
-      }
-      if (energyOutputPerTick > 0) {
-        json.addProperty("energy_output_per_tick", energyOutputPerTick);
-      }
-      var execution = encode(RecipeExecutionOptions.CODEC, new RecipeExecutionOptions(threadName, maxThreads))
-          .getAsJsonObject();
-      execution.entrySet().forEach(entry -> json.add(entry.getKey(), entry.getValue()));
-      var script = encode(RecipeScriptOptions.CODEC.codec(), scriptOptions()).getAsJsonObject();
-      script.entrySet().forEach(entry -> json.add(entry.getKey(), entry.getValue()));
-      var selectors = new RecipeSelectors(
-          fluidInputSelector,
-          fluidOutputSelector,
-          energySelector,
-          fluidPerTickSelector,
-          energyOutputSelector);
-      if (!selectors.equals(RecipeSelectors.NONE)) {
-        json.add("selectors", encode(RecipeSelectors.CODEC, selectors));
-      }
-      if (parallelized != null) {
-        json.addProperty("parallelized", parallelized);
-      }
-      if (failureAction != null) {
-        json.addProperty("failure_action", failureAction.serialized());
-      }
-      if (randomSeed > 0) {
-        json.addProperty("random_seed", randomSeed);
-      }
-      if (!interfaceInputs.isEmpty()) {
-        json.add("interface_inputs", encode(SmartNumberRequirement.CODEC.listOf(), interfaceInputs));
-      }
-      if (!modifiers.isEmpty()) {
-        json.add("modifiers", encode(RecipeModifier.CODEC.listOf(), modifiers));
-      }
-      if (!fluidPerTick.isEmpty()) {
-        json.add("fluid_per_tick", encode(FluidStack.CODEC, fluidPerTick));
-      }
-      if (!fluidInputs.isEmpty()) {
-        json.add(
-            "fluid_inputs",
-            encode(FluidRequirement.CODEC.listOf(), fluidInputs.stream().map(FluidRow::requirement).toList()));
-      }
-      if (!fluidOutputs.isEmpty()) {
-        json.add(
-            "fluid_outputs",
-            encode(FluidRequirement.CODEC.listOf(), fluidOutputs.stream().map(FluidRow::requirement).toList()));
-      }
-      var chemicals = new ChemicalRecipeData(
-          chemicalInputs.stream().map(ChemicalRow::requirement).toList(),
-          chemicalOutputs.stream().map(ChemicalRow::requirement).toList(),
-          chemicalPerTick.stream().map(ChemicalRow::requirement).toList());
-      if (!chemicals.isEmpty()) {
-        json.add("chemicals", encode(ChemicalRecipeData.CODEC, chemicals));
-      }
-      MachineRecipeJson.validate(json);
-      MachineRecipe.CODEC.codec().parse(event.registries.access().createSerializationContext(JsonOps.INSTANCE), json)
-          .getOrThrow();
+      var declaration = MachineRecipeCompiler.capture(declaration(), event.registries.access());
+      MachineRecipeCompiler.compile(declaration);
+      var bindings = callbacks();
       built = true;
-      var recipe = event.custom(context, json);
-      if (recipe == null || recipe.creationError) {
-        throw new IllegalStateException("KubeJS rejected the native machine recipe declaration");
-      }
-      recipe.id(new KubeResourceLocation(id));
-      captureCallbacks();
+      var registration = ((MachineItemRecipeKubeJSSources.RecipeEvent) event).MMCECE$registration();
+      registration.submit(context, event, id, declaration, bindings);
     }
 
-    private JsonArray itemRows(List<ItemRow> rows) {
-      var array = new JsonArray();
-      for (var row : rows) {
-        var json = new JsonObject();
-        json.add("stack", encode(ItemStack.SINGLE_ITEM_CODEC, row.prototype));
-        if (row.preview != null) {
-          json.add("preview_stack", encode(ItemStack.SINGLE_ITEM_CODEC, row.preview));
+    private MachineRecipeDeclaration declaration() {
+      var tools = new ArrayList<ItemPaymentData.Tool>();
+      int visibleToolRow = 0;
+      for (int row = 0; row < inputs.size(); row++) {
+        if (inputs.get(row).triggerTime > 0) {
+          if (inputs.get(row).consumeDurability > 0) {
+            throw new IllegalStateException("Triggered inputs cannot combine durability payment");
+          }
+          continue;
         }
-        json.addProperty("amount", row.amount);
-        if (row.chance != 1) {
-          json.addProperty("chance", row.chance);
+        if (inputs.get(row).consumeDurability > 0) {
+          tools.add(new ItemPaymentData.Tool(visibleToolRow, inputs.get(row).consumeDurability));
         }
-        if (row.parallelUnaffected) {
-          json.addProperty("parallel_unaffected", true);
-        }
-        if (!row.selector.isEmpty()) {
-          json.addProperty("selector", row.selector);
-        }
-        if (!row.match.equals("exact")) {
-          json.addProperty("match", row.match);
-        }
-        array.add(json);
+        visibleToolRow++;
       }
-      return array;
+      var items = new ItemRecipeData(itemRows(inputs), itemRows(outputs), new ItemPaymentData(tools, fuelInputs));
+      var fluids = new FluidRecipeData(
+          ordinaryFluids(fluidInputs),
+          ordinaryFluids(fluidOutputs),
+          fluidPerTickInputs.stream().map(FluidRow::requirement).toList(),
+          fluidPerTickOutputs.stream().map(FluidRow::requirement).toList());
+      var chemicals = new ChemicalRecipeData(
+          chemicalInputs.stream().filter(row -> row.triggerTime == 0).map(ChemicalRow::requirement).toList(),
+          chemicalOutputs.stream().filter(row -> row.triggerTime == 0).map(ChemicalRow::requirement).toList(),
+          chemicalPerTick.stream().map(ChemicalRow::requirement).toList(),
+          chemicalPerTickOutputs.stream().map(ChemicalRow::requirement).toList());
+      return new MachineRecipeDeclaration(
+          machine,
+          priority,
+          duration,
+          resources(
+              new RecipeResources.Entry<>(RecipeResourceDefinitions.ITEM, items),
+              new RecipeResources.Entry<>(RecipeResourceDefinitions.FLUID, fluids),
+              new RecipeResources.Entry<>(
+                  RecipeResourceDefinitions.ENERGY,
+                  new EnergyRecipeData(energyPerTick, energyOutputPerTick)),
+              new RecipeResources.Entry<>(RecipeResourceDefinitions.CHEMICAL, chemicals)),
+          Optional.ofNullable(failureAction),
+          Optional.ofNullable(parallelized),
+          randomSeed,
+          interfaceInputs,
+          new RecipeSelectors(
+              fluidInputSelector,
+              fluidOutputSelector,
+              energySelector,
+              fluidPerTickSelector,
+              energyOutputSelector),
+          new RecipeExecutionOptions(threadName, maxThreads),
+          scriptOptions(),
+          new IngredientArrayData(ingredientArrays, randomItemOutputs),
+          triggeredRows(),
+          modifiers,
+          false);
+    }
+
+    private static List<ItemAmount> itemRows(List<ItemRow> rows) {
+      return rows.stream().filter(row -> row.triggerTime == 0)
+          .map(
+              row -> new ItemAmount(
+                  row.prototype,
+                  row.amount,
+                  row.chance,
+                  row.selector,
+                  row.match,
+                  Objects.requireNonNullElse(row.preview, ItemStack.EMPTY),
+                  row.parallelUnaffected,
+                  row.minAmount,
+                  row.maxAmount,
+                  row.ignoreOutputCheck))
+          .toList();
+    }
+
+    private static List<FluidRequirement> ordinaryFluids(List<FluidRow> rows) {
+      return rows.stream().filter(row -> row.triggerTime == 0).map(FluidRow::requirement).toList();
+    }
+
+    private TriggeredResourceData triggeredRows() {
+      var rows = new ArrayList<TriggeredResourceData.Row>();
+      for (var source : List.of(inputs, outputs)) {
+        for (var row : source) {
+          if (row.triggerTime > 0) {
+            if (row.preview != null) {
+              throw new IllegalStateException("Triggered item rows cannot use an item preview");
+            }
+            if (row.minAmount != 0 || row.maxAmount != 0 || row.consumeDurability != 0) {
+              throw new IllegalStateException(
+                  "Triggered item rows cannot combine random quantities or durability payment");
+            }
+            rows.add(
+                new TriggeredResourceData.Row(
+                    "item",
+                    source == inputs ? RecipeModifier.Io.INPUT : RecipeModifier.Io.OUTPUT,
+                    row.triggerTime,
+                    row.triggerRepeatable,
+                    row.amount,
+                    row.chance,
+                    row.selector,
+                    Optional.of(row.prototype),
+                    Optional.empty(),
+                    Optional.empty(),
+                    row.parallelUnaffected,
+                    row.match));
+          }
+        }
+      }
+      for (var source : List.of(fluidInputs, fluidOutputs)) {
+        for (var row : source) {
+          if (row.triggerTime > 0) {
+            rows.add(
+                new TriggeredResourceData.Row(
+                    "fluid",
+                    source == fluidInputs ? RecipeModifier.Io.INPUT : RecipeModifier.Io.OUTPUT,
+                    row.triggerTime,
+                    row.triggerRepeatable,
+                    row.stack.getAmount(),
+                    row.chance,
+                    Objects.requireNonNullElse(
+                        row.selector,
+                        source == fluidInputs ? fluidInputSelector : fluidOutputSelector),
+                    Optional.empty(),
+                    Optional.of(row.stack.copyWithAmount(1)),
+                    Optional.empty(),
+                    row.parallelUnaffected,
+                    "exact"));
+          }
+        }
+      }
+      for (var source : List.of(chemicalInputs, chemicalOutputs)) {
+        for (var row : source) {
+          if (row.triggerTime > 0) {
+            rows.add(
+                new TriggeredResourceData.Row(
+                    "chemical",
+                    source == chemicalInputs ? RecipeModifier.Io.INPUT : RecipeModifier.Io.OUTPUT,
+                    row.triggerTime,
+                    row.triggerRepeatable,
+                    row.amount,
+                    row.chance,
+                    row.selector,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(row.chemical),
+                    false,
+                    "exact"));
+          }
+        }
+      }
+      return new TriggeredResourceData(rows);
     }
 
     private <T> JsonElement encode(Codec<T> codec, T value) {

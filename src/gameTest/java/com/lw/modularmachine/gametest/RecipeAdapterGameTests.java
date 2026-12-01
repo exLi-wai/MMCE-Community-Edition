@@ -1,5 +1,7 @@
 package com.lw.modularmachine.gametest;
 
+import com.lw.modularmachine.api.recipe.RecipeRunStatus;
+import com.lw.modularmachine.api.recipe.RecipeModifier;
 import java.util.stream.Collectors;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterContext;
@@ -11,7 +13,7 @@ import com.lw.modularmachine.block.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.machine.recipe.ItemRunEngine;
+import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -74,7 +76,7 @@ public final class RecipeAdapterGameTests {
       helper.assertTrue(controller.canCommitProduction(), "Missing-resource fixture must be structurally confirmed");
       controller.serverTick();
       helper.assertTrue(
-          controller.recipeRunStatus() == ItemRunEngine.Result.MISSING_ENERGY_INPUT,
+          controller.recipeRunStatus() == RecipeRunStatus.MISSING_ENERGY_INPUT,
           "Controller must report the absent energy input component: " + controller.recipeRunStatus());
       helper.assertTrue(
           controller.runningRecipe().isEmpty(),
@@ -201,7 +203,33 @@ public final class RecipeAdapterGameTests {
             && recipe.duration() == 20
             && recipe.priority() == 5,
         "The native recipe did not retain accumulated energy or configured duration/priority");
+    var fluidMachine = ResourceLocation.parse("mmcece:test_fluid_row_routes");
+    var probe = RecipeAdapterScriptSources.snapshot().imports().get(fluidMachine).stream()
+        .filter(value -> value.id().equals("selector_probe")).findFirst().orElseThrow();
+    var fluidContext = new RecipeAdapterContext(
+        fluidMachine,
+        probe,
+        server.registryAccess(),
+        List.of(holder),
+        RecipeAdapterTags.from(server.registryAccess()));
+    var fluidImport = fluidContext.builder(source, "minecraft:iron_ore", 200).id();
+    assertFluidRowSelectors(helper, MachineRecipeService.definition(server, fluidImport).orElseThrow());
     helper.succeed();
+  }
+
+  private static void assertFluidRowSelectors(GameTestHelper helper, MachineRecipe recipe) {
+    var inputs = recipe.fluidInputRequirements().stream().map(row -> row.selector(recipe.selectors().fluidInput()))
+        .toList();
+    var outputs = recipe.fluidOutputRequirements().stream().map(row -> row.selector(recipe.selectors().fluidOutput()))
+        .toList();
+    var triggers = recipe.triggeredResources().rows();
+    helper.assertValueEqual(inputs, List.of("feed", "", "hot"), "Fluid input row selectors");
+    helper.assertValueEqual(outputs, List.of("return"), "Fluid completion row selector");
+    helper.assertTrue(
+        triggers.size() == 2
+            && triggers.stream().anyMatch(row -> row.tick() == 2 && row.selector().equals("drain"))
+            && triggers.stream().anyMatch(row -> row.tick() == 3 && row.selector().isEmpty()),
+        "Triggered fluids must retain their own effective selector");
   }
 
   @GameTest(template = "empty16", timeoutTicks = 100)
@@ -241,6 +269,45 @@ public final class RecipeAdapterGameTests {
     helper.assertTrue(
         server.getRecipeManager().byKey(recipeId).isPresent(),
         "RecipeBuilder did not keep the user KubeJS recipe ID in the actual manager");
+    var zeroTrigger = MachineRecipeService
+        .definition(server, ResourceLocation.parse("kubejs:builder_smoke/zero_trigger_preview")).orElseThrow();
+    helper.assertTrue(
+        zeroTrigger.triggeredResources().isEmpty() && zeroTrigger.outputs().getFirst().displayStack().is(Items.DIAMOND),
+        "A zero trigger must keep the completion row and its preview");
+    var itemArguments = MachineRecipeService
+        .definition(server, ResourceLocation.parse("kubejs:builder_smoke/item_argument_types")).orElseThrow();
+    var fluids = MachineRecipeService
+        .definition(server, ResourceLocation.parse("kubejs:builder_smoke/fluid_row_selectors")).orElseThrow();
+    assertFluidRowSelectors(helper, fluids);
+    var triggered = MachineRecipeService
+        .definition(server, ResourceLocation.parse("kubejs:builder_smoke/trigger_only_fluids")).orElseThrow();
+    helper.assertTrue(
+        triggered.fluidInputRequirements().isEmpty() && triggered.fluidOutputRequirements().isEmpty(),
+        "All fluid rows should be scheduled at their trigger ticks");
+    var rows = triggered.triggeredResources().rows();
+    helper.assertTrue(
+        rows.size() == 2
+            && rows.stream().anyMatch(
+                row -> row.io() == RecipeModifier.Io.INPUT
+                    && row.tick() == 4
+                    && row.amount() == 15
+                    && row.selector().equals("feed"))
+            && rows.stream().anyMatch(
+                row -> row.io() == RecipeModifier.Io.OUTPUT
+                    && row.tick() == 9
+                    && row.amount() == 25
+                    && row.selector().isEmpty()),
+        "Trigger-only fluid inputs and outputs must retain their progress, amount and effective selector");
+    var groups = itemArguments.ingredientArrays().inputs();
+    helper.assertTrue(
+        groups.size() == 2
+            && groups.getFirst().alternatives().size() > 1
+            && groups.getFirst().alternatives().getFirst().amount() == 2
+            && groups.getLast().alternatives().getFirst().amount() == 3,
+        "A tag and a native ingredient must retain their alternatives and explicit amounts");
+    helper.assertTrue(
+        itemArguments.outputs().getFirst().amount() == 9_007_199_254_740_993L,
+        "An ItemStack must keep its exact decimal-string amount");
     helper.assertTrue(
         MachineRecipeService
             .definition(server, ResourceLocation.fromNamespaceAndPath("kubejs", "mmcece/builder_smoke/iron_to_gold"))

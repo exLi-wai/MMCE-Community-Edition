@@ -18,6 +18,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
 import org.jetbrains.annotations.ApiStatus;
+import com.lw.modularmachine.api.client.preview.PreviewBlockData;
 
 /** Render-thread schematic neighbors; never passed to packing workers. */
 @ApiStatus.Internal
@@ -27,7 +28,14 @@ public final class PreviewBlockView implements BlockAndTintGetter {
   private int layer, step;
   private final boolean worldNeighbors;
   private PreviewLevel level;
-  private final LinkedHashMap<Long, BlockEntity> entities = new LinkedHashMap<>(16, .75F, true);
+
+  private record VisualEntity(
+          BlockEntity entity,
+          PreviewBlockData data
+  ) {
+  }
+
+  private final LinkedHashMap<Long, VisualEntity> entities = new LinkedHashMap<>(16, .75F, true);
   private final Set<BlockState> failedEntities = new HashSet<>();
 
   public PreviewBlockView(PreviewRenderScene scene, int layer, int step) {
@@ -77,8 +85,7 @@ public final class PreviewBlockView implements BlockAndTintGetter {
     var entry = scene.at(position);
     if (entry == null && worldNeighbors) {
       var level = Minecraft.getInstance().level;
-      return level != null && level.hasChunkAt(position) ? level.getBlockState(position) : Blocks.AIR
-          .defaultBlockState();
+      return level != null && level.hasChunkAt(position) ? level.getBlockState(position) : Blocks.AIR.defaultBlockState();
     }
     if (entry == null || entry.states().isEmpty() || layer != Integer.MIN_VALUE && position.getY() != layer) {
       return Blocks.AIR.defaultBlockState();
@@ -90,6 +97,7 @@ public final class PreviewBlockView implements BlockAndTintGetter {
   public FluidState getFluidState(BlockPos pos) {
     return getBlockState(pos).getFluidState();
   }
+
   @Override
   public BlockEntity getBlockEntity(BlockPos pos) {
     var state = getBlockState(pos);
@@ -99,19 +107,24 @@ public final class PreviewBlockView implements BlockAndTintGetter {
       return null;
     }
     var cached = entities.get(pos.asLong());
-    if (cached != null && cached.getBlockState() == state) {
-      return cached;
+    var entry = scene.at(pos);
+    var data = entry == null ? PreviewBlockData.EMPTY : entry.previewData(step);
+    if (cached != null && cached.entity().getBlockState() == state && cached.data().equals(data)) {
+      return cached.entity();
     }
     try {
       // Detached visual instances: never inserted into a level, ticked, or fed
-      // live inventory/NBT. Models query schematic neighbors through this view.
+      // live inventory/NBT. Script preview data is a separate defensive copy.
       var entity = factory.newBlockEntity(pos, state);
       if (entity != null) {
         if (level == null) {
           level = new PreviewLevel(this, Minecraft.getInstance().level);
         }
         entity.setLevel(level);
-        entities.put(pos.asLong(), entity);
+        if (!data.isEmpty()) {
+          entity.loadWithComponents(data.compound(), level.registryAccess());
+        }
+        entities.put(pos.asLong(), new VisualEntity(entity, data));
         while (entities.size() > 2048) {
           entities.remove(entities.keySet().iterator().next());
         }
@@ -138,32 +151,40 @@ public final class PreviewBlockView implements BlockAndTintGetter {
     var entity = getBlockEntity(pos);
     return entity == null ? ModelData.EMPTY : entity.getModelData();
   }
+
   @Override
   public int getHeight() {
     return Minecraft.getInstance().level.getHeight();
   }
+
   @Override
   public int getMinBuildHeight() {
     return Minecraft.getInstance().level.getMinBuildHeight();
   }
+
   @Override
   public float getShade(Direction direction, boolean shade) {
     return Minecraft.getInstance().level.getShade(direction, shade);
   }
+
   @Override
   public LevelLightEngine getLightEngine() {
     return Minecraft.getInstance().level.getLightEngine();
   }
+
   @Override
   public int getBrightness(LightLayer type, BlockPos pos) {
     return 15;
   }
+
   @Override
   public int getRawBrightness(BlockPos pos, int amount) {
     return 15;
   }
+
   @Override
   public int getBlockTint(BlockPos pos, ColorResolver resolver) {
     return Minecraft.getInstance().level.getBlockTint(pos, resolver);
   }
+
 }

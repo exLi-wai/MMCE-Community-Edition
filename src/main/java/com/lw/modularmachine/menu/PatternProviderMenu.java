@@ -2,6 +2,7 @@ package com.lw.modularmachine.menu;
 
 import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.pattern.PatternProviderState;
 import com.lw.modularmachine.network.PatternProviderPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.ArrayList;
@@ -25,24 +26,17 @@ public final class PatternProviderMenu extends AbstractContainerMenu {
   private final Player viewer;
   private final UUID session = UUID.randomUUID();
   private long sequence;
-  private int selectedSlot;
+  private int selectedSlot = PatternProviderPayloads.ALL_SLOTS;
   private int firstRow;
   private PatternProviderPayloads.Status status;
   private PatternProviderPayloads.Status lastSent;
 
   public PatternProviderMenu(int id, Inventory inventory, FriendlyByteBuf data) {
-    this(id, inventory, requireProvider(inventory, data));
+    this(id, inventory, MenuBlockEntities.read(inventory, data, PatternProviderBlockEntity.class, "pattern provider"));
   }
 
   public static PatternProviderMenu fromNetwork(int id, Inventory inventory, FriendlyByteBuf data) {
     return new PatternProviderMenu(id, inventory, data);
-  }
-
-  private static PatternProviderBlockEntity requireProvider(Inventory inventory, FriendlyByteBuf data) {
-    if (inventory.player.level().getBlockEntity(data.readBlockPos()) instanceof PatternProviderBlockEntity provider) {
-      return provider;
-    }
-    throw new IllegalStateException("Missing pattern provider while opening menu");
   }
 
   public PatternProviderMenu(int id, Inventory inventory, PatternProviderBlockEntity provider) {
@@ -54,14 +48,7 @@ public final class PatternProviderMenu extends AbstractContainerMenu {
     }
     addSlot(physicalSlot(provider.independentItems(), 0, 181, 172));
     addSlot(physicalSlot(provider.independentItems(), 1, 199, 172));
-    for (int row = 0; row < 3; row++) {
-      for (int col = 0; col < 9; col++) {
-        addSlot(new Slot(inventory, 9 + row * 9 + col, 8 + col * 18, 114 + row * 18));
-      }
-    }
-    for (int col = 0; col < 9; col++) {
-      addSlot(new Slot(inventory, col, 8 + col * 18, 172));
-    }
+    PlayerInventorySlots.add(inventory, this::addSlot, 8, 114, 172);
   }
 
   private Slot physicalSlot(IItemHandler handler, int slot, int x, int y) {
@@ -104,8 +91,8 @@ public final class PatternProviderMenu extends AbstractContainerMenu {
 
   public void request(PatternProviderPayloads.Operation operation, int slot, int row) {
     if (status != null
-        && slot >= 0
-        && slot < 36
+        && slot >= PatternProviderPayloads.ALL_SLOTS
+        && slot < PatternProviderState.SLOT_COUNT
         && row >= 0
         && (status.editable()
             || operation == PatternProviderPayloads.Operation.SELECT_SLOT
@@ -117,7 +104,7 @@ public final class PatternProviderMenu extends AbstractContainerMenu {
               status.session(),
               status.snapshot().revision(),
               slot,
-              status.snapshot().generations().get(slot),
+              slot == PatternProviderPayloads.ALL_SLOTS ? 0 : status.snapshot().generations().get(slot),
               operation,
               row));
     }
@@ -129,9 +116,7 @@ public final class PatternProviderMenu extends AbstractContainerMenu {
         && action.position().equals(provider.getBlockPos())
         && action.session().equals(session)
         && stillValid(player)
-        && !provider.state().inTransaction()
-        && action.revision() == provider.resourceRevision()
-        && action.generation() == provider.state().generation(action.slot())) {
+        && !provider.state().inTransaction()) {
       switch (action.operation()) {
         case SELECT_SLOT -> {
           selectedSlot = action.slot();
@@ -143,12 +128,12 @@ public final class PatternProviderMenu extends AbstractContainerMenu {
           }
         }
         case RETURN_ALL -> {
-          if (canEdit(player)) {
+          if (canApplyEdit(player, action)) {
             provider.requestReturnAll();
           }
         }
         case FLUID_CONTAINER -> {
-          if (canEdit(player)) {
+          if (canApplyEdit(player, action)) {
             provider.interactIndependentFluid(player);
           }
         }
@@ -156,6 +141,13 @@ public final class PatternProviderMenu extends AbstractContainerMenu {
     }
     lastSent = null;
     broadcastChanges();
+  }
+
+  private boolean canApplyEdit(ServerPlayer player, PatternProviderPayloads.Action action) {
+    return canEdit(player)
+        && action.revision() == provider.resourceRevision()
+        && (action.slot() == PatternProviderPayloads.ALL_SLOTS
+            || action.generation() == provider.state().generation(action.slot()));
   }
 
   private boolean canEdit(Player player) {
@@ -168,10 +160,7 @@ public final class PatternProviderMenu extends AbstractContainerMenu {
 
   @Override
   public boolean stillValid(Player player) {
-    return !provider.isRemoved()
-        && provider.getLevel() == player.level()
-        && player.level().getBlockEntity(provider.getBlockPos()) == provider
-        && player.distanceToSqr(provider.getBlockPos().getCenter()) <= 64;
+    return !provider.isRemoved() && PlayerInventorySlots.withinReach(player, provider);
   }
 
   @Override
@@ -213,19 +202,25 @@ public final class PatternProviderMenu extends AbstractContainerMenu {
   }
 
   private PatternProviderPayloads.Snapshot capture() {
-    var generations = new ArrayList<Long>(36);
-    for (int slot = 0; slot < 36; slot++) {
+    var generations = new ArrayList<Long>(PatternProviderState.SLOT_COUNT);
+    for (int slot = 0; slot < PatternProviderState.SLOT_COUNT; slot++) {
       generations.add(provider.state().generation(slot));
     }
-    var containers = provider.state().containers().stream().filter(value -> value.address().slot() == selectedSlot)
+    var containers = provider.state().cachedContents()
+        .filter(value -> selectedSlot == PatternProviderPayloads.ALL_SLOTS || value.address().slot() == selectedSlot)
         .toList();
-    long count = containers.stream().mapToLong(value -> value.resources().physical().size()).sum();
-    int totalRows = (int) Math.min(Integer.MAX_VALUE, (count + 2) / 3);
-    firstRow = Math.min(firstRow, Math.max(0, totalRows - 7));
-    long skip = (long) firstRow * 3;
+    long count = containers.stream().mapToLong(value -> value.physical().size()).sum();
+    int columns = PatternProviderPayloads.COLUMNS;
+    int totalRows = (int) Math.min(Integer.MAX_VALUE, Math.ceilDiv(count, columns));
+    firstRow = Math.min(firstRow, Math.max(0, totalRows - PatternProviderPayloads.VISIBLE_ROWS));
+    long skip = (long) firstRow * columns;
     var entries = new ArrayList<PatternProviderPayloads.Entry>(PatternProviderPayloads.PAGE_SIZE);
     outer : for (var container : containers) {
-      for (var entry : container.resources().physical().entrySet()) {
+      if (skip >= container.physical().size()) {
+        skip -= container.physical().size();
+        continue;
+      }
+      for (var entry : container.physical().entrySet()) {
         if (skip > 0) {
           skip--;
           continue;
@@ -234,6 +229,7 @@ public final class PatternProviderMenu extends AbstractContainerMenu {
             new PatternProviderPayloads.Entry(
                 entry.getKey().resource(viewer.level().registryAccess()),
                 entry.getValue(),
+                container.address().slot(),
                 container.address().generation(),
                 container.retired()));
         if (entries.size() == PatternProviderPayloads.PAGE_SIZE) {
@@ -265,11 +261,8 @@ public final class PatternProviderMenu extends AbstractContainerMenu {
     // Work on a copy: handlers may publish changes and must not see mutable cached
     // stacks.
     var remaining = original.copy();
-    if (index < PROVIDER_SLOTS ? !moveItemStackTo(remaining, PROVIDER_SLOTS, slots.size(), true) : !moveItemStackTo(
-        remaining,
-        0,
-        PROVIDER_SLOTS,
-        false)) {
+    if (!PlayerInventorySlots
+        .moveBetweenMachineAndPlayer(remaining, index, PROVIDER_SLOTS, slots.size(), this::moveItemStackTo)) {
       return ItemStack.EMPTY;
     }
     slot.setByPlayer(remaining);

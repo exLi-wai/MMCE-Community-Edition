@@ -2,14 +2,20 @@ package com.lw.modularmachine.gametest;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
-import com.lw.modularmachine.machine.factory.FactoryUpgradeCompatibility;
-import com.lw.modularmachine.machine.factory.FactoryUpgradeDefinition;
-import com.lw.modularmachine.api.upgrade.FactoryUpgradeEntry;
-import com.lw.modularmachine.machine.factory.FactoryUpgradeEntryResolver;
-import com.lw.modularmachine.machine.factory.FactoryUpgradeService;
+import com.lw.modularmachine.machine.upgrade.UpgradeCompatibility;
+import com.lw.modularmachine.machine.upgrade.UpgradeDefinition;
+import com.lw.modularmachine.api.upgrade.UpgradeEntry;
+import com.lw.modularmachine.api.upgrade.UpgradeType;
+import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
+import com.lw.modularmachine.machine.upgrade.UpgradeScriptType;
+import com.lw.modularmachine.machine.upgrade.UpgradeBusContext;
+import com.lw.modularmachine.machine.upgrade.UpgradeBusDataHandlers;
+import com.lw.modularmachine.machine.upgrade.UpgradeEntryResolver;
+import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
 import com.lw.modularmachine.network.UpgradeBusPayloads;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -32,12 +38,12 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class UpgradeComponentMatchGameTests {
   private static final ResourceLocation PAPER = ResourceLocation.fromNamespaceAndPath("minecraft", "paper");
   private static final ResourceLocation MACHINE = id("test_upgrade_bus_binding");
-  private static List<FactoryUpgradeDefinition> savedDefinitions;
+  private static List<UpgradeDefinition> savedDefinitions;
 
   @AfterBatch(batch = "upgrade_component_matching")
   public static void cleanup(ServerLevel level) {
     if (savedDefinitions != null) {
-      FactoryUpgradeService.replaceDefinitions(savedDefinitions);
+      UpgradeCatalogService.replaceDefinitions(savedDefinitions);
       savedDefinitions = null;
     }
   }
@@ -52,7 +58,7 @@ public final class UpgradeComponentMatchGameTests {
             return;
           }
           GameTestUpgradeFixtures.install();
-          savedDefinitions = FactoryUpgradeService.snapshot().definitions();
+          savedDefinitions = UpgradeCatalogService.snapshot().definitions();
           try {
             verify(helper);
             helper.succeed();
@@ -63,7 +69,7 @@ public final class UpgradeComponentMatchGameTests {
   }
 
   private static void verify(GameTestHelper helper) {
-    var snapshot = FactoryUpgradeService.snapshot();
+    var snapshot = UpgradeCatalogService.snapshot();
     var named = paper("Exact Upgrade", 2);
     var different = paper("Other Upgrade", 2);
     var data = new ItemStack(Items.PAPER, 2);
@@ -89,7 +95,7 @@ public final class UpgradeComponentMatchGameTests {
     assertEffect(helper, damaged, "test_component_damage", 6);
     damaged.setDamageValue(5);
     helper.assertTrue(
-        !FactoryUpgradeEntryResolver.isUpgrade(damaged) && FactoryUpgradeEntryResolver.resolve(damaged).isEmpty(),
+        !UpgradeEntryResolver.isUpgrade(damaged) && UpgradeEntryResolver.resolve(damaged).isEmpty(),
         "An unmatched damage variant became an upgrade without a fallback");
 
     try {
@@ -121,12 +127,12 @@ public final class UpgradeComponentMatchGameTests {
     bus.inventory().setStackInSlot(0, named.copy());
     var restricted = new ArrayList<>(snapshot.definitions());
     restricted.replaceAll(
-        definition -> definition.effect().id().equals(namedDefinition.effect().id()) ? new FactoryUpgradeDefinition(
+        definition -> definition.effect().id().equals(namedDefinition.effect().id()) ? new UpgradeDefinition(
             definition.item(),
             definition.effect(),
-            new FactoryUpgradeCompatibility(Set.of(id("different_machine")), Set.of()),
+            new UpgradeCompatibility(Set.of(id("different_machine")), Set.of()),
             definition.components()) : definition);
-    FactoryUpgradeService.replaceDefinitions(restricted);
+    UpgradeCatalogService.replaceDefinitions(restricted);
     bus.serverTick();
     factory.serverTick();
     var denied = UpgradeBusPayloads.capture(7, bus);
@@ -135,12 +141,12 @@ public final class UpgradeComponentMatchGameTests {
             && denied.entries().isEmpty()
             && denied.incompatible().equals(List.of(namedDefinition.effect().id()))
             && factory.scheduler().channels().getFirst().parallelLimit() == 1
-            && FactoryUpgradeEntryResolver.resolve(named, MACHINE).isEmpty(),
+            && UpgradeEntryResolver.resolve(named, MACHINE).isEmpty(),
         "A machine-incompatible exact match fell back to the generic upgrade");
 
     var withoutNamed = snapshot.definitions().stream()
         .filter(definition -> !definition.effect().id().equals(namedDefinition.effect().id())).toList();
-    FactoryUpgradeService.replaceDefinitions(withoutNamed);
+    UpgradeCatalogService.replaceDefinitions(withoutNamed);
     bus.serverTick();
     factory.serverTick();
     var fallback = UpgradeBusPayloads.capture(7, bus);
@@ -153,7 +159,7 @@ public final class UpgradeComponentMatchGameTests {
 
     var exactOnly = withoutNamed.stream()
         .filter(definition -> !definition.item().equals(PAPER) || definition.exactComponents()).toList();
-    FactoryUpgradeService.replaceDefinitions(exactOnly);
+    UpgradeCatalogService.replaceDefinitions(exactOnly);
     bus.serverTick();
     factory.serverTick();
     helper.assertTrue(
@@ -163,33 +169,186 @@ public final class UpgradeComponentMatchGameTests {
         "Unmatched ordinary component variants invalidated the bus or retained a stale effect");
   }
 
-  private static void verifyRejectedCandidates(GameTestHelper helper, FactoryUpgradeService.Snapshot snapshot) {
-    var effect = new FactoryUpgradeEntry(id("component_conflict"), 1, 1, 1, 1, 1, 1, 1);
+  private static void verifyRejectedCandidates(GameTestHelper helper, UpgradeCatalogService.Snapshot snapshot) {
+    var effect = new UpgradeEntry(id("component_conflict"), 1, 1, 1, 1, 1, 1, 1);
     var unknown = new JsonObject();
     unknown.add("mmcece:absent_component", new JsonObject());
-    var invalid = new FactoryUpgradeDefinition(PAPER, effect, FactoryUpgradeCompatibility.unrestricted(), unknown);
-    var duplicateDefault = new FactoryUpgradeDefinition(
-        PAPER,
-        effect,
-        FactoryUpgradeCompatibility.unrestricted(),
-        new JsonObject());
-    var duplicateGeneric = new FactoryUpgradeDefinition(PAPER, effect);
-    for (var definition : List.of(invalid, duplicateDefault, duplicateGeneric)) {
+    var invalid = new UpgradeDefinition(PAPER, effect, UpgradeCompatibility.unrestricted(), unknown);
+    var duplicate = snapshot.byItem().get(PAPER).getFirst();
+    for (var definition : List.of(invalid, duplicate)) {
       var definitions = new ArrayList<>(snapshot.definitions());
       definitions.add(definition);
       try {
-        FactoryUpgradeService.replaceDefinitions(definitions);
+        UpgradeCatalogService.replaceDefinitions(definitions);
         helper.fail("Unknown component or duplicate upgrade matcher was published");
       } catch (JsonParseException expected) {
         helper.assertTrue(
-            FactoryUpgradeService.snapshot() == snapshot,
+            UpgradeCatalogService.snapshot() == snapshot,
             "Rejected matcher partially replaced the catalog");
       }
     }
+    verifyMultipleTypes(helper, snapshot, effect);
+  }
+
+  private static void verifyMultipleTypes(GameTestHelper helper, UpgradeCatalogService.Snapshot snapshot, UpgradeEntry extra) {
+    var fixed = snapshot.byItem().get(PAPER).stream().filter(definition -> !definition.exactComponents()).findFirst()
+        .orElseThrow();
+    var additional = new UpgradeDefinition(PAPER, extra);
+    var explicit = new UpgradeEntry(id("explicit"), 4, 1, 1, 1, 1, 1, 1);
+    var explicitType = scriptType(new UpgradeDefinition(PAPER, explicit));
+    try {
+      UpgradeCatalogService.replaceDefinitions(
+          List.of(fixed, additional),
+          Map.of(extra.id(), scriptType(additional), explicit.id(), explicitType),
+          Set.of(PAPER));
+      var source = new ItemStack(Items.PAPER, 5);
+      var withExtra = UpgradeEntryResolver.withType(source, extra.id());
+      var withBoth = UpgradeEntryResolver.withType(withExtra, explicit.id());
+      var reversed = UpgradeEntryResolver.withType(UpgradeEntryResolver.withType(source, explicit.id()), extra.id());
+      helper.assertTrue(
+          ItemStack.isSameItemSameComponents(withBoth, reversed)
+              && withBoth.isStackable()
+              && ItemStack.matches(source, new ItemStack(Items.PAPER, 5)),
+          "Appending the same upgrades in reverse order changed stacking identity or modified the original stack");
+      var catalog = UpgradeCatalogService.snapshot();
+      helper.assertTrue(
+          catalog.matches(source).size() == 2
+              && catalog.matches(withExtra).size() == 2
+              && catalog.matches(withBoth).size() == 3
+              && catalog.matches(UpgradeEntryResolver.withType(withBoth, explicit.id())).size() == 3,
+          "Fixed and explicit types were lost or counted twice");
+      var context = UpgradeBusContext
+          .compile(catalog, List.of(withBoth), MACHINE, BlockPos.ZERO, 1, UpgradeBusDataHandlers.State.empty());
+      helper.assertTrue(
+          context.valid()
+              && context.catalog().entries().size() == 3
+              && context.restrictions().stream().allMatch(installed -> installed.count() == 5),
+          "One physical stack did not apply all installed types and their counts");
+      var charge = new UpgradeStartCost.Total(0, 1).plus(new UpgradeStartCost(0, 1));
+      helper.assertTrue(
+          charge.maxRuns(source) == 2 && charge.apply(source, 2).getCount() == 1 && source.getCount() == 5,
+          "Two types spent the same physical items twice");
+      var tool = new ItemStack(Items.IRON_PICKAXE);
+      tool.setDamageValue(tool.getMaxDamage() - 3);
+      var wear = new UpgradeStartCost.Total(1, 0).plus(new UpgradeStartCost(1, 0));
+      helper.assertTrue(
+          wear.maxRuns(tool) == 2 && wear.apply(tool, 2).isEmpty(),
+          "Combined durability cost counted final breakage twice");
+      verifyAppendedExactCosts(helper, snapshot, fixed, explicitType);
+      verifyEmptyCustomDataCosts(helper, snapshot, explicitType, scriptType(additional));
+    } finally {
+      UpgradeCatalogService.replaceDefinitions(snapshot.definitions(), snapshot.types(), snapshot.supportedItems());
+    }
+  }
+
+  private static void verifyAppendedExactCosts(GameTestHelper helper, UpgradeCatalogService.Snapshot snapshot, UpgradeDefinition fallback, UpgradeScriptType explicit) {
+    var named = paper("Exact Upgrade", 5);
+    var tagged = new ItemStack(Items.PAPER, 5);
+    var data = new CompoundTag();
+    data.putInt("variant", 1);
+    tagged.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
+    var namedDefinition = withConsumeCost(snapshot.match(named).orElseThrow(), 2);
+    var taggedDefinition = withConsumeCost(snapshot.match(tagged).orElseThrow(), 3);
+    UpgradeCatalogService.replaceDefinitions(
+        List.of(fallback, namedDefinition, taggedDefinition),
+        Map.of(explicit.type().id(), explicit),
+        Set.of(PAPER));
+    assertAppendedDefinition(helper, named, explicit.type().id(), namedDefinition);
+    assertAppendedDefinition(helper, tagged, explicit.type().id(), taggedDefinition);
+    var different = tagged.copy();
+    data.putInt("variant", 2);
+    different.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
+    assertAppendedDefinition(helper, different, explicit.type().id(), fallback);
+  }
+
+  private static UpgradeDefinition withConsumeCost(UpgradeDefinition definition, int consume) {
+    return new UpgradeDefinition(
+        definition.item(),
+        definition.effect(),
+        definition.compatibility(),
+        definition.components(),
+        null,
+        null,
+        null,
+        new UpgradeStartCost(0, consume));
+  }
+
+  private static void verifyEmptyCustomDataCosts(GameTestHelper helper, UpgradeCatalogService.Snapshot snapshot, UpgradeScriptType first, UpgradeScriptType second) {
+    var absent = new ItemStack(Items.PAPER, 5);
+    var empty = absent.copy();
+    empty.set(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
+    var absentRule = withConsumeCost(snapshot.match(absent).orElseThrow(), 2);
+    var components = new JsonObject();
+    components.addProperty("minecraft:custom_data", "{}");
+    var emptyRule = withConsumeCost(
+        new UpgradeDefinition(
+            PAPER,
+            new UpgradeEntry(id("explicit_empty_data"), 1, 1, 1, 1, 1, 1, 1),
+            UpgradeCompatibility.unrestricted(),
+            components),
+        3);
+    UpgradeCatalogService.replaceDefinitions(
+        List.of(absentRule, emptyRule),
+        Map.of(first.type().id(), first, second.type().id(), second),
+        Set.of(PAPER));
+    verifyCustomDataAfterReload(helper, absent, absentRule, first.type().id(), second.type().id());
+    verifyCustomDataAfterReload(helper, empty, emptyRule, first.type().id(), second.type().id());
+  }
+
+  private static void verifyCustomDataAfterReload(GameTestHelper helper, ItemStack source, UpgradeDefinition expected, ResourceLocation first, ResourceLocation second) {
+    var registries = helper.getLevel().registryAccess();
+    var original = source.copy();
+    assertInstalledDefinition(helper, source, expected);
+    var once = UpgradeEntryResolver.withType(source, first);
+    assertInstalledDefinition(helper, once, expected, first);
+    var repeated = UpgradeEntryResolver.withType(once, first);
+    helper.assertTrue(ItemStack.matches(once, repeated), "Repeating a type changed the encoded stack");
+    var restored = ItemStack.parse(registries, repeated.save(registries)).orElseThrow();
+    assertInstalledDefinition(helper, restored, expected, first);
+    var both = UpgradeEntryResolver.withType(restored, second);
+    assertInstalledDefinition(helper, both, expected, first, second);
+    var restoredBoth = ItemStack.parse(registries, both.save(registries)).orElseThrow();
+    assertInstalledDefinition(helper, restoredBoth, expected, first, second);
+    helper.assertTrue(ItemStack.matches(source, original), "Appending upgrades modified the original stack");
+  }
+
+  private static void assertAppendedDefinition(GameTestHelper helper, ItemStack source, ResourceLocation explicit, UpgradeDefinition expected) {
+    var original = source.copy();
+    var upgraded = UpgradeEntryResolver.withType(source, explicit);
+    assertInstalledDefinition(helper, upgraded, expected, explicit);
+    helper.assertTrue(ItemStack.matches(source, original), "Appending an upgrade modified the original stack");
+  }
+
+  private static void assertInstalledDefinition(GameTestHelper helper, ItemStack stack, UpgradeDefinition expected, ResourceLocation... explicit) {
+    var catalog = UpgradeCatalogService.snapshot();
+    var context = UpgradeBusContext
+        .compile(catalog, List.of(stack), MACHINE, BlockPos.ZERO, 1, UpgradeBusDataHandlers.State.empty());
+    var ids = context.catalog().entries().stream().map(UpgradeEntry::id).sorted().toList();
+    var expectedIds = new ArrayList<>(List.of(explicit));
+    expectedIds.add(expected.effect().id());
+    helper.assertTrue(
+        context.valid() && ids.equals(expectedIds.stream().sorted().toList()),
+        "Expected " + expectedIds + " but the upgrade bus applied " + ids);
+    int consume = expected.startCost().consume();
+    if (consume == 0) {
+      helper.assertTrue(context.costs().isEmpty(), "Unmatched custom data activated an exact upgrade cost");
+    } else {
+      helper.assertTrue(
+          context.costs().size() == 1
+              && context.costs().getFirst().stackSlot() == 0
+              && context.costs().getFirst().cost().consume() == consume
+              && context.costs().getFirst().cost().apply(stack, 1).getCount() == stack.getCount() - consume,
+          "Appending an upgrade dropped the exact source cost for " + expected.effect().id());
+    }
+  }
+
+  private static UpgradeScriptType scriptType(UpgradeDefinition definition) {
+    var id = definition.effect().id();
+    return new UpgradeScriptType(new UpgradeType(id, id.toString(), 1, 64, false, List.of()), definition, null, null);
   }
 
   private static void assertEffect(GameTestHelper helper, ItemStack stack, String definition, int parallel) {
-    var selected = FactoryUpgradeEntryResolver.resolve(stack).orElseThrow();
+    var selected = UpgradeEntryResolver.resolve(stack).orElseThrow();
     helper.assertTrue(
         selected.id().equals(id(definition)) && selected.parallelAdd() == parallel,
         "Wrong component upgrade: " + stack + " -> " + selected);

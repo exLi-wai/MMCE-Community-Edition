@@ -1,6 +1,7 @@
 package com.lw.modularmachine.item;
 
 import com.lw.modularmachine.machine.assembly.AssemblyService;
+import com.lw.modularmachine.machine.assembly.ProjectionMessages;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineDataComponents;
 import java.util.List;
@@ -59,8 +60,7 @@ public final class MachineConstructionTool extends Item {
         return InteractionResult.CONSUME;
       }
       if (context.getLevel().hasChunkAt(context.getClickedPos())
-          && context.getLevel()
-              .getBlockEntity(context.getClickedPos()) instanceof StructureService.StructureSubject controller) {
+          && context.getLevel().getBlockEntity(context.getClickedPos()) instanceof StructureService.StructureSubject controller) {
         AssemblyService.request(player, controller, false, context.getHand());
       } else {
         player.displayClientMessage(Component.translatable("message.mmcece.assembly.controller"), true);
@@ -85,8 +85,6 @@ public final class MachineConstructionTool extends Item {
   @Override
   public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
     tooltip.add(Component.translatable("tooltip.mmcece.machine_projector").withStyle(ChatFormatting.WHITE));
-    tooltip.add(
-        Component.translatable("message.mmcece.projection.length", projectionLayers(stack))
-            .withStyle(ChatFormatting.GRAY));
+    tooltip.add(ProjectionMessages.length(projectionLayers(stack)).withStyle(ChatFormatting.GRAY));
   }
 }

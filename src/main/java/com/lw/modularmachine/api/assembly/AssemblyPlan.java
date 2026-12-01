@@ -29,17 +29,17 @@ public record AssemblyPlan(
     Objects.requireNonNull(orientation, "orientation");
     dynamicLengths = Map.copyOf(dynamicLengths);
     selectedModifierGroups = List.copyOf(selectedModifierGroups);
-    if (request < 0
-        || definitionEpoch < 0
-        || totalParts < 0
-        || Set.copyOf(selectedModifierGroups).size() != selectedModifierGroups.size()) {
+
+    if (request < 0 || definitionEpoch < 0 || totalParts < 0 || Set.copyOf(selectedModifierGroups).size() != selectedModifierGroups.size()) {
       throw new IllegalArgumentException("Invalid assembly plan");
     }
+
     for (var entry : dynamicLengths.entrySet()) {
       if (entry.getKey().isBlank() || entry.getValue() < 0) {
         throw new IllegalArgumentException("Invalid assembly dynamic length");
       }
     }
+
     for (String group : selectedModifierGroups) {
       if (group.isBlank()) {
         throw new IllegalArgumentException("Invalid assembly modifier group");

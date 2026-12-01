@@ -2,6 +2,7 @@ package com.lw.modularmachine.api.recipe;
 
 import com.lw.modularmachine.api.controller.ControllerOwnership;
 import com.lw.modularmachine.machine.recipe.RecipeItemCallbackService;
+import com.lw.modularmachine.util.math.ExactIntegers;
 import java.util.Objects;
 import java.util.Optional;
 import java.math.BigDecimal;
@@ -14,6 +15,7 @@ import net.minecraft.world.item.ItemStack;
  * controller information.
  */
 public final class RecipeItemCallbacks {
+
   @FunctionalInterface
   public interface Checker {
     boolean check(Context context, ItemStack item);
@@ -66,9 +68,11 @@ public final class RecipeItemCallbacks {
       Objects.requireNonNull(threadId, "threadId");
       Objects.requireNonNull(io, "io");
       Objects.requireNonNull(ownership, "ownership");
+
       if (tick < 0 || parallelInstances < 1 || row < 0 || row >= 256 || amount < 1 || factory != threadId.isPresent()) {
         throw new IllegalArgumentException("Invalid recipe item callback context");
       }
+
     }
 
     public Context withRow(RecipeModifier.Io rowIo, int rowIndex, long rowAmount) {
@@ -105,10 +109,10 @@ public final class RecipeItemCallbacks {
 
   public static ItemRequirement requirement(ItemStack stack, Number amount) {
     Objects.requireNonNull(amount, "amount");
-    if ((amount instanceof Double || amount instanceof Float) && Math.abs(amount.doubleValue()) > 9007199254740991D) {
+    if (ExactIntegers.unsafeFloatingInteger(amount)) {
       throw new IllegalArgumentException("Large item requirement amounts need an exact decimal string");
     }
-    return new ItemRequirement(stack, new BigDecimal(amount.toString()).longValueExact());
+    return new ItemRequirement(stack, ExactIntegers.longValueExact(amount));
   }
 
   public static ItemRequirement requirement(ItemStack stack, String amount) {

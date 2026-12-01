@@ -14,7 +14,6 @@ final class ProjectionPreviewAdapter {
   static PreviewSceneData sceneData(int machineColor, List<ProjectionPayloads.Entry> entries) {
     return new PreviewSceneData(
         machineColor,
-        entries.stream().map(entry -> new PreviewSceneData.Entry(entry.position(), entry.states(), entry.properties()))
-            .toList());
+        entries.stream().map(entry -> new PreviewSceneData.Entry(entry.position(), entry.states(), entry.properties())).toList());
   }
 }

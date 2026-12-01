@@ -13,8 +13,7 @@ import java.util.Set;
 /** Start-only read-only numerical admission; no amount is consumed. */
 public record SmartNumberRequirement(String type, double minimum, double maximum) {
   public static final Codec<SmartNumberRequirement> CODEC = RecordCodecBuilder.create(
-      instance -> instance
-          .group(
+      instance -> instance.group(
               Codec.STRING.fieldOf("type").forGetter(SmartNumberRequirement::type),
               Codec.DOUBLE.fieldOf("min").forGetter(SmartNumberRequirement::minimum),
               Codec.DOUBLE.fieldOf("max").forGetter(SmartNumberRequirement::maximum))
@@ -45,8 +44,7 @@ public record SmartNumberRequirement(String type, double minimum, double maximum
       if (!type.isJsonPrimitive() || !type.getAsJsonPrimitive().isString()) {
         throw new JsonParseException(path + ".type: Expected string");
       }
-      result.add(
-          new SmartNumberRequirement(
+      result.add(new SmartNumberRequirement(
               type.getAsString(),
               SmartInterfaceType.finite(root.get("min"), path + ".min"),
               SmartInterfaceType.finite(root.get("max"), path + ".max")));

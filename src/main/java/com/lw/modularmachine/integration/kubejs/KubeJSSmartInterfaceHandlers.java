@@ -13,8 +13,7 @@ import net.minecraft.resources.ResourceLocation;
  * unit.
  */
 final class KubeJSSmartInterfaceHandlers {
-  private static final ResourceLocation DISPATCHER_ID = ResourceLocation
-      .fromNamespaceAndPath("kubejs", "mmcece_smart_interface_dispatcher");
+  private static final ResourceLocation DISPATCHER_ID = ResourceLocation.fromNamespaceAndPath("kubejs", "mmcece_smart_interface_dispatcher");
 
   private KubeJSSmartInterfaceHandlers() {
   }
@@ -47,7 +46,8 @@ final class KubeJSSmartInterfaceHandlers {
                 "KubeJS smart interface handler {} failed at {}",
                 handler.id(),
                 context.interfacePosition(),
-                failure);
+                failure
+            );
           }
         }
       }

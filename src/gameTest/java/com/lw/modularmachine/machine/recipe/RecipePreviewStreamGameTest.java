@@ -2,18 +2,38 @@ package com.lw.modularmachine.machine.recipe;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
+import com.mojang.serialization.MapLike;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
+import com.lw.modularmachine.client.recipe.MachineRecipeLayout.Kind;
+import com.lw.modularmachine.client.recipe.MachineRecipeLayout.Part;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
+import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
+import com.lw.modularmachine.machine.PortKind;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.nbt.ListTag;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Recipe;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import java.util.Locale;
+import net.minecraft.nbt.Tag;
 
 /**
  * Isolated regression for optional preview stacks in the registered recipe wire
@@ -101,6 +121,22 @@ public final class RecipePreviewStreamGameTest {
   }
 
   @GameTest(template = "empty16", timeoutTicks = 80)
+  public static void viewer_item_parts_select_declared_side_and_row(GameTestHelper helper) {
+    var recipe = MachineRecipe.CODEC.codec()
+        .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), root()).getOrThrow();
+    long[] inputs = {3_000_000_000L, 2, 4};
+    long[] outputs = {3, 5};
+    for (boolean input : new boolean[]{true, false}) {
+      var amounts = input ? inputs : outputs;
+      for (int index = 0; index < amounts.length; index++) {
+        var row = new Part(Kind.ITEM, input, index, 4, 18).itemAmount(recipe);
+        helper.assertTrue(row.amount() == amounts[index], "Incorrect viewer item side or row " + index);
+      }
+    }
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16", timeoutTicks = 80)
   public static void mixed_preview_stacks_preserve_components_and_execution_prototypes(GameTestHelper helper) {
     var source = root();
     var preview = new ItemStack(Items.DIAMOND);
@@ -126,6 +162,217 @@ public final class RecipePreviewStreamGameTest {
         copy.inputs().get(1).displayStack().is(Items.STONE)
             && copy.outputs().get(0).displayStack().is(Items.IRON_INGOT),
         "Empty previews between or before explicit previews changed alignment or fallback");
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16", timeoutTicks = 80)
+  public static void mixed_resource_native_data_and_freeze_preserve_quantities(GameTestHelper helper) {
+    var source = root();
+    source.addProperty("energy_per_tick", 3_000_000_000L);
+    source.add("fluid_per_tick", JsonParser.parseString("""
+        {"id": "minecraft:water", "amount": 2}
+        """));
+    source.add("fluid_inputs", JsonParser.parseString("""
+        [{"id": "minecraft:water", "amount": 100, "chance": 0.25, "parallel_unaffected": true}]
+        """));
+    source.add("fluid_outputs", JsonParser.parseString("""
+        [{"id": "minecraft:lava", "amount": 10, "chance": 0.75}]
+        """));
+    source.add("chemicals", JsonParser.parseString("""
+        {
+          "inputs": [{"chemical": "mekanism:steam", "amount": 3000000000, "selector": "chemical"}],
+          "outputs": [{"chemical": "mekanism:oxygen", "amount": 8}],
+          "per_tick": [{"chemical": "mekanism:steam", "amount": 4}]
+        }
+        """));
+    var copy = roundTrip(helper, source);
+    var registries = helper.getLevel().registryAccess();
+    var nbtOps = registries.createSerializationContext(NbtOps.INSTANCE);
+    var saved = (CompoundTag) MachineRecipe.CODEC.codec().encodeStart(nbtOps, copy).getOrThrow();
+    var restored = MachineRecipe.CODEC.codec().parse(nbtOps, saved).getOrThrow();
+    helper.assertTrue(
+        copy.sameDefinition(restored) && copy.resourceData().equals(restored.resourceData()),
+        "Native NBT changed typed resource data");
+    helper.assertTrue(
+        restored.energyPerTick() == 3_000_000_000L
+            && restored.fluidInputRequirements().getFirst().parallelUnaffected()
+            && restored.fluidOutputRequirements().getFirst().chance() == 0.75D
+            && restored.chemicals().inputs().getFirst().amount() == 3_000_000_000L,
+        "Native resource quantities, probabilities or fixed-parallel flags changed");
+    var frozen = saved.copy();
+    RecipeResourceExecutionRegistry.freezeDefinition(frozen, 3, registries);
+    var frozenData = RecipeResourceDefinitions.CODEC.codec().parse(nbtOps, frozen).getOrThrow();
+    var chemical = frozenData.get(RecipeResourceDefinitions.CHEMICAL);
+    helper.assertTrue(
+        chemical.inputs().getFirst().amount() == 9_000_000_000L
+            && chemical.outputs().getFirst().amount() == 24
+            && chemical.perTick().getFirst().amount() == 12,
+        "Resource freeze did not apply the run multiplier exactly once");
+    helper.assertTrue(
+        copy.chemicals().outputs().getFirst().amount() == 8,
+        "Freezing a run mutated the source definition");
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16", timeoutTicks = 80)
+  public static void resource_fields_are_routed_once_with_native_defaults_and_errors(GameTestHelper helper) {
+    var registries = helper.getLevel().registryAccess();
+    var source = JsonParser.parseString("""
+        {"heat_output":7,"inputs":[],"machine":"mmcece:codec_test","energy_per_tick":12,"outputs":[]}
+        """);
+    checkResourceFields(helper, registries.createSerializationContext(JsonOps.INSTANCE), source);
+    checkResourceFields(
+        helper,
+        registries.createSerializationContext(NbtOps.INSTANCE),
+        JsonOps.INSTANCE.convertTo(NbtOps.INSTANCE, source));
+    helper.succeed();
+  }
+
+  private static <T> void checkResourceFields(GameTestHelper helper, DynamicOps<T> ops, T source) {
+    var input = ops.getMap(source).getOrThrow();
+    var singlePass = new MapLike<T>() {
+      int scans;
+
+      @Override
+      public T get(T key) {
+        return input.get(key);
+      }
+
+      @Override
+      public T get(String key) {
+        return input.get(key);
+      }
+
+      @Override
+      public Stream<Pair<T, T>> entries() {
+        scans++;
+        return input.entries();
+      }
+    };
+    var decoded = RecipeResourceDefinitions.CODEC.decode(ops, singlePass).getOrThrow();
+    helper.assertValueEqual(singlePass.scans, 1, "top-level recipe field scans");
+    var types = RecipeResourceDefinitions.snapshot();
+    helper.assertValueEqual(decoded.entries().size(), types.size(), "decoded resource count including defaults");
+    for (int index = 0; index < types.size(); index++) {
+      var type = types.get(index);
+      var entry = decoded.entries().get(index);
+      helper.assertTrue(entry.type() == type, "Resource registration order changed at " + type.id());
+      var expected = type.nativeCodec().decode(ops, input).getOrThrow();
+      helper.assertValueEqual(entry.data(), expected, "native value for " + type.id());
+    }
+    var codec = RecipeResourceDefinitions.CODEC.codec();
+    helper.assertTrue(
+        codec.parse(ops, ops.remove(source, "inputs")).error().isPresent(),
+        "Missing required item inputs were accepted");
+    var unknown = codec.parse(ops, ops.set(source, "unregistered_test_field", ops.createInt(1)));
+    helper.assertTrue(
+        unknown.error().orElseThrow().message().contains("unregistered_test_field"),
+        "Unknown resource field lost its diagnostic");
+    var malformed = ops.set(source, "energy_per_tick", ops.createString("invalid"));
+    var nativeError = RecipeResourceDefinitions.decodeOwned(RecipeResourceDefinitions.ENERGY, ops, malformed);
+    helper.assertValueEqual(
+        codec.parse(ops, malformed).error().orElseThrow().message(),
+        nativeError.error().orElseThrow().message(),
+        "malformed resource diagnostic");
+  }
+
+  @GameTest(template = "empty16", timeoutTicks = 80)
+  public static void published_catalogs_reuse_compilation_with_distinct_authority(GameTestHelper helper) {
+    var source = root();
+    source.add("selectors", JsonParser.parseString("""
+        {"fluid_input":"coolant","fluid_output":"waste"}
+        """));
+    source.add("fluid_inputs", JsonParser.parseString("""
+        [{"id":"minecraft:water","amount":32}]
+        """));
+    source.add("fluid_outputs", JsonParser.parseString("""
+        [{"id":"minecraft:lava","amount":16},
+         {"id":"minecraft:water","amount":8,"chance":0.5},
+         {"id":"minecraft:lava","amount":4,"ignore_output_check":true}]
+        """));
+    var recipe = roundTrip(helper, source);
+    var id = ResourceLocation.fromNamespaceAndPath("mmcece", "catalog_publication");
+    var prepared = RecipeCatalog.fromDefinitions(
+        recipe.machineId(),
+        List.of(recipe.compile(id, helper.getLevel().registryAccess())),
+        Map.of(id.toString(), recipe),
+        () -> false,
+        null,
+        List.of());
+    // Bind each view to its own publication, never to a reusable config value.
+    var generation = new AtomicReference<Object>(new Object());
+    var firstGeneration = generation.get();
+    var first = prepared.publish(() -> generation.get() == firstGeneration);
+    helper.assertTrue(first.isCurrent() && !prepared.isCurrent(), "Prepared data gained live authority");
+    generation.set(new Object());
+    var secondGeneration = generation.get();
+    var second = prepared.publish(() -> generation.get() == secondGeneration);
+    helper.assertTrue(!first.isCurrent() && second.isCurrent(), "Old publication retained authority");
+    helper.assertTrue(
+        first != second && first.root() == first && second.root() == second,
+        "Published catalog identity was reused");
+    helper.assertTrue(
+        first.recipes() == second.recipes() && first.definition(id.toString()) == recipe,
+        "Publication rebuilt or changed prepared recipe data");
+    var inputs = second.fluidInputs(id.toString());
+    var outputs = second.fluidOutputs(id.toString());
+    helper.assertTrue(
+        inputs.size() == 1
+            && inputs.getFirst().getAmount() == 32
+            && outputs.size() == 1
+            && outputs.getFirst().getAmount() == 16
+            && second.selectors(id.toString()).equals(recipe.selectors()),
+        "Published indexes lost fluid routing or included outputs exempt from startup capacity");
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16", timeoutTicks = 80)
+  public static void saved_run_validates_native_resource_values_when_registries_are_available(GameTestHelper helper) {
+    var source = root();
+    source.remove("energy_output_per_tick");
+    source.add("fluid_inputs", JsonParser.parseString("""
+        [{"id": "minecraft:water", "amount": 10}]
+        """));
+    var registries = helper.getLevel().registryAccess();
+    var recipe = roundTrip(helper, source);
+    var saved = new CompoundTag();
+    saved.putInt("schema", 3);
+    saved.putUUID("run_id", UUID.randomUUID());
+    saved.putString("machine", recipe.machineId().toString());
+    saved.putString("recipe", "mmcece:saved_native_resource");
+    saved.putInt("duration", recipe.duration());
+    saved.putInt("progress", 0);
+    saved.putString("state", "RUNNING");
+    saved.putBoolean("inputs_committed", true);
+    saved.putLong("definition_epoch", 0);
+    saved.putLong("last_progress_tick", -1);
+    saved.putLong("random_seed", 0);
+    var definition = (CompoundTag) MachineRecipe.CODEC.codec()
+        .encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), recipe).getOrThrow();
+    definition.putString("type", MachineRecipeJson.TYPE);
+    saved.put("definition", definition);
+    var ports = new ListTag();
+    for (var kind : List.of(PortKind.ITEM_INPUT, PortKind.ITEM_OUTPUT, PortKind.FLUID_INPUT)) {
+      var port = new CompoundTag();
+      port.putString("id", kind.name().toLowerCase(Locale.ROOT));
+      port.putString("kind", kind.name());
+      ports.add(port);
+    }
+    saved.put("ports", ports);
+    var restored = FrozenRecipeRun.read(saved, registries);
+    helper.assertTrue(restored.resourceData(registries).equals(recipe.resourceData()), "Saved resource data changed");
+    definition.getList("fluid_inputs", Tag.TAG_COMPOUND).getCompound(0).putString("id", "mmcece:unregistered_fluid");
+    boolean rejected = false;
+    try {
+      FrozenRecipeRun.read(saved, registries);
+    } catch (IllegalArgumentException invalid) {
+      rejected = true;
+    } catch (IllegalStateException invalid) {
+      rejected = true;
+    }
+    helper.assertTrue(rejected, "Saved run deferred invalid native resource data until production");
+    helper
+        .assertTrue(restored.resourceData(registries).equals(recipe.resourceData()), "Bad source mutated restored run");
     helper.succeed();
   }
 }

@@ -1,56 +1,41 @@
 package com.lw.modularmachine.menu;
 
 import com.lw.modularmachine.blockentity.NetworkPortBlockEntity;
+import com.lw.modularmachine.machine.network.NetworkPortRecipePlan;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.recipe.MachineRecipeService;
+import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.network.NetworkPortPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Network configuration and read-only buffers; inventory clicks never move
  * buffer contents.
  */
-public final class NetworkPortMenu extends AbstractContainerMenu {
+public final class NetworkPortMenu extends PlayerInventoryMenu {
   private final NetworkPortBlockEntity port;
-  private final Player viewer;
   private final UUID session = UUID.randomUUID();
   private long sequence;
   private NetworkPortPayloads.Status status;
   private NetworkPortPayloads.Status lastSent;
 
   public NetworkPortMenu(int id, Inventory inventory, FriendlyByteBuf data) {
-    this(id, inventory, requirePort(inventory, data));
-  }
-
-  private static NetworkPortBlockEntity requirePort(Inventory inventory, FriendlyByteBuf data) {
-    if (inventory.player.level().getBlockEntity(data.readBlockPos()) instanceof NetworkPortBlockEntity port) {
-      return port;
-    }
-    throw new IllegalStateException("Missing network port while opening menu");
+    this(id, inventory, MenuBlockEntities.read(inventory, data, NetworkPortBlockEntity.class, "network port"));
   }
 
   public NetworkPortMenu(int id, Inventory inventory, NetworkPortBlockEntity port) {
-    super(MachineRegistries.NETWORK_PORT_MENU.get(), id);
+    super(MachineRegistries.NETWORK_PORT_MENU.get(), id, inventory, port.kind().isInput() ? 123 : 113);
     this.port = port;
-    viewer = inventory.player;
-    int inventoryY = port.kind().isInput() ? 124 : 113;
-    for (int row = 0; row < 3; row++) {
-      for (int col = 0; col < 9; col++) {
-        addSlot(new Slot(inventory, 9 + row * 9 + col, 8 + col * 18, inventoryY + row * 18));
-      }
-    }
-    for (int col = 0; col < 9; col++) {
-      addSlot(new Slot(inventory, col, 8 + col * 18, inventoryY + 58));
-    }
   }
 
   public NetworkPortBlockEntity port() {
@@ -58,7 +43,7 @@ public final class NetworkPortMenu extends AbstractContainerMenu {
   }
 
   public NetworkPortPayloads.Status status() {
-    return status;
+    return viewer instanceof ServerPlayer ? lastSent : status;
   }
 
   public void acceptStatus(NetworkPortPayloads.Status value) {
@@ -136,6 +121,53 @@ public final class NetworkPortMenu extends AbstractContainerMenu {
     broadcastChanges();
   }
 
+  public NetworkPortRecipePlan previewRecipe(MachineRecipe recipe) {
+    if (viewer.containerMenu != this || status == null || !status.editable() || !status.snapshot().input()) {
+      return NetworkPortRecipePlan.unavailable();
+    }
+    return NetworkPortRecipePlan.forRecipe(recipe, status.snapshot().resource());
+  }
+
+  public boolean requestRecipe(ResourceLocation recipeId, int transferId, List<NetworkPortRecipePlan.Target> previewTargets) {
+    if (status == null || !status.editable() || !status.snapshot().input()) {
+      return false;
+    }
+    PacketDistributor.sendToServer(
+        new NetworkPortPayloads.RecipeAction(
+            containerId,
+            port.getBlockPos(),
+            status.session(),
+            status.snapshot().configRevision(),
+            recipeId,
+            transferId,
+            previewTargets));
+    return true;
+  }
+
+  public boolean apply(ServerPlayer player, NetworkPortPayloads.RecipeAction action) {
+    boolean applied = false;
+    String rejection = "gui.mmcece.network_port.transfer.rejected";
+    if (currentAction(player, action.containerId(), action.position(), action.session(), action.revision())) {
+      var plan = MachineRecipeService.definition(player.serverLevel().getServer(), action.recipeId())
+          .filter(recipe -> recipe.scriptOptions().loadJei())
+          .map(recipe -> NetworkPortRecipePlan.forRecipe(recipe, port.kind().resource())).orElse(null);
+      if (plan == null
+          || plan.error() != NetworkPortRecipePlan.Error.NONE
+          || !plan.targets().equals(action.previewTargets())) {
+        rejection = "gui.mmcece.network_port.transfer.recipe_changed";
+      } else {
+        applied = port.configureRecipe(plan, action.revision());
+      }
+    }
+    if (!applied) {
+      player.displayClientMessage(Component.translatable(rejection), true);
+    }
+    lastSent = null;
+    broadcastChanges();
+
+    return applied;
+  }
+
   private boolean currentAction(ServerPlayer player, int expectedContainer, BlockPos position, UUID expectedSession, long revision) {
     return player.containerMenu == this
         && expectedContainer == containerId
@@ -156,11 +188,7 @@ public final class NetworkPortMenu extends AbstractContainerMenu {
 
   @Override
   public boolean stillValid(Player player) {
-    return !port.isRemoved()
-        && port.schemaSupported()
-        && port.getLevel() == player.level()
-        && player.level().getBlockEntity(port.getBlockPos()) == port
-        && player.distanceToSqr(port.getBlockPos().getCenter()) <= 64;
+    return !port.isRemoved() && port.schemaSupported() && PlayerInventorySlots.withinReach(player, port);
   }
 
   @Override
@@ -188,27 +216,5 @@ public final class NetworkPortMenu extends AbstractContainerMenu {
   @Override
   public boolean clickMenuButton(Player player, int button) {
     return stillValid(player) && GroupInputMenu.open(player, port, button);
-  }
-
-  @Override
-  public ItemStack quickMoveStack(Player player, int index) {
-    if (!stillValid(player) || index < 0 || index >= slots.size() || !slots.get(index).hasItem()) {
-      return ItemStack.EMPTY;
-    }
-    var slot = slots.get(index);
-    var original = slot.getItem().copy();
-    int start = index < 27 ? 27 : 0;
-    int end = index < 27 ? 36 : 27;
-    if (!moveItemStackTo(slot.getItem(), start, end, false)) {
-      return ItemStack.EMPTY;
-    }
-    if (slot.getItem().isEmpty()) {
-      slot.setByPlayer(ItemStack.EMPTY);
-    } else {
-      slot.setChanged();
-    }
-    slot.onTake(player, slot.getItem());
-
-    return original;
   }
 }

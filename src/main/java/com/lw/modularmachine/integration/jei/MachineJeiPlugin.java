@@ -1,10 +1,16 @@
 package com.lw.modularmachine.integration.jei;
 
+import com.lw.modularmachine.client.preview.ClientMachineCatalog;
 import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.client.FactoryControllerScreen;
+import com.lw.modularmachine.client.MachinePortScreen;
+import com.lw.modularmachine.client.MachineResourceScreen;
 import com.lw.modularmachine.client.NetworkPortScreen;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
+import com.lw.modularmachine.network.NetworkPortPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.util.Mods;
 import com.lw.modularmachine.util.minecraft.registry.RegisteredMachineItems;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -12,15 +18,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.function.Function;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.gui.handlers.IGuiContainerHandler;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
+import mezz.jei.api.registration.IRecipeTransferRegistration;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -28,6 +39,7 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 @JeiPlugin
 public final class MachineJeiPlugin implements IModPlugin {
   private final Map<ResourceLocation, MachineItemRecipeJeiCategory> categories = new LinkedHashMap<>();
+  private final NetworkPortRecipeTransfer.Pending pendingTransfers = new NetworkPortRecipeTransfer.Pending();
   private MachineStructureJeiCategory structureOverview;
   private Map<ResourceLocation, List<RecipeHolder<MachineRecipe>>> recipes = Map.of();
   static IJeiRuntime runtime;
@@ -39,6 +51,36 @@ public final class MachineJeiPlugin implements IModPlugin {
   @Override
   public void registerGuiHandlers(IGuiHandlerRegistration registration) {
     registration.addGhostIngredientHandler(NetworkPortScreen.class, new NetworkPortGhostIngredientHandler());
+    registration.addGuiContainerHandler(MachinePortScreen.class, extraAreas(MachinePortScreen::autoIoExclusionAreas));
+    registration
+        .addGuiContainerHandler(MachineResourceScreen.class, extraAreas(MachineResourceScreen::autoIoExclusionAreas));
+    registration
+        .addGuiContainerHandler(FactoryControllerScreen.class, new IGuiContainerHandler<FactoryControllerScreen>() {
+          @Override
+          public List<Rect2i> getGuiExtraAreas(FactoryControllerScreen screen) {
+            var editor = screen.threadEditorBounds();
+            return editor == null ? List.of() : List.of(new Rect2i(editor.left(), editor.top(), editor.width(), editor.height()));
+          }
+        });
+  }
+
+  private static <S extends AbstractContainerScreen<?>> IGuiContainerHandler<S> extraAreas(Function<S, List<Rect2i>> areas) {
+    return new IGuiContainerHandler<>() {
+      @Override
+      public List<Rect2i> getGuiExtraAreas(S screen) {
+        return areas.apply(screen);
+      }
+    };
+  }
+
+  @Override
+  public void registerRecipeTransferHandlers(IRecipeTransferRegistration registration) {
+    if (Mods.AE2.isLoaded()) {
+      for (var category : categories.values()) {
+        var type = category.getRecipeType();
+        registration.addRecipeTransferHandler(new NetworkPortRecipeTransfer(type, registration.getTransferHelper(), pendingTransfers), type);
+      }
+    }
   }
 
   @Override
@@ -48,12 +90,13 @@ public final class MachineJeiPlugin implements IModPlugin {
     var connection = Minecraft.getInstance().getConnection();
     if (connection != null) {
       connection.getRecipeManager().getAllRecipesFor(MachineRecipeRegistries.ITEM_TYPE.get()).stream()
+          .filter(holder -> holder.value().scriptOptions().loadJei())
           .sorted(Comparator.comparing(holder -> holder.id().toString())).forEach(
-              holder -> grouped.computeIfAbsent(holder.value().machineId(), ignored -> new ArrayList<>()).add(holder));
+                  holder -> grouped.computeIfAbsent(holder.value().machineId(), ignored -> new ArrayList<>()).add(holder));
     }
     recipes = grouped;
     var machines = new TreeSet<ResourceLocation>(grouped.keySet());
-    machines.addAll(ClientMachineJeiCatalog.machines().keySet());
+    machines.addAll(ClientMachineCatalog.machines().keySet());
     structureOverview = new MachineStructureJeiCategory(registration.getJeiHelpers());
     registration.addRecipeCategories(structureOverview);
     for (var machine : machines) {
@@ -75,20 +118,14 @@ public final class MachineJeiPlugin implements IModPlugin {
               .map(holder -> new MachineRecipeJeiPage(entry.getKey(), List.of(holder))).toList());
     }
     if (structureOverview != null) {
-      registration.addRecipes(
-          structureOverview.getRecipeType(),
-          ClientMachineJeiCatalog.machines().values().stream()
-              .sorted(Comparator.comparing(ClientMachineJeiCatalog.Machine::id)).toList());
+      registration.addRecipes(structureOverview.getRecipeType(), ClientMachineCatalog.machines().values().stream().sorted(Comparator.comparing(ClientMachineCatalog.Machine::id)).toList());
     }
   }
 
   @Override
   public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
     if (structureOverview != null) {
-      registration.addRecipeCatalysts(
-          structureOverview.getRecipeType(),
-          MachineRegistries.CONTROLLER.get(),
-          MachineRegistries.FACTORY_CONTROLLER.get());
+      registration.addRecipeCatalysts(structureOverview.getRecipeType(), MachineRegistries.CONTROLLER.get(), MachineRegistries.FACTORY_CONTROLLER.get());
     }
     for (var entry : categories.entrySet()) {
       var ordinary = RegisteredMachineItems.controller(entry.getKey());
@@ -104,16 +141,19 @@ public final class MachineJeiPlugin implements IModPlugin {
 
   static void bookmark(ItemStack stack) {
     if (runtime != null) {
-      runtime.getIngredientManager().createTypedIngredient(VanillaTypes.ITEM_STACK, stack, false)
-          .ifPresent(runtime.getBookmarkManager()::add);
+      runtime.getIngredientManager().createTypedIngredient(VanillaTypes.ITEM_STACK, stack, false).ifPresent(runtime.getBookmarkManager()::add);
     }
   }
   @Override
   public void onRuntimeAvailable(IJeiRuntime value) {
     runtime = value;
+    NetworkPortPayloads.setRecipeResultReceiver(pendingTransfers::receive);
   }
   @Override
   public void onRuntimeUnavailable() {
     runtime = null;
+    NetworkPortPayloads.setRecipeResultReceiver(ignored -> {
+    });
+    pendingTransfers.rejectAll();
   }
 }

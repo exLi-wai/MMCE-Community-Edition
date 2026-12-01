@@ -21,5 +21,7 @@ public record SmartInterfaceBinding(
         || revision < 0) {
       throw new IllegalArgumentException("Invalid numerical interface binding");
     }
+
   }
+
 }

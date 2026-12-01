@@ -2,10 +2,14 @@ package com.lw.modularmachine.item;
 
 import com.lw.modularmachine.machine.configuration.ConfigurationCardService;
 import com.lw.modularmachine.registry.MachineDataComponents;
+import java.util.Arrays;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentUtils;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -45,10 +49,7 @@ public final class ConfigurationCardItem extends Item {
     tooltip.add(Component.translatable("tooltip.mmcece.configuration_card").withStyle(ChatFormatting.GRAY));
     var data = stack.get(MachineDataComponents.CONFIGURATION_CARD.get());
     if (data != null) {
-      tooltip.add(
-          Component
-              .translatable("tooltip.mmcece.configuration_card.saved", ConfigurationCardService.typeName(data.kind()))
-              .withStyle(ChatFormatting.GRAY));
+      tooltip.add(Component.translatable("tooltip.mmcece.configuration_card.saved", ConfigurationCardService.typeName(data.kind())).withStyle(ChatFormatting.GRAY));
       switch (data.kind()) {
         case FACTORY -> tooltip.add(
             Component.translatable("tooltip.mmcece.configuration_card.channels", data.channels().size())
@@ -64,13 +65,30 @@ public final class ConfigurationCardItem extends Item {
                     "tooltip.mmcece.configuration_card.pattern_target",
                     target.dimension().toString(),
                     target.position().toShortString()).withStyle(ChatFormatting.GRAY)));
-        default -> tooltip.add(
+        case PARALLEL -> tooltip.add(
             Component.translatable("tooltip.mmcece.configuration_card.value", data.number())
                 .withStyle(ChatFormatting.GRAY));
+        case ITEM_GROUP,
+            FLUID_GROUP ->
+          tooltip.add(
+              Component.translatable("tooltip.mmcece.configuration_card.group", data.number())
+                  .withStyle(ChatFormatting.GRAY));
       }
-      data.compatibilityMachine()
-          .ifPresent(machine -> tooltip.add(Component.literal(machine.toString()).withStyle(ChatFormatting.DARK_GRAY)));
+      if (data.autoIoFaces() >= 0) {
+        tooltip.add(faceSummary(data.autoIoFaces()).withStyle(ChatFormatting.GRAY));
+      }
+      data.compatibilityMachine().ifPresent(machine -> tooltip.add(Component.literal(machine.toString()).withStyle(ChatFormatting.DARK_GRAY)));
     }
     tooltip.add(Component.translatable("tooltip.mmcece.configuration_card.owner").withStyle(ChatFormatting.DARK_GRAY));
+  }
+
+  private static MutableComponent faceSummary(int mask) {
+    if (mask == 0) {
+      return Component.translatable("tooltip.mmcece.configuration_card.faces_off");
+    }
+    var enabled = Arrays.stream(Direction.values()).filter(face -> (mask & (1 << face.get3DDataValue())) != 0).toList();
+    return Component.translatable(
+        "tooltip.mmcece.configuration_card.faces",
+        ComponentUtils.formatList(enabled, WrenchInteractions::direction));
   }
 }

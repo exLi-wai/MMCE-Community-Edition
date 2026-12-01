@@ -56,11 +56,15 @@ public final class LongEnergyBuffer implements IEnergyStorage {
 
   @Override
   public int receiveEnergy(int amount, boolean simulate) {
+    return (int) receiveEnergyLong(amount, simulate);
+  }
+
+  public long receiveEnergyLong(long amount, boolean simulate) {
     readAllowed();
     if (!input || amount <= 0) {
       return 0;
     }
-    int accepted = (int) Math.min(amount, Math.min(capacity - stored, receiveAllowance()));
+    long accepted = Math.min(amount, receivableNow());
     if (!simulate && accepted > 0) {
       beforeMutation.run();
       rollTick();
@@ -73,11 +77,15 @@ public final class LongEnergyBuffer implements IEnergyStorage {
 
   @Override
   public int extractEnergy(int amount, boolean simulate) {
+    return (int) extractEnergyLong(amount, simulate);
+  }
+
+  public long extractEnergyLong(long amount, boolean simulate) {
     readAllowed();
     if (input || amount <= 0) {
       return 0;
     }
-    int accepted = (int) Math.min(amount, Math.min(stored, extractAllowance()));
+    long accepted = Math.min(amount, Math.min(stored, extractAllowance()));
     if (!simulate && accepted > 0) {
       beforeMutation.run();
       rollTick();
@@ -128,9 +136,13 @@ public final class LongEnergyBuffer implements IEnergyStorage {
    * capabilities.
    */
   public void load(long amount) {
+    loadPreservingExcess(Math.min(amount, capacity));
+  }
+
+  public void loadPreservingExcess(long amount) {
     readAllowed();
     beforeMutation.run();
-    stored = Math.max(0, Math.min(amount, capacity));
+    stored = Math.max(0, amount);
   }
 
   public long stored() {
@@ -146,13 +158,21 @@ public final class LongEnergyBuffer implements IEnergyStorage {
 
   public long receivableNow() {
     readAllowed();
-    return Math.min(capacity - stored, Math.max(0, receiveAllowance()));
+    return Math.max(0, Math.min(capacity - stored, receiveAllowance()));
   }
 
   private void readAllowed() {
     if (active != null) {
       throw new IllegalStateException("Energy buffer is in an atomic recipe transaction");
     }
+  }
+
+  public boolean isInTransaction() {
+    return active != null;
+  }
+
+  public long committedAmount() {
+    return active == null ? stored : active.beforeStored;
   }
 
   public Lease acquire() {
@@ -175,10 +195,18 @@ public final class LongEnergyBuffer implements IEnergyStorage {
     }
 
     public boolean extractExact(long amount) {
+      return extractExact(amount, true);
+    }
+
+    public boolean extractExternalExact(long amount) {
+      return extractExact(amount, false);
+    }
+
+    private boolean extractExact(long amount, boolean inputSide) {
       check();
       long now = clock.getAsLong();
       long available = Math.min(stored, now == budgetTick ? transferLimit - extracted : transferLimit);
-      if (!input || amount <= 0 || amount > available) {
+      if (input != inputSide || amount <= 0 || amount > available) {
         return false;
       }
       if (now != budgetTick) {
@@ -196,10 +224,18 @@ public final class LongEnergyBuffer implements IEnergyStorage {
      * Machine production fills an output hatch with its long per-tick allowance.
      */
     public boolean insertExact(long amount) {
+      return insertExact(amount, false);
+    }
+
+    public boolean receiveExternalExact(long amount) {
+      return insertExact(amount, true);
+    }
+
+    private boolean insertExact(long amount, boolean inputSide) {
       check();
       long now = clock.getAsLong();
       long available = Math.min(capacity - stored, now == budgetTick ? transferLimit - received : transferLimit);
-      if (input || amount <= 0 || amount > available) {
+      if (input != inputSide || amount <= 0 || amount > available) {
         return false;
       }
       if (now != budgetTick) {

@@ -1,5 +1,6 @@
 package com.lw.modularmachine.client;
 
+import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 
@@ -45,7 +46,7 @@ public final class LegacyGuiScrollbar {
     int range = maximum - minimum;
     int textureU = range == 0 ? 12 : 0;
     int offset = range == 0 ? 0 : (current - minimum) * (height - 15) / range;
-    graphics.blit(TEXTURE, x, y + offset, textureU, 0, width, 15, 24, 15);
+    GuiPanelDraw.region(graphics, TEXTURE, x, y + offset, textureU, 0, width, 15, 24, 15);
   }
 
   public void wheel(int delta) {

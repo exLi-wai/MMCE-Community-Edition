@@ -1,10 +1,12 @@
 package com.lw.modularmachine.block;
 
+import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.blockentity.NetworkPortBlockEntity;
 import com.lw.modularmachine.machine.HatchTier;
 import com.lw.modularmachine.machine.PortKind;
 import com.mojang.serialization.MapCodec;
 import java.util.List;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -32,7 +34,7 @@ public final class NetworkPortBlock extends MachinePortBlock {
 
   public NetworkPortBlock(Properties properties, PortKind kind) {
     super(properties, kind, new HatchTier("network", kind.isInput() ? 9 : 36, 0));
-    if (kind.resource() == PortKind.Resource.ENERGY) {
+    if (kind.resource() == ResourceType.ENERGY) {
       throw new IllegalArgumentException("Network ports require items, fluids or chemicals");
     }
     codec = simpleCodec(settings -> new NetworkPortBlock(settings, kind));
@@ -41,6 +43,11 @@ public final class NetworkPortBlock extends MachinePortBlock {
   @Override
   protected MapCodec<? extends BaseEntityBlock> codec() {
     return codec;
+  }
+
+  @Override
+  protected boolean hasAnalogOutputSignal(BlockState state) {
+    return false;
   }
 
   @Override
@@ -55,19 +62,21 @@ public final class NetworkPortBlock extends MachinePortBlock {
 
   @Override
   public int fluidCapacity() {
-    return kind().resource() == PortKind.Resource.FLUID ? Integer.MAX_VALUE : 0;
+    return kind().resource() == ResourceType.FLUID ? Integer.MAX_VALUE : 0;
   }
 
   @Override
   public long chemicalCapacity() {
-    return kind().resource() == PortKind.Resource.CHEMICAL ? Integer.MAX_VALUE : 0;
+    return kind().resource() == ResourceType.CHEMICAL ? Integer.MAX_VALUE : 0;
   }
 
   @Override
   public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-    tooltip.add(Component.translatable("tooltip.mmcece.network_port", kind().isInput() ? 9 : 36, Integer.MAX_VALUE));
+    tooltip.add(
+        Component.translatable("tooltip.mmcece.network_port", kind().isInput() ? 9 : 36, Integer.MAX_VALUE)
+            .withStyle(ChatFormatting.GRAY));
     if (kind().isInput()) {
-      tooltip.add(Component.translatable("tooltip.mmcece.input_group"));
+      tooltip.add(Component.translatable("tooltip.mmcece.input_group").withStyle(ChatFormatting.GRAY));
     }
   }
 

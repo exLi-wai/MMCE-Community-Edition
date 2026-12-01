@@ -2,7 +2,7 @@ package com.lw.modularmachine.integration.kubejs;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.RecipeCommandActions;
-import com.lw.modularmachine.machine.factory.FactoryUpgradeKubeJSHandlers;
+import com.lw.modularmachine.machine.upgrade.UpgradeScriptHandlers;
 import com.lw.modularmachine.machine.recipe.command.RecipeCommandService;
 import com.lw.modularmachine.util.callback.ServerCallbackRegistry;
 import java.util.List;
@@ -15,6 +15,7 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.jetbrains.annotations.ApiStatus;
+import com.lw.modularmachine.machine.structure.MachineDefinitionScripts;
 
 /**
  * Internal server-script declarations, retained until a server can install
@@ -25,7 +26,8 @@ public final class KubeJSServerHandlers {
   record Snapshot(
       long generation,
       List<KubeJSMachineEventRegistration.Handler> machines,
-      FactoryUpgradeKubeJSHandlers.Snapshot upgrades,
+      UpgradeScriptHandlers.Snapshot upgrades,
+      boolean upgradesValid,
       List<KubeJSSmartInterfaceRegistration.Handler> smart,
       List<KubeJSRecipeLifecycleRegistration.Handler> recipes,
       List<KubeJSRecipeLifecycleRegistration.FailurePolicy> failures,
@@ -118,22 +120,18 @@ public final class KubeJSServerHandlers {
         "machine",
         () -> KubeJSMachineEventRegistration.install(snapshot.machines()),
         () -> KubeJSMachineEventRegistration.install(List.of()));
-    installDomain(
-        "runtime upgrade",
-        () -> FactoryUpgradeKubeJSHandlers.install(snapshot.upgrades()),
-        () -> FactoryUpgradeKubeJSHandlers.install(FactoryUpgradeKubeJSHandlers.Snapshot.EMPTY));
-    installDomain(
-        "smart interface",
-        () -> KubeJSSmartInterfaceHandlers.install(snapshot.smart()),
-        () -> KubeJSSmartInterfaceHandlers.install(List.of()));
-    installDomain(
-        "recipe lifecycle",
-        () -> KubeJSRecipeLifecycleHandlers.install(snapshot.recipes(), snapshot.failures()),
-        () -> KubeJSRecipeLifecycleHandlers.install(List.of(), List.of()));
-    installDomain(
-        "recipe command",
-        () -> RecipeCommandService.installKubeJS(snapshot.commands()),
-        () -> RecipeCommandService.installKubeJS(List.of()));
+    if (snapshot.upgradesValid()) {
+      try {
+        UpgradeScriptHandlers.install(snapshot.upgrades());
+      } catch (RuntimeException failure) {
+        // Catalog validation completes before publication; a bad candidate retains
+        // both the old definitions and their callback functions.
+        ModularMachine.LOGGER.warn("KubeJS upgrade candidate rejected; keeping the previous catalog", failure);
+      }
+    }
+    installDomain("smart interface", () -> KubeJSSmartInterfaceHandlers.install(snapshot.smart()), () -> KubeJSSmartInterfaceHandlers.install(List.of()));
+    installDomain("recipe lifecycle", () -> KubeJSRecipeLifecycleHandlers.install(snapshot.recipes(), snapshot.failures()), () -> KubeJSRecipeLifecycleHandlers.install(List.of(), List.of()));
+    installDomain("recipe command", () -> RecipeCommandService.installKubeJS(snapshot.commands()), () -> RecipeCommandService.installKubeJS(List.of()));
     installedGeneration = snapshot.generation();
   }
 
@@ -169,6 +167,7 @@ public final class KubeJSServerHandlers {
       stopping = null;
       installedGeneration = -1;
       KubeJSMachineEventRegistration.clearOnServerStop();
+      MachineDefinitionScripts.clear();
     }
   }
 }

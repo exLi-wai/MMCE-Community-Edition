@@ -1,0 +1,69 @@
+package com.lw.modularmachine.machine.recipe;
+
+import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.registry.MachineRegistries;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder("mmcece")
+@PrefixGameTestTemplate(false)
+public final class EnergyDebitGameTest {
+  @GameTest(template = "empty16", timeoutTicks = 80)
+  public static void fees_use_ordered_matching_stocks_and_remaining_throughput(GameTestHelper helper) {
+    var throttled = hatch(helper, 1, "energy_input_hatch_normal");
+    var second = hatch(helper, 2, "energy_input_hatch_normal");
+    var unlabelled = hatch(helper, 3, "energy_input_hatch_normal");
+    var output = hatch(helper, 4, "energy_output_hatch_normal");
+    var energy = throttled.energy();
+    energy.loadPreservingExcess(Long.MAX_VALUE);
+    try (var lease = energy.acquire()) {
+      helper
+          .assertTrue(lease.extractExact(energy.transferLimit() - 30), "Could not reserve the initial tick throughput");
+      lease.resolve(true);
+    }
+    second.energy().load(25);
+    unlabelled.energy().load(100);
+    output.energy().load(100);
+    var firstPort = snapshot(throttled, "line");
+    var otherPort = snapshot(unlabelled, "");
+    var outputPort = snapshot(output, "line");
+    var secondPort = snapshot(second, "line");
+    var ports = List.of(otherPort, outputPort, firstPort, secondPort);
+    helper.assertTrue(firstPort.energy() > 50 && firstPort.energyExtractable() == 30, "Missing throughput fixture");
+    helper.assertTrue(
+        List.of(new EnergyDebit(firstPort, 30), new EnergyDebit(secondPort, 20))
+            .equals(EnergyDebit.plan(ports, "line", 50)),
+        "Fee did not split 30 + 20 in capture order");
+    helper.assertTrue(
+        List.of(new EnergyDebit(otherPort, 50)).equals(EnergyDebit.plan(ports, "", 50)),
+        "Empty selector did not select only unlabelled hatches");
+    second.energy().load(19);
+    var shortPorts = List.of(otherPort, outputPort, firstPort, snapshot(second, "line"));
+    helper.assertTrue(EnergyDebit.plan(shortPorts, "line", 50) == null, "30 + 19 incorrectly covered a 50 FE fee");
+    helper.assertTrue(second.energy().stored() == 19 && energy.extractableNow() == 30, "Planning changed live hatches");
+    helper.assertTrue(EnergyDebit.plan(List.of(), "", 0).isEmpty(), "Zero fee required an energy hatch");
+    helper.succeed();
+  }
+
+  private static MachinePortBlockEntity hatch(GameTestHelper helper, int x, String path) {
+    var pos = new BlockPos(x, 2, 2);
+    helper.setBlock(pos, MachineRegistries.PORTS.get(path).get());
+    return (MachinePortBlockEntity) helper.getBlockEntity(pos);
+  }
+
+  private static RecipePortSnapshot snapshot(MachinePortBlockEntity port, String selector) {
+    return new RecipePortSnapshot(
+        "energy",
+        port.getBlockPos(),
+        port,
+        (net.minecraft.server.level.ServerLevel) port.getLevel(),
+        selector,
+        0,
+        1,
+        null);
+  }
+}

@@ -4,13 +4,11 @@ import com.lw.modularmachine.api.controller.ControllerOwnership;
 import com.lw.modularmachine.api.controller.ControllerOwnershipApi;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.machine.PortKind;
 import com.lw.modularmachine.machine.recipe.RecipeItemCallbackService.InputCheck;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Optional;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.ApiStatus;
 
@@ -19,8 +17,9 @@ import org.jetbrains.annotations.ApiStatus;
 public final class RecipeItemPreparation {
   public static boolean transformsOutputs(MachineRecipe recipe) {
     return recipe != null
-        && recipe.scriptOptions().itemCallbacks().stream()
-            .anyMatch(binding -> binding.io() == RecipeModifier.Io.OUTPUT && !binding.modifiers().isEmpty());
+        && (!recipe.ingredientArrays().randomOutputs().isEmpty()
+            || recipe.scriptOptions().itemCallbacks().stream()
+                .anyMatch(binding -> binding.io() == RecipeModifier.Io.OUTPUT && !binding.modifiers().isEmpty()));
   }
 
   /**
@@ -36,7 +35,10 @@ public final class RecipeItemPreparation {
         candidate.interfaceInputs()) : candidate;
   }
 
-  private record PhysicalSlot(Object storage, int slot) {
+  public static boolean hasInputChecker(MachineRecipe recipe) {
+    return recipe != null
+        && recipe.scriptOptions().itemCallbacks().stream()
+            .anyMatch(binding -> binding.io() == RecipeModifier.Io.INPUT && binding.checker().isPresent());
   }
 
   private RecipeItemPreparation() {
@@ -62,44 +64,33 @@ public final class RecipeItemPreparation {
         ownership);
   }
 
-  static InputCheck checkInputs(MachineRecipe recipe, RecipeExecutionTicket ticket, Optional<String> thread, int instances, FrozenItemRun run) {
+  static InputCheck checkInputs(MachineRecipe recipe, RecipeExecutionTicket ticket, Optional<String> thread, int instances, FrozenRecipeRun run, RecipeItemInputAllocation allocation) {
     var slices = new ArrayList<RecipeItemCallbackService.InputItem>();
-    var reserved = new HashMap<PhysicalSlot, Long>();
-    for (int row = 0; row < recipe.inputs().size(); row++) {
-      var input = recipe.inputs().get(row);
-      long remaining = input.parallelUnaffected() && run.parallelInstances() > 1 ? input.amount() : Math
-          .multiplyExact(input.amount(), instances);
-      var key = ItemResourceKey.of(input.prototype(ticket.level().registryAccess()), ticket.level().registryAccess())
-          .withSelector(input.selector());
-      if (input.ignoresComponents()) {
-        key = key.ignoringComponents();
-      }
-      for (var port : ticket.ports()) {
-        if (port.kind() != PortKind.ITEM_INPUT || !port.selector().equals(input.selector())) {
-          continue;
-        }
-        var stacks = port.items();
-        for (int slot = 0; slot < stacks.size() && remaining > 0; slot++) {
-          var actual = stacks.get(slot);
-          if (!key.matches(actual)) {
-            continue;
-          }
-          var physical = new PhysicalSlot(port.physicalIdentity(), slot);
-          long used = reserved.getOrDefault(physical, 0L);
-          long amount = Math.min(remaining, Math.max(0, port.itemAmount(slot) - used));
-          if (amount > 0) {
-            reserved.put(physical, Math.addExact(used, amount));
-            slices.add(new RecipeItemCallbackService.InputItem(row, actual, amount));
-            remaining -= amount;
-          }
-        }
-        if (remaining == 0) {
-          break;
-        }
-      }
-      if (remaining > 0) {
+    if (allocation != null) {
+      if (!allocation.matchesInstances(instances)) {
         return InputCheck.STALE;
       }
+      allocation.appendCheckerSlices(slices);
+    } else if (hasInputChecker(recipe)
+        || !collectOrdinarySlices(recipe, ticket, instances, run.parallelInstances() > 1, slices)) {
+      return InputCheck.STALE;
+    }
+    return checkCollectedInputs(recipe, ticket, thread, instances, run, slices);
+  }
+
+  static boolean collectOrdinarySlices(MachineRecipe recipe, RecipeExecutionTicket ticket, int instances, boolean aggregate, List<RecipeItemCallbackService.InputItem> slices) {
+    var allocation = RecipeItemInputAllocation.capture(recipe, ticket, instances, aggregate);
+    allocation.ifPresent(value -> value.appendCheckerSlices(slices));
+    return allocation.isPresent();
+  }
+
+  private static InputCheck checkCollectedInputs(MachineRecipe recipe, RecipeExecutionTicket ticket, Optional<String> thread, int instances, FrozenRecipeRun run, List<RecipeItemCallbackService.InputItem> slices) {
+    if (!recipe.itemPayments().tools().isEmpty()) {
+      var tools = RecipeItemPayments.toolSlices(ticket, recipe, instances, run.parallelInstances() > 1);
+      if (tools.isEmpty()) {
+        return InputCheck.STALE;
+      }
+      slices.addAll(tools.orElseThrow());
     }
     if (recipe.scriptOptions().itemCallbacks().isEmpty()) {
       return InputCheck.ALLOWED;

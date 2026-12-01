@@ -1,5 +1,7 @@
 package com.lw.modularmachine.storage;
 
+import java.util.Arrays;
+import java.util.BitSet;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
@@ -7,6 +9,8 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.ItemStackHandler;
+import org.jetbrains.annotations.ApiStatus;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Owned inventory: no callbacks while swapping prepared contents; ordinary APIs
@@ -17,6 +21,10 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
   private final Runnable beforeWrite;
   private final Runnable changed;
   private final int slotLimit;
+  private final int writableSlots;
+  private final boolean watchInputSpace;
+  private final @Nullable Runnable onTransferAvailable;
+  private int @Nullable [] observedCounts;
   private Lease active;
 
   public TransactionalItemStackHandler(int size, Runnable threadCheck, Runnable beforeWrite, Runnable changed) {
@@ -24,14 +32,22 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
   }
 
   public TransactionalItemStackHandler(int size, int slotLimit, Runnable threadCheck, Runnable beforeWrite, Runnable changed) {
+    this(size, slotLimit, threadCheck, beforeWrite, changed, false, null);
+  }
+
+  public TransactionalItemStackHandler(int size, int slotLimit, Runnable threadCheck, Runnable beforeWrite, Runnable changed, boolean watchInputSpace, @Nullable Runnable onTransferAvailable) {
     super(size);
     if (slotLimit < 1) {
       throw new IllegalArgumentException("Invalid owned slot capacity");
     }
     this.slotLimit = slotLimit;
+    writableSlots = size;
     this.threadCheck = threadCheck;
     this.beforeWrite = beforeWrite;
     this.changed = changed;
+    this.watchInputSpace = watchInputSpace;
+    this.onTransferAvailable = onTransferAvailable;
+    this.observedCounts = onTransferAvailable == null ? null : new int[size];
   }
 
   private void readAllowed() {
@@ -51,6 +67,23 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
     return active != null;
   }
 
+  /**
+   * Average physical slot fullness; retained extraction-only slots keep their
+   * original stack capacity.
+   */
+  public double committedFillRatio() {
+    threadCheck.run();
+    var contents = active == null ? stacks : active.before;
+    double fill = 0;
+    for (var stack : contents) {
+      if (!stack.isEmpty()) {
+        int capacity = Math.min(slotLimit, stack.getMaxStackSize());
+        fill += Math.min(1.0, (double) stack.getCount() / capacity);
+      }
+    }
+    return contents.isEmpty() ? 0 : fill / contents.size();
+  }
+
   @Override
   public int getSlots() {
     readAllowed();
@@ -66,18 +99,24 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
   @Override
   public int getSlotLimit(int slot) {
     readAllowed();
-    return slotLimit;
+    return slot < writableSlots ? slotLimit : stacks.get(slot).getCount();
+  }
+
+  /** Configured receiving slots; retained tail slots are extraction-only. */
+  public int writableSlots() {
+    readAllowed();
+    return writableSlots;
   }
 
   @Override
   protected int getStackLimit(int slot, ItemStack stack) {
-    return slotLimit > 64 ? slotLimit : super.getStackLimit(slot, stack);
+    return slotLimit > 64 ? getSlotLimit(slot) : super.getStackLimit(slot, stack);
   }
 
   @Override
   public boolean isItemValid(int slot, ItemStack stack) {
     readAllowed();
-    return super.isItemValid(slot, stack);
+    return slot < writableSlots && super.isItemValid(slot, stack);
   }
 
   @Override
@@ -87,11 +126,13 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
       throw new IllegalArgumentException("Owned item bus has a fixed slot count");
     }
     super.setSize(size);
+    recordAllSlotCounts();
   }
 
   @Override
   public void setStackInSlot(int slot, ItemStack stack) {
     writeAllowed();
+    requireRetainedChange(slot, stacks.get(slot), stack);
     super.setStackInSlot(slot, stack);
   }
 
@@ -102,7 +143,8 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
     } else {
       writeAllowed();
     }
-    return super.insertItem(slot, stack, simulate);
+    validateSlotIndex(slot);
+    return slot < writableSlots ? super.insertItem(slot, stack, simulate) : stack;
   }
 
   @Override
@@ -136,6 +178,72 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
       return data;
     }
     return super.serializeNBT(registries);
+  }
+
+  /**
+   * Restores a configurable ordinary bus only at its load boundary. Parse before
+   * replacing contents, retain occupied slots beyond the new setting up to the
+   * saved-format bound and never resize while a lease is active. The slot indices
+   * remain stable until reload.
+   */
+  @ApiStatus.Internal
+  public void deserializeConfiguredSlots(HolderLookup.Provider registries, CompoundTag data, int maximumWritableSlots, int maximumSavedSlots) {
+    writeAllowed();
+    int savedSlots = data.getInt("Size");
+    if (slotLimit != 64
+        || writableSlots < 1
+        || writableSlots > maximumWritableSlots
+        || maximumSavedSlots < maximumWritableSlots
+        || !data.contains("Size", Tag.TAG_INT)
+        || savedSlots < 1
+        || savedSlots > maximumSavedSlots
+        || data.contains("BulkItems")
+        || data.contains("Items") && !data.contains("Items", Tag.TAG_LIST)) {
+      throw new IllegalArgumentException("Invalid configured item bus inventory");
+    }
+    var raw = data.get("Items");
+    if (raw instanceof ListTag list && !list.isEmpty() && list.getElementType() != Tag.TAG_COMPOUND) {
+      throw new IllegalArgumentException("Item slots require compound entries");
+    }
+    var entries = data.getList("Items", Tag.TAG_COMPOUND);
+    if (entries.size() > savedSlots) {
+      throw new IllegalArgumentException("Too many saved item slots");
+    }
+    var loaded = NonNullList.withSize(Math.max(writableSlots, savedSlots), ItemStack.EMPTY);
+    var occupied = new BitSet(savedSlots);
+    int retainedSlots = writableSlots;
+    for (int index = 0; index < entries.size(); index++) {
+      var entry = entries.getCompound(index);
+      int slot = entry.getInt("Slot");
+      if (!entry.contains("Slot", Tag.TAG_INT) || slot < 0 || slot >= savedSlots || occupied.get(slot)) {
+        throw new IllegalArgumentException("Invalid or duplicate saved item slot");
+      }
+      occupied.set(slot);
+      var stack = ItemStack.parse(registries, entry)
+          .orElseThrow(() -> new IllegalArgumentException("Invalid saved item stack"));
+      if (stack.isEmpty() || stack.getCount() > Math.min(slotLimit, stack.getMaxStackSize())) {
+        throw new IllegalArgumentException("Saved item stack exceeds its slot limit");
+      }
+      loaded.set(slot, stack);
+      retainedSlots = Math.max(retainedSlots, slot + 1);
+    }
+    var restored = NonNullList.withSize(retainedSlots, ItemStack.EMPTY);
+    for (int slot = 0; slot < retainedSlots; slot++) {
+      restored.set(slot, loaded.get(slot));
+    }
+    stacks = restored;
+    onLoad();
+    changed.run();
+  }
+
+  private void requireRetainedChange(int slot, ItemStack before, ItemStack after) {
+    if (slot >= writableSlots
+        && !after.isEmpty()
+        && (before.isEmpty()
+            || !ItemStack.isSameItemSameComponents(before, after)
+            || after.getCount() > before.getCount())) {
+      throw new IllegalArgumentException("Retained item slots only allow extraction");
+    }
   }
 
   @Override
@@ -181,7 +289,53 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
 
   @Override
   protected void onContentsChanged(int slot) {
+    if (recordSlotCount(slot)) {
+      onTransferAvailable.run();
+    }
     changed.run();
+  }
+
+  /**
+   * Vanilla menu moves can change a live stack's count before calling
+   * Slot.setChanged().
+   */
+  public void menuSlotChanged(int slot) {
+    if (observedCounts != null && observedCounts[slot] != stacks.get(slot).getCount()) {
+      writeAllowed();
+      onContentsChanged(slot);
+    }
+  }
+
+  private boolean recordSlotCount(int slot) {
+    if (observedCounts == null) {
+      return false;
+    }
+    int previous = observedCounts[slot];
+    int count = stacks.get(slot).getCount();
+    observedCounts[slot] = count;
+    return watchInputSpace ? slot < writableSlots && count < previous : count > previous;
+  }
+
+  @Override
+  protected void onLoad() {
+    super.onLoad();
+    recordAllSlotCounts();
+  }
+
+  private void recordAllSlotCounts() {
+    if (observedCounts == null) {
+      return;
+    }
+    if (observedCounts.length != stacks.size()) {
+      observedCounts = Arrays.copyOf(observedCounts, stacks.size());
+    }
+    boolean available = false;
+    for (int slot = 0; slot < stacks.size(); slot++) {
+      available |= recordSlotCount(slot);
+    }
+    if (available) {
+      onTransferAvailable.run();
+    }
   }
 
   /**
@@ -196,6 +350,8 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
 
   public final class Lease implements AutoCloseable {
     private final NonNullList<ItemStack> before;
+    private int preparedSlot = -1;
+    private ItemStack preparedStack;
     private boolean resolved;
 
     private Lease(NonNullList<ItemStack> before) {
@@ -211,19 +367,40 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
 
     public void replacePrepared(NonNullList<ItemStack> contents) {
       check();
-      if (contents == null || contents.size() != before.size()) {
+      if (preparedSlot >= 0 || contents == null || contents.size() != before.size()) {
         throw new IllegalArgumentException("Prepared slot count differs");
+      }
+      for (int slot = writableSlots; slot < before.size(); slot++) {
+        requireRetainedChange(slot, before.get(slot), contents.get(slot));
       }
       stacks = contents;
     }
 
+    /** Defer a single-slot write until commit, without copying the whole bus. */
+    public void replaceSlot(int slot, ItemStack stack) {
+      check();
+      if (stacks != before || preparedSlot >= 0) {
+        throw new IllegalStateException("Cannot mix prepared inventory writes");
+      }
+      requireRetainedChange(slot, before.get(slot), stack);
+      preparedSlot = slot;
+      preparedStack = stack;
+    }
+
     public void resolve(boolean commit) {
       check();
-      if (!commit) {
+      if (commit && preparedSlot >= 0) {
+        stacks.set(preparedSlot, preparedStack);
+      } else if (!commit) {
         stacks = before;
       }
       active = null;
       resolved = true;
+      if (commit && preparedSlot >= 0 && recordSlotCount(preparedSlot)) {
+        onTransferAvailable.run();
+      } else if (commit && stacks != before) {
+        recordAllSlotCounts();
+      }
     }
 
     @Override

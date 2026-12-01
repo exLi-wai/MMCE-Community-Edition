@@ -1,9 +1,9 @@
 package com.lw.modularmachine.integration.jade;
 
+import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.blockentity.NetworkPortBlockEntity;
 import com.lw.modularmachine.blockentity.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
-import com.lw.modularmachine.machine.PortKind;
 import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.Locale;
@@ -77,7 +77,7 @@ final class NetworkDeviceTooltipProvider implements IBlockComponentProvider, ISe
     if (entity instanceof NetworkPortBlockEntity port) {
       if (!port.schemaSupported()
           || !MachineNetworkPlatform.available()
-          || port.kind().resource() == PortKind.Resource.CHEMICAL && !MachineNetworkPlatform.chemicalAvailable()) {
+          || port.kind().resource() == ResourceType.CHEMICAL && !MachineNetworkPlatform.chemicalAvailable()) {
         status = Status.UNAVAILABLE;
       } else {
         status = port.connection().active() ? Status.ONLINE : Status.OFFLINE;
@@ -86,7 +86,12 @@ final class NetworkDeviceTooltipProvider implements IBlockComponentProvider, ISe
       if (provider.state().inTransaction()) {
         return;
       }
-      status = provider.schemaSupported() ? networkStatus(provider, false) : Status.UNAVAILABLE;
+      if (provider.schemaSupported()) {
+        status = networkStatus(provider, false);
+        PatternCacheTooltip.capture(data, accessor, provider);
+      } else {
+        status = Status.UNAVAILABLE;
+      }
     } else if (entity instanceof PatternMirrorBlockEntity mirror) {
       status = mirrorStatus(data, mirror, level);
     } else {
@@ -144,13 +149,10 @@ final class NetworkDeviceTooltipProvider implements IBlockComponentProvider, ISe
     } catch (IllegalArgumentException invalid) {
       return;
     }
-    tooltip.add(
-        Component.translatable("jade.mmcece.network." + status.name().toLowerCase(Locale.ROOT))
-            .withStyle(status.color));
+    tooltip.add(Component.translatable("jade.mmcece.network." + status.name().toLowerCase(Locale.ROOT)).withStyle(status.color));
     if (data.contains(TARGET, Tag.TAG_LONG)) {
-      tooltip.add(
-          Component.translatable("jade.mmcece.network.target", BlockPos.of(data.getLong(TARGET)).toShortString())
-              .withStyle(ChatFormatting.GRAY));
+      tooltip.add(Component.translatable("jade.mmcece.network.target", BlockPos.of(data.getLong(TARGET)).toShortString()).withStyle(ChatFormatting.GRAY));
     }
+    PatternCacheDisplay.append(tooltip, accessor);
   }
 }

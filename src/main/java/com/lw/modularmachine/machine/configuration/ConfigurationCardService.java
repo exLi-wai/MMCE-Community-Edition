@@ -1,7 +1,9 @@
 package com.lw.modularmachine.machine.configuration;
 
+import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
+import com.lw.modularmachine.machine.factory.FactoryThreadConfiguration;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.ParallelControllerBlockEntity;
 import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
@@ -9,9 +11,8 @@ import com.lw.modularmachine.blockentity.PatternMirrorBlockEntity;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.item.ConfigurationCardItem;
-import com.lw.modularmachine.machine.PortKind;
 import com.lw.modularmachine.machine.configuration.ConfigurationCardData.Kind;
-import com.lw.modularmachine.machine.factory.UpgradeLifecyclePublisher;
+import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -138,7 +139,7 @@ public final class ConfigurationCardService {
   private static void copy(ServerPlayer player, BlockEntity target) {
     ConfigurationCardData copied;
     if (target instanceof FactoryControllerBlockEntity factory) {
-      var preset = factory.copyThreadConfiguration();
+      var preset = factory.threadConfiguration().copyPreset();
       if (preset.isEmpty()) {
         message(player, "unavailable");
         return;
@@ -149,13 +150,18 @@ public final class ConfigurationCardService {
           new PatternProviderReference(
               player.serverLevel().dimension().location(),
               provider.getBlockPos(),
-              provider.providerId()));
+              provider.providerId()
+          )
+      );
     } else if (target instanceof ParallelControllerBlockEntity parallel && parallel.schemaSupported()) {
       copied = ConfigurationCardData.number(Kind.PARALLEL, parallel.parallelism());
-    } else if (target instanceof MachinePortBlockEntity port && port.schemaSupported() && port.canGroupInput()) {
-      copied = ConfigurationCardData.number(
-          port.kind().resource() == PortKind.Resource.ITEM ? Kind.ITEM_GROUP : Kind.FLUID_GROUP,
-          port.inputGroup());
+    } else if (target instanceof MachinePortBlockEntity port
+        && port.schemaSupported()
+        && (port.canConfigureAutoIo() || port.canGroupInput())) {
+      Kind kind = port.canGroupInput() ? groupKind(port) : Kind.PORT_FACES;
+      int group = port.canGroupInput() ? port.inputGroup() : 0;
+      copied = port.canConfigureAutoIo() ? ConfigurationCardData
+          .port(kind, group, port.autoIoMask()) : ConfigurationCardData.number(kind, group);
     } else if (target instanceof SmartInterfaceBlockEntity smart && smart.schemaSupported()) {
       var selected = interfaceSelection(player, smart);
       if (selected.entry() == null) {
@@ -180,16 +186,16 @@ public final class ConfigurationCardService {
   private static void paste(ServerPlayer player, BlockEntity target, ConfigurationCardData saved) {
     boolean applied;
     if (saved.kind() == Kind.FACTORY && target instanceof FactoryControllerBlockEntity factory) {
-      var result = factory.pasteThreadConfiguration(
+      var result = factory.threadConfiguration().pastePreset(
           saved.compatibilityMachine().orElseThrow(),
-          factory.configurationRevision(),
+          factory.threadConfiguration().revision(),
           saved.factoryPreset());
-      if (result == FactoryControllerBlockEntity.ConfigurationResult.BUSY) {
+      if (result == FactoryThreadConfiguration.ConfigurationResult.BUSY) {
         message(player, "busy");
         return;
       }
-      applied = result == FactoryControllerBlockEntity.ConfigurationResult.SUCCESS
-          || result == FactoryControllerBlockEntity.ConfigurationResult.NO_CHANGE;
+      applied = result == FactoryThreadConfiguration.ConfigurationResult.SUCCESS
+          || result == FactoryThreadConfiguration.ConfigurationResult.NO_CHANGE;
     } else if (saved.kind() == Kind.PATTERN_PROVIDER && target instanceof PatternMirrorBlockEntity mirror) {
       var reference = saved.patternTarget().orElseThrow();
       if (!reference.dimension().equals(player.serverLevel().dimension().location())) {
@@ -203,15 +209,9 @@ public final class ConfigurationCardService {
         return;
       }
       applied = parallel.update(player, parallel.revision(), saved.number());
-    } else if ((saved.kind() == Kind.ITEM_GROUP || saved.kind() == Kind.FLUID_GROUP)
-        && target instanceof MachinePortBlockEntity port
-        && port.canGroupInput()) {
-      boolean item = port.kind().resource() == PortKind.Resource.ITEM;
-      if (item != (saved.kind() == Kind.ITEM_GROUP)) {
-        message(player, "incompatible");
-        return;
-      }
-      applied = port.configureInputGroup(saved.number(), port.groupRevision());
+    } else if (target instanceof MachinePortBlockEntity port) {
+      pastePort(player, port, saved);
+      return;
     } else if (saved.kind() == Kind.SMART
         && target instanceof SmartInterfaceBlockEntity smart
         && smart.schemaSupported()) {
@@ -239,6 +239,22 @@ public final class ConfigurationCardService {
     message(player, applied ? "applied" : "incompatible", typeName(saved.kind()));
   }
 
+  private static Kind groupKind(MachinePortBlockEntity port) {
+    return port.kind().resource() == ResourceType.ITEM ? Kind.ITEM_GROUP : Kind.FLUID_GROUP;
+  }
+
+  private static void pastePort(ServerPlayer player, MachinePortBlockEntity port, ConfigurationCardData saved) {
+    Integer faces = port.canConfigureAutoIo() && saved.autoIoFaces() >= 0 ? saved.autoIoFaces() : null;
+    Integer group = port.canGroupInput() && saved.kind() == groupKind(port) ? saved.number() : null;
+    if (!port.configurePortSettings(faces, group, port.groupRevision())) {
+      message(player, "incompatible");
+    } else if (faces == null) {
+      message(player, "applied", typeName(saved.kind()));
+    } else {
+      message(player, group == null ? "applied_faces" : "applied_group_faces");
+    }
+  }
+
   private static InterfaceSelection interfaceSelection(ServerPlayer player, SmartInterfaceBlockEntity smart) {
     var entries = smart.entries();
     var selected = OWNERS.get(player.getUUID());
@@ -256,8 +272,7 @@ public final class ConfigurationCardService {
         OWNERS.remove(player.getUUID());
         return new InterfaceSelection(null, "owner_required");
       }
-      var matches = entries.stream()
-          .filter(
+      var matches = entries.stream().filter(
               entry -> entry.binding().controller().equals(selected.position())
                   && entry.binding().machine().equals(selected.machine())
                   && entry.editable())
