@@ -14,11 +14,10 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
 
-/** Schema 3 decoding and persistence checks, without live recipe lookup. */
-@ApiStatus.Internal
+/** Schema 4 decoding and persistence checks, without live recipe lookup. */
 final class FrozenRecipeRunCodec {
+  static final int SCHEMA = 4;
   private static final Set<String> FIELDS = Set.of(
       "schema",
       "run_id",
@@ -78,14 +77,15 @@ final class FrozenRecipeRunCodec {
   }
 
   static Header readHeader(CompoundTag source) {
+    if (!source.contains("schema", Tag.TAG_INT) || source.getInt("schema") != SCHEMA) {
+      throw new IllegalArgumentException("Unsupported paid-run schema: " + source.get("schema") + "; expected " + SCHEMA);
+    }
     for (String key : source.getAllKeys()) {
       if (!FIELDS.contains(key)) {
         throw new IllegalArgumentException("Unknown run field: " + key);
       }
     }
-    if (!source.contains("schema", Tag.TAG_INT)
-        || source.getInt("schema") != 3
-        || !source.hasUUID("run_id")
+    if (!source.hasUUID("run_id")
         || !source.contains("machine", Tag.TAG_STRING)
         || !source.contains("recipe", Tag.TAG_STRING)
         || !source.contains("duration", Tag.TAG_INT)
@@ -159,7 +159,7 @@ final class FrozenRecipeRunCodec {
     var declaration = NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, definition).getAsJsonObject();
     MachineRecipeJson.restoreRowBooleans(declaration, definition);
     declaration.addProperty("parallelized", definition.getBoolean("parallelized"));
-    var header = MachineRecipeJson.validate(declaration, true);
+    var header = MachineRecipeJson.validatePaid(declaration);
     RecipeSelectors selectors = header.selectors();
     ChemicalRecipeData chemicals = declaration.has("chemicals") ? ChemicalRecipeData.CODEC
         .parse(JsonOps.INSTANCE, declaration.get("chemicals")).getOrThrow() : ChemicalRecipeData.NONE;
@@ -258,7 +258,7 @@ final class FrozenRecipeRunCodec {
 
   static CompoundTag save(FrozenRecipeRun run, CompoundTag data, int energyOutputProgress, int resourceOutputProgress) {
     var saved = data.copy();
-    saved.putInt("schema", 3);
+    saved.putInt("schema", SCHEMA);
     saved.putInt("progress", run.progress());
     if (run.energyOutputPerTick() > 0) {
       saved.putInt("energy_output_progress", energyOutputProgress);
@@ -277,11 +277,7 @@ final class FrozenRecipeRunCodec {
       if (data.getCompound("definition").contains("fluid_outputs")) {
         saved.put(
             "fluid_outputs",
-            FrozenRecipeSampling.sampledFluids(
-                data.getCompound("definition").getList("fluid_outputs", Tag.TAG_COMPOUND),
-                run.randomSeed(),
-                run.parallelInstances(),
-                false));
+            data.getList("fluid_outputs", Tag.TAG_COMPOUND).copy());
       }
     } else {
       saved.remove("outputs");

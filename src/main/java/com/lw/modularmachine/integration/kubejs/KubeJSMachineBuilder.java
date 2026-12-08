@@ -18,7 +18,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.machine.controller.DedicatedControllerCatalog;
 import com.lw.modularmachine.machine.factory.FactoryThreadStateCodec;
@@ -28,7 +27,6 @@ import java.util.List;
 import java.util.Locale;
 
 /** Configuration-owned machine identities with closed script declarations. */
-@ApiStatus.Internal
 public final class KubeJSMachineBuilder {
   private static final ThreadLocal<Session> ACTIVE = new ThreadLocal<>();
   private final Session session;

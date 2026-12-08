@@ -12,13 +12,11 @@ import com.lw.modularmachine.api.upgrade.UpgradeItemData.Preparer;
 import com.lw.modularmachine.api.upgrade.UpgradeItemData.Update;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents;
 import static com.lw.modularmachine.api.upgrade.UpgradeItemData.DATA_KEY;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal startup item-data registry, preparation and private inventory
  * transforms.
  */
-@ApiStatus.Internal
 public final class UpgradeItemDataHandlers {
   public record Subscription(ResourceLocation handlerId, UpgradeEvents.Upgrade upgrade) {
     public Subscription {

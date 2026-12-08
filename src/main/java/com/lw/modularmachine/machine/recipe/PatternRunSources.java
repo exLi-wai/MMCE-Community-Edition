@@ -14,12 +14,10 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal paid-run source sidecar; it never follows a mirror after admission.
  */
-@ApiStatus.Internal
 public final class PatternRunSources {
   public static final String NBT_KEY = "controller_pattern_runs";
   private final Map<UUID, Binding> bindings = new LinkedHashMap<>();

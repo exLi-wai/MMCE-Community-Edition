@@ -7,12 +7,15 @@ import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.MapLike;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
+import com.lw.modularmachine.machine.recipe.resource.ItemRecipeData;
+import com.lw.modularmachine.api.recipe.resource.RecipeResources;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout.Kind;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout.Part;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.PortKind;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -336,7 +339,7 @@ public final class RecipePreviewStreamGameTest {
     var registries = helper.getLevel().registryAccess();
     var recipe = roundTrip(helper, source);
     var saved = new CompoundTag();
-    saved.putInt("schema", 3);
+    saved.putInt("schema", 4);
     saved.putUUID("run_id", UUID.randomUUID());
     saved.putString("machine", recipe.machineId().toString());
     saved.putString("recipe", "mmcece:saved_native_resource");
@@ -350,6 +353,7 @@ public final class RecipePreviewStreamGameTest {
     var definition = (CompoundTag) MachineRecipe.CODEC.codec()
         .encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), recipe).getOrThrow();
     definition.putString("type", MachineRecipeJson.TYPE);
+    definition.put("inputs", new ListTag());
     saved.put("definition", definition);
     var ports = new ListTag();
     for (var kind : List.of(PortKind.ITEM_INPUT, PortKind.ITEM_OUTPUT, PortKind.FLUID_INPUT)) {
@@ -360,7 +364,14 @@ public final class RecipePreviewStreamGameTest {
     }
     saved.put("ports", ports);
     var restored = FrozenRecipeRun.read(saved, registries);
-    helper.assertTrue(restored.resourceData(registries).equals(recipe.resourceData()), "Saved resource data changed");
+    var paidEntries = new ArrayList<RecipeResources.Entry<?>>(recipe.resourceData().entries());
+    for (int index = 0; index < paidEntries.size(); index++) {
+      if (paidEntries.get(index).type() == RecipeResourceDefinitions.ITEM) {
+        paidEntries.set(index, new RecipeResources.Entry<>(RecipeResourceDefinitions.ITEM, new ItemRecipeData(List.of(), recipe.outputs())));
+      }
+    }
+    var paidResources = new RecipeResources(paidEntries);
+    helper.assertTrue(restored.resourceData(registries).equals(paidResources), "Saved future-stage resource data changed");
     definition.getList("fluid_inputs", Tag.TAG_COMPOUND).getCompound(0).putString("id", "mmcece:unregistered_fluid");
     boolean rejected = false;
     try {
@@ -372,7 +383,7 @@ public final class RecipePreviewStreamGameTest {
     }
     helper.assertTrue(rejected, "Saved run deferred invalid native resource data until production");
     helper
-        .assertTrue(restored.resourceData(registries).equals(recipe.resourceData()), "Bad source mutated restored run");
+        .assertTrue(restored.resourceData(registries).equals(paidResources), "Bad source mutated restored run");
     helper.succeed();
   }
 }

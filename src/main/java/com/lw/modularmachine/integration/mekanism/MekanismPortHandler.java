@@ -4,13 +4,11 @@ import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import mekanism.api.Action;
 import mekanism.api.chemical.ChemicalStack;
 import mekanism.api.chemical.IChemicalHandler;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Physical Chemical capability; mutations use the port's existing guarded
  * storage.
  */
-@ApiStatus.Internal
 record MekanismPortHandler(MachinePortBlockEntity port) implements IChemicalHandler {
   @Override
   public int getChemicalTanks() {

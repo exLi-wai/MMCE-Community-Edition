@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.recipe.FrozenRecipeRun;
@@ -19,7 +18,6 @@ import net.minecraft.server.level.ServerLevel;
  * One owner budget for all runtime phases; one resumable proposal per phase and
  * logical thread.
  */
-@ApiStatus.Internal
 public final class UpgradeRuntimeWork {
   private record Key(UpgradeRuntimeData.Phase phase, String threadId) {
   }

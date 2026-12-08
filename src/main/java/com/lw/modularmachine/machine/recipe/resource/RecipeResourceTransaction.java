@@ -6,14 +6,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal coordination only: participants retain their own prepared writes and
  * rollback state. One decision reaches every acquired participant before any
  * caller publishes notifications, including when an earlier resolution fails.
  */
-@ApiStatus.Internal
 public final class RecipeResourceTransaction {
   private final List<Phase> phases = new ArrayList<>();
   private boolean resolved;

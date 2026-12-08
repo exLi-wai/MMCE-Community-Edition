@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.recipe.FrozenRecipeRun;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -15,7 +14,6 @@ import net.minecraft.world.level.Level;
  * Main-thread owner contract; neither ownership nor a displayed catalog grants
  * a resource lease.
  */
-@ApiStatus.Internal
 public interface UpgradeBusOwner extends StructureService.StructureSubject {
   BlockPos getBlockPos();
 

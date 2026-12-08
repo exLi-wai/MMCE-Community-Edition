@@ -7,14 +7,12 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.ApiStatus;
 import org.lwjgl.system.MemoryUtil;
 
 /**
  * One uploaded section page; its owning mesh closes the GPU buffer on the
  * render thread.
  */
-@ApiStatus.Internal
 final class SectionMeshPage implements AutoCloseable {
   final VertexBuffer buffer;
   final boolean translucent;

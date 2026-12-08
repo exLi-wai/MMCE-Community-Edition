@@ -14,7 +14,7 @@ public record RecipeModifier(Target target, Io io, Operation operation, double v
           Codec.STRING.fieldOf("operation").forGetter(rule -> rule.operation().serialized()),
           Codec.DOUBLE.fieldOf("value").forGetter(RecipeModifier::value),
           Codec.BOOL.optionalFieldOf("affect_chance", false).forGetter(RecipeModifier::affectChance))
-              .apply(instance, (target, io, operation, value, chance) -> new RecipeModifier(Target.parse(target), Io.parse(io), Operation.parse(operation), value, chance)));
+          .apply(instance, (target, io, operation, value, chance) -> new RecipeModifier(Target.parse(target), Io.parse(io), Operation.parse(operation), value, chance)));
 
   public RecipeModifier {
     Objects.requireNonNull(target, "target");

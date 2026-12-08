@@ -456,9 +456,19 @@ class MachineDefinitionSchemaTest {
       barrier.release.complete(null);
       drain(background, game);
       task.join();
+      assertSame(previous, StructureService.definitionsSnapshot());
+      assertEquals(epoch, StructureService.definitionEpoch());
+      assertEquals(Set.of(id("a"), id("b")), StructureService.definitionsSnapshot(null).keySet());
+      assertEquals(epoch + 1, StructureService.definitionEpoch(null));
+      StructureService.commitStagedDefinitions(null, null);
       assertEquals(Set.of(id("a"), id("b")), StructureService.definitionsSnapshot().keySet());
       assertEquals(epoch + 1, StructureService.definitionEpoch());
+      var published = StructureService.definitionsSnapshot();
+      StructureService.commitStagedDefinitions(null, null);
+      assertSame(published, StructureService.definitionsSnapshot());
+      assertEquals(epoch + 1, StructureService.definitionEpoch());
     } finally {
+      StructureService.discardStagedDefinitions(null);
       StructureService.replaceDefinitions(previous);
     }
   }
@@ -484,22 +494,37 @@ class MachineDefinitionSchemaTest {
         {"parts":[{"offset":[0,0,0],"block":"energy_input"}]}
         """);
     var previous = StructureService.definitionsSnapshot();
+    long epoch = StructureService.definitionEpoch();
     String namespaces = System.setProperty("neoforge.enabledGameTestNamespaces", "mmcece");
     try {
       reloadFixturePack(config, pack).join();
+      assertSame(previous, StructureService.definitionsSnapshot());
+      assertEquals(epoch, StructureService.definitionEpoch());
+      assertEquals(Set.of(id("test_local"), id("test_valid")), StructureService.definitionsSnapshot(null).keySet());
+      assertEquals(epoch + 1, StructureService.definitionEpoch(null));
+      StructureService.commitStagedDefinitions(null, null);
       var accepted = StructureService.definitionsSnapshot();
       assertEquals(Set.of(id("test_local"), id("test_valid")), accepted.keySet());
+      assertEquals(epoch + 1, StructureService.definitionEpoch());
+      StructureService.commitStagedDefinitions(null, null);
+      assertSame(accepted, StructureService.definitionsSnapshot());
+      assertEquals(epoch + 1, StructureService.definitionEpoch());
 
       Files.writeString(fixtures.resolve("test_local.json"), PORTS);
       var duplicate = assertThrows(CompletionException.class, () -> reloadFixturePack(config, pack).join());
       assertTrue(duplicate.getCause().getMessage().contains("Duplicate machine definition"));
       assertSame(accepted, StructureService.definitionsSnapshot());
+      assertSame(accepted, StructureService.definitionsSnapshot(null));
+      assertEquals(epoch + 1, StructureService.definitionEpoch());
 
       Files.delete(fixtures.resolve("test_local.json"));
       Files.writeString(config.resolve("test_local.json"), "{");
       assertThrows(CompletionException.class, () -> reloadFixturePack(config, pack).join());
       assertSame(accepted, StructureService.definitionsSnapshot());
+      assertSame(accepted, StructureService.definitionsSnapshot(null));
+      assertEquals(epoch + 1, StructureService.definitionEpoch());
     } finally {
+      StructureService.discardStagedDefinitions(null);
       if (namespaces == null) {
         System.clearProperty("neoforge.enabledGameTestNamespaces");
       } else {

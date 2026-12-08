@@ -10,7 +10,6 @@ import com.lw.modularmachine.machine.recipe.search.FluidOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.ItemOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
-import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.ModularMachine;
@@ -31,9 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import net.minecraft.core.NonNullList;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.item.ItemStack;
 
 /**
  * Server-owned multi-resource paid-run lifecycle; output and clearing the run
@@ -55,7 +52,7 @@ public final class RecipeRunEngine {
     final ItemOutputLayout layout;
     final FluidOutputLayout.Planning fluidPlan;
     final RecipeResourceExecutionRegistry.OutputPlanning resourcePlan;
-    final RecipePlanner.Session<ItemResourceKey> planner;
+    final ItemOutputLayout.Planning planner;
 
     Work(FrozenRecipeRun run, RecipeExecutionTicket ticket, ServerLevel level) {
       this.run = run;
@@ -71,8 +68,18 @@ public final class RecipeRunEngine {
       layout = new ItemOutputLayout(ticket, keys);
       fluidPlan = new FluidOutputLayout(ticket, level.registryAccess())
           .planRequirements(run.fluidOutputRequirements(level.registryAccess()), run.selectors().fluidOutput());
+      // Frozen extension entries and binding claims are captured when advance()
+      // receives this ordinary controller's remaining output allowance.
       resourcePlan = RecipeResourceExecutionRegistry.prepareOutputs(ticket, List.of(run));
-      planner = claims.isEmpty() ? null : RecipePlanner.prepareOutputs(layout.snapshot(), candidate);
+      planner = claims.isEmpty() ? null : layout.plan(candidate);
+    }
+  }
+
+  private void clearWork() {
+    var previous = work;
+    work = null;
+    if (previous != null) {
+      previous.resourcePlan.close();
     }
   }
 
@@ -81,7 +88,7 @@ public final class RecipeRunEngine {
   }
 
   public void started() {
-    work = null;
+    clearWork();
     binding = null;
     bindingRun = null;
     status = RecipeRunStatus.ADVANCED;
@@ -91,7 +98,7 @@ public final class RecipeRunEngine {
     if (status != RecipeRunStatus.FINISHED) {
       throw new IllegalStateException("No completed recipe to acknowledge");
     }
-    work = null;
+    clearWork();
     binding = null;
     bindingRun = null;
     status = RecipeRunStatus.IDLE;
@@ -102,7 +109,7 @@ public final class RecipeRunEngine {
    * a second tick.
    */
   public void invalidate() {
-    work = null;
+    clearWork();
     binding = null;
     bindingRun = null;
   }
@@ -125,13 +132,16 @@ public final class RecipeRunEngine {
       return status = RecipeRunStatus.IDLE;
     }
     if (!qualified(controller, run) || !PatternRunSources.available(controller, run)) {
-      work = null;
+      clearWork();
       return status = controller.canCommitProduction() ? RecipeRunStatus.BINDING_CHANGED : RecipeRunStatus.PAUSED;
     }
     try {
       if (!run.pendingOutput()) {
         if (run.progress() < run.duration() && run.lastProgressTick() == now) {
           return status = RecipeRunStatus.WAITING_TICK;
+        }
+        if (!CompletionOutputWork.prepare(controller, List.of(run))) {
+          return status = RecipeRunStatus.RESOURCE_PLANNING;
         }
         var preparation = controller.upgradeRuntimeWork().prepareRecipeTick("main", List.of(run));
         if (preparation != RecipeTickPreparation.Status.ALLOWED) {
@@ -150,7 +160,11 @@ public final class RecipeRunEngine {
         if (tickCosts.status() != Status.READY) {
           return status = RecipeRunStatus.UPGRADE_ERROR;
         }
-        var energyOutputs = EnergyOutputTransactions.prepare(controller, List.of(run));
+        var energyPlanning = EnergyTickPlanning.prepare(controller, List.of(run));
+        if (energyPlanning.pending()) {
+          return status = RecipeRunStatus.RESOURCE_PLANNING;
+        }
+        var energyOutputs = energyPlanning.outputs();
         if (energyOutputs.status() != EnergyOutputTransactions.Status.READY) {
           return status = switch (energyOutputs.status()) {
             case MISSING_PORT -> RecipeRunStatus.MISSING_ENERGY_OUTPUT;
@@ -159,23 +173,37 @@ public final class RecipeRunEngine {
           };
         }
         RecipeExecutionTicket energyTicket = null;
-        var debits = List.<EnergyDebit>of();
+        var debits = energyPlanning.debits();
         if (run.energyPerTick() > 0) {
-          var captured = energyOutputs.inputs(controller);
-          if (captured.isEmpty()) {
-            return status = RecipeRunStatus.PAUSED;
-          }
-          energyTicket = captured.orElseThrow();
-          if (!RecipeResourceRequirements.has(energyTicket, PortKind.ENERGY_INPUT, run.selectors().energyInput())) {
-            return status = RecipeRunStatus.MISSING_ENERGY_INPUT;
-          }
-          debits = EnergyDebit.plan(energyTicket.ports(), run.selectors().energyInput(), run.energyPerTick());
-          if (debits == null) {
-            return status = applyResourceFailure(controller, run, now, RecipeRunStatus.WAITING_ENERGY);
+          energyTicket = energyPlanning.ticket();
+          switch (energyPlanning.inputStatus()) {
+            case UNAVAILABLE -> {
+              return status = RecipeRunStatus.PAUSED;
+            }
+            case MISSING_PORT -> {
+              return status = RecipeRunStatus.MISSING_ENERGY_INPUT;
+            }
+            case INSUFFICIENT -> {
+              return status = applyResourceFailure(
+                  controller,
+                  run,
+                  now,
+                  RecipeRunStatus.WAITING_ENERGY,
+                  RecipeLifecycleEvents.ResourceFailure.ENERGY,
+                  energyTicket);
+            }
+            case STALE -> {
+              return status = RecipeRunStatus.PAUSED;
+            }
+            case NONE, READY -> {
+            }
           }
         }
         var beforeTick = run;
         var resourceTick = RecipeResourceExecutionRegistry.prepareTick(controller, List.of(run));
+        if (resourceTick.status() == TickStatus.PENDING) {
+          return status = RecipeRunStatus.RESOURCE_PLANNING;
+        }
         if (resourceTick.status() == TickStatus.STALE) {
           return status = RecipeRunStatus.PAUSED;
         }
@@ -211,9 +239,6 @@ public final class RecipeRunEngine {
         }
         var additionalResources = resourceTick.prepared();
         var patterns = new PatternInputTransaction();
-        if (additionalResources != null) {
-          additionalResources.addPatterns(patterns);
-        }
         var energyLeases = new ArrayList<MachinePortBlockEntity.EnergyStartLease>();
         var tickCostLeases = new ArrayList<StartCostLease>();
         var resourceTransaction = new RecipeResourceTransaction();
@@ -223,10 +248,13 @@ public final class RecipeRunEngine {
         var ownerResources = resourceTransaction.phase();
         resourceTransaction.phase().enlist(additionalResources);
         resourceTransaction.phase().enlist(patterns);
-        var owner = ownerResources
-            .enlist(controller.runState().acquireUpdate(run), ControllerRunState.RunUpdateLease::resolve);
         boolean commit = false;
         try {
+          if (additionalResources != null) {
+            additionalResources.addPatterns(patterns);
+          }
+          var owner = ownerResources
+              .enlist(controller.runState().acquireUpdate(run), ControllerRunState.RunUpdateLease::resolve);
           var proof = controller.registration();
           if (!tickCosts.current()
               || !controller.revalidateProduction(proof)
@@ -288,7 +316,7 @@ public final class RecipeRunEngine {
       }
       return status = flush(controller, run, level);
     } catch (RuntimeException failure) {
-      work = null;
+      clearWork();
       String key = run.runId() + ":" + failure.getClass().getName() + ":" + failure.getMessage();
       if (!key.equals(warned)) {
         warned = key;
@@ -308,10 +336,20 @@ public final class RecipeRunEngine {
   }
 
   private RecipeRunStatus applyResourceFailure(MachineControllerBlockEntity controller, FrozenRecipeRun run, long tick, RecipeRunStatus result, RecipeLifecycleEvents.ResourceFailure resource) {
+    return applyResourceFailure(controller, run, tick, result, resource, null);
+  }
+
+  private RecipeRunStatus applyResourceFailure(
+      MachineControllerBlockEntity controller,
+      FrozenRecipeRun run,
+      long tick,
+      RecipeRunStatus result,
+      RecipeLifecycleEvents.ResourceFailure resource,
+      RecipeExecutionTicket energyProof) {
     var decision = RecipeLifecyclePublisher.decideResourceFailure(controller, Optional.empty(), run, resource);
     if (controller.runningRecipe().orElse(null) != run
         || !controller.canCommitProduction()
-        || !stillUnavailable(controller, run, resource)) {
+        || !stillUnavailable(controller, run, resource, energyProof)) {
       return RecipeRunStatus.PAUSED;
     }
     if (decision == RecipeLifecycleEvents.FailureDecision.DISCARD) {
@@ -361,13 +399,19 @@ public final class RecipeRunEngine {
   }
 
   private static boolean stillUnavailable(MachineControllerBlockEntity controller, FrozenRecipeRun run, RecipeLifecycleEvents.ResourceFailure resource) {
+    return stillUnavailable(controller, run, resource, null);
+  }
+
+  private static boolean stillUnavailable(
+      MachineControllerBlockEntity controller,
+      FrozenRecipeRun run,
+      RecipeLifecycleEvents.ResourceFailure resource,
+      RecipeExecutionTicket energyProof) {
     if (resource.type() != ResourceType.ENERGY) {
       return RecipeResourceExecutionRegistry.stillUnavailable(controller, List.of(run), resource.type());
     }
     if (resource == RecipeLifecycleEvents.ResourceFailure.ENERGY) {
-      var ticket = RecipeExecutionTicket.captureEnergyInputs(controller).orElse(null);
-      return ticket != null
-          && EnergyDebit.plan(ticket.ports(), run.selectors().energyInput(), run.energyPerTick()) == null;
+      return energyProof != null && RecipeCommitGuard.validate(energyProof);
     }
     return false;
   }
@@ -391,11 +435,11 @@ public final class RecipeRunEngine {
 
   private RecipeRunStatus flush(MachineControllerBlockEntity controller, FrozenRecipeRun run, ServerLevel level) {
     if (!qualified(controller, run)) {
-      work = null;
+      clearWork();
       return RecipeRunStatus.PAUSED;
     }
     if (work == null || work.run != run || !work.ticket.dependenciesCurrent()) {
-      work = null;
+      clearWork();
       var captured = RecipeExecutionTicket.captureOutputs(controller);
       if (captured.isEmpty()) {
         return RecipeRunStatus.PAUSED;
@@ -425,7 +469,7 @@ public final class RecipeRunEngine {
     if (active.resourcePlan.status() == RecipePlanner.Status.NO_MATCH) {
       return RecipeRunStatus.OUTPUT_BLOCKED;
     }
-    var replacements = Map.<String, NonNullList<ItemStack>>of();
+    var replacements = Map.<String, ItemOutputLayout.Replacement>of();
     if (active.planner != null) {
       var result = active.planner.advance(budget);
       if (result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED) {
@@ -434,9 +478,8 @@ public final class RecipeRunEngine {
       if (result.status() == RecipePlanner.Status.NO_MATCH) {
         return RecipeRunStatus.OUTPUT_BLOCKED;
       }
-      var plan = result.plan().orElseThrow();
       // A selected plan may discard every optional output when no space remains.
-      replacements = active.layout.prepare(plan);
+      replacements = active.planner.prepare(active.ticket);
     }
     var runtime = controller.upgradeRuntimeWork().prepare(Phase.FINISHED, "main", List.of(run));
     switch (runtime.status()) {
@@ -457,34 +500,35 @@ public final class RecipeRunEngine {
     }
     var checked = active.ticket.currentForCommit();
     if (checked.isEmpty() || !qualified(controller, run) || !runtime.versionsCurrent()) {
-      work = null;
+      clearWork();
       return RecipeRunStatus.STALE;
     }
     var leases = new HashMap<String, MachinePortBlockEntity.ItemStartLease>();
     var fluidLeases = new HashMap<String, MachinePortBlockEntity.FluidStartLease>();
     var upgradeLeases = new ArrayList<StartCostLease>();
-    var additionalResources = active.resourcePlan.prepared(checked.orElseThrow());
-    if (!additionalResources.current()) {
-      work = null;
-      return RecipeRunStatus.STALE;
-    }
-    PatternInputTransaction patternRelease;
-    try {
-      patternRelease = PatternInputTransaction.release(controller, List.of(run));
-    } catch (RuntimeException unavailable) {
-      return RecipeRunStatus.PAUSED;
-    }
     var resourceTransaction = new RecipeResourceTransaction();
     var itemResources = resourceTransaction.phase();
     var fluidResources = resourceTransaction.phase();
     resourceTransaction.phase().track(upgradeLeases, StartCostLease::resolve);
     var ownerResources = resourceTransaction.phase();
-    resourceTransaction.phase().enlist(additionalResources);
-    resourceTransaction.phase().enlist(patternRelease);
-    var owner = ownerResources
-        .enlist(controller.runState().acquireUpdate(run), ControllerRunState.RunUpdateLease::resolve);
+    var additionalResourcePhase = resourceTransaction.phase();
+    var patternPhase = resourceTransaction.phase();
+    RecipeResourceExecutionRegistry.Prepared additionalResources = null;
+    PatternInputTransaction patternRelease = null;
     boolean commit = false;
     try {
+      additionalResources = additionalResourcePhase.enlist(active.resourcePlan.prepared(checked.orElseThrow()));
+      if (!additionalResources.current()) {
+        clearWork();
+        return RecipeRunStatus.STALE;
+      }
+      try {
+        patternRelease = patternPhase.enlist(PatternInputTransaction.release(controller, List.of(run)));
+      } catch (RuntimeException unavailable) {
+        return RecipeRunStatus.PAUSED;
+      }
+      var owner = ownerResources
+          .enlist(controller.runState().acquireUpdate(run), ControllerRunState.RunUpdateLease::resolve);
       patternRelease.acquire();
       runtime.acquireInto(upgradeLeases);
       additionalResources.acquire();
@@ -506,10 +550,10 @@ public final class RecipeRunEngine {
       for (var port : checked.orElseThrow().ports()) {
         var replacement = replacements.get(port.partId());
         if (replacement != null) {
-          leases.get(port.partId()).replacePrepared(replacement);
+          leases.get(port.partId()).replacePrepared(replacement.items());
         }
         var addition = fluidAdditions.get(port.partId());
-        if (addition != null && !fluidLeases.get(port.partId()).fillExact(addition)) {
+        if (addition != null && !fluidLeases.get(port.partId()).fillExact(addition.stack())) {
           return RecipeRunStatus.STALE;
         }
       }
@@ -518,7 +562,7 @@ public final class RecipeRunEngine {
     } finally {
       resourceTransaction.resolve(commit);
       if (commit) {
-        work = null;
+        clearWork();
       }
     }
     controller.upgradeRuntimeWork().clear(Phase.FINISHED, "main");

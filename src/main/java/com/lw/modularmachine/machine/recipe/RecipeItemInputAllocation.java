@@ -3,40 +3,74 @@ package com.lw.modularmachine.machine.recipe;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.PortKind;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
+import com.lw.modularmachine.api.recipe.ItemAllocationMode;
+import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import java.util.AbstractList;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.RandomAccess;
-import org.jetbrains.annotations.ApiStatus;
+import net.minecraft.world.item.ItemStack;
 
 /** Full ordinary input reservations, including rows that can sample zero. */
-@ApiStatus.Internal
 public final class RecipeItemInputAllocation {
-  private record PhysicalSlot(Object storage, int slot) {
+  record PhysicalSlot(Object storage, int slot) {
+    @Override
+    public boolean equals(Object other) {
+      return other instanceof PhysicalSlot value && Objects.equals(storage, value.storage) && slot == value.slot;
+    }
+
+    @Override
+    public int hashCode() {
+      return 31 * Objects.hashCode(storage) + slot;
+    }
   }
   private record Slice(RecipePortSnapshot port, int slot, ItemResourceKey key, long count) {
   }
   private record Row(int index, boolean checked, List<Slice> slices) {
   }
+  record ReservedSlice(RecipePortSnapshot port, int slot, ItemResourceKey key, long count) {
+  }
   private final Row[] rows;
   private final int instances;
   private final MatchingSlots matchingSlots;
+  private final RecipeItemPayments.PaymentWitness paymentWitness;
 
   private RecipeItemInputAllocation(Row[] rows, int instances, MatchingSlots matchingSlots) {
+    this(rows, instances, matchingSlots, null);
+  }
+
+  private RecipeItemInputAllocation(Row[] rows, int instances, MatchingSlots matchingSlots, RecipeItemPayments.PaymentWitness paymentWitness) {
     this.rows = rows;
     this.instances = instances;
     this.matchingSlots = matchingSlots;
+    this.paymentWitness = paymentWitness;
+  }
+
+  RecipeItemInputAllocation withPaymentWitness(RecipeItemPayments.PaymentWitness witness) {
+    return new RecipeItemInputAllocation(rows, instances, matchingSlots, witness);
+  }
+
+  RecipeItemPayments.PaymentWitness paymentWitness() {
+    return paymentWitness;
+  }
+
+  MatchingSlots matchingSlots() {
+    return matchingSlots;
   }
 
   public static boolean required(MachineRecipe recipe) {
     return recipe != null
-        && (recipe.inputs().size() - recipe.itemPayments().tools().size() > 1
+        && (recipe.inputs().stream().anyMatch(
+            input -> input.matcher().isPresent()
+                || input.allocation() == ItemAllocationMode.SINGLE_KEY)
+            || recipe.inputs().size() - recipe.itemPayments().tools().size() > 1
             || RecipeItemPreparation.hasInputChecker(recipe));
   }
 
@@ -66,6 +100,14 @@ public final class RecipeItemInputAllocation {
     return new Cursor(definition, candidate, ticket, 1, false, matches);
   }
 
+  static Cursor beginJointSelected(RecipeCandidate<ItemResourceKey> candidate, MachineRecipe definition, RecipeExecutionTicket ticket, int instances, boolean aggregate, MatchingSlots matches, Map<PhysicalSlot, Long> capacityOverrides) {
+    return new Cursor(definition, candidate, ticket, instances, aggregate, matches, capacityOverrides);
+  }
+
+  static Cursor beginWithCapacities(MachineRecipe recipe, RecipeExecutionTicket ticket, int instances, boolean aggregate, Map<PhysicalSlot, Long> capacityOverrides) {
+    return new Cursor(recipe, null, ticket, instances, aggregate, null, capacityOverrides);
+  }
+
   static Cursor beginBatch(RecipeCandidate<ItemResourceKey> candidate, MachineRecipe definition, RecipeExecutionTicket ticket, int count, boolean aggregate, RecipeItemInputAllocation selected) {
     return new Cursor(
         definition,
@@ -77,45 +119,101 @@ public final class RecipeItemInputAllocation {
   }
 
   public static Optional<RecipeItemInputAllocation> capture(MachineRecipe recipe, RecipeExecutionTicket ticket, int instances, boolean aggregate) {
-    var cursor = begin(recipe, ticket, instances, aggregate);
-    while (!cursor.complete()) {
-      cursor.advance(Integer.MAX_VALUE);
+    return capture(recipe, ticket, instances, aggregate, Map.of());
+  }
+
+  static Optional<RecipeItemInputAllocation> capture(MachineRecipe recipe, RecipeExecutionTicket ticket, int instances, boolean aggregate, Map<PhysicalSlot, Long> capacityOverrides) {
+    try (var cursor = new Cursor(recipe, null, ticket, instances, aggregate, null, capacityOverrides)) {
+      while (!cursor.complete()) {
+        if (cursor.advance(Integer.MAX_VALUE) == 0) {
+          throw new IllegalStateException(
+              "Synchronous input capture is waiting for solver memory; use a resumable cursor");
+        }
+      }
+      return cursor.allocation();
     }
-    return cursor.allocation();
   }
 
   /**
    * Scans each input slot once. Exact and item-only views draw from the same
    * physical balance.
    */
-  public static final class Cursor {
-    private record Slot(RecipePortSnapshot port, int index, ItemResourceKey key, PhysicalSlot physical) {
+  public static final class Cursor implements AutoCloseable {
+    private record Slot(
+        RecipePortSnapshot port,
+        int index,
+        ItemResourceKey key,
+        PhysicalSlot physical,
+        ItemStack stack,
+        List<RecipePortSnapshot> views,
+        long declaredAmount) {
+    }
+
+    private record ViewSequence(int previous, RecipePortSnapshot view) {
+      @Override
+      public boolean equals(Object other) {
+        return other instanceof ViewSequence sequence && previous == sequence.previous && view == sequence.view;
+      }
+
+      @Override
+      public int hashCode() {
+        return 31 * previous + System.identityHashCode(view);
+      }
+    }
+
+    private record SupplyClass(ItemResourceKey key, Object storage, int views) {
     }
 
     private final MachineRecipe recipe;
     private final RecipeCandidate<ItemResourceKey> candidate;
     private final RecipeExecutionTicket ticket;
-    private final int instances;
+    private int instances;
     private final boolean aggregate;
     private final MatchingSlots matchingSlots;
+    private final Map<PhysicalSlot, Long> capacityOverrides;
     private final BitSet checked = new BitSet();
-    private final Row[] rows;
+    private final BitSet modifiedInputs = new BitSet();
+    private Row[] rows;
     private final ItemResourceKey[] keys;
     private final long[] amounts;
-    private final Map<ItemResourceKey, ArrayDeque<Slot>> slots = new HashMap<>();
-    private final Map<PhysicalSlot, Long> reserved = new HashMap<>();
+    private final long[] baseAmounts;
+    private final boolean[] fixedAmounts;
+    private final List<Slot> slots = new ArrayList<>();
+    private final Map<PhysicalSlot, Slot> captured = new HashMap<>();
+    private final Map<ViewSequence, Integer> viewSequences = new HashMap<>();
+    private final SingleKeyInputChoices<ItemResourceKey> singleKeys;
     private int callbackIndex;
     private int declarationIndex;
-    private int paymentIndex;
     private int portIndex;
     private int slotIndex;
-    private boolean hasAlias;
-    private int currentRow = -1;
-    private long remaining;
+    private int matchRow;
+    private int matchSlot;
+    private int buildIndex;
+    private int supplyView;
+    private int supplySequence;
+    private int choiceSlot;
+    private int choiceView;
+    private long[] capacities;
+    private long[] receiptRequired;
+    private long[] demands;
+    private Object[] equivalenceKeys;
+    private ItemCapacityAllocation solver;
+    private PatternItemCapacityAllocation patternSolver;
+    private boolean canonicalAllocation;
+    private boolean hasSingleKey;
+    private boolean retargeting;
+    private boolean capturedAll;
+    private boolean choicesCaptured;
+    private boolean choicesReady;
     private boolean complete;
+    private boolean closed;
     private RecipeItemInputAllocation result;
 
     private Cursor(MachineRecipe recipe, RecipeCandidate<ItemResourceKey> candidate, RecipeExecutionTicket ticket, int instances, boolean aggregate, MatchingSlots matchingSlots) {
+      this(recipe, candidate, ticket, instances, aggregate, matchingSlots, Map.of());
+    }
+
+    private Cursor(MachineRecipe recipe, RecipeCandidate<ItemResourceKey> candidate, RecipeExecutionTicket ticket, int instances, boolean aggregate, MatchingSlots matchingSlots, Map<PhysicalSlot, Long> capacityOverrides) {
       if (instances < 1) {
         throw new IllegalArgumentException("Positive input reservation count required");
       }
@@ -125,9 +223,28 @@ public final class RecipeItemInputAllocation {
       this.instances = instances;
       this.aggregate = aggregate;
       this.matchingSlots = matchingSlots;
+      this.capacityOverrides = capacityOverrides;
+      // Preserve begin-time rejection without rescanning all callbacks for
+      // every input row. The budgeted pass below records the actual row flags.
+      if (recipe != null) {
+        for (var binding : recipe.scriptOptions().itemCallbacks()) {
+          if (binding.io() == RecipeModifier.Io.INPUT && !recipe.itemPayments().isTool(binding.row())) {
+            recipe.inputs().get(binding.row()).allocation().effective(true);
+          }
+        }
+      }
+      // Candidate-only callers do not carry the callback declaration proof.
+      canonicalAllocation = recipe == null;
       rows = new Row[recipe != null ? recipe.inputs().size() : candidate.inputs().size()];
       keys = new ItemResourceKey[rows.length];
       amounts = new long[rows.length];
+      baseAmounts = new long[rows.length];
+      fixedAmounts = new boolean[rows.length];
+      singleKeys = new SingleKeyInputChoices<>(rows.length, (row, key) -> keys[row].matchesValue(key));
+      var source = ticket.patternSource();
+      if (source != null && source.container() != null && source.startLimit() < instances) {
+        complete = true;
+      }
     }
 
     public boolean complete() {
@@ -141,38 +258,143 @@ public final class RecipeItemInputAllocation {
       return Optional.ofNullable(result);
     }
 
+    boolean reusable() {
+      return !closed
+          && complete
+          && patternSolver == null
+          && !canonicalAllocation
+          && !hasSingleKey
+          && solver != null
+          && solver.reusable();
+    }
+
+    @Override
+    public void close() {
+      closed = true;
+      closeSolvers();
+      slots.clear();
+      captured.clear();
+      viewSequences.clear();
+      capacities = null;
+      receiptRequired = null;
+      demands = null;
+      equivalenceKeys = null;
+    }
+
+    private void closeSolvers() {
+      if (solver != null) {
+        solver.close();
+        solver = null;
+      }
+      if (patternSolver != null) {
+        patternSolver.close();
+        patternSolver = null;
+      }
+    }
+
+    /** Only count changes within this captured static mixed input problem. */
+    void retarget(int instances) {
+      if (instances < 1 || !reusable()) {
+        throw new IllegalStateException("Input allocation cannot reuse this count probe");
+      }
+      solver.retainForReuse();
+      this.instances = instances;
+      rows = new Row[rows.length];
+      demands = new long[rows.length];
+      declarationIndex = 0;
+      matchRow = 0;
+      matchSlot = 0;
+      result = null;
+      complete = false;
+      retargeting = true;
+    }
+
     public int advance(int budget) {
       ticket.requireServerThread();
+      if (closed) {
+        throw new IllegalStateException("Item input allocation is closed");
+      }
       if (budget < 0) {
         throw new IllegalArgumentException("Negative input reservation budget");
       }
       int used = 0;
       while (!complete && used < budget) {
+        if (!retargeting && choicesCaptured && !choicesReady) {
+          used += singleKeys.advance(budget - used);
+          if (singleKeys.exhausted()) {
+            complete = true;
+          } else if (singleKeys.ready()) {
+            choicesReady = true;
+          }
+          continue;
+        }
+        if (!retargeting && solver != null && !solver.complete()) {
+          int work = solver.advance(budget - used);
+          used += work;
+          if (work == 0) {
+            break;
+          }
+          continue;
+        }
+        if (patternSolver != null && !patternSolver.complete()) {
+          int work = patternSolver.advance(budget - used);
+          used += work;
+          if (work == 0) {
+            break;
+          }
+          continue;
+        }
         used++;
-        if (recipe != null && callbackIndex < recipe.scriptOptions().itemCallbacks().size()) {
+        if (retargeting) {
+          retargetDemand();
+        } else if (recipe != null && callbackIndex < recipe.scriptOptions().itemCallbacks().size()) {
           var binding = recipe.scriptOptions().itemCallbacks().get(callbackIndex++);
-          if (binding.io() == RecipeModifier.Io.INPUT && binding.checker().isPresent()) {
-            checked.set(binding.row());
+          if (binding.io() == RecipeModifier.Io.INPUT) {
+            if (binding.checker().isPresent()) {
+              checked.set(binding.row());
+            }
+            if (!binding.modifiers().isEmpty()) {
+              modifiedInputs.set(binding.row());
+            }
+            if (binding.checker().isPresent() || !binding.modifiers().isEmpty()) {
+              canonicalAllocation = true;
+            }
           }
         } else if (declarationIndex < rows.length) {
           prepareDeclaration(declarationIndex++);
-        } else if (currentRow >= 0) {
-          reserveNextSlice();
-        } else if (paymentIndex < rows.length) {
-          int row = paymentIndex++;
-          if (keys[0] != null && keys[0].ignoresComponents()) {
-            row = row + 1 == rows.length ? 0 : row + 1;
-          }
-          if (rows[row] != null) {
-            remaining = amounts[row];
-            currentRow = row;
-          }
+        } else if (!capturedAll) {
+          scanNextSlot();
+        } else if (!choicesCaptured) {
+          prepareSingleKeys();
+        } else if (solver == null && patternSolver == null) {
+          buildSolver();
+        } else if (!(patternSolver == null ? solver.feasible() : patternSolver.feasible())) {
+          nextChoice();
         } else {
-          result = new RecipeItemInputAllocation(rows, instances, matchingSlots);
-          complete = true;
+          appendSlice();
         }
       }
       return used;
+    }
+
+    private boolean singleKey(int row) {
+      if (recipe == null || recipe.itemPayments().isTool(row)) {
+        return false;
+      }
+      var input = recipe.inputs().get(row);
+      boolean prototypeCallback = checked.get(row) || modifiedInputs.get(row);
+      // The existing native item-only checker vetoes canonical physical slices,
+      // including different component keys. This is not a mixed matcher callback.
+      if (input.allocation() == ItemAllocationMode.AUTO
+          && input.matcher().isEmpty()
+          && input.ignoresComponents()
+          && checked.get(row)
+          && !modifiedInputs.get(row)) {
+        return false;
+      }
+      var effective = input.allocation().effective(prototypeCallback);
+      return effective == ItemAllocationMode.SINGLE_KEY
+          && (input.matcher().isPresent() || input.ignoresComponents() || prototypeCallback);
     }
 
     private void prepareDeclaration(int row) {
@@ -189,10 +411,14 @@ public final class RecipeItemInputAllocation {
           return;
         }
         var input = recipe.inputs().get(row);
-        key = ItemResourceKey.of(input.ingredientStack(), ticket.level().registryAccess())
-            .withSelector(input.selector());
-        if (input.ignoresComponents()) {
+        key = input.matcher().isPresent() ? ItemResourceKey
+            .ofMatcher(input.matcher().orElseThrow(), input.selector()) : ItemResourceKey
+                .of(input.ingredientStack(), ticket.level().registryAccess()).withSelector(input.selector());
+        if (input.matcher().isEmpty() && input.ignoresComponents()) {
           key = key.ignoringComponents();
+          // Native item-only rows retain the same physical selection with or
+          // without a checker; that canonical contract predates matcher input.
+          canonicalAllocation = true;
         }
         amount = input.amount();
         fixed = input.parallelUnaffected();
@@ -202,41 +428,40 @@ public final class RecipeItemInputAllocation {
         complete = true;
         return;
       }
-      hasAlias |= key.ignoresComponents();
       amounts[row] = amount * count;
+      baseAmounts[row] = amount;
+      fixedAmounts[row] = fixed;
       keys[row] = key;
-      slots.computeIfAbsent(key, ignored -> new ArrayDeque<>());
       rows[row] = new Row(row, checked.get(row), new ArrayList<>());
+      if (singleKey(row)) {
+        singleKeys.require(row, key.selector());
+        hasSingleKey = true;
+      }
     }
 
-    private void reserveNextSlice() {
-      var candidates = slots.get(keys[currentRow]);
-      if (candidates.isEmpty()) {
-        if (portIndex == ticket.ports().size()) {
-          complete = true;
-        } else {
-          scanNextSlot();
-        }
+    private void retargetDemand() {
+      if (declarationIndex == rows.length) {
+        solver.retarget(demands);
+        retargeting = false;
         return;
       }
-      var slot = candidates.getFirst();
-      long used = reserved.getOrDefault(slot.physical(), 0L);
-      long available = slot.port().itemAmount(slot.index()) - used;
-      long take = Math.min(remaining, available);
-      if (take > 0) {
-        reserved.put(slot.physical(), used + take);
-        rows[currentRow].slices().add(new Slice(slot.port(), slot.index(), slot.key(), take));
-        remaining -= take;
+      int row = declarationIndex++;
+      long count = fixedAmounts[row] && aggregate ? 1L : instances;
+      if (baseAmounts[row] > Long.MAX_VALUE / count) {
+        retargeting = false;
+        complete = true;
+        return;
       }
-      if (available <= take) {
-        candidates.removeFirst();
-      }
-      if (remaining == 0) {
-        currentRow = -1;
-      }
+      amounts[row] = baseAmounts[row] * count;
+      demands[solverRow(row)] = amounts[row];
+      rows[row] = new Row(row, false, new ArrayList<>());
     }
 
     private void scanNextSlot() {
+      if (portIndex == ticket.ports().size()) {
+        capturedAll = true;
+        return;
+      }
       var port = ticket.ports().get(portIndex);
       var matches = matchingSlots == null ? null : matchingSlots.byPort.getOrDefault(port, List.of());
       if (port.kind() != PortKind.ITEM_INPUT
@@ -255,18 +480,186 @@ public final class RecipeItemInputAllocation {
         index = match.index();
         key = match.key();
       }
-      if (key == null) {
+      var physical = new PhysicalSlot(port.physicalIdentity(), index);
+      if (key != null) {
+        var previous = captured.get(physical);
+        if (previous == null) {
+          var views = new ArrayList<RecipePortSnapshot>();
+          views.add(port);
+          var stack = port.copyItem(index).copyWithCount(1);
+          var source = ticket.patternSource();
+          long declared = 0;
+          if (source != null && source.container() != null && source.definition() != null) {
+            var patternKey = port.patternInput() && !port.independentPatternStorage() ? port
+                .patternKey(index) : PatternResourceKey
+                    .capture(new NetworkPortResource.Item(stack), ticket.level().registryAccess());
+            declared = source.definition().inputs().getOrDefault(patternKey, 0L);
+          }
+          var slot = new Slot(port, index, key, physical, stack, views, declared);
+          captured.put(physical, slot);
+          slots.add(slot);
+        } else {
+          previous.views().add(port);
+        }
+      }
+    }
+
+    private boolean matches(int row, int supply) {
+      var slot = slots.get(supply);
+      if (keys[row] == null || view(row, slot) == null || !keys[row].matches(slot.stack())) {
+        return false;
+      }
+      return !singleKeys.required(row) || singleKeys.selected(row).equals(slot.key());
+    }
+
+    private RecipePortSnapshot view(int row, Slot slot) {
+      for (var view : slot.views()) {
+        if (keys[row].selector().equals(view.selector())) {
+          var source = ticket.patternSource();
+          if (source != null
+              && source.container() != null
+              && slot.declaredAmount() > 0
+              && source.selector().equals(view.selector())
+              && (!view.patternInput() || view.independentPatternStorage())) {
+            // A declared exact key belongs to this receipt share. Ordinary or
+            // independent storage cannot supplement it for this gateway.
+            continue;
+          }
+          return view;
+        }
+      }
+      return null;
+    }
+
+    private void prepareSingleKeys() {
+      if (!hasSingleKey || choiceSlot == slots.size()) {
+        singleKeys.seal();
+        choicesCaptured = true;
         return;
       }
-      var exact = slots.get(key);
-      var aliases = hasAlias ? slots.get(key.ignoringComponents()) : null;
-      if (exact != null || aliases != null) {
-        var slot = new Slot(port, index, key, new PhysicalSlot(port.physicalIdentity(), index));
-        if (exact != null) {
-          exact.addLast(slot);
+      var slot = slots.get(choiceSlot);
+      if (choiceView == slot.views().size()) {
+        choiceSlot++;
+        choiceView = 0;
+      } else {
+        // Domains follow physical slot order, including aliases visible only
+        // through a later snapshot. Keep the original exact key as identity.
+        singleKeys.add(slot.views().get(choiceView++).selector(), slot.key());
+      }
+    }
+
+    private void buildSolver() {
+      if (capacities == null) {
+        capacities = new long[slots.size()];
+        if (ticket.patternSource() != null && ticket.patternSource().container() != null) {
+          receiptRequired = new long[slots.size()];
         }
-        if (aliases != null) {
-          aliases.addLast(slot);
+        demands = new long[rows.length];
+        if (!canonicalAllocation && equivalenceKeys == null) {
+          equivalenceKeys = new Object[slots.size()];
+        }
+        buildIndex = 0;
+      } else if (buildIndex < capacities.length) {
+        var slot = slots.get(buildIndex);
+        if (!canonicalAllocation && equivalenceKeys[buildIndex] == null) {
+          if (supplyView < slot.views().size()) {
+            // Intern one sequence link per work unit. Comparing complete view
+            // lists here would hide an unbounded alias scan inside key hashing.
+            var link = new ViewSequence(supplySequence, slot.views().get(supplyView++));
+            supplySequence = viewSequences.computeIfAbsent(link, ignored -> viewSequences.size() + 1);
+            return;
+          }
+          // Identical snapshots retain source, selector and pattern-order
+          // eligibility. Exact components and physical storage remain separate.
+          equivalenceKeys[buildIndex] = new SupplyClass(slot.key(), slot.physical().storage(), supplySequence);
+          supplyView = 0;
+          supplySequence = 0;
+        }
+        long capacity = capacityOverrides.getOrDefault(slot.physical(), slot.port().itemAmount(slot.index()));
+        if (receiptRequired != null && slot.port().patternInput() && !slot.port().independentPatternStorage()) {
+          long expected = slot.declaredAmount() > Long.MAX_VALUE / instances ? Long.MAX_VALUE : slot
+              .declaredAmount() * instances;
+          receiptRequired[buildIndex] = expected;
+          capacity = Math.min(capacity, expected);
+        }
+        capacities[buildIndex++] = capacity;
+      } else if (buildIndex - capacities.length < demands.length) {
+        int row = buildIndex++ - capacities.length;
+        demands[row] = amounts[declarationRow(row)];
+      } else {
+        ItemCapacityAllocation.Matches matches = (row, supply) -> matches(declarationRow(row), supply);
+        if (receiptRequired == null) {
+          solver = canonicalAllocation ? ItemCapacityAllocation.canonical(
+              capacities,
+              demands,
+              matches) : new ItemCapacityAllocation(capacities, demands, matches, equivalenceKeys);
+        } else {
+          patternSolver = new PatternItemCapacityAllocation(
+              capacities,
+              demands,
+              receiptRequired,
+              matches,
+              equivalenceKeys,
+              canonicalAllocation);
+        }
+        matchRow = 0;
+        matchSlot = 0;
+      }
+    }
+
+    // Keep the legacy first item-only row after exact reservations. A checker
+    // observes this canonical allocation once; it does not reorder rejected slices.
+    private int declarationRow(int solverRow) {
+      return keys.length > 0
+          && keys[0] != null
+          && keys[0].ignoresComponents() ? (solverRow + 1) % rows.length : solverRow;
+    }
+
+    private int solverRow(int declarationRow) {
+      return keys.length > 0
+          && keys[0] != null
+          && keys[0]
+              .ignoresComponents() ? (declarationRow == 0 ? rows.length - 1 : declarationRow - 1) : declarationRow;
+    }
+
+    private void nextChoice() {
+      if (!hasSingleKey) {
+        // A failed mixed proof still owns its legal partial flow for retarget.
+        complete = true;
+        if (patternSolver != null || canonicalAllocation) {
+          closeSolvers();
+        } else {
+          solver.cacheForReuse();
+        }
+        return;
+      }
+      singleKeys.beginNext();
+      choicesReady = false;
+      closeSolvers();
+      capacities = null;
+      receiptRequired = null;
+    }
+
+    private void appendSlice() {
+      if (matchRow == rows.length) {
+        result = new RecipeItemInputAllocation(rows, instances, matchingSlots);
+        complete = true;
+        if (patternSolver != null || canonicalAllocation || hasSingleKey) {
+          closeSolvers();
+        } else {
+          solver.cacheForReuse();
+        }
+      } else if (rows[matchRow] == null || matchSlot == slots.size()) {
+        matchRow++;
+        matchSlot = 0;
+      } else {
+        int supply = matchSlot++;
+        long count = patternSolver == null ? solver.allocated(solverRow(matchRow), supply) : patternSolver
+            .allocated(solverRow(matchRow), supply);
+        if (count > 0) {
+          var slot = slots.get(supply);
+          var port = view(matchRow, slot);
+          rows[matchRow].slices().add(new Slice(port, slot.index(), slot.key().withSelector(port.selector()), count));
         }
       }
     }
@@ -287,8 +680,54 @@ public final class RecipeItemInputAllocation {
     }
   }
 
+  /**
+   * Final checks inspect current stacks while retaining the captured physical
+   * slices.
+   */
+  boolean appendCheckerSlices(RecipeExecutionTicket ticket, List<RecipeItemCallbackService.InputItem> target) {
+    var views = RecipeItemPayments.inputViews(ticket);
+    var available = new HashMap<PhysicalSlot, Long>();
+    var reserved = new HashMap<PhysicalSlot, Long>();
+    for (var row : rows) {
+      if (row == null) {
+        continue;
+      }
+      for (var slice : row.slices()) {
+        var current = RecipeItemPayments.bindInputSlot(views, slice.port(), slice.slot(), slice.key());
+        if (current == null) {
+          return false;
+        }
+        var address = new PhysicalSlot(current.physicalIdentity(), slice.slot());
+        long count = current.itemAmount(slice.slot());
+        var previous = available.putIfAbsent(address, count);
+        long claimed = reserved.getOrDefault(address, 0L);
+        if (previous != null && previous != count || slice.count() > count - claimed) {
+          return false;
+        }
+        reserved.put(address, claimed + slice.count());
+        if (row.checked()) {
+          target
+              .add(new RecipeItemCallbackService.InputItem(row.index(), current.copyItem(slice.slot()), slice.count()));
+        }
+      }
+    }
+    return true;
+  }
+
   public DeductionCursor beginDeductions(long[] sampled) {
     return new DeductionCursor(sampled);
+  }
+
+  List<ReservedSlice> reservedSlices() {
+    var result = new ArrayList<ReservedSlice>();
+    for (var row : rows) {
+      if (row != null) {
+        for (var slice : row.slices()) {
+          result.add(new ReservedSlice(slice.port(), slice.slot(), slice.key(), slice.count()));
+        }
+      }
+    }
+    return List.copyOf(result);
   }
 
   List<RecipeStartPlan.Deduction> deductions(long[] sampled) {

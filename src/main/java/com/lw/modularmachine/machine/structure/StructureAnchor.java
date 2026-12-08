@@ -5,7 +5,6 @@ import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.machine.structure.StructureService.Registration;
 import com.lw.modularmachine.machine.structure.StructureService.StructureSubject;
 
@@ -13,7 +12,6 @@ import com.lw.modularmachine.machine.structure.StructureService.StructureSubject
  * Controller identity and in-flight layout generation; owned by one level
  * state.
  */
-@ApiStatus.Internal
 final class StructureAnchor implements StructureWork {
   final StructureSubject controller;
   boolean alive = true, turning, schemaSupported, preparing;

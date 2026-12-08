@@ -12,13 +12,11 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Container callbacks operate on a detached item before the port and held item
  * are committed together.
  */
-@ApiStatus.Internal
 final class MekanismChemicalContainers {
   private static final int MAX_CONTAINER_TANKS = 64;
 

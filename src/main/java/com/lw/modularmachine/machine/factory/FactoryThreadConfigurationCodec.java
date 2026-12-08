@@ -6,13 +6,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Existing factory7 scheduler fields; run/identity state remains in its owning
  * codec.
  */
-@ApiStatus.Internal
 final class FactoryThreadConfigurationCodec {
   private FactoryThreadConfigurationCodec() {
   }

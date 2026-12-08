@@ -1,10 +1,8 @@
 package com.lw.modularmachine.util.math;
 
 import java.math.BigDecimal;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Pure exact integer conversion; callers retain range and error policy. */
-@ApiStatus.Internal
 public final class ExactIntegers {
   private ExactIntegers() {
   }

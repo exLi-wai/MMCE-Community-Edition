@@ -24,14 +24,12 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-@ApiStatus.Internal
 public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipeBuilder<B>> {
   private final Map<ResourceLocation, RecipeResources.Entry<?>> resourceDeclarations = new LinkedHashMap<>();
   private final Set<ResourceLocation> overrides = new LinkedHashSet<>();

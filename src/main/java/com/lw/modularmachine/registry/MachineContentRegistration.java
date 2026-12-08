@@ -35,7 +35,6 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.neoforged.neoforge.registries.DeferredBlock;
-import org.jetbrains.annotations.ApiStatus;
 import static com.lw.modularmachine.registry.MachineRegistries.BLOCKS;
 import static com.lw.modularmachine.registry.MachineRegistries.BLUEPRINTS;
 import static com.lw.modularmachine.registry.MachineRegistries.CASINGS;
@@ -57,7 +56,6 @@ import java.util.function.Supplier;
  * Ordered block/item variants; called from the identity table after its base
  * holders exist.
  */
-@ApiStatus.Internal
 final class MachineContentRegistration {
   private MachineContentRegistration() {
   }

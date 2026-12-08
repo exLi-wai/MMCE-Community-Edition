@@ -7,10 +7,8 @@ import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
 
 /** One owner-budgeted pre-payment decision for a paid batch. */
-@ApiStatus.Internal
 public final class RecipeTickPreparation {
   public enum Status {
     PENDING,

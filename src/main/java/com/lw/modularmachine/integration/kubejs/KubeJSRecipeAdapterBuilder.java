@@ -8,6 +8,7 @@ import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterCustomization;
 import com.lw.modularmachine.api.recipe.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
+import com.lw.modularmachine.api.recipe.ItemAllocationMode;
 import com.lw.modularmachine.api.recipe.ItemPaymentData;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
@@ -43,13 +44,12 @@ import net.minecraft.world.item.component.CustomData;
 import net.neoforged.neoforge.fluids.FluidStack;
 import com.lw.modularmachine.api.recipe.FluidRequirement;
 import com.lw.modularmachine.api.recipe.ItemAmount;
-import org.jetbrains.annotations.ApiStatus;
+import java.util.function.UnaryOperator;
 
 /**
  * One CRT-style adapter import; its registration owns generation validity and
  * closing.
  */
-@ApiStatus.Internal
 public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilder<KubeJSRecipeAdapterBuilder> {
   private enum LastRequirement {
     NONE,
@@ -91,6 +91,7 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
     double chance = 1;
     String selector = "";
     boolean fixed;
+    ItemAllocationMode allocation = ItemAllocationMode.AUTO;
     ItemStack preview = ItemStack.EMPTY;
 
     ItemRow(ItemStack source, long amount, HolderLookup.Provider registries) {
@@ -100,6 +101,7 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
 
     ItemAmount freeze(HolderLookup.Provider registries) {
       return new ItemAmount(prototype, amount, chance, selector, "exact", preview, fixed, minimum, maximum, false)
+          .withAllocation(allocation)
           .capture(registries);
     }
   }
@@ -217,6 +219,9 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
       var item = (io == RecipeModifier.Io.INPUT ? itemInputs : itemOutputs).get(index);
       if (item.maximum != 0 || io == RecipeModifier.Io.INPUT && durableInputs.containsKey(index)) {
         throw owner.reject("Triggered items cannot combine random quantities or durability payment");
+      }
+      if (item.allocation != ItemAllocationMode.AUTO) {
+        throw owner.reject("Triggered items cannot use ordinary input allocation policies");
       }
       if (!item.preview.isEmpty()) {
         throw owner.reject("Triggered item rows cannot use an item preview");
@@ -348,6 +353,9 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
     requireMutable();
     if (last != LastRequirement.ITEM_INPUT) {
       throw owner.reject("consumeDurability requires the last appended item input");
+    }
+    if (itemInputs.getLast().allocation != ItemAllocationMode.AUTO) {
+      throw owner.reject("Durability payment cannot use ordinary input allocation policies");
     }
     int amount = (int) owner.integer(durability, "tool durability", 0, Integer.MAX_VALUE);
     var prototype = itemInputs.getLast().prototype;
@@ -778,6 +786,32 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
     );
   }
 
+  public KubeJSRecipeAdapterBuilder setInputAllocation(String allocation) {
+    requireMutable();
+    try {
+      var mode = ItemAllocationMode.parse(allocation);
+      if (last == LastRequirement.INGREDIENT_ARRAY) {
+        var group = ingredientArrays.getLast();
+        if (!group.resource().equals("item")) {
+          throw owner.reject("Allocation policy requires an item input");
+        }
+        var choices = group.alternatives().stream().map(choice -> choice.withAllocation(mode)).toList();
+        ingredientArrays.set(ingredientArrays.size() - 1,
+            new IngredientArrayData.Group(choices, group.chance(), group.parallelUnaffected(), group.selector(),
+                group.optional(), group.tooltips(), group.recipeModifiers()));
+      } else if (last == LastRequirement.ITEM_INPUT
+          && !durableInputs.containsKey(itemInputs.size() - 1)
+          && triggers.getOrDefault(triggerTarget(), TriggerSettings.NONE).tick() == 0) {
+        itemInputs.getLast().allocation = mode;
+      } else {
+        throw owner.reject("Allocation policy requires an ordinary item input");
+      }
+    } catch (RuntimeException invalid) {
+      throw owner.reject("Invalid adapter input allocation: " + invalid.getMessage());
+    }
+    return this;
+  }
+
   public KubeJSRecipeAdapterBuilder setMinMaxAmount(String minimum, String maximum) {
     return setItemRange(
         decimalInteger(minimum, "minimum item amount", 0),
@@ -916,7 +950,7 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
     return this;
   }
 
-  private void editLastFluid(java.util.function.UnaryOperator<FluidRequirement> edit) {
+  private void editLastFluid(UnaryOperator<FluidRequirement> edit) {
     var rows = switch (last) {
       case FLUID_INPUT -> fluidInputs;
       case FLUID_OUTPUT -> fluidOutputs;

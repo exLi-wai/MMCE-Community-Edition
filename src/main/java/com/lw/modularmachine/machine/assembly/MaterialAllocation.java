@@ -9,13 +9,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal capacitated matching of detached resource indices; no platform
  * access.
  */
-@ApiStatus.Internal
 final class MaterialAllocation {
   record Demand(long count, List<Integer> resources) {
     Demand {

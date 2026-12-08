@@ -4,9 +4,7 @@ import me.desht.pneumaticcraft.client.render.pressure_gauge.PressureGaugeRendere
 import me.desht.pneumaticcraft.lib.PneumaticValues;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class CompressedAirGauge {
   private CompressedAirGauge() {
   }

@@ -8,13 +8,11 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal client boundary; core screens never resolve optional chemical
  * classes.
  */
-@ApiStatus.Internal
 public final class ChemicalDisplay {
   public record Appearance(ResourceLocation texture, int tint, Component name) {
     public void draw(GuiGraphics graphics, int x, int y, int width, int height) {

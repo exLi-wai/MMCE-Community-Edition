@@ -1,6 +1,7 @@
 package com.lw.modularmachine.integration.kubejs;
 
 import com.lw.modularmachine.api.recipe.ItemAmount;
+import com.lw.modularmachine.api.recipe.ItemAllocationMode;
 import com.lw.modularmachine.machine.recipe.RecipeDeclaredObservers;
 import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
@@ -55,10 +56,8 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal server-recipe facade; only build attaches a native declaration. */
-@ApiStatus.Internal
 public final class KubeJSRecipeBuilder {
   private KubeJSRecipeBuilder() {
   }
@@ -413,9 +412,6 @@ public final class KubeJSRecipeBuilder {
 
     private RecipeBuilder addItemIgnoringComponents(ItemStack stack, long amount) {
       requireMutable();
-      if (!inputs.isEmpty()) {
-        throw new IllegalArgumentException("Item-only matching requires a single item input row");
-      }
       addItem(inputs, stack, amount);
       lastItem.match = "item";
       return this;
@@ -464,9 +460,6 @@ public final class KubeJSRecipeBuilder {
 
     private RecipeBuilder addItem(List<ItemRow> rows, ItemStack stack, long amount) {
       requireMutable();
-      if (rows == inputs && !inputs.isEmpty() && inputs.getFirst().match.equals("item")) {
-        throw new IllegalArgumentException("Item-only matching requires a single item input row");
-      }
       if (stack == null || stack.isEmpty() || amount <= 0) {
         throw new IllegalArgumentException("Machine recipe item requirement must not be empty");
       }
@@ -1240,6 +1233,25 @@ public final class KubeJSRecipeBuilder {
           KubeJSRecipeArguments.integer(maximum, "maximum item amount", 1, Long.MAX_VALUE));
     }
 
+    public RecipeBuilder setInputAllocation(String allocation) {
+      requireMutable();
+      var mode = ItemAllocationMode.parse(allocation);
+      if (last == LastRequirement.INGREDIENT_ARRAY) {
+        var group = ingredientArrays.getLast();
+        if (!group.resource().equals("item")) {
+          throw new IllegalStateException("Allocation policy requires an item input");
+        }
+        ingredientArrays.set(ingredientArrays.size() - 1,
+            new IngredientArrayData.Group(group.alternatives().stream().map(choice -> choice.withAllocation(mode)).toList(),
+                group.chance(), group.parallelUnaffected(), group.selector(), group.optional(), group.tooltips(), group.recipeModifiers()));
+      } else if (last == LastRequirement.ITEM && lastItem != null && inputs.contains(lastItem) && lastItem.triggerTime == 0) {
+        lastItem.allocation = mode;
+      } else {
+        throw new IllegalStateException("Allocation policy requires an ordinary item input");
+      }
+      return this;
+    }
+
     public RecipeBuilder setMinMaxAmount(String minimum, String maximum) {
       return setItemRange(
           KubeJSRecipeArguments.integer(minimum, "minimum item amount", 0, Long.MAX_VALUE),
@@ -1260,8 +1272,7 @@ public final class KubeJSRecipeBuilder {
             .map(
                 choice -> new IngredientArrayData.Choice(
                     choice.resource(),
-                    choice.item(),
-                    choice.fluid(),
+                    choice.prototype(),
                     choice.chemical(),
                     max,
                     choice.chance(),
@@ -1269,7 +1280,9 @@ public final class KubeJSRecipeBuilder {
                     choice.modifiers(),
                     min,
                     max,
-                    choice.match()))
+                    choice.match(),
+                    choice.ingredient(),
+                    choice.allocation()))
             .toList();
         ingredientArrays.set(
             ingredientArrays.size() - 1,
@@ -1433,7 +1446,7 @@ public final class KubeJSRecipeBuilder {
                   row.parallelUnaffected,
                   row.minAmount,
                   row.maxAmount,
-                  row.ignoreOutputCheck))
+                  row.ignoreOutputCheck).withAllocation(row.allocation))
           .toList();
     }
 

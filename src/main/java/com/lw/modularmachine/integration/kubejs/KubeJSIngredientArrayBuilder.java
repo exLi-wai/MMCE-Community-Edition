@@ -3,6 +3,9 @@ package com.lw.modularmachine.integration.kubejs;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.recipe.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
+ import com.lw.modularmachine.api.recipe.ItemAllocationMode;
+import com.lw.modularmachine.api.recipe.RecipeStackPrototype;
+import com.lw.modularmachine.machine.recipe.RecipeItemIngredients;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.machine.recipe.RecipeScriptCallbacks;
 import dev.latvian.mods.rhino.util.HideFromJS;
@@ -22,7 +25,6 @@ import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.common.crafting.CompoundIngredient;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
-import org.jetbrains.annotations.ApiStatus;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
@@ -30,7 +32,6 @@ import java.util.TreeMap;
 import net.minecraft.tags.TagKey;
 
 /** Internal script facade for homogeneous input alternatives. */
-@ApiStatus.Internal
 public final class KubeJSIngredientArrayBuilder {
   private static final AtomicLong IDS = new AtomicLong();
 
@@ -280,6 +281,11 @@ public final class KubeJSIngredientArrayBuilder {
       return this;
     }
 
+    public IngredientArrayPrimer setAllocation(String allocation) {
+      requireItem().allocation = ItemAllocationMode.parse(allocation);
+      return this;
+    }
+
     public IngredientArrayPrimer setMinMaxAmount(Number min, Number max) {
       return setMinMaxAmount(
           KubeJSRecipeArguments.integer(min, "minimum ingredient amount", 0, Long.MAX_VALUE),
@@ -430,6 +436,7 @@ public final class KubeJSIngredientArrayBuilder {
     private long minAmount;
     private Ingredient ingredient;
     private double chance = 1;
+    private ItemAllocationMode allocation = ItemAllocationMode.AUTO;
     private ResourceLocation checker;
     private final List<ResourceLocation> modifiers = new ArrayList<>();
 
@@ -447,9 +454,13 @@ public final class KubeJSIngredientArrayBuilder {
         resolved.add(snapshot(Optional.ofNullable(item), "exact"));
         return;
       }
-      var candidates = itemCandidates(ingredient, registries);
-      for (var prototype : use == SnapshotUse.OUTPUT ? candidates.subList(0, 1) : candidates) {
-        resolved.add(snapshot(Optional.of(prototype), use == SnapshotUse.OUTPUT ? "exact" : "item"));
+      if (use == SnapshotUse.INPUT) {
+        resolved.add(new IngredientArrayData.Choice(resource,
+            RecipeStackPrototype.of(Optional.empty(), Optional.empty()), Optional.empty(), amount, chance,
+            Optional.ofNullable(checker), modifiers, minAmount, amount, "item",
+            Optional.of(RecipeItemIngredients.capture(ingredient)), allocation));
+      } else {
+        resolved.add(snapshot(Optional.of(itemCandidates(ingredient, registries).getFirst()), "exact"));
       }
     }
 
@@ -465,15 +476,15 @@ public final class KubeJSIngredientArrayBuilder {
           modifiers,
           minAmount,
           amount,
-          match);
+          match).withAllocation(allocation);
     }
   }
 
   static List<ItemStack> itemCandidates(Ingredient ingredient, HolderLookup.Provider registries) {
     var items = new TreeMap<ResourceLocation, ItemStack>();
     collectItems(ingredient, registries, items, Collections.newSetFromMap(new IdentityHashMap<>()), 0);
-    if (items.isEmpty() || items.size() > IngredientArrayData.MAX_ALTERNATIVES) {
-      throw new IllegalArgumentException("Item ingredients need 1..256 resolved native item candidates");
+    if (items.isEmpty() || items.size() > IngredientArrayData.MAX_UNIFORM_ITEMS) {
+      throw new IllegalArgumentException("Item ingredients need 1..16384 resolved native item candidates");
     }
 
     return List.copyOf(items.values());

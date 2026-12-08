@@ -76,7 +76,8 @@ public final class FluidRowRoutingGameTests {
         sequence.thenWaitUntil(
             () -> helper.assertTrue(
                 !controller.runSet(THREAD).runs().isEmpty(),
-                "The factory did not start after both tanks were filled"))
+                "The factory did not start after both tanks were filled: "
+                    + controller.threadConfiguration().scheduler().channel(THREAD)))
             .thenExecute(
                 () -> helper.assertTrue(
                     controller.runSet(THREAD).runs().size() == 2,

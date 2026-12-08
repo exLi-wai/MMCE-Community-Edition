@@ -3,13 +3,11 @@ package com.lw.modularmachine.storage;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import java.util.Objects;
 import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Owned long-quantity storage. Platform callbacks never run while a lease is
  * held.
  */
-@ApiStatus.Internal
 public final class TransactionalChemicalTank {
   private final long capacity;
   private final Runnable threadCheck;

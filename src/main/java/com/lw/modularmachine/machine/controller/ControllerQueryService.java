@@ -21,13 +21,11 @@ import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Main-thread detached capture; explicit pattern captures own and release their
  * cursors.
  */
-@ApiStatus.Internal
 public final class ControllerQueryService {
   private ControllerQueryService() {
   }

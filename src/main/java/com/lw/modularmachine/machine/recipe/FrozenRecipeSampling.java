@@ -1,89 +1,236 @@
 package com.lw.modularmachine.machine.recipe;
 
 import java.util.Random;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import org.jetbrains.annotations.ApiStatus;
 
-/**
- * Deterministic frozen output sampling; input/output random streams stay
- * independent.
- */
-@ApiStatus.Internal
+/** Deterministic frozen output streams, resumed without changing draw order. */
 final class FrozenRecipeSampling {
   private FrozenRecipeSampling() {
   }
 
   static ListTag sampledOutputs(ListTag source, long seed, int instances) {
-    var random = new Random(seed);
-    var result = new ListTag();
-    for (int i = 0; i < source.size(); i++) {
-      var row = source.getCompound(i);
-      double chance = row.contains("chance", Tag.TAG_DOUBLE) ? row.getDouble("chance") : 1.0D;
-      int attempts = row.getBoolean("parallel_unaffected") ? 1 : instances;
-      long total = 0;
-      long max = row.getLong("amount");
-      long min = row.getLong("max_amount") > 0 ? row.getLong("min_amount") : max;
-      if (chance >= 1 && min == max) {
-        total = Math.multiplyExact(max, attempts);
-      } else if (chance > 0) {
-        for (int attempt = 0; attempt < attempts; attempt++) {
-          if (chance >= 1 || random.nextDouble() < chance) {
-            long quantity = min == max ? max : sampleRange(random, min, max);
-            total = Math.addExact(total, quantity);
-          }
-        }
+    try (var cursor = new ItemCursor(source, seed, instances)) {
+      while (!cursor.complete()) {
+        cursor.advance(Integer.MAX_VALUE);
       }
-      if (total == 0) {
-        continue;
-      }
-      var copy = row.copy();
-      copy.putLong("amount", total);
-      copy.remove("chance");
-      copy.remove("parallel_unaffected");
-      copy.remove("min_amount");
-      copy.remove("max_amount");
-      result.add(copy);
+      return cursor.takeResult();
     }
-    return result;
-  }
-
-  private static long sampleRange(Random random, long minimum, long maximum) {
-    long width = maximum - minimum + 1;
-    if (width <= 0) {
-      return random.nextLong() & Long.MAX_VALUE;
-    }
-    return minimum + random.nextLong(width);
   }
 
   static ListTag sampledFluids(ListTag source, long seed, int instances, boolean input) {
-    var random = new Random(seed ^ (input ? 0x52AA06AB184ECB22L : 0x73BFE15FD01F13B7L));
-    var result = new ListTag();
-    for (int index = 0; index < source.size(); index++) {
-      var row = source.getCompound(index);
-      double chance = row.contains("chance", Tag.TAG_ANY_NUMERIC) ? row.getDouble("chance") : 1;
-      int attempts = row.getBoolean("parallel_unaffected") ? 1 : instances;
-      int successes = chance >= 1 ? attempts : 0;
-      if (chance > 0 && chance < 1) {
-        for (int attempt = 0; attempt < attempts; attempt++) {
-          if (random.nextDouble() < chance) {
-            successes++;
+    try (var cursor = new FluidCursor(source, seed, instances, input)) {
+      while (!cursor.complete()) {
+        cursor.advance(Integer.MAX_VALUE);
+      }
+      return cursor.takeResult();
+    }
+  }
+
+  /** Borrows private frozen NBT; completion transfers its new result once. */
+  abstract static class Cursor implements AutoCloseable {
+    enum Phase {
+      ROW,
+      DRAW,
+      RANGE,
+      EMIT,
+      DONE
+    }
+
+    ListTag source;
+    ListTag result = new ListTag();
+    Random random;
+    CompoundTag row;
+    Phase phase = Phase.ROW;
+    final int instances;
+    int index;
+    int attempts;
+    int attempt;
+    double chance;
+    boolean closed;
+
+    Cursor(ListTag source, long seed, int instances) {
+      if (instances < 1) {
+        throw new IllegalArgumentException("Invalid frozen output instances");
+      }
+      this.source = source;
+      this.instances = instances;
+      random = new Random(seed);
+    }
+
+    final boolean complete() {
+      return !closed && phase == Phase.DONE;
+    }
+
+    final int advance(int budget) {
+      if (closed || budget < 0) {
+        throw new IllegalArgumentException("Closed frozen output sampling or negative budget");
+      }
+      int used = 0;
+      while (!complete() && used < budget) {
+        used++;
+        switch (phase) {
+          case ROW -> {
+            if (index == source.size()) {
+              phase = Phase.DONE;
+              source = null;
+              random = null;
+              row = null;
+            } else {
+              row = source.getCompound(index++);
+              attempts = row.getBoolean("parallel_unaffected") ? 1 : instances;
+              attempt = 0;
+              beginRow();
+            }
           }
+          case DRAW -> draw();
+          case RANGE -> range();
+          case EMIT -> {
+            emit();
+            row = null;
+            phase = Phase.ROW;
+          }
+          default -> throw new IllegalStateException("Invalid frozen output sampling phase");
         }
       }
-      if (successes == 0) {
-        continue;
-      }
-      int fullAmount = row.getInt("amount");
-      if (fullAmount % attempts != 0) {
-        throw new IllegalArgumentException("Frozen fluid quantity is not an exact per-instance demand");
-      }
-      var copy = row.copy();
-      copy.putInt("amount", Math.multiplyExact(fullAmount / attempts, successes));
-      copy.remove("chance");
-      copy.remove("parallel_unaffected");
-      result.add(copy);
+      return used;
     }
-    return result;
+
+    final ListTag takeResult() {
+      if (!complete() || result == null) {
+        throw new IllegalStateException("Frozen output sampling is incomplete or consumed");
+      }
+      var completed = result;
+      result = null;
+      return completed;
+    }
+
+    abstract void beginRow();
+    abstract void draw();
+    abstract void emit();
+
+    void range() {
+      throw new IllegalStateException("This frozen row has no random range");
+    }
+
+    @Override
+    public final void close() {
+      closed = true;
+      source = null;
+      result = null;
+      random = null;
+      row = null;
+    }
+  }
+
+  static final class ItemCursor extends Cursor {
+    private long total;
+    private long maximum;
+    private long minimum;
+
+    ItemCursor(ListTag source, long seed, int instances) {
+      super(source, seed, instances);
+    }
+
+    @Override
+    void beginRow() {
+      chance = row.contains("chance", Tag.TAG_DOUBLE) ? row.getDouble("chance") : 1.0D;
+      maximum = row.getLong("amount");
+      minimum = row.getLong("max_amount") > 0 ? row.getLong("min_amount") : maximum;
+      total = 0;
+      if (chance >= 1 && minimum == maximum) {
+        total = Math.multiplyExact(maximum, attempts);
+        phase = Phase.EMIT;
+      } else if (chance >= 1) {
+        phase = Phase.RANGE;
+      } else if (chance > 0) {
+        phase = Phase.DRAW;
+      } else {
+        phase = Phase.EMIT;
+      }
+    }
+
+    @Override
+    void draw() {
+      if (random.nextDouble() < chance) {
+        if (minimum != maximum) {
+          phase = Phase.RANGE;
+          return;
+        }
+        total = Math.addExact(total, maximum);
+      }
+      nextAttempt();
+    }
+
+    @Override
+    void range() {
+      long width = maximum - minimum + 1;
+      long quantity = width <= 0 ? random.nextLong() & Long.MAX_VALUE : minimum + random.nextLong(width);
+      total = Math.addExact(total, quantity);
+      nextAttempt();
+    }
+
+    private void nextAttempt() {
+      attempt++;
+      if (attempt == attempts) {
+        phase = Phase.EMIT;
+      } else {
+        phase = chance >= 1 ? Phase.RANGE : Phase.DRAW;
+      }
+    }
+
+    @Override
+    void emit() {
+      if (total != 0) {
+        var copy = row.copy();
+        copy.putLong("amount", total);
+        copy.remove("chance");
+        copy.remove("parallel_unaffected");
+        copy.remove("min_amount");
+        copy.remove("max_amount");
+        result.add(copy);
+      }
+    }
+  }
+
+  static final class FluidCursor extends Cursor {
+    private int successes;
+
+    FluidCursor(ListTag source, long seed, int instances, boolean input) {
+      super(source, seed ^ (input ? 0x52AA06AB184ECB22L : 0x73BFE15FD01F13B7L), instances);
+    }
+
+    @Override
+    void beginRow() {
+      chance = row.contains("chance", Tag.TAG_ANY_NUMERIC) ? row.getDouble("chance") : 1;
+      successes = chance >= 1 ? attempts : 0;
+      phase = chance > 0 && chance < 1 ? Phase.DRAW : Phase.EMIT;
+    }
+
+    @Override
+    void draw() {
+      if (random.nextDouble() < chance) {
+        successes++;
+      }
+      if (++attempt == attempts) {
+        phase = Phase.EMIT;
+      }
+    }
+
+    @Override
+    void emit() {
+      if (successes > 0) {
+        int full = row.getInt("amount");
+        if (full % attempts != 0) {
+          throw new IllegalArgumentException("Frozen fluid quantity is not an exact per-instance demand");
+        }
+        var copy = row.copy();
+        copy.putInt("amount", Math.multiplyExact(full / attempts, successes));
+        copy.remove("chance");
+        copy.remove("parallel_unaffected");
+        result.add(copy);
+      }
+    }
   }
 }

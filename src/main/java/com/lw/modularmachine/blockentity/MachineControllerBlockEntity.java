@@ -78,7 +78,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.network.PacketDistributor;
-import org.jetbrains.annotations.ApiStatus;
 
 public final class MachineControllerBlockEntity extends BlockEntity implements MenuProvider, UpgradeBusOwner, ControllerScriptStateOwner, ControllerCommandSubject {
   private final GenericControllerDiscovery genericDiscovery = new GenericControllerDiscovery();
@@ -194,6 +193,10 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
       return RecipeSearch.begin(MachineControllerBlockEntity.this, catalog).orElse(null);
     }
     @Override
+    public RecipeSearch beginSearch(RecipeCatalog catalog, RecipeSearch.IndexContinuation continuation) {
+      return RecipeSearch.begin(MachineControllerBlockEntity.this, catalog, continuation).orElse(null);
+    }
+    @Override
     public void started() {
       execution.started();
     }
@@ -211,12 +214,10 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
   }
 
   @Override
-  @ApiStatus.Internal
   public ControllerOwnershipState ownershipState() {
     return ownership;
   }
 
-  @ApiStatus.Internal
   public PatternRunSources patternRunSources() {
     return patternRunSources;
   }
@@ -239,13 +240,11 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
   }
 
   @Override
-  @ApiStatus.Internal
   public ControllerCommandState commandState() {
     return commandState;
   }
 
   @Override
-  @ApiStatus.Internal
   public boolean commandExecutionAllowed() {
     return commandState.valid()
         && schemaSupported()
@@ -254,7 +253,6 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
   }
 
   @Override
-  @ApiStatus.Internal
   public void initializePlayerOwner(UUID playerId) {
     ControllerOwnershipService.requireInitialization(this);
     checkBlueprintWrite();
@@ -355,7 +353,6 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
     refreshAppearanceState();
   }
 
-  @ApiStatus.Internal
   public void refreshAppearanceState() {
     if (!(level instanceof ServerLevel server) || !(getBlockState().getBlock() instanceof MachineControllerBlock)) {
       return;
@@ -468,7 +465,6 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
   }
 
   @Override
-  @ApiStatus.Internal
   public ControllerScriptState scriptState() {
     if (level instanceof ServerLevel server) {
       ServerThreadGuard.require(server, "Controller script state read");
@@ -478,13 +474,11 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
   }
 
   @Override
-  @ApiStatus.Internal
   public boolean scriptStateAvailable() {
     return schemaSupported();
   }
 
   @Override
-  @ApiStatus.Internal
   public boolean scriptStateEditingAllowed() {
     if (!(level instanceof ServerLevel server)) {
       return false;
@@ -502,7 +496,6 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
   }
 
   @Override
-  @ApiStatus.Internal
   public boolean replaceControllerScriptState(ControllerScriptState expected, ControllerScriptState replacement) {
     Objects.requireNonNull(expected, "expected");
     Objects.requireNonNull(replacement, "replacement");
@@ -529,7 +522,6 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
   }
 
   @Override
-  @ApiStatus.Internal
   public boolean clearControllerScriptState() {
     if (!scriptStateEditingAllowed()) {
       return false;
@@ -543,7 +535,6 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
   }
 
   /** Client presentation data, independent from saved server script state. */
-  @ApiStatus.Internal
   public String clientCustomData() {
     return clientVisualData == null ? "{}" : clientVisualData.customData();
   }
@@ -694,7 +685,6 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
     return registration;
   }
 
-  @ApiStatus.Internal
   public ControllerRunState runState() {
     return runState;
   }

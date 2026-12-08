@@ -15,13 +15,11 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.StringRepresentable;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal whitelist-only item data. Compatibility metadata never changes a
  * target machine identity.
  */
-@ApiStatus.Internal
 public record ConfigurationCardData(
     int version,
     Kind kind,

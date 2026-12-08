@@ -32,13 +32,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.registries.DeferredHolder;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.menu.LegacyHatchMenu;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.world.entity.player.Player;
 
-@ApiStatus.Internal
 public abstract class StarlightHatch<N extends TransmissionNode> extends TileEntityNetwork<N, TileEntityNetwork.Data> implements MachineColorable, TickingRecipeHatchBlock.ServerTicking, KeyedResourcePort {
   public static final ResourceLocation SKY = ResourceLocation.fromNamespaceAndPath("mmcece", "sky");
   public static final ResourceLocation UNATTUNED = ResourceLocation.fromNamespaceAndPath("mmcece", "unattuned");

@@ -19,10 +19,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal bounded persistence for command claims and deferred actions. */
-@ApiStatus.Internal
 public final class ControllerCommandState {
   public static final String NBT_KEY = "controller_command_actions";
   public static final int MAX_PENDING = 128;

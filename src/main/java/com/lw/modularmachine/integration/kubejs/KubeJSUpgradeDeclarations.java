@@ -1,6 +1,5 @@
 package com.lw.modularmachine.integration.kubejs;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.recipe.RecipeModifiers;
 import com.mojang.serialization.JsonOps;
@@ -35,7 +34,6 @@ import net.minecraft.world.item.ItemStack;
  * Script-only parsing and mutable builders; publishes a closed upgrade-domain
  * snapshot.
  */
-@ApiStatus.Internal
 public final class KubeJSUpgradeDeclarations {
   private static final ThreadLocal<Registration> ACTIVE = new ThreadLocal<>();
   private KubeJSUpgradeDeclarations() {

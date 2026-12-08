@@ -10,10 +10,8 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.function.Supplier;
 import net.minecraft.world.level.block.Block;
-import org.jetbrains.annotations.ApiStatus;
 import java.util.stream.Stream;
 
-@ApiStatus.Internal
 public final class KeyedRecipeResources {
   public static final KeyedRecipeExecution ESSENTIA = new KeyedRecipeExecution(
       RecipeResourceDefinitions.ESSENTIA,

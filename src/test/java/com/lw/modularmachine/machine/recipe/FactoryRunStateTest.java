@@ -3,12 +3,16 @@ package com.lw.modularmachine.machine.recipe;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.factory.FactoryRunState;
+import com.lw.modularmachine.machine.factory.FactoryRunSet;
 import com.lw.modularmachine.machine.factory.FactoryThreadConfiguration;
 import com.lw.modularmachine.machine.factory.FactoryThreadState;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -81,6 +85,136 @@ class FactoryRunStateTest {
     assertFalse(host.runs.applyRunFailureDecisionsIfSame("a", original, Map.of(), Set.of(second.runId())));
     assertTrue(host.runs.applyRunFailureDecisionsIfSame("a", host.runs.runSet("a"), Map.of(), Set.of(second.runId())));
     assertTrue(host.runs.view().isEmpty());
+  }
+
+  @Test
+  void everyValidRunRemovalPathPreservesRejectedEntriesAndBlocksNewStarts() {
+    for (int removal = 0; removal < 3; removal++) {
+      var host = new Host();
+      var invalid = run(2).save();
+      invalid.putInt("schema", 99);
+      var rejected = entry(invalid);
+      rejected.putString("paid_marker", "keep original");
+      var entries = new ListTag();
+      entries.add(entry(run(1).save()));
+      entries.add(rejected);
+      host.runs.load(saved(Map.of("a", entries)), null);
+      var set = host.runs.runSet("a");
+      assertEquals(1, set.runs().size());
+      assertEquals(1, host.runs.rejectedRunCount());
+      switch (removal) {
+        case 0 -> assertTrue(host.runs.removeRunIfSame("a", set.runs().getFirst()));
+        case 1 -> assertTrue(host.runs.removeRunSetIfSame("a", set));
+        case 2 -> assertTrue(host.runs.applyRunFailureDecisionsIfSame("a", set, Map.of(), Set.of(set.runs().getFirst().runId())));
+        default -> throw new AssertionError("Unknown removal path");
+      }
+      assertTrue(host.runs.runSet("a").runs().isEmpty());
+      assertTrue(host.runs.runSet("a").hasRejectedEntries());
+      assertFalse(host.runs.view().isEmpty());
+      assertFalse(host.runs.beginRunStart("a"));
+      assertThrows(IllegalStateException.class, () -> host.threads.replaceThreads(List.of()));
+      var persisted = new CompoundTag();
+      host.runs.save(persisted);
+      assertEquals(rejected, persisted.getList("runs", Tag.TAG_COMPOUND).getCompound(0)
+          .getList("set", Tag.TAG_COMPOUND).getCompound(0));
+      host.runs.load(persisted, null);
+      assertEquals(rejected, host.runs.runSet("a").rejectedEntries().getFirst().payload());
+      assertEquals(FactoryThreadState.State.INVALID, host.threads.scheduler().channel("a").state());
+      assertEquals(FactoryThreadState.Reason.CHECK_ERROR, host.threads.scheduler().channel("a").reason());
+    }
+  }
+
+  @Test
+  void replacementBatchCannotDropTheOwnersRejectedEntries() {
+    var host = new Host();
+    var invalid = run(2).save();
+    invalid.putInt("schema", 99);
+    var entries = new ListTag();
+    entries.add(entry(run(1).save()));
+    entries.add(entry(invalid));
+    host.runs.load(saved(Map.of("a", entries)), null);
+    var expected = host.runs.runSet("a");
+    var advanced = expected.runs().getFirst().advanced(1);
+
+    assertTrue(host.runs.replaceRunSetIfSame("a", expected, FactoryRunSet.ofRuns(List.of(advanced))));
+    assertEquals(List.of(advanced), host.runs.runSet("a").runs());
+    assertEquals(entry(invalid), host.runs.runSet("a").rejectedEntries().getFirst().payload());
+    assertFalse(host.runs.replaceRunSetIfSame("a", expected, FactoryRunSet.empty()));
+  }
+
+  @Test
+  void duplicateRunUuidsAcrossThreadsQuarantineAllAliasesAndRestoreUnrelatedRuns() {
+    var host = new Host();
+    host.threads.replaceThreads(List.of(thread("a"), thread("b"), thread("c")));
+    var duplicate = new ListTag();
+    duplicate.add(entry(run(1).save()));
+    var independent = new ListTag();
+    independent.add(entry(run(3).save()));
+
+    host.runs.load(saved(Map.of("a", duplicate, "b", duplicate.copy(), "c", independent)), null);
+
+    assertTrue(host.runs.runSet("a").runs().isEmpty());
+    assertTrue(host.runs.runSet("b").runs().isEmpty());
+    assertEquals(2, host.runs.rejectedRunCount());
+    assertEquals(new UUID(1, 3), host.runs.runSet("c").runs().getFirst().runId());
+    assertFalse(host.runs.beginRunStart("a"));
+    assertFalse(host.runs.beginRunStart("b"));
+    assertEquals(FactoryThreadState.State.RUNNING, host.threads.scheduler().channel("c").state());
+  }
+
+  @Test
+  void invalidThreadDirectoryDoesNotPartiallyReplaceCurrentPaidState() {
+    var host = new Host();
+    assertTrue(host.runs.beginRunStart("a"));
+    host.runs.installRun("a", run(1));
+    host.runs.finishRunStart("a", true);
+    var original = host.runs.runSet("a");
+    var entries = new ListTag();
+    entries.add(entry(run(2).save()));
+
+    assertThrows(IllegalArgumentException.class, () -> host.runs.load(saved(Map.of("missing", entries)), null));
+    assertSame(original, host.runs.runSet("a"));
+    assertEquals(0, host.runs.rejectedRunCount());
+  }
+
+  @Test
+  void aNestedRunForAnotherMachineIsPreservedWithoutExecutingIt() {
+    var host = new Host();
+    var foreign = run(2).save();
+    foreign.putString("machine", "mmcece:other");
+    foreign.getCompound("definition").putString("machine", "mmcece:other");
+    var entries = new ListTag();
+    entries.add(entry(run(1).save()));
+    entries.add(entry(foreign));
+
+    host.runs.load(saved(Map.of("a", entries)), null);
+
+    assertEquals(List.of(new UUID(1, 1)), host.runs.runSet("a").runs().stream().map(FrozenRecipeRun::runId).toList());
+    assertEquals(entry(foreign), host.runs.runSet("a").rejectedEntries().getFirst().payload());
+  }
+
+  private static FactoryThreadState thread(String id) {
+    return new FactoryThreadState(id, ResourceLocation.parse("mmcece:test"), null, true, 0, 1, 0,
+        FactoryThreadState.State.IDLE, FactoryThreadState.Reason.NONE, 0, UpgradeSnapshot.identity(0));
+  }
+
+  private static CompoundTag entry(CompoundTag run) {
+    var entry = new CompoundTag();
+    entry.put("run", run);
+    return entry;
+  }
+
+  private static CompoundTag saved(Map<String, ListTag> sets) {
+    var root = new CompoundTag();
+    var entries = new ListTag();
+    sets.forEach((thread, set) -> {
+      var entry = new CompoundTag();
+      entry.putString("thread", thread);
+      entry.put("set", set);
+      entries.add(entry);
+    });
+    root.put("runs", entries);
+    return root;
   }
 
   private static final class Host implements FactoryThreadConfiguration.Host, FactoryRunState.Host {
@@ -172,7 +306,7 @@ class FactoryRunStateTest {
     }
     @Override
     public boolean hasPaidRuns(String threadId) {
-      return !runs.runSet(threadId).runs().isEmpty();
+      return !runs.runSet(threadId).isEmpty();
     }
     @Override
     public boolean hasStartingThreads() {

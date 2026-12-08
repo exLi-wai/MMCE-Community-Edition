@@ -30,13 +30,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal main-thread capture and detached, conditionally published export
  * work.
  */
-@ApiStatus.Internal
 public final class RangedSelectionTask {
   private static final Set<RangedSelectionTask> ACTIVE = Collections.newSetFromMap(new IdentityHashMap<>());
   private final ServerPlayer player;

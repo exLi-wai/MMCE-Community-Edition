@@ -1,0 +1,35 @@
+package com.lw.modularmachine.machine.recipe;
+
+import com.google.gson.JsonParser;
+import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
+import java.util.Map;
+import net.minecraft.resources.ResourceLocation;
+
+/** Test-only access to the same frozen declaration builder used by paid starts. */
+public final class MeteorRunFixtures {
+  private MeteorRunFixtures() {
+  }
+
+  public static FrozenRecipeRun prepare(RecipeExecutionTicket ticket, int index) {
+    if (!ticket.ports().isEmpty()) {
+      throw new IllegalArgumentException("The external-only meteor fixture must have no native logical ports");
+    }
+    var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+        {"machine":"mmcece:test_meteor_budgeted_output","duration":1,
+         "inputs":[],"outputs":[],"meteor_output":{"catalyst":"minecraft:iron_block","count":1}}
+        """).getAsJsonObject(), ticket.level().registryAccess()));
+
+    return FrozenRecipeFactory.prepare(
+        ResourceLocation.parse("mmcece:meteor_budget_run_" + index),
+        recipe,
+        0,
+        ticket.level().registryAccess(),
+        ticket.ports(),
+        ticket.level().getGameTime(),
+        UpgradeSnapshot.identity(0),
+        InputGroup.SHARED,
+        1,
+        Map.of(),
+        null).run();
+  }
+}

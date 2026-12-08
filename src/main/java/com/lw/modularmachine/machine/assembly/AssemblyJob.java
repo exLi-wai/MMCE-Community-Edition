@@ -13,10 +13,8 @@ import java.util.concurrent.CompletableFuture;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Mutable survival task; owns demand, planning, retry and report lifetimes. */
-@ApiStatus.Internal
 final class AssemblyJob {
   final StructureService.StructureSubject owner;
   final AssemblyPattern pattern;

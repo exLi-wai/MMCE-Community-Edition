@@ -23,13 +23,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal node lifecycle and powered transfers; never exposes network stock as
  * recipe stock.
  */
-@ApiStatus.Internal
 final class Ae2Connection implements MachineNetworkPlatform.Connection, IInWorldGridNodeHost, IActionHost {
   private static final IGridNodeListener<Ae2Connection> LISTENER = new IGridNodeListener<>() {
     @Override

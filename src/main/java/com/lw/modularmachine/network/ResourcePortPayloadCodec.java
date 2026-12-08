@@ -9,10 +9,8 @@ import static com.lw.modularmachine.network.MachinePayloads.ResourcePortActionPa
 import static com.lw.modularmachine.network.MachinePayloads.ResourcePortStatusPayload;
 import static com.lw.modularmachine.network.MachinePayloadText.readText;
 import static com.lw.modularmachine.network.MachinePayloadText.writeText;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Resource port status and action wire layout and bounds. */
-@ApiStatus.Internal
 final class ResourcePortPayloadCodec {
   private ResourcePortPayloadCodec() {
   }

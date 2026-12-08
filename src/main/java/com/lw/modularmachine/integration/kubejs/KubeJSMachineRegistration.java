@@ -15,12 +15,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal side-specific declarations under the original MMEvents event group.
  */
-@ApiStatus.Internal
 public final class KubeJSMachineRegistration implements KubeEvent {
   private final boolean clientSide;
   private final KubeJSMachineEventRegistration server = new KubeJSMachineEventRegistration();

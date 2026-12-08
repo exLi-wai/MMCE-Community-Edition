@@ -5,9 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class MeteorHatchBlock extends TickingRecipeHatchBlock {
   public MeteorHatchBlock(Properties properties) {
     super(properties, MeteorHatchBlockEntity::new);

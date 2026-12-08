@@ -1,12 +1,10 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
 
 /** Shared reentry guard for read-only upgrade predicates and notifications. */
-@ApiStatus.Internal
 final class UpgradeCallbackGuard {
   private static final Set<UpgradeBusOwner> ACTIVE = Collections.newSetFromMap(new IdentityHashMap<>());
   private static int descriptions;

@@ -40,7 +40,6 @@ import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Validated candidates are staged by prospective RecipeManager; only current
@@ -142,7 +141,7 @@ public final class MachineRecipeService {
       });
       recipeCandidates = combined;
     }
-    var machines = StructureService.definitionsSnapshot();
+    var machines = StructureService.definitionsSnapshot(manager);
     var omittedMachines = new LinkedHashMap<ResourceLocation, Set<ResourceLocation>>();
     var resolvedNative = nativeOwners
         .resolve(machines.keySet(), previous == null ? Map.of() : previous.prepared.nativeOwners(), omittedMachines);
@@ -166,12 +165,19 @@ public final class MachineRecipeService {
       }
       sources.put(entry.getKey(), imports.sources().get(entry.getKey()));
     }
+    // Resolve against this reload's tags before templates and indexes are built.
+    // Serialized tag IDs alone are insufficient to reuse a previous generation.
+    for (var entry : sources.entrySet()) {
+      var resolved = RecipeItemMatcherCompilation.resolve(entry.getValue(), tags);
+      entry.setValue(resolved);
+      actual.put(entry.getKey(), MachineRecipeCompiler.compile(resolved));
+    }
     var candidates = new HashMap<ResourceLocation, List<RecipeCandidate<ItemResourceKey>>>();
     var effective = new LinkedHashMap<ResourceLocation, MachineRecipe>();
     var templates = new LinkedHashMap<ResourceLocation, RecipeModifierTemplate>();
     for (var entry : actual.entrySet()) {
       var original = entry.getValue();
-      var machine = StructureService.definition(original.machineId());
+      var machine = machines.get(original.machineId());
       if (machine == null) {
         throw new IllegalArgumentException(entry.getKey() + ": Unknown machine " + original.machineId());
       }
@@ -207,7 +213,12 @@ public final class MachineRecipeService {
     var catalogs = prepareCatalogs(candidates, effective, previousCatalogs);
     boolean changed = recipeCandidates != originalRecipes
         || !imports.recipes().isEmpty()
-        || effective.entrySet().stream().anyMatch(entry -> entry.getValue() != actual.get(entry.getKey()));
+        || recipeCandidates.stream().anyMatch(holder -> {
+          // Staged matcher resolution also replaces native definitions in actual.
+          // Compare against the holders that would otherwise remain installed.
+          var replacement = effective.get(holder.id());
+          return replacement != null && replacement != holder.value();
+        });
     if (!RecipeAdapterScriptSources.isCurrent(imports.scriptRevision())) {
       throw new IllegalStateException("Recipe adapter scripts changed before recipe publication");
     }
@@ -230,7 +241,7 @@ public final class MachineRecipeService {
       manager.replaceRecipes(replacements);
     }
     var candidate = new Prepared(
-        StructureService.definitionEpoch(),
+        StructureService.definitionEpoch(manager),
         new CheckedRecipeView(),
         catalogs,
         Map.copyOf(effective),
@@ -244,6 +255,7 @@ public final class MachineRecipeService {
         entry -> entry.getKey() != manager
             && ACTIVE.values().stream().noneMatch(active -> active.manager == entry.getKey()));
     PREPARED.put(manager, candidate);
+    StructureService.commitStagedDefinitions(server, manager);
   }
 
   /**
@@ -482,7 +494,6 @@ public final class MachineRecipeService {
   /**
    * Internal controller-local revocation; paid runs retain their frozen recipe.
    */
-  @ApiStatus.Internal
   public static void invalidateControllerScriptData(StructureService.StructureSubject owner) {
     if (!(owner.structureLevel() instanceof ServerLevel level)) {
       return;
@@ -509,7 +520,6 @@ public final class MachineRecipeService {
   }
 
   /** Resolves conditional ingredient rules from the original declaration once. */
-  @ApiStatus.Internal
   public static Optional<MachineRecipe> resolveIngredientSource(StructureService.StructureSubject owner, RecipeCatalog catalog, ResourceLocation id, List<RecipeModifier> extraRules) {
     if (!(owner.structureLevel() instanceof ServerLevel level)) {
       return Optional.empty();
@@ -646,12 +656,34 @@ public final class MachineRecipeService {
     return next;
   }
 
+  /**
+   * Restore the last published recipe table when this listener rejects a
+   * prospective generation after RecipeManager has already applied it.
+   *
+   * <p>The published catalog remains authoritative; rebuilding the manager
+   * view only re-establishes the identity fence used by {@link #current}.</p>
+   */
+  static void retainPublishedAfterRejection(RecipeManager manager) {
+    var server = ServerLifecycleHooks.getCurrentServer();
+    if (server == null) {
+      return;
+    }
+    ServerThreadGuard.require(server, "Recipe catalog rejection recovery");
+    var published = ACTIVE.get(server);
+    if (published == null || published.manager != manager) {
+      return;
+    }
+    manager.replaceRecipes(published.retainedRecipes);
+    published.recipeView = manager.getRecipes();
+  }
+
   private static final class Published {
     static final int MAX_MODIFIED_CATALOGS = 16;
     final MinecraftServer server;
     final RecipeManager manager;
     final Prepared prepared;
-    final Collection<RecipeHolder<?>> recipeView;
+    final List<RecipeHolder<?>> retainedRecipes;
+    Collection<RecipeHolder<?>> recipeView;
     final boolean durationMultiplier;
     final MachineRecipeCompiler.Defaults defaults;
     final Map<ResourceLocation, RecipeCatalog> catalogs;
@@ -664,6 +696,9 @@ public final class MachineRecipeService {
       this.server = server;
       this.manager = manager;
       this.prepared = prepared;
+      // Recovery owns an immutable snapshot, while the publication cache must
+      // retain the actual manager view identity. A snapshot is never that view.
+      retainedRecipes = List.copyOf(recipeView);
       this.recipeView = recipeView;
       this.durationMultiplier = durationMultiplier;
       this.defaults = defaults;
@@ -674,10 +709,16 @@ public final class MachineRecipeService {
 
     boolean isCurrent() {
       ServerThreadGuard.require(server, "Machine recipe catalog accessed");
+      var liveView = manager.getRecipes();
+      boolean recipeTableCurrent = liveView == recipeView
+          || prepared.recipeView().matches(manager, liveView, prepared.definitions());
+      if (recipeTableCurrent && liveView != recipeView) {
+        recipeView = liveView;
+      }
       return ACTIVE.get(server) == this
           && PREPARED.get(manager) == prepared
           && server.getRecipeManager() == manager
-          && manager.getRecipes() == recipeView
+          && recipeTableCurrent
           && MachineConfig.durationMultiplierEnabled() == durationMultiplier
           && MachineRecipeCompiler.currentDefaults().equals(defaults)
           && StructureService.definitionEpoch() == prepared.structureEpoch();

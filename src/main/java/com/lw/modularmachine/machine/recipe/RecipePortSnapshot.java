@@ -7,7 +7,6 @@ import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.machine.PortKind;
-import com.lw.modularmachine.machine.recipe.search.ItemSlotDomain;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,13 +18,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
+import java.lang.ref.WeakReference;
 
 /**
  * Captured physical resource identity, detached values and content/version
  * fences; never a write lease.
  */
-@ApiStatus.Internal
 public final class RecipePortSnapshot {
   private final String partId;
   private final String logicalPartId;
@@ -37,6 +35,7 @@ public final class RecipePortSnapshot {
   private final ServerLevel level;
   private final PortKind kind;
   private final long revision;
+  private long inputPreparationRevision;
   private final List<ItemStack> items;
   private ItemResourceKey[] itemKeys;
   private final List<Long> itemAmounts;
@@ -73,6 +72,7 @@ public final class RecipePortSnapshot {
     this.level = level;
     kind = port.kind();
     revision = port.resourceRevision();
+    inputPreparationRevision = revision;
     var stacks = new ArrayList<ItemStack>();
     var slotLimits = new ArrayList<Integer>();
     if (kind.resource() == ResourceType.ITEM) {
@@ -120,6 +120,7 @@ public final class RecipePortSnapshot {
     selector = source.selector();
     inputGroup = InputGroup.SHARED;
     revision = source.revision();
+    inputPreparationRevision = revision;
     logicalPartId = "pattern:" + source.provider().providerId();
     String scope = independent ? "independent" : source.container() + ":" + source.job();
     partId = logicalPartId + ":" + scope + ":" + kind + ":" + index;
@@ -168,6 +169,83 @@ public final class RecipePortSnapshot {
         independent ? null : pattern.job(),
         kind,
         independent ? null : patternKeys.isEmpty() ? null : patternKeys.getFirst());
+  }
+
+  /**
+   * Detached reservation address; a pending cursor must not retain a live port.
+   */
+  public Object detachedPhysicalIdentity() {
+    return patternInput() ? physicalIdentity() : new WeakPhysicalTank(identity, tankIndex);
+  }
+
+  private static final class WeakPhysicalTank {
+    private final WeakReference<MachinePortBlockEntity> port;
+    private final int tank;
+    private final int hash;
+
+    private WeakPhysicalTank(MachinePortBlockEntity port, int tank) {
+      this.port = new WeakReference<>(port);
+      this.tank = tank;
+      hash = 31 * System.identityHashCode(port) + tank;
+    }
+
+    @Override
+    public int hashCode() {
+      return hash;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+      return this == other
+          || other instanceof WeakPhysicalTank address
+              && tank == address.tank
+              && port.get() != null
+              && port.get() == address.port.get();
+    }
+  }
+
+  /**
+   * View shape only; live versions and contents are checked by the ticket proof.
+   */
+  boolean samePreparationView(RecipePortSnapshot other) {
+    return other != null && pattern == other.pattern && sameViewShape(other);
+  }
+
+  /**
+   * Physical address topology only; no inventory image or capacity is compared.
+   */
+  boolean sameResourcePreparationView(RecipePortSnapshot other) {
+    return other != null
+        && pattern == null
+        && other.pattern == null
+        && sameViewShape(other)
+        && (kind.resource() != ResourceType.ITEM || items.size() == other.items.size());
+  }
+
+  /**
+   * A selected item witness still needs the fresh ticket's exact quantities and
+   * final commit proof.
+   */
+  boolean samePaymentView(RecipePortSnapshot other) {
+    return other != null
+        && sameViewShape(other)
+        && (pattern == other.pattern || pattern != null && pattern.samePaymentScope(other.pattern));
+  }
+
+  private boolean sameViewShape(RecipePortSnapshot other) {
+    return identity == other.identity
+        && level == other.level
+        && partId.equals(other.partId)
+        && logicalPartId.equals(other.logicalPartId)
+        && kind == other.kind
+        && position.equals(other.position)
+        && tankIndex == other.tankIndex
+        && tankCount == other.tankCount
+        && bulkItems == other.bulkItems
+        && inputGroup == other.inputGroup
+        && independent == other.independent
+        && patternKeys.equals(other.patternKeys)
+        && selector.equals(other.selector);
   }
   private record PatternPhysical(
       UUID provider,
@@ -268,22 +346,6 @@ public final class RecipePortSnapshot {
     return itemsAllowed.contains(items.get(slot).getItem());
   }
 
-  long remainingItemOutputCapacity(ItemResourceKey key) {
-    if (kind != PortKind.ITEM_OUTPUT || !selector.equals(key.selector())) {
-      return 0;
-    }
-    ServerThreadGuard.require(level, "Recipe resource access");
-    long remaining = 0;
-    for (int slot = 0; slot < items.size(); slot++) {
-      var stack = items.get(slot);
-      if (stack.isEmpty() || key.matches(stack)) {
-        var domain = new ItemSlotDomain(limits.get(slot), selector, bulkItems);
-        remaining = Math.addExact(remaining, Math.max(0, domain.capacityFor(key) - itemAmount(slot)));
-      }
-    }
-    return remaining;
-  }
-
   public NonNullList<ItemStack> copyItemContents() {
     ServerThreadGuard.require(level, "Recipe resource access");
     var copy = NonNullList.withSize(items.size(), ItemStack.EMPTY);
@@ -347,7 +409,34 @@ public final class RecipePortSnapshot {
         && identity.inputGroup() == inputGroup;
   }
 
+  /**
+   * Detached planning retains its addresses across stock, component and capacity
+   * changes. This is not a content proof or permission to acquire a lease.
+   */
+  boolean preparationContextCurrent(ServerLevel level) {
+    if (pattern != null) {
+      return pattern.contextCurrent();
+    }
+    if (!sameLiveIdentity(level) || identity.resourceTransactionInProgress()) {
+      return false;
+    }
+    if (kind.resource() == ResourceType.ITEM) {
+      return identity.inventory().getSlots() == items.size();
+    }
+    if (kind.resource() == ResourceType.FLUID) {
+      return identity.fluidTankCount() == tankCount;
+    }
+    return kind.resource() != ResourceType.CHEMICAL || identity.chemicalTankCount() == tankCount;
+  }
+
+  boolean preparationContextStampCurrent(ServerLevel level) {
+    return pattern == null ? preparationContextCurrent(level) : pattern.contextStampCurrent();
+  }
+
   boolean samePreparationStamp(ServerLevel level) {
+    if (pattern == null && kind == PortKind.ITEM_INPUT) {
+      return sameItemPreparationStamp(level, inputPreparationRevision) || matchesInputPreparation(level);
+    }
     if (pattern != null || kind.resource() != ResourceType.ENERGY) {
       return sameLiveStamp(level);
     }
@@ -358,7 +447,90 @@ public final class RecipePortSnapshot {
   }
 
   boolean matchesPreparation(ServerLevel level) {
+    if (pattern == null && kind == PortKind.ITEM_INPUT) {
+      return matchesInputPreparation(level);
+    }
     return kind.resource() == ResourceType.ENERGY ? samePreparationStamp(level) : matches(level);
+  }
+
+  boolean samePreparationStamp(ServerLevel level, Set<ItemResourceKey> outputKeys) {
+    return kind == PortKind.ITEM_OUTPUT
+        && outputKeys != null ? matchesOutputPreparation(level, outputKeys) : samePreparationStamp(level);
+  }
+
+  boolean matchesPreparation(ServerLevel level, Set<ItemResourceKey> outputKeys) {
+    return kind == PortKind.ITEM_OUTPUT
+        && outputKeys != null ? matchesOutputPreparation(level, outputKeys) : matchesPreparation(level);
+  }
+
+  /** Callback-free final stamp for one semantic item validation invocation. */
+  boolean sameItemPreparationStamp(ServerLevel level, long liveRevision) {
+    return (kind == PortKind.ITEM_INPUT || kind == PortKind.ITEM_OUTPUT)
+        && pattern == null
+        && sameLiveIdentity(level)
+        && !identity.resourceTransactionInProgress()
+        && identity.resourceRevision() == liveRevision;
+  }
+
+  /**
+   * Detached planning may finish against its captured quantities. The fresh
+   * startup ticket must prove every selected demand before paying; this view
+   * preserves only physical addresses and exact keys, never live capacity.
+   */
+  private boolean matchesInputPreparation(ServerLevel level) {
+    if (!sameLiveIdentity(level)
+        || identity.resourceTransactionInProgress()
+        || identity.inventory().getSlots() != items.size()) {
+      return false;
+    }
+    long liveRevision = identity.resourceRevision();
+    for (int slot = 0; slot < items.size(); slot++) {
+      var before = items.get(slot);
+      var current = identity.inventory().getStackInSlot(slot);
+      // Receiving limits do not constrain extraction. Retained read-only tail
+      // slots intentionally report their current count as their slot limit.
+      if (before.getMaxStackSize() != current.getMaxStackSize()
+          || !ItemStack.isSameItemSameComponents(before, current)) {
+        return false;
+      }
+    }
+    if (!sameItemPreparationStamp(level, liveRevision)) {
+      return false;
+    }
+    inputPreparationRevision = liveRevision;
+    return true;
+  }
+
+  /**
+   * Only the quantity of the same incompatible, occupied stack is irrelevant to
+   * output capacity.
+   */
+  private boolean matchesOutputPreparation(ServerLevel level, Set<ItemResourceKey> outputKeys) {
+    if (!sameLiveIdentity(level)
+        || identity.resourceTransactionInProgress()
+        || identity.inventory().getSlots() != items.size()) {
+      return false;
+    }
+    for (int slot = 0; slot < items.size(); slot++) {
+      if (identity.inventory().getSlotLimit(slot) != limits.get(slot)) {
+        return false;
+      }
+      var before = items.get(slot);
+      var current = identity.inventory().getStackInSlot(slot);
+      if (before.getMaxStackSize() != current.getMaxStackSize()) {
+        return false;
+      }
+      if (ItemStack.matches(before, current)) {
+        continue;
+      }
+      if (before.isEmpty()
+          || current.isEmpty()
+          || outputKeys.contains(itemKey(slot))
+          || !ItemStack.isSameItemSameComponents(before, current)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   boolean matches(ServerLevel level) {

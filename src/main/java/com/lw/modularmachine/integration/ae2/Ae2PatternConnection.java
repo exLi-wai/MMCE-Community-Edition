@@ -45,12 +45,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal real provider node and exact CPU delivery/partial return boundary.
  */
-@ApiStatus.Internal
 final class Ae2PatternConnection implements PatternNetworkPlatform.Connection, ICraftingProvider, IInWorldGridNodeHost, IActionHost, NetworkPortService.Work {
   private static final IGridNodeListener<Ae2PatternConnection> LISTENER = new IGridNodeListener<>() {
     @Override

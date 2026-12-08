@@ -11,7 +11,6 @@ import com.lw.modularmachine.api.recipe.EmberRecipeData;
 import com.lw.modularmachine.api.recipe.LaserRecipeData;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
 import com.lw.modularmachine.machine.recipe.resource.buffered.BufferedRecipeResources;
-import com.lw.modularmachine.machine.recipe.resource.pneumatic.CompressedAirRecipeExecution;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,13 +18,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 import java.util.stream.Collectors;
 import java.util.HashMap;
 import java.util.HashSet;
+import com.lw.modularmachine.api.component.ResourceType;
 
 /** Internal Java registration, frozen before the first catalog is compiled. */
-@ApiStatus.Internal
 public final class RecipeSearchResourceRegistry {
   private static final Map<ResourceLocation, Factory> FACTORIES = new LinkedHashMap<>();
   private static final Set<ResourceLocation> BUILT_INS;
@@ -35,6 +33,7 @@ public final class RecipeSearchResourceRegistry {
     register(ResourceLocation.fromNamespaceAndPath("mmcece", "item"), ItemPaymentSearchResource::new);
     register(ResourceLocation.fromNamespaceAndPath("mmcece", "fluid"), FluidRecipeSearchResource::new);
     register(ResourceLocation.fromNamespaceAndPath("mmcece", "chemical"), ChemicalRecipeSearchResource::new);
+    register(ResourceLocation.fromNamespaceAndPath("mmcece", "energy"), EnergyRecipeSearchResource::new);
     register(RecipeResourceDefinitions.ENVIRONMENT, EnvironmentRecipeSearchResource::new);
     register(RecipeResourceDefinitions.AURA_WORLD, WorldPoolResources.AURA::search);
     register(RecipeResourceDefinitions.WILL, WorldPoolResources.WILL::search);
@@ -50,7 +49,7 @@ public final class RecipeSearchResourceRegistry {
     register(RecipeResourceDefinitions.MANA, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.MANA, BufferedRecipeResources.MANA, BufferedAmountRecipeData::input));
     register(RecipeResourceDefinitions.AURA, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.AURA, BufferedRecipeResources.AURA, BufferedAmountRecipeData::input));
     register(RecipeResourceDefinitions.HEAT, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.HEAT, BufferedRecipeResources.HEAT, BufferedAmountRecipeData::input));
-    register(RecipeResourceDefinitions.COMPRESSED_AIR, catalog -> new CandidateRecipeResource<>(catalog, RecipeResourceDefinitions.COMPRESSED_AIR, CompressedAirRecipeExecution::available, CompressedAirRecipeExecution::searchOutputs));
+    register(RecipeResourceDefinitions.COMPRESSED_AIR, CompressedAirRecipeSearchResource::new);
     BUILT_INS = Set.copyOf(FACTORIES.keySet());
   }
 
@@ -124,6 +123,20 @@ public final class RecipeSearchResourceRegistry {
       }
       if (!catalog.fluidInputRequirements(candidate.id()).isEmpty() || !catalog.guaranteedFluidOutputs(candidate.id()).isEmpty()) {
         ids.add(RecipeResourceDefinitions.FLUID.id());
+      }
+      // Public necessary conditions need the same captured physical queries
+      // even when the native declaration does not use that resource family.
+      if (!catalog.fluidSearchBindings(candidate.id()).isEmpty()
+          || catalog.hasConditionResource(candidate.id(), ResourceType.FLUID)) {
+        ids.add(RecipeResourceDefinitions.FLUID.id());
+      }
+      if (!catalog.chemicalSearchBindings(candidate.id()).isEmpty()
+          || catalog.hasConditionResource(candidate.id(), ResourceType.CHEMICAL)) {
+        ids.add(RecipeResourceDefinitions.CHEMICAL.id());
+      }
+      if (!catalog.energySearchBindings(candidate.id()).isEmpty()
+          || catalog.hasConditionResource(candidate.id(), ResourceType.ENERGY)) {
+        ids.add(RecipeResourceDefinitions.ENERGY.id());
       }
       active.addAll(ids);
       perRecipe.put(candidate.id(), ids);

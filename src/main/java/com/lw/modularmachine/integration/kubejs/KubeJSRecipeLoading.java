@@ -10,12 +10,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeManager;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Native recipe visibility and capture at the existing before-loading callback.
  */
-@ApiStatus.Internal
 final class KubeJSRecipeLoading {
   private KubeJSRecipeLoading() {
   }

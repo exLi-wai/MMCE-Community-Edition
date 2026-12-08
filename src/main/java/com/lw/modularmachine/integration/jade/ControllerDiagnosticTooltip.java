@@ -7,14 +7,12 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.ApiStatus;
 import snownee.jade.api.ITooltip;
 
 /**
  * Shared diagnostic fields and presentation; providers decide when to show
  * them.
  */
-@ApiStatus.Internal
 final class ControllerDiagnosticTooltip {
   private ControllerDiagnosticTooltip() {
   }

@@ -1,0 +1,61 @@
+package com.lw.modularmachine.machine.recipe.search;
+
+import com.lw.modularmachine.api.recipe.RecipeSearchBinding;
+import com.lw.modularmachine.api.recipe.RecipeSearchCondition;
+import com.lw.modularmachine.machine.recipe.search.index.fluid.FluidRecipeIndex;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import net.minecraft.core.registries.BuiltInRegistries;
+
+/** Catalog compilation of bounded typed alternatives, without consulting live resources. */
+final class RecipeConditionLeafKeys {
+  private static final int MAX_KEYS = 262_144;
+
+  private RecipeConditionLeafKeys() {
+  }
+
+  static Map<RecipeSearchCondition, List<FluidRecipeIndex.Key>> fluids(List<RecipeSearchCondition> conditions) {
+    return compile(conditions, condition -> {
+      if (!(condition instanceof RecipeSearchCondition.Fluid leaf)) {
+        return null;
+      }
+      var keys = new ArrayList<FluidRecipeIndex.Key>();
+      for (var id : leaf.requirement().alternatives()) {
+        var fluid = BuiltInRegistries.FLUID.getOptional(id);
+        if (fluid.isEmpty()) {
+          return null;
+        }
+        keys.add(new FluidRecipeIndex.Key(fluid.orElseThrow(), leaf.requirement().selector()));
+      }
+      return keys;
+    });
+  }
+
+  static Map<RecipeSearchCondition, List<ChemicalResourceKey>> chemicals(List<RecipeSearchCondition> conditions) {
+    return compile(conditions, condition -> condition instanceof RecipeSearchCondition.Chemical leaf
+        ? leaf.requirement().alternatives().stream()
+            .map(id -> new ChemicalResourceKey(id, leaf.requirement().selector())).toList() : null);
+  }
+
+  static Map<RecipeSearchCondition, List<RecipeSearchBinding.EnergyPort>> energy(List<RecipeSearchCondition> conditions) {
+    return compile(conditions, condition -> condition instanceof RecipeSearchCondition.EnergyPort leaf
+        ? List.of(leaf.requirement()) : null);
+  }
+
+  private static <K> Map<RecipeSearchCondition, List<K>> compile(List<RecipeSearchCondition> conditions, Function<RecipeSearchCondition, List<K>> resolve) {
+    var result = new IdentityHashMap<RecipeSearchCondition, List<K>>();
+    int remaining = MAX_KEYS;
+    for (var condition : conditions) {
+      var keys = resolve.apply(condition);
+      if (keys != null && keys.size() <= remaining) {
+        remaining -= keys.size();
+        result.put(condition, List.copyOf(keys));
+      }
+    }
+    return Collections.unmodifiableMap(result);
+  }
+}

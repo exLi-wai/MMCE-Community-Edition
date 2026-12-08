@@ -5,6 +5,7 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterTags;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
+import com.lw.modularmachine.machine.structure.StructureService;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.DynamicOps;
 import java.io.BufferedInputStream;
@@ -155,7 +156,17 @@ public final class MachineRecipeReloadListener extends ContextAwareReloadListene
               acceptedScriptIds,
               suppliedHolders);
           sourceCache.snapshot.compareAndSet(previous, prepared.snapshot());
-        }, game).whenComplete((ignored, failure) -> RecipeScriptSources.clear(target));
+        }, game).whenCompleteAsync((ignored, failure) -> {
+          if (failure != null) {
+            StructureService.discardStagedDefinitions(target);
+            try {
+              MachineRecipeService.retainPublishedAfterRejection(target);
+            } catch (RuntimeException recoveryFailure) {
+              LOGGER.error("Failed to retain the last published machine recipe generation", recoveryFailure);
+            }
+          }
+          RecipeScriptSources.clear(target);
+        }, game);
   }
 
   private MachineRecipeService.DeclaredRecipe decodeMachineRecipe(ResourceLocation id, JsonElement root, DynamicOps<JsonElement> ops) {

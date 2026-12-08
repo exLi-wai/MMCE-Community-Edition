@@ -66,4 +66,27 @@ class ParallelAdmissionSearchTest {
     assertEquals(1, search.advance(20));
     assertEquals(20, search.remainingBudget());
   }
+
+  @Test
+  void inconclusiveProbeEscapesWithoutBecomingAnInputShortage() {
+    var requested = new ArrayList<Integer>();
+    var failure = new IllegalStateException("Bounded proof is inconclusive");
+    var search = new ParallelAdmissionSearch(16, count -> {
+      requested.add(count);
+      return new RecipeResourcePlanning() {
+        @Override
+        public Status status() {
+          return Status.PENDING;
+        }
+
+        @Override
+        public Progress advance(int budget) {
+          throw failure;
+        }
+      };
+    });
+    assertSame(failure, assertThrows(IllegalStateException.class, () -> search.advance(2)));
+    assertSame(failure, assertThrows(IllegalStateException.class, () -> search.advance(2)));
+    assertEquals(List.of(8), requested);
+  }
 }

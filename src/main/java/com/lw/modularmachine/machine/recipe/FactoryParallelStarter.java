@@ -7,8 +7,6 @@ import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.factory.FactoryParallelBatch;
-import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -66,6 +64,14 @@ public final class FactoryParallelStarter {
     var patterns = resources.patterns();
     RecipeResourceExecutionRegistry.Prepared additionalResources = null;
     try {
+      var inputs = plans.getFirst().prepareInputLimit(plans.size(), workBudget);
+      workBudget -= inputs.workUsed();
+      if (!inputs.complete()) {
+        return Result.CHECK_PENDING;
+      }
+      if (inputs.maximum() < plans.size()) {
+        return Result.LIMIT_REACHED;
+      }
       var nativeRecipe = MachineRecipeService.definitionForStart(factory, plans.get(0));
       if (nativeRecipe.isEmpty()) {
         return Result.UNSUPPORTED;
@@ -83,7 +89,7 @@ public final class FactoryParallelStarter {
       }
       var allocated = batch.plan();
       if (allocated == null) {
-        return Result.STALE;
+        return stale("batch-input-allocation");
       }
       int checkBudget = workBudget - batch.workUsed();
       for (var plan : uniquePlans) {
@@ -103,14 +109,14 @@ public final class FactoryParallelStarter {
             return Result.CHECK_ERROR;
           }
           case STALE -> {
-            return Result.STALE;
+            return stale("factory-checks");
           }
           case ALLOWED -> {
           }
         }
       }
       if (RecipeItemPreparation.transformsOutputs(nativeRecipe.orElseThrow())
-          && !plans.getFirst().hasPreparedOutputRuns(plans.size())) {
+          && !plans.getFirst().hasPreparedOutputStarts(plans.size())) {
         int preparedOutputs = plans.getFirst().prepareParallel(nativeRecipe.orElseThrow(), plans.size(), checkBudget);
         checkBudget = plans.getFirst().parallelBudgetRemaining();
         if (preparedOutputs < 0) {
@@ -127,12 +133,12 @@ public final class FactoryParallelStarter {
         return Result.CHECK_PENDING;
       }
       if (outputCheck.status() != RecipeResourcePlanning.Status.READY) {
-        return Result.STALE;
+        return stale("output-check");
       }
       var upgrades = factory.scheduler().requireChannel(threadId).upgradeSnapshot();
       var startCosts = plans.getFirst().prepareFactoryStartup(factory, threadId, plans.size());
       if (!startCosts.current()) {
-        return Result.STALE;
+        return stale("startup-cost-scope");
       }
       if (!startCosts.payable()) {
         return Result.UPGRADE_COST_MISSING;
@@ -146,30 +152,50 @@ public final class FactoryParallelStarter {
           return Result.CHECK_ERROR;
         }
         case STALE -> {
-          return Result.STALE;
+          return stale("startup-cost-preparation");
         }
         case READY -> {
         }
+      }
+      checkBudget -= prepared.workUsed();
+      // Frozen declarations use detached logical bindings, not live quantities.
+      // Finish that budgeted work before capturing full payment authority.
+      var startPreparation = plans.getFirst()
+          .prepareStarts(nativeRecipe.orElseThrow(), first.source(), upgrades, plans.size(), 1, threadId, checkBudget);
+      checkBudget -= startPreparation.workUsed();
+      if (!startPreparation.complete()) {
+        return Result.CHECK_PENDING;
       }
       var ticket = first.checkedTicket().orElse(null);
       if (ticket == null
           || !sameStartScope(uniquePlans, first, ticket)
           || RecipeResourceRequirements.missing(ticket, nativeRecipe.orElseThrow()).isPresent()) {
-        return Result.STALE;
+        return stale("checked-ticket-scope-or-required-resource");
       }
-      var runs = prepareRuns(factory, threadId, plans, nativeRecipe.orElseThrow(), ticket, upgrades);
-      var paidStart = plans.getFirst().preparePaidResources(ticket, runs, checkBudget - prepared.workUsed());
+      var preparedStarts = startPreparation.starts();
+      var runs = preparedStarts.stream().map(PreparedRecipeStart::run).toList();
+      var fluidInputs = plans.getFirst()
+          .prepareFluidInputs(nativeRecipe.orElseThrow(), ticket, preparedStarts, false, checkBudget);
+      checkBudget -= fluidInputs.workUsed();
+      if (fluidInputs.status() == StartupFluidAllocation.Status.PENDING) {
+        return Result.CHECK_PENDING;
+      }
+      if (fluidInputs.status() != StartupFluidAllocation.Status.READY) {
+        return stale("startup-fluid-allocation");
+      }
+      var fluidDebits = fluidInputs.debits();
+      var paidStart = plans.getFirst().preparePaidResources(ticket, preparedStarts, checkBudget);
       if (paidStart.status() == RecipeResourcePlanning.Status.PENDING) {
         return Result.CHECK_PENDING;
       }
       additionalResources = paidStart.prepared();
       if (additionalResources == null) {
-        return Result.STALE;
+        return stale("paid-resource-preparation");
       }
       resources.enlistAdditional(additionalResources);
       var replacements = new HashMap<String, NonNullList<ItemStack>>();
       if (!prepareItemDeductions(allocated, resources, indexPorts(ticket), replacements)) {
-        return Result.STALE;
+        return stale("item-deductions");
       }
       if (!RecipeItemPayments.apply(
           ticket,
@@ -177,11 +203,12 @@ public final class FactoryParallelStarter {
           plans.size(),
           false,
           plans.getFirst().inputChanceSeed(),
-          replacements)) {
-        return Result.STALE;
+          replacements,
+          allocated.inputAllocation())) {
+        return stale("item-payment-witness");
       }
       if (uniquePlans.stream().anyMatch(plan -> !plan.factoryAdmissionCurrent(factory, threadId))) {
-        return Result.STALE;
+        return stale("factory-admission-after-payment-proof");
       }
       var inputCheck = RecipeItemPreparation.checkInputs(
           nativeRecipe.orElseThrow(),
@@ -195,31 +222,20 @@ public final class FactoryParallelStarter {
           || uniquePlans.stream()
               .anyMatch(plan -> !plan.factoryAdmissionCurrent(factory, threadId) || !plan.catalog().isCurrent())
           || !startCosts.current()) {
-        return Result.STALE;
+        return stale("factory-admission-or-prepared-dependencies");
       }
       if (inputCheck != RecipeItemCallbackService.InputCheck.ALLOWED) {
         return switch (inputCheck) {
           case REJECTED -> Result.CHECK_REJECTED;
           case ERROR -> Result.CHECK_ERROR;
-          default -> Result.STALE;
+          default -> stale(
+              "item-input-check-" + inputCheck + "-allocationMatches=" + allocated.inputAllocation()
+                  .matchesInstances(plans.size()) + "-runInstances=" + runs.getFirst().parallelInstances());
         };
       }
       if (!factory
           .recipeThreadAllowed(threadId, runs.getFirst().recipeId(), nativeRecipe.orElseThrow().executionOptions())) {
-        return Result.STALE;
-      }
-      var fluidRequirements = nativeRecipe.orElseThrow().fluidInputRequirements();
-      var fluidDebits = StartupFluidAllocation
-          .plan(ticket, fluidRequirements, nativeRecipe.orElseThrow().selectors().fluidInput(), row -> plans.size());
-      if (fluidDebits == null) {
-        return Result.STALE;
-      }
-      fluidDebits = StartupFluidAllocation.plan(
-          ticket,
-          runs.stream().flatMap(run -> run.fluidInputClaims(factory.getLevel().registryAccess()).stream()).toList(),
-          nativeRecipe.orElseThrow().selectors().fluidInput());
-      if (fluidDebits == null) {
-        return Result.STALE;
+        return stale("recipe-thread-eligibility");
       }
       patterns.bindStart(ticket, runs);
       for (var debit : fluidDebits) {
@@ -229,31 +245,36 @@ public final class FactoryParallelStarter {
       }
       additionalResources.addPatterns(patterns);
       if (!additionalResources.current()) {
-        return Result.STALE;
+        return stale("prepared-resources-before-acquire");
       }
       if (!energyTotalsFit(runs)) {
         return Result.LIMIT_REACHED;
       }
       if (!plans.getFirst().startOutputsCurrent(nativeRecipe.orElseThrow(), plans.size(), true)) {
-        return Result.STALE;
+        return stale("start-outputs-before-acquire");
+      }
+      if (!RecipeCommitGuard.validate(ticket)) {
+        return stale("current-contents-before-acquire");
       }
       patterns.acquire();
       startCosts.acquireInto(resources.upgradeLeases());
       additionalResources.acquire();
       if (runs.stream().anyMatch(run -> !run.preparedItemCallbacksCurrent())) {
-        return Result.STALE;
+        return stale("item-callbacks-after-acquire");
       }
-      resources.acquire(ticket, replacements, !fluidRequirements.isEmpty());
+      resources.acquire(ticket, replacements, !fluidDebits.isEmpty());
       for (var debit : fluidDebits) {
         if (!debit.port().patternInput() && !resources.drainFluid(debit.port().partId(), debit.amount())) {
-          return Result.STALE;
+          return stale("fluid-debit");
         }
       }
       factory.runState().installRuns(threadId, runs);
       committed = true;
       return Result.STARTED;
     } catch (UpgradeRecipeCheckHandlers.StaleException stale) {
-      return Result.STALE;
+      return stale("stale-exception");
+    } catch (RecipeItemPayments.InconclusiveAllocationException inconclusive) {
+      throw inconclusive;
     } catch (RuntimeException failure) {
       ModularMachine.LOGGER
           .warn("Factory parallel start failed at {} for thread {}", factory.getBlockPos(), threadId, failure);
@@ -264,6 +285,11 @@ public final class FactoryParallelStarter {
         resources.publishCommitted();
       }
     }
+  }
+
+  private static Result stale(String stage) {
+    ModularMachine.LOGGER.debug("Factory parallel start became stale during {}", stage);
+    return Result.STALE;
   }
 
   private static Map<String, RecipePortSnapshot> indexPorts(RecipeExecutionTicket ticket) {
@@ -338,33 +364,6 @@ public final class FactoryParallelStarter {
     return true;
   }
 
-  private static List<FrozenRecipeRun> prepareRuns(FactoryControllerBlockEntity factory, String threadId, List<RecipeStartPlan> plans, MachineRecipe recipe, RecipeExecutionTicket ticket, UpgradeSnapshot upgrades) {
-    var runs = new ArrayList<FrozenRecipeRun>();
-    var preparedRuns = plans.getFirst().preparedOutputRuns(plans.size());
-    for (int index = 0; index < plans.size(); index++) {
-      runs.add(
-          !preparedRuns.isEmpty() ? preparedRuns.get(index)
-              .atStartTick(factory.getLevel().getGameTime()) : FrozenRecipeFactory.freeze(
-                  ResourceLocation.parse(plans.get(index).recipe().id()),
-                  recipe,
-                  ticket.definitionEpoch(),
-                  factory.getLevel().registryAccess(),
-                  ticket.allPorts(),
-                  factory.getLevel().getGameTime(),
-                  upgrades,
-                  ticket.inputGroup(),
-                  1,
-                  ticket.dynamicLengths(),
-                  RecipeItemPreparation.context(
-                      ticket,
-                      ResourceLocation.parse(plans.get(index).recipe().id()),
-                      Optional.of(threadId),
-                      1)));
-    }
-
-    return runs;
-  }
-
   public record Admission(Result result, FactoryParallelBatch batch) {
     public Admission {
       if (result == Result.ADMITTED && batch == null || result != Result.ADMITTED && batch != null) {
@@ -376,6 +375,10 @@ public final class FactoryParallelStarter {
   private FactoryParallelStarter() {
   }
 
+  /**
+   * Read-only admission from supplied capacities; commit owns the budgeted input
+   * proof.
+   */
   public static Admission admit(FactoryControllerBlockEntity factory, String threadId, List<RecipeStartPlan> plans, int inputCapacity, int outputCapacity, int startBudget) {
     var uniquePlans = plans.stream().distinct().toList();
     var admission = planAdmission(factory, threadId, plans, uniquePlans, inputCapacity, outputCapacity, startBudget);
@@ -403,7 +406,7 @@ public final class FactoryParallelStarter {
     if (definition == null) {
       return new Admission(Result.STALE, null);
     }
-    if (plans.size() > 1 && !definition.parallelized() || plans.size() > first.maxRepeatableInputs(plans.size())) {
+    if (plans.size() > 1 && !definition.parallelized()) {
       return new Admission(Result.LIMIT_REACHED, null);
     }
     int energyLimit = FrozenRecipeFactory.factoryTickLimit(

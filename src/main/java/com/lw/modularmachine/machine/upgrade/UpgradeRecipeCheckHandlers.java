@@ -17,10 +17,8 @@ import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks.Checker;
 import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks.Context;
 import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks.Decision;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal budgeted recipe-check scopes, source certificates and registry. */
-@ApiStatus.Internal
 public final class UpgradeRecipeCheckHandlers {
   public enum Status {
     ALLOWED,

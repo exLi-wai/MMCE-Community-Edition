@@ -9,11 +9,9 @@ import com.lw.modularmachine.util.client.gui.GuiButtons;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import org.jetbrains.annotations.ApiStatus;
 import org.lwjgl.glfw.GLFW;
 
 /** One recipe viewer widget's minimum-length scene, camera and renderer. */
-@ApiStatus.Internal
 public final class StructureThumbnail implements AutoCloseable {
   public static final int WIDTH = 184;
   public static final int HEIGHT = 220;

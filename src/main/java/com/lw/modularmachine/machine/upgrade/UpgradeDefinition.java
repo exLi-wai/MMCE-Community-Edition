@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.google.gson.JsonElement;
@@ -20,7 +19,6 @@ import net.minecraft.world.item.ItemStack;
 /**
  * Fixed upgrade effect for one ordinary item; definitions never mutate stacks.
  */
-@ApiStatus.Internal
 public record UpgradeDefinition(
     ResourceLocation item,
     UpgradeEntry effect,

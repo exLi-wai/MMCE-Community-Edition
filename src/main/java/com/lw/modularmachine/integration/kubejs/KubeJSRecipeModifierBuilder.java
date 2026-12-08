@@ -8,10 +8,8 @@ import dev.latvian.mods.rhino.Context;
 import java.math.BigDecimal;
 import java.util.Objects;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal CRT-style facade producing immutable native numeric rules. */
-@ApiStatus.Internal
 public final class KubeJSRecipeModifierBuilder {
   private KubeJSRecipeModifierBuilder() {
   }

@@ -21,8 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import net.minecraft.core.NonNullList;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import java.util.Optional;
 
@@ -115,6 +113,8 @@ public final class AtomicRecipeStarter {
       budget = plan.parallelBudgetRemaining();
     } catch (UpgradeRecipeCheckHandlers.StaleException stale) {
       return Result.STALE;
+    } catch (RecipeItemPayments.InconclusiveAllocationException inconclusive) {
+      throw inconclusive;
     } catch (RuntimeException failed) {
       ModularMachine.LOGGER.warn("Recipe output preparation failed at {}", controller.getBlockPos(), failed);
       return Result.FAILED;
@@ -143,7 +143,6 @@ public final class AtomicRecipeStarter {
     if (effectivePlan == null) {
       return Result.STALE;
     }
-    var ports = indexPorts(effectivePlan.source());
     if (itemPortsBusy(effectivePlan.source())) {
       return Result.BUSY;
     }
@@ -167,6 +166,9 @@ public final class AtomicRecipeStarter {
           || RecipeResourceRequirements.missing(checked.orElseThrow(), nativeRecipe.orElseThrow()).isPresent()) {
         return Result.STALE;
       }
+      // Replacements must start from the same fresh contents whose revision is
+      // acquired below, including quantities added or removed during planning.
+      var ports = indexPorts(checked.orElseThrow());
       int resourceBudget = budget;
       var outputCheck = plan
           .prepareStartOutputs(nativeRecipe.orElseThrow(), checked.orElseThrow(), instances, resourceBudget, false);
@@ -177,9 +179,36 @@ public final class AtomicRecipeStarter {
         return Result.STALE;
       }
       // Allocation, codecs, predicates and callbacks precede inventory leases.
-      var run = prepareRun(plan, effectivePlan, checked.orElseThrow(), nativeRecipe.orElseThrow(), instances);
-      var paidStart = plan
-          .preparePaidResources(checked.orElseThrow(), List.of(run), resourceBudget - outputCheck.workUsed());
+      resourceBudget -= outputCheck.workUsed();
+      var startPreparation = plan.prepareStarts(
+          nativeRecipe.orElseThrow(),
+          checked.orElseThrow(),
+          plan.source().ordinaryUpgrades(),
+          1,
+          instances,
+          null,
+          resourceBudget);
+      resourceBudget -= startPreparation.workUsed();
+      if (!startPreparation.complete()) {
+        return Result.BUSY;
+      }
+      var preparedStart = startPreparation.starts().getFirst();
+      var run = preparedStart.run();
+      var fluidInputs = plan.prepareFluidInputs(
+          nativeRecipe.orElseThrow(),
+          checked.orElseThrow(),
+          List.of(preparedStart),
+          true,
+          resourceBudget);
+      resourceBudget -= fluidInputs.workUsed();
+      if (fluidInputs.status() == StartupFluidAllocation.Status.PENDING) {
+        return Result.BUSY;
+      }
+      if (fluidInputs.status() != StartupFluidAllocation.Status.READY) {
+        return Result.STALE;
+      }
+      var fluidDebits = fluidInputs.debits();
+      var paidStart = plan.preparePaidResources(checked.orElseThrow(), List.of(preparedStart), resourceBudget);
       if (paidStart.status() == RecipeResourcePlanning.Status.PENDING) {
         return Result.BUSY;
       }
@@ -216,16 +245,8 @@ public final class AtomicRecipeStarter {
           instances,
           true,
           plan.inputChanceSeed(),
-          replacements)) {
-        return Result.STALE;
-      }
-      var fluidDebits = planFluidDebits(
-          checked.orElseThrow(),
-          nativeRecipe.orElseThrow(),
-          run,
-          instances,
-          controller.getLevel().registryAccess());
-      if (fluidDebits == null) {
+          replacements,
+          effectivePlan.inputAllocation())) {
         return Result.STALE;
       }
       if (!plan.factoryAdmissionCurrent(controller, "main")
@@ -245,7 +266,8 @@ public final class AtomicRecipeStarter {
         }
       }
       additionalResources.addPatterns(patterns);
-      if (!plan.startOutputsCurrent(nativeRecipe.orElseThrow(), instances, false)) {
+      if (!plan.startOutputsCurrent(nativeRecipe.orElseThrow(), instances, false)
+          || !RecipeCommitGuard.validate(checked.orElseThrow())) {
         return Result.STALE;
       }
       patterns.acquire();
@@ -287,6 +309,8 @@ public final class AtomicRecipeStarter {
       committed = true;
     } catch (UpgradeRecipeCheckHandlers.StaleException stale) {
       return Result.STALE;
+    } catch (RecipeItemPayments.InconclusiveAllocationException inconclusive) {
+      throw inconclusive;
     } catch (RuntimeException failure) {
       ModularMachine.LOGGER
           .warn("Recipe start aborted before resource commit at {}", controller.getBlockPos(), failure);
@@ -338,28 +362,6 @@ public final class AtomicRecipeStarter {
     return false;
   }
 
-  private static FrozenRecipeRun prepareRun(RecipeStartPlan plan, RecipeStartPlan effectivePlan, RecipeExecutionTicket checked, MachineRecipe recipe, int instances) {
-    var controller = plan.source().controller();
-    var preparedRuns = plan.preparedOutputRuns(instances);
-    if (!preparedRuns.isEmpty()) {
-      return preparedRuns.getFirst().atStartTick(controller.getLevel().getGameTime());
-    }
-
-    return FrozenRecipeFactory.freeze(
-        ResourceLocation.parse(plan.recipe().id()),
-        recipe,
-        plan.source().definitionEpoch(),
-        controller.getLevel().registryAccess(),
-        effectivePlan.source().allPorts(),
-        controller.getLevel().getGameTime(),
-        plan.source().ordinaryUpgrades(),
-        effectivePlan.source().inputGroup(),
-        instances,
-        effectivePlan.source().dynamicLengths(),
-        RecipeItemPreparation
-            .context(checked, ResourceLocation.parse(plan.recipe().id()), Optional.empty(), instances));
-  }
-
   /**
    * Prepares item replacements and pattern claims without acquiring resources.
    */
@@ -393,16 +395,4 @@ public final class AtomicRecipeStarter {
     return replacements;
   }
 
-  private static List<StartupFluidAllocation.Debit> planFluidDebits(RecipeExecutionTicket checked, MachineRecipe recipe, FrozenRecipeRun run, int instances, HolderLookup.Provider registries) {
-    var required = StartupFluidAllocation.plan(
-        checked,
-        recipe.fluidInputRequirements(),
-        recipe.selectors().fluidInput(),
-        row -> row.parallelUnaffected() ? 1 : instances);
-    if (required == null) {
-      return null;
-    }
-
-    return StartupFluidAllocation.plan(checked, run.fluidInputClaims(registries), recipe.selectors().fluidInput());
-  }
 }

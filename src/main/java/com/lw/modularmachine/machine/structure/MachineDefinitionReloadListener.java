@@ -93,6 +93,10 @@ public final class MachineDefinitionReloadListener extends ContextAwareReloadLis
   }
 
   private void apply(MinecraftServer server, Prepared prepared) {
+    // A prior resource reload can fail in a listener after this listener has
+    // staged its candidate. Never let that abandoned candidate bleed into the
+    // next attempt, even when the recipe listener is skipped by the failure.
+    StructureService.discardStagedDefinitions(target);
     if (server != ServerLifecycleHooks.getCurrentServer() || (server != null && server.isStopped())) {
       throw new IllegalStateException("Server changed during machine definition reload");
     }
@@ -111,7 +115,7 @@ public final class MachineDefinitionReloadListener extends ContextAwareReloadLis
       LOGGER.warn("Keeping the previous machine definition generation after reload rejected the candidate", failure);
       return;
     }
-    StructureService.replaceDefinitions(server, target, candidate.definitions());
+    StructureService.stageDefinitions(server, target, candidate.definitions());
   }
 
   private static Throwable unwrap(Throwable failure) {

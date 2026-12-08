@@ -12,13 +12,11 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.machine.structure.StructureService;
 
 /**
  * Internal common controller appearance mapping and server-owned publication.
  */
-@ApiStatus.Internal
 public final class ControllerAppearance {
   public static final BooleanProperty FORMED = BooleanProperty.create("formed");
   public static final BooleanProperty HIDDEN = BooleanProperty.create("hidden");
@@ -107,7 +105,7 @@ public final class ControllerAppearance {
   private static boolean waiting(FactoryThreadState.Reason reason) {
     return switch (reason) {
       case INPUT_MISSING, OUTPUT_BLOCKED, WAITING_ENERGY, WAITING_FLUID, STALE_RESOURCES, UPGRADE_COST_MISSING,
-          WAITING_UPGRADE_COST, OUTPUT_PLANNING, UPGRADE_DATA_PENDING, THREAD_LIMIT ->
+          WAITING_UPGRADE_COST, OUTPUT_PLANNING, UPGRADE_DATA_PENDING, THREAD_LIMIT, RESOURCE_PLANNING ->
         true;
       default -> false;
     };

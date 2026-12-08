@@ -7,13 +7,11 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.ItemHandlerHelper;
 import net.neoforged.neoforge.items.wrapper.InvWrapper;
 import net.neoforged.neoforge.items.wrapper.RangedWrapper;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal main-inventory returns using component-aware insertion and the
  * normal toss event.
  */
-@ApiStatus.Internal
 public final class PlayerInventoryItems {
   private PlayerInventoryItems() {
   }

@@ -18,14 +18,12 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.LongArrayTag;
 import net.minecraft.nbt.Tag;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal pattern/cache fragment of provider state. The GUI's two physical
  * item slots and fluid tank are separate storage, never CPU receipts. World,
  * callback, item portability and network authority belong to the owning BE.
  */
-@ApiStatus.Internal
 public final class PatternProviderState {
   public static final int SLOT_COUNT = 36;
   private final UUID instanceId = UUID.randomUUID();
@@ -52,6 +50,14 @@ public final class PatternProviderState {
       PatternDefinition pattern,
       long resourceRevision,
       boolean retired) {
+  }
+
+  /** Source identity/startability only; no inventory or receipt amount maps. */
+  public record SourceContext(
+      PatternContainerRef address,
+      PatternDefinition pattern,
+      boolean retired,
+      PatternResourceLedger.SourceContext resources) {
   }
 
   public record CachedContents(PatternContainerRef address, boolean retired, Map<PatternResourceKey, Long> physical) {
@@ -196,6 +202,18 @@ public final class PatternProviderState {
         && container.retired == expected.retired()
         && container.pattern.equals(expected.pattern())
         && container.resources.matchesShare(expected.resources(), job);
+  }
+
+  public Optional<SourceContext> sourceContext(PatternContainerRef address, UUID job) {
+    readAllowed();
+    var container = unsupported == null ? containers.get(address) : null;
+    if (container == null) {
+      return Optional.empty();
+    }
+    var resources = container.resources.sourceContext(job);
+
+    return resources == null ? Optional.empty() : Optional
+        .of(new SourceContext(address, container.pattern, container.retired, resources));
   }
 
   public Optional<ContainerMetadata> currentMetadata(int slot) {

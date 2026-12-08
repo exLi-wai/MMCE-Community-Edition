@@ -13,13 +13,11 @@ import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Required totals stay exact; explicit overflow output quantities retain
  * lossless long-sized segments.
  */
-@ApiStatus.Internal
 public final class RecipeOutputClaims<K> {
   private final Map<K, Long> required = new LinkedHashMap<>();
   private final LinkedList<RecipeCandidate.Output<K>> optional = new LinkedList<>();

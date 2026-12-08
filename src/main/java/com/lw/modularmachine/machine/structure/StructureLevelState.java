@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.machine.structure.StructureService.Registration;
 import com.lw.modularmachine.machine.structure.StructureService.StructureSubject;
 
@@ -15,7 +14,6 @@ import com.lw.modularmachine.machine.structure.StructureService.StructureSubject
  * Level-scoped registration indices and work queues; never shared between
  * server levels.
  */
-@ApiStatus.Internal
 final class StructureLevelState {
   final Map<Long, StructureAnchor> anchors = new HashMap<>();
   final Map<Long, Set<Registration>> sections = new HashMap<>();

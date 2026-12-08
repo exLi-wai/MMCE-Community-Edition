@@ -1,0 +1,10 @@
+{
+  "orientation": {"policy": "all_24"},
+  "parts": [
+    {"part_id": "first", "offset": [-1, 0, 1], "block": "mmcece:constellation_hatch"},
+    {"part_id": "second", "offset": [1, 0, 1], "block": "mmcece:constellation_hatch"},
+    {"part_id": "energy", "offset": [0, 1, 0], "block": "energy_input_hatch"},
+    {"part_id": "items_in", "offset": [-1, 1, 0], "block": "item_input_bus"},
+    {"part_id": "items_out", "offset": [1, 1, 0], "block": "item_output_bus"}
+  ]
+}

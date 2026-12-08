@@ -9,11 +9,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterCustomization;
 
 /** Internal, immutable import settings captured with a machine definition. */
-@ApiStatus.Internal
 public final class RecipeAdapterDefinitions {
   public static final int MAX_IMPORTS = 64;
   private static final Set<String> FIELDS = Set

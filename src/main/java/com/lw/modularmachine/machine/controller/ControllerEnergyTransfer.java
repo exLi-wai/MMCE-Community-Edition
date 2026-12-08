@@ -3,12 +3,11 @@ package com.lw.modularmachine.machine.controller;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
+
 /**
  * Legacy exact energy-throughput operation, bound port cache and transfer
  * telemetry.
  */
-@ApiStatus.Internal
 public final class ControllerEnergyTransfer {
   public interface Host {
     StructureService.Registration registration();

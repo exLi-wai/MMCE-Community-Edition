@@ -2,34 +2,37 @@ package com.lw.modularmachine.machine.recipe.resource.keyed;
 
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.ReplenishmentProof;
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class KeyedRequestObservers {
   private final Map<ReplenishmentProof, Set<ResourceLocation>> observed = new WeakHashMap<>();
 
   public void watch(ResourceLocation key, ReplenishmentProof proof) {
     if (proof != null && proof.current()) {
       observed.computeIfAbsent(proof, unused -> new HashSet<>()).add(key);
+      proof.onInvalidation(this, () -> observed.remove(proof));
     }
   }
 
   public void changed(ResourceLocation key, ReplenishmentProof publisher) {
-    observed.entrySet().removeIf(entry -> {
-      var proof = entry.getKey();
-      if (proof != publisher && entry.getValue().contains(key)) {
+    for (var proof : new ArrayList<>(observed.keySet())) {
+      var keys = observed.get(proof);
+      if (proof != publisher && keys != null && keys.contains(key)) {
         proof.invalidate();
       }
-      return !proof.current();
-    });
+      if (!proof.current()) {
+        observed.remove(proof);
+      }
+    }
   }
 
   public void invalidate() {
-    observed.keySet().forEach(ReplenishmentProof::invalidate);
+    var proofs = new ArrayList<>(observed.keySet());
     observed.clear();
+    proofs.forEach(ReplenishmentProof::invalidate);
   }
 }

@@ -5,12 +5,10 @@ import mekanism.api.MekanismAPI;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal optional Mekanism client adapter, loaded only after the mod gate.
  */
-@ApiStatus.Internal
 public final class MekanismChemicalDisplay {
   public static ChemicalDisplay.Appearance describe(ResourceLocation id) {
     if (!MekanismAPI.CHEMICAL_REGISTRY.containsKey(id)) {

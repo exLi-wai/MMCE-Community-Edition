@@ -4,6 +4,7 @@ import com.lw.modularmachine.machine.structure.StructureService;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -11,20 +12,21 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
- * Detached item and fluid planning sharing one round-robin allowance per
+ * Detached resource planning sharing one round-robin allowance per
  * controller tick.
  */
-@ApiStatus.Internal
 public final class TickOutputWork {
   private static final int WORK = 64;
   private static final Map<StructureService.StructureSubject, TickOutputWork> OWNERS = new WeakHashMap<>();
 
-  public interface Plan {
+  public interface Plan extends AutoCloseable {
     int advance(int budget);
     boolean pending();
+    @Override
+    default void close() {
+    }
   }
 
   private record Key(Class<? extends Plan> resource, UUID run) {
@@ -35,8 +37,21 @@ public final class TickOutputWork {
     long visited;
   }
 
+  private static final class ResourceSequence {
+    List<Integer> pending = List.of();
+    long visited;
+  }
+
+  public record ResourceOrder(List<Integer> pending, List<Integer> remaining) {
+    public ResourceOrder {
+      pending = List.copyOf(pending);
+      remaining = List.copyOf(remaining);
+    }
+  }
+
   private final Map<Key, Entry> plans = new HashMap<>();
   private final LinkedHashSet<Key> queue = new LinkedHashSet<>();
+  private final Map<List<UUID>, ResourceSequence> resourceSequences = new HashMap<>();
   private long tick = Long.MIN_VALUE;
   private int remaining;
 
@@ -49,7 +64,7 @@ public final class TickOutputWork {
     if (work != null) {
       work.retainPaidRuns(tick, paidRuns);
       work.begin(tick);
-      if (work.plans.isEmpty() && work.remaining == WORK) {
+      if (work.plans.isEmpty() && work.resourceSequences.isEmpty() && work.remaining == WORK) {
         OWNERS.remove(owner);
       }
     }
@@ -57,12 +72,27 @@ public final class TickOutputWork {
 
   public static void forget(StructureService.StructureSubject owner) {
     if (owner.structureLevel() instanceof ServerLevel level && level.getServer().isSameThread()) {
-      OWNERS.remove(owner);
+      var removed = OWNERS.remove(owner);
+      if (removed != null) {
+        removed.close();
+      }
     }
   }
 
   static void clear() {
+    OWNERS.values().forEach(TickOutputWork::close);
     OWNERS.clear();
+  }
+
+  private void close() {
+    plans.values().forEach(entry -> {
+      if (entry.plan != null) {
+        entry.plan.close();
+      }
+    });
+    plans.clear();
+    queue.clear();
+    resourceSequences.clear();
   }
 
   void begin(long now) {
@@ -71,6 +101,34 @@ public final class TickOutputWork {
     }
     tick = now;
     remaining = WORK;
+    resourceSequences.values().removeIf(sequence -> sequence.visited < now - 1);
+  }
+
+  int remainingWork() {
+    return remaining;
+  }
+
+  public ResourceOrder resourceOrder(long now, List<UUID> runIds, List<Integer> canonical) {
+    begin(now);
+    var key = List.copyOf(runIds);
+    var sequence = resourceSequences.computeIfAbsent(key, ignored -> new ResourceSequence());
+    sequence.visited = now;
+    var pending = sequence.pending.stream().filter(canonical::contains).distinct().toList();
+    sequence.pending = pending;
+    var pendingSet = new HashSet<>(pending);
+    var remaining = canonical.stream().filter(token -> !pendingSet.contains(token)).toList();
+    return new ResourceOrder(pending, remaining);
+  }
+
+  public void deferResourceOrder(long now, List<UUID> runIds, List<Integer> pending) {
+    begin(now);
+    var sequence = resourceSequences.computeIfAbsent(List.copyOf(runIds), ignored -> new ResourceSequence());
+    sequence.pending = List.copyOf(pending);
+    sequence.visited = now;
+  }
+
+  public void completeResourceOrder(List<UUID> runIds) {
+    resourceSequences.remove(List.copyOf(runIds));
   }
 
   void retainPaidRuns(long now, Supplier<Stream<UUID>> paidRuns) {
@@ -90,7 +148,15 @@ public final class TickOutputWork {
       absent.remove(runs.next());
     }
     if (!absent.isEmpty()) {
-      plans.keySet().removeIf(key -> absent.contains(key.run()));
+      plans.entrySet().removeIf(entry -> {
+        if (absent.contains(entry.getKey().run())) {
+          if (entry.getValue().plan != null) {
+            entry.getValue().plan.close();
+          }
+          return true;
+        }
+        return false;
+      });
       queue.removeIf(key -> absent.contains(key.run()));
     }
   }
@@ -102,6 +168,9 @@ public final class TickOutputWork {
     entry.visited = now;
     T plan = type.cast(entry.plan);
     if (plan == null || !current.test(plan)) {
+      if (plan != null) {
+        plan.close();
+      }
       plan = create.get();
       entry.plan = plan;
       queue.add(key);

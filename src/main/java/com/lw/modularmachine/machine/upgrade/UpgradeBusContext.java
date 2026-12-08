@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.lw.modularmachine.api.upgrade.UpgradeBusData;
@@ -21,7 +20,6 @@ import net.minecraft.world.item.ItemStack;
  * Immutable per-machine interpretation of one physical bus, compiled under its
  * write guard.
  */
-@ApiStatus.Internal
 public record UpgradeBusContext(
     ResourceLocation machine,
     long epoch,

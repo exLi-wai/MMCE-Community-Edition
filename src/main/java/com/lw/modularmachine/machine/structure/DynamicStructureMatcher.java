@@ -13,13 +13,11 @@ import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Rotation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal, budgeted length discovery. A match is only a selection hint: the
  * expanded layout still needs the ordinary structure and modifier proofs.
  */
-@ApiStatus.Internal
 public final class DynamicStructureMatcher {
   private enum Phase {
     START,

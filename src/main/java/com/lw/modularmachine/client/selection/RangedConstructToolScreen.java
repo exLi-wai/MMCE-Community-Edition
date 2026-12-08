@@ -16,10 +16,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Client design draft and selected-world preview using the shared viewer. */
-@ApiStatus.Internal
 public final class RangedConstructToolScreen extends StructurePreviewScreen {
 
   private final ItemStack icon = new ItemStack(MachineRegistries.RANGED_CONSTRUCT_TOOL.get());

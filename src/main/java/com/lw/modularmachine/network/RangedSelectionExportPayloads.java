@@ -17,13 +17,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal bounded transfer of a preview export to its server-owned
  * destination.
  */
-@ApiStatus.Internal
 public final class RangedSelectionExportPayloads {
   public static final int CHUNK_BYTES = 24 * 1024;
   public static final int MAX_BYTES = (int) MachineDefinitionFiles.MAX_FILE_BYTES;

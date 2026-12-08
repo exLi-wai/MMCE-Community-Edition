@@ -2,10 +2,8 @@ package com.lw.modularmachine.client;
 
 import com.lw.modularmachine.registry.MachineRegistries;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Menu screen factories in the original registration order. */
-@ApiStatus.Internal
 public final class ClientScreenRegistration {
   private ClientScreenRegistration() {
   }

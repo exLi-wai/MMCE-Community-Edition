@@ -6,17 +6,20 @@ import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
 import com.lw.modularmachine.blockentity.PatternMirrorBlockEntity;
 import com.lw.modularmachine.machine.network.pattern.*;
 import java.util.*;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
+import com.lw.modularmachine.util.thread.ServerThreadGuard;
 
 /** Internal frozen resource scope. Gateways never own a second inventory. */
-@ApiStatus.Internal
 public final class PatternInputSource {
   private final PatternProviderBlockEntity provider;
   private final BlockEntity gateway;
+  private final ServerLevel level;
+  private final BlockPos providerPosition;
+  private final BlockPos gatewayPosition;
   private final long bindingRevision;
   private final long resourceRevision;
   private final long stateRevision;
@@ -41,6 +44,9 @@ public final class PatternInputSource {
   PatternInputSource(PatternProviderBlockEntity provider, BlockEntity gateway, String selector, PatternContainerRef container, UUID job, UUID run, PatternProviderState.ContainerView view, PatternRecipeDefinition decoded) {
     this.provider = provider;
     this.gateway = gateway;
+    level = (ServerLevel) provider.getLevel();
+    providerPosition = provider.getBlockPos().immutable();
+    gatewayPosition = gateway == null ? null : gateway.getBlockPos().immutable();
     this.selector = selector;
     this.container = container;
     this.job = job;
@@ -154,6 +160,123 @@ public final class PatternInputSource {
         && Objects.equals(job, other.job)
         && selector.equals(other.selector);
   }
+
+  /**
+   * Selected payment addresses may rebind only within the same gateway generation
+   * and receipt scope.
+   */
+  boolean samePaymentScope(PatternInputSource other) {
+    return sameScope(other)
+        && level == other.level
+        && providerPosition.equals(other.providerPosition)
+        && gateway == other.gateway
+        && Objects.equals(gatewayPosition, other.gatewayPosition)
+        && bindingRevision == other.bindingRevision
+        && instance.equals(other.instance)
+        && providerId.equals(other.providerId)
+        && Objects.equals(run, other.run)
+        && Objects.equals(definition, other.definition);
+  }
+
+  /**
+   * Stable source/order identity for detached work. Resource/share amounts,
+   * independent stack keys and capacities are intentionally not compared.
+   */
+  public boolean contextCurrent() {
+    ServerThreadGuard.require(level, "Pattern source context");
+    if (!contextStampCurrent()) {
+      return false;
+    }
+    if (run == null && !PatternJobs.canStart(level, job)) {
+      return false;
+    }
+    // The external job authority may reenter. Finish with the callback-free
+    // provider, slot generation and receipt fences rather than trusting the
+    // snapshot checked before that call.
+    return contextStampCurrent();
+  }
+
+  /** Callback-free local source fences after external job/owner predicates. */
+  boolean contextStampCurrent() {
+    ServerThreadGuard.require(level, "Pattern source context");
+    return contextIdentityCurrent() && contextScopeCurrent() && contextGatewayCurrent();
+  }
+
+  private boolean contextIdentityCurrent() {
+    return !provider.isRemoved()
+        && provider.getLevel() == level
+        && provider.getBlockPos().equals(providerPosition)
+        && level.hasChunkAt(providerPosition)
+        && level.getBlockEntity(providerPosition) == provider
+        && provider.schemaSupported()
+        && provider.canMutate()
+        && provider.instanceId().equals(instance)
+        && provider.providerId().equals(providerId)
+        && provider.independentItems().getSlots() == independentItems.size();
+  }
+
+  private boolean contextScopeCurrent() {
+    if (container == null) {
+      return true;
+    }
+    var context = provider.state().sourceContext(container, job).orElse(null);
+    if (context == null
+        || capturedContainer == null
+        || context.retired() != capturedContainer.retired()
+        || !context.pattern().equals(capturedContainer.pattern())) {
+      return false;
+    }
+    var resources = context.resources();
+    if (run != null) {
+      // Cancellation and manual return preserve an already-paid run's scope.
+      return resources.runs().contains(run);
+    }
+    var metadata = provider.state().currentMetadata(container.slot()).orElse(null);
+    if (metadata == null || !metadata.address().equals(container)) {
+      return false;
+    }
+    var captured = capturedContainer.resources();
+    if (resources.returnRequested() != captured.returnRequested()) {
+      return false;
+    }
+    if (job == null) {
+      return resources.runs().equals(captured.unownedRuns());
+    }
+    var expected = captured.receipts().get(job);
+    return expected != null && resources.status() == expected.status() && resources.runs().equals(expected.runs());
+  }
+
+  private boolean contextGatewayCurrent() {
+    // Paid runs keep their provider/receipt after a mirror is unbound, matching
+    // the original strict current() contract.
+    if (run != null) {
+      return true;
+    }
+    if (gateway == null
+        || gateway.isRemoved()
+        || gateway.getLevel() != level
+        || !gateway.getBlockPos().equals(gatewayPosition)
+        || !level.hasChunkAt(gatewayPosition)
+        || level.getBlockEntity(gatewayPosition) != gateway) {
+      return false;
+    }
+    return !(gateway instanceof PatternMirrorBlockEntity mirror)
+        || mirror.bindingRevision() == bindingRevision && mirror.resolveProvider().orElse(null) == provider;
+  }
+
+  /** Recapture stock within this exact source scope; it remains read-only. */
+  Optional<PatternInputSource> refreshContext() {
+    if (!contextCurrent()) {
+      return Optional.empty();
+    }
+    var view = container == null ? null : provider.state().container(container).orElse(null);
+    if (container != null && view == null) {
+      return Optional.empty();
+    }
+    var fresh = new PatternInputSource(provider, gateway, selector, container, job, run, view, definition);
+    return contextCurrent() && samePaymentScope(fresh) && fresh.current() ? Optional.of(fresh) : Optional.empty();
+  }
+
   public boolean current() {
     if (!(provider.getLevel() instanceof ServerLevel level)
         || provider.isRemoved()

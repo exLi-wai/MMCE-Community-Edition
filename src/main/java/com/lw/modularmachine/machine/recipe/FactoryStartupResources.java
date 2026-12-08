@@ -16,13 +16,11 @@ import java.util.HashMap;
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Per-start factory resources; callers own admission, deductions, run
  * installation and commit.
  */
-@ApiStatus.Internal
 final class FactoryStartupResources {
   private final FactoryControllerBlockEntity factory;
   private final String threadId;

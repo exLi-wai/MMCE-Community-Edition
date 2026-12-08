@@ -5,13 +5,11 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Pure metadata built alongside the layout; transferred to the main thread
  * once.
  */
-@ApiStatus.Internal
 final class PreparedStructure {
   final CompiledStructure pattern;
   final IncrementalVerifier verifier;

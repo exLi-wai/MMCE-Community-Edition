@@ -6,12 +6,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal, immutable import declarations from one server-script generation.
  */
-@ApiStatus.Internal
 public final class RecipeAdapterScriptSources {
   public record Snapshot(
       long scriptGeneration,

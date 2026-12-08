@@ -4,14 +4,12 @@ import com.lw.modularmachine.registry.MachineRegistries;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import org.jetbrains.annotations.ApiStatus;
 import vazkii.botania.api.block.WandBindable;
 import vazkii.botania.api.block.Wandable;
 import vazkii.botania.api.mana.ManaReceiver;
 import vazkii.botania.api.mana.spark.ManaSparkAttachable;
 import static vazkii.botania.api.neoforge.BotaniaNeoForgeCapabilities.getBlockApiLookupById;
 
-@ApiStatus.Internal
 public final class BotaniaIntegration {
   private BotaniaIntegration() {
   }

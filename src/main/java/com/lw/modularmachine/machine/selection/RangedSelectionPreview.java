@@ -6,13 +6,11 @@ import com.lw.modularmachine.network.ProjectionPayloads;
 import java.util.LinkedHashMap;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal adapter to the same bounded candidate preparation used by
  * blueprints.
  */
-@ApiStatus.Internal
 public final class RangedSelectionPreview {
   private final ProjectionPreparation preparation;
 

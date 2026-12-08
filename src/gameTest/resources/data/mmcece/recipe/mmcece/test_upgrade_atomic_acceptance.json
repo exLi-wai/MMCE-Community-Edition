@@ -1,0 +1,16 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_upgrade_atomic_acceptance",
+  "duration": 3,
+  "parallelized": true,
+  "failure_action": "still",
+  "energy_per_tick": 3,
+  "inputs": [
+    {"stack": {"id": "minecraft:dirt"}, "amount": 1},
+    {"stack": {"id": "minecraft:emerald"}, "amount": 1, "parallel_unaffected": true}
+  ],
+  "outputs": [{"stack": {"id": "minecraft:diamond"}, "amount": 1}],
+  "triggered_resources": [
+    {"resource": "item", "io": "output", "tick": 1, "amount": 1, "item": {"id": "minecraft:iron_ingot"}}
+  ]
+}

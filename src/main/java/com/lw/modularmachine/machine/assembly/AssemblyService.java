@@ -20,13 +20,11 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent.Post;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Server entry points and lifecycle ordering for construction and world
  * projection.
  */
-@ApiStatus.Internal
 public final class AssemblyService {
   private static final AssemblyProjectionCoordinator PROJECTIONS = new AssemblyProjectionCoordinator();
   private static final AssemblyConstructionCoordinator CONSTRUCTIONS = new AssemblyConstructionCoordinator(
@@ -119,17 +117,14 @@ public final class AssemblyService {
     player.displayClientMessage(ProjectionMessages.length(layers), true);
   }
 
-  @ApiStatus.Internal
   public static Optional<AssemblyPlan> inspectProjection(ServerPlayer player) {
     return PROJECTIONS.inspect(player);
   }
 
-  @ApiStatus.Internal
   public static boolean isCurrentProjection(ServerPlayer player, long expectedRequest) {
     return PROJECTIONS.isCurrent(player, expectedRequest);
   }
 
-  @ApiStatus.Internal
   public static Optional<AssemblyPage> readProjectionPage(ServerPlayer player, long expectedRequest, int start, int limit) {
     return PROJECTIONS.readPage(player, expectedRequest, start, limit);
   }

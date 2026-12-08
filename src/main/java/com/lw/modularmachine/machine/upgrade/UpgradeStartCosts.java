@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeItemData;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
@@ -17,7 +16,6 @@ import net.minecraft.world.item.ItemStack;
  * Shared no-write startup preparation, including costs and owned item-data
  * transforms.
  */
-@ApiStatus.Internal
 public final class UpgradeStartCosts {
   public enum Status {
     READY,

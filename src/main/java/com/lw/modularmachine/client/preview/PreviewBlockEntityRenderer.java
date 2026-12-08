@@ -20,14 +20,12 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.ApiStatus;
 import org.joml.Matrix4f;
 
 /**
  * Internal rendering of unticked, detached visual block entities for both
  * hosts.
  */
-@ApiStatus.Internal
 final class PreviewBlockEntityRenderer implements AutoCloseable {
   private final Map<Long, List<PreviewSceneData.Entry>> entries = new HashMap<>();
   private final Map<RenderType, RenderType> ghosts = new HashMap<>();

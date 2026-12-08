@@ -5,13 +5,12 @@ import com.lw.modularmachine.api.client.preview.PreviewSceneData;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.Util;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
+
 /**
  * One screen's pending/visible selections, scene publication, statistics and
  * animation clock.
  */
-@ApiStatus.Internal
 final class PreviewDisplayState {
 
   interface Host {

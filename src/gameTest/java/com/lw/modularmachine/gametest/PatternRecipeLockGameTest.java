@@ -10,6 +10,7 @@ import com.lw.modularmachine.machine.network.pattern.PatternRecipeDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.PatternProductionService;
+import com.lw.modularmachine.machine.recipe.PatternCompatibilityProof;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
@@ -23,6 +24,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import java.util.Set;
 
 @GameTestHolder("mmcece")
 @PrefixGameTestTemplate(false)
@@ -72,19 +74,64 @@ public final class PatternRecipeLockGameTest {
       var valid = new PatternRecipeDefinition(definition, Map.of(input, 1L), Map.of(output, 1L));
       var wrongAmount = new PatternRecipeDefinition(definition, Map.of(input, 2L), Map.of(output, 1L));
       PatternProductionService.observe(factory, catalog, thread.threadId());
-      helper.assertTrue(PatternProductionService.isCompatible(provider, valid), "Locked candidate should match");
-      helper.assertTrue(!PatternProductionService.isCompatible(provider, wrongAmount), "Lock bypassed input amount");
-      factory.threadConfiguration().replaceThreads(List.of(thread.withLockedRecipe(recipe.withSuffix("_missing"))));
-      PatternProductionService.observe(factory, catalog, thread.threadId());
-      helper
-          .assertTrue(!PatternProductionService.isCompatible(provider, valid), "Missing lock fell back to all recipes");
-      factory.threadConfiguration().replaceThreads(List.of(thread.withLockedRecipe(null)));
-      PatternProductionService.observe(factory, catalog, thread.threadId());
-      helper.assertTrue(
-          PatternProductionService.isCompatible(provider, valid),
-          "Unlock should allow the native recipe again");
-      helper.succeed();
+      helper.assertTrue(PatternProductionService.compatibilityStatus(provider, valid) == PatternCompatibilityProof.Status.PENDING,
+          "An empty provider queues declaration proof before accepting any delivery");
+      helper.startSequence()
+          .thenWaitUntil(() -> helper.assertTrue(PatternProductionService.isCompatible(provider, valid),
+              "The shared network queue must finish the locked declaration without inventory"))
+          .thenExecute(() -> helper.assertTrue(hasTrackedProof(provider),
+              "A completed promise remains attached to the provider lifecycle"))
+          .thenWaitUntil(() -> helper.assertTrue(
+              PatternProductionService.compatibilityStatus(provider, wrongAmount) != PatternCompatibilityProof.Status.PENDING,
+              "The wrong-amount declaration is still being checked"))
+          .thenExecute(() -> {
+            helper.assertTrue(!PatternProductionService.isCompatible(provider, wrongAmount), "Lock bypassed input amount");
+            factory.threadConfiguration().replaceThreads(List.of(thread.withLockedRecipe(recipe.withSuffix("_missing"))));
+            PatternProductionService.observe(factory, catalog, thread.threadId());
+          })
+          .thenWaitUntil(() -> helper.assertTrue(
+              PatternProductionService.compatibilityStatus(provider, valid) != PatternCompatibilityProof.Status.PENDING,
+              "The changed lock declaration is still pending"))
+          .thenExecute(() -> {
+            helper.assertTrue(!PatternProductionService.isCompatible(provider, valid), "Missing lock fell back to all recipes");
+            factory.threadConfiguration().replaceThreads(List.of(thread.withLockedRecipe(null)));
+            PatternProductionService.observe(factory, catalog, thread.threadId());
+          })
+          .thenWaitUntil(() -> helper.assertTrue(PatternProductionService.isCompatible(provider, valid),
+              "Unlock should republish the native recipe without a delivery or search"))
+          .thenExecute(() -> {
+            var saved = provider.saveWithoutMetadata(registries);
+            provider.connection().onChunkUnloaded();
+            provider.loadWithComponents(saved, registries);
+            provider.connection().onLoad();
+            helper.assertTrue(!hasTrackedProof(provider),
+                "Same-entity provider restore closes every cached export proof immediately");
+          })
+          .thenWaitUntil(() -> {
+            helper.assertTrue(factory.canCommitStructure(), "Provider restore must revalidate the structure");
+            PatternProductionService.observe(factory, catalog, thread.threadId());
+            helper.assertTrue(PatternProductionService.isCompatible(provider, valid),
+                "The restored empty provider must receive a new current declaration proof");
+          })
+          .thenExecute(() -> {
+            PatternProductionService.invalidate(factory);
+            helper.assertTrue(!hasTrackedProof(provider), "Owner end closes completed export proofs");
+            helper.assertTrue(PatternProductionService.compatibilityStatus(provider, valid) == PatternCompatibilityProof.Status.NO_MATCH,
+                "Ending the owner session revokes its remembered export promise");
+          })
+          .thenSucceed();
     });
+  }
+
+  private static boolean hasTrackedProof(PatternProviderBlockEntity provider) {
+    try {
+      var field = PatternProductionService.class.getDeclaredField("PROVIDER_PROOFS");
+      field.setAccessible(true);
+      var proofs = (Map<?, ?>) field.get(null);
+      return proofs.get(provider) instanceof Set<?> tracked && !tracked.isEmpty();
+    } catch (ReflectiveOperationException failure) {
+      throw new IllegalStateException("Cannot inspect export lifecycle ownership", failure);
+    }
   }
 
   private PatternRecipeLockGameTest() {

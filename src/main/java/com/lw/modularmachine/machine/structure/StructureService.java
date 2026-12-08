@@ -52,7 +52,6 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHooks;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.slf4j.Logger;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Server-thread ownership, one coalesced request per controller, and budgeted
@@ -64,10 +63,14 @@ public final class StructureService {
   private static final int INLINE_PREPARE_PARTS = 512;
   private static final StructureWorkScheduler WORK_SCHEDULER = new StructureWorkScheduler();
   private static final Map<RecipeManager, String> REJECTED_RELOADS = new WeakHashMap<>();
+  private static final Map<RecipeManager, PendingDefinitions> PENDING_DEFINITIONS = new WeakHashMap<>();
   private static MinecraftServer definitionOwner;
   private static WeakReference<RecipeManager> startupManager = new WeakReference<>(null);
 
   private record Catalog(long epoch, Map<ResourceLocation, MachineDefinition> definitions) {
+  }
+
+  private record PendingDefinitions(MinecraftServer owner, long baseEpoch, Map<ResourceLocation, MachineDefinition> definitions) {
   }
 
   private static volatile Catalog catalog = new Catalog(0, Map.of());
@@ -99,7 +102,6 @@ public final class StructureService {
   /**
    * Read-only context token; querying it never registers or binds a controller.
    */
-  @ApiStatus.Internal
   public static long controllerProjectionRevision(StructureSubject controller) {
     if (!(controller.structureLevel() instanceof ServerLevel level)) {
       throw new IllegalArgumentException("Controller context requires a server level");
@@ -129,6 +131,9 @@ public final class StructureService {
     definitionOwner = server;
     startupManager = new WeakReference<>(server == null ? target : null);
     catalog = next;
+    if (target != null) {
+      PENDING_DEFINITIONS.remove(target);
+    }
     AsyncStructureWork.clearTemplates();
     // Epoch revocation is immediate; expensive rebuilding is deferred to the level
     // queue.
@@ -137,6 +142,45 @@ public final class StructureService {
         request(anchor.controller, true, true);
       }
     }
+  }
+
+  /** Stage definitions until the matching machine recipe generation validates. */
+  static synchronized void stageDefinitions(MinecraftServer server, RecipeManager target, Map<ResourceLocation, MachineDefinition> candidate) {
+    if (server != null) {
+      ServerThreadGuard.require(server, "Definition staging");
+    }
+    PENDING_DEFINITIONS.put(
+        target,
+        new PendingDefinitions(server, catalog.epoch(), Map.copyOf(candidate)));
+  }
+
+  /** Definitions visible to the recipe compiler for this prospective reload only. */
+  public static synchronized Map<ResourceLocation, MachineDefinition> definitionsSnapshot(RecipeManager target) {
+    var pending = PENDING_DEFINITIONS.get(target);
+    return pending == null ? catalog.definitions() : pending.definitions();
+  }
+
+  /** The epoch the matching candidate generation will receive if committed. */
+  public static synchronized long definitionEpoch(RecipeManager target) {
+    var pending = PENDING_DEFINITIONS.get(target);
+    return pending == null ? catalog.epoch() : Math.incrementExact(pending.baseEpoch());
+  }
+
+  /** Commit only after recipe compilation and validation has completed. */
+  public static synchronized void commitStagedDefinitions(MinecraftServer server, RecipeManager target) {
+    var pending = PENDING_DEFINITIONS.remove(target);
+    if (pending == null) {
+      return;
+    }
+    if (pending.owner() != server || pending.baseEpoch() != catalog.epoch()) {
+      throw new IllegalStateException("Machine definitions changed while the recipe generation was staged");
+    }
+    replaceDefinitions(server, target, pending.definitions());
+  }
+
+  /** Drop a candidate when the matching recipe generation is rejected. */
+  public static synchronized void discardStagedDefinitions(RecipeManager target) {
+    PENDING_DEFINITIONS.remove(target);
   }
 
   static synchronized boolean keepDefinitionsAfterRejection(MinecraftServer server, RecipeManager target, Throwable failure) {
@@ -149,7 +193,6 @@ public final class StructureService {
   }
 
   /** The rejection belongs to the recipe manager prepared by this reload. */
-  @ApiStatus.Internal
   public static synchronized Optional<String> definitionReloadRejection(RecipeManager manager) {
     return Optional.ofNullable(REJECTED_RELOADS.get(manager));
   }
@@ -289,7 +332,6 @@ public final class StructureService {
    * Resolves the current controller without loading chunks before checking player
    * permissions.
    */
-  @ApiStatus.Internal
   public static TurnResult reorient(ServerLevel level, BlockPos position, MachineOrientation target, ServerPlayer player) {
     Objects.requireNonNull(level, "level");
     Objects.requireNonNull(position, "position");
@@ -915,6 +957,7 @@ public final class StructureService {
     LEVELS.clear();
     AsyncStructureWork.stop();
     REJECTED_RELOADS.clear();
+    PENDING_DEFINITIONS.clear();
     if (definitionOwner == event.getServer()) {
       catalog = new Catalog(Math.incrementExact(catalog.epoch()), Map.of());
       definitionOwner = null;

@@ -19,13 +19,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal AE 19.2.18 processing decoder and detached input preparation. No
  * network extraction, buffer write, receipt or CPU authorization happens here.
  */
-@ApiStatus.Internal
 public final class Ae2PatternInputs {
   public record Decoded(
       PatternDefinition definition,

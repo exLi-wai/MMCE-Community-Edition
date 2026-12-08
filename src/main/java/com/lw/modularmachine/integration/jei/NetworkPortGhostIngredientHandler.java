@@ -26,8 +26,7 @@ final class NetworkPortGhostIngredientHandler implements IGhostIngredientHandler
   @Override
   public <I> List<Target<I>> getTargetsTyped(NetworkPortScreen screen, ITypedIngredient<I> ingredient, boolean doStart) {
     if (!screen.canAcceptGhosts()
-        || convert(screen.getMenu().port().kind().resource(), ingredient.getType(), ingredient.getIngredient())
-            .isEmpty()) {
+        || convert(screen.getMenu().port().kind().resource(), ingredient.getType(), ingredient.getIngredient()).isEmpty()) {
       return List.of();
     }
     var status = screen.getMenu().status();

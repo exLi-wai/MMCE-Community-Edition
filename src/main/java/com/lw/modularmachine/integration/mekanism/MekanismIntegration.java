@@ -7,13 +7,11 @@ import mekanism.common.capabilities.Capabilities;
 import mekanism.api.lasers.ILaserReceptor;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Mekanism module registration, entered only after the central Mods gate
  * succeeds.
  */
-@ApiStatus.Internal
 public final class MekanismIntegration {
   private MekanismIntegration() {
   }

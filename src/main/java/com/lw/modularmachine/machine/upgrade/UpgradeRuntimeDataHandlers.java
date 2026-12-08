@@ -11,10 +11,8 @@ import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData.Phase;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData.Preparer;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData.Context;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData.Update;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal grouping, callback registry and runtime proposal preparation. */
-@ApiStatus.Internal
 public final class UpgradeRuntimeDataHandlers {
   public record Subscription(ResourceLocation handlerId, ResourceLocation definitionId, List<Integer> slots) {
     public Subscription {

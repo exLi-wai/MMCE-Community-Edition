@@ -1,241 +1,430 @@
 package com.lw.modularmachine.machine.recipe;
 
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
+import com.lw.modularmachine.api.recipe.ItemAllocationMode;
+import com.lw.modularmachine.api.recipe.ItemAmount;
+import com.lw.modularmachine.api.recipe.ItemInputMatcher;
+import com.lw.modularmachine.api.recipe.RecipeModifier;
+import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
+import java.util.BitSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Objects;
+import java.util.TreeMap;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
-/**
- * Detached declaration proof only; physical allocation remains in the recipe
- * planner.
- */
+/** Detached, resumable declaration vector proof. Symbolic domains never become payment keys. */
 final class PatternIngredientInputs {
-  static final PatternIngredientInputs NONE = new PatternIngredientInputs(List.of());
-  private static final int MAX_SEARCH_WORK = 65_536;
-  private static final int MAX_FAILED_STATES = 4_096;
+  private final List<ItemAmount> ordinary;
+  private final List<IngredientArrayData.Group> groups;
+  private final List<RecipeScriptOptions.ItemCallbacks> callbacks;
 
-  private record Choice(ItemResourceKey matcher, PatternResourceKey prototype, long amount) {
+  PatternIngredientInputs(List<ItemAmount> ordinary, List<IngredientArrayData.Group> groups, List<RecipeScriptOptions.ItemCallbacks> callbacks) {
+    this.ordinary = ordinary;
+    this.groups = groups;
+    this.callbacks = callbacks;
   }
 
-  private record Group(String selector, List<Choice> choices) {
+  PatternCompatibilityProof begin(Map<PatternResourceKey, Long> pattern, Map<PatternResourceKey, Long> fixed, String selector, HolderLookup.Provider registries) {
+    return new Proof(pattern, fixed, selector, registries);
   }
 
-  private record PatternItem(PatternResourceKey key, ItemStack prototype) {
+  private record PatternItem(PatternResourceKey key, ItemStack stack, long deficit) {
   }
 
-  private record Input(Optional<PatternResourceKey> key, long amount) {
-    private Input(PatternResourceKey key, long amount) {
-      this(Optional.of(key), amount);
-    }
+  private record MixedRow(BitSet keys, long amount, boolean unlisted) {
   }
 
-  private record State(int group, Map<PatternResourceKey, Long> selected) {
+  private record Option(int key, long amount, MixedRow mixed) {
   }
 
-  private final List<Group> groups;
-
-  private PatternIngredientInputs(List<Group> groups) {
-    this.groups = List.copyOf(groups);
+  private enum Stage {
+    PATTERN, ITEM_ORDER, CALLBACKS, ROWS, GROUPS, MATCH, DOMAIN, SEARCH, LEAF_KEYS, LEAF_ROWS, SOLVE, FINISHED
   }
 
-  /** Captured with the cached native declaration, never from live storage. */
-  static PatternIngredientInputs capture(List<IngredientArrayData.Group> declarations, HolderLookup.Provider registries) {
-    if (declarations.isEmpty()) {
-      return NONE;
-    }
-    var groups = new ArrayList<Group>();
-    for (var group : declarations) {
-      if (group.optional()
-          || group.chance() != 1
-          || !group.resource().equals("item")
-          || !group.recipeModifiers().isEmpty()) {
-        throw new IllegalArgumentException("AE fixed orders require deterministic required item groups");
-      }
-      var choices = new ArrayList<Choice>();
-      for (var choice : group.alternatives()) {
-        if (choice.chance() != 1
-            || choice.minAmount() != choice.maxAmount()
-            || choice.checker().isPresent()
-            || !choice.modifiers().isEmpty()) {
-          throw new IllegalArgumentException("AE fixed orders cannot promise dynamic ingredient choices");
-        }
-        var prototype = choice.item().orElseThrow();
-        var matcher = ItemResourceKey.of(prototype, registries);
-        if (choice.match().equals("item")) {
-          matcher = matcher.ignoringComponents();
-        }
-        choices.add(
-            new Choice(
-                matcher,
-                PatternResourceKey.capture(new NetworkPortResource.Item(prototype), registries),
-                choice.amount()));
-      }
-      groups.add(new Group(group.selector(), List.copyOf(choices)));
-    }
-
-    return new PatternIngredientInputs(groups);
-  }
-
-  /**
-   * Choose one input per group using the pattern's exact keys as witnesses.
-   * Unlisted alternatives may come from ordinary storage; they contribute no
-   * quantity to a different declared key. A bounded proof failure exports no
-   * promise.
-   */
-  Optional<Map<PatternResourceKey, Long>> resolve(Map<PatternResourceKey, Long> pattern, Map<PatternResourceKey, Long> nativeInputs, String selector, HolderLookup.Provider registries) {
-    if (groups.isEmpty()) {
-      return Optional.of(nativeInputs);
-    }
-    var items = new ArrayList<PatternItem>();
-    for (var key : pattern.keySet()) {
-      if (key.resource(registries) instanceof NetworkPortResource.Item item) {
-        items.add(new PatternItem(key, item.stack()));
-      }
-    }
-    var alternatives = new ArrayList<List<Input>>();
-    for (var group : groups) {
-      if (!group.selector().equals(selector)) {
-        continue;
-      }
-      var options = new LinkedHashSet<Input>();
-      for (var choice : group.choices()) {
-        for (var item : items) {
-          if (choice.matcher().matches(item.prototype())) {
-            options.add(new Input(item.key(), choice.amount()));
-          }
-        }
-        // An item-only choice may also use its declared prototype from ordinary
-        // storage when the pattern names a different component variant.
-        if (!pattern.containsKey(choice.prototype())) {
-          options.add(new Input(choice.prototype(), choice.amount()));
-        }
-        if (choice.matcher().ignoresComponents()) {
-          // Ingredient inputs also admit component variants outside the finite
-          // declared key set. Ordinary storage must really supply this amount;
-          // this proof-only option can never satisfy/debit a declared key.
-          options.add(new Input(Optional.empty(), choice.amount()));
-        }
-      }
-      var ordered = new ArrayList<>(options);
-      ordered.sort(Comparator.comparingInt(input -> input.key().filter(pattern::containsKey).isPresent() ? 0 : 1));
-      alternatives.add(List.copyOf(ordered));
-    }
-    if (alternatives.isEmpty()) {
-      return Optional.of(nativeInputs);
-    }
-    alternatives.sort(Comparator.comparingInt(List::size));
-
-    return new Search(pattern, nativeInputs, alternatives).resolve();
-  }
-
-  private static final class Search {
+  private final class Proof implements PatternCompatibilityProof {
     private final Map<PatternResourceKey, Long> pattern;
-    private final Map<PatternResourceKey, Long> nativeInputs;
-    private final List<List<Input>> groups;
-    private final List<PatternResourceKey> keys;
-    private final long[][] remainingMaximum;
-    private final Map<PatternResourceKey, Long> selected = new HashMap<>();
-    private final HashSet<State> failed = new HashSet<>();
-    private int work;
+    private final Map<PatternResourceKey, Long> fixed;
+    private final String selector;
+    private final HolderLookup.Provider registries;
+    private final Iterator<Map.Entry<PatternResourceKey, Long>> patternEntries;
+    private final TreeMap<String, PatternItem> sortedItems = new TreeMap<>();
+    private final ArrayList<PatternItem> items = new ArrayList<>();
+    private final BitSet checked = new BitSet();
+    private final ArrayList<List<Option>> tasks = new ArrayList<>();
+    private Iterator<PatternItem> itemOrder;
+    private Status status = Status.PENDING;
+    private Stage stage = Stage.PATTERN;
+    private int index;
+    private int groupIndex;
+    private int choiceIndex;
+    private IngredientArrayData.Group group;
+    private ArrayList<Option> options;
+    private boolean groupBranch;
+    private ItemInputMatcher matcher;
+    private ItemAllocationMode allocation;
+    private long amount;
+    private BitSet matches;
+    private int keyIndex;
+    private int memberIndex;
+    private int tagIndex;
+    private int[] next;
+    private Option[] chosen;
+    private long[] selected;
+    private int depth;
+    private long[] supplies;
+    private long[] requiredSupplies;
+    private long[] demands;
+    private PatternItemCapacityAllocation flow;
+    private boolean closed;
 
-    private Search(Map<PatternResourceKey, Long> pattern, Map<PatternResourceKey, Long> nativeInputs, List<List<Input>> groups) {
+    private Proof(Map<PatternResourceKey, Long> pattern, Map<PatternResourceKey, Long> fixed, String selector, HolderLookup.Provider registries) {
       this.pattern = pattern;
-      this.nativeInputs = nativeInputs;
-      this.groups = groups;
-      keys = List.copyOf(pattern.keySet());
-      remainingMaximum = new long[groups.size() + 1][keys.size()];
-      for (int group = groups.size() - 1; group >= 0; group--) {
-        for (int key = 0; key < keys.size(); key++) {
-          long maximum = 0;
-          for (var input : groups.get(group)) {
-            if (input.key().filter(keys.get(key)::equals).isPresent()) {
-              maximum = Math.max(maximum, input.amount());
+      this.fixed = fixed;
+      this.selector = selector;
+      this.registries = registries;
+      patternEntries = pattern.entrySet().iterator();
+    }
+
+    @Override
+    public Status status() {
+      return status;
+    }
+
+    @Override
+    public int advance(int budget) {
+      if (closed) {
+        throw new IllegalStateException("Pattern declaration proof is closed");
+      }
+      if (budget < 0) {
+        throw new IllegalArgumentException("Negative declaration vector budget");
+      }
+      int used = 0;
+      while (status == Status.PENDING && used < budget) {
+        if (stage == Stage.SOLVE) {
+          int work = flow.advance(budget - used);
+          used += work;
+          if (flow.complete()) {
+            if (flow.feasible()) {
+              finish(Status.MATCH);
+            } else {
+              backtrack();
             }
-          }
-          long remaining = remainingMaximum[group + 1][key];
-          remainingMaximum[group][key] = maximum > Long.MAX_VALUE - remaining ? Long.MAX_VALUE : maximum + remaining;
-        }
-      }
-    }
-
-    private Optional<Map<PatternResourceKey, Long>> resolve() {
-      if (!choose(0)) {
-        return Optional.empty();
-      }
-      var result = new HashMap<>(nativeInputs);
-      selected.forEach((key, amount) -> result.merge(key, amount, Math::addExact));
-
-      return Optional.of(Map.copyOf(result));
-    }
-
-    private boolean choose(int group) {
-      if (++work > MAX_SEARCH_WORK || !reachable(group)) {
-        return false;
-      }
-      if (group == groups.size()) {
-        return true;
-      }
-      var state = new State(group, Map.copyOf(selected));
-      if (failed.contains(state) || failed.size() >= MAX_FAILED_STATES) {
-        return false;
-      }
-      for (var input : groups.get(group)) {
-        if (++work > MAX_SEARCH_WORK) {
-          return false;
-        }
-        if (input.key().isEmpty()) {
-          if (choose(group + 1)) {
-            return true;
+          } else if (work == 0) {
+            break;
           }
           continue;
         }
-        var key = input.key().orElseThrow();
-        long previous = selected.getOrDefault(key, 0L);
-        long next;
-        try {
-          next = Math.addExact(previous, input.amount());
-          Math.addExact(nativeInputs.getOrDefault(key, 0L), next);
-        } catch (ArithmeticException overflow) {
-          continue;
-        }
-        selected.put(key, next);
-        if (choose(group + 1)) {
-          return true;
-        }
-        if (previous == 0) {
-          selected.remove(key);
-        } else {
-          selected.put(key, previous);
+        used++;
+        switch (stage) {
+          case PATTERN -> capturePattern();
+          case ITEM_ORDER -> orderItem();
+          case CALLBACKS -> captureCallback();
+          case ROWS -> captureRow();
+          case GROUPS -> captureGroup();
+          case MATCH -> matchMember();
+          case DOMAIN -> checkDomain();
+          case SEARCH -> choose();
+          case LEAF_KEYS -> leafKey();
+          case LEAF_ROWS -> leafRow();
+          default -> throw new IllegalStateException("Unexpected declaration vector stage");
         }
       }
-      failed.add(state);
 
-      return false;
+      return used;
     }
 
-    private boolean reachable(int group) {
-      for (int index = 0; index < keys.size(); index++) {
-        var key = keys.get(index);
-        long wanted = pattern.get(key);
-        long base = nativeInputs.getOrDefault(key, 0L);
-        long additional = selected.getOrDefault(key, 0L);
-        if (base > wanted
-            || additional > wanted - base
-            || wanted - base - additional > remainingMaximum[group][index]) {
-          return false;
+    private void capturePattern() {
+      if (!patternEntries.hasNext()) {
+        itemOrder = sortedItems.values().iterator();
+        stage = Stage.ITEM_ORDER;
+        return;
+      }
+      var entry = patternEntries.next();
+      long base = fixed.getOrDefault(entry.getKey(), 0L);
+      if (entry.getKey().resource(registries) instanceof NetworkPortResource.Item item) {
+        if (base > entry.getValue()) {
+          finish(Status.NO_MATCH);
+          return;
+        }
+        sortedItems.put(entry.getKey().save().toString(), new PatternItem(entry.getKey(), item.stack(), entry.getValue() - base));
+      } else if (!Objects.equals(fixed.get(entry.getKey()), entry.getValue())) {
+        finish(Status.NO_MATCH);
+      }
+    }
+
+    private void orderItem() {
+      if (itemOrder.hasNext()) {
+        items.add(itemOrder.next());
+      } else {
+        sortedItems.clear();
+        stage = Stage.CALLBACKS;
+      }
+    }
+
+    private void captureCallback() {
+      if (index == callbacks.size()) {
+        index = 0;
+        stage = Stage.ROWS;
+        return;
+      }
+      var binding = callbacks.get(index++);
+      if (binding.io() == RecipeModifier.Io.INPUT && (binding.checker().isPresent() || !binding.modifiers().isEmpty())) {
+        checked.set(binding.row());
+      }
+    }
+
+    private void captureRow() {
+      if (index == ordinary.size()) {
+        stage = Stage.GROUPS;
+        return;
+      }
+      int rowIndex = index++;
+      var row = ordinary.get(rowIndex);
+      if (row.matcher().isEmpty() || !selector.equals(row.selector())) {
+        return;
+      }
+      if (row.chance() != 1 || row.minimumAmount() != row.amount()) {
+        finish(Status.UNSUPPORTED);
+        return;
+      }
+      options = new ArrayList<>();
+      groupBranch = false;
+      beginMatcher(row.matcher().orElseThrow(), row.amount(), row.allocation(), checked.get(rowIndex));
+    }
+
+    private void captureGroup() {
+      if (group == null) {
+        if (groupIndex == groups.size()) {
+          next = new int[tasks.size() + 1];
+          chosen = new Option[tasks.size()];
+          selected = new long[items.size()];
+          stage = Stage.SEARCH;
+          return;
+        }
+        group = groups.get(groupIndex++);
+        choiceIndex = 0;
+        options = new ArrayList<>();
+        if (group.optional() || group.chance() != 1 || !group.resource().equals("item") || !group.recipeModifiers().isEmpty()) {
+          finish(Status.UNSUPPORTED);
+        }
+        return;
+      }
+      if (choiceIndex == group.alternatives().size()) {
+        if (selector.equals(group.selector())) {
+          tasks.add(options);
+        }
+        group = null;
+        options = null;
+        return;
+      }
+      var choice = group.alternatives().get(choiceIndex++);
+      if (choice.chance() != 1 || choice.minAmount() != choice.maxAmount()
+          || choice.checker().isPresent() || !choice.modifiers().isEmpty()) {
+        finish(Status.UNSUPPORTED);
+        return;
+      }
+      if (selector.equals(group.selector())) {
+        groupBranch = true;
+        beginMatcher(choice.itemMatcher(), choice.amount(), choice.allocation(), false);
+      }
+    }
+
+    private void beginMatcher(ItemInputMatcher matcher, long amount, ItemAllocationMode allocation, boolean checked) {
+      this.matcher = matcher;
+      this.amount = amount;
+      try {
+        this.allocation = allocation.effective(checked);
+      } catch (IllegalArgumentException unsupported) {
+        finish(Status.UNSUPPORTED);
+        return;
+      }
+      matches = new BitSet(items.size());
+      keyIndex = 0;
+      memberIndex = 0;
+      tagIndex = 0;
+      stage = Stage.MATCH;
+    }
+
+    private int memberCount() {
+      return matcher instanceof ItemInputMatcher.AnyOf union ? union.values().size() : 1;
+    }
+
+    private ItemInputMatcher member(int index) {
+      return matcher instanceof ItemInputMatcher.AnyOf union ? union.values().get(index) : matcher;
+    }
+
+    private void matchMember() {
+      if (keyIndex == items.size()) {
+        memberIndex = 0;
+        stage = Stage.DOMAIN;
+        return;
+      }
+      boolean accepted = member(memberIndex++).matches(items.get(keyIndex).stack());
+      if (accepted) {
+        matches.set(keyIndex);
+        if (allocation == ItemAllocationMode.SINGLE_KEY) {
+          options.add(new Option(keyIndex, amount, null));
         }
       }
+      if (accepted || memberIndex == memberCount()) {
+        keyIndex++;
+        memberIndex = 0;
+      }
+    }
 
-      return true;
+    private void checkDomain() {
+      if (memberIndex == memberCount()) {
+        completeMatcher(false);
+        return;
+      }
+      var member = member(memberIndex);
+      boolean unlisted;
+      if (member instanceof ItemInputMatcher.Exact exact) {
+        var key = PatternResourceKey.capture(new NetworkPortResource.Item(exact.prototype().item().orElseThrow()), registries);
+        unlisted = !pattern.containsKey(key);
+      } else if (member instanceof ItemInputMatcher.ItemId item) {
+        unlisted = BuiltInRegistries.ITEM.getOptional(item.id()).filter(value -> value != Items.AIR).isPresent();
+      } else if (member instanceof ItemInputMatcher.Tag tag) {
+        if (tagIndex == tag.members().size()) {
+          tagIndex = 0;
+          memberIndex++;
+          return;
+        }
+        // A captured member ID can be air or absent. Only a real, nonempty
+        // item gives this matcher an unlisted exact component variant.
+        unlisted = BuiltInRegistries.ITEM.getOptional(tag.members().get(tagIndex++))
+            .filter(value -> value != Items.AIR).isPresent();
+        if (unlisted) {
+          completeMatcher(true);
+        }
+        return;
+      } else {
+        finish(Status.UNSUPPORTED);
+        return;
+      }
+      memberIndex++;
+      // Item and Tag accept arbitrary exact component variants. This proves an
+      // infinite remaining class without synthesizing one of its payment keys.
+      if (unlisted) {
+        completeMatcher(true);
+      }
+    }
+
+    private void completeMatcher(boolean unlisted) {
+      if (allocation == ItemAllocationMode.MIXED) {
+        options.add(new Option(-1, 0, new MixedRow(matches, amount, unlisted)));
+      } else if (unlisted) {
+        options.add(new Option(-1, amount, null));
+      }
+      if (!groupBranch) {
+        tasks.add(options);
+        options = null;
+      }
+      matcher = null;
+      matches = null;
+      stage = groupBranch ? Stage.GROUPS : Stage.ROWS;
+    }
+
+    private void choose() {
+      if (depth == tasks.size()) {
+        supplies = new long[items.size() + chosen.length];
+        requiredSupplies = new long[supplies.length];
+        demands = new long[chosen.length];
+        index = 0;
+        stage = Stage.LEAF_KEYS;
+        return;
+      }
+      if (next[depth] == tasks.get(depth).size()) {
+        next[depth] = 0;
+        backtrack();
+        return;
+      }
+      var option = tasks.get(depth).get(next[depth]++);
+      if (option.key() >= 0) {
+        if (option.amount() > items.get(option.key()).deficit() - selected[option.key()]) {
+          return;
+        }
+        selected[option.key()] += option.amount();
+      }
+      chosen[depth++] = option;
+      next[depth] = 0;
+    }
+
+    private void backtrack() {
+      if (flow != null) {
+        flow.close();
+      }
+      flow = null;
+      supplies = null;
+      requiredSupplies = null;
+      demands = null;
+      if (depth == 0) {
+        finish(Status.NO_MATCH);
+        return;
+      }
+      var option = chosen[--depth];
+      if (option.key() >= 0) {
+        selected[option.key()] -= option.amount();
+      }
+      chosen[depth] = null;
+      stage = Stage.SEARCH;
+    }
+
+    private void leafKey() {
+      if (index == items.size()) {
+        index = 0;
+        stage = Stage.LEAF_ROWS;
+        return;
+      }
+      long deficit = items.get(index).deficit() - selected[index];
+      supplies[index] = deficit;
+      requiredSupplies[index++] = deficit;
+    }
+
+    private void leafRow() {
+      if (index == chosen.length) {
+        flow = new PatternItemCapacityAllocation(supplies, demands, requiredSupplies, (row, supply) -> {
+          var mixed = chosen[row].mixed();
+          return mixed != null && (supply < items.size() ? mixed.keys().get(supply) : supply == items.size() + row);
+        }, null, false);
+        stage = Stage.SOLVE;
+        return;
+      }
+      var mixed = chosen[index].mixed();
+      if (mixed != null) {
+        demands[index] = mixed.amount();
+        supplies[items.size() + index] = mixed.unlisted() ? mixed.amount() : 0;
+      }
+      index++;
+    }
+
+    private void finish(Status result) {
+      status = result;
+      stage = Stage.FINISHED;
+      if (flow != null) {
+        flow.close();
+        flow = null;
+      }
+      supplies = null;
+      requiredSupplies = null;
+      demands = null;
+    }
+
+    @Override
+    public void close() {
+      closed = true;
+      if (flow != null) {
+        flow.close();
+        flow = null;
+      }
     }
   }
 }

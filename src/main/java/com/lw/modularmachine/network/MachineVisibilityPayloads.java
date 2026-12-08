@@ -16,13 +16,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal display membership updates; never serializes component inventory or
  * run data.
  */
-@ApiStatus.Internal
 public final class MachineVisibilityPayloads {
   public static final int MAX_POSITIONS = 256;
   private static final CustomPacketPayload.Type<Update> TYPE = new CustomPacketPayload.Type<>(

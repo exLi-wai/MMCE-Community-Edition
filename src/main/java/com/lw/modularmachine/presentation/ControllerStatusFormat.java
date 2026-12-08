@@ -4,9 +4,7 @@ import java.util.Locale;
 import java.util.Optional;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class ControllerStatusFormat {
   private ControllerStatusFormat() {
   }
@@ -29,6 +27,7 @@ public final class ControllerStatusFormat {
       case "ADVANCED", "WAITING_TICK" -> "crafting";
       case "WAITING_ENERGY" -> "missing_energy";
       case "WAITING_FLUID" -> "missing_fluid";
+      case "RESOURCE_PLANNING" -> "resource_planning";
       default -> status.toLowerCase(Locale.ROOT);
     };
     return Component.translatable("menu.mmcece.controller.state." + label);
@@ -46,7 +45,7 @@ public final class ControllerStatusFormat {
       case "WAITING_RESOURCE", "MISSING_RESOURCE_INPUT", "WAITING_ENERGY", "WAITING_FLUID", "WAITING_CHEMICAL",
           "OUTPUT_BLOCKED", "OUTPUT_PLANNING", "MISSING_ITEM_INPUT", "MISSING_ITEM_OUTPUT", "MISSING_ENERGY_INPUT",
           "MISSING_ENERGY_OUTPUT", "MISSING_FLUID_INPUT", "MISSING_FLUID_OUTPUT", "MISSING_CHEMICAL_INPUT",
-          "MISSING_CHEMICAL_OUTPUT" ->
+          "MISSING_CHEMICAL_OUTPUT", "RESOURCE_PLANNING" ->
         true;
       default -> false;
     };

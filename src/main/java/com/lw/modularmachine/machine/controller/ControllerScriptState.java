@@ -10,13 +10,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal immutable persistent state; replacement never edits run or upgrade
  * data.
  */
-@ApiStatus.Internal
 public final class ControllerScriptState {
   public static final String NBT_KEY = "controller_script_data";
   private final ControllerScriptData snapshot;

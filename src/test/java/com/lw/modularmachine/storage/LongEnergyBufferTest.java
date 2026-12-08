@@ -152,4 +152,62 @@ class LongEnergyBufferTest {
     tick.incrementAndGet();
     assertEquals(2, input.extractableNow());
   }
+
+  @Test
+  void rollbackRestoresReceiveAndExtractAllowancesAcrossTickRollover() {
+    AtomicLong tick = new AtomicLong();
+    var input = new LongEnergyBuffer(64, 10, true, tick::get, () -> {
+    });
+    input.load(20);
+    assertEquals(4, input.receiveEnergyLong(4, false));
+
+    var earlierCommit = input.acquire();
+    assertTrue(earlierCommit.extractExact(3));
+    earlierCommit.resolve(true);
+    assertEquals(7, input.extractableNow());
+    assertEquals(6, input.receivableNow());
+
+    var rollback = input.acquire();
+    assertTrue(rollback.extractExact(7));
+    tick.incrementAndGet();
+    assertTrue(rollback.extractExact(5));
+    rollback.resolve(false);
+
+    assertEquals(21, input.stored());
+    tick.set(0);
+    assertEquals(7, input.extractableNow(), "The earlier committed extraction allowance was lost");
+    assertEquals(6, input.receivableNow(), "The earlier receive allowance was lost");
+    tick.incrementAndGet();
+    assertEquals(10, input.extractableNow(), "Rollback kept the failed lease's new-tick extraction");
+    assertEquals(10, input.receivableNow(), "Rollback kept the failed lease's new-tick receipt state");
+  }
+
+  @Test
+  void outputLeaseRollbackRestoresCommittedIoBudgetsAcrossTickRollover() {
+    AtomicLong tick = new AtomicLong();
+    var output = new LongEnergyBuffer(64, 10, false, tick::get, () -> {
+    });
+    output.load(20);
+
+    var earlierCommit = output.acquire();
+    assertTrue(earlierCommit.insertExact(2));
+    earlierCommit.resolve(true);
+    assertEquals(22, output.stored());
+    assertEquals(8, output.receivableNow());
+    assertEquals(10, output.extractableNow());
+    assertEquals(3, output.extractEnergyLong(3, false));
+
+    var rollback = output.acquire();
+    assertTrue(rollback.insertExact(4));
+    tick.incrementAndGet();
+    assertTrue(rollback.insertExact(8));
+    rollback.resolve(false);
+
+    assertEquals(19, output.stored());
+    assertEquals(10, output.receivableNow(), "Failed output lease retained the rolled-over receive allowance");
+    assertEquals(10, output.extractableNow(), "Failed output lease retained the rolled-over extract allowance");
+    tick.set(0);
+    assertEquals(8, output.receivableNow(), "Rollback lost an earlier committed receipt allowance");
+    assertEquals(7, output.extractableNow(), "Rollback lost an earlier committed extraction allowance");
+  }
 }

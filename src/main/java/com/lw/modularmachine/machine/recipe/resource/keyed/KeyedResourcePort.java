@@ -4,9 +4,7 @@ import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.ReplenishmentProof;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public interface KeyedResourcePort {
   /** Physical buffer or current network identity, null if inaccessible. */
   Object resourceAddress();

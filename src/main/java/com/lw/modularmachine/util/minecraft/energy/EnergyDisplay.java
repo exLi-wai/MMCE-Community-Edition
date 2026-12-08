@@ -9,13 +9,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal display conversion; never changes energy storage or capability
  * units.
  */
-@ApiStatus.Internal
 public final class EnergyDisplay {
   public enum Unit {
     FE(1, "fe"),

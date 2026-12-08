@@ -26,7 +26,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.common.NeoForge;
-import org.jetbrains.annotations.ApiStatus;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -47,7 +46,6 @@ import software.bernie.geckolib.util.GeckoLibUtil;
  * Internal optional renderer. The core block entities never implement GeckoLib
  * contracts.
  */
-@ApiStatus.Internal
 public final class ControllerGeoRenderer<T extends BlockEntity> implements BlockEntityRenderer<T> {
   private static final Map<BlockEntity, Visual> VISUALS = new WeakHashMap<>();
   private static final Set<KubeJSControllerClientRegistration.Model> WARNED = new HashSet<>();

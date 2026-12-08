@@ -3,12 +3,10 @@ package com.lw.modularmachine.machine.recipe.search.index;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Set;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Chooses the narrowest resource query, then intersects in the same rank space.
  */
-@ApiStatus.Internal
 public final class ResourceCandidateSelection {
   private ResourceCandidateSelection() {
   }

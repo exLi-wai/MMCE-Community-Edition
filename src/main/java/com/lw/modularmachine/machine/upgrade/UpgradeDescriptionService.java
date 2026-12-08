@@ -14,13 +14,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Server-authored presentation snapshots; no tooltip callback receives a live
  * bus or stack.
  */
-@ApiStatus.Internal
 public final class UpgradeDescriptionService {
   public static final int MAX_BUS_LINES = 128;
   private record Cached(long epoch, long revision, long bindingRevision, List<String> lines) {

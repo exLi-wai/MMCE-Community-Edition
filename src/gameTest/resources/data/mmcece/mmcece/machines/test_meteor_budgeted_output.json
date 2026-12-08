@@ -1,0 +1,8 @@
+{
+  "has_factory": true,
+  "orientation": { "policy": "all_24" },
+  "parts": [
+    { "part_id": "first_meteor", "offset": [-1, 0, 1], "block": "mmcece:meteor_output_hatch" },
+    { "part_id": "second_meteor", "offset": [1, 0, 1], "block": "mmcece:meteor_output_hatch" }
+  ]
+}

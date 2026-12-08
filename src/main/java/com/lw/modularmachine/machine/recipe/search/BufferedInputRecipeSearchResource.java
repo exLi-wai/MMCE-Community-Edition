@@ -5,6 +5,7 @@ import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.buffered.BufferedRecipeExecution;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputIndex;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputQuery;
 import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery;
@@ -30,29 +31,23 @@ final class BufferedInputRecipeSearchResource<D> implements RecipeSearchResource
   @Override
   public Captured capture(RecipeExecutionTicket ticket, RecipeSearchResources resources) {
     return new Captured() {
-      private long available = -1;
-
       @Override
       public ResourceInputQuery inputs() {
         return query;
       }
 
       @Override
-      public boolean available(String recipeId, MachineRecipe definition) {
-        long amount = quantity.applyAsLong(definition.resourceData().get(type));
-        if (amount == 0) {
-          return true;
+      public RecipeResourcePlanning planInput(String recipeId, MachineRecipe definition) {
+        if (quantity.applyAsLong(definition.resourceData().get(type)) == 0) {
+          return new ResourcePlanningSequence(List.of());
         }
-        if (available < 0) {
-          available = execution.available(ticket);
-        }
-        return available >= amount;
+        return execution.inputs(ticket, definition.resourceData().get(type));
       }
 
       @Override
       public boolean inputCurrent(String recipeId, MachineRecipe definition, RecipeResourcePlanning plan) {
-        long amount = quantity.applyAsLong(definition.resourceData().get(type));
-        return amount == 0 || execution.available(ticket) >= amount;
+        return quantity.applyAsLong(definition.resourceData().get(type)) == 0
+            || plan instanceof RecipeResourceExecution.Output selected && selected.searchCurrent(ticket);
       }
 
       @Override

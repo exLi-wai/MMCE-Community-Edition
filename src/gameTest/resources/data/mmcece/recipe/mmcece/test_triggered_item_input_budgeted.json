@@ -1,0 +1,18 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_triggered_item_input_budgeted",
+  "duration": 100,
+  "parallelized": true,
+  "failure_action": "still",
+  "energy_per_tick": 3,
+  "inputs": [{"stack": {"id": "minecraft:dirt"}, "amount": 1}],
+  "outputs": [{"stack": {"id": "minecraft:stone"}, "amount": 1}],
+  "triggered_resources": [
+    {"resource": "item", "io": "input", "tick": 1, "amount": 1, "match": "item",
+      "item": {"id": "minecraft:iron_ingot"}},
+    {"resource": "item", "io": "input", "tick": 1, "amount": 1,
+      "item": {"id": "minecraft:iron_ingot", "components": {"minecraft:custom_name": "{\"text\":\"reserved trigger input\"}"}}},
+    {"resource": "item", "io": "output", "tick": 1, "amount": 1,
+      "item": {"id": "minecraft:gold_ingot"}}
+  ]
+}

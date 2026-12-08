@@ -11,10 +11,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Per-candidate exact checks for resources with no pure item/key index. */
-@ApiStatus.Internal
 public final class CandidateRecipeResource<D> implements RecipeSearchResource {
   private final ResourceInputQuery query;
   private final RecipeResourceType<D> type;

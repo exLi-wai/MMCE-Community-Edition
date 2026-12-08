@@ -12,13 +12,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import org.jetbrains.annotations.ApiStatus;
+import com.lw.modularmachine.machine.recipe.PatternProductionService;
 
 /**
  * Shared bounded main-thread work; no external storage callback enters recipe
  * planning.
  */
-@ApiStatus.Internal
 public final class NetworkPortService {
   private static final ArrayDeque<Work> READY = new ArrayDeque<>();
   private static final Set<Work> MEMBERS = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -112,6 +111,7 @@ public final class NetworkPortService {
 
   @SubscribeEvent
   public static void stopped(ServerStoppedEvent event) {
+    PatternProductionService.stopped();
     READY.clear();
     MEMBERS.clear();
     PORTS.clear();

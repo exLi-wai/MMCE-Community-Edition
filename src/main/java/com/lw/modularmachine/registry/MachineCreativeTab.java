@@ -2,7 +2,6 @@ package com.lw.modularmachine.registry;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
-import org.jetbrains.annotations.ApiStatus;
 import static com.lw.modularmachine.registry.MachineRegistries.BLUEPRINTS;
 import static com.lw.modularmachine.registry.MachineRegistries.CASINGS;
 import static com.lw.modularmachine.registry.MachineRegistries.CONFIGURATION_CARD;
@@ -25,7 +24,6 @@ import static com.lw.modularmachine.registry.MachineRegistries.WRENCH;
 /**
  * Creative inventory ordering is independent of block registration ordering.
  */
-@ApiStatus.Internal
 final class MachineCreativeTab {
   private MachineCreativeTab() {
   }

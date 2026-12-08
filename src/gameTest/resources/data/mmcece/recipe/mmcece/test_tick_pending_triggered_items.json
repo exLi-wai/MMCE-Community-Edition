@@ -1,0 +1,32 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_tick_pending_triggered_items",
+  "duration": 10,
+  "inputs": [
+    {
+      "stack": {
+        "id": "minecraft:dirt"
+      },
+      "amount": 1
+    }
+  ],
+  "outputs": [
+    {
+      "stack": {
+        "id": "minecraft:stone"
+      },
+      "amount": 1
+    }
+  ],
+  "triggered_resources": [
+    {
+      "resource": "item",
+      "io": "output",
+      "tick": 1,
+      "amount": 1,
+      "item": {
+        "id": "minecraft:iron_ingot"
+      }
+    }
+  ]
+}

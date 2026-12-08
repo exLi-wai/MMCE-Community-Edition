@@ -23,7 +23,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.machine.recipe.RecipeResourceCapture.CaptureMode;
 import com.lw.modularmachine.machine.recipe.RecipeTicketProof.SmartSnapshot;
 
@@ -31,7 +30,6 @@ import com.lw.modularmachine.machine.recipe.RecipeTicketProof.SmartSnapshot;
  * Main-thread physical capture and pattern views; final ticket validation
  * remains mandatory.
  */
-@ApiStatus.Internal
 final class RecipeResourceCapture {
   private RecipeResourceCapture() {
   }
@@ -45,6 +43,7 @@ final class RecipeResourceCapture {
     FLUID_INPUTS,
     CHEMICAL_INPUTS,
     CHEMICAL_OUTPUTS,
+    CHEMICAL_IO,
     TICK_ITEMS,
     TICK_FLUIDS,
     ENERGY_IO;
@@ -60,6 +59,7 @@ final class RecipeResourceCapture {
         case FLUID_INPUTS -> kind == PortKind.FLUID_INPUT;
         case CHEMICAL_INPUTS -> kind == PortKind.CHEMICAL_INPUT;
         case CHEMICAL_OUTPUTS -> kind == PortKind.CHEMICAL_OUTPUT;
+        case CHEMICAL_IO -> kind == PortKind.CHEMICAL_INPUT || kind == PortKind.CHEMICAL_OUTPUT;
         case TICK_ITEMS -> kind == PortKind.ITEM_INPUT || kind == PortKind.ITEM_OUTPUT;
         case TICK_FLUIDS -> kind == PortKind.FLUID_INPUT || kind == PortKind.FLUID_OUTPUT;
       };
@@ -68,6 +68,13 @@ final class RecipeResourceCapture {
 
   static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode) {
     return capture(owner, mode, false);
+  }
+
+  static Optional<RecipeExecutionTicket> capture(
+      StructureService.StructureSubject owner,
+      CaptureMode mode,
+      RecipeTicketProof.PortImageFence portImageFence) {
+    return capture(owner, mode, false, null, portImageFence);
   }
 
   static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode, boolean factorySearch) {
@@ -79,6 +86,18 @@ final class RecipeResourceCapture {
   }
 
   private static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode, boolean factorySearch, Set<RequiredPort> required) {
+    return capture(owner, mode, factorySearch, required, null);
+  }
+
+  private static Optional<RecipeExecutionTicket> capture(
+      StructureService.StructureSubject owner,
+      CaptureMode mode,
+      boolean factorySearch,
+      Set<RequiredPort> required,
+      RecipeTicketProof.PortImageFence portImageFence) {
+    if (portImageFence != null) {
+      portImageFence.beginValidation();
+    }
     if (mode == CaptureMode.ALL
         && owner instanceof MachineControllerBlockEntity ordinary
         && owner.structureLevel() instanceof ServerLevel server) {
@@ -109,11 +128,14 @@ final class RecipeResourceCapture {
           }
         }
       } else {
-        var reused = cache.current(mode, required);
+        var reused = cache.current(mode, required, portImageFence);
         if (reused != null) {
           return Optional.of(reused);
         }
       }
+    }
+    if (portImageFence != null) {
+      portImageFence.beginValidation();
     }
     var ports = new ArrayList<RecipePortSnapshot>();
     var interfaces = new ArrayList<SmartSnapshot>();
@@ -174,7 +196,7 @@ final class RecipeResourceCapture {
     ports.sort(Comparator.comparing(RecipePortSnapshot::logicalPartId).thenComparingInt(RecipePortSnapshot::tankIndex));
     var proof = new RecipeTicketProof(owner, level, registration, ports, mode, interfaces, groups, sources);
     var ticket = new RecipeExecutionTicket(proof, required);
-    if (!ticket.matchesLive()) {
+    if (!ticket.matchesLive(portImageFence)) {
       return Optional.empty();
     }
     if (cache != null && (mode != CaptureMode.ALL || factorySearch)) {

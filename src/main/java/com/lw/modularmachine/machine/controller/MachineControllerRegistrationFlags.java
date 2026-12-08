@@ -3,13 +3,11 @@ package com.lw.modularmachine.machine.controller;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal declaration flags shared by startup registration and definition
  * parsing.
  */
-@ApiStatus.Internal
 public record MachineControllerRegistrationFlags(boolean hasFactory, boolean factoryOnly) {
   public static MachineControllerRegistrationFlags parse(JsonObject root, String path) {
     return new MachineControllerRegistrationFlags(

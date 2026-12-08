@@ -13,11 +13,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /** Internal detached messages for the existing ranged tool's editor. */
-@ApiStatus.Internal
 public final class RangedSelectionData {
   public static final int MAX_SEGMENTS = 64;
   public static final int MAX_CAPTURE = 262_144;
@@ -149,7 +147,6 @@ public final class RangedSelectionData {
    * are draft text, not a loaded source or permission to write a file. An empty
    * color inherits the global default; explicit colors use six uppercase digits.
    */
-  @ApiStatus.Internal
   public record Design(
       String fileName,
       boolean append,

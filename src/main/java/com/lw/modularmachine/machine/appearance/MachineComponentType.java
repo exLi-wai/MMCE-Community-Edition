@@ -11,11 +11,9 @@ import com.lw.modularmachine.block.SmartInterfaceBlock;
 import com.lw.modularmachine.block.UpgradeBusBlock;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.level.block.Block;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.block.StatedMachineComponentBlock;
 
 /** Internal, explicit model-hiding scope; unrelated to resource selectors. */
-@ApiStatus.Internal
 public enum MachineComponentType implements StringRepresentable {
   CONTROLLER("controller"),
   CASING("casing"),

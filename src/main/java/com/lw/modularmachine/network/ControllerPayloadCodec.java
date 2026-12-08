@@ -7,10 +7,8 @@ import static com.lw.modularmachine.network.MachinePayloads.MAX_SHORTAGES;
 import static com.lw.modularmachine.network.MachinePayloads.Shortage;
 import static com.lw.modularmachine.network.MachinePayloadText.readText;
 import static com.lw.modularmachine.network.MachinePayloadText.writeText;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Controller status wire layout and bounds. */
-@ApiStatus.Internal
 final class ControllerPayloadCodec {
   private ControllerPayloadCodec() {
   }

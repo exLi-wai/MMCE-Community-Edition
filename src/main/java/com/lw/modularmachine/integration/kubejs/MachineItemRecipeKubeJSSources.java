@@ -18,7 +18,6 @@ import java.util.Map;
 import java.util.function.Function;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeManager;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Captures the live KubeJS recipe map so the native strict catalog can validate
@@ -29,7 +28,6 @@ import org.jetbrains.annotations.ApiStatus;
  * in place afterwards, so the reference must not be copied here. The snapshot
  * is taken after the recipe manager has applied its changes.
  */
-@ApiStatus.Internal
 public final class MachineItemRecipeKubeJSSources {
   private static final int MAX_RECIPES = 16_384;
 

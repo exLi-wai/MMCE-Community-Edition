@@ -9,7 +9,6 @@ import com.lw.modularmachine.machine.recipe.search.ResourceSnapshot;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.PortKind;
 import com.lw.modularmachine.machine.controller.MachineControllerScriptDataService;
 import com.lw.modularmachine.machine.upgrade.UpgradeStartCosts;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
@@ -18,12 +17,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.IntToLongFunction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
-import org.jetbrains.annotations.ApiStatus;
-import java.util.HashSet;
 import java.util.Objects;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 
@@ -31,7 +27,6 @@ import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
  * Read-only start admission: deductions are not applied and placements do not
  * reserve future output.
  */
-@ApiStatus.Internal
 public final class RecipeStartPlan {
   private final RecipeExecutionTicket source;
   private final RecipeCatalog catalog;
@@ -48,13 +43,17 @@ public final class RecipeStartPlan {
   private int parallelRequest;
   private RecipeStartOutputAdmission startOutputAdmission;
   private RecipeResourceExecutionRegistry.PaidStartPlanning paidStartPlanning;
+  private FrozenStarts frozenStarts;
+  private StartupFluidAllocation.Planning startupFluidPlanning;
   private MachineRecipe inputPreparedDefinition;
   private RecipeItemInputAllocation inputAllocation;
-  private Map<ItemResourceKey, Long> searchInputCounts;
-  // Bound by ordinary inputs, then tightened when a larger tool/fuel probe fails.
+  private RecipeInputAdmission inputAdmission;
+  private int inputRequest;
+  // A completed clipped request proves a lower bound, not a global maximum.
   private int inputCapacity = -1;
-  private int provenPaymentLimit;
+  private int provenInputLimit;
   private int outputCapacity = -1;
+  private RecipeItemOutputLimit outputCapacityPlanning;
   private RecipeCandidate<ItemResourceKey> originalCandidate;
   private long inputPreparedEpoch = -1;
   private BatchInputPreparation batchInputs;
@@ -82,6 +81,72 @@ public final class RecipeStartPlan {
     return inputChanceSeed;
   }
 
+  private void clearInputAdmission() {
+    if (inputAdmission != null) {
+      inputAdmission.close();
+      inputAdmission = null;
+    }
+  }
+
+  private void clearBatchInputs() {
+    if (batchInputs != null) {
+      if (batchInputs.reservation != null) {
+        batchInputs.reservation.close();
+      }
+      batchInputs = null;
+    }
+  }
+
+  /**
+   * Release resumable solver scratch; detached results and paid runs are
+   * unchanged.
+   */
+  public void close() {
+    clearInputAdmission();
+    outputCapacityPlanning = null;
+    clearBatchInputs();
+    clearPaidStartPlanning();
+    clearFrozenStarts();
+    clearOutputPreparation();
+    if (parallelAdmission != null) {
+      parallelAdmission.close();
+      parallelAdmission = null;
+    }
+    if (startOutputAdmission != null) {
+      startOutputAdmission.close();
+      startOutputAdmission = null;
+    }
+  }
+
+  private void clearPaidStartPlanning() {
+    if (paidStartPlanning != null) {
+      paidStartPlanning.close();
+      paidStartPlanning = null;
+    }
+  }
+
+  private void clearFrozenStarts() {
+    clearStartupFluidPlanning();
+    if (frozenStarts != null) {
+      frozenStarts.close();
+      frozenStarts = null;
+    }
+  }
+
+  private void clearStartupFluidPlanning() {
+    if (startupFluidPlanning != null) {
+      startupFluidPlanning.close();
+      startupFluidPlanning = null;
+    }
+  }
+
+  private void clearOutputPreparation() {
+    if (outputPreparation != null) {
+      outputPreparation.close();
+      outputPreparation = null;
+    }
+  }
+
   public RecipeStartPlan withPreparationLimit(int limit) {
     if (limit < 1) {
       throw new IllegalArgumentException("Positive recipe preparation limit required");
@@ -91,27 +156,27 @@ public final class RecipeStartPlan {
   }
 
   public RecipeStartPlan withOutputPreparationContext(String thread) {
-    if (!Objects.equals(outputPreparationThread, thread)) {
-      parallelAdmission = null;
+    // Ordinary callbacks have no factory thread, including searches checked as
+    // "main".
+    String outputThread = source.owner() instanceof MachineControllerBlockEntity ? null : thread;
+    if (!Objects.equals(outputPreparationThread, outputThread)) {
+      if (parallelAdmission != null) {
+        parallelAdmission.close();
+        parallelAdmission = null;
+      }
       parallelUpgrades = null;
-      outputPreparation = null;
-      paidStartPlanning = null;
-      batchInputs = null;
+      clearOutputPreparation();
+      clearPaidStartPlanning();
+      clearFrozenStarts();
+      clearBatchInputs();
     }
-    outputPreparationThread = thread;
+    outputPreparationThread = outputThread;
     return this;
   }
 
   /** Internal read-only admission assembled by the resource search. */
   public static RecipeStartPlan prepared(RecipeExecutionTicket source, RecipeCatalog catalog, RecipeCandidate<ItemResourceKey> recipe, List<Deduction> deductions, List<Placement> placements, long inputChanceSeed, UpgradeRecipeCheckHandlers.Scope factoryScope) {
     return new RecipeStartPlan(source, catalog, recipe, deductions, placements, inputChanceSeed, factoryScope);
-  }
-
-  /** The search has tallied every relevant input key for this ticket's group. */
-  public static RecipeStartPlan prepared(RecipeExecutionTicket source, RecipeCatalog catalog, RecipeCandidate<ItemResourceKey> recipe, List<Deduction> deductions, List<Placement> placements, long inputChanceSeed, UpgradeRecipeCheckHandlers.Scope factoryScope, ResourceSnapshot<ItemResourceKey> snapshot) {
-    var plan = prepared(source, catalog, recipe, deductions, placements, inputChanceSeed, factoryScope);
-    plan.searchInputCounts = snapshot.inputs();
-    return plan;
   }
 
   /**
@@ -133,9 +198,13 @@ public final class RecipeStartPlan {
     inputPreparedDefinition = definition;
     originalCandidate = original;
     inputPreparedEpoch = epoch;
-    provenPaymentLimit = 0;
+    clearInputAdmission();
+    provenInputLimit = 0;
     inputCapacity = -1;
     outputCapacity = -1;
+    outputCapacityPlanning = null;
+    clearFrozenStarts();
+    clearPaidStartPlanning();
     return this;
   }
 
@@ -270,7 +339,7 @@ public final class RecipeStartPlan {
   public UpgradeRecipeCheckHandlers.Result advanceFactoryChecks(UpgradeBusOwner factory, String threadId, int budget) {
     source.requireServerThread();
     if (source.owner() != factory
-        || !source.preparationDependenciesCurrent()
+        || !source.preparationContextCurrent()
         || !catalog.isCurrent()
         || !inputPreparationCurrent()
         || !modifierContextCurrent(factory, threadId)) {
@@ -308,7 +377,7 @@ public final class RecipeStartPlan {
       result = new UpgradeRecipeCheckHandlers.Result(status, used);
     }
 
-    return source.preparationDependenciesCurrent()
+    return source.preparationContextCurrent()
         && catalog.isCurrent()
         && preparationCurrent() ? result : new UpgradeRecipeCheckHandlers.Result(
             UpgradeRecipeCheckHandlers.Status.STALE,
@@ -316,7 +385,7 @@ public final class RecipeStartPlan {
   }
 
   public boolean factoryAdmissionCurrent(UpgradeBusOwner factory, String threadId) {
-    return factoryChecksCurrent(factory, threadId) && source.preparationDependenciesCurrent();
+    return factoryChecksCurrent(factory, threadId) && source.preparationContextCurrent();
   }
 
   boolean factoryChecksCurrent(UpgradeBusOwner factory, String threadId) {
@@ -410,6 +479,7 @@ public final class RecipeStartPlan {
       throw new IllegalArgumentException("Invalid batch count or budget");
     }
     if (batchInputs == null || !batchInputs.matches(instances, aggregate, plans)) {
+      clearBatchInputs();
       batchInputs = new BatchInputPreparation(instances, aggregate, plans);
     }
     return batchInputs.advance(budget);
@@ -420,7 +490,7 @@ public final class RecipeStartPlan {
     private final boolean aggregate;
     private final List<RecipeStartPlan> members;
     private final InputSampling sampling;
-    private RecipeItemInputAllocation.Cursor reservation;
+    private RecipeItemPayments.AllocationCursor reservation;
     private RecipeItemInputAllocation.DeductionCursor debits;
     private int validated;
     private boolean complete;
@@ -462,8 +532,8 @@ public final class RecipeStartPlan {
       if (sampling.complete() && used < budget) {
         if (reservation == null) {
           var definition = preparedInputDefinition().orElseGet(() -> catalog.definition(recipe.id()));
-          reservation = RecipeItemInputAllocation
-              .beginBatch(recipe, definition, source, count, aggregate, inputAllocation);
+          reservation = RecipeItemPayments
+              .beginBatchAllocation(source, recipe, definition, count, aggregate, inputAllocation);
         }
         used += reservation.advance(budget - used);
         if (reservation.complete()) {
@@ -490,6 +560,7 @@ public final class RecipeStartPlan {
             }
           }
           if (complete) {
+            reservation.close();
             reservation = null;
             debits = null;
           }
@@ -543,9 +614,15 @@ public final class RecipeStartPlan {
     limit = Math.min(limit, preparationLimit);
     limit = PatternProductionService.parallelLimit(source, definition, limit);
     boolean upgradesChanged = !upgrades.equals(parallelUpgrades);
-    if (parallelAdmission == null || parallelRequest != limit || upgradesChanged) {
-      if (outputPreparation != null && (upgradesChanged || !outputPreparation.admittedWithin(limit))) {
-        outputPreparation = null;
+    boolean outputsChanged = outputPreparation != null
+        && !outputPreparation.matches(definition, upgrades, outputPreparationThread);
+    if (parallelAdmission == null || parallelRequest != limit || upgradesChanged || outputsChanged) {
+      if (parallelAdmission != null) {
+        parallelAdmission.close();
+      }
+      if (outputPreparation != null
+          && (outputsChanged || upgradesChanged || !outputPreparation.admittedWithin(limit))) {
+        clearOutputPreparation();
       }
       parallelAdmission = new ParallelRecipeAdmission(this, definition, limit, aggregate, upgrades);
       parallelRequest = limit;
@@ -558,7 +635,7 @@ public final class RecipeStartPlan {
       return admitted;
     }
     if (outputPreparation == null) {
-      outputPreparation = new PreparedRecipeOutputs(this, definition, outputPreparationThread, admitted);
+      outputPreparation = new PreparedRecipeOutputs(this, definition, outputPreparationThread, admitted, upgrades);
     }
     int result = outputPreparation.advance(parallelBudgetRemaining);
     parallelBudgetRemaining = outputPreparation.remainingBudget();
@@ -569,11 +646,7 @@ public final class RecipeStartPlan {
     return parallelBudgetRemaining;
   }
 
-  List<FrozenRecipeRun> preparedOutputRuns(int instances) {
-    return outputPreparation == null ? List.of() : outputPreparation.runs(instances);
-  }
-
-  boolean hasPreparedOutputRuns(int instances) {
+  boolean hasPreparedOutputStarts(int instances) {
     return outputPreparation != null && outputPreparation.current(instances);
   }
 
@@ -591,6 +664,9 @@ public final class RecipeStartPlan {
       throw new IllegalArgumentException("Invalid start output admission");
     }
     if (startOutputAdmission == null || !startOutputAdmission.matches(definition, instances, factoryBatch)) {
+      if (startOutputAdmission != null) {
+        startOutputAdmission.close();
+      }
       startOutputAdmission = new RecipeStartOutputAdmission(this, definition, ticket, instances, factoryBatch);
     }
 
@@ -603,105 +679,257 @@ public final class RecipeStartPlan {
         && startOutputAdmission.current();
   }
 
-  RecipeResourceExecutionRegistry.PaidStartProgress preparePaidResources(RecipeExecutionTicket ticket, List<FrozenRecipeRun> runs, int budget) {
-    var result = RecipeResourceExecutionRegistry.preparePaidStart(ticket, runs, paidStartPlanning, budget);
+  record StartPreparation(boolean complete, List<PreparedRecipeStart> starts, int workUsed) {
+    StartPreparation {
+      starts = List.copyOf(starts);
+      if (workUsed < 0 || !complete && !starts.isEmpty()) {
+        throw new IllegalArgumentException("Invalid frozen startup progress");
+      }
+    }
+  }
+
+  /** One plan owns its unpaid frozen batch across resource-planning visits. */
+  StartPreparation prepareStarts(MachineRecipe definition, RecipeExecutionTicket ticket, UpgradeSnapshot upgrades, int runCount, int instances, String thread, int budget) {
+    source.requireServerThread();
+    boolean aggregate = source.owner() instanceof MachineControllerBlockEntity;
+    if (definition == null
+        || upgrades == null
+        || ticket.owner() != source.owner()
+        || runCount < 1
+        || instances < 1
+        || budget < 0
+        || aggregate && runCount != 1
+        || !aggregate && instances != 1) {
+      throw new IllegalArgumentException("Invalid frozen startup batch");
+    }
+    if (outputPreparation != null && !outputPreparation.matches(definition, upgrades, thread)) {
+      throw new UpgradeRecipeCheckHandlers.StaleException();
+    }
+    if (frozenStarts == null || !frozenStarts.matches(definition, upgrades, runCount, instances, thread)) {
+      clearFrozenStarts();
+      var starts = List.<PreparedRecipeStart>of();
+      if (outputPreparation != null) {
+        starts = outputPreparation.starts(aggregate ? instances : runCount, definition, upgrades, thread);
+      }
+      if (!starts.isEmpty() && starts.size() != runCount) {
+        throw new IllegalStateException("Prepared output count differs from the startup batch");
+      }
+      frozenStarts = new FrozenStarts(definition, upgrades, runCount, instances, thread, starts);
+      clearPaidStartPlanning();
+    }
+    if (!frozenStarts.callbacksCurrent()) {
+      throw new UpgradeRecipeCheckHandlers.StaleException();
+    }
+    int used = frozenStarts.advance(ticket, ResourceLocation.parse(recipe.id()), budget);
+    // These continuations prepare immutable declarations only. Quantity authority
+    // is acquired by the starter after completion and again before payment.
+    if (!factoryPlanningCurrent() || !frozenStarts.callbacksCurrent()) {
+      throw new UpgradeRecipeCheckHandlers.StaleException();
+    }
+    if (!frozenStarts.complete()) {
+      return new StartPreparation(false, List.of(), used);
+    }
+    long tick = ticket.level().getGameTime();
+    return new StartPreparation(
+        true,
+        frozenStarts.values.stream().map(start -> start.atStartTick(tick)).toList(),
+        used);
+  }
+
+  private static final class FrozenStarts implements AutoCloseable {
+    private final MachineRecipe definition;
+    private final UpgradeSnapshot upgrades;
+    private final int runCount;
+    private final int instances;
+    private final String thread;
+    private final List<PreparedRecipeStart> values = new ArrayList<>();
+    private FrozenRecipeFactory.Preparation draft;
+
+    private FrozenStarts(MachineRecipe definition, UpgradeSnapshot upgrades, int runCount, int instances, String thread, List<PreparedRecipeStart> prepared) {
+      this.definition = definition;
+      this.upgrades = upgrades;
+      this.runCount = runCount;
+      this.instances = instances;
+      this.thread = thread;
+      values.addAll(prepared);
+    }
+
+    private boolean matches(MachineRecipe actual, UpgradeSnapshot actualUpgrades, int actualRunCount, int actualInstances, String actualThread) {
+      return definition == actual
+          && upgrades.equals(actualUpgrades)
+          && runCount == actualRunCount
+          && instances == actualInstances
+          && Objects.equals(thread, actualThread);
+    }
+
+    private boolean callbacksCurrent() {
+      return (draft == null || draft.callbacksCurrent())
+          && values.stream().allMatch(start -> start.run().preparedItemCallbacksCurrent());
+    }
+
+    private boolean complete() {
+      return values.size() == runCount;
+    }
+
+    private int advance(RecipeExecutionTicket ticket, ResourceLocation recipeId, int budget) {
+      int used = 0;
+      try {
+        while (!complete() && used < budget) {
+          if (draft == null) {
+            used++;
+            draft = FrozenRecipeFactory.beginPrepare(
+                recipeId,
+                definition,
+                ticket.definitionEpoch(),
+                ticket.level().registryAccess(),
+                ticket.allPorts(),
+                ticket.level().getGameTime(),
+                upgrades,
+                ticket.inputGroup(),
+                instances,
+                ticket.dynamicLengths(),
+                RecipeItemPreparation.context(ticket, recipeId, Optional.ofNullable(thread), instances));
+            if (!draft.callbacksCurrent()) {
+              throw new UpgradeRecipeCheckHandlers.StaleException();
+            }
+          } else {
+            used += draft.advance(budget - used);
+            if (draft.complete()) {
+              values.add(draft.result());
+              draft.close();
+              draft = null;
+            }
+          }
+        }
+        return used;
+      } catch (RuntimeException | Error failure) {
+        close();
+        throw failure;
+      }
+    }
+
+    @Override
+    public void close() {
+      if (draft != null) {
+        draft.close();
+        draft = null;
+      }
+      values.clear();
+    }
+  }
+
+  RecipeResourceExecutionRegistry.PaidStartProgress preparePaidResources(RecipeExecutionTicket ticket, List<PreparedRecipeStart> starts, int budget) {
+    var result = RecipeResourceExecutionRegistry.preparePaidStart(ticket, starts, paidStartPlanning, budget);
     paidStartPlanning = result.status() == RecipeResourcePlanning.Status.PENDING ? result.continuation() : null;
+    if (result.status() != RecipeResourcePlanning.Status.PENDING) {
+      result.continuation().close();
+    }
     return result;
   }
 
-  public int maxRepeatableInputs() {
-    return maxRepeatableInputs(Integer.MAX_VALUE);
+  StartupFluidAllocation.Progress prepareFluidInputs(MachineRecipe definition, RecipeExecutionTicket ticket, List<PreparedRecipeStart> starts, boolean aggregate, int budget) {
+    source.requireServerThread();
+    if (ticket.owner() != source.owner() || budget < 0) {
+      throw new IllegalArgumentException("Invalid startup fluid planning visit");
+    }
+    if (!validateForStart() || starts.stream().anyMatch(start -> !start.run().preparedItemCallbacksCurrent())) {
+      throw new UpgradeRecipeCheckHandlers.StaleException();
+    }
+    if (startupFluidPlanning != null && !startupFluidPlanning.matches(ticket, definition, starts, aggregate)) {
+      clearStartupFluidPlanning();
+    }
+    if (startupFluidPlanning == null) {
+      startupFluidPlanning = new StartupFluidAllocation.Planning(ticket, definition, starts, aggregate);
+    }
+    var result = startupFluidPlanning.advance(ticket, budget);
+    if (!validateForStart() || starts.stream().anyMatch(start -> !start.run().preparedItemCallbacksCurrent())) {
+      throw new UpgradeRecipeCheckHandlers.StaleException();
+    }
+    return result;
   }
 
-  public int maxRepeatableInputs(int limit) {
-    if (limit < 0) {
-      throw new IllegalArgumentException("Negative input admission limit");
+  public record InputLimit(boolean complete, int maximum, int workUsed) {
+    public InputLimit {
+      if (maximum < 0 || workUsed < 0 || !complete && maximum != 0) {
+        throw new IllegalArgumentException("Invalid input admission progress");
+      }
+    }
+  }
+
+  /**
+   * Advances only this plan's captured, monotone item problem. Pending is not
+   * missing input; callbacks and random draws are not executed by these probes.
+   * The caller passes the owner's remaining work and retains final commit proof.
+   */
+  public InputLimit prepareInputLimit(int limit, int budget) {
+    source.requireServerThread();
+    if (limit < 0 || budget < 0) {
+      throw new IllegalArgumentException("Negative input admission limit or budget");
     }
     if (limit == 0) {
-      return 0;
+      return new InputLimit(true, 0, 0);
     }
-    boolean aggregate = source.owner() instanceof MachineControllerBlockEntity;
-    if (inputCapacity < 0) {
-      inputCapacity = ordinaryInputLimit(aggregate);
-      searchInputCounts = null;
+    requireInputAdmissionCurrent();
+    int upper = source.patternSource() == null ? limit : Math.min(limit, source.patternSource().startLimit());
+    if (inputCapacity >= 0) {
+      upper = Math.min(upper, inputCapacity);
     }
-    int upper = Math.min(limit, inputCapacity);
-    if (upper <= provenPaymentLimit) {
-      return upper;
+    // A selected joint witness already proved this one-run captured problem,
+    // including tools and fuel. It grants no fresh payment authority.
+    if (upper == 1
+        && inputAllocation != null
+        && inputAllocation.matchesInstances(1)
+        && inputAllocation.paymentWitness() != null) {
+      provenInputLimit = Math.max(provenInputLimit, 1);
     }
-    var definition = preparedInputDefinition().orElseGet(() -> catalog.definition(recipe.id()));
-    provenPaymentLimit = RecipeItemPayments.limit(source, definition, upper, aggregate);
-    if (provenPaymentLimit < upper) {
-      inputCapacity = provenPaymentLimit;
+    if (upper <= provenInputLimit) {
+      return new InputLimit(true, upper, 0);
     }
-    return provenPaymentLimit;
+    // Do not fall back to the original declaration after an input proposal's
+    // epoch changed. The original context was checked above and is checked again
+    // after the cursor, including any reentrant item hooks.
+    var definition = inputPreparedDefinition != null ? inputPreparedDefinition : catalog.definition(recipe.id());
+    if (definition == null) {
+      throw new UpgradeRecipeCheckHandlers.StaleException();
+    }
+    if (definition.inputs().isEmpty() && definition.itemPayments().isEmpty()) {
+      provenInputLimit = Math.max(provenInputLimit, upper);
+      return new InputLimit(true, upper, 0);
+    }
+    if (inputAdmission == null || inputRequest != upper) {
+      clearInputAdmission();
+      inputAdmission = new RecipeInputAdmission(
+          source,
+          recipe,
+          definition,
+          upper,
+          source.owner() instanceof MachineControllerBlockEntity,
+          inputAllocation);
+      inputRequest = upper;
+    }
+    int maximum = inputAdmission.advance(budget);
+    int used = budget - inputAdmission.remainingBudget();
+    requireInputAdmissionCurrent();
+    if (maximum < 0) {
+      return new InputLimit(false, 0, used);
+    }
+    provenInputLimit = Math.max(provenInputLimit, maximum);
+    if (maximum < upper) {
+      inputCapacity = maximum;
+    }
+    clearInputAdmission();
+
+    return new InputLimit(true, maximum, used);
   }
 
-  private int ordinaryInputLimit(boolean aggregate) {
-    var required = new HashMap<ItemResourceKey, Long>();
-    var fixed = new HashMap<ItemResourceKey, Long>();
-    var aliases = new HashSet<ItemResourceKey>();
-    for (var input : recipe.inputs()) {
-      (aggregate && input.parallelUnaffected() ? fixed : required).merge(input.key(), input.count(), Math::addExact);
-      if (recipe.inputs().size() > 1 && input.key().ignoresComponents()) {
-        aliases.add(input.key());
-      }
+  private void requireInputAdmissionCurrent() {
+    if (!factoryPlanningCurrent()) {
+      clearInputAdmission();
+      throw new UpgradeRecipeCheckHandlers.StaleException();
     }
-    if (!aliases.isEmpty()) {
-      // The whole item pool must cover its exact rows as well as the item-only row.
-      try {
-        for (var input : recipe.inputs()) {
-          if (!input.key().ignoresComponents()) {
-            var alias = input.key().ignoringComponents();
-            if (aliases.contains(alias)) {
-              (aggregate && input.parallelUnaffected() ? fixed : required).merge(alias, input.count(), Math::addExact);
-            }
-          }
-        }
-      } catch (ArithmeticException exceedsPool) {
-        return 0;
-      }
-    }
-    var available = searchInputCounts == null ? countInputSlots(aliases) : searchInputCounts;
-    long result = source.patternSource() == null ? Integer.MAX_VALUE : source.patternSource().startLimit();
-    for (var entry : fixed.entrySet()) {
-      if (available.getOrDefault(entry.getKey(), 0L) < entry.getValue()) {
-        return 0;
-      }
-    }
-    for (var entry : required.entrySet()) {
-      result = Math.min(
-          result,
-          Math.max(0, available.getOrDefault(entry.getKey(), 0L) - fixed.getOrDefault(entry.getKey(), 0L)) / entry
-              .getValue());
-    }
-
-    return (int) result;
-  }
-
-  private Map<ItemResourceKey, Long> countInputSlots(Set<ItemResourceKey> aliases) {
-    var available = new HashMap<ItemResourceKey, Long>();
-    for (var port : source.ports()) {
-      if (port.kind() == PortKind.ITEM_INPUT) {
-        for (int slot = 0; slot < port.itemSlotCount(); slot++) {
-          var key = port.itemKey(slot);
-          if (key != null) {
-            available.merge(inputKey(recipe, key), port.itemAmount(slot), Math::addExact);
-            if (!aliases.isEmpty()) {
-              var alias = key.ignoringComponents();
-              if (aliases.contains(alias)) {
-                available.merge(alias, port.itemAmount(slot), Math::addExact);
-              }
-            }
-          }
-        }
-      }
-    }
-    return available;
   }
 
   /** Lookup identity only; deductions must keep the exact physical slot key. */
-  @ApiStatus.Internal
   public static ItemResourceKey inputKey(RecipeCandidate<ItemResourceKey> candidate, ItemResourceKey physical) {
     if (candidate.inputs().size() == 1 && candidate.inputs().getFirst().key().ignoresComponents()) {
       return physical.ignoringComponents();
@@ -709,46 +937,52 @@ public final class RecipeStartPlan {
     return physical;
   }
 
-  public int maxRepeatableOutputs() {
-    source.requireServerThread();
-    if (outputCapacity < 0) {
-      outputCapacity = calculateOutputCapacity();
+  public record OutputLimit(boolean complete, int maximum, int workUsed) {
+    public OutputLimit {
+      if (maximum < 0 || workUsed < 0 || !complete && maximum != 0) {
+        throw new IllegalArgumentException("Invalid output admission progress");
+      }
     }
-    return outputCapacity;
   }
 
-  private int calculateOutputCapacity() {
+  /**
+   * Coarse per-key capacity only. Empty slots may contribute to several keys; the
+   * later exact layout still owns admission and payment permission.
+   */
+  public OutputLimit prepareOutputLimit(int budget) {
+    source.requireServerThread();
+    if (budget < 0) {
+      throw new IllegalArgumentException("Negative output admission budget");
+    }
+    if (!factoryPlanningCurrent()) {
+      outputCapacityPlanning = null;
+      throw new UpgradeRecipeCheckHandlers.StaleException();
+    }
+    if (outputCapacity >= 0) {
+      return new OutputLimit(true, outputCapacity, 0);
+    }
     var definition = preparedInputDefinition().orElseGet(() -> catalog.definition(recipe.id()));
     if (RecipeItemPreparation.transformsOutputs(definition)) {
-      return Integer.MAX_VALUE;
+      outputCapacity = Integer.MAX_VALUE;
+      return new OutputLimit(true, outputCapacity, 0);
     }
-    var required = new HashMap<ItemResourceKey, Long>();
-    var fixed = new HashMap<ItemResourceKey, Long>();
-    boolean aggregate = source.owner() instanceof MachineControllerBlockEntity;
-    for (var output : recipe.outputs()) {
-      if (output.ignoreOutputCheck()) {
-        continue;
-      }
-      (aggregate && output.parallelUnaffected() ? fixed : required).merge(output.key(), output.count(), Math::addExact);
+    if (outputCapacityPlanning == null) {
+      outputCapacityPlanning = new RecipeItemOutputLimit(
+          source,
+          recipe,
+          source.owner() instanceof MachineControllerBlockEntity);
     }
-    long result = Integer.MAX_VALUE;
-    var keys = new HashSet<>(required.keySet());
-    keys.addAll(fixed.keySet());
-    for (var key : keys) {
-      long capacity = 0;
-      for (var port : source.ports()) {
-        capacity = Math.addExact(capacity, port.remainingItemOutputCapacity(key));
-      }
-      long base = fixed.getOrDefault(key, 0L);
-      if (capacity < base) {
-        return 0;
-      }
-      if (required.containsKey(key)) {
-        result = Math.min(result, (capacity - base) / required.get(key));
-      }
+    int used = outputCapacityPlanning.advance(budget);
+    if (!factoryPlanningCurrent()) {
+      outputCapacityPlanning = null;
+      throw new UpgradeRecipeCheckHandlers.StaleException();
     }
-
-    return (int) result;
+    if (!outputCapacityPlanning.complete()) {
+      return new OutputLimit(false, 0, used);
+    }
+    outputCapacity = outputCapacityPlanning.maximum();
+    outputCapacityPlanning = null;
+    return new OutputLimit(true, outputCapacity, used);
   }
 
   /**
@@ -765,7 +999,16 @@ public final class RecipeStartPlan {
   }
 
   public boolean resourcesCurrent() {
-    return source.preparationDependenciesCurrent();
+    return source.preparationContextCurrent();
+  }
+
+  /**
+   * First failed source fence for bounded diagnostics when final binding is
+   * stale.
+   */
+  public Optional<RecipeExecutionTicket.Invalidation> sourceInvalidation() {
+    source.requireServerThread();
+    return source.preparationInvalidation();
   }
 
   /**
@@ -776,7 +1019,7 @@ public final class RecipeStartPlan {
     return catalog.isCurrent()
         && inputPreparationCurrent()
         && preparationCurrent()
-        && source.preparationRevisionsCurrent();
+        && source.preparationContextCurrent();
   }
 
   Optional<RecipeExecutionTicket> checkedTicket() {
@@ -784,7 +1027,7 @@ public final class RecipeStartPlan {
     if (!catalog.isCurrent() || !inputPreparationCurrent() || !preparationCurrent()) {
       return Optional.empty();
     }
-    var fresh = source.refreshForPreparation();
+    var fresh = source.refreshForResourcePreparation();
     return catalog.isCurrent() && inputPreparationCurrent() && preparationCurrent() ? fresh : Optional.empty();
   }
 

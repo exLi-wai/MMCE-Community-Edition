@@ -1,0 +1,47 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_me_source_switch_aer",
+  "duration": 3,
+  "parallelized": false,
+  "energy_per_tick": 4,
+  "inputs": [
+    {
+      "stack": {
+        "id": "minecraft:echo_shard"
+      },
+      "amount": 1
+    }
+  ],
+  "outputs": [
+    {
+      "stack": {
+        "id": "minecraft:diamond"
+      },
+      "amount": 1
+    }
+  ],
+  "fluid_inputs": [
+    {
+      "id": "minecraft:water",
+      "amount": 5
+    }
+  ],
+  "fluid_outputs": [
+    {
+      "id": "minecraft:lava",
+      "amount": 3
+    }
+  ],
+  "essentia_input": {
+    "thaumaturge:aer": 7
+  },
+  "essentia_output": {
+    "thaumaturge:aer": 9
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "appliedthaumaturge"
+    }
+  ]
+}

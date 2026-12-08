@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -17,7 +16,6 @@ import net.minecraft.resources.ResourceLocation;
  * Declarative restrictions are independent of numerical effects and callback
  * results.
  */
-@ApiStatus.Internal
 public record UpgradeRestrictions(
     Set<ResourceLocation> incompatible,
     Optional<ResourceLocation> exclusiveGroup,

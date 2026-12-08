@@ -35,11 +35,9 @@ import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.RunSnapshot;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.Type;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.machine.structure.StructureScriptChecks;
 
 /** Internal production dispatch and callback guards; not an integration API. */
-@ApiStatus.Internal
 public final class RecipeLifecyclePublisher {
   private record Handler(Set<Type> types, Listener listener) {
     Handler {

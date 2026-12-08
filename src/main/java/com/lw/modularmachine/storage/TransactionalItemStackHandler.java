@@ -9,7 +9,6 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.ItemStackHandler;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -186,7 +185,6 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
    * saved-format bound and never resize while a lease is active. The slot indices
    * remain stable until reload.
    */
-  @ApiStatus.Internal
   public void deserializeConfiguredSlots(HolderLookup.Provider registries, CompoundTag data, int maximumWritableSlots, int maximumSavedSlots) {
     writeAllowed();
     int savedSlots = data.getInt("Size");

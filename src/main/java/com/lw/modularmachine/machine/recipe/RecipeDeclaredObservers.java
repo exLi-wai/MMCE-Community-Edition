@@ -6,13 +6,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal generation-installed inline RecipeBuilder observers at existing
  * committed lifecycle boundaries.
  */
-@ApiStatus.Internal
 public final class RecipeDeclaredObservers {
   public record Handler(
       ResourceLocation id,

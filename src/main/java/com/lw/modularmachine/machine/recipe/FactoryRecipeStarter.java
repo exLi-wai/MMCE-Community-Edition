@@ -9,7 +9,6 @@ import com.lw.modularmachine.config.MachineConfig;
 import java.util.HashMap;
 import java.util.List;
 import net.minecraft.core.NonNullList;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import java.util.Optional;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
@@ -70,15 +69,20 @@ public final class FactoryRecipeStarter {
         case ALLOWED -> {
         }
       }
+      var inputs = plan.prepareInputLimit(1, checkBudget);
+      checkBudget -= inputs.workUsed();
+      if (!inputs.complete()) {
+        return Result.CHECK_PENDING;
+      }
       var checked = plan.checkedTicket();
-      if (checked.isEmpty() || plan.maxRepeatableInputs(1) < 1) {
+      if (checked.isEmpty() || inputs.maximum() < 1) {
         return Result.STALE;
       }
       var ticket = checked.orElseThrow();
       if (RecipeResourceRequirements.missing(ticket, nativeRecipe.orElseThrow()).isPresent()) {
         return Result.STALE;
       }
-      if (RecipeItemPreparation.transformsOutputs(nativeRecipe.orElseThrow()) && !plan.hasPreparedOutputRuns(1)) {
+      if (RecipeItemPreparation.transformsOutputs(nativeRecipe.orElseThrow()) && !plan.hasPreparedOutputStarts(1)) {
         plan.withOutputPreparationContext(threadId);
         int preparedOutputs = plan.prepareParallel(nativeRecipe.orElseThrow(), 1, checkBudget);
         checkBudget = plan.parallelBudgetRemaining();
@@ -121,13 +125,6 @@ public final class FactoryRecipeStarter {
             slot,
             contents.get(slot).copyWithCount(Math.toIntExact(contents.get(slot).getCount() - deduction.count())));
       }
-      var fluidDebits = StartupFluidAllocation.plan(
-          ticket,
-          nativeRecipe.orElseThrow().fluidInputRequirements(),
-          nativeRecipe.orElseThrow().selectors().fluidInput());
-      if (fluidDebits == null) {
-        return Result.STALE;
-      }
       var startCosts = plan.prepareFactoryStartup(factory, threadId, 1);
       if (!startCosts.current()) {
         return Result.STALE;
@@ -150,22 +147,26 @@ public final class FactoryRecipeStarter {
         }
       }
       var upgrades = factory.scheduler().requireChannel(threadId).upgradeSnapshot();
-      var preparedRuns = plan.preparedOutputRuns(1);
-      var run = !preparedRuns.isEmpty() ? preparedRuns.getFirst()
-          .atStartTick(factory.getLevel().getGameTime()) : FrozenRecipeFactory.freeze(
-              ResourceLocation.parse(plan.recipe().id()),
-              nativeRecipe.orElseThrow(),
-              ticket.definitionEpoch(),
-              factory.getLevel().registryAccess(),
-              ticket.allPorts(),
-              factory.getLevel().getGameTime(),
-              upgrades,
-              ticket.inputGroup(),
-              1,
-              ticket.dynamicLengths(),
-              RecipeItemPreparation
-                  .context(ticket, ResourceLocation.parse(plan.recipe().id()), Optional.of(threadId), 1));
-      var paidStart = plan.preparePaidResources(ticket, List.of(run), checkBudget - prepared.workUsed());
+      checkBudget -= prepared.workUsed();
+      var startPreparation = plan
+          .prepareStarts(nativeRecipe.orElseThrow(), ticket, upgrades, 1, 1, threadId, checkBudget);
+      checkBudget -= startPreparation.workUsed();
+      if (!startPreparation.complete()) {
+        return Result.CHECK_PENDING;
+      }
+      var preparedStart = startPreparation.starts().getFirst();
+      var run = preparedStart.run();
+      var fluidInputs = plan
+          .prepareFluidInputs(nativeRecipe.orElseThrow(), ticket, List.of(preparedStart), false, checkBudget);
+      checkBudget -= fluidInputs.workUsed();
+      if (fluidInputs.status() == StartupFluidAllocation.Status.PENDING) {
+        return Result.CHECK_PENDING;
+      }
+      if (fluidInputs.status() != StartupFluidAllocation.Status.READY) {
+        return Result.STALE;
+      }
+      var fluidDebits = fluidInputs.debits();
+      var paidStart = plan.preparePaidResources(ticket, List.of(preparedStart), checkBudget);
       if (paidStart.status() == RecipeResourcePlanning.Status.PENDING) {
         return Result.CHECK_PENDING;
       }
@@ -186,15 +187,14 @@ public final class FactoryRecipeStarter {
           default -> Result.STALE;
         };
       }
-      fluidDebits = StartupFluidAllocation.plan(
+      if (!RecipeItemPayments.apply(
           ticket,
-          run.fluidInputClaims(factory.getLevel().registryAccess()),
-          nativeRecipe.orElseThrow().selectors().fluidInput());
-      if (fluidDebits == null) {
-        return Result.STALE;
-      }
-      if (!RecipeItemPayments
-          .apply(ticket, nativeRecipe.orElseThrow(), 1, false, plan.inputChanceSeed(), replacements)) {
+          nativeRecipe.orElseThrow(),
+          1,
+          false,
+          plan.inputChanceSeed(),
+          replacements,
+          plan.inputAllocation())) {
         return Result.STALE;
       }
       if (!plan.factoryAdmissionCurrent(factory, threadId)
@@ -211,7 +211,9 @@ public final class FactoryRecipeStarter {
         }
       }
       additionalResources.addPatterns(patterns);
-      if (!additionalResources.current() || !plan.startOutputsCurrent(nativeRecipe.orElseThrow(), 1, false)) {
+      if (!additionalResources.current()
+          || !plan.startOutputsCurrent(nativeRecipe.orElseThrow(), 1, false)
+          || !RecipeCommitGuard.validate(ticket)) {
         return Result.STALE;
       }
       patterns.acquire();
@@ -231,6 +233,8 @@ public final class FactoryRecipeStarter {
       return Result.STARTED;
     } catch (UpgradeRecipeCheckHandlers.StaleException stale) {
       return Result.STALE;
+    } catch (RecipeItemPayments.InconclusiveAllocationException inconclusive) {
+      throw inconclusive;
     } catch (RuntimeException failure) {
       ModularMachine.LOGGER.warn("Factory recipe start failed at {}", factory.getBlockPos(), failure);
       return Result.FAILED;

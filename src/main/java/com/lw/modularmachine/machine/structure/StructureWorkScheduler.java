@@ -5,13 +5,11 @@ import com.lw.modularmachine.machine.structure.StructureService.Registration;
 import com.mojang.logging.LogUtils;
 import net.minecraft.server.level.ServerLevel;
 import org.slf4j.Logger;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Shared work/time budget and round-robin traversal; publication and proof
  * checks stay in the service.
  */
-@ApiStatus.Internal
 final class StructureWorkScheduler {
   private static final Logger LOGGER = LogUtils.getLogger();
 

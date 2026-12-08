@@ -46,14 +46,12 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.ticks.BlackholeTickAccess;
 import net.minecraft.world.ticks.LevelTickAccess;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal visual level. No chunks, entities, ticks, world writes or effects
  * are forwarded to the client world; block queries resolve through the
  * schematic.
  */
-@ApiStatus.Internal
 final class PreviewLevel extends Level {
   private final PreviewBlockView view;
   private final ClientLevel environment;

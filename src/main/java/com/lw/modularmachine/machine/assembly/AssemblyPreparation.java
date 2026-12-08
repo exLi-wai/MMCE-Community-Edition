@@ -9,13 +9,11 @@ import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.BlockPos;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal main-thread coordinator for detached rules and budgeted platform
  * candidate capture.
  */
-@ApiStatus.Internal
 final class AssemblyPreparation {
   private static final int MAX_CACHE_ENTRIES = 8;
   private static final int MAX_CACHE_PARTS = 1_048_576;

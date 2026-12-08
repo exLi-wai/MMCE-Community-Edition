@@ -1,0 +1,9 @@
+{
+  "orientation": {"policy": "all_24"},
+  "parallelizable": false,
+  "parts": [
+    {"part_id": "input", "offset": [-1, 0, 1], "block": "item_input_bus"},
+    {"part_id": "output", "offset": [1, 0, 1], "block": "item_output_bus"},
+    {"part_id": "essentia", "offset": [-2, 0, 1], "block": "mmcece:essentia_input_hatch"}
+  ]
+}

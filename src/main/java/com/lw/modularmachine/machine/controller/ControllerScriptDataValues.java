@@ -15,12 +15,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal bounded, pure serialization validation for controller script values.
  */
-@ApiStatus.Internal
 public final class ControllerScriptDataValues {
   public static final int MAX_BYTES = 65_536;
   public static final int MAX_NODES = 4096;

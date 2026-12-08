@@ -23,13 +23,11 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal main-thread capability capture followed by detached material
  * matching.
  */
-@ApiStatus.Internal
 final class AssemblyMaterialPlan {
   record Resource(Item item, FluidStack fluid) {
     boolean accepts(Choices choices) {

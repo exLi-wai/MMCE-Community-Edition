@@ -24,14 +24,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Internal disk discovery, size limits and variable interpretation for startup,
  * reload and editing.
  */
-@ApiStatus.Internal
 public final class MachineDefinitionFiles {
   public static final int MAX_MACHINE_FILES = 1024;
   public static final long MAX_FILE_BYTES = 67_108_864L;

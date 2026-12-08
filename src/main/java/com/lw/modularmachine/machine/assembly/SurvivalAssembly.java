@@ -7,13 +7,11 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Survival traversal and material retries; every visit consumes the caller's
  * remaining budget.
  */
-@ApiStatus.Internal
 final class SurvivalAssembly {
   interface Host extends AssemblyPlacement.Host {
     AssemblyJob job(UUID player);

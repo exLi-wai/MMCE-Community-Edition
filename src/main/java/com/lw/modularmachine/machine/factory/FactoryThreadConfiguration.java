@@ -12,13 +12,11 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Owns one factory's thread configuration and scheduler; platform effects stay
  * on its host.
  */
-@ApiStatus.Internal
 public final class FactoryThreadConfiguration {
   private final Host host;
   private FactoryScheduler scheduler = new FactoryScheduler(List.of());
@@ -202,7 +200,6 @@ public final class FactoryThreadConfiguration {
   /**
    * Internal whitelist snapshot; paid runs and installed upgrades are not copied.
    */
-  @ApiStatus.Internal
   public Optional<FactoryThreadPreset> copyPreset() {
     host.requireThread();
     if (!host.persistentStateValid()
@@ -228,7 +225,6 @@ public final class FactoryThreadConfiguration {
    * Internal atomic configuration paste. Compatibility metadata is checked, never
    * installed as identity.
    */
-  @ApiStatus.Internal
   public ConfigurationResult pastePreset(ResourceLocation expectedMachine, long expectedRevision, FactoryThreadPreset preset) {
     if (!configurationAllowed()
         || UpgradeLifecyclePublisher.isDispatchingAny()

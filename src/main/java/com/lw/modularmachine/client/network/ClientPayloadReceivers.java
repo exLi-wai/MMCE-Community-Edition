@@ -29,13 +29,11 @@ import com.lw.modularmachine.network.RangedSelectionExportPayloads;
 import com.lw.modularmachine.network.SmartInterfacePayloads;
 import com.lw.modularmachine.network.UpgradeBusPayloads;
 import net.minecraft.client.Minecraft;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Client packet delivery bindings; each callback retains its original menu or
  * screen checks.
  */
-@ApiStatus.Internal
 public final class ClientPayloadReceivers {
   private ClientPayloadReceivers() {
   }

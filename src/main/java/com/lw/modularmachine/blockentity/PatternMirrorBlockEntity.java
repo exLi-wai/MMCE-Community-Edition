@@ -19,13 +19,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal reference-only machine component. It owns no AE node or physical
  * cache.
  */
-@ApiStatus.Internal
 public final class PatternMirrorBlockEntity extends BlockEntity implements MachineColorable {
   public static final String DATA_TAG = "pattern_mirror";
   private final UUID instance = UUID.randomUUID();

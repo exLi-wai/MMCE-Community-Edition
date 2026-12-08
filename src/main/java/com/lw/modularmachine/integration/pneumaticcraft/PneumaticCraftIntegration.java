@@ -4,9 +4,7 @@ import com.lw.modularmachine.registry.MachineRegistries;
 import me.desht.pneumaticcraft.api.PNCCapabilities;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class PneumaticCraftIntegration {
   private PneumaticCraftIntegration() {
   }

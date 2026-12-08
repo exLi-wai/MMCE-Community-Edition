@@ -5,7 +5,6 @@ import com.google.gson.JsonObject;
 import com.lw.modularmachine.machine.controller.DedicatedControllerCatalog;
 import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 import com.google.gson.JsonParser;
 import java.util.function.Supplier;
 
@@ -13,7 +12,6 @@ import java.util.function.Supplier;
  * Script declarations augment configuration-owned identities before descriptor
  * capture.
  */
-@ApiStatus.Internal
 public final class MachineDefinitionScripts {
   public record Snapshot(
       long generation,

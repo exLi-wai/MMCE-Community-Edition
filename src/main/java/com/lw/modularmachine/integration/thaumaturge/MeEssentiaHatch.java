@@ -29,10 +29,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 import java.util.List;
 
-@ApiStatus.Internal
 public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGridNodeHost, IActionHost {
   private static final IGridNodeListener<MeEssentiaHatch> NODE_LISTENER = new IGridNodeListener<>() {
     @Override
@@ -42,12 +40,12 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
 
     @Override
     public void onStateChanged(MeEssentiaHatch hatch, IGridNode node, State state) {
-      hatch.invalidateRequestProofs();
+      hatch.networkChanged();
     }
 
     @Override
     public void onGridChanged(MeEssentiaHatch hatch, IGridNode node) {
-      hatch.invalidateRequestProofs();
+      hatch.networkChanged();
     }
   };
   private final boolean direct;
@@ -77,7 +75,7 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
               .setIdlePowerUsage(1).setVisualRepresentation(getBlockState().getBlock());
           node.loadFromNBT(retainedNode);
           node.create(level, worldPosition);
-          invalidateRequestProofs();
+          networkChanged();
         }
       });
     }
@@ -97,6 +95,7 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
 
   private void closeNode() {
     lifecycle++;
+    networkChanged();
     if (node != null) {
       retainedNode = new CompoundTag();
       node.saveToNBT(retainedNode);
@@ -104,6 +103,15 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
       node = null;
     }
     refundTarget = null;
+  }
+
+  private void networkChanged() {
+    invalidateRequestProofs();
+    if (direct) {
+      // The same MEStorage may return after a disconnect or grid round trip.
+      // End all old physical witnesses even if its eventual balance is equal.
+      stock.invalidateProofs();
+    }
   }
 
   @Override
@@ -173,7 +181,9 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
 
   @Override
   public boolean watchInput(ReplenishmentProof proof) {
-    return !direct && super.watchInput(proof);
+    super.watchInput(proof);
+    // Direct storage needs live amount reads as well as node-lifecycle fencing.
+    return !direct;
   }
 
   @Override

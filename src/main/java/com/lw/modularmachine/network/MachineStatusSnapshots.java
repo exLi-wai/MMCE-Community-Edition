@@ -15,10 +15,8 @@ import static com.lw.modularmachine.network.MachinePayloads.MAX_FACTORY_THREADS;
 import static com.lw.modularmachine.network.MachinePayloads.PROTOCOL_VERSION;
 import static com.lw.modularmachine.network.MachinePayloads.RESOURCE_PROTOCOL_VERSION;
 import static com.lw.modularmachine.network.MachinePayloads.ResourcePortStatusPayload;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Server snapshots for resource ports and factory status. */
-@ApiStatus.Internal
 final class MachineStatusSnapshots {
   private MachineStatusSnapshots() {
   }

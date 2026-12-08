@@ -17,14 +17,12 @@ import java.util.Optional;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
 import java.util.ArrayList;
 
 /**
  * Internal inline check functions, published together with their recipe
  * catalog.
  */
-@ApiStatus.Internal
 public final class RecipePreparationHandlers {
   public record Handler(
       ResourceLocation id,

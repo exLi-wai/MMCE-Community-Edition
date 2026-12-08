@@ -31,7 +31,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.block.ColoredStatedMachineComponentBlock;
 import net.minecraft.core.registries.BuiltInRegistries;
 
@@ -39,7 +38,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
  * Shared block/item tint registration and authoritative component color
  * updates.
  */
-@ApiStatus.Internal
 public final class MachineColorHandlers {
   private MachineColorHandlers() {
   }

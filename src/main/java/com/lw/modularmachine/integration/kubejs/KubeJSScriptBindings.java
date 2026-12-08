@@ -30,7 +30,6 @@ import com.lw.modularmachine.api.smart.SmartInterfaceEvents;
 import dev.latvian.mods.kubejs.plugin.ClassFilter;
 import dev.latvian.mods.kubejs.script.BindingRegistry;
 import dev.latvian.mods.kubejs.script.ScriptType;
-import org.jetbrains.annotations.ApiStatus;
 import net.minecraft.world.item.crafting.Ingredient;
 import com.lw.modularmachine.api.controller.ControllerPatternQuery;
 import com.lw.modularmachine.api.controller.ControllerPatternSnapshot;
@@ -46,7 +45,6 @@ import com.lw.modularmachine.api.upgrade.UpgradeType;
  * Script names and the explicit allowlist; registration order remains
  * declaration order.
  */
-@ApiStatus.Internal
 final class KubeJSScriptBindings {
   private KubeJSScriptBindings() {
   }

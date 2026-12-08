@@ -6,13 +6,11 @@ import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.chunk.LevelChunk;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Reversible numeric write into an already initialized upstream chunk
  * attachment.
  */
-@ApiStatus.Internal
 public final class ChunkPool implements WorldPoolExecution.Pool {
   private static final double UNITS = 1_000;
   private final ServerLevel level;

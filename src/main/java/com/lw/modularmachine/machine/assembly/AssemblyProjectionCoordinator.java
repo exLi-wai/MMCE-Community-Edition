@@ -20,14 +20,12 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import org.jetbrains.annotations.ApiStatus;
 import java.util.Set;
 
 /**
  * Owns preparing/ready world projections, exact requests and bounded packet
  * delivery.
  */
-@ApiStatus.Internal
 final class AssemblyProjectionCoordinator {
   private final Map<UUID, AssemblyProjection> projections = new HashMap<>();
   private final Map<UUID, PendingProjection> pendingProjections = new HashMap<>();
@@ -115,7 +113,6 @@ final class AssemblyProjectionCoordinator {
     return null;
   }
 
-  @ApiStatus.Internal
   Optional<AssemblyPlan> inspect(ServerPlayer player) {
     ServerThreadGuard.require(player.serverLevel(), "Projection plan inspected");
     var projection = projections.get(player.getUUID());
@@ -136,7 +133,6 @@ final class AssemblyProjectionCoordinator {
             pattern.parts().size()));
   }
 
-  @ApiStatus.Internal
   boolean isCurrent(ServerPlayer player, long expectedRequest) {
     ServerThreadGuard.require(player.serverLevel(), "Projection plan checked");
     var projection = projections.get(player.getUUID());
@@ -146,7 +142,6 @@ final class AssemblyProjectionCoordinator {
         && projection.current(player);
   }
 
-  @ApiStatus.Internal
   Optional<AssemblyPage> readPage(ServerPlayer player, long expectedRequest, int start, int limit) {
     ServerThreadGuard.require(player.serverLevel(), "Projection plan page read");
     if (expectedRequest < 0 || start < 0 || limit < 1 || limit > MachineAssemblyApi.MAX_PAGE_PARTS) {

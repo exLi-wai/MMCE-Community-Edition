@@ -14,10 +14,8 @@ import java.util.*;
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal participant in the existing resource/run commit decision. */
-@ApiStatus.Internal
 public final class PatternInputTransaction implements RecipeResourceParticipant {
   private final RecipeResourceTransaction resources = new RecipeResourceTransaction();
   private final Map<PatternProviderBlockEntity, Participant> participants = new LinkedHashMap<>();

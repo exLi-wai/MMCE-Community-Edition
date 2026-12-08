@@ -10,16 +10,15 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.jetbrains.annotations.ApiStatus;
 import java.util.Objects;
 
 /** Authoritative paid batches and in-flight start admission for one factory. */
-@ApiStatus.Internal
 public final class FactoryRunState {
   private final FactoryThreadConfiguration threadConfiguration;
   private final Host host;
@@ -46,8 +45,8 @@ public final class FactoryRunState {
   }
 
   /**
-   * Main-thread view retaining the original iteration order; entries are
-   * immutable batches.
+   * Main-thread live view retaining the original iteration order. Batch values
+   * are immutable, but entries reflect replacements in the backing map.
    */
   public Map<String, FactoryRunSet> view() {
     return view;
@@ -59,6 +58,10 @@ public final class FactoryRunState {
 
   public FactoryRunSet runSet(String threadId) {
     return runSets.getOrDefault(threadId, FactoryRunSet.empty());
+  }
+
+  public long rejectedRunCount() {
+    return runSets.values().stream().mapToLong(set -> set.rejectedEntries().size()).sum();
   }
 
   public void clearRuns() {
@@ -80,7 +83,7 @@ public final class FactoryRunState {
         || thread == null
         || !host.startAllowed(threadId)
         || !host.upgradesMatch(thread)
-        || !runSet(threadId).runs().isEmpty()
+        || !runSet(threadId).isEmpty()
         || !startingThreads.add(threadId)) {
       return false;
     }
@@ -127,7 +130,7 @@ public final class FactoryRunState {
       return false;
     }
     runSets.put(threadId, set.remove(expected.runId()));
-    if (runSets.get(threadId).runs().isEmpty()) {
+    if (runSets.get(threadId).isEmpty()) {
       runSets.remove(threadId);
     }
     return true;
@@ -151,10 +154,15 @@ public final class FactoryRunState {
     if (UpgradeLifecyclePublisher.isDispatchingAny()) {
       return false;
     }
-    if (runSets.get(threadId) != expected) {
+    if (expected == null || runSets.get(threadId) != expected) {
       return false;
     }
-    runSets.remove(threadId);
+    var retained = expected.withoutRuns();
+    if (retained.isEmpty()) {
+      runSets.remove(threadId);
+    } else {
+      runSets.put(threadId, retained);
+    }
     return true;
   }
 
@@ -163,10 +171,10 @@ public final class FactoryRunState {
     if (UpgradeLifecyclePublisher.isDispatchingAny()) {
       return false;
     }
-    if (runSets.get(threadId) != expected || replacement == null) {
+    if (expected == null || runSets.get(threadId) != expected || replacement == null) {
       return false;
     }
-    runSets.put(threadId, replacement);
+    runSets.put(threadId, replacement.withRejectedEntries(expected.rejectedEntries()));
     return true;
   }
 
@@ -179,7 +187,7 @@ public final class FactoryRunState {
     if (replacement == expected) {
       return false;
     }
-    if (replacement.runs().isEmpty()) {
+    if (replacement.isEmpty()) {
       runSets.remove(threadId);
     } else {
       runSets.put(threadId, replacement);
@@ -213,20 +221,42 @@ public final class FactoryRunState {
     if (!threadConfiguration.initialized() && (!loaded.isEmpty() || !savedRuns.isEmpty())) {
       throw new IllegalArgumentException("Uninitialized factory contains threads or paid runs");
     }
+    var entries = new LinkedHashMap<String, ListTag>();
+    var ids = new HashSet<UUID>();
+    var duplicates = new HashSet<UUID>();
     for (int i = 0; i < savedRuns.size(); i++) {
       var saved = savedRuns.getCompound(i);
       if (!saved.contains("thread", Tag.TAG_STRING) || !saved.contains("set", Tag.TAG_LIST)) {
         throw new IllegalArgumentException("Invalid factory run entry");
       }
       String threadId = saved.getString("thread");
-      var runSet = FactoryRunSetCodec.read(saved.getList("set", Tag.TAG_COMPOUND), registries);
-      if (runSets.put(threadId, runSet) != null) {
+      var setTag = (ListTag) saved.get("set");
+      if (entries.putIfAbsent(threadId, setTag) != null) {
         throw new IllegalArgumentException("Duplicate factory run thread");
       }
-      if (runSet.runs().isEmpty()) {
+      if (threadConfiguration.scheduler().channel(threadId) == null) {
+        throw new IllegalArgumentException("Run refers to missing factory thread");
+      }
+      if (setTag.isEmpty()) {
         throw new IllegalArgumentException("Empty factory run set entry");
       }
-      threadConfiguration.restoreRunningThread(threadId);
+      FactoryRunSetCodec.collectRunIds(setTag, ids, duplicates);
+    }
+    // Validate the complete thread directory before making any accepted run live.
+    var recovered = new HashMap<String, FactoryRunSet>();
+    for (var entry : entries.entrySet()) {
+      var thread = threadConfiguration.scheduler().channel(entry.getKey());
+      recovered.put(entry.getKey(), FactoryRunSetCodec.read(entry.getValue(), registries, thread.machineId(), duplicates));
+    }
+    runSets.clear();
+    runSets.putAll(recovered);
+    for (var entry : recovered.entrySet()) {
+      if (entry.getValue().runs().isEmpty()) {
+        threadConfiguration.updateThreadState(
+            entry.getKey(), FactoryThreadState.State.INVALID, FactoryThreadState.Reason.CHECK_ERROR);
+      } else {
+        threadConfiguration.restoreRunningThread(entry.getKey());
+      }
     }
   }
 }

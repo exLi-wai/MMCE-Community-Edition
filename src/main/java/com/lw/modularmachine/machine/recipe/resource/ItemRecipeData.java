@@ -6,13 +6,11 @@ import com.lw.modularmachine.api.recipe.ItemPaymentData;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.List;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal immutable item rows; mutable stacks remain behind detached
  * accessors.
  */
-@ApiStatus.Internal
 public record ItemRecipeData(List<ItemAmount> inputs, List<ItemAmount> outputs, ItemPaymentData payments) {
   public static final ItemRecipeData NONE = new ItemRecipeData(List.of(), List.of());
   public static final MapCodec<ItemRecipeData> CODEC = RecordCodecBuilder.mapCodec(
@@ -30,7 +28,8 @@ public record ItemRecipeData(List<ItemAmount> inputs, List<ItemAmount> outputs, 
       throw new IllegalArgumentException("Too many item requirements");
     }
     for (var tool : payments.tools()) {
-      if (tool.row() >= inputs.size() || !inputs.get(tool.row()).ingredientStack().isDamageableItem()) {
+      if (tool.row() >= inputs.size()
+          || inputs.get(tool.row()).matcher().isEmpty() && !inputs.get(tool.row()).ingredientStack().isDamageableItem()) {
         throw new IllegalArgumentException("Tool payments require a damageable input row");
       }
     }

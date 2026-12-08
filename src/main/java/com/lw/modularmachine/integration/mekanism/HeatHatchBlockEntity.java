@@ -11,9 +11,7 @@ import mekanism.common.capabilities.Capabilities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class HeatHatchBlockEntity extends BufferedRecipeHatchBlockEntity implements IHeatHandler, TickingRecipeHatchBlock.ServerTicking {
   private static final int UNITS_PER_HEAT = 1_000;
   private static final double HEAT_CAPACITY = 1;

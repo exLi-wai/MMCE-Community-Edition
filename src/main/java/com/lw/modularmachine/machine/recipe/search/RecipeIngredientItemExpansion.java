@@ -1,11 +1,13 @@
 package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
+import com.lw.modularmachine.api.recipe.ItemAllocationMode;
 import com.lw.modularmachine.machine.PortKind;
 import com.lw.modularmachine.machine.recipe.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.RecipeIngredientArrayResolution.Selection;
+import com.lw.modularmachine.machine.recipe.RecipeItemPreparation;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -13,38 +15,39 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
+import java.util.Collections;
+import java.util.Iterator;
 
 /**
  * Captures real component prototypes once, under the same search work budget.
  */
-@ApiStatus.Internal
 final class RecipeIngredientItemExpansion {
-  private record ItemSelector(Item item, String selector) {
-  }
-
   private record PhysicalSlot(Object storage, int slot) {
   }
 
   private final RecipeExecutionTicket ticket;
   private final List<IngredientArrayData.Group> declarations;
-  private final Map<ItemSelector, LinkedHashMap<ItemResourceKey, ItemStack>> inventory = new HashMap<>();
+  private final MachineRecipe source;
+  private final List<Integer> ordinaryRows;
+  private final Map<String, LinkedHashMap<ItemResourceKey, ItemStack>> inventory = new HashMap<>();
   private final HashSet<PhysicalSlot> captured = new HashSet<>();
   private final List<List<Selection>> groups = new ArrayList<>();
   private boolean inventoryReady;
   private boolean complete;
-  private int portIndex, slotIndex, groupIndex, choiceIndex, prototypeIndex;
-  private List<ItemStack> prototypes;
+  private int portIndex, slotIndex, groupIndex, choiceIndex;
+  private Iterator<ItemStack> prototypes;
   private List<ItemStack> currentStacks;
 
   RecipeIngredientItemExpansion(RecipeExecutionTicket ticket, MachineRecipe source) {
     this.ticket = ticket;
+    this.source = source;
     declarations = source.ingredientArrays().inputs();
-    inventoryReady = declarations.stream().flatMap(value -> value.alternatives().stream())
-        .noneMatch(value -> value.match().equals("item"));
+    ordinaryRows = RecipeItemPreparation.symbolicInputModifierRows(source);
+    inventoryReady = ordinaryRows.isEmpty() && declarations.stream().flatMap(value -> value.alternatives().stream())
+        .noneMatch(this::requiresPrototype);
     declarations.forEach(ignored -> groups.add(new ArrayList<>()));
+    ordinaryRows.forEach(ignored -> groups.add(new ArrayList<>()));
   }
 
   int advance(int budget) {
@@ -69,13 +72,31 @@ final class RecipeIngredientItemExpansion {
     return groups.get(index).size();
   }
 
+  int dimensions() {
+    return groups.size();
+  }
+
+  boolean optional(int index) {
+    return index < declarations.size() && declarations.get(index).optional();
+  }
+
   List<Selection> selected(int[] indices) {
-    var selected = new ArrayList<Selection>(indices.length);
-    for (int index = 0; index < indices.length; index++) {
+    var selected = new ArrayList<Selection>(declarations.size());
+    for (int index = 0; index < declarations.size(); index++) {
       selected.add(indices[index] == -1 ? new Selection(-1, Optional.empty()) : groups.get(index).get(indices[index]));
     }
 
     return List.copyOf(selected);
+  }
+
+  Map<Integer, ItemStack> ordinarySelections(int[] indices) {
+    var selected = new LinkedHashMap<Integer, ItemStack>();
+    for (int index = 0; index < ordinaryRows.size(); index++) {
+      int dimension = declarations.size() + index;
+      selected.put(ordinaryRows.get(index), groups.get(dimension).get(indices[dimension]).actualItem().orElseThrow());
+    }
+
+    return Map.copyOf(selected);
   }
 
   private void captureSlot() {
@@ -106,13 +127,17 @@ final class RecipeIngredientItemExpansion {
       return;
     }
     var prototype = stack.copyWithCount(1);
-    inventory.computeIfAbsent(new ItemSelector(stack.getItem(), current.selector()), ignored -> new LinkedHashMap<>())
+    inventory.computeIfAbsent(current.selector(), ignored -> new LinkedHashMap<>())
         .putIfAbsent(ItemResourceKey.of(prototype, ticket.level().registryAccess()), prototype);
   }
 
   private void expandChoice() {
     if (groupIndex == groups.size()) {
       complete = true;
+      return;
+    }
+    if (groupIndex >= declarations.size()) {
+      expandOrdinaryRow();
       return;
     }
     var declaration = declarations.get(groupIndex);
@@ -122,25 +147,48 @@ final class RecipeIngredientItemExpansion {
       return;
     }
     var candidate = declaration.alternatives().get(choiceIndex);
-    if (!candidate.match().equals("item")) {
+    if (!requiresPrototype(candidate)) {
       groups.get(groupIndex).add(new Selection(choiceIndex++, Optional.empty()));
       return;
     }
     if (prototypes == null) {
-      var found = inventory.get(new ItemSelector(candidate.item().orElseThrow().getItem(), declaration.selector()));
-      prototypes = found == null ? List.of() : List.copyOf(found.values());
-      prototypeIndex = 0;
+      var found = inventory.get(declaration.selector());
+      prototypes = found == null ? Collections.emptyIterator() : found.values().iterator();
     }
-    if (prototypes.isEmpty()) {
+    if (!prototypes.hasNext()) {
       // Item-only choices can only resolve against a real component prototype.
       choiceIndex++;
       prototypes = null;
       return;
     }
-    groups.get(groupIndex).add(new Selection(choiceIndex, Optional.of(prototypes.get(prototypeIndex++))));
-    if (prototypeIndex == prototypes.size()) {
-      choiceIndex++;
-      prototypes = null;
+    var prototype = prototypes.next();
+    if (candidate.itemMatcher().matches(prototype)) {
+      groups.get(groupIndex).add(new Selection(choiceIndex, Optional.of(prototype)));
     }
+  }
+
+  private void expandOrdinaryRow() {
+    var input = source.inputs().get(ordinaryRows.get(groupIndex - declarations.size()));
+    input.allocation().effective(true);
+    if (prototypes == null) {
+      var found = inventory.get(input.selector());
+      prototypes = found == null ? Collections.emptyIterator() : found.values().iterator();
+    }
+    if (!prototypes.hasNext()) {
+      groupIndex++;
+      prototypes = null;
+      return;
+    }
+    var prototype = prototypes.next();
+    boolean matches = input.matcher().map(matcher -> matcher.matches(prototype))
+        .orElseGet(() -> prototype.is(input.ingredientStack().getItem()));
+    if (matches) {
+      groups.get(groupIndex).add(new Selection(0, Optional.of(prototype)));
+    }
+  }
+
+  private boolean requiresPrototype(IngredientArrayData.Choice choice) {
+    return choice.resource().equals("item")
+        && choice.allocation().effective(choice.checker().isPresent() || !choice.modifiers().isEmpty()) == ItemAllocationMode.SINGLE_KEY;
   }
 }

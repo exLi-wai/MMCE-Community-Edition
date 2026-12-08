@@ -9,9 +9,7 @@ import java.math.RoundingMode;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class EmbersIntegration {
   private EmbersIntegration() {
   }

@@ -11,6 +11,7 @@ import com.leclowndu93150.thaumaturge.api.essentia.IEssentiaConduit;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.ReplenishmentProof;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -18,9 +19,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaConduit, IAspectSource {
   private static final int SUCTION = 64;
   // Transfusers retry an unsuccessful remote delivery after 200 ticks.
@@ -136,6 +135,26 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
       }
     }
     return false;
+  }
+
+  @Override
+  protected boolean observedRequestSource(ReplenishmentProof proof) {
+    var directions = Direction.values();
+    var sources = new IEssentiaConduit[directions.length];
+    boolean connected = false;
+    for (int index = 0; index < directions.length; index++) {
+      sources[index] = supplyFrom(directions[index]);
+      connected |= sources[index] != null;
+    }
+    proof.observeConnection(this, connected, this::hasRequestSource, () -> {
+      for (int index = 0; index < directions.length; index++) {
+        if (supplyFrom(directions[index]) != sources[index]) {
+          return false;
+        }
+      }
+      return true;
+    });
+    return connected;
   }
 
   @Override

@@ -5,6 +5,7 @@ import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.ItemAmount;
 import com.lw.modularmachine.client.recipe.MachineRecipeDisplay;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout;
+import com.lw.modularmachine.client.recipe.MachineRecipeItemChoices;
 import com.lw.modularmachine.api.recipe.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.FluidRequirement;
 import com.lw.modularmachine.integration.mekanism.emi.MekanismEmiIngredients;
@@ -25,6 +26,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 
 final class MachineEmiItemRecipe extends BasicEmiRecipe {
   private final MachineRecipe recipe;
@@ -35,7 +37,7 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
     super(category, id, layout.width, layout.height);
     this.recipe = recipe;
     this.layout = layout;
-    inputs = allInputs(recipe, layout.itemInputGroups());
+    inputs = allInputs(recipe, layout);
     outputs = allOutputs(recipe);
     long maxPerTick = Long.MAX_VALUE / recipe.duration();
     var chemicals = recipe.chemicals();
@@ -43,6 +45,7 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
     int chemicalCount = chemicals.inputs().size() + chemicals.outputs().size() + chemicals.perTick().size() + chemicals.perTickOutputs().size();
     var groups = layout.itemInputGroups();
     hasExactCosts = inputs.size() + outputs.size() == itemAndFluidCount + groups.size() + chemicalCount
+        && inputs.stream().noneMatch(EmiIngredient::isEmpty)
         && recipe.ingredientArrays().inputs().size() == groups.size()
         && recipe.ingredientArrays().randomOutputs().isEmpty()
         && groups.stream().allMatch(MachineEmiItemRecipe::hasFixedAlternatives)
@@ -69,12 +72,12 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
       switch (part.kind()) {
         case ITEM -> {
           var alternatives = layout.itemAlternatives(part);
-          if (alternatives.isEmpty()) {
+          if (!layout.alternativeItemSlot(part)) {
             var amount = part.itemAmount(recipe);
             addSlot(
                 widgets,
                 part,
-                EmiStack.of(amount.ingredientStack(), amount.amount()),
+                item(amount),
                 EmiStack.of(amount.displayStack(), amount.amount()));
           } else {
             addAlternativeSlot(widgets, part, alternatives);
@@ -110,10 +113,17 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
     }
   }
 
-  private void addAlternativeSlot(WidgetHolder widgets, MachineRecipeLayout.Part part, List<IngredientArrayData.Choice> choices) {
+  private void addAlternativeSlot(WidgetHolder widgets, MachineRecipeLayout.Part part, List<MachineRecipeItemChoices.Entry> choices) {
     var stacks = alternativeStacks(choices);
     SlotWidget slot;
-    if (stacks.stream().allMatch(stack -> stack.getAmount() == stacks.getFirst().getAmount())) {
+    if (stacks.isEmpty()) {
+      slot = widgets.add(new RecipeSlot(part, EmiStack.EMPTY, EmiStack.EMPTY, List.of()));
+    } else if (part.index() < recipe.inputs().size() && !part.itemAmount(recipe).previewStack().isEmpty()) {
+      var amount = part.itemAmount(recipe);
+      slot = widgets.add(new RecipeSlot(part, groupIngredient(stacks),
+          EmiStack.of(amount.previewStack(), amount.amount()), List.of(),
+          amount.previewStack(), amount.amount()));
+    } else if (stacks.stream().allMatch(stack -> stack.getAmount() == stacks.getFirst().getAmount())) {
       slot = widgets.addSlot(groupIngredient(stacks), part.x(), part.y());
     } else {
       // EMI list ingredients draw a shared quantity. Cycle complete stacks for
@@ -125,14 +135,17 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
     MachineRecipeDisplay.tooltip(recipe, layout, part).forEach(slot::appendTooltip);
   }
 
-  private static List<EmiStack> alternativeStacks(List<IngredientArrayData.Choice> choices) {
+  private static List<EmiStack> alternativeStacks(List<MachineRecipeItemChoices.Entry> choices) {
     return choices.stream().map(choice -> {
-      var stack = EmiStack.of(choice.item().orElseThrow(), choice.amount());
-      return choice.match().equals("exact") ? stack.comparison(Comparison.compareComponents()) : stack;
+      var stack = EmiStack.of(choice.stack(), choice.amount());
+      return choice.exact() ? stack.comparison(Comparison.compareComponents()) : stack;
     }).toList();
   }
 
   private static EmiIngredient groupIngredient(List<EmiStack> stacks) {
+    if (stacks.isEmpty()) {
+      return EmiStack.EMPTY;
+    }
     if (stacks.size() == 1) {
       return stacks.getFirst();
     }
@@ -154,12 +167,18 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
                 && choice.modifiers().isEmpty());
   }
 
-  private static List<EmiIngredient> allInputs(MachineRecipe recipe, List<IngredientArrayData.Group> groups) {
+  private static List<EmiIngredient> allInputs(MachineRecipe recipe, MachineRecipeLayout layout) {
     var result = new ArrayList<EmiIngredient>();
-    recipe.inputs().forEach(value -> result.add(item(value)));
-    groups.forEach(
-        group -> result
-            .add(groupIngredient(alternativeStacks(group.alternatives())).setChance((float) group.chance())));
+    for (int row = 0; row < recipe.inputs().size(); row++) {
+      var value = recipe.inputs().get(row);
+      EmiIngredient ingredient = value.matcher().isPresent() ? groupIngredient(alternativeStacks(layout.itemInputChoices(row))) : item(value);
+      result.add(ingredient.setChance((float) value.chance()));
+    }
+    var groups = layout.itemInputGroups();
+    for (int group = 0; group < groups.size(); group++) {
+      var choices = layout.itemInputChoices(recipe.inputs().size() + group);
+      result.add(groupIngredient(alternativeStacks(choices)).setChance((float) groups.get(group).chance()));
+    }
     recipe.fluidPerTickInputs().forEach(row -> result.add(perTickFluid(row, recipe.duration())));
     recipe.fluidInputRequirements().forEach(row -> result.add(NeoForgeEmiStack.of(row.stack()).setChance((float) row.chance())));
     recipe.chemicals().inputs().forEach(row -> addChemical(result, row, 1));
@@ -180,7 +199,8 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
   }
 
   private static EmiStack item(ItemAmount amount) {
-    return EmiStack.of(amount.ingredientStack(), amount.amount()).setChance((float) amount.chance());
+    var stack = EmiStack.of(amount.ingredientStack(), amount.amount()).setChance((float) amount.chance());
+    return amount.ignoresComponents() ? stack : stack.comparison(Comparison.compareComponents());
   }
 
   /** The recipe tree needs the full run's quantity; slots display one tick. */
@@ -209,16 +229,27 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
   /** The shared display paints the slot. EMI handles ingredient interactions. */
   private static final class RecipeSlot extends SlotWidget {
     private final EmiStack tooltipStack;
+    private final ItemStack preview;
+    private final long previewAmount;
 
     RecipeSlot(MachineRecipeLayout.Part part, EmiStack ingredient, EmiStack tooltipStack, List<Component> descriptions) {
+      this(part, ingredient, tooltipStack, descriptions, ItemStack.EMPTY, 0);
+    }
+
+    RecipeSlot(MachineRecipeLayout.Part part, EmiIngredient ingredient, EmiStack tooltipStack, List<Component> descriptions, ItemStack preview, long previewAmount) {
       super(ingredient, part.x(), part.y());
       this.tooltipStack = tooltipStack;
+      this.preview = preview;
+      this.previewAmount = previewAmount;
       drawBack(false);
       descriptions.forEach(this::appendTooltip);
     }
 
     @Override
     public void drawStack(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+      if (!preview.isEmpty()) {
+        MachineRecipeDisplay.drawItem(graphics, preview, previewAmount, x + 1, y + 1);
+      }
     }
 
     @Override

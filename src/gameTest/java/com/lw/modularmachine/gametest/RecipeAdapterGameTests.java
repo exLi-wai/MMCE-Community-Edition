@@ -3,6 +3,8 @@ package com.lw.modularmachine.gametest;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
+import com.lw.modularmachine.api.recipe.ItemAllocationMode;
+import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import java.util.stream.Collectors;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterContext;
@@ -31,6 +33,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -255,6 +259,12 @@ public final class RecipeAdapterGameTests {
       var synced = MachineRecipe.STREAM_CODEC.decode(buffer);
       for (var arrays : List.of(source.ingredientArrays(), json.ingredientArrays(), synced.ingredientArrays())) {
         helper.assertValueEqual(arrays.inputs().size(), 1, "Each representation retains one group");
+        var choice = arrays.inputs().getFirst().alternatives().getFirst();
+        helper.assertTrue(choice.itemMatcher() instanceof ItemInputMatcher.Tag,
+            "Large source must retain its symbolic tag identity");
+        var matcher = (ItemInputMatcher.Tag) choice.itemMatcher();
+        helper.assertValueEqual(matcher.id(), tag.location(), "Large source tag identity");
+        helper.assertValueEqual(matcher.members().size(), 350, "All resolved tag members are encoded");
         helper.assertValueEqual(
             sourceChoices(helper, arrays.inputs().getFirst()),
             expected,
@@ -479,13 +489,33 @@ public final class RecipeAdapterGameTests {
   private static Set<String> sourceChoices(GameTestHelper helper, IngredientArrayData.Group group) {
     helper.assertFalse(group.optional(), "Furnace source must be required");
     var alternatives = group.alternatives();
+    helper.assertValueEqual(alternatives.size(), 1, "One symbolic matcher retains the source OR condition");
+    var choice = alternatives.getFirst();
     helper.assertTrue(
-        alternatives.stream().allMatch(choice -> choice.match().equals("item") && choice.amount() == 1),
-        "Furnace candidates match one item by ID");
-    var ids = alternatives.stream()
-        .map(choice -> BuiltInRegistries.ITEM.getKey(choice.item().orElseThrow().getItem()).toString())
+        choice.resource().equals("item") && choice.match().equals("item") && choice.amount() == 1
+            && choice.chance() == 1 && group.chance() == 1
+            && choice.allocation().effective(false) == ItemAllocationMode.MIXED,
+        "Furnace source retains one required item with ordinary mixed allocation");
+    var matcher = choice.itemMatcher();
+    if (matcher instanceof ItemInputMatcher.AnyOf union) {
+      helper.assertValueEqual((long) union.values().size(), union.values().stream().distinct().count(),
+          "Repeated source OR leaves are deduplicated");
+      helper.assertTrue(union.values().stream().noneMatch(value -> value instanceof ItemInputMatcher.AnyOf),
+          "Nested source OR leaves are flattened");
+    }
+    var ids = matcher.candidates().stream()
+        .map(stack -> BuiltInRegistries.ITEM.getKey(stack.getItem()).toString())
         .collect(Collectors.toSet());
-    helper.assertValueEqual(alternatives.size(), ids.size(), "Duplicate source items must be deduplicated");
+    for (var item : BuiltInRegistries.ITEM) {
+      var id = BuiltInRegistries.ITEM.getKey(item).toString();
+      var stack = new ItemStack(item);
+      if (!stack.isEmpty()) {
+        stack.set(DataComponents.CUSTOM_NAME, Component.literal("smelting source component probe"));
+        helper.assertValueEqual(matcher.matches(stack), ids.contains(id),
+            "Source matcher membership and component-insensitive matching for " + id);
+      }
+    }
+    helper.assertFalse(matcher.matches(ItemStack.EMPTY), "Furnace source must not match an empty stack");
     return ids;
   }
 }

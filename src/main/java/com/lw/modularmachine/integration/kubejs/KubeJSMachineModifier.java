@@ -1,12 +1,10 @@
 package com.lw.modularmachine.integration.kubejs;
 
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Original static modification entry points, captured with machine
  * declarations.
  */
-@ApiStatus.Internal
 public final class KubeJSMachineModifier {
   private KubeJSMachineModifier() {
   }

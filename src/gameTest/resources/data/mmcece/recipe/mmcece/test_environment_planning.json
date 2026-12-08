@@ -1,0 +1,8 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_environment_planning",
+  "duration": 20,
+  "inputs": [{"stack": {"id": "minecraft:iron_ingot"}, "amount": 1}],
+  "outputs": [{"stack": {"id": "minecraft:diamond"}, "amount": 1}],
+  "environment": [{"type": "time", "begin": 0, "end": 12000}]
+}

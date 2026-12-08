@@ -19,10 +19,8 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal placement, persistence queries and legacy security policy. */
-@ApiStatus.Internal
 public final class ControllerOwnershipService {
   private ControllerOwnershipService() {
   }

@@ -19,13 +19,11 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.phys.AABB;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Startup-only declaration; its private KubeJS registry builder is frozen at
  * build.
  */
-@ApiStatus.Internal
 public final class KubeJSStatedMachineComponentBuilder {
   private final Thread owner = Thread.currentThread();
   private final ResourceLocation id;

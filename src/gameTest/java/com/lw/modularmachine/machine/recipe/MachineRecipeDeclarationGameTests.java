@@ -1,9 +1,11 @@
 package com.lw.modularmachine.machine.recipe;
 
 import com.google.gson.JsonParser;
-import com.google.gson.JsonParseException;
 import com.mojang.serialization.JsonOps;
 import com.lw.modularmachine.api.recipe.FluidRequirement;
+import com.lw.modularmachine.api.recipe.ItemAllocationMode;
+import com.lw.modularmachine.api.recipe.ItemAmount;
+import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
@@ -14,6 +16,10 @@ import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.nbt.Tag;
+import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.PortKind;
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -27,6 +33,7 @@ import net.minecraft.world.level.material.Fluids;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -47,7 +54,7 @@ public final class MachineRecipeDeclarationGameTests {
   }
 
   @GameTest(template = "empty16")
-  public static void selectedCatalystSurvivesFrozenRunRestore(GameTestHelper helper) {
+  public static void selectedCatalystIsCheckedBeforeStartAndOmittedFromPaidRunRestore(GameTestHelper helper) {
     var ticket = RecipeResourceRegressionGameTests.build(helper, false);
     var registries = helper.getLevel().registryAccess();
     var source = MachineRecipeJson.decode(
@@ -56,7 +63,7 @@ public final class MachineRecipeDeclarationGameTests {
                 """
                     {"machine":"mmcece:test_recipe_resources","duration":5,
                      "inputs":[{"stack":{"id":"minecraft:iron_ingot"},"amount":2,"match":"item"}],
-                     "ingredient_arrays":[{"optional":true,"alternatives":[{"resource":"item","item":{"id":"minecraft:diamond"},"amount":1}]}],
+                     "ingredient_arrays":[{"optional":true,"chance":0,"alternatives":[{"resource":"item","item":{"id":"minecraft:diamond"},"amount":1}]}],
                      "outputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}]}
                     """)
             .getAsJsonObject(),
@@ -65,24 +72,75 @@ public final class MachineRecipeDeclarationGameTests {
         MachineRecipeCompiler.compile(source),
         List.of(new RecipeIngredientArrayResolution.Selection(0, Optional.empty())),
         registries);
-    boolean rejected = false;
-    try {
-      MachineRecipeJson.decode(selected, registries);
-    } catch (JsonParseException invalidSource) {
-      rejected = invalidSource.getMessage().contains("single item input row");
-    }
-    helper.assertTrue(rejected, "A raw declaration still requires a single direct item-only row");
+    var selectedSource = MachineRecipeJson.decode(selected, registries);
+    assertSelectedCatalystRows(helper, selectedSource.resources().get(RecipeResourceDefinitions.ITEM).inputs());
+    helper.assertTrue(selectedSource.ingredientArrays().isEmpty(), "Selected source has no unresolved catalyst group");
+    var compiled = MachineRecipeCompiler.compile(selectedSource);
+    assertSelectedCatalystRows(helper, compiled.inputs());
     var resolved = MachineRecipeJson.compileResolved(selected, registries.createSerializationContext(JsonOps.INSTANCE));
+    helper.assertTrue(compiled.sameDefinition(resolved), "Ordinary and selected-input compilation agree");
+    var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), registries);
+    try {
+      MachineRecipe.STREAM_CODEC.encode(buffer, resolved);
+      assertSelectedCatalystRows(helper, MachineRecipe.STREAM_CODEC.decode(buffer).inputs());
+    } finally {
+      buffer.release();
+    }
+    var inputPort = ticket.ports().stream().filter(port -> port.kind() == PortKind.ITEM_INPUT).findFirst().orElseThrow();
+    var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(inputPort.position());
+    var namedIron = new ItemStack(Items.IRON_INGOT, 2);
+    namedIron.set(DataComponents.CUSTOM_NAME, Component.literal("selected input"));
+    var inventory = new ItemStackHandler(2);
+    inventory.setStackInSlot(0, namedIron);
+    inventory.setStackInSlot(1, new ItemStack(Items.DIAMOND));
+    var tag = input.saveWithFullMetadata(registries);
+    tag.getCompound("mmcece").put("items", inventory.serializeNBT(registries));
+    input.loadWithComponents(tag, registries);
+    ticket = RecipeExecutionTicket.capture(ticket.owner()).orElseThrow();
+    var allocation = RecipeItemInputAllocation.capture(resolved, ticket, 1, true).orElseThrow();
+    var deductions = allocation.deductions(new long[] {2, 0});
+    helper.assertTrue(deductions.size() == 1 && deductions.getFirst().count() == 2
+        && deductions.getFirst().slot().slot() == 0 && deductions.getFirst().key().matches(namedIron),
+        "Selected catalyst is required by the full proof but receives no physical debit");
+    helper.assertTrue(input.inventory().getStackInSlot(0).getCount() == 2
+        && input.inventory().getStackInSlot(1).is(Items.DIAMOND)
+        && input.inventory().getStackInSlot(1).getCount() == 1,
+        "Read-only catalyst preparation preserves the complete physical stock");
     var run = FrozenRecipeFactory.freeze(JAVA_ID, resolved, 0, registries, ticket.ports(), -1);
-    var rows = FrozenRecipeRun.read(run.save(), registries).save().getCompound("definition")
+    var restored = FrozenRecipeRun.read(run.save(), registries);
+    helper.assertValueEqual(restored.save().getInt("schema"), 4, "Paid run schema");
+    var items = restored.resourceData(registries).get(RecipeResourceDefinitions.ITEM);
+    helper.assertTrue(items.inputs().isEmpty() && items.payments().isEmpty(),
+        "Paid recovery does not retain the consumed input or catalyst startup proof");
+    helper.assertTrue(items.outputs().size() == 1 && items.outputs().getFirst().ingredientStack().is(Items.DIRT),
+        "Paid recovery retains the frozen completion output");
+    var rows = restored.save().getCompound("definition")
         .getList("inputs", Tag.TAG_COMPOUND);
-    helper.assertValueEqual(rows.size(), 2, "Restored direct and selected inputs");
-    helper.assertValueEqual(rows.getCompound(0).getString("match"), "item", "Restored direct matching");
-    helper.assertValueEqual(
-        rows.getCompound(1).getCompound("stack").getString("id"),
-        "minecraft:diamond",
-        "Restored selected catalyst");
+    helper.assertTrue(rows.isEmpty(), "Paid run persists an empty startup-item vector");
+    var frozen = restored.definition();
+    helper.assertTrue(!frozen.contains("ingredient_arrays") && !frozen.contains("item_payments")
+        && !frozen.contains("item_callbacks") && !frozen.contains("modifiers"),
+        "Paid run contains no live startup-item selection, payment or callback declarations");
     helper.succeed();
+  }
+
+  private static void assertSelectedCatalystRows(GameTestHelper helper, List<ItemAmount> rows) {
+    helper.assertValueEqual(rows.size(), 2, "Direct and selected catalyst logical rows");
+    var namedIron = new ItemStack(Items.IRON_INGOT);
+    namedIron.set(DataComponents.CUSTOM_NAME, Component.literal("component probe"));
+    var direct = rows.getFirst();
+    helper.assertTrue(direct.ingredientStack().is(Items.IRON_INGOT) && direct.ignoresComponents()
+        && direct.amount() == 2 && direct.chance() == 1,
+        "Direct iron keeps its quantity and component-insensitive match");
+    var catalyst = rows.getLast();
+    var matcher = catalyst.matcher().orElseThrow();
+    var namedDiamond = new ItemStack(Items.DIAMOND);
+    namedDiamond.set(DataComponents.CUSTOM_NAME, Component.literal("different catalyst"));
+    helper.assertTrue(matcher instanceof ItemInputMatcher.Exact && matcher.matches(new ItemStack(Items.DIAMOND))
+        && !matcher.matches(namedDiamond) && !matcher.matches(namedIron)
+        && catalyst.amount() == 1 && catalyst.chance() == 0
+        && catalyst.allocation().effective(false) == ItemAllocationMode.MIXED,
+        "Selected catalyst keeps exact components, full presence and zero consumption");
   }
 
   @GameTest(template = "empty16")
@@ -160,7 +218,7 @@ public final class MachineRecipeDeclarationGameTests {
     var name = Component.literal("original");
     var stack = new ItemStack(Items.IRON_INGOT);
     stack.set(DataComponents.CUSTOM_NAME, name);
-    var ops = registries.createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
+    var ops = registries.createSerializationContext(JsonOps.INSTANCE);
     var components = ItemStack.SINGLE_ITEM_CODEC.encodeStart(ops, stack).getOrThrow().getAsJsonObject()
         .get("components");
     for (var field : List.of("ingredient_arrays", "random_item_outputs", "triggered_resources")) {
@@ -272,7 +330,7 @@ public final class MachineRecipeDeclarationGameTests {
     var server = helper.getLevel().getServer();
     var data = MachineRecipeService
         .definition(server, ResourceLocation.parse("mmcece:mmcece/test_missing_resource_energy")).orElseThrow();
-    for (var id : java.util.List.of(JAVA_ID, ResourceLocation.parse("typed_test:kjs"))) {
+    for (var id : List.of(JAVA_ID, ResourceLocation.parse("typed_test:kjs"))) {
       var definition = MachineRecipeService.definition(server, id).orElseThrow();
       helper.assertTrue(data.sameDefinition(definition), "Different compiled values for " + id);
       helper.assertTrue(

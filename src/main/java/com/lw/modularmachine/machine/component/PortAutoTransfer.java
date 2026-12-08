@@ -22,14 +22,12 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.items.IItemHandler;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Server-ticked neighbor transfers for an ordinary port. Cursors belong to the
  * loaded port.
  */
-@ApiStatus.Internal
 public final class PortAutoTransfer {
   private static final Direction[] FACES = Direction.values();
   private static final int SMALL_INVENTORY_SLOTS = 54;

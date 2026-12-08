@@ -52,10 +52,8 @@ public final class MachineJeiPlugin implements IModPlugin {
   public void registerGuiHandlers(IGuiHandlerRegistration registration) {
     registration.addGhostIngredientHandler(NetworkPortScreen.class, new NetworkPortGhostIngredientHandler());
     registration.addGuiContainerHandler(MachinePortScreen.class, extraAreas(MachinePortScreen::autoIoExclusionAreas));
-    registration
-        .addGuiContainerHandler(MachineResourceScreen.class, extraAreas(MachineResourceScreen::autoIoExclusionAreas));
-    registration
-        .addGuiContainerHandler(FactoryControllerScreen.class, new IGuiContainerHandler<FactoryControllerScreen>() {
+    registration.addGuiContainerHandler(MachineResourceScreen.class, extraAreas(MachineResourceScreen::autoIoExclusionAreas));
+    registration.addGuiContainerHandler(FactoryControllerScreen.class, new IGuiContainerHandler<FactoryControllerScreen>() {
           @Override
           public List<Rect2i> getGuiExtraAreas(FactoryControllerScreen screen) {
             var editor = screen.threadEditorBounds();
@@ -152,8 +150,7 @@ public final class MachineJeiPlugin implements IModPlugin {
   @Override
   public void onRuntimeUnavailable() {
     runtime = null;
-    NetworkPortPayloads.setRecipeResultReceiver(ignored -> {
-    });
+    NetworkPortPayloads.setRecipeResultReceiver(ignored -> {});
     pendingTransfers.rejectAll();
   }
 }

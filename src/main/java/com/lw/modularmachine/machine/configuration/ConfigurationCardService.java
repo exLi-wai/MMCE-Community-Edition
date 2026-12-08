@@ -39,13 +39,11 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal normal-interaction configuration transfer; never copies a block
  * entity's saved state.
  */
-@ApiStatus.Internal
 @EventBusSubscriber(modid = ModularMachine.MODID)
 public final class ConfigurationCardService {
   private record OwnerSelection(

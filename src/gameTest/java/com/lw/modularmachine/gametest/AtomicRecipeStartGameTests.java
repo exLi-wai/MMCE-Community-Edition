@@ -280,14 +280,25 @@ public final class AtomicRecipeStartGameTests {
     var ticket = RecipeExecutionTicket.capture(controller).orElseThrow();
     var plan = RecipeStartPlan.prepared(ticket, catalog, candidate, List.of(), List.of(), 1, null);
     helper.assertTrue(
-        plan.maxRepeatableInputs(0) == 0
-            && plan.maxRepeatableInputs(1) == 1
-            && plan.maxRepeatableInputs(3) == 2
+        inputLimit(helper, plan, 0) == 0
+            && inputLimit(helper, plan, 1) == 1
+            && inputLimit(helper, plan, 3) == 2
             && input.inventory().getStackInSlot(0).getCount() == 2,
         "Fuel admission exceeded its request, ignored physical fuel, or consumed it while probing");
     helper.assertTrue(
         plan.start() == AtomicRecipeStarter.Result.UNMANAGED_RECIPE && controller.runningRecipe().isEmpty(),
         "A current input plan from an unpublished fuel catalog passed managed-recipe admission");
+  }
+
+  private static int inputLimit(GameTestHelper helper, RecipeStartPlan plan, int request) {
+    var progress = plan.prepareInputLimit(request, 0);
+    for (int visit = 0; !progress.complete() && visit < 4096; visit++) {
+      progress = plan.prepareInputLimit(request, 1);
+      helper.assertTrue(progress.workUsed() <= 1, "Fuel input admission exceeded its owner budget");
+    }
+    helper.assertTrue(progress.complete(), "Fuel input admission did not finish its bounded slices");
+
+    return progress.maximum();
   }
 
   @GameTest(template = "empty16", batch = "atomic_start_budget", timeoutTicks = 600)

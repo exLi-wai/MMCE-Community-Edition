@@ -2,6 +2,7 @@ package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.machine.recipe.RecipeStartPlan;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -9,6 +10,198 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RecipePlannerTest {
+  @Test
+  void completedWitnessMaterializesPerWorkAndSurvivesCandidateRejection() {
+    int[] capacityCalls = {0};
+    ResourceSnapshot.SlotLimit<String> limits = (key, capacity) -> {
+      capacityCalls[0]++;
+      return capacity;
+    };
+    var inputs = new LinkedHashMap<String, Long>();
+    var requirements = new ArrayList<RecipeCandidate.Input<String>>();
+    var slots = new ArrayList<ResourceSnapshot.OutputSlot<String>>();
+    for (int index = 0; index < 65; index++) {
+      inputs.put("input_" + index, 1L);
+      requirements.add(new RecipeCandidate.Input<>("input_" + index, 1));
+      slots.add(new ResourceSnapshot.OutputSlot<>("output", 1, 2, limits));
+    }
+    var outputs = List.of(new RecipeCandidate.Output<>("output", 65));
+    var high = new RecipeCandidate<>("high", 10, requirements, outputs);
+    var low = new RecipeCandidate<>("low", 0, requirements, outputs);
+    var snapshot = new ResourceSnapshot<>(17, inputs, slots);
+    var session = RecipePlanner.prepare(snapshot, new CompiledRecipeSet<>(List.of(low, high)));
+    RecipePlanner.SearchResult<String> result;
+    long lastCapacityWork = -1;
+    int visits = 0;
+    do {
+      long work = session.totalWork();
+      int calls = capacityCalls[0];
+      var paused = session.advance(0);
+      assertEquals(RecipePlanner.Status.BUDGET_EXHAUSTED, paused.status());
+      assertTrue(paused.plan().isEmpty(), "An unfinished witness escaped before ownership transfer");
+      assertEquals(0, paused.workUsed());
+      assertEquals(work, session.totalWork());
+      assertEquals(calls, capacityCalls[0]);
+      result = session.advance(1);
+      assertEquals(1, result.workUsed());
+      assertTrue(capacityCalls[0] - calls <= 1);
+      if (capacityCalls[0] != calls) {
+        lastCapacityWork = session.totalWork();
+      }
+      assertTrue(++visits < 1000);
+    } while (result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED);
+    assertEquals(RecipePlanner.Status.SELECTED, result.status());
+    assertEquals(65, capacityCalls[0]);
+    assertTrue(lastCapacityWork >= 0 && session.totalWork() - lastCapacityWork >= 65,
+        "The final 65-entry witness was copied and selected inside one remaining work");
+    var first = result.plan().orElseThrow();
+    assertEquals("high", first.candidate().id());
+    assertEquals(inputs, first.consumed());
+    assertEquals(17, first.sourceRevision());
+    var savedInsertions = List.copyOf(first.insertions());
+    assertEquals(65, savedInsertions.size());
+    for (int slot = 0; slot < 65; slot++) {
+      assertEquals(new RecipePlan.Insertion<>(slot, "output", 1), savedInsertions.get(slot));
+    }
+    assertThrows(UnsupportedOperationException.class, () -> first.consumed().put("input_0", 2L));
+    assertThrows(UnsupportedOperationException.class,
+        () -> first.consumed().entrySet().iterator().next().setValue(2L));
+    assertThrows(UnsupportedOperationException.class,
+        () -> first.insertions().set(0, new RecipePlan.Insertion<>(0, "changed", 1)));
+    assertSame(first, session.advance(0).plan().orElseThrow());
+    session.rejectSelected();
+    assertTrue(session.advance(0).plan().isEmpty());
+    var second = session.advance(10_000).plan().orElseThrow();
+    assertEquals("low", second.candidate().id());
+    assertEquals(savedInsertions, first.insertions(), "Resuming the session changed a previously returned plan");
+    assertEquals(inputs, first.consumed());
+    assertEquals(savedInsertions, second.insertions());
+    assertTrue(snapshot.outputs().stream().allMatch(slot -> slot.count() == 1));
+  }
+
+  @Test
+  void publicPlanConstructionStillCopiesAndValidatesCallerValues() {
+    var candidate = recipe("public_plan", 0, "input", 1, "output");
+    var consumed = new LinkedHashMap<String, Long>();
+    consumed.put("input", 1L);
+    var insertions = new ArrayList<RecipePlan.Insertion<String>>();
+    insertions.add(new RecipePlan.Insertion<>(0, "output", 1));
+    var plan = new RecipePlan<>(3, candidate, consumed, insertions);
+    consumed.put("input", 2L);
+    insertions.clear();
+    assertEquals(Map.of("input", 1L), plan.consumed());
+    assertEquals(List.of(new RecipePlan.Insertion<>(0, "output", 1)), plan.insertions());
+    assertThrows(IllegalArgumentException.class, () -> new RecipePlan<>(3, candidate, Map.of("input", 0L), List.of()));
+    assertThrows(IllegalArgumentException.class, () -> new RecipePlan<>(3, candidate, Map.of(" ", 1L), List.of()));
+    assertThrows(NullPointerException.class, () -> new RecipePlan<>(3, candidate, Map.of(), null));
+  }
+
+  @Test
+  void emptySlotKeyCapacityChecksConsumeAtMostOneProbePerWork() {
+    var candidate = RecipeCandidate.outputOnly(
+        "counted_capacity",
+        List.of(
+            new RecipeCandidate.Output<>("a", 1),
+            new RecipeCandidate.Output<>("b", 1),
+            new RecipeCandidate.Output<>("c", 1)));
+    for (int slotCount = 2; slotCount <= 3; slotCount++) {
+      int[] calls = {0};
+      ResourceSnapshot.SlotLimit<String> limits = (key, capacity) -> {
+        calls[0]++;
+        return capacity;
+      };
+      var slots = new ArrayList<ResourceSnapshot.OutputSlot<String>>();
+      for (int slot = 0; slot < slotCount; slot++) {
+        slots.add(new ResourceSnapshot.OutputSlot<>(null, 0, 1, limits));
+      }
+      var snapshot = new ResourceSnapshot<String>(5, Map.of(), slots);
+      var session = RecipePlanner.prepareOutputs(snapshot, candidate);
+      var zero = session.advance(0);
+      assertEquals(RecipePlanner.Status.BUDGET_EXHAUSTED, zero.status());
+      assertEquals(0, zero.workUsed());
+      assertEquals(0, calls[0], "Zero work must not probe key-specific capacity");
+      RecipePlanner.SearchResult<String> result;
+      int visits = 0;
+      do {
+        int before = calls[0];
+        result = session.advance(1);
+        assertEquals(1, result.workUsed());
+        assertTrue(calls[0] - before <= 1, "One work performed multiple key-specific capacity probes");
+        long work = session.totalWork();
+        int after = calls[0];
+        var paused = session.advance(0);
+        assertEquals(result.status(), paused.status());
+        assertEquals(0, paused.workUsed());
+        assertEquals(work, session.totalWork());
+        assertEquals(after, calls[0], "Zero-work continuation probed another capacity");
+        assertTrue(++visits < 1000, "Capacity planning failed to finish under one-work slices");
+      } while (result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED);
+      assertTrue(calls[0] > 0, "The test never exercised key-specific slot limits");
+      if (slotCount == 3) {
+        assertEquals(RecipePlanner.Status.SELECTED, result.status());
+        assertEquals(
+            List.of(
+                new RecipePlan.Insertion<>(0, "a", 1),
+                new RecipePlan.Insertion<>(1, "b", 1),
+                new RecipePlan.Insertion<>(2, "c", 1)),
+            result.plan().orElseThrow().insertions());
+      } else {
+        assertEquals(RecipePlanner.Status.NO_MATCH, result.status());
+        assertTrue(result.plan().isEmpty());
+      }
+      assertTrue(snapshot.outputs().stream().allMatch(slot -> slot.key() == null && slot.count() == 0),
+          "Budgeted capacity checks changed the captured slot contents");
+    }
+  }
+
+  @Test
+  void selectedEmptySlotWitnessCollectionIsResumableAndChargedPerSlot() {
+    int[] calls = {0};
+    ResourceSnapshot.SlotLimit<String> limits = (key, capacity) -> {
+      calls[0]++;
+      return capacity;
+    };
+    var slots = new ArrayList<ResourceSnapshot.OutputSlot<String>>();
+    for (int slot = 0; slot < 65; slot++) {
+      slots.add(new ResourceSnapshot.OutputSlot<>(null, 0, 1, limits));
+    }
+    var snapshot = new ResourceSnapshot<String>(9, Map.of(), slots);
+    var session = RecipePlanner.prepareOutputs(
+        snapshot,
+        RecipeCandidate.outputOnly("collected_witness", List.of(new RecipeCandidate.Output<>("a", 65))));
+    long lastCapacityWork = -1;
+    RecipePlanner.SearchResult<String> result;
+    int visits = 0;
+    do {
+      int before = calls[0];
+      long previousWork = session.totalWork();
+      var paused = session.advance(0);
+      assertEquals(RecipePlanner.Status.BUDGET_EXHAUSTED, paused.status());
+      assertEquals(0, paused.workUsed());
+      assertEquals(before, calls[0]);
+      assertEquals(previousWork, session.totalWork());
+      result = session.advance(1);
+      assertEquals(1, result.workUsed());
+      assertTrue(calls[0] - before <= 1, "One work performed multiple capacity probes while collecting a large plan");
+      if (calls[0] != before) {
+        lastCapacityWork = session.totalWork();
+      }
+      assertTrue(++visits < 2000, "Large output witness did not finish under zero/one-work continuations");
+    } while (result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED);
+    assertEquals(RecipePlanner.Status.SELECTED, result.status());
+    assertTrue(lastCapacityWork >= 0);
+    assertTrue(session.totalWork() - lastCapacityWork >= 65,
+        "Collecting 65 chosen slots was hidden inside one work after the final capacity probe");
+    var plan = result.plan().orElseThrow();
+    assertEquals(9, plan.sourceRevision());
+    assertEquals(65, plan.insertions().size());
+    for (int slot = 0; slot < 65; slot++) {
+      assertEquals(new RecipePlan.Insertion<>(slot, "a", 1), plan.insertions().get(slot));
+    }
+    assertTrue(plan.consumed().isEmpty());
+    assertTrue(snapshot.outputs().stream().allMatch(slot -> slot.key() == null && slot.count() == 0));
+  }
+
   @Test
   void overflowRowsCannotStealRequiredOutputSpace() {
     var snapshot = new ResourceSnapshot<String>(0, Map.of(), List.of(new ResourceSnapshot.OutputSlot<>(null, 0, 8)));

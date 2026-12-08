@@ -19,12 +19,10 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal immutable dispatch; proposals resolve after all callback gates end.
  */
-@ApiStatus.Internal
 public final class MachineEventPublisher {
   private record Handler(
       Set<MachineEvents.Type> types,

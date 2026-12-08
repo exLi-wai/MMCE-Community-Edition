@@ -1,12 +1,10 @@
 package com.lw.modularmachine.machine.recipe;
 
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Shared result of a factory single or paid-batch resource tick; order is
  * unchanged.
  */
-@ApiStatus.Internal
 public enum FactoryRunResourceResult {
   ADVANCED,
   WAITING_ENERGY,
@@ -22,5 +20,6 @@ public enum FactoryRunResourceResult {
   MISSING_FLUID_INPUT,
   MISSING_CHEMICAL_INPUT,
   WAITING_RESOURCE,
-  MISSING_RESOURCE_INPUT
+  MISSING_RESOURCE_INPUT,
+  RESOURCE_PLANNING
 }

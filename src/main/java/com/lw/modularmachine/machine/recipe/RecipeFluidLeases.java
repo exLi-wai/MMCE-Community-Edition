@@ -1,14 +1,12 @@
 package com.lw.modularmachine.machine.recipe;
 
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal main-thread lease bridge for resource participants in subpackages.
  * The caller must enlist the returned lease before writing, resolve it on every
  * exit and publish only after the enclosing transaction commits.
  */
-@ApiStatus.Internal
 public final class RecipeFluidLeases {
   private RecipeFluidLeases() {
   }

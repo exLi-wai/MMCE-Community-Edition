@@ -6,9 +6,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public class TickingRecipeHatchBlock extends MachineCasingBlock {
   private final BlockEntityType.BlockEntitySupplier<?> factory;
 

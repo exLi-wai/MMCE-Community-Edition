@@ -6,13 +6,11 @@ import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal registered-machine identity queries, available after registration.
  * Missing identities stay empty; callers own any generic-controller fallback.
  */
-@ApiStatus.Internal
 public final class RegisteredMachineItems {
   private RegisteredMachineItems() {
   }

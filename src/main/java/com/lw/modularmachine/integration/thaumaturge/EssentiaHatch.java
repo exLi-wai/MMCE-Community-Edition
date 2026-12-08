@@ -31,9 +31,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public abstract class EssentiaHatch extends MachineCasingBlockEntity implements TickingRecipeHatchBlock.ServerTicking, KeyedResourcePort {
   protected static final int CAPACITY = 4096;
   protected final KeyedStock stock;

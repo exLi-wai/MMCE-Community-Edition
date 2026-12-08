@@ -8,13 +8,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal client-script declarations. Registry resources and listeners are
  * sealed together.
  */
-@ApiStatus.Internal
 public final class KubeJSControllerClientRegistration {
   public record Handler<T>(ResourceLocation id, ResourceLocation machine, T listener) {
   }

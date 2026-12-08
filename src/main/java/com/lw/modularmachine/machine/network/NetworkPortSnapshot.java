@@ -3,12 +3,10 @@ package com.lw.modularmachine.machine.network;
 import com.lw.modularmachine.api.component.ResourceType;
 import java.util.List;
 import java.util.Objects;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal immutable menu snapshot; quantities never live in prototype stacks.
  */
-@ApiStatus.Internal
 public record NetworkPortSnapshot(
     ResourceType resource,
     boolean input,

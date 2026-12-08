@@ -30,10 +30,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Typed native fields, frozen on first decoding before catalog publication. */
-@ApiStatus.Internal
 public final class RecipeResourceDefinitions {
   private static final Set<String> RESERVED_FIELDS = Set.of(
       "type",
@@ -285,7 +283,6 @@ public final class RecipeResourceDefinitions {
    * Lightweight structural metadata; use without initializing native stack
    * codecs.
    */
-  @ApiStatus.Internal
   public static final class Fields {
     private static final Map<String, ResourceLocation> OWNERS = new LinkedHashMap<>();
     private static final Set<String> BUILTIN_IDS = Set

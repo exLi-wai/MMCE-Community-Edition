@@ -45,14 +45,12 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal server-owned editor, interactions and fair task scheduling retained
  * for reuse. No item, network or event entry point is installed during the GUI
  * rewrite.
  */
-@ApiStatus.Internal
 public final class RangedSelectionService {
   private static final Map<UUID, Session> SESSIONS = new LinkedHashMap<>();
   private static final long IDLE_NANOS = 600_000_000_000L;

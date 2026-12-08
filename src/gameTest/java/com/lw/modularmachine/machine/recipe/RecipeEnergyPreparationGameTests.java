@@ -15,6 +15,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import java.util.NoSuchElementException;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * Preparation tolerates native FE amounts, never stale input or port authority.
@@ -125,7 +128,7 @@ public final class RecipeEnergyPreparationGameTests {
   private static RecipeExecutionTicket build(GameTestHelper helper, boolean factory) {
     try {
       return RecipeResourceRegressionGameTests.build(helper, factory);
-    } catch (java.util.NoSuchElementException unavailable) {
+    } catch (NoSuchElementException unavailable) {
       throw new IllegalStateException("Initial fixture capture unavailable; factory=" + factory, unavailable);
     }
   }
@@ -160,7 +163,7 @@ public final class RecipeEnergyPreparationGameTests {
   private static final class ConfigurableEnergyPort extends MachinePortBlockEntity {
     private LongEnergyBuffer configured;
 
-    private ConfigurableEnergyPort(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
+    private ConfigurableEnergyPort(BlockPos pos, BlockState state) {
       super(pos, state);
     }
 

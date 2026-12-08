@@ -12,13 +12,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal recipe-reload capture; functions are installed only with a
  * successfully staged catalog.
  */
-@ApiStatus.Internal
 public final class RecipeScriptCallbacks {
   private static final int MAX_CALLBACKS = ServerCallbackRegistry.MAX_HANDLERS;
   private record Declaration(ResourceLocation id, JsonObject source, Bindings bindings) {

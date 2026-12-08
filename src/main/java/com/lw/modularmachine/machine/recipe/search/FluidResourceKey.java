@@ -4,10 +4,8 @@ import com.lw.modularmachine.machine.recipe.ResourceSelector;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.NbtOps;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Exact fluid and persistent components, independent of quantity. */
-@ApiStatus.Internal
 public final class FluidResourceKey {
   private final FluidStack prototype;
   private final int hash;

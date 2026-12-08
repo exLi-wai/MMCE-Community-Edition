@@ -15,14 +15,12 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal server receipt authority. Terminal proof survives unloaded
  * providers; absence of a live CPU is unknown and never synthesizes a
  * cancellation.
  */
-@ApiStatus.Internal
 public final class PatternJobs extends SavedData {
   private static final String NAME = "mmcece_pattern_jobs";
   private static final Factory<PatternJobs> FACTORY = new Factory<>(PatternJobs::new, PatternJobs::load);

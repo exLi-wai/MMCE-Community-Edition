@@ -11,12 +11,10 @@ import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Client config and bindings installed once by the client-only mod entry point.
  */
-@ApiStatus.Internal
 public final class ClientBootstrap {
   private ClientBootstrap() {
   }

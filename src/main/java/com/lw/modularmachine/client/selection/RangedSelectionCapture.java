@@ -23,13 +23,11 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal client-thread snapshots. Raw world states are independent of design
  * parameters; dirty-section reads and template compilation share one budget.
  */
-@ApiStatus.Internal
 public final class RangedSelectionCapture {
   private ClientLevel level;
   private long revision = -1;

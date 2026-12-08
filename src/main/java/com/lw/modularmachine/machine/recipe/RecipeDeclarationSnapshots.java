@@ -19,13 +19,11 @@ import java.util.function.UnaryOperator;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeHolder;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Isolates mutable component values when capturing declarations and exposing
  * adapter settings.
  */
-@ApiStatus.Internal
 public final class RecipeDeclarationSnapshots {
   private final HolderLookup.Provider registries;
 

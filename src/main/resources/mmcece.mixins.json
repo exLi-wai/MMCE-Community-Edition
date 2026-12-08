@@ -8,6 +8,7 @@
     "Ae2CraftingCpuMixin",
     "Ae2CraftingClusterMixin",
     "LevelChunkMixin",
+    "EnvironmentBiomeSectionMixin",
     "LevelBlockEntityChangeMixin",
     "MinecraftServerReloadMixin"
   ],

@@ -12,9 +12,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class EssentiaHatchBlock extends TickingRecipeHatchBlock {
   public EssentiaHatchBlock(Properties properties, BlockEntityType.BlockEntitySupplier<?> factory) {
     super(properties, factory);

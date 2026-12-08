@@ -25,7 +25,6 @@ import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import org.jetbrains.annotations.ApiStatus;
 import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -34,7 +33,6 @@ import org.joml.Vector3f;
  * Render-thread model capture / GPU ownership, detached background vertex
  * packing.
  */
-@ApiStatus.Internal
 public final class SectionMeshCache implements AutoCloseable {
   private static final long GPU_BYTES = 96L << 20;
   private static final int UPLOAD_BYTES = 2 << 20;

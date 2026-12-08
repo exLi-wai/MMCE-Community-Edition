@@ -21,12 +21,10 @@ import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal backpack-only fluid placement. Live item handlers are never drained.
  */
-@ApiStatus.Internal
 final class AssemblyFluidPlacement {
   private static final int MAX_TANKS = 64;
   private static final int MAX_IDENTITIES = 64;

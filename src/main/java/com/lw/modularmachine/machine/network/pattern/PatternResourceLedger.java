@@ -8,14 +8,12 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal physical cache and CPU shares for one pattern generation. Keys must
  * be immutable exact identities. This ledger has no network or world callbacks;
  * its owner edits a private copy under the provider lease.
  */
-@ApiStatus.Internal
 public final class PatternResourceLedger<K> {
   public enum JobStatus {
     ACTIVE,
@@ -32,6 +30,16 @@ public final class PatternResourceLedger<K> {
       if (runs.contains(null) || !covers(delivered, remaining)) {
         throw new IllegalArgumentException("Invalid pattern receipt");
       }
+    }
+  }
+
+  /**
+   * Immutable receipt context, without physical stock or delivered/remaining
+   * shares.
+   */
+  public record SourceContext(boolean returnRequested, JobStatus status, Set<UUID> runs) {
+    public SourceContext {
+      runs = Set.copyOf(runs);
     }
   }
 
@@ -103,6 +111,15 @@ public final class PatternResourceLedger<K> {
     return returnRequested == expected.returnRequested()
         && (job == null ? unowned.equals(expected.unowned()) && unownedRuns.equals(expected.unownedRuns()) : Objects
             .equals(receipts.get(job), expected.receipts().get(job)));
+  }
+
+  SourceContext sourceContext(UUID job) {
+    if (job == null) {
+      return new SourceContext(returnRequested, null, unownedRuns);
+    }
+    var receipt = receipts.get(job);
+
+    return receipt == null ? null : new SourceContext(returnRequested, receipt.status(), receipt.runs());
   }
 
   record NetworkShare<K>(UUID job, JobStatus status, Map<K, Long> resources) {

@@ -15,14 +15,12 @@ import java.util.Map;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.UUID;
-import org.jetbrains.annotations.ApiStatus;
 import java.util.Objects;
 
 /**
  * Advances the factory's paid batches before new searches, sharing existing
  * resource committers.
  */
-@ApiStatus.Internal
 public final class FactoryRunCoordinator {
   private final FactoryThreadConfiguration threadConfiguration;
   private final FactoryRunState runState;
@@ -63,6 +61,7 @@ public final class FactoryRunCoordinator {
     long gameTime();
     boolean bindingsCurrent(FrozenRecipeRun run);
     boolean mayHaveUpgradeTickWork();
+    boolean completionOutputsReady(List<FrozenRecipeRun> runs);
     default boolean beforeTick(String threadId, List<FrozenRecipeRun> runs) {
       return true;
     }
@@ -97,7 +96,7 @@ public final class FactoryRunCoordinator {
   }
 
   public boolean hasRuns(String threadId) {
-    return !runState.runSet(threadId).runs().isEmpty();
+    return !runState.runSet(threadId).isEmpty();
   }
 
   public void advance() {
@@ -105,7 +104,8 @@ public final class FactoryRunCoordinator {
       outputEngine.invalidate();
       return;
     }
-    for (var entry : List.copyOf(runState.view().entrySet())) {
+    // Capture values too: replacing a run set changes the live map entry.
+    for (var entry : runState.view().entrySet().stream().map(Map.Entry::copyOf).toList()) {
       advanceThread(entry);
     }
   }
@@ -114,6 +114,12 @@ public final class FactoryRunCoordinator {
     String threadId = entry.getKey();
     var thread = threadConfiguration.scheduler().channel(threadId);
     if (thread == null || !thread.enabled()) {
+      return;
+    }
+    if (entry.getValue().runs().isEmpty()) {
+      if (entry.getValue().hasRejectedEntries()) {
+        threadConfiguration.updateThreadState(threadId, FactoryThreadState.State.INVALID, FactoryThreadState.Reason.CHECK_ERROR);
+      }
       return;
     }
     if (entry.getValue().allPendingOutput()) {
@@ -126,6 +132,11 @@ public final class FactoryRunCoordinator {
     if (!active.isEmpty() && (!host.beforeTick(threadId, active) || runState.runSet(threadId) != expected)) {
       threadConfiguration
           .updateThreadState(thread.threadId(), FactoryThreadState.State.WAITING, FactoryThreadState.Reason.NONE);
+      return;
+    }
+    if (!active.isEmpty() && !host.completionOutputsReady(active)) {
+      threadConfiguration.updateThreadState(
+          thread.threadId(), FactoryThreadState.State.WAITING, FactoryThreadState.Reason.RESOURCE_PLANNING);
       return;
     }
     if (entry.getValue().runs().size() > 1
@@ -202,8 +213,9 @@ public final class FactoryRunCoordinator {
       }
     }
     if (runState.runSet(threadId).runs().isEmpty()) {
-      threadState = FactoryThreadState.State.IDLE;
-      threadReason = FactoryThreadState.Reason.NONE;
+      boolean rejected = runState.runSet(threadId).hasRejectedEntries();
+      threadState = rejected ? FactoryThreadState.State.INVALID : FactoryThreadState.State.IDLE;
+      threadReason = rejected ? FactoryThreadState.Reason.CHECK_ERROR : FactoryThreadState.Reason.NONE;
     }
     var currentSet = runState.runSet(threadId);
     if (currentSet.allPendingOutput()) {
@@ -232,8 +244,12 @@ public final class FactoryRunCoordinator {
           thread.threadId(),
           FactoryThreadState.State.WAITING,
           FactoryThreadState.Reason.STALE_RESOURCES);
-      case COMMITTED -> threadConfiguration
-          .updateThreadState(thread.threadId(), FactoryThreadState.State.IDLE, FactoryThreadState.Reason.NONE);
+      case COMMITTED -> {
+        boolean rejected = runState.runSet(threadId).hasRejectedEntries();
+        threadConfiguration.updateThreadState(thread.threadId(),
+            rejected ? FactoryThreadState.State.INVALID : FactoryThreadState.State.IDLE,
+            rejected ? FactoryThreadState.Reason.CHECK_ERROR : FactoryThreadState.Reason.NONE);
+      }
       case UPGRADE_PENDING -> threadConfiguration.updateThreadState(
           thread.threadId(),
           FactoryThreadState.State.WAITING,

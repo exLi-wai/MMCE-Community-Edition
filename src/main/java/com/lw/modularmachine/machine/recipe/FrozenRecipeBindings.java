@@ -19,14 +19,12 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import java.util.Locale;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Frozen logical routing; never resolves a live inventory or changes a paid
  * run.
  */
-@ApiStatus.Internal
 final class FrozenRecipeBindings {
   private final Map<String, PortKind> logicalPorts;
   private final Map<String, String> logicalSelectors;
@@ -84,11 +82,16 @@ final class FrozenRecipeBindings {
       patternSource = null;
     }
     patternInputs = Set.copyOf(patternKinds);
-    var ports = source.getList("ports", Tag.TAG_COMPOUND);
+    if (!(source.get("ports") instanceof ListTag ports)
+        || !ports.isEmpty() && ports.getElementType() != Tag.TAG_COMPOUND) {
+      throw new IllegalArgumentException("Invalid run port map");
+    }
     var mapped = new LinkedHashMap<String, PortKind>();
     var mappedSelectors = new LinkedHashMap<String, String>();
     var mappedGroups = new LinkedHashMap<String, Integer>();
-    if (ports.isEmpty() && patternInputs.isEmpty() || ports.size() > 4096) {
+    // External resources use their own typed witnesses. An explicit empty native
+    // map is valid; validateResources still requires every declared native role.
+    if (ports.size() > 4096) {
       throw new IllegalArgumentException("Invalid run port map");
     }
     for (int i = 0; i < ports.size(); i++) {

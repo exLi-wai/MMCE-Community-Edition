@@ -9,13 +9,11 @@ import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal stable same-dimension address carried by configuration cards and
  * mirrors.
  */
-@ApiStatus.Internal
 public record PatternProviderReference(ResourceLocation dimension, BlockPos position, UUID provider) {
   public static final Codec<PatternProviderReference> CODEC = RecordCodecBuilder.create(
       instance -> instance

@@ -12,14 +12,12 @@ import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Internal client-only display choices. Inclusion affects the bill of
  * materials, not geometry.
  */
-@ApiStatus.Internal
 public final class MachinePreviewSelection {
   private final MachinePreviewDefinition definition;
   private final int color;

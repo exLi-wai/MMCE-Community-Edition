@@ -14,14 +14,12 @@ import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.machine.structure.MachineDefinitionScripts;
 
 /**
  * Internal server-script declarations, retained until a server can install
  * them.
  */
-@ApiStatus.Internal
 public final class KubeJSServerHandlers {
   record Snapshot(
       long generation,

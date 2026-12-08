@@ -8,14 +8,12 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Buttons drawn directly by a panel. The host supplies its current origin and
  * routes visible left clicks.
  */
-@ApiStatus.Internal
 public final class GuiButtons {
   public enum Style {
     EDITOR,

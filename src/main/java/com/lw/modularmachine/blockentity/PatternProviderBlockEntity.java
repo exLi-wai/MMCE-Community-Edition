@@ -35,13 +35,11 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidUtil;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal physical pattern generations, independent storage and optional AE
  * endpoint.
  */
-@ApiStatus.Internal
 public final class PatternProviderBlockEntity extends BlockEntity implements MenuProvider, MachineColorable {
   public static final String DATA_TAG = "pattern_provider";
   public static final String CONNECTION_TAG = "pattern_connection";
@@ -234,12 +232,14 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
   }
   @Override
   public void setRemoved() {
+    PatternProductionService.invalidateProvider(this);
     connection.destroy();
     notifyStructure();
     super.setRemoved();
   }
   @Override
   public void onChunkUnloaded() {
+    PatternProductionService.invalidateProvider(this);
     connection.onChunkUnloaded();
     notifyStructure();
     super.onChunkUnloaded();
@@ -329,6 +329,7 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
     if (state.inTransaction() || independentItems.isInTransaction() || independentFluid.isInTransaction()) {
       throw new IllegalStateException("Cannot reload provider in a resource transaction");
     }
+    PatternProductionService.invalidateProvider(this);
     loading = true;
     try {
       opaque = null;

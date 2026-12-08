@@ -1,10 +1,8 @@
 package com.lw.modularmachine.network;
 
 import net.neoforged.bus.api.IEventBus;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Common payload listeners, kept in their established registration order. */
-@ApiStatus.Internal
 public final class MachinePayloadRegistration {
   private MachinePayloadRegistration() {
   }

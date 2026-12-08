@@ -7,10 +7,8 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal optional-platform boundary. Mirrors never create a connection. */
-@ApiStatus.Internal
 public final class PatternNetworkPlatform {
   private static Adapter adapter;
 

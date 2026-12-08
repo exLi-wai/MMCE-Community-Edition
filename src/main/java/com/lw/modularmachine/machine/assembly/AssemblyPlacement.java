@@ -17,13 +17,11 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Resolves one item/fluid payment, placement and refund before returning to the
  * scheduler.
  */
-@ApiStatus.Internal
 final class AssemblyPlacement {
   interface Host {
     void removeJob(UUID player);

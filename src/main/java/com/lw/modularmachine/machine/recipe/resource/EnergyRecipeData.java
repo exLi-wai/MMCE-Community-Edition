@@ -3,10 +3,8 @@ package com.lw.modularmachine.machine.recipe.resource;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Long FE/t requirements; transfer limits remain in the real energy port. */
-@ApiStatus.Internal
 public record EnergyRecipeData(long inputPerTick, long outputPerTick) {
   public static final EnergyRecipeData NONE = new EnergyRecipeData(0, 0);
   public static final MapCodec<EnergyRecipeData> CODEC = RecordCodecBuilder.mapCodec(

@@ -8,10 +8,8 @@ import net.minecraft.world.item.ItemStack;
 import com.lw.modularmachine.api.upgrade.DynamicUpgrades.Context;
 import com.lw.modularmachine.api.upgrade.DynamicUpgrades.Evaluator;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal upgrade callback registry and evaluation. */
-@ApiStatus.Internal
 public final class DynamicUpgradeHandlers {
   private static final UpgradeHandlerRegistry<Evaluator> handlers = new UpgradeHandlerRegistry<>();
 

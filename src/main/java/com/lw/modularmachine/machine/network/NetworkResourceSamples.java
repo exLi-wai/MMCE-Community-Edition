@@ -7,13 +7,11 @@ import java.util.Optional;
 import java.util.function.Function;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidUtil;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal quantity-free container samples shared by server configuration and
  * recipe viewer drops.
  */
-@ApiStatus.Internal
 public final class NetworkResourceSamples {
   private static final Map<ResourceType, Function<ItemStack, Optional<NetworkPortResource>>> SAMPLERS = Map.of(
       ResourceType.ITEM,

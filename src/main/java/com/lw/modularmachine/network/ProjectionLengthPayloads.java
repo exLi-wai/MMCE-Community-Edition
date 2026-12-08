@@ -10,10 +10,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal input for the layer count stored in the held projector. */
-@ApiStatus.Internal
 public final class ProjectionLengthPayloads {
   private static final CustomPacketPayload.Type<Adjust> TYPE = new CustomPacketPayload.Type<>(
       ResourceLocation.fromNamespaceAndPath("mmcece", "projection_length"));

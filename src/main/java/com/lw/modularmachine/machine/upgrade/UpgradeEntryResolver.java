@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import java.util.List;
 import java.util.LinkedHashSet;
@@ -20,7 +19,6 @@ import net.minecraft.world.item.component.CustomData;
  * Resolves explicit per-stack data before fixed item definitions; unknown items
  * are ignored.
  */
-@ApiStatus.Internal
 public final class UpgradeEntryResolver {
   private static final String MARKER = "mmcece:factory_upgrade";
   public static final String TYPE_MARKER = "mmcece:upgrade_type";

@@ -3,10 +3,8 @@ package com.lw.modularmachine.machine.network.pattern;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import java.util.Map;
 import java.util.Objects;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal detached processing declaration; never contains live AE objects. */
-@ApiStatus.Internal
 public record PatternRecipeDefinition(
     PatternDefinition definition,
     Map<PatternResourceKey, Long> inputs,

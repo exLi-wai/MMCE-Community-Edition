@@ -3,13 +3,11 @@ package com.lw.modularmachine.machine.recipe.adapter;
 import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Copies the source declaration before any target-specific modifiers are
  * evaluated.
  */
-@ApiStatus.Internal
 final class MachineRecipeCopies {
   private MachineRecipeCopies() {
   }

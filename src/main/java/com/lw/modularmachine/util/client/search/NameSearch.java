@@ -6,14 +6,12 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import me.towdium.jecharacters.utils.Match;
 import me.towdium.pinin.utils.Accelerator;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal client name matching with optional JEC pinyin support. Prepare one
  * query per search pass. Instances and predicates must stay on the client
  * thread.
  */
-@ApiStatus.Internal
 public final class NameSearch {
   private final Function<String, Predicate<String>> queryFactory;
 

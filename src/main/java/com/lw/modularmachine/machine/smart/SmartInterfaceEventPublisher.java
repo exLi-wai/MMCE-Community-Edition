@@ -17,13 +17,11 @@ import com.lw.modularmachine.api.smart.SmartInterfaceEvents.Context;
 import com.lw.modularmachine.api.smart.SmartInterfaceEvents.Listener;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal committed interface dispatch and callback guards; not an integration
  * API.
  */
-@ApiStatus.Internal
 public final class SmartInterfaceEventPublisher {
   private static final ServerCallbackRegistry<Listener> HANDLERS = new ServerCallbackRegistry<>(() -> {
   });

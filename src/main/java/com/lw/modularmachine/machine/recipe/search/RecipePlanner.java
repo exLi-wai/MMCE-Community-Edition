@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.recipe.search;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.machine.recipe.RecipeOutputClaims;
 import java.util.Iterator;
 import java.util.HashSet;
@@ -18,7 +17,6 @@ import java.util.Set;
  * Exact-key planner. Sessions hold only immutable snapshots and private
  * resumable scratch state.
  */
-@ApiStatus.Internal
 public final class RecipePlanner {
   private static final int DEFAULT_SEARCH_BUDGET = 65_536;
   private static final int MAX_SNAPSHOT_INPUT_KEYS = 65_536;
@@ -97,9 +95,12 @@ public final class RecipePlanner {
       NEXT,
       INPUT,
       EXISTING,
+      EMPTY_CAPACITY,
       CAPACITY,
       EMPTY,
-      OVERFLOW
+      COLLECT,
+      OVERFLOW,
+      MATERIALIZE
     }
 
     private final ResourceSnapshot<K> snapshot;
@@ -117,13 +118,18 @@ public final class RecipePlanner {
     private RecipePlan<K> selected;
     private long totalWork;
     private BigInteger emptyCapacity;
+    private int emptySlot, emptyKey;
+    private long maximumEmptyCapacity;
     private int capacityKey, capacitySlot;
     private long capacityCount;
+    private int collectionCursor;
     private Iterator<RecipeCandidate.Output<K>> overflow;
     private RecipeCandidate.Output<K> overflowOutput;
     private int overflowSlot;
     private long overflowRemaining;
     private Set<K> discardedOverflow = Set.of();
+    private Iterator<RecipePlan.Insertion<K>> materialization;
+    private List<RecipePlan.Insertion<K>> completedInsertions;
 
     public Set<K> discardedOverflow() {
       return Set.copyOf(discardedOverflow);
@@ -170,9 +176,12 @@ public final class RecipePlanner {
           case NEXT -> nextCandidate();
           case INPUT -> checkInput();
           case EXISTING -> fillExisting();
+          case EMPTY_CAPACITY -> checkEmptyCapacity();
           case CAPACITY -> checkCapacity();
           case EMPTY -> assignEmpty();
+          case COLLECT -> collectInsertions();
           case OVERFLOW -> placeOverflow();
+          case MATERIALIZE -> materializePlan();
         }
       }
       return new SearchResult<>(
@@ -231,14 +240,10 @@ public final class RecipePlanner {
       var slot = snapshot.outputs().get(slotIndex);
       if (slot.key() == null) {
         if (slot.capacity() > 0) {
-          long max = 0;
-          for (var key : current.outputKeys) {
-            max = Math.max(max, slot.capacityFor(key));
-          }
-          if (max > 0) {
-            emptySlots.add(slotIndex);
-            emptyCapacity = emptyCapacity.add(BigInteger.valueOf(max));
-          }
+          emptySlot = slotIndex;
+          emptyKey = 0;
+          maximumEmptyCapacity = 0;
+          phase = Phase.EMPTY_CAPACITY;
         }
         return;
       }
@@ -258,6 +263,19 @@ public final class RecipePlanner {
       if (missingTypes == 0) {
         finish();
       }
+    }
+
+    private void checkEmptyCapacity() {
+      if (emptyKey < current.outputKeys.size()) {
+        var slot = snapshot.outputs().get(emptySlot);
+        maximumEmptyCapacity = Math.max(maximumEmptyCapacity, slot.capacityFor(current.outputKeys.get(emptyKey++)));
+        return;
+      }
+      if (maximumEmptyCapacity > 0) {
+        emptySlots.add(emptySlot);
+        emptyCapacity = emptyCapacity.add(BigInteger.valueOf(maximumEmptyCapacity));
+      }
+      phase = Phase.EXISTING;
     }
 
     private void checkCapacity() {
@@ -352,12 +370,19 @@ public final class RecipePlanner {
     }
 
     private void finish() {
-      for (int i = 0; i < depth; i++) {
+      collectionCursor = 0;
+      phase = Phase.COLLECT;
+    }
+
+    private void collectInsertions() {
+      if (collectionCursor < depth) {
+        int i = collectionCursor++;
         if (chosen[i] >= 0) {
           insertions.put(
               emptySlots.get(i),
               new RecipePlan.Insertion<>(emptySlots.get(i), current.outputKeys.get(chosen[i]), amounts[i]));
         }
+        return;
       }
       overflow = current.overflowOutputs.iterator();
       nextOverflow();
@@ -376,7 +401,9 @@ public final class RecipePlanner {
      */
     private void placeOverflow() {
       if (overflowOutput == null) {
-        select();
+        materialization = insertions.values().iterator();
+        completedInsertions = new ArrayList<>(insertions.size());
+        phase = Phase.MATERIALIZE;
         return;
       }
       if (overflowRemaining == 0 || overflowSlot == snapshot.outputs().size()) {
@@ -407,12 +434,21 @@ public final class RecipePlanner {
       }
     }
 
-    private void select() {
-      selected = new RecipePlan<>(
+    private void materializePlan() {
+      if (materialization.hasNext()) {
+        completedInsertions.add(materialization.next());
+        return;
+      }
+      // Compiled inputs are immutable and validated once by the catalog. Each
+      // insertion was validated when placed; the completed list now belongs to
+      // the result and must not be cleared when the session rejects it later.
+      selected = RecipePlan.takeOwnership(
           snapshot.revision(),
           current.recipe,
           outputOnly ? Map.of() : current.input,
-          List.copyOf(insertions.values()));
+          completedInsertions);
+      materialization = null;
+      completedInsertions = null;
       terminal = Status.SELECTED;
     }
   }

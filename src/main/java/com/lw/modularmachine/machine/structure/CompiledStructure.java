@@ -31,7 +31,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 import java.util.stream.Collectors;
 
 /**
@@ -600,7 +599,6 @@ public final class CompiledStructure {
   }
 
   /** Typed resource ports and smart interfaces in definition order. */
-  @ApiStatus.Internal
   public List<Integer> recipePartIndices() {
     return recipePartIndices;
   }
@@ -609,7 +607,6 @@ public final class CompiledStructure {
     return recipePartPositions.contains(pos);
   }
 
-  @ApiStatus.Internal
   public List<Integer> componentIndices(Set<? extends Block> blocks) {
     if (blocks.size() == 1) {
       return componentIndices.getOrDefault(blocks.iterator().next(), List.of());

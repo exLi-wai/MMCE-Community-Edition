@@ -2,12 +2,13 @@ package com.lw.modularmachine.machine.recipe.resource.keyed;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning.Status;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.ReplenishmentProof;
+import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.PublicationCost;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -444,7 +445,7 @@ class KeyedRecipeAllocationTest {
   }
 
   @Test
-  void mixedOutputsUseSharedPhysicalRoomBeforeSpillingAndCanRollBack() {
+  void mixedOutputsUseSharedPhysicalRoomBeforeSpillingWithoutWriteAuthority() {
     var ordinary = new OutputPort(2, 20);
     var meBuffer = new OutputPort(5, 0);
     var plan = new KeyedRecipeExecution.Allocation(
@@ -455,21 +456,12 @@ class KeyedRecipeAllocationTest {
         false);
 
     assertEquals(Status.READY, finishSliced(plan));
-    var first = plan.prepared(null);
-    assertTrue(first.current());
-    first.acquire();
-    first.resolve(false);
+    assertEquals(Status.READY, finishSliced(plan.recheck(new ReplenishmentProof())));
+    assertNull(plan.prepared(null));
     assertEquals(0, ordinary.stock.total());
     assertEquals(0, meBuffer.stock.total());
     assertTrue(ordinary.spilled.isEmpty());
 
-    var retry = plan.prepared(null);
-    retry.acquire();
-    retry.resolve(true);
-    assertEquals(2, ordinary.stock.amount(AIR));
-    assertEquals(3, meBuffer.stock.amount(AIR));
-    assertEquals(2, meBuffer.stock.amount(FIRE));
-    assertEquals(Map.of(FIRE, 5L), ordinary.spilled);
   }
 
   @Test
@@ -486,12 +478,10 @@ class KeyedRecipeAllocationTest {
         false);
 
     assertEquals(Status.READY, finishSliced(plan));
-    var prepared = plan.prepared(null);
-    assertTrue(prepared.current());
+    assertEquals(Status.READY, finishSliced(plan.recheck(new ReplenishmentProof())));
+    assertNull(plan.prepared(null));
     meBuffer.stock.move(AIR, -1, false);
     assertEquals(Status.REJECTED, finishSliced(plan.recheck(new ReplenishmentProof())));
-    assertFalse(prepared.current());
-    assertThrows(IllegalStateException.class, prepared::acquire);
     assertTrue(ordinary.spilled.isEmpty());
   }
 
@@ -584,7 +574,7 @@ class KeyedRecipeAllocationTest {
   }
 
   @Test
-  void oneUnitVisitsCheckOnlyTheNetworkStockForTheNextIndependentDeficit() {
+  void eachPublicationVisitRechecksOneKeyAndChargesItsReservedWork() {
     var network = new Port(8, Map.of());
     network.watchStock = false;
     network.inputLimit = 8;
@@ -594,8 +584,14 @@ class KeyedRecipeAllocationTest {
     int probes = network.probes;
     for (var expected : List.of(Status.PENDING, Status.READY)) {
       var publication = proof
-          .publishOne(allocation.nextRequestKey(), 1, 1, () -> true, current -> allocation.advanceRequests(1, current));
-      assertEquals(new RecipeResourcePlanning.Progress(expected, 1), publication);
+          .publishOne(
+              allocation.nextRequestKey(),
+              3,
+              3,
+              allocation.publicationCost(allocation.nextRequestKey()),
+              () -> true,
+              current -> allocation.advanceRequests(1, current));
+      assertEquals(new RecipeResourcePlanning.Progress(expected, 3), publication);
       assertEquals(++probes, network.probes);
     }
     assertEquals(Map.of(AIR, 4L, FIRE, 4L), hatch.demands);
@@ -641,6 +637,7 @@ class KeyedRecipeAllocationTest {
           key,
           Integer.MAX_VALUE,
           Integer.MAX_VALUE,
+          new PublicationCost(1),
           () -> true,
           guard -> new RecipeResourcePlanning.Progress(guard.getAsBoolean() ? Status.READY : Status.REJECTED, 0));
       if (result.status() != Status.READY) {
@@ -655,6 +652,7 @@ class KeyedRecipeAllocationTest {
         allocation.nextRequestKey(),
         Integer.MAX_VALUE,
         Integer.MAX_VALUE,
+        allocation.publicationCost(allocation.nextRequestKey()),
         () -> true,
         current -> allocation.advanceRequests(1, current));
   }

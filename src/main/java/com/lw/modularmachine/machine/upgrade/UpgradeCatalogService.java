@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.google.gson.JsonParseException;
 import com.lw.modularmachine.machine.recipe.ItemResourceKey;
@@ -28,7 +27,6 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 /** Atomic, immutable fixed-item upgrade catalog owned by the server. */
-@ApiStatus.Internal
 public final class UpgradeCatalogService {
   public static final int MAX_DEFINITIONS = 1024;
 

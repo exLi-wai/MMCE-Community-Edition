@@ -89,6 +89,10 @@ final class RecipeInputPlanning implements RecipeResourcePlanning {
     return requests.get(requestCursor).nextRequestKey();
   }
 
+  RecipeSearchResource.PublicationCost nextRequestCost(ResourceLocation key) {
+    return requests.get(requestCursor).publicationCost(key);
+  }
+
   Progress advanceRequests(int budget, BooleanSupplier current) {
     int used = 0;
     while (requestCursor < requests.size() && used < budget) {
@@ -103,5 +107,16 @@ final class RecipeInputPlanning implements RecipeResourcePlanning {
       requestCursor++;
     }
     return new Progress(requestCursor == requests.size() ? Status.READY : Status.PENDING, used);
+  }
+
+  @Override
+  public void close() {
+    if (plan != null) {
+      plan.close();
+      plan = null;
+    }
+    verified.forEach(input -> input.plan().close());
+    verified.clear();
+    requests.clear();
   }
 }

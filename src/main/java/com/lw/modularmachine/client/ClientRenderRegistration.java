@@ -12,13 +12,11 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Renderer and model lifecycle handlers; setup work remains on the enqueued
  * client phase.
  */
-@ApiStatus.Internal
 public final class ClientRenderRegistration {
   private ClientRenderRegistration() {
   }

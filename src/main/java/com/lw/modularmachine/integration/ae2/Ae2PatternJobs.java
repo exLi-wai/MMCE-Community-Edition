@@ -23,12 +23,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal AE CPU links and narrowly scoped delivery context; never serialized.
  */
-@ApiStatus.Internal
 public final class Ae2PatternJobs {
   private static final Map<MinecraftServer, Tracker> TRACKERS = new IdentityHashMap<>();
   private static final Map<CraftingCpuLogic, Map<UUID, Boolean>> PENDING = new IdentityHashMap<>();

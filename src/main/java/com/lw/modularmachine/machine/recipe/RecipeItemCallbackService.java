@@ -3,6 +3,8 @@ package com.lw.modularmachine.machine.recipe;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonArray;
 import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.api.recipe.ItemAllocationMode;
+import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
@@ -19,13 +21,11 @@ import java.util.Set;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal item preparation, callback generations and reentry guard; no
  * callback is saved with a paid run.
  */
-@ApiStatus.Internal
 public final class RecipeItemCallbackService {
   private static long epoch;
   private static long scriptGeneration = -1;
@@ -112,7 +112,20 @@ public final class RecipeItemCallbackService {
           var row = result.getAsJsonArray("inputs").get(binding.row()).getAsJsonObject();
           if (item == null) {
             amount = row.get("amount").getAsBigDecimal().longValueExact();
-            item = ItemStack.SINGLE_ITEM_CODEC.parse(ops, row.get("stack")).getOrThrow();
+            ItemAllocationMode.parse(row.has("allocation") ? row.get("allocation").getAsString() : "auto").effective(true);
+            if (row.has("ingredient")) {
+              var matcher = ItemInputMatcher.CODEC.parse(ops, row.get("ingredient")).getOrThrow();
+              if (!(matcher instanceof ItemInputMatcher.Exact exact)) {
+                // Ordinary symbolic rows have no selected physical prototype at
+                // this stage. Ingredient-array preparation selects one before
+                // invoking modifiers; a display member cannot substitute for it.
+                throw new IllegalArgumentException(
+                    "Ordinary symbolic input modifiers require a selected exact item; use an ingredient array");
+              }
+              item = exact.prototype().item().orElseThrow();
+            } else {
+              item = ItemStack.SINGLE_ITEM_CODEC.parse(ops, row.get("stack")).getOrThrow();
+            }
           }
           if (modifierCursor < binding.modifiers().size()) {
             activeHandler = binding.modifiers().get(modifierCursor++);
@@ -127,7 +140,10 @@ public final class RecipeItemCallbackService {
               amount = proposal.amount();
             } else {
               var legacy = modifier(activeHandler);
-              if (legacy == null || amount > Integer.MAX_VALUE) {
+              if (legacy == null) {
+                throw new IllegalArgumentException("Unknown input item modifier: " + activeHandler);
+              }
+              if (amount > Integer.MAX_VALUE) {
                 throw new IllegalArgumentException(
                     "Input modifiers with long requirements need an InputModifier result");
               }
@@ -144,6 +160,10 @@ public final class RecipeItemCallbackService {
           }
           workUsed++;
           row.add("stack", ItemStack.SINGLE_ITEM_CODEC.encodeStart(ops, item).getOrThrow());
+          if (row.has("ingredient")) {
+            row.remove("ingredient");
+            row.remove("match");
+          }
           row.addProperty("amount", amount);
           row.remove("min_amount");
           row.remove("max_amount");

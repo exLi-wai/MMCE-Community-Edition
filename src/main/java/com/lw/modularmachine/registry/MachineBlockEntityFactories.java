@@ -15,7 +15,6 @@ import java.util.stream.Stream;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.neoforge.registries.DeferredBlock;
-import org.jetbrains.annotations.ApiStatus;
 import static com.lw.modularmachine.registry.MachineRegistries.CASINGS;
 import static com.lw.modularmachine.registry.MachineRegistries.CONTROLLER;
 import static com.lw.modularmachine.registry.MachineRegistries.DEDICATED_CONTROLLERS;
@@ -33,7 +32,6 @@ import static com.lw.modularmachine.registry.MachineRegistries.UPGRADE_BUSES;
  * Deferred entity factories; valid block sets are resolved only during the
  * registry event.
  */
-@ApiStatus.Internal
 final class MachineBlockEntityFactories {
   private MachineBlockEntityFactories() {
   }

@@ -14,7 +14,6 @@ import net.minecraft.resources.ResourceLocation;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.machine.structure.StructureService;
 import java.util.stream.Collectors;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Definition-time channel intent. No live world, recipe registry, or inventory
@@ -195,7 +194,6 @@ public record FactoryThreadPreset(List<Thread> threads, int maximumExtraThreads)
    * core slots, while native total quotas retain their shared-slot semantics.
    * Occupied IDs include both paid batches and in-flight starts.
    */
-  @ApiStatus.Internal
   public boolean startAllowed(String threadId, List<FactoryThreadState> configured, Set<String> occupied, int maximumTotalThreads) {
     var coreIds = threads.stream().filter(Thread::core).map(Thread::id).collect(Collectors.toUnmodifiableSet());
     boolean separate = maximumExtraThreads >= 0;

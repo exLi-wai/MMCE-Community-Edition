@@ -10,13 +10,11 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal quantity-free resource identity shared by buffers and network
  * adapters.
  */
-@ApiStatus.Internal
 public interface NetworkPortResource {
   StreamCodec<RegistryFriendlyByteBuf, NetworkPortResource> STREAM_CODEC = StreamCodec
       .of(NetworkResourceCodecs::write, NetworkResourceCodecs::read);

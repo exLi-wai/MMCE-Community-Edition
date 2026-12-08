@@ -28,7 +28,7 @@ public final class RecipeStackPrototype {
     this.fluid = fluid;
   }
 
-  static RecipeStackPrototype of(Optional<ItemStack> item, Optional<FluidStack> fluid) {
+  public static RecipeStackPrototype of(Optional<ItemStack> item, Optional<FluidStack> fluid) {
     if (item.isPresent()) {
       var stack = item.orElseThrow();
       if (stack.isEmpty() || stack.getCount() != 1 || fluid.isPresent()) {

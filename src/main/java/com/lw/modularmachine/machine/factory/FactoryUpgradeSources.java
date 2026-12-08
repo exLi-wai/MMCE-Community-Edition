@@ -22,7 +22,6 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
 import com.lw.modularmachine.block.UpgradeBusBlock;
 import com.lw.modularmachine.config.MachineConfig;
@@ -31,7 +30,6 @@ import com.lw.modularmachine.config.MachineConfig;
  * Factory source discovery, restriction proofs and idle-thread snapshot
  * publication.
  */
-@ApiStatus.Internal
 public final class FactoryUpgradeSources {
   public interface Host {
     boolean persistentStateValid();

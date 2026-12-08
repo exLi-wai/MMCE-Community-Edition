@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.ApiStatus;
 import net.minecraft.client.gui.Font;
 import java.util.function.Supplier;
 import java.util.function.BiConsumer;
@@ -15,7 +14,6 @@ import java.util.function.BiConsumer;
  * Retained raw length text, accepted values and validation across preview
  * replacement.
  */
-@ApiStatus.Internal
 final class PreviewLengthInputs {
   private final PreviewDisplayState preview;
   private final Supplier<Set<String>> retainedKeys;

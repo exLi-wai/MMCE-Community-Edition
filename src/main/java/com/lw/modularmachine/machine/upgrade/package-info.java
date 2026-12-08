@@ -4,7 +4,4 @@
  * lives in integration.kubejs. Callback guards and epoch publication remain
  * domain responsibilities; resource commits use the existing storage leases.
  */
-@ApiStatus.Internal
 package com.lw.modularmachine.machine.upgrade;
-
-import org.jetbrains.annotations.ApiStatus;

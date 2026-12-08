@@ -5,13 +5,11 @@ import java.util.Optional;
 import mekanism.api.chemical.ChemicalStack;
 import mekanism.client.recipe_viewer.jei.MekanismJEI;
 import mezz.jei.api.ingredients.IIngredientType;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Loaded only when Mekanism is present; optional chemical types stay in this
  * adapter.
  */
-@ApiStatus.Internal
 public final class MekanismGhostIngredients {
   private MekanismGhostIngredients() {
   }

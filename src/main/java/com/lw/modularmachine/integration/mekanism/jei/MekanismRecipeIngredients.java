@@ -7,9 +7,7 @@ import mekanism.api.chemical.ChemicalStack;
 import mekanism.client.recipe_viewer.jei.ChemicalStackRenderer;
 import mekanism.client.recipe_viewer.jei.MekanismJEI;
 import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class MekanismRecipeIngredients {
   private static final RecipeSlotTooltipRenderer<ChemicalStack> TOOLTIP = new RecipeSlotTooltipRenderer<>(
       new ChemicalStackRenderer(1, 16, 16),

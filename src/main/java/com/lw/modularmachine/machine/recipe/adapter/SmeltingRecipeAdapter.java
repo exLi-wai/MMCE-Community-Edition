@@ -4,6 +4,7 @@ import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.adapter.MachineRecipeAdapter;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterContext;
+import com.lw.modularmachine.machine.recipe.RecipeItemIngredients;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -18,10 +19,8 @@ import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SmeltingRecipe;
 import net.neoforged.neoforge.common.crafting.CompoundIngredient;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal conversion of ordinary item-only furnace ingredients. */
-@ApiStatus.Internal
 public final class SmeltingRecipeAdapter implements MachineRecipeAdapter {
   public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("minecraft", "furnace");
   private static final int MAX_INGREDIENT_DEPTH = 64;
@@ -68,7 +67,8 @@ public final class SmeltingRecipeAdapter implements MachineRecipeAdapter {
               source.id() + ": Smelting input has " + candidates
                   .size() + " distinct items; maximum is " + IngredientArrayData.MAX_UNIFORM_ITEMS);
         }
-        var alternatives = candidates.values().stream().map(SmeltingRecipeAdapter::itemChoice).toList();
+        var matcher = RecipeItemIngredients.capture(ingredient).resolveTags(context.tags());
+        var alternatives = List.of(itemChoice(candidates.firstEntry().getValue()).withMatcher(matcher));
         builder = context.builder(source.id(), "", recipe.getCookingTime())
             .ingredientArrayInput(new IngredientArrayData.Group(alternatives, 1, false, ""));
       }

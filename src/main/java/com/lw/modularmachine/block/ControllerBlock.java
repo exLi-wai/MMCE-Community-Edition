@@ -25,13 +25,11 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.phys.shapes.CollisionContext;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Shared controller block appearance, geometry, orientation and ownership
  * hooks.
  */
-@ApiStatus.Internal
 abstract class ControllerBlock extends BaseEntityBlock {
   public static final DirectionProperty FACING = BlockStateProperties.FACING;
   public static final BooleanProperty FORMED = ControllerAppearance.FORMED;

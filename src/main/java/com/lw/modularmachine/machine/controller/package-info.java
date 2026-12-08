@@ -7,7 +7,4 @@
  * registered machine identity rules; generic storage retains only mechanisms.
  * Player ownership, script state and command/pattern sidecars remain distinct.
  */
-@ApiStatus.Internal
 package com.lw.modularmachine.machine.controller;
-
-import org.jetbrains.annotations.ApiStatus;

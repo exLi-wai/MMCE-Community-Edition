@@ -4,13 +4,14 @@ import com.lw.modularmachine.machine.recipe.RecipeResourceCapture.CaptureMode;
 import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.machine.controller.MachineControllerScriptDataService;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.api.smart.SmartNumberRequirement;
+import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
-import com.google.common.collect.Iterators;
 import java.util.ArrayList;
 import java.util.AbstractList;
 import java.util.HashMap;
@@ -18,6 +19,8 @@ import java.util.Objects;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.Iterator;
+import java.util.Collections;
+import java.util.NoSuchElementException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,15 +30,29 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 import java.util.function.Predicate;
 
 /**
  * Ephemeral server-thread resource ticket, not a serializable run or an
  * authority to write.
  */
-@ApiStatus.Internal
 public final class RecipeExecutionTicket {
+  /** First failed fence; diagnostic data contains no inventory contents. */
+  public record Invalidation(Fence fence, String partId, long expectedRevision, long actualRevision) {
+  }
+
+  public enum Fence {
+    PATTERN_SOURCE,
+    SCRIPT,
+    UPGRADES,
+    PARALLEL,
+    STRUCTURE,
+    INTERFACE,
+    PORT_CONTENTS,
+    PORT_STAMP,
+    INPUT_GROUP
+  }
+
   /**
    * Factory-owned, server-thread cache. Each hit still checks live contents
    * before reuse.
@@ -58,8 +75,12 @@ public final class RecipeExecutionTicket {
     }
 
     RecipeExecutionTicket current(CaptureMode mode, Set<RequiredPort> required) {
+      return current(mode, required, null);
+    }
+
+    RecipeExecutionTicket current(CaptureMode mode, Set<RequiredPort> required, RecipeTicketProof.PortImageFence portImageFence) {
       var ticket = required == null ? tickets.get(mode) : outputTickets.get(required);
-      return ticket != null && ticket.matchesLive() ? ticket : null;
+      return ticket != null && ticket.matchesLive(portImageFence) ? ticket : null;
     }
 
     void remember(CaptureMode mode, Set<RequiredPort> required, RecipeExecutionTicket ticket) {
@@ -106,6 +127,7 @@ public final class RecipeExecutionTicket {
   private final List<RecipePortSnapshot> virtualPorts;
   private final PatternInputSource patternSource;
   private final Set<RequiredPort> recipePorts;
+  private final Set<ItemResourceKey> preparationOutputKeys;
 
   RecipeExecutionTicket(RecipeTicketProof proof, Set<RequiredPort> capturedRoles) {
     this(proof, selectPorts(proof.ports, InputGroup.SHARED), capturedRoles);
@@ -117,6 +139,7 @@ public final class RecipeExecutionTicket {
     patternSource = null;
     virtualPorts = List.of();
     recipePorts = capturedRoles == null ? null : Set.copyOf(capturedRoles);
+    preparationOutputKeys = null;
     this.selectedPorts = selectedPorts;
   }
 
@@ -144,6 +167,7 @@ public final class RecipeExecutionTicket {
     this.patternSource = patternSource;
     virtualPorts = virtual;
     recipePorts = source.recipePorts;
+    preparationOutputKeys = source.preparationOutputKeys;
     List<RecipePortSnapshot> selected;
     if (virtual.isEmpty()) {
       selected = physical;
@@ -157,11 +181,16 @@ public final class RecipeExecutionTicket {
   }
 
   private RecipeExecutionTicket(RecipeExecutionTicket source, Set<RequiredPort> recipePorts) {
+    this(source, recipePorts, Objects.equals(source.recipePorts, recipePorts) ? source.preparationOutputKeys : null);
+  }
+
+  private RecipeExecutionTicket(RecipeExecutionTicket source, Set<RequiredPort> recipePorts, Set<ItemResourceKey> preparationOutputKeys) {
     proof = source.proof;
     inputGroup = source.inputGroup;
     patternSource = source.patternSource;
     virtualPorts = source.virtualPorts;
     this.recipePorts = Set.copyOf(recipePorts);
+    this.preparationOutputKeys = preparationOutputKeys == null ? null : Set.copyOf(preparationOutputKeys);
     selectedPorts = filterPorts(source.selectedPorts, this.recipePorts);
   }
 
@@ -179,11 +208,27 @@ public final class RecipeExecutionTicket {
     return new RecipeExecutionTicket(this, required);
   }
 
+  /**
+   * Preparation may retain exact input keys and occupied incompatible output
+   * stacks across quantity-only changes. Startup still proves current demands.
+   */
+  public RecipeExecutionTicket forRecipePorts(Set<RequiredPort> required, Set<ItemResourceKey> outputKeys) {
+    requireServerThread();
+    return new RecipeExecutionTicket(this, required, outputKeys);
+  }
+
   RecipeExecutionTicket forOutputParts(Predicate<RecipePortSnapshot> include) {
     requireServerThread();
     var ports = selectedPorts.stream().filter(include).toList();
     var narrowed = new RecipeTicketProof(proof, ports, proof.capturedTick);
     return new RecipeExecutionTicket(narrowed, ports, recipePorts);
+  }
+
+  public RecipeExecutionTicket forPortKind(PortKind kind) {
+    requireServerThread();
+    var ports = selectedPorts.stream().filter(port -> port.kind() == kind).toList();
+    var narrowed = new RecipeTicketProof(proof, ports, proof.capturedTick, kind);
+    return new RecipeExecutionTicket(narrowed, ports, null);
   }
 
   private static List<RecipePortSnapshot> selectPorts(List<RecipePortSnapshot> ports, int group) {
@@ -259,6 +304,18 @@ public final class RecipeExecutionTicket {
 
   public int inputGroup() {
     return inputGroup;
+  }
+
+  public boolean sameSearchContext(RecipeExecutionTicket other) {
+    requireServerThread();
+    if (other == null) {
+      return false;
+    }
+    other.requireServerThread();
+    return proof.owner == other.proof.owner
+        && proof.level == other.proof.level
+        && inputGroup == other.inputGroup
+        && (patternSource == null ? other.patternSource == null : patternSource.samePaymentScope(other.patternSource));
   }
 
   Map<String, Integer> dynamicLengths() {
@@ -376,6 +433,10 @@ public final class RecipeExecutionTicket {
     return RecipeResourceCapture.capture(owner, CaptureMode.CHEMICAL_OUTPUTS);
   }
 
+  public static Optional<RecipeExecutionTicket> captureChemicalIo(StructureService.StructureSubject owner) {
+    return RecipeResourceCapture.capture(owner, CaptureMode.CHEMICAL_IO);
+  }
+
   /**
    * Views contain defensive copies; actual BlockEntity identities stay private to
    * this ticket.
@@ -391,14 +452,142 @@ public final class RecipeExecutionTicket {
   public Iterator<BlockPos> componentPositionCandidates(Block block) {
     requireServerThread();
     var pattern = proof.registration.pattern;
-    return pattern.componentIndices(Set.of(block)).stream().map(pattern::position).iterator();
+    var indices = pattern.componentIndices(Set.of(block));
+    if (!indices.isEmpty()) {
+      return indices.stream().map(pattern::position).iterator();
+    }
+    return recipePortPositions(Set.of(block)).iterator();
   }
 
   public Iterator<BlockPos> componentPositionCandidates(Set<? extends Block> blocks) {
     requireServerThread();
     var pattern = proof.registration.pattern;
     var sources = blocks.stream().map(block -> pattern.componentIndices(Set.of(block)).iterator()).toList();
-    return Iterators.transform(Iterators.mergeSorted(sources, Comparator.naturalOrder()), pattern::position);
+    var positions = new ArrayList<BlockPos>();
+    sources.forEach(source -> source.forEachRemaining(index -> positions.add(pattern.position(index))));
+    if (positions.isEmpty()) {
+      return recipePortPositions(blocks).iterator();
+    }
+    positions.sort(Comparator.naturalOrder());
+    return positions.iterator();
+  }
+
+  /**
+   * Budgeted equivalent of the ordered component candidate view; this never loads
+   * chunks.
+   */
+  public ComponentPositionPlanning planComponentPositions(Set<? extends Block> blocks) {
+    requireServerThread();
+    return new ComponentPositionPlanning(this, blocks);
+  }
+
+  public static final class ComponentPositionPlanning implements RecipeResourcePlanning, Iterator<BlockPos> {
+    private RecipeExecutionTicket ticket;
+    private Set<? extends Block> blocks;
+    private Iterator<? extends Block> blockTypes;
+    private Iterator<Integer> indices = Collections.emptyIterator();
+    private Iterator<Integer> fallback = Collections.emptyIterator();
+    private final TreeSet<BlockPos> positions = new TreeSet<>();
+    private Status status = Status.PENDING;
+    private boolean indexed = true;
+    private boolean foundIndexed;
+    private boolean closed;
+
+    private ComponentPositionPlanning(RecipeExecutionTicket ticket, Set<? extends Block> blocks) {
+      this.ticket = ticket;
+      this.blocks = Set.copyOf(blocks);
+      blockTypes = this.blocks.iterator();
+    }
+
+    @Override
+    public Status status() {
+      return status;
+    }
+
+    @Override
+    public Progress advance(int budget) {
+      if (budget < 0) {
+        throw new IllegalArgumentException("Negative component position planning budget");
+      }
+      if (closed) {
+        return new Progress(status, 0);
+      }
+      ticket.requireServerThread();
+      int used = 0;
+      while (status == Status.PENDING && used < budget) {
+        step();
+        used++;
+      }
+      return new Progress(status, used);
+    }
+
+    private void step() {
+      var pattern = ticket.proof.registration.pattern;
+      if (indexed) {
+        if (indices.hasNext()) {
+          positions.add(pattern.position(indices.next()));
+          foundIndexed = true;
+        } else if (blockTypes.hasNext()) {
+          indices = pattern.componentIndices(Set.of(blockTypes.next())).iterator();
+        } else if (foundIndexed) {
+          status = Status.READY;
+        } else {
+          // Preserve the original fallback rule: native logical ports are only
+          // considered when no indexed block alternative exists for the set.
+          indexed = false;
+          fallback = pattern.recipePartIndices().iterator();
+        }
+        return;
+      }
+      if (!fallback.hasNext()) {
+        status = Status.READY;
+        return;
+      }
+      int index = fallback.next();
+      if (pattern.definition.parts().get(index).rule().port() == null) {
+        return;
+      }
+      var position = pattern.position(index);
+      var chunk = ticket.proof.level.getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
+      if (chunk != null && blocks.contains(chunk.getBlockState(position).getBlock())) {
+        positions.add(position);
+      }
+    }
+
+    @Override
+    public boolean hasNext() {
+      requireReady();
+      return !positions.isEmpty();
+    }
+
+    @Override
+    public BlockPos next() {
+      requireReady();
+      var position = positions.pollFirst();
+      if (position == null) {
+        throw new NoSuchElementException();
+      }
+      return position;
+    }
+
+    private void requireReady() {
+      if (closed || status != Status.READY) {
+        throw new IllegalStateException("Component positions are incomplete or closed");
+      }
+    }
+
+    @Override
+    public void close() {
+      if (!closed) {
+        closed = true;
+        ticket = null;
+        blocks = Set.of();
+        blockTypes = Collections.emptyIterator();
+        indices = Collections.emptyIterator();
+        fallback = Collections.emptyIterator();
+        positions.clear();
+      }
+    }
   }
 
   public List<BlockPos> componentPositions(Set<? extends Block> blocks) {
@@ -415,6 +604,31 @@ public final class RecipeExecutionTicket {
         positions.add(position);
       }
     }
+    if (positions.isEmpty()) {
+      positions.addAll(recipePortPositions(blocks));
+    }
+    return List.copyOf(positions);
+  }
+
+  /**
+   * Core port parts intentionally have no block alternatives in the compiled
+   * structure.
+   */
+  private List<BlockPos> recipePortPositions(Set<? extends Block> blocks) {
+    var pattern = proof.registration.pattern;
+    var positions = new ArrayList<BlockPos>();
+    for (int index : pattern.recipePartIndices()) {
+      var part = pattern.definition.parts().get(index);
+      if (part.rule().port() == null) {
+        continue;
+      }
+      var position = pattern.position(index);
+      var chunk = proof.level.getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
+      if (chunk != null && blocks.contains(chunk.getBlockState(position).getBlock())) {
+        positions.add(position);
+      }
+    }
+    positions.sort(Comparator.naturalOrder());
     return List.copyOf(positions);
   }
 
@@ -465,12 +679,10 @@ public final class RecipeExecutionTicket {
     return proof.controller;
   }
 
-  @ApiStatus.Internal
   public StructureService.StructureSubject owner() {
     return proof.owner;
   }
 
-  @ApiStatus.Internal
   public ServerLevel level() {
     return proof.level;
   }
@@ -479,16 +691,22 @@ public final class RecipeExecutionTicket {
     return proof.owner.revalidateStructure(proof.registration);
   }
 
-  @ApiStatus.Internal
   public void requireServerThread() {
     ServerThreadGuard.require(proof.level, "Recipe resource access");
   }
 
   boolean matchesLive() {
+    return matchesLive(null);
+  }
+
+  boolean matchesLive(RecipeTicketProof.PortImageFence portImageFence) {
     ServerThreadGuard.require(proof.level, "Recipe resource access");
+    if (portImageFence != null) {
+      portImageFence.beginValidation();
+    }
     // FE tick limits are not resource revisions. This initial ticket is same-tick
     // only.
-    return proof.capturedTick == proof.level.getGameTime() && dependenciesCurrent();
+    return proof.capturedTick == proof.level.getGameTime() && dependenciesCurrent(true, portImageFence);
   }
 
   boolean commitCurrent() {
@@ -527,7 +745,7 @@ public final class RecipeExecutionTicket {
     }
     return RecipeResourceCapture.capture(proof.owner, proof.mode)
         .map(ticket -> ticket.withInputGroup(inputGroup).withPatternSource(patternSource))
-        .map(ticket -> recipePorts == null ? ticket : ticket.forRecipePorts(recipePorts));
+        .map(ticket -> recipePorts == null ? ticket : ticket.forRecipePorts(recipePorts, preparationOutputKeys));
   }
 
   public Optional<RecipeExecutionTicket> currentForCommit() {
@@ -539,9 +757,10 @@ public final class RecipeExecutionTicket {
   }
 
   /**
-   * Retain detached preparation across native FE transfers, then recapture full
-   * current-tick authority. Other contents and energy configuration stay fenced;
-   * unscoped extension tickets retain the original strict proof.
+   * Retain detached preparation across native FE transfers, input quantity
+   * changes and explicitly projected, incompatible occupied output quantities,
+   * then recapture full current-tick authority. Unscoped extension tickets retain
+   * the strict proof.
    */
   public Optional<RecipeExecutionTicket> refreshForPreparation() {
     requireServerThread();
@@ -555,7 +774,9 @@ public final class RecipeExecutionTicket {
       return Optional.of(this);
     }
     var fresh = RecipeResourceCapture.capture(proof.owner, proof.mode)
-        .map(ticket -> ticket.withInputGroup(inputGroup).withPatternSource(patternSource).forRecipePorts(recipePorts))
+        .map(
+            ticket -> ticket.withInputGroup(inputGroup).withPatternSource(patternSource)
+                .forRecipePorts(recipePorts, preparationOutputKeys))
         .filter(RecipeCommitGuard::validate);
 
     // Capture and component comparisons can reenter the owner. A fresh ticket
@@ -563,8 +784,185 @@ public final class RecipeExecutionTicket {
     return preparationDependenciesCurrent() ? fresh.filter(RecipeCommitGuard::validate) : Optional.empty();
   }
 
+  /**
+   * Binds a detached witness to the same resource view with current-tick proof.
+   * Scoped ALL preparation applies its FE and item quantity projections. Resource
+   * strategies must additionally validate their own selected physical witnesses;
+   * this check grants no write authority and never chooses replacement material.
+   */
+  public boolean canBindPreparation(RecipeExecutionTicket fresh) {
+    requireServerThread();
+    if (!samePreparationView(fresh) || !preparationDependenciesCurrent() || !RecipeCommitGuard.validate(fresh)) {
+      return false;
+    }
+    // Component comparisons and structure predicates may reenter. Keep the
+    // original context fenced after validating the new capture as well.
+    return preparationRevisionsCurrent() && fresh.matchesLive();
+  }
+
+  /**
+   * Recapture current resource authority for an internal scoped planner whose
+   * selected witnesses will be checked separately. Old inventory images are not
+   * binding authority; unscoped extension tickets retain their strict contract.
+   */
+  public Optional<RecipeExecutionTicket> refreshForResourcePreparation() {
+    requireServerThread();
+    if (recipePorts == null || proof.mode != CaptureMode.ALL) {
+      return refreshForPreparation();
+    }
+    if (!preparationContextCurrent()) {
+      return Optional.empty();
+    }
+    if (RecipeCommitGuard.validate(this)) {
+      return Optional.of(this);
+    }
+    PatternInputSource freshPattern = null;
+    if (patternSource != null) {
+      freshPattern = patternSource.refreshContext().orElse(null);
+      if (freshPattern == null) {
+        return Optional.empty();
+      }
+    }
+    var selectedPattern = freshPattern;
+    var fresh = RecipeResourceCapture.capture(proof.owner, proof.mode)
+        .map(
+            ticket -> ticket.withInputGroup(inputGroup).withPatternSource(selectedPattern)
+                .forRecipePorts(recipePorts, preparationOutputKeys))
+        .filter(this::sameResourcePreparationView).filter(RecipeCommitGuard::validate);
+    // Captures and component comparisons may reenter the original owner. Keep
+    // both the original context and fresh complete image fenced afterwards.
+    return preparationContextCurrent() ? fresh.filter(RecipeCommitGuard::validate) : Optional.empty();
+  }
+
+  /**
+   * Context-only rebinding opportunity for internal resource strategies. Each
+   * strategy must still prove its own selected keys, quantities and addresses;
+   * this method never authorizes a resource write or replacement selection.
+   */
+  public boolean canRebindPreparation(RecipeExecutionTicket fresh) {
+    requireServerThread();
+    if (recipePorts == null || proof.mode != CaptureMode.ALL) {
+      return canBindPreparation(fresh);
+    }
+    if (!sameResourcePreparationView(fresh) || !preparationContextCurrent() || !RecipeCommitGuard.validate(fresh)) {
+      return false;
+    }
+    return preparationContextCurrent() && fresh.matchesLive();
+  }
+
+  /**
+   * Callback-free owner/tick stamp for an already preflighted participant's
+   * acquisition. Resource witnesses retain their own stamps; this narrow check
+   * does not replace full preflight or final transaction authorization.
+   */
+  public boolean sameTickStampCurrent() {
+    requireServerThread();
+    var position = proof.owner.structurePosition();
+    return proof.capturedTick == proof.level.getGameTime()
+        && proof.owner.structureLevel() == proof.level
+        && proof.owner.structureRegistration() == proof.registration
+        && proof.registration.verifier.revision() == proof.structureRevision
+        && proof.level.hasChunkAt(position)
+        && proof.level.getBlockEntity(position) == proof.owner
+        && (proof.scriptRevision < 0
+            || MachineControllerScriptDataService.revision(proof.owner) == proof.scriptRevision);
+  }
+
+  private boolean samePreparationView(RecipeExecutionTicket other) {
+    if (other == null
+        || proof.owner != other.proof.owner
+        || proof.level != other.proof.level
+        || proof.registration != other.proof.registration
+        || proof.mode != other.proof.mode
+        || proof.structureRevision != other.proof.structureRevision
+        || proof.scriptRevision != other.proof.scriptRevision
+        || inputGroup != other.inputGroup
+        || patternSource != other.patternSource
+        || !Objects.equals(recipePorts, other.recipePorts)
+        || !Objects.equals(preparationOutputKeys, other.preparationOutputKeys)
+        || selectedPorts.size() != other.selectedPorts.size()) {
+      return false;
+    }
+    for (int index = 0; index < selectedPorts.size(); index++) {
+      if (!selectedPorts.get(index).samePreparationView(other.selectedPorts.get(index))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private boolean sameResourcePreparationView(RecipeExecutionTicket other) {
+    if (other == null
+        || proof.owner != other.proof.owner
+        || proof.level != other.proof.level
+        || proof.registration != other.proof.registration
+        || proof.mode != other.proof.mode
+        || proof.structureRevision != other.proof.structureRevision
+        || proof.scriptRevision != other.proof.scriptRevision
+        || inputGroup != other.inputGroup
+        || (patternSource == null ? other.patternSource != null : !patternSource.samePaymentScope(other.patternSource))
+        || !Objects.equals(recipePorts, other.recipePorts)
+        || !Objects.equals(preparationOutputKeys, other.preparationOutputKeys)) {
+      return false;
+    }
+    // Pattern virtual ports are a projection of current resources, not stable
+    // physical addresses. Their selected witnesses are rebound by the strategy.
+    var physical = selectedPorts.stream().filter(port -> !port.patternInput()).toList();
+    var otherPhysical = other.selectedPorts.stream().filter(port -> !port.patternInput()).toList();
+    if (physical.size() != otherPhysical.size()) {
+      return false;
+    }
+    for (int index = 0; index < physical.size(); index++) {
+      if (!physical.get(index).sameResourcePreparationView(otherPhysical.get(index))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Only context/address fences for detached planning. Live inventory contents,
+   * component keys, amounts and capacities require separate fresh proof.
+   */
+  public boolean preparationContextCurrent() {
+    return preparationContextInvalidation().isEmpty();
+  }
+
+  /** Diagnostic counterpart of the context-only detached planning check. */
+  public Optional<Invalidation> preparationContextInvalidation() {
+    requireServerThread();
+    if (recipePorts == null
+        && patternSource == null
+        && proof.patternSources.stream().anyMatch(source -> !source.contextCurrent())) {
+      return Optional.of(new Invalidation(Fence.PATTERN_SOURCE, "", -1, -1));
+    }
+    return Optional.ofNullable(
+        proof.preparationContextInvalidation(patternSource, recipePorts == null ? proof.ports : selectedPorts));
+  }
+
   public boolean preparationDependenciesCurrent() {
     return preparationDependenciesCurrent(true);
+  }
+
+  /**
+   * Inspect the same ordered fences as preparation validation, without logging.
+   */
+  public Optional<Invalidation> preparationInvalidation() {
+    requireServerThread();
+    if (recipePorts == null
+        && patternSource == null
+        && proof.patternSources.stream().anyMatch(source -> !source.current())) {
+      return Optional.of(new Invalidation(Fence.PATTERN_SOURCE, "", -1, -1));
+    }
+    boolean preparation = recipePorts != null && proof.mode == CaptureMode.ALL;
+    return Optional.ofNullable(
+        proof.firstInvalidation(
+            patternSource,
+            recipePorts == null ? proof.ports : selectedPorts,
+            true,
+            preparation,
+            null,
+            preparationOutputKeys));
   }
 
   boolean preparationRevisionsCurrent() {
@@ -576,26 +974,42 @@ public final class RecipeExecutionTicket {
     if (recipePorts == null || proof.mode != CaptureMode.ALL) {
       return dependenciesCurrent(compareContents);
     }
-    return proof.matchesDependencies(patternSource, selectedPorts, compareContents, true);
+    return proof
+        .firstInvalidation(patternSource, selectedPorts, compareContents, true, null, preparationOutputKeys) == null;
   }
 
-  @ApiStatus.Internal
   public boolean dependenciesCurrent() {
     return dependenciesCurrent(true);
   }
 
   private boolean dependenciesCurrent(boolean compareContents) {
+    return dependenciesCurrent(compareContents, null);
+  }
+
+  private boolean dependenciesCurrent(boolean compareContents, RecipeTicketProof.PortImageFence portImageFence) {
     ServerThreadGuard.require(proof.level, "Recipe resource access");
     return (recipePorts != null
         || patternSource != null
         || proof.patternSources.stream().allMatch(PatternInputSource::current))
-        && proof.matchesDependencies(patternSource, recipePorts == null ? proof.ports : selectedPorts, compareContents);
+        && proof.matchesDependencies(
+            patternSource,
+            recipePorts == null ? proof.ports : selectedPorts,
+            compareContents,
+            false,
+            portImageFence);
   }
 
   /** The detached search may continue while unrelated inventories change. */
   public boolean searchContextCurrent() {
-    requireServerThread();
-    return proof.matchesDependencies(patternSource, List.of(), false);
+    return preparationContextCurrent();
+  }
+
+  /**
+   * Returns the first identity/revision fence that invalidated a detached search
+   * context. Inventory contents are intentionally not compared here.
+   */
+  public Optional<Invalidation> searchContextInvalidation() {
+    return preparationContextInvalidation();
   }
 
 }

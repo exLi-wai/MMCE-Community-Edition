@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:smelting",
+  "category": "misc",
+  "ingredient": {"tag": "mmcece_test:source_roundtrip_members"},
+  "result": {"id": "minecraft:emerald"},
+  "experience": 0,
+  "cookingtime": 100
+}

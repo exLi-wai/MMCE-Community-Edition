@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.block.UpgradeBusBlock;
 import com.lw.modularmachine.machine.structure.StructureService;
 import java.util.ArrayList;
@@ -12,7 +11,6 @@ import net.minecraft.core.BlockPos;
  * Compiles candidate positions once per oriented structure, without inspecting
  * live inventories.
  */
-@ApiStatus.Internal
 public record UpgradeBusParts(List<BlockPos> positions, Set<BlockPos> membership) {
   public UpgradeBusParts {
     positions = positions.stream().map(BlockPos::immutable).toList();

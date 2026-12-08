@@ -6,10 +6,8 @@ import com.lw.modularmachine.machine.selection.RangedSelectionData.Settings;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal pure geometry shared by selected-world previews and export. */
-@ApiStatus.Internal
 public final class SelectionGeometry {
   public record Bounds(BlockPos min, BlockPos max) {
     public Bounds {

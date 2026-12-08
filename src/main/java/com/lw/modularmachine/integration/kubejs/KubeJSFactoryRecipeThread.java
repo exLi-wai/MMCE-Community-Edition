@@ -4,11 +4,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.LinkedHashSet;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 
 /** Captured core-thread recipe allowlist; no live scheduler is exposed. */
-@ApiStatus.Internal
 public final class KubeJSFactoryRecipeThread {
   private final Thread owner = Thread.currentThread();
   private final String name;

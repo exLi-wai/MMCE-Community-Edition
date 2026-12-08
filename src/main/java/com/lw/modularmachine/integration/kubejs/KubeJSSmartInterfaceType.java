@@ -2,14 +2,12 @@ package com.lw.modularmachine.integration.kubejs;
 
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.machine.smart.SmartInterfaceType;
-import org.jetbrains.annotations.ApiStatus;
 import com.google.gson.JsonArray;
 
 /**
  * Original chainable numerical interface declaration; machines capture values
  * by copy.
  */
-@ApiStatus.Internal
 public final class KubeJSSmartInterfaceType {
   private final Thread owner = Thread.currentThread();
   private final JsonObject declaration = new JsonObject();

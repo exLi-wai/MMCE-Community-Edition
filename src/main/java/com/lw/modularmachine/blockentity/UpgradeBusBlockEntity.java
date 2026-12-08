@@ -1,6 +1,5 @@
 package com.lw.modularmachine.blockentity;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.machine.upgrade.UpgradeRuntimeDataHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusDataHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeItemDataHandlers;
@@ -213,7 +212,6 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
    * Captured installed definitions for read-only controller callbacks; no lease
    * authority.
    */
-  @ApiStatus.Internal
   public List<UpgradeRestrictions.Installed> observedUpgradeRestrictions(UpgradeBusOwner owner) {
     var server = requireServer();
     var registration = owner.structureRegistration();

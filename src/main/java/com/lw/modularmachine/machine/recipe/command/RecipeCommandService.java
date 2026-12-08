@@ -41,12 +41,10 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal post-transaction dispatch, bounded claims and command source checks.
  */
-@ApiStatus.Internal
 @EventBusSubscriber(modid = "mmcece")
 public final class RecipeCommandService {
   private static final int MAX_ACTIONS = 128;

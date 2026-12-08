@@ -11,12 +11,10 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.PacketDistributor;
 import static com.lw.modularmachine.network.MachinePayloads.FactoryThreadActionPayload;
 import static com.lw.modularmachine.network.MachinePayloads.ResourcePortActionPayload;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Server menu actions; called only from the existing enqueued payload handlers.
  */
-@ApiStatus.Internal
 final class MachinePayloadActions {
   private MachinePayloadActions() {
   }

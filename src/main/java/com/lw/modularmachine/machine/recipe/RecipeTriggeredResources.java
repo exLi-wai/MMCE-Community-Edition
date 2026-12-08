@@ -14,9 +14,9 @@ import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.Set;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.nbt.CompoundTag;
@@ -24,7 +24,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.material.Fluid;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
 
 /**
@@ -32,7 +31,6 @@ import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
  * operate on detached values. Runtime expansion combines due rows with native
  * tick demands; resource participants retain all world reads and writes.
  */
-@ApiStatus.Internal
 public final class RecipeTriggeredResources {
   private static final Set<String> ROW_FIELDS = Set.of(
       "resource",
@@ -196,25 +194,19 @@ public final class RecipeTriggeredResources {
             .anyMatch(value -> value.getAsJsonObject().get("io").getAsString().equals(io.serialized()));
   }
 
-  static void upgrade(CompoundTag definition, int originalDuration, int duration) {
-    for (var value : definition.getList("triggered_resources", Tag.TAG_COMPOUND)) {
-      var row = (CompoundTag) value;
-      row.putInt("tick", scaledTick(row.getInt("tick"), originalDuration, duration));
-    }
+  static void upgradeRow(CompoundTag row, int originalDuration, int duration) {
+    row.putInt("tick", scaledTick(row.getInt("tick"), originalDuration, duration));
   }
 
-  static void scale(CompoundTag definition, int instances) {
-    for (var value : definition.getList("triggered_resources", Tag.TAG_COMPOUND)) {
-      var row = (CompoundTag) value;
-      if (row.getBoolean("parallel_unaffected")) {
-        continue;
-      }
-      long amount = Math.multiplyExact(row.getLong("amount"), instances);
-      if (row.getString("resource").equals("fluid")) {
-        Math.toIntExact(amount);
-      }
-      row.putLong("amount", amount);
+  static void scaleRow(CompoundTag row, int instances) {
+    if (row.getBoolean("parallel_unaffected")) {
+      return;
     }
+    long amount = Math.multiplyExact(row.getLong("amount"), instances);
+    if (row.getString("resource").equals("fluid")) {
+      Math.toIntExact(amount);
+    }
+    row.putLong("amount", amount);
   }
 
   static int scaledTick(int tick, int before, int after) {
@@ -222,58 +214,187 @@ public final class RecipeTriggeredResources {
   }
 
   static int arithmeticLimit(MachineRecipe recipe, int limit, boolean aggregate, UpgradeSnapshot upgrades) {
-    if (recipe.triggeredResources().isEmpty()) {
+    try (var cursor = new ArithmeticCursor(recipe, limit, aggregate, upgrades)) {
+      while (!cursor.complete()) {
+        cursor.advance(Integer.MAX_VALUE);
+      }
+      return cursor.maximum();
+    }
+  }
+
+  /** Private detached sums preserve original hash iteration and fixed/scaled rules. */
+  static final class ArithmeticCursor implements AutoCloseable {
+    private enum Stage {
+      DURATION, CHEMICAL_INPUTS, CHEMICAL_OUTPUTS, FLUID_INPUTS, FLUID_OUTPUTS,
+      TRIGGERS, EVENT, MERGE_NORMAL, BOUNDS, DONE
+    }
+
+    private TriggeredResourceData triggers;
+    private ChemicalRecipeData chemicals;
+    private List<FluidRequirement> fluidInputs;
+    private List<FluidRequirement> fluidOutputs;
+    private String fluidInputSelector;
+    private UpgradeSnapshot upgrades;
+    private Map<QuantityKey, Bound> normal = new HashMap<>();
+    private Map<Integer, Map<QuantityKey, Bound>> events = new HashMap<>();
+    private Iterator<Map<QuantityKey, Bound>> eventIterator;
+    private Iterator<Map.Entry<QuantityKey, Bound>> normalIterator;
+    private Iterator<Bound> bounds;
+    private Map<QuantityKey, Bound> quantities;
+    private final int originalDuration;
+    private final boolean aggregate;
+    private int duration;
+    private int limit;
+    private int rowIndex;
+    private Stage stage;
+    private boolean closed;
+
+    ArithmeticCursor(MachineRecipe recipe, int limit, boolean aggregate, UpgradeSnapshot upgrades) {
+      this(recipe.triggeredResources(), recipe.chemicals(), recipe.fluidPerTickInputs(), recipe.fluidPerTickOutputs(),
+          recipe.selectors().fluidPerTick(), recipe.duration(), limit, aggregate, upgrades);
+    }
+
+    ArithmeticCursor(TriggeredResourceData triggers, ChemicalRecipeData chemicals, List<FluidRequirement> fluidInputs,
+        List<FluidRequirement> fluidOutputs, String fluidInputSelector, int originalDuration, int limit,
+        boolean aggregate, UpgradeSnapshot upgrades) {
+      this.triggers = triggers;
+      this.chemicals = chemicals;
+      this.fluidInputs = fluidInputs;
+      this.fluidOutputs = fluidOutputs;
+      this.fluidInputSelector = fluidInputSelector;
+      this.originalDuration = originalDuration;
+      this.limit = limit;
+      this.aggregate = aggregate;
+      this.upgrades = upgrades;
+      stage = triggers.isEmpty() ? Stage.DONE : Stage.DURATION;
+    }
+
+    boolean complete() {
+      return !closed && stage == Stage.DONE;
+    }
+
+    int maximum() {
+      if (!complete()) {
+        throw new IllegalStateException("Trigger arithmetic is incomplete or closed");
+      }
       return limit;
     }
-    var normal = new HashMap<QuantityKey, Bound>();
-    var events = new HashMap<Integer, Map<QuantityKey, Bound>>();
-    try {
-      int duration = upgrades.durationFor(recipe.duration());
-      addNormalChemicals(normal, recipe.chemicals().perTick(), RecipeModifier.Io.INPUT);
-      addNormalChemicals(normal, recipe.chemicals().perTickOutputs(), RecipeModifier.Io.OUTPUT);
-      addNormalFluids(
-          normal,
-          recipe.fluidPerTickInputs(),
-          RecipeModifier.Io.INPUT,
-          recipe.selectors().fluidPerTick(),
-          upgrades);
-      addNormalFluids(normal, recipe.fluidPerTickOutputs(), RecipeModifier.Io.OUTPUT, "", upgrades);
-      for (var row : recipe.triggeredResources().rows()) {
-        long maximum = row.resource().equals("fluid") ? Integer.MAX_VALUE : Long.MAX_VALUE;
-        boolean fixed = aggregate && row.parallelUnaffected();
-        limit = Bound.ZERO.plus(row.amount(), fixed).limit(limit, maximum);
-        var at = events
-            .computeIfAbsent(scaledTick(row.tick(), recipe.duration(), duration), ignored -> new HashMap<>());
-        var key = new QuantityKey(row.io(), row.selector(), identity(row));
-        at.put(key, at.getOrDefault(key, Bound.ZERO).plus(row.amount(), fixed));
-      }
-      for (var quantities : events.values()) {
-        for (var entry : normal.entrySet()) {
-          quantities.merge(entry.getKey(), entry.getValue(), Bound::plus);
-        }
-        for (var bound : quantities.values()) {
-          limit = bound.limit(limit, Long.MAX_VALUE);
-        }
-      }
-    } catch (ArithmeticException invalid) {
-      return 0;
-    }
-    return limit;
-  }
 
-  private static void addNormalChemicals(Map<QuantityKey, Bound> quantities, List<ChemicalRequirement> rows, RecipeModifier.Io io) {
-    for (var row : rows) {
+    int advance(int budget) {
+      if (closed || budget < 0) {
+        throw new IllegalArgumentException("Closed trigger arithmetic or negative work");
+      }
+      int used = 0;
+      try {
+        while (stage != Stage.DONE && used < budget) {
+          used++;
+          switch (stage) {
+            case DURATION -> {
+              duration = upgrades.durationFor(originalDuration);
+              stage = Stage.CHEMICAL_INPUTS;
+            }
+            case CHEMICAL_INPUTS -> chemical(chemicals.perTick(), RecipeModifier.Io.INPUT, Stage.CHEMICAL_OUTPUTS);
+            case CHEMICAL_OUTPUTS -> chemical(chemicals.perTickOutputs(), RecipeModifier.Io.OUTPUT, Stage.FLUID_INPUTS);
+            case FLUID_INPUTS -> fluid(fluidInputs, RecipeModifier.Io.INPUT, fluidInputSelector, Stage.FLUID_OUTPUTS);
+            case FLUID_OUTPUTS -> fluid(fluidOutputs, RecipeModifier.Io.OUTPUT, "", Stage.TRIGGERS);
+            case TRIGGERS -> {
+              if (rowIndex < triggers.rows().size()) {
+                var row = triggers.rows().get(rowIndex++);
+                long maximum = row.resource().equals("fluid") ? Integer.MAX_VALUE : Long.MAX_VALUE;
+                boolean fixed = aggregate && row.parallelUnaffected();
+                limit = Bound.ZERO.plus(row.amount(), fixed).limit(limit, maximum);
+                var at = events.computeIfAbsent(scaledTick(row.tick(), originalDuration, duration), ignored -> new HashMap<>());
+                var key = new QuantityKey(row.io(), row.selector(), identity(row));
+                at.put(key, at.getOrDefault(key, Bound.ZERO).plus(row.amount(), fixed));
+              } else {
+                eventIterator = events.values().iterator();
+                stage = Stage.EVENT;
+              }
+            }
+            case EVENT -> {
+              if (eventIterator.hasNext()) {
+                quantities = eventIterator.next();
+                normalIterator = normal.entrySet().iterator();
+                stage = Stage.MERGE_NORMAL;
+              } else {
+                stage = Stage.DONE;
+              }
+            }
+            case MERGE_NORMAL -> {
+              if (normalIterator.hasNext()) {
+                var entry = normalIterator.next();
+                quantities.merge(entry.getKey(), entry.getValue(), Bound::plus);
+              } else {
+                bounds = quantities.values().iterator();
+                normalIterator = null;
+                stage = Stage.BOUNDS;
+              }
+            }
+            case BOUNDS -> {
+              if (bounds.hasNext()) {
+                limit = bounds.next().limit(limit, Long.MAX_VALUE);
+              } else {
+                bounds = null;
+                quantities = null;
+                stage = Stage.EVENT;
+              }
+            }
+            case DONE -> throw new IllegalStateException("Completed trigger arithmetic");
+          }
+        }
+      } catch (ArithmeticException invalid) {
+        // Preserve the original arithmetic rejection without a partial bound.
+        limit = 0;
+        stage = Stage.DONE;
+      } catch (RuntimeException | Error failure) {
+        close();
+        throw failure;
+      }
+      return used;
+    }
+
+    private void chemical(List<ChemicalRequirement> rows, RecipeModifier.Io io, Stage next) {
+      if (rowIndex == rows.size()) {
+        next(next);
+        return;
+      }
+      var row = rows.get(rowIndex++);
       var key = new QuantityKey(io, row.selector(), new ChemicalIdentity(row.chemical()));
-      quantities.put(key, quantities.getOrDefault(key, Bound.ZERO).plus(row.amount(), false));
+      normal.put(key, normal.getOrDefault(key, Bound.ZERO).plus(row.amount(), false));
     }
-  }
 
-  private static void addNormalFluids(Map<QuantityKey, Bound> quantities, List<FluidRequirement> rows, RecipeModifier.Io io, String fallback, UpgradeSnapshot upgrades) {
-    for (var row : rows) {
+    private void fluid(List<FluidRequirement> rows, RecipeModifier.Io io, String fallback, Stage next) {
+      if (rowIndex == rows.size()) {
+        next(next);
+        return;
+      }
+      var row = rows.get(rowIndex++);
       var fluid = row.stack();
       var key = new QuantityKey(io, row.selector(fallback), new FluidIdentity(fluid.getFluid(), fluid.getComponents()));
       long amount = io == RecipeModifier.Io.INPUT ? upgrades.fluidPerTick(fluid.getAmount()) : fluid.getAmount();
-      quantities.put(key, quantities.getOrDefault(key, Bound.ZERO).plus(amount, false));
+      normal.put(key, normal.getOrDefault(key, Bound.ZERO).plus(amount, false));
+    }
+
+    private void next(Stage next) {
+      rowIndex = 0;
+      stage = next;
+    }
+
+    @Override
+    public void close() {
+      closed = true;
+      triggers = null;
+      chemicals = null;
+      fluidInputs = null;
+      fluidOutputs = null;
+      fluidInputSelector = null;
+      upgrades = null;
+      normal = null;
+      events = null;
+      eventIterator = null;
+      normalIterator = null;
+      bounds = null;
+      quantities = null;
     }
   }
 
@@ -374,19 +495,11 @@ public final class RecipeTriggeredResources {
   }
 
   static long sampledAmount(FrozenRecipeRun run, TriggeredResourceData.Row row, int index) {
-    int instances = row.parallelUnaffected() ? 1 : run.parallelInstances();
-    if (row.amount() % instances != 0) {
-      throw new IllegalArgumentException("Invalid frozen trigger quantity");
+    var sampling = new TriggeredItemSampling(row.amount(), row.parallelUnaffected() ? 1 : run.parallelInstances(),
+        row.chance(), run.randomSeed(), row.tick(), index);
+    while (!sampling.complete()) {
+      sampling.advance(Integer.MAX_VALUE);
     }
-    var random = new Random(run.randomSeed() ^ 0x5AF1B012A357FC11L ^ ((long) row.tick() << 32) ^ index);
-    int count = row.chance() == 1 ? instances : 0;
-    if (row.chance() > 0 && row.chance() < 1) {
-      for (int i = 0; i < instances; i++) {
-        if (random.nextDouble() < row.chance()) {
-          count++;
-        }
-      }
-    }
-    return Math.multiplyExact(row.amount() / instances, count);
+    return sampling.amount();
   }
 }

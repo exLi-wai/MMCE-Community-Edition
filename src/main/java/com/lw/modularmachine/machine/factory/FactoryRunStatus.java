@@ -3,12 +3,10 @@ package com.lw.modularmachine.machine.factory;
 import com.lw.modularmachine.machine.recipe.FactoryRunResourceResult;
 import com.lw.modularmachine.machine.factory.FactoryThreadState.Reason;
 import com.lw.modularmachine.machine.factory.FactoryThreadState.State;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Exact diagnostic mapping shared by paid batch and individual-run advancement.
  */
-@ApiStatus.Internal
 record FactoryRunStatus(State state, Reason reason) {
   static FactoryRunStatus from(FactoryRunResourceResult result) {
     return of(switch (result) {
@@ -27,6 +25,7 @@ record FactoryRunStatus(State state, Reason reason) {
       case UPGRADE_ERROR -> Reason.UPGRADE_ERROR;
       case UPGRADE_PENDING -> Reason.UPGRADE_DATA_PENDING;
       case STALE -> Reason.STALE_RESOURCES;
+      case RESOURCE_PLANNING -> Reason.RESOURCE_PLANNING;
     });
   }
 

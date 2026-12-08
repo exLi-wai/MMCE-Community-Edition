@@ -5,7 +5,4 @@
  * published only with a valid Prepared catalog. This package does not choose
  * transaction outcomes or create a second production engine.
  */
-@ApiStatus.Internal
 package com.lw.modularmachine.integration.kubejs;
-
-import org.jetbrains.annotations.ApiStatus;

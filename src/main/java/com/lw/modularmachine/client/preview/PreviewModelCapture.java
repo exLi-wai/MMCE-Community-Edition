@@ -12,13 +12,11 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Render-thread block and fluid model capture. Workers only receive detached
  * quads.
  */
-@ApiStatus.Internal
 final class PreviewModelCapture {
   private static final float[] FACE_SHADE = {.5F, 1F, .8F, .8F, .6F, .6F};
   private static final Direction[] FACES = Direction.values();

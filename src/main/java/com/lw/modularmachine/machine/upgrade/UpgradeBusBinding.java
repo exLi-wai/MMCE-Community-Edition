@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -17,7 +16,6 @@ import net.minecraft.resources.ResourceLocation;
  * Binding intent only; live membership and all physical resources remain
  * server-owned.
  */
-@ApiStatus.Internal
 public record UpgradeBusBinding(BlockPos controller, ResourceLocation machine) {
   public static final int MAX_BINDINGS = 64;
 

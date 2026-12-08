@@ -6,7 +6,7 @@ import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkPortService;
 import com.lw.modularmachine.machine.controller.MachineControllerScriptDataService;
 import com.lw.modularmachine.machine.network.pattern.PatternJobs;
 import com.lw.modularmachine.machine.network.pattern.PatternDefinition;
@@ -26,26 +26,29 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.Set;
+import java.util.IdentityHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import org.jetbrains.annotations.ApiStatus;
-import java.util.stream.Stream;
 import com.lw.modularmachine.machine.factory.FactoryThreadPreset;
 import net.minecraft.resources.ResourceLocation;
+import java.util.Iterator;
+import java.util.Objects;
+import net.minecraft.server.MinecraftServer;
 
 /**
  * Internal recipe ownership and per-container source expansion. Cached
  * declarations contain no world authority; every use revalidates the live owner
  * and gateway.
  */
-@ApiStatus.Internal
 public final class PatternProductionService {
   private static final Map<StructureService.StructureSubject, OwnerState> OWNERS = new WeakHashMap<>();
-  private static final Map<RecipeCatalog, Map<Compatibility, Boolean>> COMPATIBILITY = new WeakHashMap<>();
-  private static final Map<MachineRecipe, Map<TickCosts, Declaration>> DECLARATIONS = new WeakHashMap<>();
+  private static final Map<RecipeCatalog, Map<Compatibility, ExportProof>> COMPATIBILITY = new WeakHashMap<>();
   private static final Map<PatternProviderBlockEntity, ProviderCache> PROVIDERS = new WeakHashMap<>();
+  private static final Map<PatternProviderBlockEntity, Set<ExportProof>> PROVIDER_PROOFS = new WeakHashMap<>();
+  private static final Map<PatternProviderBlockEntity, Object> PROVIDER_EPOCHS = new WeakHashMap<>();
 
   private record ProviderCache(
       UUID instance,
@@ -59,20 +62,11 @@ public final class PatternProductionService {
     private long structureRevision = -1;
     private List<Gateway> gateways = List.of();
     private final Map<String, WeakReference<RecipeCatalog>> catalogs = new HashMap<>();
+    private final Set<ExportProof> publications = Collections.newSetFromMap(new IdentityHashMap<>());
     private long rotation;
   }
 
   private record Gateway(BlockPos position, String selector) {
-  }
-
-  private record TickCosts(int duration, List<Integer> fluids) {
-    private TickCosts {
-      fluids = List.copyOf(fluids);
-    }
-
-    long totalPerTick(long amount) {
-      return Math.multiplyExact(amount, duration);
-    }
   }
 
   private record ProviderSelector(PatternProviderBlockEntity provider, String selector) {
@@ -82,18 +76,13 @@ public final class PatternProductionService {
   }
 
   private record Compatibility(
+      UUID providerInstance,
+      Object providerEpoch,
       PatternRecipeDefinition pattern,
       String selector,
       String lockedRecipe,
       String thread,
       UpgradeSnapshot upgrades) {
-  }
-
-  private record Declaration(
-      Map<String, Map<PatternResourceKey, Long>> inputs,
-      Map<PatternResourceKey, Long> outputs,
-      PatternIngredientInputs ingredients) {
-    private static final Declaration INVALID = new Declaration(Map.of(), Map.of(), PatternIngredientInputs.NONE);
   }
 
   /** Called with the actual ordinary or factory-thread context catalog. */
@@ -111,10 +100,18 @@ public final class PatternProductionService {
     }
     var state = OWNERS.computeIfAbsent(owner, ignored -> new OwnerState());
     boolean changed = refreshGateways(owner, level, state);
+    for (var proof : List.copyOf(state.publications)) {
+      changed |= !proof.current();
+    }
     state.catalogs.values().removeIf(reference -> reference.get() == null || !reference.get().isCurrent());
     String context = factoryThread == null ? "" : factoryThread;
     var previous = state.catalogs.get(context);
     if (previous == null || previous.get() != catalog) {
+      for (var proof : List.copyOf(state.publications)) {
+        if (proof.key.thread().equals(context)) {
+          proof.close();
+        }
+      }
       state.catalogs.put(context, new WeakReference<>(catalog));
       changed = true;
     }
@@ -253,6 +250,9 @@ public final class PatternProductionService {
     if (state.registration.get() == registration && state.structureRevision == revision) {
       return false;
     }
+    for (var proof : List.copyOf(state.publications)) {
+      proof.close();
+    }
     var gateways = new ArrayList<Gateway>();
     for (int index = 0; index < registration.pattern.definition.parts().size(); index++) {
       var position = registration.pattern.position(index);
@@ -296,10 +296,17 @@ public final class PatternProductionService {
 
   /** No matching current native recipe means no AE crafting promise. */
   public static boolean isCompatible(PatternProviderBlockEntity provider, PatternRecipeDefinition pattern) {
+    return compatibilityStatus(provider, pattern) == PatternCompatibilityProof.Status.MATCH;
+  }
+
+  /** A pending export is scheduled even when no input has ever been delivered. */
+  public static PatternCompatibilityProof.Status compatibilityStatus(PatternProviderBlockEntity provider, PatternRecipeDefinition pattern) {
     if (!(provider.getLevel() instanceof ServerLevel level) || !provider.canMutate()) {
-      return false;
+      return PatternCompatibilityProof.Status.NO_MATCH;
     }
     ServerThreadGuard.require(level, "Pattern export compatibility");
+    boolean pending = false;
+    boolean unsupported = false;
     for (var entry : OWNERS.entrySet()) {
       var owner = entry.getKey();
       if (owner.structureLevel() != level || !current(owner, level)) {
@@ -327,36 +334,43 @@ public final class PatternProductionService {
               }
             }
             String thread = owner instanceof FactoryControllerBlockEntity ? observed.getKey() : "";
-            var key = new Compatibility(pattern, gateway.selector(), locked, thread, upgrades);
-            var cache = COMPATIBILITY.computeIfAbsent(catalog, ignored -> new HashMap<>());
-            if (cache.size() >= 1024 && !cache.containsKey(key)) {
-              cache.clear();
-            }
-            boolean matches = cache.computeIfAbsent(key, ignored -> {
-              var recipes = catalog.recipes();
-              var candidates = key.lockedRecipe().isEmpty() ? recipes.candidates().stream() : recipes
-                  .candidate(key.lockedRecipe()).stream();
-              return candidates.anyMatch(candidate -> {
-                if (owner instanceof FactoryControllerBlockEntity factory
-                    && !FactoryThreadPreset
-                        .accepts(factory.structureMachineId(), key.thread(), ResourceLocation.parse(candidate.id()))) {
-                  return false;
+            var key = new Compatibility(provider.instanceId(), PROVIDER_EPOCHS.computeIfAbsent(provider, ignored -> new Object()),
+                pattern, gateway.selector(), locked, thread, upgrades);
+            var cache = COMPATIBILITY.computeIfAbsent(catalog, ignored -> new LinkedHashMap<>());
+            var proof = cache.get(key);
+            if (proof == null || !proof.current()) {
+              if (proof != null) {
+                proof.close();
+              }
+              if (cache.size() >= 1024) {
+                var entries = cache.entrySet().iterator();
+                while (entries.hasNext()) {
+                  var old = entries.next().getValue();
+                  if (old.status != PatternCompatibilityProof.Status.PENDING) {
+                    entries.remove();
+                    old.close();
+                    break;
+                  }
                 }
-                var recipe = catalog.definition(candidate.id());
-                return recipe != null
-                    && recipe.executionOptions().accepts(key.thread())
-                    && matches(pattern, gateway.selector(), recipe, upgrades, level.registryAccess());
-              });
-            });
-            if (matches) {
-              return true;
+              }
+              proof = new ExportProof(owner, state, catalog, provider, gateway.entity(), key);
+              cache.put(key, proof);
+              state.publications.add(proof);
+              PROVIDER_PROOFS.computeIfAbsent(provider, ignored -> Collections.newSetFromMap(new IdentityHashMap<>())).add(proof);
+              NetworkPortService.add(proof);
             }
+            if (proof.status == PatternCompatibilityProof.Status.MATCH) {
+              return PatternCompatibilityProof.Status.MATCH;
+            }
+            pending |= proof.status == PatternCompatibilityProof.Status.PENDING;
+            unsupported |= proof.status == PatternCompatibilityProof.Status.UNSUPPORTED;
           }
         }
       }
     }
 
-    return false;
+    return pending ? PatternCompatibilityProof.Status.PENDING
+        : unsupported ? PatternCompatibilityProof.Status.UNSUPPORTED : PatternCompatibilityProof.Status.NO_MATCH;
   }
 
   private static UpgradeSnapshot currentUpgrades(StructureService.StructureSubject owner, String threadId) {
@@ -376,6 +390,30 @@ public final class PatternProductionService {
     }
 
     return null;
+  }
+
+  public static void invalidateProvider(PatternProviderBlockEntity provider) {
+    PROVIDERS.remove(provider);
+    PROVIDER_EPOCHS.put(provider, new Object());
+    var proofs = PROVIDER_PROOFS.remove(provider);
+    if (proofs != null) {
+      for (var proof : List.copyOf(proofs)) {
+        proof.close();
+      }
+    }
+  }
+
+  public static void stopped() {
+    for (var state : OWNERS.values()) {
+      for (var proof : List.copyOf(state.publications)) {
+        proof.close();
+      }
+    }
+    OWNERS.clear();
+    COMPATIBILITY.clear();
+    PROVIDERS.clear();
+    PROVIDER_PROOFS.clear();
+    PROVIDER_EPOCHS.clear();
   }
 
   private static boolean contextCurrent(StructureService.StructureSubject owner, RecipeCatalog catalog, UpgradeSnapshot upgrades, ServerLevel level) {
@@ -398,6 +436,9 @@ public final class PatternProductionService {
     if (state == null) {
       return;
     }
+    for (var proof : List.copyOf(state.publications)) {
+      proof.close();
+    }
     for (var gateway : state.gateways) {
       if (!level.hasChunkAt(gateway.position())) {
         continue;
@@ -411,20 +452,20 @@ public final class PatternProductionService {
     }
   }
 
-  public static boolean matches(RecipeExecutionTicket ticket, MachineRecipe recipe, String factoryThread) {
+  public static PatternCompatibilityProof prepareMatch(RecipeExecutionTicket ticket, MachineRecipe recipe, String factoryThread) {
     ticket.requireServerThread();
     var source = ticket.patternSource();
     if (source == null || source.container() == null) {
-      return true;
+      return PatternCompatibilityProof.terminal(PatternCompatibilityProof.Status.MATCH);
     }
     if (source.definition() == null || recipe == null) {
-      return false;
+      return PatternCompatibilityProof.terminal(PatternCompatibilityProof.Status.NO_MATCH);
     }
     var upgrades = ticket.owner() instanceof MachineControllerBlockEntity ? ticket
         .ordinaryUpgrades() : currentUpgrades(ticket.owner(), factoryThread);
 
-    return upgrades != null
-        && matches(source.definition(), source.selector(), recipe, upgrades, ticket.level().registryAccess());
+    return upgrades == null ? PatternCompatibilityProof.terminal(PatternCompatibilityProof.Status.NO_MATCH)
+        : prepareMatch(source.definition(), source.selector(), recipe, upgrades, ticket.level().registryAccess());
   }
 
   /**
@@ -445,120 +486,251 @@ public final class PatternProductionService {
     return fixed ? Math.min(limit, 1) : limit;
   }
 
-  static boolean matches(PatternRecipeDefinition pattern, String selector, MachineRecipe recipe, UpgradeSnapshot upgrades, HolderLookup.Provider registries) {
-    TickCosts costs;
-    try {
-      costs = new TickCosts(
-          upgrades.durationFor(recipe.duration()),
-          recipe.fluidPerTickInputs().stream()
-              .map(row -> Math.toIntExact(upgrades.fluidPerTick(row.stack().getAmount()))).toList());
-    } catch (IllegalArgumentException | ArithmeticException invalid) {
-      return false;
-    }
-    var cache = DECLARATIONS.computeIfAbsent(recipe, ignored -> new HashMap<>());
-    if (cache.size() >= 64 && !cache.containsKey(costs)) {
-      cache.clear();
-    }
-    var declaration = cache.computeIfAbsent(costs, ignored -> declaration(recipe, costs, registries));
-    if (declaration == Declaration.INVALID) {
-      return false;
-    }
-    var input = declaration.inputs().getOrDefault(selector, Map.of());
-
-    return declaration.ingredients().resolve(pattern.inputs(), input, selector, registries)
-        .filter(resolved -> pattern.matchesNativeDeclaration(resolved, declaration.outputs())).isPresent();
+  static PatternCompatibilityProof prepareMatch(PatternRecipeDefinition pattern, String selector, MachineRecipe recipe, UpgradeSnapshot upgrades, HolderLookup.Provider registries) {
+    return new MatchAttempt(pattern, selector, recipe, upgrades, registries);
   }
 
-  private static Declaration declaration(MachineRecipe recipe, TickCosts costs, HolderLookup.Provider registries) {
-    var inputs = new HashMap<String, Map<PatternResourceKey, Long>>();
-    var outputs = new HashMap<PatternResourceKey, Long>();
-    try {
-      if (!recipe.itemPayments().isEmpty()
-          || !recipe.triggeredResources().isEmpty()
-          || !recipe.ingredientArrays().randomOutputs().isEmpty()
-          || !recipe.triggeredResources().rows().isEmpty()
-          || recipe.inputs().stream().anyMatch(row -> row.minimumAmount() != row.amount())
-          || recipe.outputs().stream().anyMatch(row -> row.minimumAmount() != row.amount())
-          || recipe.outputs().stream().anyMatch(ItemAmount::ignoreOutputCheck)
-          || recipe.fluidOutputRequirements().stream().anyMatch(value -> value.ignoreOutputCheck())
-          || recipe.chemicals().outputs().stream().anyMatch(value -> value.ignoreOutputCheck())
-          || recipe.fluidInputRequirements().stream().anyMatch(value -> value.chance() != 1)
-          || recipe.fluidOutputRequirements().stream().anyMatch(value -> value.chance() != 1)
-          || recipe.fluidPerTickInputs().stream().anyMatch(value -> value.chance() != 1)
-          || !recipe.fluidPerTickOutputs().isEmpty()
-          || !recipe.chemicals().perTickOutputs().isEmpty()
-          || Stream.of(recipe.chemicals().inputs(), recipe.chemicals().outputs(), recipe.chemicals().perTick())
-              .flatMap(List::stream).anyMatch(value -> value.chance() != 1)
-          || recipe.scriptOptions().itemCallbacks().stream().anyMatch(value -> !value.modifiers().isEmpty())) {
-        return Declaration.INVALID;
+  private static final class MatchAttempt implements PatternCompatibilityProof {
+    private final PatternRecipeDefinition pattern;
+    private final String selector;
+    private final MachineRecipe recipe;
+    private final HolderLookup.Provider registries;
+    private final PatternNativeDeclarationProof nativeDeclaration;
+    private Iterator<Map.Entry<PatternResourceKey, Long>> outputs;
+    private PatternCompatibilityProof ingredients;
+    private Status status = Status.PENDING;
+
+    private MatchAttempt(PatternRecipeDefinition pattern, String selector, MachineRecipe recipe, UpgradeSnapshot upgrades, HolderLookup.Provider registries) {
+      this.pattern = pattern;
+      this.selector = selector;
+      this.recipe = recipe;
+      this.registries = registries;
+      nativeDeclaration = new PatternNativeDeclarationProof(recipe, upgrades, registries);
+    }
+
+    @Override
+    public Status status() {
+      return status;
+    }
+
+    @Override
+    public int advance(int budget) {
+      if (budget < 0) {
+        throw new IllegalArgumentException("Negative pattern match budget");
       }
-      var ingredients = PatternIngredientInputs.capture(recipe.ingredientArrays().inputs(), registries);
-      for (var item : recipe.inputs()) {
-        if (item.chance() != 1 || item.ignoresComponents()) {
-          return Declaration.INVALID;
+      int used = 0;
+      while (status == Status.PENDING && used < budget) {
+        if (!nativeDeclaration.complete()) {
+          used += nativeDeclaration.advance(budget - used);
+          if (nativeDeclaration.complete() && !nativeDeclaration.supported()) {
+            status = Status.UNSUPPORTED;
+          }
+        } else if (ingredients != null) {
+          int work = ingredients.advance(budget - used);
+          used += work;
+          status = ingredients.status();
+          if (work == 0 && status == Status.PENDING) {
+            break;
+          }
+        } else {
+          used++;
+          if (outputs == null) {
+            outputs = pattern.outputs().entrySet().iterator();
+          } else if (!outputs.hasNext()) {
+            status = Status.NO_MATCH;
+          } else {
+            var output = outputs.next();
+            if (Objects.equals(nativeDeclaration.outputs().get(output.getKey()), output.getValue())) {
+              ingredients = new PatternIngredientInputs(recipe.inputs(), recipe.ingredientArrays().inputs(),
+                  recipe.scriptOptions().itemCallbacks()).begin(pattern.inputs(), nativeDeclaration.inputs(selector), selector, registries);
+            }
+          }
         }
-        add(
-            inputs.computeIfAbsent(item.selector(), ignored -> new HashMap<>()),
-            new NetworkPortResource.Item(item.prototype(registries)),
-            item.amount(),
-            registries);
       }
-      for (var item : recipe.outputs()) {
-        if (item.chance() != 1 || item.ignoresComponents()) {
-          return Declaration.INVALID;
-        }
-        add(outputs, new NetworkPortResource.Item(item.prototype(registries)), item.amount(), registries);
+
+      return used;
+    }
+
+    @Override
+    public void close() {
+      if (ingredients != null) {
+        ingredients.close();
       }
-      for (var row : recipe.fluidInputRequirements()) {
-        var fluid = row.stack();
-        add(
-            inputs.computeIfAbsent(row.selector(recipe.selectors().fluidInput()), ignored -> new HashMap<>()),
-            new NetworkPortResource.Fluid(fluid),
-            fluid.getAmount(),
-            registries);
-      }
-      for (var fluid : recipe.fluidOutputs()) {
-        add(outputs, new NetworkPortResource.Fluid(fluid), fluid.getAmount(), registries);
-      }
-      for (int index = 0; index < recipe.fluidPerTickInputs().size(); index++) {
-        var row = recipe.fluidPerTickInputs().get(index);
-        var perTick = row.stack();
-        add(
-            inputs.computeIfAbsent(row.selector(recipe.selectors().fluidPerTick()), ignored -> new HashMap<>()),
-            new NetworkPortResource.Fluid(perTick),
-            costs.totalPerTick(costs.fluids().get(index)),
-            registries);
-      }
-      for (var chemical : recipe.chemicals().inputs()) {
-        add(
-            inputs.computeIfAbsent(chemical.selector(), ignored -> new HashMap<>()),
-            new NetworkPortResource.Chemical(chemical.chemical()),
-            chemical.amount(),
-            registries);
-      }
-      for (var chemical : recipe.chemicals().outputs()) {
-        add(outputs, new NetworkPortResource.Chemical(chemical.chemical()), chemical.amount(), registries);
-      }
-      for (var chemical : recipe.chemicals().perTick()) {
-        add(
-            inputs.computeIfAbsent(chemical.selector(), ignored -> new HashMap<>()),
-            new NetworkPortResource.Chemical(chemical.chemical()),
-            costs.totalPerTick(chemical.amount()),
-            registries);
-      }
-      inputs.replaceAll((selector, resources) -> Map.copyOf(resources));
-      return new Declaration(Map.copyOf(inputs), Map.copyOf(outputs), ingredients);
-    } catch (IllegalArgumentException | ArithmeticException invalid) {
-      return Declaration.INVALID;
     }
   }
 
-  private static void add(Map<PatternResourceKey, Long> target, NetworkPortResource resource, long amount, HolderLookup.Provider registries) {
-    if (amount <= 0) {
-      throw new IllegalArgumentException("Nonpositive native pattern quantity");
+  /** One elementary declaration step in the existing shared network queue. */
+  private static final class ExportProof implements NetworkPortService.Work {
+    private final WeakReference<StructureService.StructureSubject> owner;
+    private final OwnerState ownerState;
+    private final WeakReference<RecipeCatalog> catalog;
+    private final WeakReference<PatternProviderBlockEntity> provider;
+    private final WeakReference<BlockEntity> gateway;
+    private final WeakReference<StructureService.Registration> registration;
+    private final long structureRevision;
+    private final long bindingRevision;
+    private final Compatibility key;
+    private PatternCompatibilityProof proof;
+    private PatternCompatibilityProof.Status status = PatternCompatibilityProof.Status.PENDING;
+    private int candidateIndex;
+    private boolean unsupported;
+    private boolean closed;
+
+    private ExportProof(StructureService.StructureSubject owner, OwnerState ownerState, RecipeCatalog catalog, PatternProviderBlockEntity provider, BlockEntity gateway, Compatibility key) {
+      this.owner = new WeakReference<>(owner);
+      this.ownerState = ownerState;
+      this.catalog = new WeakReference<>(catalog);
+      this.provider = new WeakReference<>(provider);
+      this.gateway = new WeakReference<>(gateway);
+      registration = new WeakReference<>(owner.structureRegistration());
+      structureRevision = owner.structureRegistration().verifier.revision();
+      bindingRevision = gateway instanceof PatternMirrorBlockEntity mirror ? mirror.bindingRevision() : 0;
+      this.key = key;
     }
-    target.merge(PatternResourceKey.capture(resource, registries), amount, Math::addExact);
+
+    @Override
+    public MinecraftServer server() {
+      var provider = this.provider.get();
+      return provider != null && provider.getLevel() instanceof ServerLevel level ? level.getServer() : null;
+    }
+
+    @Override
+    public boolean current() {
+      boolean valid = contextCurrent();
+      if (!valid) {
+        close();
+      }
+
+      return valid;
+    }
+
+    private boolean contextCurrent() {
+      var owner = this.owner.get();
+      var provider = this.provider.get();
+      var gateway = this.gateway.get();
+      var catalog = this.catalog.get();
+      if (closed || owner == null || provider == null || gateway == null || catalog == null
+          || !(provider.getLevel() instanceof ServerLevel level)
+          || owner.structureLevel() != level || !PatternProductionService.current(owner, level)
+          || OWNERS.get(owner) != ownerState || owner.structureRegistration() != registration.get()
+          || owner.structureRegistration().verifier.revision() != structureRevision
+          || !catalog.isCurrent() || !provider.instanceId().equals(key.providerInstance())
+          || PROVIDER_EPOCHS.get(provider) != key.providerEpoch()
+          || provider.isRemoved() || !provider.schemaSupported()
+          || !level.hasChunkAt(provider.getBlockPos()) || level.getBlockEntity(provider.getBlockPos()) != provider
+          || gateway.isRemoved() || gateway.getLevel() != level || !level.hasChunkAt(gateway.getBlockPos())
+          || level.getBlockEntity(gateway.getBlockPos()) != gateway) {
+        return false;
+      }
+      if (gateway instanceof PatternMirrorBlockEntity mirror
+          && (mirror.bindingRevision() != bindingRevision || mirror.resolveProvider().orElse(null) != provider)) {
+        return false;
+      }
+      var observed = ownerState.catalogs.get(key.thread());
+      if (observed == null || observed.get() != catalog
+          || !key.upgrades().equals(currentUpgrades(owner, key.thread()))
+          || !PatternProductionService.contextCurrent(owner, catalog, key.upgrades(), level)) {
+        return false;
+      }
+      if (owner instanceof FactoryControllerBlockEntity factory) {
+        var thread = factory.scheduler().channel(key.thread());
+        String locked = thread.lockedRecipe() == null ? "" : thread.lockedRecipe().toString();
+        return key.lockedRecipe().equals(locked);
+      }
+
+      return true;
+    }
+
+    @Override
+    public void networkStep() {
+      try {
+        advance();
+      } catch (RuntimeException failure) {
+        close();
+        throw failure;
+      }
+    }
+
+    private void advance() {
+      if (!current()) {
+        close();
+        return;
+      }
+      if (status != PatternCompatibilityProof.Status.PENDING) {
+        NetworkPortService.remove(this);
+        return;
+      }
+      if (proof != null) {
+        proof.advance(1);
+        if (proof.status() == PatternCompatibilityProof.Status.MATCH) {
+          complete(PatternCompatibilityProof.Status.MATCH);
+        } else if (proof.status() != PatternCompatibilityProof.Status.PENDING) {
+          unsupported |= proof.status() == PatternCompatibilityProof.Status.UNSUPPORTED;
+          proof.close();
+          proof = null;
+          candidateIndex++;
+        }
+        return;
+      }
+      var catalog = this.catalog.get();
+      var candidates = key.lockedRecipe().isEmpty() ? catalog.recipes().candidates()
+          : catalog.recipes().candidate(key.lockedRecipe()).stream().toList();
+      if (candidateIndex == candidates.size()) {
+        complete(unsupported ? PatternCompatibilityProof.Status.UNSUPPORTED : PatternCompatibilityProof.Status.NO_MATCH);
+        return;
+      }
+      var candidate = candidates.get(candidateIndex);
+      var owner = this.owner.get();
+      var recipe = catalog.definition(candidate.id());
+      if (!key.lockedRecipe().isEmpty() && !key.lockedRecipe().equals(candidate.id())
+          || recipe == null || !recipe.executionOptions().accepts(key.thread())
+          || owner instanceof FactoryControllerBlockEntity factory
+              && !FactoryThreadPreset.accepts(factory.structureMachineId(), key.thread(), ResourceLocation.parse(candidate.id()))) {
+        candidateIndex++;
+        return;
+      }
+      proof = prepareMatch(key.pattern(), key.selector(), recipe, key.upgrades(), owner.structureLevel().registryAccess());
+    }
+
+    private void complete(PatternCompatibilityProof.Status result) {
+      status = result;
+      if (proof != null) {
+        proof.close();
+      }
+      proof = null;
+      NetworkPortService.remove(this);
+      if (result == PatternCompatibilityProof.Status.MATCH && current()) {
+        provider.get().connection().patternsChanged();
+      }
+    }
+
+    private void close() {
+      if (closed) {
+        return;
+      }
+      closed = true;
+      if (proof != null) {
+        proof.close();
+      }
+      proof = null;
+      NetworkPortService.remove(this);
+      ownerState.publications.remove(this);
+      var provider = this.provider.get();
+      var proofs = PROVIDER_PROOFS.get(provider);
+      if (proofs != null) {
+        proofs.remove(this);
+        if (proofs.isEmpty()) {
+          PROVIDER_PROOFS.remove(provider);
+        }
+      }
+      var catalog = this.catalog.get();
+      var cache = COMPATIBILITY.get(catalog);
+      if (cache != null) {
+        cache.remove(key, this);
+      }
+    }
   }
+
 
   /**
    * Content changes wake only controllers that currently reference this physical

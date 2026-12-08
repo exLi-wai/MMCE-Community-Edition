@@ -39,13 +39,11 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Internal client design session. Drafts confer no server-side write authority.
  */
-@ApiStatus.Internal
 @EventBusSubscriber(modid = "mmcece", value = Dist.CLIENT)
 public final class RangedSelectionClient {
   public enum Target {

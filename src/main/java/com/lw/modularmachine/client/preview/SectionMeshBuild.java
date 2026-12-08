@@ -7,13 +7,11 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * One cache-owned capture, packing and partial GPU upload; close releases
  * unadopted pages.
  */
-@ApiStatus.Internal
 final class SectionMeshBuild implements AutoCloseable {
 
   final PreviewRenderScene.Section section;

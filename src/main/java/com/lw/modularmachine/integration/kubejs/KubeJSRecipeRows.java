@@ -3,6 +3,7 @@ package com.lw.modularmachine.integration.kubejs;
 import com.lw.modularmachine.api.recipe.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.FluidRequirement;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
+import com.lw.modularmachine.api.recipe.ItemAllocationMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -10,13 +11,11 @@ import java.util.LinkedHashMap;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Mutable rows owned by one recipe builder, detached from the script-provided
  * stacks.
  */
-@ApiStatus.Internal
 final class KubeJSRecipeRows {
   private KubeJSRecipeRows() {
   }
@@ -34,6 +33,7 @@ final class KubeJSRecipeRows {
     boolean ignoreOutputCheck;
     String selector = "";
     String match = "exact";
+    ItemAllocationMode allocation = ItemAllocationMode.AUTO;
     ItemStack preview;
     ResourceLocation checker;
     RecipeItemCallbacks.Checker inlineChecker;

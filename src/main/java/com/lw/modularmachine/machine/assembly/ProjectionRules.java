@@ -15,12 +15,10 @@ import java.util.List;
 import java.util.concurrent.CancellationException;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.properties.Property;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal, pure projection intent; selected groups are never production proof.
  */
-@ApiStatus.Internal
 public final class ProjectionRules {
   private static final int MAX_WORK = 8_388_608;
   private static final int MAX_TOTAL_ALTERNATIVES = 1_048_576;

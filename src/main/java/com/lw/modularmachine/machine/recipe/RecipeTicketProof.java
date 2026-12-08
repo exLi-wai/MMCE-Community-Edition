@@ -9,19 +9,28 @@ import com.lw.modularmachine.machine.controller.MachineControllerScriptDataServi
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity.Snapshot;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity;
+import com.lw.modularmachine.machine.PortKind;
 import com.lw.modularmachine.machine.structure.StructureService;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.machine.recipe.RecipeResourceCapture.CaptureMode;
+import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket.Fence;
+import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket.Invalidation;
+import java.util.Set;
 
 /**
  * Original structure/script/upgrade/parallel/interface proofs shared by grouped
  * ticket views.
  */
-@ApiStatus.Internal
 final class RecipeTicketProof {
+  interface PortImageFence {
+    int expectedPortCount();
+    boolean matches(int index, RecipePortSnapshot port);
+    void beginValidation();
+    void reject();
+  }
+
   final MachineControllerBlockEntity controller;
   final StructureService.StructureSubject owner;
   final ServerLevel level;
@@ -58,24 +67,26 @@ final class RecipeTicketProof {
   record SmartSnapshot(BlockPos position, SmartInterfaceBlockEntity identity, SmartInterfaceBinding binding) {
   }
 
-  RecipeTicketProof(RecipeTicketProof outputs, List<RecipePortSnapshot> ports, long tick) {
-    if (outputs.mode != CaptureMode.OUTPUTS) {
-      throw new IllegalArgumentException("Expected a paid output ticket");
-    }
-    owner = outputs.owner;
-    controller = outputs.controller;
-    level = outputs.level;
-    registration = outputs.registration;
-    structureRevision = outputs.structureRevision;
-    scriptRevision = outputs.scriptRevision;
+  RecipeTicketProof(RecipeTicketProof source, List<RecipePortSnapshot> ports, long tick) {
+    this(source, ports, tick, null);
+  }
+
+  RecipeTicketProof(RecipeTicketProof source, List<RecipePortSnapshot> ports, long tick, PortKind groupKind) {
+    owner = source.owner;
+    controller = source.controller;
+    level = source.level;
+    registration = source.registration;
+    structureRevision = source.structureRevision;
+    scriptRevision = source.scriptRevision;
     capturedTick = tick;
     this.ports = ports;
-    mode = outputs.mode;
-    interfaces = outputs.interfaces;
-    groups = outputs.groups;
-    parallel = outputs.parallel;
-    ordinaryUpgrades = outputs.ordinaryUpgrades;
-    patternSources = outputs.patternSources;
+    mode = source.mode;
+    interfaces = source.interfaces;
+    groups = groupKind == null ? source.groups : source.groups.stream()
+        .filter(group -> group.port().kind() == groupKind).toList();
+    parallel = source.parallel;
+    ordinaryUpgrades = source.ordinaryUpgrades;
+    patternSources = source.patternSources;
   }
 
   record GroupStamp(String part, MachinePortBlockEntity port, int group, long revision) {
@@ -95,46 +106,97 @@ final class RecipeTicketProof {
   }
 
   boolean matchesDependencies(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents, boolean preparation) {
-    if (patternSource != null && !patternSource.current()) {
-      return false;
+    return matchesDependencies(patternSource, contents, compareContents, preparation, null);
+  }
+
+  boolean matchesDependencies(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents, boolean preparation, PortImageFence portImageFence) {
+    return firstInvalidation(patternSource, contents, compareContents, preparation, portImageFence) == null;
+  }
+
+  Invalidation firstInvalidation(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents, boolean preparation) {
+    return firstInvalidation(patternSource, contents, compareContents, preparation, null);
+  }
+
+  Invalidation firstInvalidation(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents, boolean preparation, PortImageFence portImageFence) {
+    return firstInvalidation(patternSource, contents, compareContents, preparation, portImageFence, null);
+  }
+
+  Invalidation firstInvalidation(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents, boolean preparation, PortImageFence portImageFence, Set<ItemResourceKey> preparationOutputKeys) {
+    return firstInvalidation(
+        patternSource,
+        contents,
+        compareContents,
+        preparation,
+        portImageFence,
+        preparationOutputKeys,
+        false);
+  }
+
+  /**
+   * Context fences for detached planning; deliberately grants no content
+   * authority.
+   */
+  Invalidation preparationContextInvalidation(PatternInputSource patternSource, List<RecipePortSnapshot> contents) {
+    return firstInvalidation(patternSource, contents, false, false, null, null, true);
+  }
+
+  private Invalidation firstInvalidation(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents, boolean preparation, PortImageFence portImageFence, Set<ItemResourceKey> preparationOutputKeys, boolean contextOnly) {
+    if (patternSource != null && !(contextOnly ? patternSource.contextCurrent() : patternSource.current())) {
+      return invalid(Fence.PATTERN_SOURCE);
     }
     if (scriptRevision >= 0 && MachineControllerScriptDataService.revision(owner) != scriptRevision) {
-      return false;
+      return new Invalidation(Fence.SCRIPT, "", scriptRevision, MachineControllerScriptDataService.revision(owner));
     }
     if (ordinaryUpgrades != null && !controller.upgradeSnapshotCurrent(ordinaryUpgrades)) {
-      return false;
+      return invalid(Fence.UPGRADES);
     }
     if (mode == CaptureMode.ALL
         && owner instanceof FactoryControllerBlockEntity factory
         && !factory.upgradeRestrictionsCurrent()) {
-      return false;
+      return invalid(Fence.UPGRADES);
     }
     if (parallel != null && !parallel.current()) {
-      return false;
+      return invalid(Fence.PARALLEL);
     }
     if (owner instanceof MachineControllerBlockEntity ordinary) {
       if (ordinary.registration() != registration
           || registration.verifier.revision() != structureRevision
           || !ordinary.canCommitProduction()) {
-        return false;
+        return new Invalidation(Fence.STRUCTURE, "", structureRevision, registration.verifier.revision());
       }
     } else if (owner.structureLevel() != level
         || owner.structureRegistration() != registration
         || registration.verifier.revision() != structureRevision
         || !owner.revalidateStructure(registration)) {
-      return false;
+      return new Invalidation(Fence.STRUCTURE, "", structureRevision, registration.verifier.revision());
     }
     for (var snapshot : interfaces) {
       if (!level.hasChunkAt(snapshot.position())
           || level.getBlockEntity(snapshot.position()) != snapshot.identity()
           || snapshot.identity().read(owner, snapshot.binding().type()).orElse(null) != snapshot.binding()) {
-        return false;
+        return invalid(Fence.INTERFACE);
+      }
+    }
+    if (portImageFence != null && contents.size() != portImageFence.expectedPortCount()) {
+      portImageFence.reject();
+      return new Invalidation(Fence.PORT_STAMP, "", portImageFence.expectedPortCount(), contents.size());
+    }
+    long[] itemRevisions = preparation ? new long[contents.size()] : null;
+    if (itemRevisions != null) {
+      for (int index = 0; index < contents.size(); index++) {
+        var port = contents.get(index);
+        itemRevisions[index] = projectedItem(port, preparationOutputKeys) ? port.identity().resourceRevision() : -1;
       }
     }
     if (compareContents) {
-      for (var port : contents) {
-        if (!(preparation ? port.matchesPreparation(level) : port.matches(level))) {
-          return false;
+      for (int index = 0; index < contents.size(); index++) {
+        var port = contents.get(index);
+        if (!(preparation ? port.matchesPreparation(level, preparationOutputKeys) : port.matches(level))) {
+          return portInvalid(Fence.PORT_CONTENTS, port);
+        }
+        if (portImageFence != null && !portImageFence.matches(index, port)) {
+          portImageFence.reject();
+          return portInvalid(Fence.PORT_STAMP, port);
         }
       }
     }
@@ -142,9 +204,14 @@ final class RecipeTicketProof {
     // after all content
     // reads.
     for (var port : contents) {
-      if (!(preparation ? port.samePreparationStamp(level) : port.sameLiveStamp(level))
-          || !port.patternInput() && port.identity().resourceTransactionInProgress()) {
-        return false;
+      boolean current;
+      if (contextOnly) {
+        current = port.preparationContextStampCurrent(level);
+      } else {
+        current = preparation ? port.samePreparationStamp(level, preparationOutputKeys) : port.sameLiveStamp(level);
+      }
+      if (!current || !port.patternInput() && port.identity().resourceTransactionInProgress()) {
+        return portInvalid(Fence.PORT_STAMP, port);
       }
     }
     boolean qualified;
@@ -158,27 +225,70 @@ final class RecipeTicketProof {
           && registration.canCommit(level);
     }
     if (!qualified) {
-      return false;
+      return new Invalidation(Fence.STRUCTURE, "", structureRevision, registration.verifier.revision());
     }
     for (var snapshot : interfaces) {
       if (!level.hasChunkAt(snapshot.position())
           || level.getBlockEntity(snapshot.position()) != snapshot.identity()
           || !snapshot.identity().matchesBinding(snapshot.binding())) {
-        return false;
+        return invalid(Fence.INTERFACE);
       }
     }
 
     for (var group : groups) {
       if (!group.current(level)) {
-        return false;
+        return new Invalidation(Fence.INPUT_GROUP, group.part(), group.revision(), group.port().groupRevision());
       }
     }
-    return (scriptRevision < 0 || MachineControllerScriptDataService.revision(owner) == scriptRevision)
-        && (ordinaryUpgrades == null || controller.upgradeSnapshotCurrent(ordinaryUpgrades))
-        && (parallel == null || parallel.current())
-        && (mode != CaptureMode.ALL
-            || !(owner instanceof FactoryControllerBlockEntity factory)
-            || factory.upgradeRestrictionsCurrent());
+    if (scriptRevision >= 0 && MachineControllerScriptDataService.revision(owner) != scriptRevision) {
+      return new Invalidation(Fence.SCRIPT, "", scriptRevision, MachineControllerScriptDataService.revision(owner));
+    }
+    if (ordinaryUpgrades != null && !controller.upgradeSnapshotCurrent(ordinaryUpgrades)
+        || mode == CaptureMode.ALL
+            && owner instanceof FactoryControllerBlockEntity factory
+            && !factory.upgradeRestrictionsCurrent()) {
+      return invalid(Fence.UPGRADES);
+    }
+    if (parallel != null && !parallel.current()) {
+      return invalid(Fence.PARALLEL);
+    }
+    if (contextOnly) {
+      if (patternSource != null && !patternSource.contextStampCurrent()) {
+        return invalid(Fence.PATTERN_SOURCE);
+      }
+      // Owner predicates may reenter or replace a port. Recheck the plain
+      // address context after them without invoking item component comparators.
+      for (var port : contents) {
+        if (!port.preparationContextStampCurrent(level)) {
+          return portInvalid(Fence.PORT_STAMP, port);
+        }
+      }
+    }
+    // The owner predicates above can also compare components or reenter. This
+    // final item stamp deliberately invokes no component comparator.
+    if (itemRevisions != null) {
+      for (int index = 0; index < contents.size(); index++) {
+        var port = contents.get(index);
+        if (projectedItem(port, preparationOutputKeys) && !port.sameItemPreparationStamp(level, itemRevisions[index])) {
+          return portInvalid(Fence.PORT_STAMP, port);
+        }
+      }
+    }
+    return null;
+  }
+
+  private static boolean projectedItem(RecipePortSnapshot port, Set<ItemResourceKey> outputKeys) {
+    return !port.patternInput()
+        && (port.kind() == PortKind.ITEM_INPUT || port.kind() == PortKind.ITEM_OUTPUT && outputKeys != null);
+  }
+
+  private Invalidation invalid(Fence fence) {
+    return new Invalidation(fence, "", -1, -1);
+  }
+
+  private static Invalidation portInvalid(Fence fence, RecipePortSnapshot port) {
+    long actual = port.patternInput() ? -1 : port.identity().resourceRevision();
+    return new Invalidation(fence, port.partId(), port.revision(), actual);
   }
 
 }

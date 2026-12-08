@@ -9,10 +9,8 @@ import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal deterministic source-first order for machine recipe copies. */
-@ApiStatus.Internal
 final class RecipeAdapterDependencies {
   private RecipeAdapterDependencies() {
   }

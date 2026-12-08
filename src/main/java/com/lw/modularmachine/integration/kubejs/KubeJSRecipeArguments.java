@@ -11,13 +11,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.Nullable;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Exact server recipe argument conversion; declaration errors retain their
  * original meaning.
  */
-@ApiStatus.Internal
 final class KubeJSRecipeArguments {
   private KubeJSRecipeArguments() {
   }

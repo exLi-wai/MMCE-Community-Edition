@@ -21,13 +21,11 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
-import org.jetbrains.annotations.ApiStatus;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /** Shared GUI projection, clipping, picking and mesh ownership. */
-@ApiStatus.Internal
 @EventBusSubscriber(modid = "mmcece", value = Dist.CLIENT)
 public final class CachedPreviewRenderer implements PreviewRenderer {
   private static final Map<CachedPreviewRenderer, WeakReference<Screen>> VISIBLE = new IdentityHashMap<>();

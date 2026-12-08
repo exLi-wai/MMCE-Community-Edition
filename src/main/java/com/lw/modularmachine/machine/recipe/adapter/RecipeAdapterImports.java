@@ -21,12 +21,10 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal, detached additions validated before one prospective publication.
  */
-@ApiStatus.Internal
 public final class RecipeAdapterImports {
   public record Generated(
       Map<ResourceLocation, MachineRecipe> recipes,

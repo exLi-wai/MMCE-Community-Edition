@@ -30,6 +30,25 @@ class RecipeItemPaymentsTest {
   }
 
   @Test
+  void jointOrdinaryCapacityLeavesEnoughItemsForOrderedToolDamage() {
+    assertEquals(
+        1,
+        RecipeItemPayments.minimumToolItems(3, 10, 0, new long[] {1}, new int[] {1}));
+    assertEquals(
+        2,
+        RecipeItemPayments.minimumToolItems(3, 10, 0, new long[] {11}, new int[] {1}));
+    assertEquals(
+        2,
+        RecipeItemPayments.minimumToolItems(3, 10, 0, new long[] {2, 1}, new int[] {6, 1}));
+    assertEquals(1, RecipeItemPayments.ordinaryCapacity(3, 2, 0, false));
+    assertEquals(0, RecipeItemPayments.ordinaryCapacity(3, 2, 1, false));
+    assertEquals(0, RecipeItemPayments.ordinaryCapacity(1, 0, 1, true));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> RecipeItemPayments.ordinaryCapacity(1, 1, 1, false));
+  }
+
+  @Test
   void independentFuelPaymentsDiscardEachRunsExcessHeat() {
     var independent = new RecipeItemPayments.FuelDemand(1000, 3);
     assertEquals(1, independent.consume(1, 1600));

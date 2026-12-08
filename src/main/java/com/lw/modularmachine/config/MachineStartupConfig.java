@@ -7,13 +7,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.ModConfigSpec;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal startup registration policy; live edits only affect restart
  * diagnostics.
  */
-@ApiStatus.Internal
 public final class MachineStartupConfig {
   public static final String FILE_NAME = "modularmachinery/mmcece-startup.toml";
   public static final String ENABLED_PATH = "factory-system.enable-factory-controller-bydefault";

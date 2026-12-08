@@ -10,11 +10,9 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import org.jetbrains.annotations.ApiStatus;
 import java.nio.charset.CharacterCodingException;
 
 /** Bounded client presentation copy; it never replaces server script state. */
-@ApiStatus.Internal
 public record ControllerVisualData(ResourceLocation machine, long revision, String customData) {
   private static final String KEY = "controller_visual_data";
   private static final int SCHEMA = 1;

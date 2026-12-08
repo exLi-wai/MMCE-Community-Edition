@@ -22,13 +22,11 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.neoforge.common.NeoForge;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Ordered common bootstrap; startup config and integrations precede content
  * declarations.
  */
-@ApiStatus.Internal
 public final class MachineBootstrap {
   private MachineBootstrap() {
   }

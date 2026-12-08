@@ -5,12 +5,10 @@ import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal ownership persistence, independent of production and script data.
  */
-@ApiStatus.Internal
 public final class ControllerOwnershipState {
   private static final String NBT_KEY = "owner";
   private static final ControllerOwnershipState EMPTY = new ControllerOwnershipState(null, null);

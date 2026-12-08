@@ -2,6 +2,7 @@ package com.lw.modularmachine.machine.recipe;
 
 import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
+import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.machine.recipe.search.ItemOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
@@ -9,40 +10,48 @@ import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal unpaid, main-thread output preparation reused by the start
  * transaction.
  */
-@ApiStatus.Internal
-final class PreparedRecipeOutputs {
+final class PreparedRecipeOutputs implements AutoCloseable {
   private final RecipeStartPlan plan;
   private final MachineRecipe recipe;
   private final String thread;
+  private final UpgradeSnapshot upgrades;
   private final boolean aggregate;
   private int instances;
-  private final List<FrozenRecipeRun> runs = new ArrayList<>();
+  private final List<PreparedRecipeStart> starts = new ArrayList<>();
+  private FrozenRecipeFactory.Preparation draft;
   private RecipeExecutionTicket outputs;
-  private RecipePlanner.Session<ItemResourceKey> placement;
+  private ItemOutputLayout.Planning placement;
   private boolean admitted;
   private int remainingBudget;
 
-  PreparedRecipeOutputs(RecipeStartPlan plan, MachineRecipe recipe, String thread, int instances) {
+  PreparedRecipeOutputs(RecipeStartPlan plan, MachineRecipe recipe, String thread, int instances, UpgradeSnapshot upgrades) {
     this.plan = plan;
     this.recipe = recipe;
     this.thread = thread;
+    this.upgrades = Objects.requireNonNull(upgrades, "upgrades");
     this.instances = instances;
     aggregate = plan.source().owner() instanceof MachineControllerBlockEntity;
   }
 
   int advance(int budget) {
+    if (budget < 0) {
+      throw new IllegalArgumentException("Negative prepared-output work");
+    }
     remainingBudget = budget;
     var source = plan.source();
     source.requireServerThread();
-    if (!plan.validateForStart() || runs.stream().anyMatch(run -> !run.preparedItemCallbacksCurrent())) {
+    if (!plan.validateForStart() || !contextCurrent()
+        || draft != null && !draft.callbacksCurrent()
+        || starts.stream().anyMatch(start -> !start.run().preparedItemCallbacksCurrent())) {
+      close();
       throw new UpgradeRecipeCheckHandlers.StaleException();
     }
     if (admitted) {
@@ -53,29 +62,38 @@ final class PreparedRecipeOutputs {
     }
     while (instances > 0 && remainingBudget > 0) {
       int requiredRuns = aggregate ? 1 : instances;
-      if (runs.size() < requiredRuns) {
-        var upgrades = aggregate ? source.ordinaryUpgrades() : ((FactoryControllerBlockEntity) source.owner())
-            .scheduler().channel(thread).upgradeSnapshot();
-        var context = RecipeItemPreparation.context(
-            source,
-            ResourceLocation.parse(plan.recipe().id()),
-            aggregate ? Optional.empty() : Optional.of(thread),
-            aggregate ? instances : 1);
-        runs.add(
-            FrozenRecipeFactory.freeze(
-                ResourceLocation.parse(plan.recipe().id()),
-                recipe,
-                source.definitionEpoch(),
-                source.level().registryAccess(),
-                source.allPorts(),
-                source.level().getGameTime(),
-                upgrades,
-                source.inputGroup(),
-                aggregate ? instances : 1,
-                source.dynamicLengths(),
-                context));
-        remainingBudget--;
-        if (!plan.validateForStart() || !runs.getLast().preparedItemCallbacksCurrent()) {
+      if (starts.size() < requiredRuns) {
+        if (draft == null) {
+          var context = RecipeItemPreparation.context(
+              source,
+              ResourceLocation.parse(plan.recipe().id()),
+              aggregate ? Optional.empty() : Optional.of(thread),
+              aggregate ? instances : 1);
+          draft = FrozenRecipeFactory.beginPrepare(
+              ResourceLocation.parse(plan.recipe().id()),
+              recipe,
+              source.definitionEpoch(),
+              source.level().registryAccess(),
+              source.allPorts(),
+              source.level().getGameTime(),
+              upgrades,
+              source.inputGroup(),
+              aggregate ? instances : 1,
+              source.dynamicLengths(),
+              context);
+          remainingBudget--;
+        } else {
+          remainingBudget -= draft.advance(remainingBudget);
+          if (draft.complete()) {
+            starts.add(draft.result());
+            draft.close();
+            draft = null;
+          }
+        }
+        if (!plan.validateForStart() || !contextCurrent()
+            || draft != null && !draft.callbacksCurrent()
+            || starts.stream().anyMatch(start -> !start.run().preparedItemCallbacksCurrent())) {
+          close();
           throw new UpgradeRecipeCheckHandlers.StaleException();
         }
         continue;
@@ -84,16 +102,15 @@ final class PreparedRecipeOutputs {
         outputs = RecipeExecutionTicket.captureOutputs(source.owner())
             .orElseThrow(UpgradeRecipeCheckHandlers.StaleException::new);
         var claims = new ArrayList<RecipeCandidate.Output<ItemResourceKey>>();
-        runs.forEach(run -> claims.addAll(run.startOutputClaims(source.level().registryAccess())));
+        starts.forEach(start -> claims.addAll(start.run().startOutputClaims(source.level().registryAccess())));
         if (claims.isEmpty()) {
           admitted = true;
           return instances;
         }
         var keys = new HashSet<ItemResourceKey>();
         claims.forEach(claim -> keys.add(claim.key()));
-        placement = RecipePlanner.prepareOutputs(
-            new ItemOutputLayout(outputs, keys).snapshot(),
-            RecipeCandidate.outputOnly(plan.recipe().id() + "/prepared_outputs", claims));
+        placement = new ItemOutputLayout(outputs, keys)
+            .plan(RecipeCandidate.outputOnly(plan.recipe().id() + "/prepared_outputs", claims));
       }
       if (!refreshOutputs()) {
         throw new UpgradeRecipeCheckHandlers.StaleException();
@@ -111,19 +128,26 @@ final class PreparedRecipeOutputs {
       instances--;
       placement = null;
       if (aggregate) {
-        runs.clear();
-      } else if (!runs.isEmpty()) {
-        runs.removeLast();
+        starts.clear();
+      } else if (!starts.isEmpty()) {
+        starts.removeLast();
       }
     }
     return instances == 0 ? 0 : -1;
   }
 
-  List<FrozenRecipeRun> runs(int requested) {
+  boolean matches(MachineRecipe definition, UpgradeSnapshot actualUpgrades, String actualThread) {
+    return recipe == definition && upgrades.equals(actualUpgrades) && Objects.equals(thread, actualThread);
+  }
+
+  List<PreparedRecipeStart> starts(int requested, MachineRecipe definition, UpgradeSnapshot actualUpgrades, String actualThread) {
+    if (!matches(definition, actualUpgrades, actualThread) || !contextCurrent()) {
+      throw new UpgradeRecipeCheckHandlers.StaleException();
+    }
     if (!admitted || requested != instances) {
       throw new IllegalStateException("Modified outputs have not passed admission");
     }
-    return List.copyOf(runs);
+    return List.copyOf(starts);
   }
 
   boolean admittedWithin(int limit) {
@@ -137,12 +161,22 @@ final class PreparedRecipeOutputs {
   boolean current(int requested) {
     return admitted
         && instances == requested
+        && contextCurrent()
         && refreshOutputs()
-        && runs.stream().allMatch(FrozenRecipeRun::preparedItemCallbacksCurrent);
+        && starts.stream().allMatch(start -> start.run().preparedItemCallbacksCurrent());
   }
 
   int remainingBudget() {
     return remainingBudget;
+  }
+
+  private boolean contextCurrent() {
+    if (aggregate) {
+      return ((MachineControllerBlockEntity) plan.source().owner()).upgradeSnapshotCurrent(upgrades);
+    }
+    var current = ((FactoryControllerBlockEntity) plan.source().owner()).scheduler().channel(thread);
+
+    return current != null && upgrades.equals(current.upgradeSnapshot());
   }
 
   private boolean refreshOutputs() {
@@ -155,5 +189,17 @@ final class PreparedRecipeOutputs {
     }
     outputs = refreshed.orElseThrow();
     return true;
+  }
+
+  @Override
+  public void close() {
+    if (draft != null) {
+      draft.close();
+      draft = null;
+    }
+    starts.clear();
+    outputs = null;
+    placement = null;
+    admitted = false;
   }
 }

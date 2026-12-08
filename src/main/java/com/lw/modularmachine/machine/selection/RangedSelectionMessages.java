@@ -2,10 +2,8 @@ package com.lw.modularmachine.machine.selection;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal selection messages, resolved in the receiving client's language. */
-@ApiStatus.Internal
 final class RangedSelectionMessages {
   private RangedSelectionMessages() {
   }

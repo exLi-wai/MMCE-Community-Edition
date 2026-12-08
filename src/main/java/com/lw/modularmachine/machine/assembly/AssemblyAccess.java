@@ -7,10 +7,8 @@ import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Shared player eligibility and registered/blueprint machine selection. */
-@ApiStatus.Internal
 final class AssemblyAccess {
   private AssemblyAccess() {
   }

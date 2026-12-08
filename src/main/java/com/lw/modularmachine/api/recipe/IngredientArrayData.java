@@ -181,11 +181,13 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
       List<ResourceLocation> modifiers,
       long minAmount,
       long maxAmount,
-      String match) {
+      String match,
+      Optional<ItemInputMatcher> ingredient,
+      ItemAllocationMode allocation) {
     public static final Codec<Choice> CODEC = RecordCodecBuilder.create(instance -> instance
             .group(
                 Codec.STRING.fieldOf("resource").forGetter(Choice::resource),
-                Codec.lazyInitialized(() -> ItemStack.SINGLE_ITEM_CODEC).optionalFieldOf("item").forGetter(Choice::item),
+                Codec.lazyInitialized(() -> ItemStack.SINGLE_ITEM_CODEC).optionalFieldOf("item").forGetter(choice -> choice.ingredient().isPresent() ? Optional.empty() : choice.item()),
                 Codec.lazyInitialized(() -> FluidStack.CODEC).optionalFieldOf("fluid").forGetter(Choice::fluid),
                 ResourceLocation.CODEC.optionalFieldOf("chemical").forGetter(Choice::chemical),
                 Codec.LONG.fieldOf("amount").forGetter(Choice::amount),
@@ -194,10 +196,16 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
                 ResourceLocation.CODEC.listOf().optionalFieldOf("modifiers", List.of()).forGetter(Choice::modifiers),
                 Codec.LONG.optionalFieldOf("min_amount").forGetter(choice -> Optional.of(choice.minAmount())),
                 Codec.LONG.optionalFieldOf("max_amount").forGetter(choice -> Optional.of(choice.maxAmount())),
-                Codec.STRING.optionalFieldOf("match", "exact").forGetter(Choice::match),
+                Codec.STRING.optionalFieldOf("match").forGetter(choice -> choice.ingredient().isPresent() || choice.match().equals("exact")
+                    ? Optional.empty() : Optional.of(choice.match())),
+                ItemInputMatcher.CODEC.optionalFieldOf("ingredient").forGetter(Choice::ingredient),
+                ItemAllocationMode.CODEC.optionalFieldOf("allocation", ItemAllocationMode.AUTO).forGetter(Choice::allocation),
                 RecipeStackPrototype.COMPONENT_OPS.forGetter(ignored -> NbtOps.INSTANCE))
-            .apply(instance, (resource, item, fluid, chemical, amount, chance, checker, modifiers, minimum, maximum, match, ops)
-                    -> new Choice(
+            .apply(instance, (resource, item, fluid, chemical, amount, chance, checker, modifiers, minimum, maximum, match, ingredient, allocation, ops) -> {
+              if (ingredient.isPresent() && (item.isPresent() || match.isPresent())) {
+                throw new IllegalArgumentException("Item ingredient is mutually exclusive with item and match");
+              }
+              return new Choice(
                     resource,
                     RecipeStackPrototype.of(item, fluid).capture(ops),
                     chemical,
@@ -207,7 +215,14 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
                     modifiers,
                     minimum.orElse(0L),
                     maximum.orElse(0L),
-                    match)));
+                    match.orElse("exact"),
+                    ingredient,
+                    allocation);
+            }));
+
+    public Choice(String resource, RecipeStackPrototype prototype, Optional<ResourceLocation> chemical, long amount, double chance, Optional<ResourceLocation> checker, List<ResourceLocation> modifiers, long minAmount, long maxAmount, String match) {
+      this(resource, prototype, chemical, amount, chance, checker, modifiers, minAmount, maxAmount, match, Optional.empty(), ItemAllocationMode.AUTO);
+    }
 
     public Choice(String resource, Optional<ItemStack> item, Optional<FluidStack> fluid, Optional<ResourceLocation> chemical, long amount, double chance, Optional<ResourceLocation> checker, List<ResourceLocation> modifiers) {
       this(resource, item, fluid, chemical, amount, chance, checker, modifiers, 0, 0, "exact");
@@ -227,18 +242,36 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
       Objects.requireNonNull(chemical, "chemical");
       Objects.requireNonNull(checker, "checker");
       Objects.requireNonNull(match, "match");
+      Objects.requireNonNull(ingredient, "ingredient");
+      Objects.requireNonNull(allocation, "allocation");
+      if (ingredient.isPresent() && !resource.equals("item")) {
+        throw new IllegalArgumentException("Only item choices support an item matcher");
+      }
+      allocation.effective(checker.isPresent() || !modifiers.isEmpty());
       modifiers = List.copyOf(modifiers);
       if (minAmount == 0 && maxAmount == 0) {
         minAmount = amount;
         maxAmount = amount;
       }
-      if (!validPrototype(resource, prototype, chemical, amount)
+      if (!(ingredient.isPresent() && resource.equals("item") && !prototype.hasFluid() && chemical.isEmpty()
+              || validPrototype(resource, prototype, chemical, amount))
           || !validAmountRange(resource, amount, minAmount, maxAmount)
           || !(match.equals("exact") || resource.equals("item") && match.equals("item"))
           || !validChance(chance)
           || !validCallbacks(resource, checker, modifiers)) {
         throw new IllegalArgumentException("Invalid ingredient array candidate");
       }
+      if (ingredient.isPresent()) {
+        // Legacy Java constructors can carry a display prototype, but matcher
+        // membership is the only authority for matching and derived display.
+        prototype = RecipeStackPrototype.of(Optional.empty(), Optional.empty());
+        match = exactMembers(ingredient.orElseThrow()) ? "exact" : "item";
+      }
+    }
+
+    private static boolean exactMembers(ItemInputMatcher matcher) {
+      return matcher instanceof ItemInputMatcher.Exact
+          || matcher instanceof ItemInputMatcher.AnyOf union && union.values().stream().allMatch(Choice::exactMembers);
     }
 
     private static boolean validPrototype(String resource, RecipeStackPrototype prototype, Optional<ResourceLocation> chemical, long amount) {
@@ -266,7 +299,8 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
 
     public Choice capture(HolderLookup.Provider registries) {
       var captured = prototype.capture(registries);
-      return captured == prototype ? this : new Choice(
+      var capturedMatcher = ingredient.map(value -> value.capture(registries));
+      return captured == prototype && capturedMatcher.orElse(null) == ingredient.orElse(null) ? this : new Choice(
           resource,
           captured,
           chemical,
@@ -276,16 +310,38 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
           modifiers,
           minAmount,
           maxAmount,
-          match
+          match,
+          capturedMatcher,
+          allocation
       );
     }
 
     public Optional<ItemStack> item() {
+      if (ingredient.isPresent()) {
+        var candidates = ingredient.orElseThrow().candidates();
+        return candidates.isEmpty() ? Optional.empty() : Optional.of(candidates.getFirst());
+      }
       return prototype.item();
     }
 
     public Optional<FluidStack> fluid() {
       return prototype.fluid();
+    }
+
+    public ItemInputMatcher itemMatcher() {
+      return ingredient.orElseGet(() -> match.equals("item")
+          ? new ItemInputMatcher.ItemId(BuiltInRegistries.ITEM.getKey(item().orElseThrow().getItem()))
+          : new ItemInputMatcher.Exact(prototype));
+    }
+
+    public Choice withMatcher(ItemInputMatcher matcher) {
+      return new Choice(resource, RecipeStackPrototype.of(Optional.empty(), Optional.empty()), chemical, amount, chance, checker, modifiers, minAmount, maxAmount, match,
+          Optional.of(matcher), allocation);
+    }
+
+    public Choice withAllocation(ItemAllocationMode mode) {
+      return new Choice(resource, prototype, chemical, amount, chance, checker, modifiers, minAmount, maxAmount, match,
+          ingredient, mode);
     }
 
     @Override
@@ -302,12 +358,14 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
           && checker.equals(value.checker)
           && modifiers.equals(value.modifiers)
           && match.equals(value.match)
+          && ingredient.equals(value.ingredient)
+          && allocation == value.allocation
           && prototype.equals(value.prototype);
     }
 
     @Override
     public int hashCode() {
-      return Objects.hash(resource, amount, minAmount, maxAmount, chance, chemical, checker, modifiers, match, prototype);
+      return Objects.hash(resource, amount, minAmount, maxAmount, chance, chemical, checker, modifiers, match, prototype, ingredient, allocation);
     }
   }
 

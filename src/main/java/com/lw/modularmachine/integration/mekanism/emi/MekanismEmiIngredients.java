@@ -6,9 +6,7 @@ import dev.emi.emi.api.stack.EmiStack;
 import java.util.Optional;
 import mekanism.api.IMekanismAccess;
 import mekanism.api.MekanismAPI;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class MekanismEmiIngredients {
   private MekanismEmiIngredients() {
   }

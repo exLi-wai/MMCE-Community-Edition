@@ -9,10 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
 import net.minecraft.core.BlockPos;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal export-time collision proof over every permitted dynamic length. */
-@ApiStatus.Internal
 public final class DynamicLayoutValidator {
   private static final long MAX_WORK = 8_388_608L;
   private static final int MAX_POSITIONS = 1_048_576;

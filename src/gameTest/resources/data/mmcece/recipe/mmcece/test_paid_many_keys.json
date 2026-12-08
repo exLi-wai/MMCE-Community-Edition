@@ -1,0 +1,2065 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_paid_many_keys",
+  "duration": 3,
+  "parallelized": false,
+  "energy_per_tick": 4,
+  "inputs": [
+    {
+      "amount": 2,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "kind": "item",
+        "id": "minecraft:iron_ingot"
+      },
+      "allocation": "mixed"
+    }
+  ],
+  "outputs": [
+    {
+      "stack": {
+        "id": "minecraft:diamond"
+      },
+      "amount": 1
+    }
+  ]
+}

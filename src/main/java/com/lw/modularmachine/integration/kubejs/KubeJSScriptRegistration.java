@@ -14,13 +14,11 @@ import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Map;
 import java.util.ArrayList;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Ordered script declaration capture, sealing and generation staging;
  * publication stays in the server handlers.
  */
-@ApiStatus.Internal
 final class KubeJSScriptRegistration {
   private final EventHandler machineHandlers;
   private final EventHandler upgradeHandlers;

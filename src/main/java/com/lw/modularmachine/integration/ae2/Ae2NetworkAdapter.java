@@ -5,10 +5,8 @@ import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.blockentity.NetworkPortBlockEntity;
 import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
 import java.util.function.Function;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Runtime network adapter; owns only the optional Chemical key conversion. */
-@ApiStatus.Internal
 final class Ae2NetworkAdapter implements MachineNetworkPlatform.Adapter {
   private final Function<ChemicalStackData, AEKey> chemicalKeys;
 

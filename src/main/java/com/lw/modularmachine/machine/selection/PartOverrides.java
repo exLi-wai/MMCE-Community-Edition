@@ -4,13 +4,11 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.PartEdit;
 import java.util.LinkedHashSet;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal whitelist-only edits to detached declarations, never to world or
  * block-entity data.
  */
-@ApiStatus.Internal
 public final class PartOverrides {
   private PartOverrides() {
   }

@@ -5,11 +5,10 @@ import com.lw.modularmachine.machine.recipe.ControllerMetrics;
 import com.lw.modularmachine.machine.recipe.RecipeRunEngine;
 import com.lw.modularmachine.machine.structure.StructureService;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
+
 /**
  * Ordinary paid-run, candidate search and legacy energy-transfer sequencing.
  */
-@ApiStatus.Internal
 public final class ControllerExecutionCoordinator {
   public interface Host {
     RecipeRunStatus advanceRun(RecipeRunEngine engine, ServerLevel server);

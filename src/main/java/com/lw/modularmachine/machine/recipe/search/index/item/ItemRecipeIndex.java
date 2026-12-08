@@ -1,44 +1,364 @@
 package com.lw.modularmachine.machine.recipe.search.index.item;
 
+import com.lw.modularmachine.api.recipe.ItemInputMatcher;
+import com.lw.modularmachine.api.recipe.RecipeSearchBinding;
+import com.lw.modularmachine.api.recipe.RecipeSearchCondition;
 import com.lw.modularmachine.machine.recipe.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.search.CompiledRecipeSet;
+import com.lw.modularmachine.machine.recipe.search.RecipeSearchConditionCompiler;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputIndex;
+import com.lw.modularmachine.machine.recipe.search.index.RequiredInputQuery;
+import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery;
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import org.jetbrains.annotations.ApiStatus;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import com.lw.modularmachine.api.component.ResourceType;
+import java.util.Optional;
 
 /**
- * Item matching adaptation for one compiled catalog. Logical aliases only
- * select candidates; the search ticket retains exact physical keys for actual
- * deductions.
+ * Catalog-owned necessary item conditions. An entire union is one token;
+ * separate required rows remain conjunctive. Aliases never authorize payment.
  */
-@ApiStatus.Internal
 public final class ItemRecipeIndex {
+  private static final long MAX_REVERSE_MEMBERSHIPS = 262_144;
+
   private final RequiredInputIndex<ItemResourceKey> inputs;
   private final Set<ItemResourceKey> aliases;
+  private final Set<ItemResourceKey> matchers;
+  private final Set<ItemResourceKey> omittedMatchers;
+  private final Map<Item, List<ItemMatcherBinding>> byItem;
+  private final Map<ItemResourceKey, ItemMatcherBinding> byExactKey;
+  private final Map<String, Integer> ranksById;
+  private final BitSet fallbackRanks;
+  private final Map<RecipeSearchCondition, List<ItemResourceKey>> observedLeaves;
+  private final Map<ItemResourceKey, BitSet> ranksByConditionKey;
 
-  public ItemRecipeIndex(CompiledRecipeSet<ItemResourceKey> recipes) {
-    inputs = recipes.inputIndex();
-    var collected = new HashSet<ItemResourceKey>();
-    for (var candidate : recipes.candidates()) {
-      for (var input : candidate.inputs()) {
-        if (input.key().ignoresComponents()) {
-          collected.add(input.key());
-        }
-      }
-    }
-    aliases = Set.copyOf(collected);
+  public ItemRecipeIndex(CompiledRecipeSet<ItemResourceKey> recipes, List<RecipeSearchBinding> bindings) {
+    this(recipes,
+        new BoundClauses(
+            bindings.stream()
+                .map(
+                    binding -> RecipeSearchConditionCompiler
+                        .project(binding.condition(), ResourceType.ITEM).map(
+                            clauses -> clauses.stream()
+                                .map(
+                                    clause -> clause.stream().map(RecipeSearchCondition.Item.class::cast)
+                                        .map(RecipeSearchCondition.Item::requirement).toList())
+                                .toList()))
+                .toList()),
+        List.of());
   }
 
   /**
-   * Reuses the generic planner's immutable index without compiling a second copy.
+   * Catalog projections are already bounded independently from public declaration
+   * limits.
    */
+  public static ItemRecipeIndex withBoundClauses(CompiledRecipeSet<ItemResourceKey> recipes, List<List<List<RecipeSearchBinding.ItemGroup>>> clauses) {
+    return withBoundClauses(recipes, clauses, List.of());
+  }
+
+  public static ItemRecipeIndex withBoundClauses(CompiledRecipeSet<ItemResourceKey> recipes, List<List<List<RecipeSearchBinding.ItemGroup>>> clauses, List<RecipeSearchCondition> leaves) {
+    return new ItemRecipeIndex(
+        recipes,
+        new BoundClauses(clauses.stream().map(Optional::of).toList()),
+        leaves);
+  }
+
+  private record BoundClauses(List<Optional<List<List<RecipeSearchBinding.ItemGroup>>>> recipes) {
+  }
+
+  private ItemRecipeIndex(CompiledRecipeSet<ItemResourceKey> recipes, BoundClauses bound, List<RecipeSearchCondition> leaves) {
+    var bindings = bound.recipes();
+    if (bindings.size() != recipes.size()) {
+      throw new IllegalArgumentException("Recipe item bindings must match the catalog rank space");
+    }
+    var rawConditions = new ArrayList<List<List<ItemResourceKey>>>(recipes.size());
+    var rowsById = new LinkedHashMap<String, Integer>();
+    var rawMatchers = new LinkedHashSet<ItemResourceKey>();
+    var collectedAliases = new HashSet<ItemResourceKey>();
+    fallbackRanks = new BitSet(recipes.size());
+    for (int rank = 0; rank < recipes.candidates().size(); rank++) {
+      var candidate = recipes.candidates().get(rank);
+      rowsById.put(candidate.id(), rank);
+      var clauses = bindings.get(rank);
+      if (clauses.isEmpty()) {
+        fallbackRanks.set(rank);
+        rawConditions.add(List.of());
+        continue;
+      }
+      var required = new ArrayList<List<ItemResourceKey>>();
+      for (var clause : clauses.orElseThrow()) {
+        var alternatives = new LinkedHashSet<ItemResourceKey>();
+        for (var group : clause) {
+          alternatives.add(ItemResourceKey.ofMatcher(group.matcher(), group.selector()));
+          if (group.captureItemAlias()) {
+            var itemId = (ItemInputMatcher.ItemId) group.matcher();
+            collectedAliases.add(ItemResourceKey.itemOnlyAlias(itemId.id(), group.selector()));
+          }
+        }
+        if (!alternatives.isEmpty()) {
+          required.add(List.copyOf(alternatives));
+          alternatives.stream().filter(ItemResourceKey::logicalMatcher).forEach(rawMatchers::add);
+          alternatives.stream().filter(key -> !key.logicalMatcher() && key.ignoresComponents())
+              .forEach(collectedAliases::add);
+        }
+      }
+      rawConditions.add(List.copyOf(required));
+    }
+
+    var leafKeys = new IdentityHashMap<RecipeSearchCondition, ItemResourceKey>();
+    for (var condition : leaves) {
+      if (condition instanceof RecipeSearchCondition.Item leaf) {
+        var group = leaf.requirement();
+        var key = ItemResourceKey.ofMatcher(group.matcher(), group.selector());
+        rawMatchers.add(key);
+        leafKeys.put(condition, key);
+      }
+    }
+    var reverse = new HashMap<Item, LinkedHashSet<ItemMatcherBinding>>();
+    var exactReverse = new HashMap<ItemResourceKey, ItemMatcherBinding>();
+    var omitted = new HashSet<ItemResourceKey>();
+    long reverseMemberships = 0;
+    for (var matcherKey : rawMatchers) {
+      long cost = memberCount(matcherKey.matcher().orElseThrow());
+      if (cost > MAX_REVERSE_MEMBERSHIPS - reverseMemberships) {
+        omitted.add(matcherKey);
+        continue;
+      }
+      reverseMemberships += cost;
+      var matcher = matcherKey.matcher().orElseThrow();
+      if (matcher instanceof ItemInputMatcher.Exact exact) {
+        // Every physical slot already has this exact component/selector key.
+        // Looking it up must not visit every other component variant of the item.
+        exactReverse
+            .put(ItemResourceKey.exactMatcherKey(exact, matcherKey.selector()), new ItemMatcherBinding(matcherKey));
+      } else {
+        addMembers(matcherKey, matcher, reverse);
+      }
+    }
+
+    var rows = new ArrayList<RequiredInputIndex.RecipeInputGroups<ItemResourceKey>>(recipes.size());
+    var conditionRanks = new HashMap<ItemResourceKey, BitSet>();
+    for (int rank = 0; rank < rawConditions.size(); rank++) {
+      var original = rawConditions.get(rank);
+      if (original.stream().anyMatch(clause -> clause.stream().anyMatch(omitted::contains))) {
+        fallbackRanks.set(rank);
+      }
+      // Removing one disjunct would strengthen an OR clause and could create a
+      // false negative, so an oversized clause is conservatively omitted whole.
+      var indexed = original.stream().filter(clause -> clause.stream().noneMatch(omitted::contains)).toList();
+      rows.add(new RequiredInputIndex.RecipeInputGroups<>(recipes.candidates().get(rank).id(), indexed));
+      for (var condition : indexed) {
+        for (var key : condition) {
+          conditionRanks.computeIfAbsent(key, ignored -> new BitSet(recipes.size())).set(rank);
+        }
+      }
+    }
+    inputs = RequiredInputIndex.grouped(rows);
+    aliases = Set.copyOf(collectedAliases);
+    matchers = Set.copyOf(rawMatchers.stream().filter(key -> !omitted.contains(key)).toList());
+    omittedMatchers = Set.copyOf(omitted);
+    var observed = new IdentityHashMap<RecipeSearchCondition, List<ItemResourceKey>>();
+    leafKeys.forEach((condition, key) -> {
+      if (!omitted.contains(key)) {
+        observed.put(condition, List.of(key));
+      }
+    });
+    observedLeaves = Collections.unmodifiableMap(observed);
+    var frozenReverse = new HashMap<Item, List<ItemMatcherBinding>>(reverse.size());
+    reverse.forEach((item, members) -> frozenReverse.put(item, List.copyOf(members)));
+    byItem = Map.copyOf(frozenReverse);
+    byExactKey = Map.copyOf(exactReverse);
+    ranksById = Map.copyOf(rowsById);
+    ranksByConditionKey = Map.copyOf(conditionRanks);
+  }
+
+  private static long memberCount(ItemInputMatcher matcher) {
+    return switch (matcher) {
+      case ItemInputMatcher.Exact ignored -> 1;
+      case ItemInputMatcher.ItemId ignored -> 1;
+      case ItemInputMatcher.Tag tag -> tag.members().size();
+      case ItemInputMatcher.AnyOf union -> union.values().stream().mapToLong(ItemRecipeIndex::memberCount).sum();
+    };
+  }
+
+  private static void addMembers(ItemResourceKey condition, ItemInputMatcher matcher, Map<Item, LinkedHashSet<ItemMatcherBinding>> reverse) {
+    switch (matcher) {
+      case ItemInputMatcher.Exact exact -> {
+        var stack = exact.prototype().item().orElseThrow();
+        reverse.computeIfAbsent(stack.getItem(), ignored -> new LinkedHashSet<>())
+            .add(new ItemMatcherBinding(condition));
+      }
+      case ItemInputMatcher.ItemId item -> addBroadMember(condition, item.id(), reverse);
+      case ItemInputMatcher.Tag tag -> tag.members().forEach(id -> addBroadMember(condition, id, reverse));
+      case ItemInputMatcher.AnyOf union -> union.values().forEach(value -> addMembers(condition, value, reverse));
+    }
+  }
+
+  private static void addBroadMember(ItemResourceKey condition, ResourceLocation id, Map<Item, LinkedHashSet<ItemMatcherBinding>> reverse) {
+    var item = BuiltInRegistries.ITEM.getOptional(id)
+        .orElseThrow(() -> new IllegalArgumentException("Unknown matcher item: " + id));
+    reverse.computeIfAbsent(item, ignored -> new LinkedHashSet<>()).add(new ItemMatcherBinding(condition));
+  }
+
   public RequiredInputIndex<ItemResourceKey> inputs() {
     return inputs;
   }
 
-  /** The captured item view includes these aliases alongside exact item keys. */
   public Set<ItemResourceKey> aliases() {
     return aliases;
+  }
+
+  public Set<ItemResourceKey> matchers() {
+    return matchers;
+  }
+
+  public Set<ItemResourceKey> omittedMatchers() {
+    return omittedMatchers;
+  }
+
+  public BitSet fallbackRanks() {
+    return (BitSet) fallbackRanks.clone();
+  }
+
+  /**
+   * Returns every recipe rank whose item necessary conditions mention one of
+   * the newly available captured keys. All conjunctive conditions are indexed,
+   * not just the selectivity anchor used by the normal query.
+   *
+   * <p>Callers must pass the same physical and logical matcher keys that the
+   * captured item query uses. Extra ranks are safe: the new candidate query
+   * rechecks each complete condition before accepting a recipe.</p>
+   */
+  public BitSet potentiallyAffectedRanks(Set<ItemResourceKey> newlyAvailableKeys) {
+    var affected = new BitSet(ranksById.size());
+    for (var key : newlyAvailableKeys) {
+      var ranks = ranksByConditionKey.get(key);
+      if (ranks != null) {
+        affected.or(ranks);
+      }
+    }
+    return affected;
+  }
+
+  public List<ItemMatcherBinding> matchers(Item item) {
+    return byItem.getOrDefault(item, List.of());
+  }
+
+  /**
+   * Exact aliases are resolved from the slot's existing immutable physical key.
+   */
+  public ItemMatcherBinding exactMatcher(ItemResourceKey physical) {
+    return byExactKey.get(physical);
+  }
+
+  public boolean indexable(String recipeId) {
+    var rank = ranksById.get(recipeId);
+    return rank == null || !fallbackRanks.get(rank);
+  }
+
+  /**
+   * The captured resource map must remain immutable for the returned query
+   * lifetime.
+   */
+  public ResourceInputQuery query(Map<ItemResourceKey, Long> captured) {
+    var available = captured.keySet();
+    var anchors = RequiredInputQuery.fromImmutableSnapshot(inputs, captured);
+    return new ResourceInputQuery() {
+      @Override
+      public LeafMatcher leafMatcher(RecipeSearchCondition condition) {
+        var keys = observedLeaves.get(condition);
+        return keys == null ? null : RequiredInputQuery.observeLeaf(available, keys);
+      }
+
+      @Override
+      public boolean hasAnchors() {
+        return anchors.hasAnchors();
+      }
+
+      @Override
+      public int candidateCount() {
+        return anchors.candidateCount();
+      }
+
+      @Override
+      public BitSet select(Set<String> allowedIds) {
+        var selected = anchors.select(allowedIds);
+        retainMatches(selected);
+        return selected;
+      }
+
+      @Override
+      public void retainMatches(BitSet selected) {
+        for (int rank = selected.nextSetBit(0); rank >= 0; rank = selected.nextSetBit(rank + 1)) {
+          if (!matchesRank(rank)) {
+            selected.clear(rank);
+          }
+        }
+      }
+
+      @Override
+      public boolean matchesRank(int rank) {
+        return inputs.matchesRequiredConditions(rank, available);
+      }
+
+      @Override
+      public CandidateRanks candidateRanks(Set<String> allowedIds, int rankLimit) {
+        var cursor = inputs.candidateRanks(available, allowedIds, rankLimit);
+        return new CandidateRanks() {
+          @Override
+          public int advance(int budget) {
+            return cursor.advance(budget);
+          }
+
+          @Override
+          public boolean complete() {
+            return cursor.complete();
+          }
+
+          @Override
+          public int nextRank() {
+            return cursor.nextRank();
+          }
+        };
+      }
+
+      @Override
+      public RankMatcher matcher(int rank) {
+        return new RankMatcher() {
+          private final RequiredInputIndex.RankConditionMatcher<ItemResourceKey> matcher = inputs
+              .conditionMatcher(rank, available);
+
+          @Override
+          public int advance(int budget) {
+            return matcher.advance(budget);
+          }
+
+          @Override
+          public boolean complete() {
+            return matcher.complete();
+          }
+
+          @Override
+          public boolean matches() {
+            if (!complete()) {
+              throw new IllegalStateException("Item conditions are still pending");
+            }
+            return matcher.matches();
+          }
+        };
+      }
+    };
   }
 }

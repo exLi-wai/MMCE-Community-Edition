@@ -4,20 +4,25 @@ import com.lw.modularmachine.client.preview.ClientMachineCatalog;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.client.recipe.MachineRecipeDisplay;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout;
+import com.lw.modularmachine.client.recipe.MachineRecipeItemChoices;
 import com.lw.modularmachine.integration.mekanism.jei.MekanismRecipeIngredients;
 import com.lw.modularmachine.util.Mods;
 import com.lw.modularmachine.util.minecraft.registry.RegisteredMachineItems;
 import java.util.List;
 import java.util.Map;
+import java.util.IdentityHashMap;
+import java.util.WeakHashMap;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
+import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
 import mezz.jei.api.helpers.IJeiHelpers;
 import mezz.jei.api.helpers.IPlatformFluidHelper;
 import mezz.jei.api.ingredients.IIngredientRenderer;
 import mezz.jei.api.ingredients.IIngredientType;
+import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
@@ -36,6 +41,8 @@ final class MachineItemRecipeJeiCategory implements IRecipeCategory<MachineRecip
   private final IIngredientRenderer<ItemStack> itemTooltip;
   private final IIngredientRenderer<FluidStack> fluidTooltip;
   private final IDrawable icon;
+  // View ownership ends when JEI drops a layout; values retain no view reference.
+  private final Map<IRecipeSlotView, Map<ITypedIngredient<?>, MachineRecipeItemChoices.Entry>> displayedChoices = new WeakHashMap<>();
 
   @SuppressWarnings("unchecked")
   MachineItemRecipeJeiCategory(IJeiHelpers helpers, ResourceLocation machine, List<MachineRecipe> recipes) {
@@ -60,18 +67,22 @@ final class MachineItemRecipeJeiCategory implements IRecipeCategory<MachineRecip
   public RecipeType<MachineRecipeJeiPage> getRecipeType() {
     return type;
   }
+
   @Override
   public Component getTitle() {
     return Component.translatable(ClientMachineCatalog.translation(machine));
   }
+
   @Override
   public IDrawable getIcon() {
     return icon;
   }
+
   @Override
   public int getWidth() {
     return width;
   }
+
   @Override
   public int getHeight() {
     return height;
@@ -94,7 +105,7 @@ final class MachineItemRecipeJeiCategory implements IRecipeCategory<MachineRecip
       switch (part.kind()) {
         case ITEM -> {
           var alternatives = layout.itemAlternatives(part);
-          if (alternatives.isEmpty()) {
+          if (!layout.alternativeItemSlot(part)) {
             var amount = part.itemAmount(recipe);
             var display = amount.displayStack();
             slot.addItemStack(amount.ingredientStack()).setCustomRenderer(
@@ -103,7 +114,7 @@ final class MachineItemRecipeJeiCategory implements IRecipeCategory<MachineRecip
           } else {
             slot.setSlotName(alternativeSlotName(part));
             for (var choice : alternatives) {
-              var stack = choice.item().orElseThrow();
+              var stack = choice.stack();
               stack.setCount((int) Math.min(choice.amount(), Integer.MAX_VALUE));
               slot.addItemStack(stack);
             }
@@ -118,8 +129,7 @@ final class MachineItemRecipeJeiCategory implements IRecipeCategory<MachineRecip
           }
         }
       }
-      slot.addRichTooltipCallback(
-          (view, tooltip) -> tooltip.addAll(MachineRecipeDisplay.tooltip(recipe, layout, part)));
+      slot.addRichTooltipCallback((view, tooltip) -> tooltip.addAll(MachineRecipeDisplay.tooltip(recipe, layout, part)));
     }
   }
 
@@ -128,9 +138,6 @@ final class MachineItemRecipeJeiCategory implements IRecipeCategory<MachineRecip
     var recipe = page.recipes().getFirst().value();
     var layout = layouts.get(recipe);
     MachineRecipeDisplay.draw(graphics, recipe, layout);
-    if (recipe.ingredientArrays().inputs().isEmpty()) {
-      return;
-    }
     for (var part : layout.parts) {
       var alternatives = layout.itemAlternatives(part);
       if (alternatives.isEmpty()) {
@@ -138,14 +145,25 @@ final class MachineItemRecipeJeiCategory implements IRecipeCategory<MachineRecip
       }
       slots.findSlotByName(alternativeSlotName(part))
           .ifPresent(slot -> slot.getDisplayedIngredient().ifPresent(selected -> {
-            // Focus and visibility can narrow the rotation. Keep the selected entry's full
-            // long quantity.
             var stack = selected.getIngredient(VanillaTypes.ITEM_STACK).orElseThrow();
-            alternatives.stream()
-                .filter(choice -> choice.item().filter(candidate -> ItemStack.isSameItemSameComponents(candidate, stack)).isPresent())
-                .findFirst()
-                .ifPresent(choice -> MachineRecipeDisplay
-                    .drawItem(graphics, stack, choice.amount(), part.x() + 1, part.y() + 1));
+            // Use the original, unfiltered registration order. A focus may narrow
+            // the rotation, and an int stack count cannot preserve long quantities.
+            var mapping = displayedChoices.computeIfAbsent(slot, view -> {
+              var entries = new IdentityHashMap<ITypedIngredient<?>, MachineRecipeItemChoices.Entry>();
+              var original = view.getAllIngredientsList();
+              for (int index = 0; index < Math.min(original.size(), alternatives.size()); index++) {
+                entries.put(original.get(index), alternatives.get(index));
+              }
+              return entries;
+            });
+            var choice = mapping.get(selected);
+            if (choice != null) {
+              var display = stack;
+              if (part.index() < recipe.inputs().size() && !part.itemAmount(recipe).previewStack().isEmpty()) {
+                display = part.itemAmount(recipe).previewStack();
+              }
+              MachineRecipeDisplay.drawItem(graphics, display, choice.amount(), part.x() + 1, part.y() + 1);
+            }
           }));
     }
   }
@@ -161,7 +179,7 @@ final class MachineItemRecipeJeiCategory implements IRecipeCategory<MachineRecip
     for (var part : layout.parts) {
       if (!part.ingredientSlot()) {
         extras.addTooltipArea(part.x(), part.y(), part.kind().width, part.kind().height)
-            .setTooltip(tooltip -> tooltip.addAll(MachineRecipeDisplay.tooltip(recipe, layout, part)));
+              .setTooltip(tooltip -> tooltip.addAll(MachineRecipeDisplay.tooltip(recipe, layout, part)));
       }
     }
   }
@@ -170,6 +188,7 @@ final class MachineItemRecipeJeiCategory implements IRecipeCategory<MachineRecip
   public ResourceLocation getRegistryName(MachineRecipeJeiPage page) {
     return page.recipes().getFirst().id();
   }
+
   @Override
   public List<ResourceLocation> getSourceRecipeIds(MachineRecipeJeiPage page) {
     return page.sourceIds();

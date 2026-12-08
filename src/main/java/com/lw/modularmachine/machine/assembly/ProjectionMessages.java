@@ -2,9 +2,7 @@ package com.lw.modularmachine.machine.assembly;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class ProjectionMessages {
   private ProjectionMessages() {
   }

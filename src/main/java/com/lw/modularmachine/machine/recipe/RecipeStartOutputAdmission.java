@@ -7,7 +7,6 @@ import com.lw.modularmachine.machine.recipe.search.FluidOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.FluidResourceKey;
 import com.lw.modularmachine.machine.recipe.search.ItemOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
-import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource;
 import com.lw.modularmachine.machine.recipe.search.ResourcePlanningAdapter;
 import com.lw.modularmachine.machine.recipe.search.ResourcePlanningSequence;
@@ -16,13 +15,11 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.function.Supplier;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Unpaid output checks retain their planners and share the caller's work
  * budget.
  */
-@ApiStatus.Internal
 final class RecipeStartOutputAdmission {
   private final RecipeStartPlan plan;
   private final MachineRecipe definition;
@@ -94,7 +91,7 @@ final class RecipeStartOutputAdmission {
   }
 
   private boolean refreshTicket() {
-    var refreshed = ticket.refreshForPreparation();
+    var refreshed = ticket.refreshForResourcePreparation();
     if (refreshed.isEmpty() || !plan.catalog().isCurrent() || !plan.inputPreparationCurrent()) {
       return false;
     }
@@ -118,11 +115,10 @@ final class RecipeStartOutputAdmission {
     }
     var keys = new HashSet<ItemResourceKey>();
     claims.forEach(claim -> keys.add(claim.key()));
-    var session = RecipePlanner.prepareOutputs(
-        new ItemOutputLayout(ticket, keys).snapshot(),
-        RecipeCandidate.outputOnly(plan.recipe().id() + "/factory_output_admission", claims));
+    var session = new ItemOutputLayout(ticket, keys)
+        .plan(RecipeCandidate.outputOnly(plan.recipe().id() + "/factory_output_admission", claims));
 
-    return new ResourcePlanningAdapter<>(() -> session.advance(0).status(), session::advance);
+    return new ResourcePlanningAdapter<>(session::status, session::advance);
   }
 
   private RecipeResourcePlanning prepareFluids() {
@@ -140,5 +136,18 @@ final class RecipeStartOutputAdmission {
     var planning = new FluidOutputLayout(ticket, registries).planClaims(claims);
 
     return new ResourcePlanningAdapter<>(planning::status, planning::advance);
+  }
+
+  void close() {
+    sequence.close();
+    if (outputVerification != null) {
+      outputVerification.close();
+      outputVerification = null;
+    }
+    if (outputProof != null) {
+      outputProof.invalidate();
+      outputProof = null;
+    }
+    liveOutputs.clear();
   }
 }

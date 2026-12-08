@@ -8,9 +8,7 @@ import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.Set;
 import java.util.stream.Collectors;
 import net.neoforged.neoforge.registries.DeferredBlock;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class BufferedRecipeResources {
   public static final BufferedRecipeExecution<LaserRecipeData> LASER = new BufferedRecipeExecution<>(
       RecipeResourceDefinitions.LASER,

@@ -3,10 +3,8 @@ package com.lw.modularmachine.machine.recipe;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import java.util.Objects;
 import java.util.function.IntFunction;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Binary count search over monotone, read-only resource planning probes. */
-@ApiStatus.Internal
 final class ParallelAdmissionSearch {
   private final IntFunction<RecipeResourcePlanning> prepare;
   private int low;
@@ -49,6 +47,7 @@ final class ParallelAdmissionSearch {
       } else {
         high = probe - 1;
       }
+      planning.close();
       planning = null;
     }
 
@@ -57,5 +56,12 @@ final class ParallelAdmissionSearch {
 
   int remainingBudget() {
     return remainingBudget;
+  }
+
+  void close() {
+    if (planning != null) {
+      planning.close();
+      planning = null;
+    }
   }
 }

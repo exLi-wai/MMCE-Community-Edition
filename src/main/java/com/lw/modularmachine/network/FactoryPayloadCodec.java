@@ -9,10 +9,8 @@ import static com.lw.modularmachine.network.MachinePayloads.FactoryThreadActionP
 import static com.lw.modularmachine.network.MachinePayloads.MAX_FACTORY_THREADS;
 import static com.lw.modularmachine.network.MachinePayloadText.readText;
 import static com.lw.modularmachine.network.MachinePayloadText.writeText;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Factory status and thread action wire layout and bounds. */
-@ApiStatus.Internal
 final class FactoryPayloadCodec {
   private FactoryPayloadCodec() {
   }

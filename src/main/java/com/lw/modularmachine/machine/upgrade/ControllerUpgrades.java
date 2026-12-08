@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.UpgradeBusBlock;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
@@ -18,7 +17,6 @@ import net.minecraft.world.level.block.state.BlockState;
  * Ordinary-controller aggregation over the same physical sources and arithmetic
  * used by factories.
  */
-@ApiStatus.Internal
 public final class ControllerUpgrades {
   private final UpgradeBusOwner owner;
   private StructureService.Registration registration;

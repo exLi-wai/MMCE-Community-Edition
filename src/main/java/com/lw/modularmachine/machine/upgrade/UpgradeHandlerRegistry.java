@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.util.callback.ServerCallbackRegistry;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -9,7 +8,6 @@ import net.minecraft.server.MinecraftServer;
  * Copy-on-write server registrations sharing the upgrade catalog invalidation
  * contract.
  */
-@ApiStatus.Internal
 final class UpgradeHandlerRegistry<T> {
   static final int MAX_HANDLERS = ServerCallbackRegistry.MAX_HANDLERS;
 

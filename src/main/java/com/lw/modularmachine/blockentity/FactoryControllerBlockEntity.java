@@ -1,6 +1,7 @@
 package com.lw.modularmachine.blockentity;
 
 import com.lw.modularmachine.machine.recipe.FactoryRunResourceResult;
+import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.machine.factory.FactoryExecutionCoordinator;
 import com.lw.modularmachine.machine.factory.FactoryUpgradeSources;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
@@ -42,6 +43,7 @@ import com.lw.modularmachine.machine.recipe.FactoryParallelStarter;
 import com.lw.modularmachine.machine.recipe.FactoryRecipeStarter;
 import com.lw.modularmachine.machine.recipe.FactoryRunResourceCommitter;
 import com.lw.modularmachine.machine.recipe.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.CompletionOutputWork;
 import com.lw.modularmachine.machine.recipe.RecipeStartPlan;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
 import com.lw.modularmachine.machine.recipe.PatternRunSources;
@@ -84,7 +86,6 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.machine.factory.FactoryThreadPreset;
 import com.lw.modularmachine.machine.recipe.RecipeTickPreparation;
 import com.lw.modularmachine.machine.recipe.ControllerMetrics;
@@ -95,7 +96,6 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   private final ControllerMetrics metrics = new ControllerMetrics();
   private final RecipeExecutionTicket.TickCache tickResourceTickets = new RecipeExecutionTicket.TickCache();
 
-  @ApiStatus.Internal
   public RecipeExecutionTicket.TickCache tickResourceTickets() {
     return tickResourceTickets;
   }
@@ -150,7 +150,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
 
     @Override
     public boolean idle(String threadId) {
-      return runSet(threadId).runs().isEmpty();
+      return runSet(threadId).isEmpty();
     }
 
     @Override
@@ -175,7 +175,6 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
 
   }
 
-  @ApiStatus.Internal
   public FactoryUpgradeSources upgrades() {
     return upgrades;
   }
@@ -254,6 +253,11 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     @Override
     public boolean mayHaveUpgradeTickWork() {
       return upgrades.mayHaveTickWork();
+    }
+
+    @Override
+    public boolean completionOutputsReady(List<FrozenRecipeRun> runs) {
+      return CompletionOutputWork.prepare(FactoryControllerBlockEntity.this, runs);
     }
 
     @Override
@@ -348,7 +352,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
 
     @Override
     public boolean hasRuns(String threadId) {
-      return !runSet(threadId).runs().isEmpty();
+      return !runSet(threadId).isEmpty();
     }
 
     @Override
@@ -359,6 +363,17 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     @Override
     public RecipeSearch beginSearch(String threadId, RecipeCatalog catalog, Set<String> allowed, RecipeSearch.LockedRestart restart) {
       return RecipeSearch.beginFactory(FactoryControllerBlockEntity.this, threadId, catalog, allowed, restart).orElse(null);
+    }
+    @Override
+    public RecipeSearch beginSearch(
+        String threadId,
+        RecipeCatalog catalog,
+        Set<String> allowed,
+        RecipeSearch.LockedRestart restart,
+        RecipeSearch.IndexContinuation continuation) {
+      return RecipeSearch
+          .beginFactory(FactoryControllerBlockEntity.this, threadId, catalog, allowed, restart, continuation)
+          .orElse(null);
     }
     @Override
     public int parallelLimit(String threadId) {
@@ -441,7 +456,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
 
     @Override
     public boolean hasPaidRuns(String threadId) {
-      return !runSet(threadId).runs().isEmpty();
+      return !runSet(threadId).isEmpty();
     }
 
     @Override
@@ -516,13 +531,11 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   }
 
   @Override
-  @ApiStatus.Internal
   public ControllerOwnershipState ownershipState() {
     return ownership;
   }
 
 
-  @ApiStatus.Internal
   public PatternRunSources patternRunSources() {
     return patternRunSources;
   }
@@ -551,13 +564,11 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   }
 
   @Override
-  @ApiStatus.Internal
   public ControllerCommandState commandState() {
     return commandState;
   }
 
   @Override
-  @ApiStatus.Internal
   public boolean commandExecutionAllowed() {
     return commandState.valid()
         && persistentStateValid()
@@ -567,7 +578,6 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   }
 
   @Override
-  @ApiStatus.Internal
   public void initializePlayerOwner(UUID playerId) {
     ControllerOwnershipService.requireInitialization(this);
     checkBlueprintWrite();
@@ -662,7 +672,6 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     return threadConfiguration.scheduler().channels().size();
   }
 
-  @ApiStatus.Internal
   public int maximumBusinessThreads() {
     requireUpgradeThread();
     var definition = StructureService.definition(machineId);
@@ -671,11 +680,14 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   }
 
   private boolean threadStartAllowed(String threadId) {
+    if (runSet(threadId).hasRejectedEntries()) {
+      return false;
+    }
     var definition = StructureService.definition(machineId);
     var preset = definition == null ? FactoryThreadPreset.defaults() : definition.factoryPreset();
     var occupied = new HashSet<>(runState.startingThreads());
     for (var entry : runState.view().entrySet()) {
-      if (!entry.getValue().runs().isEmpty()) {
+      if (!entry.getValue().isEmpty()) {
         occupied.add(entry.getKey());
       }
     }
@@ -684,7 +696,6 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   }
 
   /** Internal start admission; existing paid runs keep their admitted thread. */
-  @ApiStatus.Internal
   public boolean recipeThreadAllowed(String threadId, ResourceLocation recipeId, RecipeExecutionOptions options) {
     requireUpgradeThread();
     var thread = threadId == null ? null : threadConfiguration.scheduler().channel(threadId);
@@ -719,7 +730,6 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   }
 
   @Override
-  @ApiStatus.Internal
   public ControllerScriptState scriptState() {
     if (level instanceof ServerLevel server) {
       ServerThreadGuard.require(server, "Factory controller script state read");
@@ -729,13 +739,11 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   }
 
   @Override
-  @ApiStatus.Internal
   public boolean scriptStateAvailable() {
     return persistentStateValid();
   }
 
   @Override
-  @ApiStatus.Internal
   public boolean scriptStateEditingAllowed() {
     if (!(level instanceof ServerLevel server)) {
       return false;
@@ -754,7 +762,6 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   }
 
   @Override
-  @ApiStatus.Internal
   public boolean replaceControllerScriptState(ControllerScriptState expected, ControllerScriptState replacement) {
     Objects.requireNonNull(expected, "expected");
     Objects.requireNonNull(replacement, "replacement");
@@ -777,7 +784,6 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   }
 
   @Override
-  @ApiStatus.Internal
   public boolean clearControllerScriptState() {
     if (!scriptStateEditingAllowed()) {
       return false;
@@ -791,7 +797,6 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   }
 
   /** Client presentation data, independent from saved server script state. */
-  @ApiStatus.Internal
   public String clientCustomData() {
     return clientVisualData == null ? "{}" : clientVisualData.customData();
   }
@@ -914,7 +919,6 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     refreshAppearanceState();
   }
 
-  @ApiStatus.Internal
   public void refreshAppearanceState() {
     if (!(level instanceof ServerLevel server) || !(getBlockState().getBlock() instanceof FactoryControllerBlock)) {
       return;
@@ -941,17 +945,14 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
         && registration.revalidateModifiers(server);
   }
 
-  @ApiStatus.Internal
   public FactoryThreadConfiguration threadConfiguration() {
     return threadConfiguration;
   }
 
-  @ApiStatus.Internal
   public FactoryRunCoordinator runCoordinator() {
     return runCoordinator;
   }
 
-  @ApiStatus.Internal
   public FactoryRunState runState() {
     return runState;
   }
@@ -1062,7 +1063,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   public boolean upgradeRunIdle(String threadId) {
     requireUpgradeThread();
 
-    return runSet(threadId).runs().isEmpty();
+    return runSet(threadId).isEmpty();
   }
 
   @Override
@@ -1211,8 +1212,18 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
       upgrades.restoreManaged(tag.getBoolean("upgrade_sources_managed"));
       machineId = ResourceLocation.parse(tag.getString("machine"));
       threadConfiguration.load(tag);
+      if (threadConfiguration.scheduler().channels().stream().anyMatch(thread -> !thread.machineId().equals(machineId))) {
+        throw new IllegalArgumentException("Factory thread machine differs from its controller");
+      }
       runState.load(tag, registries);
       persistentStateValid = true;
+      long rejected = runState.rejectedRunCount();
+      if (rejected > 0) {
+        var reason = runState.view().values().stream().flatMap(set -> set.rejectedEntries().stream())
+            .findFirst().orElseThrow().reason();
+        ModularMachine.LOGGER.warn("Factory {} preserved {} rejected nested paid run entries; other valid runs remain restored. First rejection: {}",
+            worldPosition, rejected, reason);
+      }
     } catch (RuntimeException exception) {
       threadConfiguration.resetState();
       runState.clearRuns();

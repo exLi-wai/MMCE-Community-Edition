@@ -5,13 +5,12 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 import net.minecraft.client.gui.Font;
 import static com.lw.modularmachine.util.client.gui.GuiPanelDraw.trimmedText;
+
 /**
  * Selected-block alternatives, popup layout and independent scroll position.
  */
-@ApiStatus.Internal
 final class PreviewCandidatePanel {
   private static final int CANDIDATE_COLUMNS = 10;
   private static final int CANDIDATE_HORIZONTAL_SPACING = 20;

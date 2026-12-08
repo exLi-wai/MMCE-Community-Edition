@@ -5,7 +5,4 @@
  * factory discovery and publication. Shared upgrade rules live in
  * machine.upgrade. Unload and NBT restore are distinct operations.
  */
-@ApiStatus.Internal
 package com.lw.modularmachine.machine.factory;
-
-import org.jetbrains.annotations.ApiStatus;

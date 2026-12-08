@@ -13,13 +13,11 @@ import java.util.Map;
 import java.util.TreeMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Physical inputs that excluded every allowed recipe in every group of one
  * completed factory search.
  */
-@ApiStatus.Internal
 public final class RecipeInputMiss {
   public enum Status {
     PENDING,

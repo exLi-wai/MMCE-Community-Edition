@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -51,14 +52,20 @@ public final class MachineEmiPlugin implements EmiPlugin {
       registry.addDragDropHandler(NetworkPortScreen.class, NetworkPortEmiDragDropHandler.INSTANCE);
       registry.addRecipeHandler(MachineRegistries.NETWORK_PORT_MENU.get(), new NetworkPortEmiRecipeHandler());
     }
+    var level = Minecraft.getInstance().level;
+    if (level == null) {
+      return;
+    }
+    var catalog = ClientMachineCatalog.machines();
     Map<ResourceLocation, MachineEmiCategory> recipeCategories = new LinkedHashMap<>();
     Map<ResourceLocation, ArrayList<RecipeHolder<MachineRecipe>>> recipes = new LinkedHashMap<>();
-    registry.getRecipeManager().getAllRecipesFor(MachineRecipeRegistries.ITEM_TYPE.get()).stream()
+    level.getRecipeManager().getAllRecipesFor(MachineRecipeRegistries.ITEM_TYPE.get()).stream()
         .filter(holder -> holder.value().scriptOptions().loadJei())
-        .sorted(Comparator.comparing(holder -> holder.id().toString())).forEach(holder -> recipes.computeIfAbsent(holder.value().machineId(), ignored -> new ArrayList<>()).add(holder));
-    var machineIds = new TreeSet<ResourceLocation>(ClientMachineCatalog.machines().keySet());
+        .sorted(Comparator.comparing(holder -> holder.id().toString())).forEach(
+            holder -> recipes.computeIfAbsent(holder.value().machineId(), ignored -> new ArrayList<>()).add(holder));
+    var machineIds = new TreeSet<ResourceLocation>(catalog.keySet());
     machineIds.addAll(recipes.keySet());
-    var displays = machineIds.stream().map(ClientMachineCatalog.machines()::get).filter(Objects::nonNull).toList();
+    var displays = machineIds.stream().map(catalog::get).filter(Objects::nonNull).toList();
     MachineEmiCategory structure = displays.isEmpty() ? null : new MachineEmiCategory(
         ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "machines/structure"),
         EmiStack.of(MachineRegistries.CONTROLLER.get()),
@@ -70,7 +77,7 @@ public final class MachineEmiPlugin implements EmiPlugin {
       registry.addWorkstation(structure, EmiStack.of(MachineRegistries.FACTORY_CONTROLLER.get()));
     }
     for (var machine : machineIds) {
-      var display = ClientMachineCatalog.machines().get(machine);
+      var display = catalog.get(machine);
       if (display == null) {
         continue;
       }
@@ -81,7 +88,7 @@ public final class MachineEmiPlugin implements EmiPlugin {
     }
     registry.addDeferredRecipes(add -> {
       for (var machine : machineIds) {
-        var display = ClientMachineCatalog.machines().get(machine);
+        var display = catalog.get(machine);
         if (display != null && structure != null) {
           add.accept(new MachineEmiRecipe(structure, display));
         }
@@ -104,7 +111,9 @@ public final class MachineEmiPlugin implements EmiPlugin {
   }
 
   private static ResourceLocation categoryId(ResourceLocation machine, String type) {
-    return ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "machine/" + machine.getNamespace() + "/" + machine.getPath() + "/" + type);
+    return ResourceLocation.fromNamespaceAndPath(
+        ModularMachine.MODID,
+        "machine/" + machine.getNamespace() + "/" + machine.getPath() + "/" + type);
   }
 
   private static EmiStack icon(ResourceLocation machine) {

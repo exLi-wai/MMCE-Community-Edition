@@ -22,13 +22,11 @@ import com.lw.modularmachine.config.MachineConfig;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.HolderLookup;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Common compilation of original declarations from data packs, Java and
  * scripts.
  */
-@ApiStatus.Internal
 public final class MachineRecipeCompiler {
   private MachineRecipeCompiler() {
   }
@@ -52,13 +50,6 @@ public final class MachineRecipeCompiler {
   }
 
   static MachineRecipe compile(MachineRecipeDeclaration source, List<RecipeModifier> inherited, boolean durationMultiplier, Defaults defaults) {
-    var items = source.resources().get(RecipeResourceDefinitions.ITEM);
-    for (int row = 0; row < items.inputs().size(); row++) {
-      if (items.inputs().get(row).ignoresComponents()
-          && !items.payments().allowsItemOnlyMatch(row, items.inputs().size())) {
-        throw new IllegalArgumentException("Item-only matching requires a single item input row");
-      }
-    }
     return compileResolved(source, inherited, durationMultiplier, defaults);
   }
 
@@ -245,7 +236,9 @@ public final class MachineRecipeCompiler {
             choice.modifiers(),
             minimum,
             amount,
-            choice.match());
+            choice.match(),
+            choice.ingredient(),
+            choice.allocation());
       }).toList();
       return new IngredientArrayData.Group(
           choices,

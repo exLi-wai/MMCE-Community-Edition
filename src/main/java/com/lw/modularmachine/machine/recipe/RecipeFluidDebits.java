@@ -4,12 +4,10 @@ import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 import java.util.List;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Shared resolved-by-caller fluid payment step; planning remains role-specific.
  */
-@ApiStatus.Internal
 final class RecipeFluidDebits {
   record Debit(RecipePortSnapshot port, FluidStack amount) {
   }

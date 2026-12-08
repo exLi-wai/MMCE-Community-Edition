@@ -9,13 +9,11 @@ import java.util.function.LongConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal main-thread dependency index; each bit identifies one of at most 64
  * segments.
  */
-@ApiStatus.Internal
 final class DynamicStructureWatches {
   private static final class Segment {
     final Map<BlockPos, Boolean> positions = new LinkedHashMap<>();

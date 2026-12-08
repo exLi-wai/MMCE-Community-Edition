@@ -222,4 +222,37 @@ class MachineRecipeJsonTest {
     root.addProperty("neoforge:conditions", false);
     reject(root, "$.neoforge:conditions");
   }
+
+  @Test
+  void acceptsSymbolicTagInputWithoutAPrototype() {
+    var root = valid();
+    var input = root.getAsJsonArray("inputs").get(0).getAsJsonObject();
+    input.remove("stack");
+    input.add("ingredient", JsonParser.parseString("{\"kind\":\"tag\",\"id\":\"c:ingots/iron\"}"));
+    input.addProperty("allocation", "single_key");
+    assertDoesNotThrow(() -> MachineRecipeJson.validate(root));
+  }
+
+  @Test
+  void rejectsDualItemMatchingAuthorities() {
+    for (String legacy : new String[]{"stack", "match"}) {
+      var root = valid();
+      var input = root.getAsJsonArray("inputs").get(0).getAsJsonObject();
+      if (legacy.equals("match")) {
+        input.remove("stack");
+        input.addProperty("match", "exact");
+      }
+      input.add("ingredient", JsonParser.parseString("{\"kind\":\"tag\",\"id\":\"c:ingots/iron\"}"));
+      reject(root, "$.inputs[0].ingredient");
+    }
+  }
+
+  @Test
+  void symbolicMatcherDoesNotReplaceAnExactOutput() {
+    var root = valid();
+    var output = root.getAsJsonArray("outputs").get(0).getAsJsonObject();
+    output.remove("stack");
+    output.add("ingredient", JsonParser.parseString("{\"kind\":\"tag\",\"id\":\"c:ingots/iron\"}"));
+    reject(root, "$.outputs[0].ingredient");
+  }
 }

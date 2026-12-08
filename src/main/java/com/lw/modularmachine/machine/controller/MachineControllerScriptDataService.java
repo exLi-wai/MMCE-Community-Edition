@@ -13,13 +13,11 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal loaded-controller lookup, revision checks and controlled state
  * replacement.
  */
-@ApiStatus.Internal
 public final class MachineControllerScriptDataService {
   private MachineControllerScriptDataService() {
   }

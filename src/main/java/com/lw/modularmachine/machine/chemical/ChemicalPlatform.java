@@ -10,13 +10,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal startup-installed platform boundary; core resources do not link
  * optional platform types.
  */
-@ApiStatus.Internal
 public final class ChemicalPlatform {
   private static Adapter adapter;
 

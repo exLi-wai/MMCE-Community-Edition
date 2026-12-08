@@ -11,7 +11,6 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.machine.structure.StructureService.Registration;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 
@@ -19,7 +18,6 @@ import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
  * Routes block, resource and chunk invalidation into the current level's
  * subscriptions.
  */
-@ApiStatus.Internal
 public final class StructureChangeRouter {
   private record WorkingPublication(
       ServerLevel level,

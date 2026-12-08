@@ -8,6 +8,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraft.server.level.ServerLevel;
 
 @GameTestHolder("mmcece")
 @PrefixGameTestTemplate(false)
@@ -60,7 +61,7 @@ public final class EnergyDebitGameTest {
         "energy",
         port.getBlockPos(),
         port,
-        (net.minecraft.server.level.ServerLevel) port.getLevel(),
+        (ServerLevel) port.getLevel(),
         selector,
         0,
         1,

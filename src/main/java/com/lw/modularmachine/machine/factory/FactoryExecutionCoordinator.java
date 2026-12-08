@@ -6,9 +6,8 @@ import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.config.MachineConfig;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
+
 /** Factory thread gates and the ordered upgrade, paid-run and search visit. */
-@ApiStatus.Internal
 public final class FactoryExecutionCoordinator {
   public interface Host {
     VerificationState verificationState();

@@ -1,0 +1,10 @@
+{
+  "neoforge:conditions": [ { "type": "neoforge:mod_loaded", "modid": "neovitae" } ],
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_world_pool_unload",
+  "duration": 1,
+  "parallelized": false,
+  "inputs": [ { "stack": { "id": "minecraft:echo_shard" }, "amount": 1 } ],
+  "outputs": [ { "stack": { "id": "minecraft:diamond" }, "amount": 1 } ],
+  "will_input": { "type": "raw", "amount": 7000, "multichunk": true, "radius": 4 }
+}

@@ -235,6 +235,105 @@ public final class PatternIngredientCompatibilityGameTests {
     helper.succeed();
   }
 
+  @GameTest(template = "empty16")
+  public static void ordinaryTagAndAnyOfMatchersUseTheDeclaredExactMember(GameTestHelper helper) {
+    var tagRecipe = recipe(helper, """
+        {"inputs":[{"ingredient":{"kind":"tag","id":"test:pattern_iron_gold",
+          "members":["minecraft:iron_ingot","minecraft:gold_ingot"]},"amount":2}]}
+        """);
+    var iron = key(helper, new ItemStack(Items.IRON_INGOT));
+    var gold = key(helper, new ItemStack(Items.GOLD_INGOT));
+    var diamond = key(helper, new ItemStack(Items.DIAMOND));
+    helper.assertTrue(matches(helper, tagRecipe, "", Map.of(gold, 2L)), "A declared tag member can satisfy the sample");
+    helper.assertFalse(matches(helper, tagRecipe, "", Map.of(diamond, 2L)), "An item outside the captured tag cannot satisfy it");
+
+    var anyOfRecipe = recipe(helper, """
+        {"inputs":[{"ingredient":{"kind":"any_of","values":[
+          {"kind":"item","id":"minecraft:iron_ingot"},
+          {"kind":"item","id":"minecraft:gold_ingot"}]},"amount":2}]}
+        """);
+    helper.assertTrue(matches(helper, anyOfRecipe, "", Map.of(iron, 2L)), "AnyOf can select a legal exact pattern member");
+    helper.assertTrue(matches(helper, anyOfRecipe, "", Map.of(gold, 2L)), "AnyOf retains the other legal member");
+    helper.assertFalse(matches(helper, anyOfRecipe, "", Map.of(diamond, 2L)), "AnyOf cannot invent an unmatched pattern key");
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16")
+  public static void ordinaryMixedMatcherSplitsAcrossExactPatternKeysButSingleKeyDoesNot(GameTestHelper helper) {
+    var namedIron = new ItemStack(Items.IRON_INGOT);
+    namedIron.set(DataComponents.CUSTOM_NAME, Component.literal("pattern variant"));
+    var plainKey = key(helper, new ItemStack(Items.IRON_INGOT));
+    var namedKey = key(helper, namedIron);
+    var inputs = Map.of(plainKey, 2L, namedKey, 2L);
+    var mixed = recipe(helper, """
+        {"inputs":[{"ingredient":{"kind":"item","id":"minecraft:iron_ingot"},
+          "amount":4,"allocation":"mixed"}]}
+        """);
+    helper.assertTrue(matches(helper, mixed, "", inputs), "A mixed row may split its amount across matching exact keys");
+    var single = recipe(helper, """
+        {"inputs":[{"ingredient":{"kind":"item","id":"minecraft:iron_ingot"},
+          "amount":4,"allocation":"single_key"}]}
+        """);
+    helper.assertFalse(matches(helper, single, "", inputs), "A single_key row cannot divide its amount across keys");
+    helper.assertTrue(matches(helper, single, "", Map.of(plainKey, 4L)), "A single_key row can use one matching exact key");
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16")
+  public static void ordinaryMatchersAndIngredientGroupsShareOnePatternVector(GameTestHelper helper) {
+    var plainKey = key(helper, new ItemStack(Items.IRON_INGOT));
+    var recipe = recipe(helper, """
+        {"inputs":[{"ingredient":{"kind":"any_of","values":[
+          {"kind":"exact","stack":{"id":"minecraft:iron_ingot"}}]},
+          "amount":2,"allocation":"mixed"}],
+         "ingredient_arrays":[{"alternatives":[
+          {"resource":"item","item":{"id":"minecraft:iron_ingot"},"amount":1}]}]}
+        """);
+    helper.assertFalse(
+        matches(helper, recipe, "", Map.of(plainKey, 2L)),
+        "The exact ordinary row and group cannot be proven in separate underdeclared totals");
+    helper.assertTrue(
+        matches(helper, recipe, "", Map.of(plainKey, 3L)),
+        "The unified vector combines fixed matcher and group costs exactly once");
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16")
+  public static void exactAnyOfOverlapCannotUseAnInventedUnlistedBranch(GameTestHelper helper) {
+    var recipe = recipe(helper, """
+        {"inputs":[
+          {"stack":{"id":"minecraft:iron_ingot"},"amount":1},
+          {"ingredient":{"kind":"any_of","values":[
+            {"kind":"exact","stack":{"id":"minecraft:iron_ingot"}}]},
+           "amount":2,"allocation":"mixed"}]}
+        """);
+    var iron = key(helper, new ItemStack(Items.IRON_INGOT));
+    helper.assertFalse(
+        matches(helper, recipe, "", Map.of(iron, 2L)),
+        "A fully enumerated exact matcher must not send its unmatched amount to a fabricated key");
+    helper.assertTrue(matches(helper, recipe, "", Map.of(iron, 3L)), "The complete fixed plus matched cost is declared once");
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16")
+  public static void exactMatcherComponentsAndSingleExecutionTotalsStayExact(GameTestHelper helper) {
+    var namedIron = new ItemStack(Items.IRON_INGOT);
+    namedIron.set(DataComponents.CUSTOM_NAME, Component.literal("exact matcher component"));
+    var registries = helper.getLevel().registryAccess();
+    var encoded = ItemStack.SINGLE_ITEM_CODEC.encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), namedIron)
+        .getOrThrow();
+    var matcher = JsonParser.parseString("{\"kind\":\"exact\",\"stack\":" + encoded + "}");
+    var declaration = JsonParser.parseString("{\"inputs\":[{\"ingredient\":{},\"amount\":2}]}").getAsJsonObject();
+    declaration.getAsJsonArray("inputs").get(0).getAsJsonObject().add("ingredient", matcher);
+    var exact = recipe(helper, declaration.toString());
+    var named = key(helper, namedIron);
+    var plain = key(helper, new ItemStack(Items.IRON_INGOT));
+    helper.assertTrue(matches(helper, exact, "", Map.of(named, 2L)), "An exact matcher accepts its captured components");
+    helper.assertFalse(matches(helper, exact, "", Map.of(plain, 2L)), "An exact matcher rejects a component-different key");
+    helper.assertFalse(matches(helper, exact, "", Map.of(named, 1L)), "A later delivery cannot repair an underdeclared execution");
+    helper.succeed();
+  }
+
   private static MachineRecipe recipe(GameTestHelper helper, String declaration) {
     var json = JsonParser.parseString(declaration).getAsJsonObject();
     json.addProperty("machine", "mmcece:test_recipe_resources");
@@ -274,9 +373,20 @@ public final class PatternIngredientCompatibilityGameTests {
         pattern(helper, inputs, Map.of(key(helper, new ItemStack(Items.DIAMOND)), 1L)));
   }
 
-  private static boolean matches(GameTestHelper helper, MachineRecipe recipe, String selector, PatternRecipeDefinition pattern) {
-    return PatternProductionService
-        .matches(pattern, selector, recipe, UpgradeSnapshot.identity(0), helper.getLevel().registryAccess());
+  static boolean matches(GameTestHelper helper, MachineRecipe recipe, String selector, PatternRecipeDefinition pattern) {
+    var proof = PatternProductionService.prepareMatch(pattern, selector, recipe, UpgradeSnapshot.identity(0),
+        helper.getLevel().registryAccess());
+    try {
+      int visits = 0;
+      while (proof.status() == PatternCompatibilityProof.Status.PENDING) {
+        helper.assertTrue(++visits < 10_000, "The declaration proof must finish within the focused fixture");
+        proof.advance(64);
+      }
+
+      return proof.status() == PatternCompatibilityProof.Status.MATCH;
+    } finally {
+      proof.close();
+    }
   }
 
   private PatternIngredientCompatibilityGameTests() {

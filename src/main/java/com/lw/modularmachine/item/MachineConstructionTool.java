@@ -19,7 +19,6 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Dedicated projector. Construction is handled by the configurable right-click
@@ -31,12 +30,10 @@ public final class MachineConstructionTool extends Item {
     super(properties);
   }
 
-  @ApiStatus.Internal
   public static int projectionLayers(ItemStack stack) {
     return Math.max(0, stack.getOrDefault(MachineDataComponents.PROJECTION_LAYERS.get(), 1));
   }
 
-  @ApiStatus.Internal
   public static void setProjectionLayers(ItemStack stack, int layers) {
     if (layers < 0) {
       throw new IllegalArgumentException("Projection layers must be nonnegative");

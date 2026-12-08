@@ -10,18 +10,50 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 
-/** Immutable collection of independent paid factory runs. */
+/** Immutable paid factory batch, including inert original entries rejected during recovery. */
 public final class FactoryRunSet {
-  private static final FactoryRunSet EMPTY = new FactoryRunSet(List.of(), 0);
+  private static final FactoryRunSet EMPTY = new FactoryRunSet(List.of(), 0, List.of());
   private final List<FrozenRecipeRun> runs;
   private final int pendingOutputs;
+  private final List<RejectedEntry> rejectedEntries;
   private Set<ResourceLocation> recipeIds;
 
-  private FactoryRunSet(List<FrozenRecipeRun> runs, int pendingOutputs) {
+  private FactoryRunSet(List<FrozenRecipeRun> runs, int pendingOutputs, List<RejectedEntry> rejectedEntries) {
     this.runs = List.copyOf(runs);
     this.pendingOutputs = pendingOutputs;
+    this.rejectedEntries = List.copyOf(rejectedEntries);
+  }
+
+  /** An inert original entry; neither the stored payload nor an executable run escapes. */
+  public static final class RejectedEntry {
+    private final CompoundTag payload;
+    private final String reason;
+
+    RejectedEntry(CompoundTag payload, String reason) {
+      this.payload = Objects.requireNonNull(payload, "payload").copy();
+      String message = Objects.requireNonNull(reason, "reason").replace('\n', ' ').replace('\r', ' ');
+      this.reason = message.substring(0, Math.min(message.length(), 512));
+    }
+
+    public CompoundTag payload() {
+      return payload.copy();
+    }
+
+    public String reason() {
+      return reason;
+    }
+
+    private Optional<UUID> runId() {
+      if (!payload.contains("run", Tag.TAG_COMPOUND)) {
+        return Optional.empty();
+      }
+      var run = payload.getCompound("run");
+      return run.hasUUID("run_id") ? Optional.of(run.getUUID("run_id")) : Optional.empty();
+    }
   }
 
   public static FactoryRunSet empty() {
@@ -40,7 +72,32 @@ public final class FactoryRunSet {
         pending++;
       }
     }
-    return new FactoryRunSet(runs, pending);
+    return new FactoryRunSet(runs, pending, List.of());
+  }
+
+  static FactoryRunSet recovered(List<FrozenRecipeRun> runs, List<RejectedEntry> rejectedEntries) {
+    return ofRuns(runs).withRejectedEntries(rejectedEntries);
+  }
+
+  FactoryRunSet withRejectedEntries(List<RejectedEntry> entries) {
+    return rejectedEntries.equals(entries) ? this : new FactoryRunSet(runs, pendingOutputs, entries);
+  }
+
+  FactoryRunSet withoutRuns() {
+    return runs.isEmpty() ? this : new FactoryRunSet(List.of(), 0, rejectedEntries);
+  }
+
+  public List<RejectedEntry> rejectedEntries() {
+    return rejectedEntries;
+  }
+
+  public boolean hasRejectedEntries() {
+    return !rejectedEntries.isEmpty();
+  }
+
+  /** Includes preserved paid state that has deliberately not been made executable. */
+  public boolean isEmpty() {
+    return runs.isEmpty() && rejectedEntries.isEmpty();
   }
 
   public List<FrozenRecipeRun> runs() {
@@ -82,6 +139,7 @@ public final class FactoryRunSet {
     for (var run : runs) {
       ids.add(run.runId());
     }
+    rejectedEntries.forEach(entry -> entry.runId().ifPresent(ids::add));
     int pending = pendingOutputs;
     for (var run : additions) {
       if (run == null || !ids.add(run.runId())) {
@@ -97,7 +155,7 @@ public final class FactoryRunSet {
     var next = new ArrayList<FrozenRecipeRun>(Math.addExact(runs.size(), additions.size()));
     next.addAll(runs);
     next.addAll(additions);
-    return new FactoryRunSet(next, pending);
+    return new FactoryRunSet(next, pending, rejectedEntries);
   }
 
   public FactoryRunSet replaceAll(Map<UUID, FrozenRecipeRun> replacements) {
@@ -127,7 +185,7 @@ public final class FactoryRunSet {
     if (replaced.size() != replacements.size()) {
       throw new IllegalArgumentException("Unknown factory run replacement");
     }
-    var updated = new FactoryRunSet(next, pending);
+    var updated = new FactoryRunSet(next, pending, rejectedEntries);
     updated.recipeIds = retainedIds;
     return updated;
   }
@@ -139,7 +197,7 @@ public final class FactoryRunSet {
       var current = next.get(i);
       if (current.runId().equals(run.runId())) {
         next.set(i, run);
-        return new FactoryRunSet(next, pendingOutputs + pendingChange(current, run));
+        return new FactoryRunSet(next, pendingOutputs + pendingChange(current, run), rejectedEntries);
       }
     }
     throw new IllegalArgumentException("Unknown factory run");
@@ -152,7 +210,7 @@ public final class FactoryRunSet {
       if (run.runId().equals(runId)) {
         var next = new ArrayList<>(runs);
         next.remove(i);
-        return new FactoryRunSet(next, pendingOutputs - (run.pendingOutput() ? 1 : 0));
+        return new FactoryRunSet(next, pendingOutputs - (run.pendingOutput() ? 1 : 0), rejectedEntries);
       }
     }
     throw new IllegalArgumentException("Unknown factory run");
@@ -203,6 +261,6 @@ public final class FactoryRunSet {
     }
 
     // Failure policies can only discard or replace active runs.
-    return new FactoryRunSet(next, pendingOutputs);
+    return new FactoryRunSet(next, pendingOutputs, rejectedEntries);
   }
 }

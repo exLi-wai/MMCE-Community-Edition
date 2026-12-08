@@ -23,13 +23,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal client visual proposal publisher. Script functions receive no live
  * rendering or world object.
  */
-@ApiStatus.Internal
 public final class ControllerClientPublisher {
   public static final int MODEL_VIEW_DISTANCE = 64;
 

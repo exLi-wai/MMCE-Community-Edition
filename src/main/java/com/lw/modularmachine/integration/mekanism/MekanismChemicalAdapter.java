@@ -14,10 +14,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Runtime Chemical platform adapter, installed by the Mekanism module. */
-@ApiStatus.Internal
 final class MekanismChemicalAdapter implements ChemicalPlatform.Adapter {
   @Override
   public boolean contains(ResourceLocation chemical) {

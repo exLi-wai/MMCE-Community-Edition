@@ -2,7 +2,11 @@ package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
+import com.lw.modularmachine.machine.recipe.ItemResourceKey;
+import java.util.Set;
+import com.lw.modularmachine.api.component.ResourceType;
+import com.lw.modularmachine.api.recipe.RecipeSearchExtensionContract;
+import com.lw.modularmachine.api.recipe.RecipeSearchBinding;
 
 /**
  * A typed recipe-search extension. Extensions describe how a recipe
@@ -15,15 +19,41 @@ import org.jetbrains.annotations.ApiStatus;
  * explicit fallback set rather than being allowed to reject a candidate.
  * </p>
  */
-@ApiStatus.Internal
 public interface RecipeSearchExtension {
   ResourceLocation id();
+
+  /** Resource domains whose catalog data this compiled extension inspects. */
+  Set<ResourceType> resources();
+
+  /**
+   * Data-only proof metadata validated against the frozen registration. The
+   * default is conservative so an extension cannot accidentally create a
+   * false-negative index.
+   */
+  default RecipeSearchExtensionContract contract() {
+    return RecipeSearchExtensionContract.conservative(resources());
+  }
 
   /**
    * Whether this extension contributes behavior for the recipe. Definition is
    * null for candidates that have no native machine-recipe definition.
    */
   boolean applies(String recipeId, MachineRecipe definition);
+
+  /**
+   * Compiles the extension's necessary input rows for one recipe. Returning
+   * null selects conservative fallback for that recipe. The binding is
+   * interpreted by the core's bounded matcher language, never by an extension
+   * supplied inventory query.
+   */
+  default RecipeSearchBinding bind(String recipeId, RecipeCandidate<ItemResourceKey> candidate, MachineRecipe definition) {
+    return null;
+  }
+
+  /** Whether this particular recipe has a complete, sound index from this extension. */
+  default boolean indexable(String recipeId, MachineRecipe definition) {
+    return false;
+  }
 
   /** Whether the extension needs the normal input-preparation path. */
   default boolean transformsInputs(String recipeId, MachineRecipe definition) {

@@ -8,11 +8,9 @@ import hellfirepvp.astralsorcery.common.starlight.api.provider.TransmissionSourc
 import net.minecraft.core.BlockPos;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredRegister;
-import org.jetbrains.annotations.ApiStatus;
 import hellfirepvp.astralsorcery.common.linking.LinkContainer;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
-@ApiStatus.Internal
 public final class AstralIntegration {
   private static final DeferredRegister<TransmissionNodeProvider<?>> NODES = DeferredRegister
       .create(RegistriesAS.KEY_TRANSMISSION_NODES, ModularMachine.MODID);

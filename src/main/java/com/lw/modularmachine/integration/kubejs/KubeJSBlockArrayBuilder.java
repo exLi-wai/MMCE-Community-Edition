@@ -19,7 +19,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.block.SmartInterfaceBlock;
 import com.lw.modularmachine.machine.PortKind;
 import com.lw.modularmachine.machine.recipe.ResourceSelector;
@@ -29,7 +28,6 @@ import com.lw.modularmachine.machine.structure.DynamicPatternDefinition;
  * Declarative block arrays; attached builders share their owner's sealing
  * boundary.
  */
-@ApiStatus.Internal
 public final class KubeJSBlockArrayBuilder {
   private final Thread owner = Thread.currentThread();
   private final KubeJSMachineBuilder machine;

@@ -25,14 +25,12 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Server-thread ownership of bounded uploads. Workers only read detached JSON,
  * file snapshots and the cancellation flag; registry capture runs on the
  * server.
  */
-@ApiStatus.Internal
 @EventBusSubscriber(modid = "mmcece")
 public final class RangedSelectionExportService {
   private static final int MAX_SESSIONS = 4;

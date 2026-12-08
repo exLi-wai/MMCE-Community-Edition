@@ -170,15 +170,15 @@ public final class LegacyAddonGameTests {
       handler.addAir(32_000);
       var port = (CompressedAirPort) input;
       helper.assertTrue(port.air() == 32_000 && port.volume() == 16_000, "Native pressure and recipe stock differ");
-      port.acquireAirChange(port.air(), -4_000).resolve(false);
+      port.acquireAirChange(port.air(), port.volume(), -4_000).resolve(false);
       helper.assertTrue(handler.getAir() == 32_000, "Air input rollback changed the native stock");
-      port.acquireAirChange(port.air(), -4_000).resolve(true);
+      port.acquireAirChange(port.air(), port.volume(), -4_000).resolve(true);
       helper.assertTrue(handler.getAir() == 28_000, "Air debit was not committed to the native handler");
       var output = (CompressedAirPort) coloredStructure(
           helper,
           "test_compressed_air_output_color",
           MachineRegistries.COMPRESSED_AIR_OUTPUT.get()).hatch();
-      output.acquireAirChange(output.air(), 4_000).resolve(false);
+      output.acquireAirChange(output.air(), output.volume(), 4_000).resolve(false);
       helper.assertTrue(output.air() == 0, "Air output rollback left an uncommitted credit");
     }
     helper.succeed();

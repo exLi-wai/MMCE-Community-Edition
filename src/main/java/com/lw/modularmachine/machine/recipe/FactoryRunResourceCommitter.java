@@ -5,14 +5,12 @@ import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.TickStatus;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
-import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity.StartCostLease;
-import com.lw.modularmachine.machine.PortKind;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData.Phase;
 import com.lw.modularmachine.machine.upgrade.UpgradeStartCosts;
 import com.lw.modularmachine.machine.upgrade.UpgradeTickCosts;
@@ -42,6 +40,9 @@ public final class FactoryRunResourceCommitter {
     if (!PatternRunSources.available(factory, run)) {
       return FactoryRunResourceResult.STALE;
     }
+    if (!CompletionOutputWork.prepare(factory, List.of(run))) {
+      return FactoryRunResourceResult.RESOURCE_PLANNING;
+    }
     var tickCosts = factory.upgradeRuntimeWork().prepare(threadId, List.of(run));
     if (tickCosts.status() == UpgradeTickCosts.Status.INSUFFICIENT) {
       return FactoryRunResourceResult.WAITING_UPGRADE;
@@ -52,7 +53,11 @@ public final class FactoryRunResourceCommitter {
     if (tickCosts.status() != UpgradeTickCosts.Status.READY) {
       return FactoryRunResourceResult.UPGRADE_ERROR;
     }
-    var energyOutputs = EnergyOutputTransactions.prepare(factory, List.of(run));
+    var energyPlanning = EnergyTickPlanning.prepare(factory, List.of(run));
+    if (energyPlanning.pending()) {
+      return FactoryRunResourceResult.RESOURCE_PLANNING;
+    }
+    var energyOutputs = energyPlanning.outputs();
     if (energyOutputs.status() != EnergyOutputTransactions.Status.READY) {
       return switch (energyOutputs.status()) {
         case MISSING_PORT -> FactoryRunResourceResult.MISSING_ENERGY_OUTPUT;
@@ -61,27 +66,37 @@ public final class FactoryRunResourceCommitter {
       };
     }
     var beforeTick = run;
-    RecipeExecutionTicket energyTicket = null;
-    List<EnergyDebit> energyDebits = List.of();
+    RecipeExecutionTicket energyTicket = run.energyPerTick() > 0 ? energyPlanning.ticket() : null;
+    List<EnergyDebit> energyDebits = energyPlanning.debits();
     if (run.energyPerTick() > 0) {
-      energyTicket = energyOutputs.inputs(factory).orElse(null);
-      if (energyTicket == null) {
-        return FactoryRunResourceResult.WAITING_ENERGY;
-      }
-      if (!RecipeResourceRequirements.has(energyTicket, PortKind.ENERGY_INPUT, run.selectors().energyInput())) {
-        return FactoryRunResourceResult.MISSING_ENERGY_INPUT;
-      }
-      energyDebits = EnergyDebit.plan(energyTicket.ports(), run.selectors().energyInput(), run.energyPerTick());
-      if (energyDebits == null) {
-        return applyResourceFailure(
-            factory,
-            threadId,
-            run,
-            level.getGameTime(),
-            FactoryRunResourceResult.WAITING_ENERGY);
+      switch (energyPlanning.inputStatus()) {
+        case UNAVAILABLE -> {
+          return FactoryRunResourceResult.WAITING_ENERGY;
+        }
+        case MISSING_PORT -> {
+          return FactoryRunResourceResult.MISSING_ENERGY_INPUT;
+        }
+        case INSUFFICIENT -> {
+          return applyResourceFailure(
+              factory,
+              threadId,
+              run,
+              level.getGameTime(),
+              FactoryRunResourceResult.WAITING_ENERGY,
+              RecipeLifecycleEvents.ResourceFailure.ENERGY,
+              energyTicket);
+        }
+        case STALE -> {
+          return FactoryRunResourceResult.STALE;
+        }
+        case NONE, READY -> {
+        }
       }
     }
     var resourceTick = RecipeResourceExecutionRegistry.prepareTick(factory, List.of(run));
+    if (resourceTick.status() == TickStatus.PENDING) {
+      return FactoryRunResourceResult.RESOURCE_PLANNING;
+    }
     if (resourceTick.status() == TickStatus.STALE) {
       return FactoryRunResourceResult.STALE;
     }
@@ -110,17 +125,8 @@ public final class FactoryRunResourceCommitter {
           RecipeLifecycleEvents.ResourceFailure.of(resourceTick.resource().resourceType()));
     }
     var additionalResources = resourceTick.prepared();
-    if (energyTicket == null
-        && !additionalResources.hasWork()
-        && !tickCosts.hasRuntimeWork()
-        && run.energyOutputPerTick() == 0) {
-      return FactoryRunResourceResult.STALE;
-    }
     var energyLeases = new ArrayList<MachinePortBlockEntity.EnergyStartLease>();
     var patterns = new PatternInputTransaction();
-    if (additionalResources != null) {
-      additionalResources.addPatterns(patterns);
-    }
     var tickCostLeases = new ArrayList<StartCostLease>();
     var resourceTransaction = new RecipeResourceTransaction();
     resourceTransaction.phase().enlist(energyOutputs);
@@ -130,6 +136,15 @@ public final class FactoryRunResourceCommitter {
     resourceTransaction.phase().enlist(patterns);
     boolean committed = false;
     try {
+      if (energyTicket == null
+          && !additionalResources.hasWork()
+          && !tickCosts.hasRuntimeWork()
+          && run.energyOutputPerTick() == 0) {
+        return FactoryRunResourceResult.STALE;
+      }
+      if (additionalResources != null) {
+        additionalResources.addPatterns(patterns);
+      }
       if (!tickCosts.current()
           || energyTicket == null && !factory.revalidateStructure(factory.registration())
           || !energyOutputs.current(energyTicket)
@@ -203,10 +218,21 @@ public final class FactoryRunResourceCommitter {
   }
 
   private static FactoryRunResourceResult applyResourceFailure(FactoryControllerBlockEntity factory, String threadId, FrozenRecipeRun run, long tick, FactoryRunResourceResult waiting, RecipeLifecycleEvents.ResourceFailure resource) {
+    return applyResourceFailure(factory, threadId, run, tick, waiting, resource, null);
+  }
+
+  private static FactoryRunResourceResult applyResourceFailure(
+      FactoryControllerBlockEntity factory,
+      String threadId,
+      FrozenRecipeRun run,
+      long tick,
+      FactoryRunResourceResult waiting,
+      RecipeLifecycleEvents.ResourceFailure resource,
+      RecipeExecutionTicket energyProof) {
     var decision = RecipeLifecyclePublisher.decideResourceFailure(factory, Optional.of(threadId), run, resource);
     if (!factory.canCommitStructure()
         || factory.runSet(threadId).find(run.runId()).orElse(null) != run
-        || !stillUnavailable(factory, run, resource)) {
+        || !stillUnavailable(factory, run, resource, energyProof)) {
       return FactoryRunResourceResult.STALE;
     }
     if (decision == RecipeLifecycleEvents.FailureDecision.DISCARD) {
@@ -239,13 +265,19 @@ public final class FactoryRunResourceCommitter {
   }
 
   private static boolean stillUnavailable(FactoryControllerBlockEntity factory, FrozenRecipeRun run, RecipeLifecycleEvents.ResourceFailure resource) {
+    return stillUnavailable(factory, run, resource, null);
+  }
+
+  private static boolean stillUnavailable(
+      FactoryControllerBlockEntity factory,
+      FrozenRecipeRun run,
+      RecipeLifecycleEvents.ResourceFailure resource,
+      RecipeExecutionTicket energyProof) {
     if (resource.type() != ResourceType.ENERGY) {
       return RecipeResourceExecutionRegistry.stillUnavailable(factory, List.of(run), resource.type());
     }
     if (resource == RecipeLifecycleEvents.ResourceFailure.ENERGY) {
-      var ticket = RecipeExecutionTicket.captureEnergyInputs(factory).orElse(null);
-      return ticket != null
-          && EnergyDebit.plan(ticket.ports(), run.selectors().energyInput(), run.energyPerTick()) == null;
+      return energyProof != null && RecipeCommitGuard.validate(energyProof);
     }
     return false;
   }

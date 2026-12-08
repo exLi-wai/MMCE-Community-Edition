@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.lw.modularmachine.api.upgrade.UpgradeItemData;
@@ -26,7 +25,6 @@ import net.minecraft.world.level.block.state.BlockState;
 /**
  * Resumable runtime upgrade preparation and its physical replacement leases.
  */
-@ApiStatus.Internal
 public final class UpgradeTickCosts {
   public enum Status {
     READY,

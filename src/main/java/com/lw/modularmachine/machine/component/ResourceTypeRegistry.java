@@ -6,13 +6,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal startup identity registry. Registration closes before resource
  * snapshots or wire access.
  */
-@ApiStatus.Internal
 public final class ResourceTypeRegistry {
   private static final List<ResourceType> BUILTINS = List
       .of(ResourceType.ITEM, ResourceType.FLUID, ResourceType.ENERGY, ResourceType.CHEMICAL);

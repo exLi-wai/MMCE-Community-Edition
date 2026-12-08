@@ -18,13 +18,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.InteractionHand;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * One survival job per player, shared fair work slicing and independent report
  * delivery.
  */
-@ApiStatus.Internal
 final class AssemblyConstructionCoordinator implements SurvivalAssembly.Host {
   interface Host {
     Map<String, Integer> projectedLengths(ServerPlayer player, StructureService.StructureSubject owner, MachineDefinition definition);

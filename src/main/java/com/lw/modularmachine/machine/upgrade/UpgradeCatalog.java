@@ -1,13 +1,11 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import java.util.List;
 import java.util.Objects;
 
 /** Bounded immutable upgrade-slot view and its composed effect snapshot. */
-@ApiStatus.Internal
 public record UpgradeCatalog(
     List<UpgradeEntry> entries,
     UpgradeSnapshot snapshot,

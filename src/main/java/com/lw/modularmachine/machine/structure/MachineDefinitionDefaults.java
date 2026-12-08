@@ -2,13 +2,11 @@ package com.lw.modularmachine.machine.structure;
 
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.factory.FactoryThreadStateCodec;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal immutable default values captured once for an entire definition
  * reload.
  */
-@ApiStatus.Internal
 public record MachineDefinitionDefaults(
     int casingColor,
     boolean parallelizable,

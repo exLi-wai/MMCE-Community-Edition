@@ -215,20 +215,34 @@ public final class MachineRecipeBuilder {
   }
 
   public MachineRecipeBuilder itemInput(ItemStack stack, long amount, double chance, String selector) {
-    if (!inputs.isEmpty() && inputs.getFirst().match().equals("item")) {
-      throw new IllegalArgumentException("Item-only matching requires a single item input row");
-    }
     inputs.add(itemRow(stack, amount, chance, selector, "exact"));
     return this;
   }
 
-  /** One item input, matching its item identity while allowing any components. */
+  /** Matches item identity while allowing any components in the shared input allocation. */
   public MachineRecipeBuilder itemInputIgnoringComponents(ItemStack stack, long amount) {
-    if (!inputs.isEmpty()) {
-      throw new IllegalArgumentException("Item-only matching requires a single item input row");
-    }
     inputs.add(itemRow(stack, amount, 1, "", "item"));
 
+    return this;
+  }
+
+  public MachineRecipeBuilder itemInput(ItemInputMatcher matcher, long amount) {
+    return itemInput(matcher, amount, 1, "");
+  }
+
+  /** Symbolic tags are resolved from the publishing reload's staged membership. */
+  public MachineRecipeBuilder itemInput(ItemInputMatcher matcher, long amount, double chance, String selector) {
+    inputs.add(new ItemAmount(Objects.requireNonNull(matcher, "matcher"), amount, chance, selector));
+    return this;
+  }
+
+  /** Sets the policy of the most recently appended ordinary item input. */
+  public MachineRecipeBuilder setInputAllocation(ItemAllocationMode allocation) {
+    Objects.requireNonNull(allocation, "allocation");
+    if (inputs.isEmpty()) {
+      throw new IllegalStateException("Allocation policy requires an ordinary item input");
+    }
+    inputs.set(inputs.size() - 1, inputs.getLast().withAllocation(allocation));
     return this;
   }
 

@@ -6,12 +6,10 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal frame shared by the JEI structure details and ranged tool editor.
  */
-@ApiStatus.Internal
 public record StructurePreviewPanel(int left, int top, int width, int height) {
   public static StructurePreviewPanel forScreen(int screenWidth, int screenHeight) {
     int left = Math.max(12, (screenWidth - Math.min(760, screenWidth - 24)) / 2);

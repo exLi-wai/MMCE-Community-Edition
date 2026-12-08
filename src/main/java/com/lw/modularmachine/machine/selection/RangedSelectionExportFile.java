@@ -38,14 +38,12 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Worker-only publication of detached selection declarations and merges into
  * existing exports. Callers must not mutate detached submissions until
  * completion. Cancellation suppliers may only read thread-safe flags.
  */
-@ApiStatus.Internal
 public final class RangedSelectionExportFile {
   private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
   private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT);

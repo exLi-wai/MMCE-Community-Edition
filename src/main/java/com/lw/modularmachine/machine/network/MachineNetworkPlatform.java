@@ -8,12 +8,10 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal platform boundary. Recipes only consume the port's physical buffers.
  */
-@ApiStatus.Internal
 public final class MachineNetworkPlatform {
   private static Adapter adapter;
 

@@ -46,14 +46,13 @@ import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements;
 import java.util.stream.IntStream;
 import com.lw.modularmachine.api.recipe.ChemicalRequirement;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Native data definition. This recipe cannot assemble through a crafting grid
  * or bypass machine admission.
  */
 public final class MachineRecipe implements Recipe<RecipeInput> {
-  private static final int WIRE_VERSION = 21;
+  private static final int WIRE_VERSION = 22;
 
   private record Extras(
       RecipeExecutionOptions executionOptions,
@@ -185,11 +184,9 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
       throw new IllegalArgumentException("Ignored output capacity is supported only by completion output rows");
     }
     validateResourceIo(resourceData, extras.ingredientArrays(), extras.triggeredResources());
-    var inputs = inputs();
-    if (IntStream.range(1, inputs.size())
-        .anyMatch(row -> inputs.get(row).ignoresComponents() && !itemPayments().allowsItemOnlyMatch(row, inputs.size()))
-        || outputs().stream().anyMatch(ItemAmount::ignoresComponents)) {
-      throw new IllegalArgumentException("Item-only matching requires one item input and exact outputs");
+    if (outputs().stream().anyMatch(ItemAmount::ignoresComponents)
+        || outputs().stream().anyMatch(value -> value.matcher().isPresent())) {
+      throw new IllegalArgumentException("Item outputs require exact matching");
     }
     requiredPorts = RecipeResourceRequirements.declared(this);
   }
@@ -224,7 +221,9 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
     }
     var totals = new HashMap<StackIdentity, Long>();
     for (var value : values) {
-      if (!value.ignoreOutputCheck()) {
+      // Matcher members are alternatives, so their display prototype is not a
+      // shared exact quantity whose totals can be added here.
+      if (!value.ignoreOutputCheck() && value.matcher().isEmpty()) {
         totals.merge(new StackIdentity(value.ingredientStack(), value.selector()), value.amount(), Math::addExact);
       }
     }
@@ -290,12 +289,10 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
    * Startup capacity covers guaranteed outputs; sampled claims are planned at
    * completion.
    */
-  @ApiStatus.Internal
   public List<FluidStack> guaranteedFluidOutputs() {
     return guaranteedFluidOutputRequirements().stream().map(FluidRequirement::stack).toList();
   }
 
-  @ApiStatus.Internal
   public List<FluidRequirement> guaranteedFluidOutputRequirements() {
     return fluidOutputRequirements().stream().filter(output -> output.chance() == 1.0D && !output.ignoreOutputCheck())
         .toList();
@@ -367,6 +364,9 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
   }
 
   private static ItemResourceKey inputKey(ItemAmount value, HolderLookup.Provider registries) {
+    if (value.matcher().isPresent()) {
+      return ItemResourceKey.ofMatcher(value.matcher().orElseThrow(), value.selector());
+    }
     var key = ItemResourceKey.of(value.ingredientStack(), registries).withSelector(value.selector());
 
     return value.ignoresComponents() ? key.ignoringComponents() : key;

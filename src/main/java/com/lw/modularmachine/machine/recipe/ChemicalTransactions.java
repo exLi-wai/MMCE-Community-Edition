@@ -3,78 +3,62 @@ package com.lw.modularmachine.machine.recipe;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.search.ChemicalResourceKey;
-import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements;
-import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.recipe.ChemicalRequirement;
+import com.lw.modularmachine.api.recipe.ChemicalRecipeData;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.PortKind;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import org.jetbrains.annotations.ApiStatus;
+import java.util.Objects;
 
 /**
  * Internal physical chemical accounting shared by ordinary and factory
  * transactions.
  */
-@ApiStatus.Internal
 public final class ChemicalTransactions {
   private ChemicalTransactions() {
   }
 
-  public record InputClaim(RecipeExecutionTicket ticket, List<ChemicalRequirement> requirements) {
+  public record InputDebit(RecipePortSnapshot port, long amount) {
+    public InputDebit {
+      Objects.requireNonNull(port, "port");
+      if (amount <= 0) {
+        throw new IllegalArgumentException("Selected Chemical input debit must be positive");
+      }
+    }
   }
 
   public static List<ChemicalRequirement> scaled(List<ChemicalRequirement> requirements, int instances) {
     return requirements.stream().map(value -> value.scaled(instances)).toList();
   }
 
-  public static Batch inputs(RecipeExecutionTicket ticket, List<ChemicalRequirement> requirements) {
-    return inputs(List.of(new InputClaim(ticket, requirements)));
-  }
-
-  /**
-   * Read-only admission check; no transaction batch escapes to search callers.
-   */
-  public static boolean inputsAvailable(RecipeExecutionTicket ticket, List<ChemicalRequirement> requirements) {
-    ticket.requireServerThread();
-    return inputs(ticket, requirements) != null;
-  }
-
-  public static Batch inputs(List<InputClaim> claims) {
+  /** Binds a completed input witness without searching the captured tanks again. */
+  public static Batch inputsSelected(List<InputDebit> debits) {
     var changes = new LinkedHashMap<Object, Change>();
-    for (var claim : claims) {
-      for (var demand : claim.requirements()) {
-        long remaining = demand.amount();
-        for (var port : claim.ticket().ports()) {
-          if (port.kind() != PortKind.CHEMICAL_INPUT
-              || !port.selector().equals(demand.selector())
-              || !port.chemical().chemical().equals(demand.chemical())) {
-            continue;
-          }
-          var tank = port.physicalIdentity();
-          var previous = changes.get(tank);
-          if (previous != null && previous.port().revision() != port.revision()) {
-            return null;
-          }
-          long reserved = previous == null ? 0 : previous.amount().amount();
-          long take = Math.min(remaining, port.chemical().amount() - reserved);
-          if (take > 0) {
-            changes.put(tank, new Change(port, new ChemicalStackData(demand.chemical(), reserved + take)));
-            remaining -= take;
-          }
-          if (remaining == 0) {
-            break;
-          }
-        }
-        if (remaining != 0) {
-          return null;
-        }
+    for (var debit : debits) {
+      var port = debit.port();
+      var captured = port.chemical();
+      if (port.kind() != PortKind.CHEMICAL_INPUT || captured.isEmpty()) {
+        return null;
       }
+      var address = port.physicalIdentity();
+      var previous = changes.get(address);
+      if (previous != null && (previous.port().revision() != port.revision()
+          || !previous.port().chemical().equals(captured)
+          || !previous.amount().chemical().equals(captured.chemical()))) {
+        return null;
+      }
+      long reserved = Math.addExact(previous == null ? 0 : previous.amount().amount(), debit.amount());
+      if (reserved > captured.amount()) {
+        return null;
+      }
+      changes.put(address, new Change(port, captured.withAmount(reserved)));
     }
     return new Batch(List.copyOf(changes.values()), false);
   }
@@ -98,57 +82,92 @@ public final class ChemicalTransactions {
   }
 
   static int arithmeticLimit(MachineRecipe definition, int limit, boolean aggregate) {
-    for (var category : List.of(
-        definition.chemicals().inputs(),
-        definition.chemicals().outputs(),
-        definition.chemicals().perTick(),
-        definition.chemicals().perTickOutputs())) {
-      var totals = new LinkedHashMap<ChemicalResourceKey, Long>();
-      for (var requirement : category) {
-        if (requirement.ignoreOutputCheck()) {
-          if (aggregate) {
-            limit = (int) Math.min(limit, Long.MAX_VALUE / requirement.amount());
+    try (var cursor = new ArithmeticCursor(definition, limit, aggregate)) {
+      while (!cursor.complete()) {
+        cursor.advance(Integer.MAX_VALUE);
+      }
+      return cursor.maximum();
+    }
+  }
+
+  /** Detached category totals; each row and completed-key bound shares owner work. */
+  static final class ArithmeticCursor implements AutoCloseable {
+    private List<List<ChemicalRequirement>> categories;
+    private Map<ChemicalResourceKey, Long> totals = new LinkedHashMap<>();
+    private Iterator<Long> amounts;
+    private final boolean aggregate;
+    private int limit;
+    private int categoryIndex;
+    private int rowIndex;
+    private boolean done;
+    private boolean closed;
+
+    ArithmeticCursor(MachineRecipe definition, int limit, boolean aggregate) {
+      this(definition.chemicals(), limit, aggregate);
+    }
+
+    ArithmeticCursor(ChemicalRecipeData chemicals, int limit, boolean aggregate) {
+      categories = List.of(chemicals.inputs(), chemicals.outputs(), chemicals.perTick(), chemicals.perTickOutputs());
+      this.limit = limit;
+      this.aggregate = aggregate;
+    }
+
+    boolean complete() {
+      return !closed && done;
+    }
+
+    int maximum() {
+      if (!complete()) {
+        throw new IllegalStateException("Chemical arithmetic is incomplete or closed");
+      }
+      return limit;
+    }
+
+    int advance(int budget) {
+      if (closed || budget < 0) {
+        throw new IllegalArgumentException("Closed Chemical arithmetic or negative work");
+      }
+      int used = 0;
+      try {
+        while (!done && used < budget) {
+          used++;
+          if (amounts != null) {
+            if (amounts.hasNext()) {
+              limit = (int) Math.min(limit, Long.MAX_VALUE / amounts.next());
+            } else {
+              amounts = null;
+              totals = new LinkedHashMap<>();
+              rowIndex = 0;
+              done = ++categoryIndex == categories.size();
+            }
+          } else if (rowIndex < categories.get(categoryIndex).size()) {
+            var requirement = categories.get(categoryIndex).get(rowIndex++);
+            if (requirement.ignoreOutputCheck()) {
+              if (aggregate) {
+                limit = (int) Math.min(limit, Long.MAX_VALUE / requirement.amount());
+              }
+            } else {
+              totals.merge(new ChemicalResourceKey(requirement.chemical(), requirement.selector()),
+                  requirement.amount(), Math::addExact);
+            }
+          } else {
+            amounts = totals.values().iterator();
           }
-          continue;
         }
-        totals.merge(
-            new ChemicalResourceKey(requirement.chemical(), requirement.selector()),
-            requirement.amount(),
-            Math::addExact);
-      }
-      for (long amount : totals.values()) {
-        limit = (int) Math.min(limit, Long.MAX_VALUE / amount);
+        return used;
+      } catch (RuntimeException | Error failure) {
+        close();
+        throw failure;
       }
     }
-    return limit;
-  }
 
-  public static boolean missingInputs(RecipeExecutionTicket ticket, List<ChemicalRequirement> requirements) {
-    return requirements.stream()
-        .anyMatch(value -> !RecipeResourceRequirements.has(ticket, PortKind.CHEMICAL_INPUT, value.selector()));
-  }
-
-  static Batch fees(RecipeExecutionTicket ticket, List<FrozenRecipeRun> runs) {
-    var claims = new ArrayList<InputClaim>();
-    for (var run : runs) {
-      if (!run.chemicalPerTick().isEmpty()) {
-        var source = ticket.forRun(run).orElse(null);
-        if (source == null) {
-          return null;
-        }
-        claims.add(new InputClaim(source, run.chemicalPerTick()));
-      }
+    @Override
+    public void close() {
+      closed = true;
+      categories = null;
+      totals = null;
+      amounts = null;
     }
-    return inputs(claims);
-  }
-
-  static boolean stillUnavailable(StructureService.StructureSubject owner, List<FrozenRecipeRun> runs) {
-    var ticket = RecipeExecutionTicket.captureChemicalInputs(owner).orElse(null);
-    if (ticket == null
-        || runs.stream().anyMatch(run -> !run.matchesInputGroups(ticket) || ticket.forRun(run).isEmpty())) {
-      return false;
-    }
-    return fees(ticket, runs) == null;
   }
 
   private record Change(RecipePortSnapshot port, ChemicalStackData amount) {

@@ -7,10 +7,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Shared legacy player slot order and shift-click destinations. */
-@ApiStatus.Internal
 final class PlayerInventorySlots {
   private PlayerInventorySlots() {
   }

@@ -45,6 +45,8 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import com.lw.modularmachine.api.component.ResourceType;
+import java.util.Optional;
+import net.minecraft.server.level.ServerLevel;
 
 /**
  * Focused physical-payment, selector persistence and parallel admission
@@ -69,33 +71,56 @@ public final class RecipeResourceRegressionGameTests {
     var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(1, 0, 1));
     output.inventory().setStackInSlot(0, new ItemStack(Items.STICK));
     var roles = new HashSet<>(Set.of(item));
-    var original = RecipeResourceCapture.captureOutputs(owner, roles).orElseThrow();
+    var original = requireOutputCapture(helper, owner, roles, "initial item-only capture");
     roles.add(fluid);
-    var combined = RecipeResourceCapture.captureOutputs(owner, roles).orElseThrow();
+    var combined = requireOutputCapture(helper, owner, roles, "combined item/fluid capture");
     helper.assertTrue(
         combined != original && combined.ports().stream().anyMatch(p -> p.kind() == PortKind.FLUID_OUTPUT),
         "Changing a caller-owned role set changed the cached item-only view");
     helper.assertTrue(
-        RecipeResourceCapture.captureOutputs(owner, Set.of(item)).orElseThrow() == original,
+        requireOutputCapture(helper, owner, Set.of(item), "equal-role item capture") == original,
         "Equal output roles rebuilt an unchanged same-tick capture");
-    var all = RecipeResourceCapture.captureOutputs(owner, null).orElseThrow();
+    var all = requireOutputCapture(helper, owner, null, "unfiltered output capture");
     helper.assertTrue(
         all != original && all == RecipeExecutionTicket.captureOutputs(owner).orElseThrow(),
         "Unfiltered output capture reused the item-only view");
     long revision = output.resourceRevision();
     output.inventory().getStackInSlot(0).grow(1);
     helper.assertTrue(output.resourceRevision() == revision, "Fixture did not exercise an unstamped slot edit");
-    var updated = RecipeResourceCapture.captureOutputs(owner, Set.of(item)).orElseThrow();
+    var updated = requireOutputCapture(helper, owner, Set.of(item), "updated item capture");
     helper.assertTrue(
         updated != original && updated.ports().getFirst().itemAmount(0) == 2,
         "Reusing a filtered output capture ignored a live slot edit");
     helper.runAfterDelay(1, () -> {
-      var later = RecipeResourceCapture.captureOutputs(owner, Set.of(item)).orElseThrow();
+      var serverLevel = (ServerLevel) owner.structureLevel();
+      for (int attempt = 0; attempt < 200; attempt++) {
+        var registration = owner.structureRegistration();
+        if (registration != null && registration.canCommit(serverLevel)) {
+          break;
+        }
+        StructureService.advance(serverLevel, 512, 64, 50_000_000L);
+      }
+      var later = requireOutputCapture(helper, owner, Set.of(item), "next-tick item capture");
       helper.assertTrue(
           later != updated && later.ports().getFirst().itemAmount(0) == 2,
           "Filtered output capture crossed the server tick boundary");
       helper.succeed();
     });
+  }
+
+  private static RecipeExecutionTicket requireOutputCapture(GameTestHelper helper, StructureService.StructureSubject owner, Set<RequiredPort> roles, String phase) {
+    var serverLevel = (ServerLevel) owner.structureLevel();
+    var registration = owner.structureRegistration();
+    helper.assertTrue(
+        registration != null && registration.canCommit(serverLevel),
+        "Machine structure lost commit authority during " + phase + (registration == null ? " (registration missing)" : " (state=" + registration.verifier
+            .state() + ", failure=" + registration.verifier.failure() + ", failedIndex=" + registration.verifier
+                .failurePosition() + ", revision=" + registration.verifier.revision() + ", generation=" + registration
+                    .generation() + ", attached=" + (owner
+                        .structureRegistration() == registration) + ", gameTime=" + serverLevel.getGameTime() + ")"));
+    var capture = RecipeResourceCapture.captureOutputs(owner, roles);
+    helper.assertTrue(capture.isPresent(), "Output capture unexpectedly unavailable during " + phase);
+    return capture.orElseThrow();
   }
 
   @GameTest(template = "empty16", timeoutTicks = 80)
@@ -154,17 +179,42 @@ public final class RecipeResourceRegressionGameTests {
         null,
         List.of());
 
+    var diagnosticTicket = RecipeExecutionTicket.captureForSearch(ticket.owner()).orElseThrow();
+    var diagnosticGroups = diagnosticTicket.searchContexts();
+    var groupOne = diagnosticGroups.stream().filter(context -> context.inputGroup() == 1).findFirst().orElseThrow();
+    helper.assertTrue(
+        groupOne.ports().stream().anyMatch(port -> port.kind() == PortKind.ITEM_INPUT && port.itemAmount(0) > 0),
+        "Group 1 capture did not include its configured dirt input; groups=" + diagnosticGroups.stream()
+            .map(
+                context -> context.inputGroup() + ":" + context.ports().stream()
+                    .filter(port -> port.kind() == PortKind.ITEM_INPUT || port.kind() == PortKind.FLUID_INPUT)
+                    .map(port -> port.logicalPartId() + "/" + port.kind() + "/" + port.inputGroup()).toList())
+            .toList());
+    helper.assertTrue(
+        catalog.recipes().candidates().size() == 2
+            && catalog.recipes().candidates().get(0).id().equals(itemId.toString())
+            && catalog.recipes().candidates().get(1).id().equals(fluidId.toString()),
+        "Fixture catalog did not order recipes by priority then ID: " + catalog.recipes().candidates().stream()
+            .map(candidate -> candidate.id() + "/" + candidate.priority()).toList());
+
     var search = RecipeSearch.begin((MachineControllerBlockEntity) ticket.owner(), catalog).orElseThrow();
     var first = search.advance(4096).plan().orElseThrow();
     helper.assertTrue(
         first.recipe().id().equals(itemId.toString()) && first.source().inputGroup() == 1,
-        "Earlier recipe ID in group 1 lost to the shared group's first match");
-    helper.assertTrue(search.rejectSelected(first), "Could not reject the group 1 dirt plan");
-
-    var second = search.advance(4096).plan().orElseThrow();
+        "Earlier recipe ID in group 1 lost to the shared group's first match; got " + first.recipe()
+            .id() + " in group " + first.source().inputGroup());
+    items.inventory().setStackInSlot(0, ItemStack.EMPTY);
+    helper.assertTrue(search.retrySelectedResources(first), "Could not retry the stale group 1 dirt plan");
+    RecipeSearch.Result retried;
+    int attempts = 0;
+    do {
+      retried = search.advance(4096);
+      helper.assertTrue(++attempts < 20, "Stale group retry did not make bounded progress");
+    } while (retried.status() == RecipePlanner.Status.BUDGET_EXHAUSTED);
+    var second = retried.plan().orElseThrow();
     helper.assertTrue(
         second.recipe().id().equals(fluidId.toString()) && second.source().inputGroup() == InputGroup.SHARED,
-        "Shared water was not restored after rejecting the better group");
+        "The previously lower-ranked shared water plan was not promoted after the group 1 proof went stale");
     helper.assertTrue(search.rejectSelected(second), "Could not reject the shared water plan");
 
     var third = search.advance(4096).plan().orElseThrow();
@@ -197,6 +247,208 @@ public final class RecipeResourceRegressionGameTests {
   }
 
   @GameTest(template = "empty16", timeoutTicks = 80)
+  public static void selected_payment_witness_rebinds_fresh_slots_and_rejects_changed_views(GameTestHelper helper) {
+    var initial = build(helper, false);
+    var inventory = input(helper, initial).inventory();
+    var iron = new ItemStack(Items.IRON_INGOT, 2);
+    iron.set(DataComponents.CUSTOM_NAME, Component.literal("selected iron"));
+    var coal = new ItemStack(Items.COAL, 2);
+    coal.set(DataComponents.CUSTOM_NAME, Component.literal("selected fuel"));
+    inventory.setStackInSlot(0, iron);
+    inventory.setStackInSlot(1, coal);
+    var original = RecipeExecutionTicket.capture(initial.owner()).orElseThrow();
+    var source = root();
+    source.add("inputs", JsonParser.parseString("""
+        [{"stack":{"id":"minecraft:iron_ingot"},"amount":1,"match":"item"}]
+        """));
+    source.add("item_payments", JsonParser.parseString("""
+        {"fuels":[{"burn_time":2000}]}
+        """));
+    var recipe = decode(helper, source);
+    var cursor = RecipeItemPayments.beginAllocation(original, recipe, 1, true);
+    RecipeItemInputAllocation allocation;
+    try {
+      helper.assertValueEqual(cursor.advance(0), 0, "Empty work does not initialize the selected payment proof");
+      helper.assertValueEqual(cursor.advance(1), 1, "Selected payment setup consumes the owner's work");
+      helper.assertFalse(cursor.complete(), "One setup step cannot publish a partial payment allocation");
+      cursor.advance(8192);
+      helper.assertTrue(cursor.complete(), "Selected joint payment proof completed");
+      allocation = cursor.allocation().orElseThrow();
+      helper.assertTrue(allocation.paymentWitness() != null, "Joint proof retains its selected payment witness");
+    } finally {
+      cursor.close();
+    }
+
+    inventory.setStackInSlot(0, iron.copyWithCount(3));
+    inventory.setStackInSlot(1, coal.copyWithCount(3));
+    var fresh = RecipeExecutionTicket.capture(initial.owner()).orElseThrow();
+    var changes = new HashMap<String, NonNullList<ItemStack>>();
+    helper.assertTrue(
+        RecipeItemPayments.apply(fresh, recipe, 1, true, 42, changes, allocation),
+        "Selected witness binds the current ticket rather than the original stack counts");
+    var replacement = changes.values().iterator().next();
+    helper.assertValueEqual(replacement.get(0).getCount(), 3, "Fuel preparation preserves the fresh ordinary stack");
+    helper.assertValueEqual(replacement.get(1).getCount(), 1, "Two coal are deducted from the fresh fuel count");
+    helper.assertTrue(
+        replacement.get(1).getHoverName().getString().equals("selected fuel"),
+        "Fresh fuel replacement preserves exact components");
+    helper
+        .assertValueEqual(inventory.getStackInSlot(0).getCount(), 3, "Preparation leaves ordinary inventory unchanged");
+    helper.assertValueEqual(inventory.getStackInSlot(1).getCount(), 3, "Preparation leaves fuel inventory unchanged");
+
+    inventory.setStackInSlot(1, coal.copyWithCount(1));
+    changes.clear();
+    helper.assertFalse(
+        RecipeItemPayments.apply(
+            RecipeExecutionTicket.capture(initial.owner()).orElseThrow(),
+            recipe,
+            1,
+            true,
+            42,
+            changes,
+            allocation),
+        "A positive fuel stack below the selected full payment rejects the old witness");
+    helper.assertTrue(changes.isEmpty(), "Reduced fuel stock produces no sampled replacements");
+    helper
+        .assertValueEqual(inventory.getStackInSlot(1).getCount(), 1, "Rejected fuel proof leaves live stock unchanged");
+    inventory.setStackInSlot(1, coal.copyWithCount(3));
+
+    var changedIron = iron.copyWithCount(3);
+    changedIron.set(DataComponents.CUSTOM_NAME, Component.literal("different iron"));
+    inventory.setStackInSlot(0, changedIron);
+    changes.clear();
+    helper.assertFalse(
+        RecipeItemPayments.apply(
+            RecipeExecutionTicket.capture(initial.owner()).orElseThrow(),
+            recipe,
+            1,
+            true,
+            42,
+            changes,
+            allocation),
+        "A replacement exact component key cannot reuse the old ordinary allocation");
+    helper.assertTrue(changes.isEmpty(), "Rejected ordinary components produce no replacements");
+
+    inventory.setStackInSlot(0, iron.copyWithCount(3));
+    var changedCoal = coal.copyWithCount(3);
+    changedCoal.set(DataComponents.CUSTOM_NAME, Component.literal("different fuel"));
+    inventory.setStackInSlot(1, changedCoal);
+    helper.assertFalse(
+        RecipeItemPayments.apply(
+            RecipeExecutionTicket.capture(initial.owner()).orElseThrow(),
+            recipe,
+            1,
+            true,
+            42,
+            changes,
+            allocation),
+        "A changed fuel component key cannot reuse the selected witness");
+    helper.assertTrue(changes.isEmpty(), "Rejected fuel components produce no replacements");
+
+    inventory.setStackInSlot(1, coal.copyWithCount(3));
+    var wrongSelector = RecipeExecutionTicket.capture(initial.owner()).orElseThrow()
+        .forRecipePorts(Set.of(new RequiredPort(PortKind.ITEM_INPUT, "other")));
+    helper.assertFalse(
+        RecipeItemPayments.apply(wrongSelector, recipe, 1, true, 42, changes, allocation),
+        "A ticket without the selected selector view cannot reuse physical addresses");
+    helper.assertTrue(changes.isEmpty(), "Rejected selector view produces no replacements");
+
+    source.add("item_payments", JsonParser.parseString("""
+        {"fuels":[{"burn_time":100},{"burn_time":100}]}
+        """));
+    var splitRecipe = decode(helper, source);
+    inventory.setStackInSlot(1, coal.copyWithCount(2));
+    var splitCursor = RecipeItemPayments
+        .beginAllocation(RecipeExecutionTicket.capture(initial.owner()).orElseThrow(), splitRecipe, 1, true);
+    RecipeItemInputAllocation splitAllocation;
+    try {
+      splitCursor.advance(8192);
+      helper.assertTrue(splitCursor.complete(), "Separate fuel rows jointly reserve two physical coal");
+      splitAllocation = splitCursor.allocation().orElseThrow();
+    } finally {
+      splitCursor.close();
+    }
+    inventory.setStackInSlot(1, coal.copyWithCount(1));
+    helper.assertFalse(
+        RecipeItemPayments.apply(
+            RecipeExecutionTicket.capture(initial.owner()).orElseThrow(),
+            splitRecipe,
+            1,
+            true,
+            42,
+            new HashMap<>(),
+            splitAllocation),
+        "Two selected fuel rows cannot reuse the same remaining physical coal");
+    helper.assertValueEqual(
+        inventory.getStackInSlot(1).getCount(),
+        1,
+        "Rejected joint fuel proof leaves stock unchanged");
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16", timeoutTicks = 80)
+  public static void equal_heat_fuels_preserve_exact_ordinary_capacity_in_either_slot_order(GameTestHelper helper) {
+    var initial = build(helper, false);
+    var inventory = input(helper, initial).inventory();
+    var source = root();
+    source.add("inputs", JsonParser.parseString("""
+        [{"stack":{"id":"minecraft:coal"},"amount":1}]
+        """));
+    source.add("item_payments", JsonParser.parseString("""
+        {"fuels":[{"burn_time":100}]}
+        """));
+    var recipe = decode(helper, source);
+    var namedCoal = new ItemStack(Items.COAL);
+    namedCoal.set(DataComponents.CUSTOM_NAME, Component.literal("fuel only exact components"));
+    for (var alternate : List.of(new ItemStack(Items.CHARCOAL), namedCoal)) {
+      for (int ordinarySlot = 0; ordinarySlot < 2; ordinarySlot++) {
+        int fuelSlot = 1 - ordinarySlot;
+        inventory.setStackInSlot(ordinarySlot, new ItemStack(Items.COAL));
+        inventory.setStackInSlot(fuelSlot, alternate.copy());
+        var ticket = RecipeExecutionTicket.capture(initial.owner()).orElseThrow();
+        var cursor = RecipeItemPayments.beginAllocation(ticket, recipe, 1, true);
+        RecipeItemInputAllocation allocation;
+        try {
+          helper.assertValueEqual(cursor.advance(0), 0, "Equal-heat search obeys an empty owner allowance");
+          for (int visit = 0; !cursor.complete() && visit < 8192; visit++) {
+            helper.assertTrue(cursor.advance(1) <= 1, "Physical fuel alternatives share the original one-work slice");
+          }
+          helper.assertTrue(cursor.complete(), "Equal-heat physical fuel search reaches a bounded result");
+          allocation = cursor.allocation().orElseThrow(
+              () -> new IllegalStateException("Fuel must use the alternate exact key while ordinary coal remains"));
+          helper.assertTrue(
+              allocation.reservedSlices().size() == 1 && allocation.reservedSlices().getFirst().slot() == ordinarySlot,
+              "The ordinary row reserves plain coal rather than its equal-heat alternative");
+        } finally {
+          cursor.close();
+        }
+        var changes = new HashMap<String, NonNullList<ItemStack>>();
+        helper.assertTrue(
+            RecipeItemPayments.apply(
+                RecipeExecutionTicket.capture(initial.owner()).orElseThrow(),
+                recipe,
+                1,
+                true,
+                42,
+                changes,
+                allocation),
+            "The complete physical fuel alternative rebinds a fresh selected payment");
+        var replacement = changes.values().iterator().next();
+        helper.assertTrue(
+            replacement.get(fuelSlot).isEmpty()
+                && ItemStack.isSameItemSameComponents(replacement.get(ordinarySlot), new ItemStack(Items.COAL))
+                && replacement.get(ordinarySlot).getCount() == 1,
+            "Special payment consumes only its selected alternate and preserves ordinary coal");
+        helper.assertTrue(
+            inventory.getStackInSlot(ordinarySlot).getCount() == 1
+                && ItemStack.isSameItemSameComponents(inventory.getStackInSlot(fuelSlot), alternate),
+            "Physical alternative preparation must not mutate live inventory");
+      }
+    }
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16", timeoutTicks = 80)
   public static void independent_runs_reserve_and_pay_whole_fuels_separately(GameTestHelper helper) {
     var ticket = build(helper, true);
     var input = input(helper, ticket);
@@ -215,7 +467,8 @@ public final class RecipeResourceRegressionGameTests {
         "Aggregated fixed fuel stopped sharing its payment");
     input.inventory().setStackInSlot(0, new ItemStack(Items.COAL, 2));
     ticket = RecipeExecutionTicket.capture(ticket.owner()).orElseThrow();
-    helper.assertTrue(RecipeItemPayments.limit(ticket, recipe, 8, false) == 2, "Factory fuel limit shared excess heat");
+    var admission = new RecipeInputAdmission(ticket, null, recipe, 8, false, null);
+    helper.assertTrue(admission.advance(4096) == 2, "Factory fuel limit shared excess heat");
     var changes = new HashMap<String, NonNullList<ItemStack>>();
     helper.assertTrue(RecipeItemPayments.apply(ticket, recipe, 2, false, 42, changes), "Independent payment failed");
     helper.assertTrue(
@@ -233,6 +486,66 @@ public final class RecipeResourceRegressionGameTests {
     helper.assertTrue(
         changes.values().stream().flatMap(List::stream).mapToInt(ItemStack::getCount).sum() == 1,
         "Ordinary aggregate stopped rounding its combined demand once");
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16", timeoutTicks = 80)
+  public static void inconclusive_bounded_fuel_proof_is_not_reported_as_missing_inputs(GameTestHelper helper) {
+    var ticket = build(helper, true);
+    var source = root();
+    source.add("inputs", JsonParser.parseString("[]"));
+    source.add("item_payments", JsonParser.parseString("""
+        {"fuels":[{"burn_time":100}]}
+        """));
+    var recipe = decode(helper, source);
+
+    boolean synchronousInconclusive = false;
+    try {
+      RecipeItemPayments.available(ticket, recipe, 1025, false);
+    } catch (RecipeItemPayments.InconclusiveAllocationException expected) {
+      synchronousInconclusive = true;
+    }
+    helper.assertTrue(synchronousInconclusive, "A bounded fuel proof was treated as an empty allocation");
+
+    var cursor = RecipeItemPayments.beginAllocation(ticket, recipe, 1025, false);
+    boolean resumableInconclusive = false;
+    try {
+      cursor.advance(4096);
+    } catch (RecipeItemPayments.InconclusiveAllocationException expected) {
+      resumableInconclusive = true;
+    }
+    helper.assertTrue(resumableInconclusive, "A bounded fuel proof remained pending forever");
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16", timeoutTicks = 80)
+  public static void fuel_witness_backtracks_when_ordinary_input_needs_the_first_fuel_item(GameTestHelper helper) {
+    var ticket = build(helper, true);
+    var inventory = input(helper, ticket).inventory();
+    inventory.setStackInSlot(0, new ItemStack(Items.BLAZE_ROD));
+    inventory.setStackInSlot(1, new ItemStack(Items.COAL, 2));
+    ticket = RecipeExecutionTicket.capture(ticket.owner()).orElseThrow();
+
+    var source = root();
+    source.getAsJsonArray("inputs").get(0).getAsJsonObject().getAsJsonObject("stack")
+        .addProperty("id", "minecraft:blaze_rod");
+    source.add("item_payments", JsonParser.parseString("""
+        {"fuels":[{"burn_time":2400}]}
+        """));
+    var recipe = decode(helper, source);
+
+    helper.assertTrue(
+        RecipeItemPayments.available(ticket, recipe, 1, false),
+        "Fuel proof did not backtrack from the ordinary input's blaze rod to coal");
+    var changes = new HashMap<String, NonNullList<ItemStack>>();
+    helper.assertTrue(RecipeItemPayments.apply(ticket, recipe, 1, false, 42, changes), "Joint fuel payment failed");
+    var paid = changes.values().stream().flatMap(List::stream).toList();
+    helper.assertTrue(
+        paid.stream().anyMatch(stack -> stack.is(Items.BLAZE_ROD) && stack.getCount() == 1),
+        "Ordinary blaze rod input was not reserved");
+    helper.assertTrue(
+        paid.stream().noneMatch(stack -> stack.is(Items.COAL)),
+        "The selected coal fuel witness was not deducted");
     helper.succeed();
   }
 
@@ -392,6 +705,117 @@ public final class RecipeResourceRegressionGameTests {
     return new ParallelRecipeAdmission(plan, recipe, 2, aggregate, upgrades).advance(4096);
   }
 
+  @GameTest(template = "empty16", timeoutTicks = 160)
+  public static void many_row_payment_witness_freezes_with_owner_work_and_survives_cursor_close(GameTestHelper helper) {
+    var original = build(helper, true);
+    var inventory = input(helper, original).inventory();
+    var pickaxe = new ItemStack(Items.IRON_PICKAXE);
+    pickaxe.setDamageValue(10);
+    inventory.setStackInSlot(0, pickaxe);
+    inventory.setStackInSlot(1, new ItemStack(Items.COAL, 32));
+    var ticket = RecipeExecutionTicket.capture(original.owner()).orElseThrow();
+    var source = root();
+    source.add("inputs", JsonParser.parseString("[]"));
+    source.add("item_payments", JsonParser.parseString("{\"tools\":[],\"fuels\":[]}"));
+    for (int row = 0; row < 32; row++) {
+      source.getAsJsonArray("inputs")
+          .add(JsonParser.parseString("{\"stack\":{\"id\":\"minecraft:iron_pickaxe\"},\"amount\":1}"));
+      source.getAsJsonObject("item_payments").getAsJsonArray("tools")
+          .add(JsonParser.parseString("{\"row\":" + row + ",\"durability\":1}"));
+      source.getAsJsonObject("item_payments").getAsJsonArray("fuels")
+          .add(JsonParser.parseString("{\"burn_time\":100}"));
+    }
+    var recipe = decode(helper, source);
+    var cursor = RecipeItemPayments.beginAllocation(ticket, recipe, 1, true);
+    int visits = 0;
+    RecipeItemInputAllocation allocation;
+    try {
+      helper.assertValueEqual(cursor.advance(0), 0, "Zero work cannot begin a joint witness");
+      assertUnpublishedPaymentWitness(helper, cursor);
+      while (!cursor.complete()) {
+        helper.assertValueEqual(cursor.advance(1), 1, "Every setup, operation and freeze step shares the owner work");
+        helper.assertTrue(++visits < 50_000, "Many-row joint allocation must finish within its bounded work");
+      }
+      allocation = cursor.allocation().orElseThrow();
+    } finally {
+      cursor.close();
+    }
+    var witness = allocation.paymentWitness();
+    helper.assertTrue(
+        witness != null && witness.tools().size() == 32 && witness.fuels().size() == 32,
+        "The completed witness retains all tool and fuel rows after its cursor closes");
+    for (int row = 0; row < 32; row++) {
+      helper.assertTrue(
+          witness.tools().get(row).size() == 1 && witness.fuels().get(row).size() == 1,
+          "Every original row retains exactly its selected physical operation");
+    }
+    assertPaymentListUnmodifiable(helper, witness.tools(), "tool rows");
+    assertPaymentListUnmodifiable(helper, witness.fuels(), "fuel rows");
+    assertPaymentListUnmodifiable(helper, witness.tools().getFirst(), "tool operations");
+    assertPaymentListUnmodifiable(helper, witness.fuels().getFirst(), "fuel operations");
+
+    for (int remaining : new int[]{100, 1}) {
+      var partial = RecipeItemPayments.beginAllocation(ticket, recipe, 1, true);
+      try {
+        for (int visit = 0; visit < visits - remaining; visit++) {
+          helper.assertValueEqual(partial.advance(1), 1, "A partial freeze cannot reopen the work budget");
+        }
+        helper.assertTrue(!partial.complete(), "A partially frozen witness must remain unpublished");
+        helper.assertValueEqual(partial.advance(0), 0, "Zero work cannot finish a partial witness");
+        assertUnpublishedPaymentWitness(helper, partial);
+      } finally {
+        partial.close();
+      }
+      boolean rejected = false;
+      try {
+        partial.advance(1);
+      } catch (IllegalStateException expected) {
+        rejected = true;
+      }
+      helper.assertTrue(rejected, "A discarded partial freeze cannot resume and publish a witness");
+      assertUnpublishedPaymentWitness(helper, partial);
+    }
+
+    var fresh = RecipeExecutionTicket.capture(ticket.owner()).orElseThrow();
+    var slices = RecipeItemPayments.toolSlices(fresh, recipe, 1, true, allocation).orElseThrow();
+    helper.assertTrue(
+        slices.size() == 32 && slices.stream().allMatch(slice -> slice.amount() == 1),
+        "The frozen selected witness still supplies each exact tool checker slice");
+    var changes = new HashMap<String, NonNullList<ItemStack>>();
+    helper.assertTrue(
+        RecipeItemPayments.apply(fresh, recipe, 1, true, 42, changes, allocation),
+        "Fresh preparation accepts the fully frozen witness after partial attempts are discarded");
+    var prepared = changes.values().stream().flatMap(List::stream).toList();
+    helper.assertTrue(
+        prepared.stream().anyMatch(stack -> stack.is(Items.IRON_PICKAXE) && stack.getDamageValue() == 42)
+            && prepared.stream().noneMatch(stack -> stack.is(Items.COAL)),
+        "The original tool/fuel order produces exactly 32 damage and consumes exactly 32 coal");
+    helper.assertTrue(
+        inventory.getStackInSlot(0).getDamageValue() == 10 && inventory.getStackInSlot(1).getCount() == 32,
+        "Freezing, closing, checker preparation and replacements never write live inventory");
+    helper.succeed();
+  }
+
+  private static void assertUnpublishedPaymentWitness(GameTestHelper helper, RecipeItemPayments.AllocationCursor cursor) {
+    boolean rejected = false;
+    try {
+      cursor.allocation();
+    } catch (IllegalStateException expected) {
+      rejected = true;
+    }
+    helper.assertTrue(rejected, "An incomplete or discarded witness cannot be obtained as an allocation");
+  }
+
+  private static void assertPaymentListUnmodifiable(GameTestHelper helper, List<?> values, String description) {
+    boolean rejected = false;
+    try {
+      values.clear();
+    } catch (UnsupportedOperationException expected) {
+      rejected = true;
+    }
+    helper.assertTrue(rejected, "Published " + description + " must remain immutable");
+  }
+
   private static JsonObject root() {
     return JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":20,
@@ -420,7 +844,7 @@ public final class RecipeResourceRegressionGameTests {
         .getAsJsonObject().addProperty("checker", "test:group_iron");
     var registries = helper.getLevel().registryAccess();
     var source = MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, registries));
-    var selected = List.of(new RecipeIngredientArrayResolution.Selection(0, java.util.Optional.empty()));
+    var selected = List.of(new RecipeIngredientArrayResolution.Selection(0, Optional.empty()));
     var resolved = MachineRecipeJson.compileResolved(
         RecipeIngredientArrayResolution.resolve(source, selected, registries),
         registries.createSerializationContext(JsonOps.INSTANCE));
@@ -456,10 +880,28 @@ public final class RecipeResourceRegressionGameTests {
       helper.assertTrue(RecipeItemPayments.apply(ticket, recipe, 1, true, 42, changes), "Tool payment");
       var paid = changes.values().iterator().next().getFirst();
       helper.assertTrue(paid.is(Items.IRON_PICKAXE) && paid.getDamageValue() == 10, "Three durability paid");
+      helper.assertValueEqual(paid.getCount(), 1, "Durability payment preserves the tool count");
       var demands = recipe.compile(ResourceLocation.parse("test:tool"), helper.getLevel().registryAccess()).inputs();
       helper.assertValueEqual(demands.size(), recipe == withDiamond ? 1 : 0, "Ordinary item deductions");
       if (recipe == withDiamond) {
-        helper.assertTrue(demands.getFirst().key().stack(1).is(Items.DIAMOND), "Only diamond is consumed as an item");
+        var key = demands.getFirst().key();
+        var namedDiamond = new ItemStack(Items.DIAMOND);
+        namedDiamond.set(DataComponents.CUSTOM_NAME, Component.literal("different catalyst"));
+        helper.assertTrue(
+            key.matches(new ItemStack(Items.DIAMOND)) && !key.matches(namedDiamond) && !key.matches(pickaxe),
+            "Only exact diamond is consumed as an ordinary item");
+        var candidate = recipe.compile(ResourceLocation.parse("test:tool"), helper.getLevel().registryAccess());
+        var proof = RecipeItemPayments.beginBatchAllocation(ticket, candidate, recipe, 1, true, null);
+        proof.advance(8192);
+        helper.assertTrue(proof.complete(), "Joint tool and catalyst proof completed");
+        var deductions = proof.allocation().orElseThrow().deductions(new long[]{1});
+        helper.assertTrue(
+            deductions.size() == 1
+                && deductions.getFirst().slot().slot() == 1
+                && deductions.getFirst().count() == 1
+                && !deductions.getFirst().key().logicalMatcher()
+                && deductions.getFirst().key().matches(new ItemStack(Items.DIAMOND)),
+            "Joint proof converts the catalyst matcher into one exact physical diamond debit");
       }
     }
   }

@@ -1,0 +1,48 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "thaumaturge"
+    }
+  ],
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_vis_world_native_atomic",
+  "duration": 3,
+  "parallelized": false,
+  "energy_per_tick": 4,
+  "inputs": [
+    {
+      "stack": {
+        "id": "minecraft:echo_shard"
+      },
+      "amount": 1
+    }
+  ],
+  "outputs": [
+    {
+      "stack": {
+        "id": "minecraft:diamond"
+      },
+      "amount": 1
+    }
+  ],
+  "fluid_inputs": [
+    {
+      "id": "minecraft:water",
+      "amount": 5
+    }
+  ],
+  "fluid_outputs": [
+    {
+      "id": "minecraft:lava",
+      "amount": 3
+    }
+  ],
+  "vis_input": {
+    "amount": 7000
+  },
+  "vis_output": {
+    "amount": 9000,
+    "limit": 20000
+  }
+}

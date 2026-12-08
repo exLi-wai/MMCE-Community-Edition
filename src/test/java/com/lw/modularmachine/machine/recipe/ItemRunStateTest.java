@@ -32,7 +32,7 @@ class ItemRunStateTest {
   @Test
   void currentRunRetainsSameTickStampOnReload() {
     var run = FrozenRecipeRun.read(FrozenRecipeRunTest.valid()).advanced(10);
-    assertEquals(3, run.save().getInt("schema"));
+    assertEquals(4, run.save().getInt("schema"));
     var loaded = FrozenRecipeRun.read(run.save());
     assertSame(loaded, loaded.advanced(10));
     assertEquals(2, loaded.advanced(11).progress());

@@ -26,6 +26,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import com.google.gson.JsonObject;
 
 @EventBusSubscriber(modid = "mmcece")
 @GameTestHolder("mmcece_adapter")
@@ -62,7 +63,7 @@ public final class CheckedItemPaymentGameTests {
     event.add(FIXED, MachineRecipeJson.decode(fixedRecipeJson(), event.registries()));
   }
 
-  private static com.google.gson.JsonObject fixedRecipeJson() {
+  private static JsonObject fixedRecipeJson() {
     return JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":5,
          "inputs":[{"stack":{"id":"minecraft:iron_ingot"},"amount":1,"match":"item","parallel_unaffected":true}],
@@ -70,6 +71,96 @@ public final class CheckedItemPaymentGameTests {
          "ingredient_arrays":[{"alternatives":[{"resource":"item","item":{"id":"minecraft:diamond"},"amount":1}]}],
          "outputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}]}
         """).getAsJsonObject();
+  }
+
+  @GameTest(template = "empty16")
+  public static void nativeItemOnlyCheckerKeepsCanonicalComponentSlices(GameTestHelper helper) {
+    var initial = RecipeResourceRegressionGameTests.build(helper, false);
+    var inventory = ((MachinePortBlockEntity) helper.getLevel()
+        .getBlockEntity(initial.owner().structurePosition().offset(-1, 0, 1))).inventory();
+    for (int slot = 0; slot < 2; slot++) {
+      var iron = new ItemStack(Items.IRON_INGOT);
+      iron.set(DataComponents.CUSTOM_NAME, Component.literal(slot == 0 ? "B" : "C"));
+      inventory.setStackInSlot(slot, iron);
+    }
+    var ticket = RecipeExecutionTicket.capture(initial.owner()).orElseThrow();
+    var registries = helper.getLevel().registryAccess();
+    var json = fixedRecipeJson();
+    json.remove("ingredient_arrays");
+    var input = json.getAsJsonArray("inputs").get(0).getAsJsonObject();
+    input.addProperty("amount", 2);
+    var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, registries));
+    var large = RecipeItemInputAllocation.capture(recipe, ticket, 1, true).orElseThrow();
+    var cursor = RecipeItemInputAllocation.begin(recipe, ticket, 1, true);
+    helper.assertValueEqual(cursor.advance(0), 0, "Empty canonical allocation budget");
+    for (int step = 0; !cursor.complete() && step < 4096; step++) {
+      helper.assertTrue(cursor.advance(1) <= 1, "Canonical allocation respects the owner budget");
+    }
+    helper.assertTrue(cursor.complete(), "Canonical allocation finishes across component keys");
+    var slices = new ArrayList<RecipeItemCallbackService.InputItem>();
+    cursor.allocation().orElseThrow().appendCheckerSlices(slices);
+    helper.assertValueEqual(
+        slices.stream().map(slice -> slice.item().getHoverName().getString()).toList(),
+        List.of("B", "C"),
+        "Native checker receives both actual component slices");
+    helper.assertValueEqual(
+        cursor.allocation().orElseThrow().deductions(new long[]{2}),
+        large.deductions(new long[]{2}),
+        "Canonical allocation does not depend on budget slicing");
+    var seen = new ArrayList<String>();
+    RecipeItemCallbacks.registerChecker(FACTORY_CHECKER, (context, stack) -> {
+      seen.add(stack.getHoverName().getString());
+      return !stack.getHoverName().getString().equals("C");
+    });
+    try {
+      helper.assertValueEqual(
+          RecipeItemCallbackService.checkInputs(
+              recipe.scriptOptions(),
+              RecipeItemPreparation.context(ticket, FIXED, Optional.empty(), 1),
+              slices,
+              registries,
+              RecipeItemCallbackService.epoch()),
+          RecipeItemCallbackService.InputCheck.REJECTED,
+          "A rejected canonical slice vetoes this allocation");
+      helper.assertValueEqual(seen, List.of("B", "C"), "Checker runs once on each actual slice");
+    } finally {
+      RecipeItemCallbackService.removeChecker(FACTORY_CHECKER);
+    }
+
+    input.addProperty("allocation", "single_key");
+    var single = MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, registries));
+    helper.assertTrue(
+        RecipeItemInputAllocation.capture(single, ticket, 1, true).isEmpty(),
+        "Explicit single-key allocation still rejects distinct component keys");
+    input.remove("allocation");
+    input.remove("match");
+    var legacyStack = input.remove("stack");
+    input.add("ingredient", JsonParser.parseString("""
+        {"kind":"item","id":"minecraft:iron_ingot"}
+        """));
+    var matcher = MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, registries));
+    helper.assertTrue(
+        RecipeItemInputAllocation.capture(matcher, ticket, 1, true).isEmpty(),
+        "Logical matcher callbacks do not inherit the native canonical exemption");
+    input.remove("ingredient");
+    input.add("stack", legacyStack);
+    input.addProperty("match", "item");
+    var callback = json.getAsJsonArray("item_callbacks").get(0).getAsJsonObject();
+    callback.add("modifiers", JsonParser.parseString("[\"typed_test:canonical_modifier\"]"));
+    var modified = MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, registries));
+    helper.assertTrue(
+        RecipeItemInputAllocation.capture(modified, ticket, 1, true).isEmpty(),
+        "Input modifiers do not inherit the native checker-only exemption");
+    input.addProperty("allocation", "mixed");
+    var mixed = MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, registries));
+    boolean rejected = false;
+    try {
+      RecipeItemInputAllocation.begin(mixed, ticket, 1, true);
+    } catch (IllegalArgumentException invalid) {
+      rejected = invalid.getMessage().contains("prototype callbacks");
+    }
+    helper.assertTrue(rejected, "Explicit mixed allocation still rejects prototype modifiers and checkers");
+    helper.succeed();
   }
 
   @GameTest(template = "empty16")

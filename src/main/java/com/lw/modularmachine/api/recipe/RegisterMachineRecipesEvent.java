@@ -8,7 +8,6 @@ import java.util.function.Consumer;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.Event;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Posted on the NeoForge game event bus once per server recipe reload,
@@ -51,7 +50,6 @@ public final class RegisterMachineRecipesEvent extends Event {
     }
   }
 
-  @ApiStatus.Internal
   public static Map<ResourceLocation, MachineRecipeDeclaration> collect(HolderLookup.Provider registries, Consumer<RegisterMachineRecipesEvent> dispatch) {
     var event = new RegisterMachineRecipesEvent(registries);
     try {

@@ -7,13 +7,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.level.BlockEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal legacy protection for player destruction, without GUI ownership
  * locks.
  */
-@ApiStatus.Internal
 @EventBusSubscriber(modid = "mmcece")
 public final class ControllerOwnershipEvents {
   private ControllerOwnershipEvents() {

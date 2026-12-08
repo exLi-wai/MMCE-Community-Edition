@@ -12,18 +12,18 @@ import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
+import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 
 /**
  * Replaces selected groups with exact rows while retaining the recipe identity.
  */
-@ApiStatus.Internal
 public final class RecipeIngredientArrayResolution {
   private static final Set<String> GROUP_FIELDS = Set
       .of("alternatives", "chance", "parallel_unaffected", "selector", "optional", "tooltips", "recipe_modifiers");
@@ -38,7 +38,9 @@ public final class RecipeIngredientArrayResolution {
       "modifiers",
       "min_amount",
       "max_amount",
-      "match");
+      "match",
+      "ingredient",
+      "allocation");
   private static final Set<String> RESOURCE_KINDS = Set.of("item", "fluid", "chemical");
 
   public record Selection(int choice, Optional<ItemStack> actualItem) {
@@ -76,6 +78,10 @@ public final class RecipeIngredientArrayResolution {
   }
 
   public static JsonObject resolve(MachineRecipe source, List<Selection> selected, HolderLookup.Provider registries) {
+    return resolve(source, selected, Map.of(), registries);
+  }
+
+  public static JsonObject resolve(MachineRecipe source, List<Selection> selected, Map<Integer, ItemStack> ordinaryItems, HolderLookup.Provider registries) {
     var groups = source.ingredientArrays().inputs();
     if (selected.size() != groups.size()) {
       throw new IllegalArgumentException("Ingredient selection differs from the declared group count");
@@ -83,6 +89,25 @@ public final class RecipeIngredientArrayResolution {
     var ops = registries.createSerializationContext(JsonOps.INSTANCE);
     var result = MachineRecipe.CODEC.codec().encodeStart(ops, source).getOrThrow().getAsJsonObject();
     result.remove("ingredient_arrays");
+    var symbolicRows = Set.copyOf(RecipeItemPreparation.symbolicInputModifierRows(source));
+    for (var selection : ordinaryItems.entrySet()) {
+      int index = selection.getKey();
+      if (!symbolicRows.contains(index)) {
+        throw new IllegalArgumentException("Selected ordinary item has no symbolic prototype modifier");
+      }
+      var input = source.inputs().get(index);
+      var actual = selection.getValue();
+      boolean matches = input.matcher().map(matcher -> matcher.matches(actual))
+          .orElseGet(() -> actual.is(input.ingredientStack().getItem()));
+      if (actual.isEmpty() || !matches) {
+        throw new IllegalArgumentException("Selected ordinary item differs from its declared matcher");
+      }
+      var row = result.getAsJsonArray("inputs").get(index).getAsJsonObject();
+      row.remove("ingredient");
+      row.remove("match");
+      row.add("stack", ItemStack.SINGLE_ITEM_CODEC.encodeStart(ops, actual.copyWithCount(1)).getOrThrow());
+      row.addProperty("allocation", input.allocation().effective(true).serialized());
+    }
     var callbacks = new ArrayList<>(source.scriptOptions().itemCallbacks());
     for (int groupIndex = 0; groupIndex < selected.size(); groupIndex++) {
       var group = groups.get(groupIndex);
@@ -114,9 +139,13 @@ public final class RecipeIngredientArrayResolution {
   }
 
   private static Optional<RecipeScriptOptions.ItemCallbacks> appendItemInput(JsonObject result, IngredientArrayData.Group group, IngredientArrayData.Choice choice, Selection selection, double chance, DynamicOps<JsonElement> ops) {
-    var prototype = itemPrototype(choice, selection);
     var row = new JsonObject();
-    row.add("stack", ItemStack.SINGLE_ITEM_CODEC.encodeStart(ops, prototype).getOrThrow());
+    if (selection.actualItem().isPresent()) {
+      row.add("stack", ItemStack.SINGLE_ITEM_CODEC.encodeStart(ops, itemPrototype(choice, selection)).getOrThrow());
+    } else {
+      row.add("ingredient", ItemInputMatcher.CODEC.encodeStart(ops, choice.itemMatcher()).getOrThrow());
+      row.addProperty("allocation", choice.allocation().effective(choice.checker().isPresent() || !choice.modifiers().isEmpty()).serialized());
+    }
     row.addProperty("amount", choice.amount());
     if (choice.minAmount() != choice.maxAmount()) {
       row.addProperty("min_amount", choice.minAmount());
@@ -141,17 +170,11 @@ public final class RecipeIngredientArrayResolution {
   }
 
   private static ItemStack itemPrototype(IngredientArrayData.Choice choice, Selection selection) {
-    var prototype = choice.item().orElseThrow();
-    if (choice.match().equals("item")) {
-      var actual = selection.actualItem().orElseThrow(
-          () -> new IllegalArgumentException("Item-only alternatives require a captured physical prototype"));
-      if (!actual.is(prototype.getItem())) {
-        throw new IllegalArgumentException("Captured ingredient differs from its declared item");
-      }
-      prototype = actual.copyWithCount(1);
+    var actual = selection.actualItem().orElseThrow();
+    if (!choice.itemMatcher().matches(actual)) {
+      throw new IllegalArgumentException("Captured ingredient differs from its declared item");
     }
-
-    return prototype;
+    return actual.copyWithCount(1);
   }
 
   private static void appendFluidInput(JsonObject result, IngredientArrayData.Group group, IngredientArrayData.Choice choice, double chance, DynamicOps<JsonElement> ops) {
@@ -204,7 +227,7 @@ public final class RecipeIngredientArrayResolution {
     }
 
     var tools = RecipeItemPayments
-        .toolSlices(ticket, recipe, instances, ticket.owner() instanceof MachineControllerBlockEntity);
+        .toolSlices(ticket, recipe, instances, ticket.owner() instanceof MachineControllerBlockEntity, allocation);
     if (tools.isEmpty()) {
       return Optional.empty();
     }
@@ -331,7 +354,15 @@ public final class RecipeIngredientArrayResolution {
   }
 
   private static void validatePrototype(JsonObject candidate, String resource) {
-    if (!candidate.has(resource)
+    // Item ingredient matchers (including native Ingredient/#tag snapshots)
+    // deliberately omit the concrete item prototype from the wire form.  The
+    // matcher is the authoritative predicate; fluid and chemical choices still
+    // require their concrete prototype fields.
+    boolean itemMatcher = resource.equals("item") && candidate.has("ingredient");
+    if (candidate.has("ingredient") && (!itemMatcher || candidate.has("item") || candidate.has("match"))) {
+      throw new IllegalArgumentException("Item ingredient is mutually exclusive with item and match");
+    }
+    if (!(candidate.has(resource) || itemMatcher)
         || !resource.equals("item") && candidate.has("item")
         || !resource.equals("fluid") && candidate.has("fluid")
         || !resource.equals("chemical") && candidate.has("chemical")

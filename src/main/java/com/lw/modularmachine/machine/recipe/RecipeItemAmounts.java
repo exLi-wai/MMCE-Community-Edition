@@ -1,10 +1,8 @@
 package com.lw.modularmachine.machine.recipe;
 
 import net.minecraft.util.RandomSource;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal exact inclusive quantity sampling, including the long boundary. */
-@ApiStatus.Internal
 public final class RecipeItemAmounts {
   private RecipeItemAmounts() {
   }

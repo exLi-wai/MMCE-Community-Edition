@@ -19,13 +19,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal bounded editor messages retained for reuse. The old protocol is not
  * registered while the ranged tool's GUI and interactions are being rewritten.
  */
-@ApiStatus.Internal
 public final class RangedSelectionPayloads {
   private static final CustomPacketPayload.Type<ActionPacket> ACTION = new CustomPacketPayload.Type<>(
       ResourceLocation.fromNamespaceAndPath("mmcece", "ranged_selection_action"));

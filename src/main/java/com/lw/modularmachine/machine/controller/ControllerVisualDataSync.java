@@ -12,12 +12,10 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Coalesced main-thread presentation sends after transactions and callbacks.
  */
-@ApiStatus.Internal
 @EventBusSubscriber(modid = "mmcece")
 public final class ControllerVisualDataSync {
   private static final ArrayDeque<ControllerScriptStateOwner> QUEUE = new ArrayDeque<>();

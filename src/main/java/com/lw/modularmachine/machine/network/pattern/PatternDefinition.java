@@ -5,12 +5,10 @@ import java.util.Objects;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal full pattern item definition, not its output or decoded equality.
  */
-@ApiStatus.Internal
 public final class PatternDefinition {
   private final CompoundTag encoded;
 

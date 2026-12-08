@@ -3,6 +3,7 @@ package com.lw.modularmachine.machine.recipe;
 import com.lw.modularmachine.api.controller.ControllerOwnership;
 import com.lw.modularmachine.api.controller.ControllerOwnershipApi;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
+import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.recipe.RecipeItemCallbackService.InputCheck;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
@@ -10,10 +11,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
+import java.util.TreeSet;
 
 /** Internal full-demand input inspection before any physical resource lease. */
-@ApiStatus.Internal
 public final class RecipeItemPreparation {
   public static boolean transformsOutputs(MachineRecipe recipe) {
     return recipe != null
@@ -41,6 +41,23 @@ public final class RecipeItemPreparation {
             .anyMatch(binding -> binding.io() == RecipeModifier.Io.INPUT && binding.checker().isPresent());
   }
 
+  /** Ordinary prototype modifiers must inspect a real matching component key. */
+  public static List<Integer> symbolicInputModifierRows(MachineRecipe recipe) {
+    var rows = new TreeSet<Integer>();
+    for (var binding : recipe.scriptOptions().itemCallbacks()) {
+      if (binding.io() != RecipeModifier.Io.INPUT || binding.modifiers().isEmpty()) {
+        continue;
+      }
+      var input = recipe.inputs().get(binding.row());
+      if (input.ignoresComponents()
+          || input.matcher().isPresent() && !(input.matcher().orElseThrow() instanceof ItemInputMatcher.Exact)) {
+        rows.add(binding.row());
+      }
+    }
+
+    return List.copyOf(rows);
+  }
+
   private RecipeItemPreparation() {
   }
 
@@ -65,28 +82,22 @@ public final class RecipeItemPreparation {
   }
 
   static InputCheck checkInputs(MachineRecipe recipe, RecipeExecutionTicket ticket, Optional<String> thread, int instances, FrozenRecipeRun run, RecipeItemInputAllocation allocation) {
-    var slices = new ArrayList<RecipeItemCallbackService.InputItem>();
-    if (allocation != null) {
-      if (!allocation.matchesInstances(instances)) {
-        return InputCheck.STALE;
-      }
-      allocation.appendCheckerSlices(slices);
-    } else if (hasInputChecker(recipe)
-        || !collectOrdinarySlices(recipe, ticket, instances, run.parallelInstances() > 1, slices)) {
+    if (!hasInputChecker(recipe)) {
+      return InputCheck.ALLOWED;
+    }
+    if (allocation == null || !allocation.matchesInstances(instances)) {
       return InputCheck.STALE;
     }
-    return checkCollectedInputs(recipe, ticket, thread, instances, run, slices);
+    var slices = new ArrayList<RecipeItemCallbackService.InputItem>();
+    if (!allocation.appendCheckerSlices(ticket, slices)) {
+      return InputCheck.STALE;
+    }
+    return checkCollectedInputs(recipe, ticket, thread, instances, run, allocation, slices);
   }
 
-  static boolean collectOrdinarySlices(MachineRecipe recipe, RecipeExecutionTicket ticket, int instances, boolean aggregate, List<RecipeItemCallbackService.InputItem> slices) {
-    var allocation = RecipeItemInputAllocation.capture(recipe, ticket, instances, aggregate);
-    allocation.ifPresent(value -> value.appendCheckerSlices(slices));
-    return allocation.isPresent();
-  }
-
-  private static InputCheck checkCollectedInputs(MachineRecipe recipe, RecipeExecutionTicket ticket, Optional<String> thread, int instances, FrozenRecipeRun run, List<RecipeItemCallbackService.InputItem> slices) {
+  private static InputCheck checkCollectedInputs(MachineRecipe recipe, RecipeExecutionTicket ticket, Optional<String> thread, int instances, FrozenRecipeRun run, RecipeItemInputAllocation allocation, List<RecipeItemCallbackService.InputItem> slices) {
     if (!recipe.itemPayments().tools().isEmpty()) {
-      var tools = RecipeItemPayments.toolSlices(ticket, recipe, instances, run.parallelInstances() > 1);
+      var tools = RecipeItemPayments.toolSlices(ticket, recipe, instances, run.parallelInstances() > 1, allocation);
       if (tools.isEmpty()) {
         return InputCheck.STALE;
       }

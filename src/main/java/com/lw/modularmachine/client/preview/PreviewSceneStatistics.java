@@ -3,8 +3,7 @@ package com.lw.modularmachine.client.preview;
 import com.lw.modularmachine.api.client.preview.PreviewSceneData;
 import java.util.NavigableMap;
 import java.util.TreeMap;
-import org.jetbrains.annotations.ApiStatus;
-@ApiStatus.Internal
+
 /**
  * Statistics belong to the complete scene, independently of material-list
  * inclusion.

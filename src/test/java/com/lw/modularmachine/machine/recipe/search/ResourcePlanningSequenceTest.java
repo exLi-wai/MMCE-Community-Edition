@@ -11,6 +11,7 @@ class ResourcePlanningSequenceTest {
     private int remaining;
     private final Status terminal;
     private boolean waiting;
+    private int closes;
 
     Step(int remaining, Status terminal) {
       this.remaining = remaining;
@@ -27,6 +28,11 @@ class ResourcePlanningSequenceTest {
       int used = waiting ? 0 : Math.min(remaining, budget);
       remaining -= used;
       return new Progress(status(), used);
+    }
+
+    @Override
+    public void close() {
+      closes++;
     }
   }
 
@@ -126,5 +132,23 @@ class ResourcePlanningSequenceTest {
     assertEquals(RecipeResourcePlanning.Status.READY, sequence.status());
     assertEquals(0, sequence.advance(0).workUsed());
     assertEquals(0, sequence.advance(100).workUsed());
+  }
+
+  @Test
+  void ownerCloseReleasesCompletedAndPendingObservationsWithoutCreatingLaterSteps() {
+    var completed = new Step(1, RecipeResourcePlanning.Status.READY);
+    var pending = new Step(2, RecipeResourcePlanning.Status.READY);
+    var unopened = new AtomicInteger();
+    var sequence = new ResourcePlanningSequence(List.of(() -> completed, () -> pending, () -> {
+      unopened.incrementAndGet();
+      return new Step(1, RecipeResourcePlanning.Status.READY);
+    }));
+    assertEquals(RecipeResourcePlanning.Status.PENDING, sequence.advance(2).status());
+    sequence.close();
+    sequence.close();
+    assertEquals(1, completed.closes);
+    assertEquals(1, pending.closes);
+    assertEquals(0, unopened.get());
+    assertThrows(IllegalStateException.class, () -> sequence.advance(1));
   }
 }

@@ -2,7 +2,6 @@ package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputIndex;
 import com.lw.modularmachine.machine.recipe.RecipeOutputClaims;
-import org.jetbrains.annotations.ApiStatus;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collection;
@@ -19,7 +18,6 @@ import java.util.Set;
  * Immutable, reusable candidate order and checked exact-key demand totals. No
  * registry/world reads.
  */
-@ApiStatus.Internal
 public final class CompiledRecipeSet<K> {
   public static final int MAX_CANDIDATES = 4096;
   public static final int MAX_DISTINCT_OUTPUTS = 256;
@@ -190,6 +188,13 @@ public final class CompiledRecipeSet<K> {
     var counts = demands(recipe);
     var anchor = counts.input().isEmpty() ? null : counts.input().keySet().iterator().next();
     return new Entry<>(0, recipe, counts.input(), counts.output(), anchor);
+  }
+
+  /** Keeps candidate identity while physical input allocation owns its proof. */
+  static <K> Entry<K> compileOutputCandidate(RecipeCandidate<K> recipe) {
+    var counts = demands(recipe);
+
+    return new Entry<>(0, recipe, Map.of(), counts.output(), null);
   }
 
   private static <K> Pending<K> demands(RecipeCandidate<K> recipe) {

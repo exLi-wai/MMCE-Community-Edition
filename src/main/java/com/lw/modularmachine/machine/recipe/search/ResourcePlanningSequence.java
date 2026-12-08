@@ -2,21 +2,22 @@ package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.function.BooleanSupplier;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Lazy resource planning steps share one budget and retain private continuation
  * state.
  */
-@ApiStatus.Internal
 public final class ResourcePlanningSequence implements RecipeResourcePlanning {
   private final List<Supplier<RecipeResourcePlanning>> steps;
   private int cursor;
   private RecipeResourcePlanning current;
+  private final List<RecipeResourcePlanning> created = new ArrayList<>();
   private Status status = Status.PENDING;
+  private boolean closed;
 
   public ResourcePlanningSequence(List<Supplier<RecipeResourcePlanning>> steps) {
     this.steps = List.copyOf(steps);
@@ -52,6 +53,9 @@ public final class ResourcePlanningSequence implements RecipeResourcePlanning {
 
   @Override
   public Progress advance(int workBudget) {
+    if (closed) {
+      throw new IllegalStateException("Resource planning sequence is closed");
+    }
     if (workBudget < 0) {
       throw new IllegalArgumentException("Negative resource planning budget");
     }
@@ -59,6 +63,7 @@ public final class ResourcePlanningSequence implements RecipeResourcePlanning {
     while (status == Status.PENDING && used < workBudget) {
       if (current == null) {
         current = Objects.requireNonNull(steps.get(cursor).get(), "resource planning step");
+        created.add(current);
       }
       if (current.status() == Status.PENDING) {
         var progress = Objects.requireNonNull(current.advance(workBudget - used), "resource planning progress");
@@ -82,5 +87,15 @@ public final class ResourcePlanningSequence implements RecipeResourcePlanning {
     }
 
     return new Progress(status, used);
+  }
+
+  @Override
+  public void close() {
+    if (!closed) {
+      closed = true;
+      created.forEach(RecipeResourcePlanning::close);
+      created.clear();
+      current = null;
+    }
   }
 }

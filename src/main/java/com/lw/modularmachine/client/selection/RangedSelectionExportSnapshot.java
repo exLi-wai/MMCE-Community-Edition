@@ -10,10 +10,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal declarations frozen with a completed client preview compilation. */
-@ApiStatus.Internal
 public final class RangedSelectionExportSnapshot {
   private final List<JsonObject> fixed;
   private final List<Pattern> patterns;

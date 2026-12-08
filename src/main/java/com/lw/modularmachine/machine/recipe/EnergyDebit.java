@@ -7,6 +7,7 @@ import org.jetbrains.annotations.Nullable;
 
 /** One ordered input-hatch debit for a frozen tick fee. */
 record EnergyDebit(RecipePortSnapshot port, long amount) {
+  /** Small pure helper retained for focused allocation fixtures. Runtime uses EnergyTickPlanning. */
   static @Nullable List<EnergyDebit> plan(List<RecipePortSnapshot> ports, String selector, long amount) {
     if (amount == 0) {
       return List.of();

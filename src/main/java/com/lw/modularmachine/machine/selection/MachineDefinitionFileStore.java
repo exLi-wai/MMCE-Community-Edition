@@ -31,13 +31,11 @@ import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal worker-only disk snapshots and conditional publication for the
  * ranged tool.
  */
-@ApiStatus.Internal
 public final class MachineDefinitionFileStore {
   private static final int PAGE_SIZE = 4;
   private static final int MAX_FILES = 1024;

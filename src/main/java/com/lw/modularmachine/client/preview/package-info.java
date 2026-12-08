@@ -7,7 +7,4 @@
  * packing/sorting use detached arrays. Close, replacement and resource reload
  * release the existing owned resources.
  */
-@ApiStatus.Internal
 package com.lw.modularmachine.client.preview;
-
-import org.jetbrains.annotations.ApiStatus;

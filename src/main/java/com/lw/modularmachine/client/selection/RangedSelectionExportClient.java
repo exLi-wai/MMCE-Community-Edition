@@ -18,12 +18,10 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Client-thread upload ownership; only detached JSON encoding runs on a worker.
  */
-@ApiStatus.Internal
 @EventBusSubscriber(modid = "mmcece", value = Dist.CLIENT)
 public final class RangedSelectionExportClient {
   private static final Gson JSON = new Gson();

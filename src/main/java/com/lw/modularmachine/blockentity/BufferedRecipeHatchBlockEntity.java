@@ -4,22 +4,30 @@ import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
 import com.lw.modularmachine.storage.LongEnergyBuffer;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Owns one local buffer. Adapter units, direction and capacities are supplied
  * by the hatch role.
  */
-@ApiStatus.Internal
 public abstract class BufferedRecipeHatchBlockEntity extends MachineCasingBlockEntity {
   private final LongEnergyBuffer buffer;
   private final String nbtKey;
+  private final Set<Runnable> recipeBufferObservers = Collections.newSetFromMap(new WeakHashMap<>());
+  private long observedStorageLimit = Long.MIN_VALUE;
+
+  /** Amount available now, and the next tick at which its transfer allowance can recover. */
+  public record RecipeBufferSnapshot(long amount, long recoveryTick) {
+  }
 
   protected BufferedRecipeHatchBlockEntity(BlockEntityType<?> type, BlockPos position, BlockState state, long capacity, String nbtKey) {
     this(type, position, state, capacity, nbtKey, true);
@@ -66,6 +74,64 @@ public abstract class BufferedRecipeHatchBlockEntity extends MachineCasingBlockE
     return buffer.acquire();
   }
 
+  public final RecipeBufferSnapshot recipeBufferSnapshot(boolean output) {
+    if (!live()) {
+      return new RecipeBufferSnapshot(0, Long.MAX_VALUE);
+    }
+    long limit = storageLimit();
+    long stored = buffer.stored();
+    long amount = output ? Math.min(Math.max(0, limit - stored), buffer.receivableNow())
+        : limit > 0 ? buffer.extractableNow() : 0;
+    long recovered = output
+        ? Math.max(0, Math.min(Math.min(limit - stored, buffer.capacity() - stored), buffer.transferLimit()))
+        : limit > 0 ? Math.min(stored, buffer.transferLimit()) : 0;
+    return new RecipeBufferSnapshot(amount, amount < recovered ? level.getGameTime() + 1 : Long.MAX_VALUE);
+  }
+
+  /** Weak subscriptions belong to planning; close explicitly detaches their callbacks. */
+  public final void watchRecipeBuffer(Runnable observer) {
+    if (live()) {
+      observedStorageLimit = storageLimit();
+      recipeBufferObservers.add(observer);
+    }
+  }
+
+  public final void stopObservingRecipeBuffer(Runnable observer) {
+    recipeBufferObservers.remove(observer);
+  }
+
+  private void recipeBufferChanged() {
+    for (var observer : new ArrayList<>(recipeBufferObservers)) {
+      observer.run();
+    }
+  }
+
+  @Override
+  public void setChanged() {
+    super.setChanged();
+    // Inventory-backed limits (life-essence orbs) change independently of the buffer.
+    // Cosmetic dirty marks must not repeatedly restart otherwise stable observations.
+    if (buffer != null && !buffer.isInTransaction() && !recipeBufferObservers.isEmpty() && live()) {
+      long limit = storageLimit();
+      if (limit != observedStorageLimit) {
+        observedStorageLimit = limit;
+        recipeBufferChanged();
+      }
+    }
+  }
+
+  @Override
+  public void setRemoved() {
+    recipeBufferChanged();
+    super.setRemoved();
+  }
+
+  @Override
+  public void onChunkUnloaded() {
+    recipeBufferChanged();
+    super.onChunkUnloaded();
+  }
+
   protected final boolean live() {
     if (!(level instanceof ServerLevel server)) {
       return false;
@@ -80,6 +146,9 @@ public abstract class BufferedRecipeHatchBlockEntity extends MachineCasingBlockE
       if (RecipeLifecyclePublisher.isDispatching()) {
         throw new IllegalStateException("Buffered input hatch mutation during recipe callbacks");
       }
+      // Covers external transfers, NBT replacement and leases, including rollback.
+      // Callbacks only enqueue a later capture, so no observer reads a live lease.
+      recipeBufferChanged();
     }
   }
 

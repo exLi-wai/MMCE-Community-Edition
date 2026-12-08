@@ -20,7 +20,6 @@ import com.google.gson.JsonParseException;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
@@ -28,6 +27,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.HashSet;
 import com.lw.modularmachine.api.recipe.ItemPaymentData;
+import com.lw.modularmachine.api.recipe.ItemAllocationMode;
+import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 
 /**
  * Pure structural validation. Registry/component resolution belongs to the
@@ -114,7 +115,6 @@ public final class MachineRecipeJson {
   /**
    * Group selections append exact rows after an already validated direct input.
    */
-  @ApiStatus.Internal
   public static MachineRecipe compileResolved(JsonObject source, DynamicOps<JsonElement> ops) {
     var declaration = decode(source, ops, ops.getMap(source).getOrThrow(), true);
     return MachineRecipeCompiler
@@ -207,7 +207,6 @@ public final class MachineRecipeJson {
   }
 
   /** Best-effort source attribution for declarations skipped during reload. */
-  @ApiStatus.Internal
   public static ResourceLocation declaredMachine(JsonElement root) {
     if (root == null || !root.isJsonObject()) {
       return null;
@@ -224,8 +223,38 @@ public final class MachineRecipeJson {
   }
 
   static Header validate(JsonElement root, boolean resolved) {
+    return validate(root, resolved ? ValidationPurpose.RESOLVED : ValidationPurpose.SOURCE);
+  }
+
+  /** Paid execution data has no remaining ordinary item startup requirements. */
+  static Header validatePaid(JsonElement root) {
+    try {
+      return validate(root, ValidationPurpose.PAID);
+    } catch (JsonParseException invalid) {
+      throw new IllegalArgumentException("Invalid paid execution definition: " + invalid.getMessage(), invalid);
+    }
+  }
+
+  private enum ValidationPurpose {
+    SOURCE,
+    RESOLVED,
+    PAID
+  }
+
+  private static Header validate(JsonElement root, ValidationPurpose purpose) {
     var object = object(root, "$");
     fields(object, fields(), "$");
+    if (purpose == ValidationPurpose.PAID) {
+      if (!object.has("inputs") || !object.get("inputs").isJsonArray()
+          || !object.getAsJsonArray("inputs").isEmpty()) {
+        throw error("$.inputs", "Paid definitions require an empty item startup input array");
+      }
+      for (var field : List.of("ingredient_arrays", "item_payments", "item_callbacks", "modifiers", "random_item_outputs")) {
+        if (object.has(field)) {
+          throw error("$." + field, "Paid definitions cannot retain unresolved or served startup declarations");
+        }
+      }
+    }
     if (object.has("type") && !TYPE.equals(string(object.get("type"), "$.type"))) {
       throw error("$.type", "Expected " + TYPE);
     }
@@ -297,7 +326,7 @@ public final class MachineRecipeJson {
         .parse(object.get("modifiers"), "$.modifiers") : List.of();
     var payments = object.has("item_payments") ? ItemPaymentData.CODEC
         .parse(JsonOps.INSTANCE, object.get("item_payments")).getOrThrow() : ItemPaymentData.NONE;
-    demands(object.get("inputs"), "$.inputs", true, payments, resolved);
+    demands(object.get("inputs"), "$.inputs", true, payments, purpose == ValidationPurpose.RESOLVED);
     demands(object.get("outputs"), "$.outputs", false, ItemPaymentData.NONE, false);
     validateScriptOptions(object);
     for (var tool : payments.tools()) {
@@ -316,7 +345,7 @@ public final class MachineRecipeJson {
     // Energy modifiers can supply an otherwise missing side. Compilation checks the
     // effective resources.
     if (!RecipeResourceDefinitions.Fields.hasExtensions(object.keySet())
-        && (object.getAsJsonArray("inputs").isEmpty()
+        && (purpose != ValidationPurpose.PAID && object.getAsJsonArray("inputs").isEmpty()
             && (!object.has("ingredient_arrays")
                 || object.getAsJsonArray("ingredient_arrays").asList().stream().allMatch(element -> {
                   var group = element.getAsJsonObject();
@@ -469,7 +498,9 @@ public final class MachineRecipeJson {
               "parallel_unaffected",
               "min_amount",
               "max_amount",
-              "ignore_output_check"),
+              "ignore_output_check",
+              "ingredient",
+              "allocation"),
           at);
       fixedFlag(demand, at);
       outputCheckFlag(demand, at, !input);
@@ -477,8 +508,23 @@ public final class MachineRecipeJson {
       if (!match.equals("exact") && !match.equals("item")) {
         throw error(at + ".match", "Expected exact or item");
       }
-      if (match.equals("item") && (!input || !payments.allowsItemOnlyMatch(i, array.size()) && !(resolved && i == 0))) {
-        throw error(at + ".match", "Item-only matching requires a single item input row");
+      if (match.equals("item") && !input) {
+        throw error(at + ".match", "Item-only matching is valid only for item inputs");
+      }
+      if (demand.has("ingredient")) {
+        if (!input) {
+          throw error(at + ".ingredient", "Symbolic item matchers are supported only for item inputs");
+        }
+        if (demand.has("stack") || demand.has("match")) {
+          throw error(at + ".ingredient", "Ingredient is mutually exclusive with stack and match");
+        }
+        ItemInputMatcher.CODEC.parse(JsonOps.INSTANCE, demand.get("ingredient")).getOrThrow();
+      }
+      if (demand.has("allocation")) {
+        if (!input) {
+          throw error(at + ".allocation", "Item allocation policy is valid only for item inputs");
+        }
+        ItemAllocationMode.CODEC.parse(JsonOps.INSTANCE, demand.get("allocation")).getOrThrow();
       }
       if (demand.has("selector")) {
         ResourceSelector.require(string(demand.get("selector"), at + ".selector"));
@@ -500,11 +546,13 @@ public final class MachineRecipeJson {
           throw error(at + ".chance", "Expected a number from 0 to 1");
         }
       }
-      var stack = object(demand.get("stack"), at + ".stack");
-      fields(stack, Set.of("id", "components"), at + ".stack");
-      identifier(stack.get("id"), at + ".stack.id");
-      if (stack.has("components") && !stack.get("components").isJsonObject()) {
-        throw error(at + ".stack.components", "Expected component map");
+      if (!demand.has("ingredient")) {
+        var stack = object(demand.get("stack"), at + ".stack");
+        fields(stack, Set.of("id", "components"), at + ".stack");
+        identifier(stack.get("id"), at + ".stack.id");
+        if (stack.has("components") && !stack.get("components").isJsonObject()) {
+          throw error(at + ".stack.components", "Expected component map");
+        }
       }
       if (demand.has("preview_stack")) {
         var preview = object(demand.get("preview_stack"), at + ".preview_stack");

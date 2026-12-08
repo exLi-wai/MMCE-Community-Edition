@@ -13,13 +13,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * One connection's live AE node and retained state between loads.
  */
-@ApiStatus.Internal
 final class Ae2ConnectionNode {
   private static final String NODE_TAG = "node";
   private static final String OWNER_TAG = "owner_id";

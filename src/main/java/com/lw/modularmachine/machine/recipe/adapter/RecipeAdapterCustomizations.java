@@ -26,13 +26,11 @@ import java.util.List;
 import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Applies machine-local customizations to original, unscaled resource
  * declarations.
  */
-@ApiStatus.Internal
 final class RecipeAdapterCustomizations {
   private final RecipeAdapterCustomization settings;
   RecipeAdapterCustomizations(RecipeAdapterCustomization settings) {
@@ -113,6 +111,8 @@ final class RecipeAdapterCustomizations {
     if (!extra.inputs().isEmpty()
         && inputs.size() > 1
         && inputs.getFirst().ignoresComponents()
+        && inputs.getFirst().matcher().isEmpty()
+        && callbacks.stream().anyMatch(callback -> callback.io() == RecipeModifier.Io.INPUT && callback.row() == 0)
         && tools.stream().noneMatch(tool -> tool.row() == 0)) {
       convertItemOnlyInput(inputs, inputGroups, callbacks, tools);
     }
@@ -286,7 +286,9 @@ final class RecipeAdapterCustomizations {
         append(choice.modifiers(), callback.modifiers()),
         choice.minAmount(),
         choice.maxAmount(),
-        choice.match());
+        choice.match(),
+        choice.ingredient(),
+        choice.allocation());
   }
 
   private static Optional<ResourceLocation> mergeChecker(Optional<ResourceLocation> existing, Optional<ResourceLocation> added) {
@@ -330,7 +332,7 @@ final class RecipeAdapterCustomizations {
         modifiers,
         row.minAmount(),
         row.maxAmount(),
-        row.match());
+        row.match()).withAllocation(row.allocation());
     groups.add(new IngredientArrayData.Group(List.of(choice), 1, row.parallelUnaffected(), row.selector()));
   }
 

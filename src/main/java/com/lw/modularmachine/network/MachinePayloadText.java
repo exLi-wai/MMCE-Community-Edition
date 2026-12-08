@@ -2,10 +2,8 @@ package com.lw.modularmachine.network;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import static com.lw.modularmachine.network.MachinePayloads.MAX_TEXT_LENGTH;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Shared bounded text encoding for machine payloads. */
-@ApiStatus.Internal
 final class MachinePayloadText {
   private MachinePayloadText() {
   }

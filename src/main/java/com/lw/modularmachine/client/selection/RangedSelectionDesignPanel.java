@@ -26,11 +26,9 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /** Internal client draft forms, independent of world snapshot publication. */
-@ApiStatus.Internal
 final class RangedSelectionDesignPanel {
   private enum Page {
     GLOBAL("global"),

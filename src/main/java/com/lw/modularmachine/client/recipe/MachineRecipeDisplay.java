@@ -1,6 +1,8 @@
 package com.lw.modularmachine.client.recipe;
 
 import com.lw.modularmachine.api.recipe.ItemAmount;
+import com.lw.modularmachine.api.recipe.ItemInputMatcher;
+import com.lw.modularmachine.api.recipe.ItemAllocationMode;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.api.recipe.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
@@ -32,7 +34,10 @@ import java.util.Locale;
 
 /** Shared recipe artwork, quantities and descriptions for JEI and EMI. */
 public final class MachineRecipeDisplay {
-  private static final GuiTextures.Atlas ICONS = new GuiTextures.Atlas(ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/jeirecipeicons_ce.png"), 256, 256);
+  private static final GuiTextures.Atlas ICONS = new GuiTextures.Atlas(
+      ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/jeirecipeicons_ce.png"),
+      256,
+      256);
 
   private MachineRecipeDisplay() {
   }
@@ -68,7 +73,7 @@ public final class MachineRecipeDisplay {
         }
         case ITEM -> {
           drawCell(graphics, x, y);
-          if (layout.itemGroup(part) == null) {
+          if (!layout.alternativeItemSlot(part)) {
             var item = layout.item(part);
             drawItem(graphics, item.stack(), item.amount(), x + 1, y + 1);
           }
@@ -109,12 +114,11 @@ public final class MachineRecipeDisplay {
         }
       } else {
         result.add(
-                Component.translatable(
+            Component.translatable(
                 "jei.mmcece.machine_item.interface_input",
                 requirement.type(),
                 requirement.minimum(),
-                requirement.maximum())
-        );
+                requirement.maximum()));
       }
     }
     return List.copyOf(result);
@@ -125,7 +129,9 @@ public final class MachineRecipeDisplay {
       return;
     }
     var unit = EnergyDisplay.unitComponent();
-    lines.add(Component.translatable(label).append(Component.translatable("tooltip.machinery.energy.tick", EnergyDisplay.format(amount), unit)));
+    lines.add(
+        Component.translatable(label)
+            .append(Component.translatable("tooltip.machinery.energy.tick", EnergyDisplay.format(amount), unit)));
     var total = BigInteger.valueOf(amount).multiply(BigInteger.valueOf(duration));
     lines.add(Component.translatable("tooltip.machinery.energy.total", EnergyDisplay.format(total), unit));
   }
@@ -143,23 +149,37 @@ public final class MachineRecipeDisplay {
       case ITEM -> {
         var group = layout.itemGroup(part);
         if (group == null) {
-          yield itemTooltip(part.itemAmount(recipe), part.input());
+          var lines = new ArrayList<>(itemTooltip(part.itemAmount(recipe), part.input()));
+          if (layout.alternativeItemSlot(part) && layout.itemAlternatives(part).isEmpty()) {
+            lines.add(Component.translatable("jei.mmcece.machine_item.no_matching_items"));
+          }
+          if (part.input() && part.itemAmount(recipe).matcher().isPresent()) {
+            boolean callback = recipe.scriptOptions().itemCallbacks().stream()
+                .anyMatch(binding -> binding.row() == part.index() && binding.io() == RecipeModifier.Io.INPUT);
+            allocationTooltip(lines, part.itemAmount(recipe).allocation().effective(callback));
+          }
+          yield List.copyOf(lines);
         }
         var lines = new ArrayList<Component>();
         groupDetails(lines, group, false);
+        if (layout.itemAlternatives(part).isEmpty()) {
+          lines.add(Component.translatable("jei.mmcece.machine_item.no_matching_items"));
+        }
         addChanceTooltip(lines, group.chance(), true);
         yield List.copyOf(lines);
       }
       case FLUID -> fluidTooltip(recipe, layout.fluid(part), part.input(), part.index());
       case CHEMICAL -> chemicalTooltip(recipe, part);
-      case ENERGY -> List.of(selector(part.input() ? recipe.selectors().energyInput() : recipe.selectors().energyOutput()));
+      case ENERGY ->
+        List.of(selector(part.input() ? recipe.selectors().energyInput() : recipe.selectors().energyOutput()));
       default -> layout.resource(part).tooltip().get();
     };
   }
 
   static int chemicalCount(MachineRecipe recipe, boolean input) {
     var chemicals = recipe.chemicals();
-    return input ? chemicals.inputs().size() + chemicals.perTick().size() : chemicals.outputs().size() + chemicals.perTickOutputs().size();
+    return input ? chemicals.inputs().size() + chemicals.perTick().size() : chemicals.outputs().size() + chemicals
+        .perTickOutputs().size();
   }
 
   public static ChemicalRequirement chemical(MachineRecipe recipe, MachineRecipeLayout.Part part) {
@@ -175,7 +195,8 @@ public final class MachineRecipeDisplay {
 
   private static List<Component> chemicalTooltip(MachineRecipe recipe, MachineRecipeLayout.Part part) {
     var row = chemical(recipe, part);
-    boolean perTick = part.index() >= (part.input() ? recipe.chemicals().inputs().size() : recipe.chemicals().outputs().size());
+    boolean perTick = part
+        .index() >= (part.input() ? recipe.chemicals().inputs().size() : recipe.chemicals().outputs().size());
     return row == null ? List.of() : chemicalTooltip(row, part.input(), perTick);
   }
 
@@ -216,11 +237,13 @@ public final class MachineRecipeDisplay {
 
   private static List<Component> itemTooltip(ItemAmount amount, boolean input) {
     var result = new ArrayList<Component>();
-    result.add(amount.minimumAmount() == amount.amount() ? Component
+    result.add(
+        amount.minimumAmount() == amount.amount() ? Component
             .translatable("jei.mmcece.machine_item.amount", amount.amount()) : Component
                 .translatable("jei.mmcece.machine_item.amount_range", amount.minimumAmount(), amount.amount()));
     addChanceTooltip(result, amount.chance(), input);
     result.add(selector(amount.selector()));
+    amount.matcher().ifPresent(matcher -> result.add(matcherName(matcher)));
 
     return List.copyOf(result);
   }
@@ -236,7 +259,9 @@ public final class MachineRecipeDisplay {
   private static List<Component> fluidTooltip(MachineRecipe recipe, FluidStack fluid, boolean input, int index) {
     var tickRows = input ? recipe.fluidPerTickInputs() : recipe.fluidPerTickOutputs();
     boolean perTick = index < tickRows.size();
-    var row = perTick ? tickRows.get(index) : (input ? recipe.fluidInputRequirements() : recipe.fluidOutputRequirements()).get(index - tickRows.size());
+    var row = perTick ? tickRows
+        .get(index) : (input ? recipe.fluidInputRequirements() : recipe.fluidOutputRequirements())
+            .get(index - tickRows.size());
     String selector;
     if (perTick) {
       selector = input ? row.selector(recipe.selectors().fluidPerTick()) : row.selector();
@@ -244,10 +269,15 @@ public final class MachineRecipeDisplay {
       selector = row.selector(input ? recipe.selectors().fluidInput() : recipe.selectors().fluidOutput());
     }
     var result = new ArrayList<Component>();
-    result.add(Component.translatable(perTick ? "jei.mmcece.legacy.fluid_tick" : "jei.mmcece.machine_item.fluid_amount", fluid.getAmount()));
+    result.add(
+        Component.translatable(
+            perTick ? "jei.mmcece.legacy.fluid_tick" : "jei.mmcece.machine_item.fluid_amount",
+            fluid.getAmount()));
     result.add(selector(selector));
     addChanceTooltip(result, row.chance(), input);
-    if (!fluid.getComponentsPatch().isEmpty()) {result.add(Component.translatable("jei.mmcece.machine_item.fluid_components", fluid.getComponentsPatch().toString()));
+    if (!fluid.getComponentsPatch().isEmpty()) {
+      result.add(
+          Component.translatable("jei.mmcece.machine_item.fluid_components", fluid.getComponentsPatch().toString()));
     }
 
     return List.copyOf(result);
@@ -261,7 +291,11 @@ public final class MachineRecipeDisplay {
     recipe.ingredientArrays().inputs().forEach(group -> groupDetails(result, group, false));
     recipe.ingredientArrays().randomOutputs().forEach(group -> groupDetails(result, group, true));
     for (var tool : recipe.itemPayments().tools()) {
-      result.add(Component.translatable("jei.mmcece.machine_item.durability", recipe.inputs().get(tool.row()).displayStack().getHoverName(), tool.durability()));
+      result.add(
+          Component.translatable(
+              "jei.mmcece.machine_item.durability",
+              recipe.inputs().get(tool.row()).displayStack().getHoverName(),
+              tool.durability()));
     }
     for (var fuel : recipe.itemPayments().fuels()) {
       result.add(Component.translatable("jei.mmcece.machine_item.fuel", fuel.burnTime()));
@@ -273,13 +307,13 @@ public final class MachineRecipeDisplay {
         case "fluid" -> row.fluid().orElseThrow().getHoverName();
         default -> ChemicalDisplay.describe(new ChemicalStackData(row.chemical().orElseThrow(), row.amount())).name();
       };
-      result.add(Component.translatable(
+      result.add(
+          Component.translatable(
               "jei.mmcece.machine_item.trigger",
               row.tick(),
               row.io() == RecipeModifier.Io.INPUT ? "→" : "←",
               name,
-              row.amount())
-      );
+              row.amount()));
       if (row.repeatable()) {
         result.add(Component.translatable("jei.mmcece.machine_item.trigger_repeatable"));
       }
@@ -295,21 +329,48 @@ public final class MachineRecipeDisplay {
     for (int index = 0; index < shown; index++) {
       var choice = group.alternatives().get(index);
       Component name = switch (choice.resource()) {
-        case "item" -> choice.item().orElseThrow().getHoverName();
+        case "item" -> matcherName(choice.itemMatcher());
         case "fluid" -> choice.fluid().orElseThrow().getHoverName();
-        default -> ChemicalDisplay.describe(new ChemicalStackData(choice.chemical().orElseThrow(), choice.amount())).name();
+        default ->
+          ChemicalDisplay.describe(new ChemicalStackData(choice.chemical().orElseThrow(), choice.amount())).name();
       };
-      String amount = choice.minAmount() == choice.maxAmount() ? Long.toString(choice.amount()) : choice.minAmount() + ".." + choice.maxAmount();
+      String amount = choice.minAmount() == choice.maxAmount() ? Long
+          .toString(choice.amount()) : choice.minAmount() + ".." + choice.maxAmount();
       var line = Component.literal("  ").append(name).append(" ×" + amount);
       if (output) {
         line.append(Component.translatable("jei.mmcece.machine_item.weight", choice.chance()));
       }
       result.add(line);
+      if (!output && choice.ingredient().isPresent()) {
+        allocationTooltip(
+            result,
+            choice.allocation().effective(choice.checker().isPresent() || !choice.modifiers().isEmpty()));
+      }
     }
     if (shown < group.alternatives().size()) {
-      result.add(Component.translatable("jei.mmcece.machine_item.more_alternatives", group.alternatives().size() - shown));
+      result.add(
+          Component.translatable("jei.mmcece.machine_item.more_alternatives", group.alternatives().size() - shown));
     }
     group.tooltips().forEach(line -> result.add(Component.literal(line)));
+  }
+
+  private static Component matcherName(ItemInputMatcher matcher) {
+    if (matcher instanceof ItemInputMatcher.Tag tag) {
+      return Component.translatable("jei.mmcece.machine_item.matcher_tag", tag.id().toString());
+    }
+    if (matcher instanceof ItemInputMatcher.AnyOf union) {
+      return Component.translatable("jei.mmcece.machine_item.matcher_any_of", union.values().size());
+    }
+    var candidates = matcher.candidates();
+    if (candidates.isEmpty() || candidates.getFirst().isEmpty()) {
+      return Component.translatable("jei.mmcece.machine_item.no_matching_items");
+    }
+    return candidates.getFirst().getHoverName();
+  }
+
+  private static void allocationTooltip(List<Component> lines, ItemAllocationMode allocation) {
+    String key = allocation == ItemAllocationMode.SINGLE_KEY ? "allocation_single_key" : "allocation_mixed";
+    lines.add(Component.translatable("jei.mmcece.machine_item." + key));
   }
 
   private static List<Component> chemicalTooltip(ChemicalRequirement row, boolean input, boolean perTick) {
@@ -339,7 +400,8 @@ public final class MachineRecipeDisplay {
   }
 
   public static Component duration(MachineRecipe recipe) {
-    return Component.literal(I18n.get("tooltip.machinery.duration.seconds", recipe.duration() / 20.0F) + I18n
+    return Component.literal(
+        I18n.get("tooltip.machinery.duration.seconds", recipe.duration() / 20.0F) + I18n
             .get("tooltip.machinery.duration.tick", recipe.duration()));
   }
 

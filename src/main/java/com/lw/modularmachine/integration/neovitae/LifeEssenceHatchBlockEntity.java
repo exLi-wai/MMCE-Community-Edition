@@ -21,9 +21,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class LifeEssenceHatchBlockEntity extends BufferedRecipeHatchBlockEntity implements TickingRecipeHatchBlock.ServerTicking {
   private static final String CARRIED_ESSENCE = "mmcece:carried_life_essence";
   private final boolean input;
@@ -48,7 +46,11 @@ public final class LifeEssenceHatchBlockEntity extends BufferedRecipeHatchBlockE
   }
 
   private int orbCapacity(ItemStack orb) {
-    if (!(orb.getItem() instanceof BloodOrbItem item) || item.getBinding(orb).isEmpty()) {
+    if (!(orb.getItem() instanceof BloodOrbItem item)) {
+      return 0;
+    }
+    var binding = item.getBinding(orb);
+    if (binding == null || binding.isEmpty()) {
       return 0;
     }
     int capacity = item.getAnimaCapacity(orb);
@@ -137,7 +139,7 @@ public final class LifeEssenceHatchBlockEntity extends BufferedRecipeHatchBlockE
       return false;
     }
     var binding = item.getBinding(orb);
-    var anima = binding.isEmpty() ? null : AnimaHelper.getAnima(binding);
+    var anima = binding == null || binding.isEmpty() ? null : AnimaHelper.getAnima(binding);
     if (anima == null) {
       return false;
     }
@@ -155,12 +157,15 @@ public final class LifeEssenceHatchBlockEntity extends BufferedRecipeHatchBlockE
       return;
     }
     var binding = item.getBinding(orb);
+    if (binding == null || binding.isEmpty()) {
+      return;
+    }
     long carried = carriedEssence(orb);
-    if (!binding.isEmpty() && carried > 0) {
+    if (carried > 0) {
       restoreCarriedEssence(orb, carried);
     }
     int amount = (int) Math.min(Math.max(0, item.getFillRate(orb)), input ? space() : available());
-    if (binding.isEmpty() || amount == 0 || input && carried > 0) {
+    if (amount == 0 || input && carried > 0) {
       return;
     }
     var anima = AnimaHelper.getAnima(binding);

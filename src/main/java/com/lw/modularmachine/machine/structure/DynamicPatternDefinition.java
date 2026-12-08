@@ -15,12 +15,10 @@ import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal immutable local-space templates; only resolved layouts can produce.
  */
-@ApiStatus.Internal
 public record DynamicPatternDefinition(
     String id,
     int minimum,

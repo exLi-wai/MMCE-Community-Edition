@@ -27,7 +27,6 @@ import java.util.concurrent.CancellationException;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 import static com.lw.modularmachine.machine.selection.SelectionGeometry.local;
 import static com.lw.modularmachine.machine.selection.SelectionGeometry.relative;
 import static com.lw.modularmachine.machine.selection.SelectionGeometry.step;
@@ -36,7 +35,6 @@ import static com.lw.modularmachine.machine.selection.SelectionGeometry.step;
  * Internal pure editor; registry descriptors and world values are captured on
  * the server thread.
  */
-@ApiStatus.Internal
 public final class DynamicDefinitionEditor {
   public record Captured(BlockPos world, BlockState state, JsonObject part) {
     public Captured {

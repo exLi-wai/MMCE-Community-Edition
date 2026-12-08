@@ -9,14 +9,12 @@ import java.util.List;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.machine.recipe.RecipeModifiers;
 import com.lw.modularmachine.machine.structure.StructureModifierDefinition;
 
 /**
  * Fixed structure all-of modifier declaration, captured by its machine owner.
  */
-@ApiStatus.Internal
 public final class KubeJSMultiBlockModifierBuilder {
   private final Thread owner = Thread.currentThread();
   private final String name;

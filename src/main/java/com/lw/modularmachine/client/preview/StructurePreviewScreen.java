@@ -25,14 +25,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Internal shared structure viewer; data sources and extra editor actions
  * belong to subclasses.
  */
-@ApiStatus.Internal
 public abstract class StructurePreviewScreen extends Screen {
   private static final int REQUIRED_BLOCK_COLUMNS = 10;
   private static final int REQUIRED_BLOCK_HORIZONTAL_SPACING = 20;

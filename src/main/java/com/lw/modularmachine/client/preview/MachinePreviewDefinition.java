@@ -10,14 +10,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.RandomAccess;
-import org.jetbrains.annotations.ApiStatus;
 import net.minecraft.core.BlockPos;
 
 /**
  * Internal immutable display templates. They confer no world or production
  * authority.
  */
-@ApiStatus.Internal
 public final class MachinePreviewDefinition {
   private final List<Part> declarations;
   private final List<Segment> segments;

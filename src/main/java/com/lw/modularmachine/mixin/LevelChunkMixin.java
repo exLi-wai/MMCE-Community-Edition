@@ -1,6 +1,7 @@
 package com.lw.modularmachine.mixin;
 
 import com.lw.modularmachine.machine.structure.StructureChangeRouter;
+import com.lw.modularmachine.machine.recipe.resource.world.MeteorReadinessObservations;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
@@ -22,6 +23,7 @@ public abstract class LevelChunkMixin {
         && ((LevelChunk) (Object) this).getLevel() instanceof ServerLevel level
         && level.getServer().isSameThread()) {
       StructureChangeRouter.blockChanged(level, pos, callback.getReturnValue(), state);
+      MeteorReadinessObservations.blockChanged(level, pos);
     }
   }
 }

@@ -8,7 +8,10 @@ import com.lw.modularmachine.machine.recipe.resource.pneumatic.CompressedAirPort
 import com.lw.modularmachine.menu.LegacyHatchMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import me.desht.pneumaticcraft.api.pressure.PressureTier;
 import me.desht.pneumaticcraft.api.upgrade.PNCUpgrade;
 import me.desht.pneumaticcraft.common.capabilities.MachineAirHandler;
@@ -24,15 +27,14 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class CompressedAirHatchBlockEntity extends MachineCasingBlockEntity implements TickingRecipeHatchBlock.ServerTicking, CompressedAirPort {
   private static final String AIR = "pneumatic_air";
   private static final int BASE_VOLUME = 16_000;
   private static final int SLOT_LIMIT = 16;
   private final GuardedAirHandler handler = new GuardedAirHandler();
   private final SimpleContainer upgrades = new SimpleContainer(4);
+  private final List<WeakReference<Runnable>> airObservers = new ArrayList<>();
   private final boolean input;
   private boolean reserved;
 
@@ -96,8 +98,48 @@ public final class CompressedAirHatchBlockEntity extends MachineCasingBlockEntit
   @Override
   public void tickHatch() {
     if (mutable()) {
+      int before = handler.getAir();
+      int volume = handler.getVolume();
       handler.tick(this);
+      if (before != handler.getAir() || volume != handler.getVolume()) {
+        airChanged();
+      }
     }
+  }
+
+  @Override
+  public Observation observeAirChanges(Runnable changed) {
+    var reference = new WeakReference<>(Objects.requireNonNull(changed, "changed"));
+    airObservers.add(reference);
+    return () -> airObservers.remove(reference);
+  }
+
+  private void airChanged() {
+    for (var reference : List.copyOf(airObservers)) {
+      var observer = reference.get();
+      if (observer == null) {
+        airObservers.remove(reference);
+      } else {
+        observer.run();
+      }
+    }
+  }
+
+  @Override
+  public void setRemoved() {
+    super.setRemoved();
+    airChanged();
+  }
+
+  @Override
+  public void onChunkUnloaded() {
+    super.onChunkUnloaded();
+    airChanged();
+  }
+
+  @Override
+  public boolean current() {
+    return mutable();
   }
 
   @Override
@@ -120,11 +162,12 @@ public final class CompressedAirHatchBlockEntity extends MachineCasingBlockEntit
   }
 
   @Override
-  public RecipeResourceParticipant acquireAirChange(int expected, int delta) {
+  public RecipeResourceParticipant acquireAirChange(int expected, int expectedVolume, int delta) {
     if (!mutable()
         || expected != handler.getAir()
+        || expectedVolume != handler.getVolume()
         || (input ? delta >= 0 || (long) expected + delta < 0 : delta <= 0 || delta > outputSpace())) {
-      throw new IllegalStateException("Compressed air stock or role changed before acquisition");
+      throw new IllegalStateException("Compressed air stock, pressure volume or role changed before acquisition");
     }
     reserved = true;
     handler.changeReserved(delta);
@@ -138,6 +181,9 @@ public final class CompressedAirHatchBlockEntity extends MachineCasingBlockEntit
         }
       } finally {
         reserved = false;
+        if (handler.getAir() != expected) {
+          airChanged();
+        }
       }
     };
   }
@@ -208,6 +254,7 @@ public final class CompressedAirHatchBlockEntity extends MachineCasingBlockEntit
         int target = (int) Math.clamp((long) getAir() + amount, -getVolume(), maximum);
         if (target != getAir()) {
           super.addAir(target - getAir());
+          airChanged();
           setChanged();
         }
       }
@@ -237,7 +284,11 @@ public final class CompressedAirHatchBlockEntity extends MachineCasingBlockEntit
     }
 
     private void updateVolume(int amount) {
+      int before = getVolume();
       super.setVolumeUpgrades(amount);
+      if (before != getVolume()) {
+        airChanged();
+      }
     }
 
     @Override
@@ -249,8 +300,13 @@ public final class CompressedAirHatchBlockEntity extends MachineCasingBlockEntit
     }
 
     private void restore(CompoundTag tag) {
+      int before = getAir();
+      int volume = getVolume();
       tag.putInt("Air", Math.clamp(tag.getInt("Air"), -getVolume(), (int) (getCriticalPressure() * getVolume())));
       super.deserializeNBT(tag);
+      if (before != getAir() || volume != getVolume()) {
+        airChanged();
+      }
     }
 
     private void changeReserved(int amount) {

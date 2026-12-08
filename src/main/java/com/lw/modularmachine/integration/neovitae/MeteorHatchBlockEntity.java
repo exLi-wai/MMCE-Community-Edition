@@ -11,6 +11,9 @@ import com.lw.modularmachine.machine.recipe.resource.world.MeteorPort;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.UUID;
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -19,19 +22,37 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
 
-@ApiStatus.Internal
 public final class MeteorHatchBlockEntity extends MachineCasingBlockEntity implements TickingRecipeHatchBlock.ServerTicking, MeteorPort {
   private static final String LAUNCH = "meteor_launch";
   private Launch launch;
   private boolean reserved;
   private boolean spawning;
   private int loadedTicks;
+  private final Set<Runnable> readinessObservers = Collections.newSetFromMap(new WeakHashMap<>());
 
   public MeteorHatchBlockEntity(BlockPos position, BlockState state) {
     super(MachineRegistries.METEOR_ENTITY.get(), position, state);
+  }
+
+  @Override
+  public boolean current() {
+    return liveLevel() != null;
+  }
+
+  @Override
+  public void watchReadiness(Runnable observer) {
+    readinessObservers.add(observer);
+  }
+
+  @Override
+  public void unwatchReadiness(Runnable observer) {
+    readinessObservers.remove(observer);
+  }
+
+  private void readinessChanged() {
+    readinessObservers.forEach(Runnable::run);
   }
 
   @Override
@@ -51,11 +72,13 @@ public final class MeteorHatchBlockEntity extends MachineCasingBlockEntity imple
     }
     var pending = new Launch(catalyst, UUID.randomUUID(), false);
     reserved = true;
+    readinessChanged();
     return commit -> {
       reserved = false;
       if (commit) {
         launch = pending;
       }
+      readinessChanged();
     };
   }
 
@@ -72,6 +95,7 @@ public final class MeteorHatchBlockEntity extends MachineCasingBlockEntity imple
     if (!spawning && launch != null && !launch.spawned()) {
       MeteorLaunchQueue.enqueue(server, worldPosition, launch.catalyst(), launch.id());
       launch = null;
+      readinessChanged();
     }
   }
 
@@ -180,6 +204,25 @@ public final class MeteorHatchBlockEntity extends MachineCasingBlockEntity imple
     var value = tag.getCompound(LAUNCH);
     var catalyst = ResourceLocation.tryParse(value.getString("catalyst"));
     launch = catalyst != null && value.hasUUID("id") ? new Launch(catalyst, value.getUUID("id"), value.getBoolean("spawned")) : null;
+    readinessChanged();
+  }
+
+  @Override
+  public void setChanged() {
+    readinessChanged();
+    super.setChanged();
+  }
+
+  @Override
+  public void setRemoved() {
+    readinessChanged();
+    super.setRemoved();
+  }
+
+  @Override
+  public void onChunkUnloaded() {
+    readinessChanged();
+    super.onChunkUnloaded();
   }
 
   @Override

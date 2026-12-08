@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.lw.modularmachine.api.upgrade.UpgradeBusData;
 import com.lw.modularmachine.api.upgrade.UpgradeItemData;
@@ -17,7 +16,6 @@ import net.minecraft.resources.ResourceLocation;
  * Immutable declared upgrade callbacks and definitions; the active batch is
  * owned by the upgrade domain.
  */
-@ApiStatus.Internal
 public final class UpgradeScriptHandlers {
   public record Snapshot(
       Map<ResourceLocation, DynamicUpgrades.Evaluator> dynamic,

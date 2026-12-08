@@ -5,13 +5,11 @@ import com.lw.modularmachine.network.ProjectionPayloads;
 import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Ready world projection and its delivery cursor; no prepaid construction
  * state.
  */
-@ApiStatus.Internal
 final class AssemblyProjection {
   final StructureService.StructureSubject owner;
   final AssemblyPattern pattern;

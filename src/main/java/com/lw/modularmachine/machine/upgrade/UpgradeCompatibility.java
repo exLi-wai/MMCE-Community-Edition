@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import java.util.Collections;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
@@ -8,7 +7,6 @@ import net.minecraft.resources.ResourceLocation;
 /**
  * Immutable legacy-compatible allow/deny rules evaluated before stack scaling.
  */
-@ApiStatus.Internal
 public record UpgradeCompatibility(
     Set<ResourceLocation> compatibleMachines,
     Set<ResourceLocation> incompatibleMachines) {

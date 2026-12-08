@@ -26,14 +26,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import com.lw.modularmachine.machine.structure.MachineDefinition.Part;
 import static com.lw.modularmachine.machine.structure.MachineDefinition.validBox;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 
 /**
  * JSON validation, reference capture and snapshot-only compilation of machine
  * declarations.
  */
-@ApiStatus.Internal
 public final class MachineDefinitionParser {
 
   private MachineDefinitionParser() {

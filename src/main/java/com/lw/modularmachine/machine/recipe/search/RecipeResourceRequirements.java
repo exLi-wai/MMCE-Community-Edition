@@ -14,13 +14,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.machine.recipe.RecipeTriggeredResources;
 
 /**
  * Internal component availability; quantities and transactions remain separate.
  */
-@ApiStatus.Internal
 public final class RecipeResourceRequirements {
   private final Map<PortKind, Set<String>> selectors = new EnumMap<>(PortKind.class);
 
@@ -57,10 +55,20 @@ public final class RecipeResourceRequirements {
   }
 
   static Set<RequiredPort> forCandidate(RecipeCatalog catalog, RecipeCandidate<ItemResourceKey> candidate, MachineRecipe definition) {
-    if (definition != null) {
-      return Set.copyOf(definition.requiredPorts());
-    }
+    return forCandidate(catalog, candidate, definition, Set.of());
+  }
+
+  static Set<RequiredPort> forCandidate(
+      RecipeCatalog catalog,
+      RecipeCandidate<ItemResourceKey> candidate,
+      MachineRecipe definition,
+      Collection<RequiredPort> extensionPorts) {
     var ports = new HashSet<RequiredPort>();
+    if (definition != null) {
+      ports.addAll(definition.requiredPorts());
+      ports.addAll(extensionPorts);
+      return Set.copyOf(ports);
+    }
     String id = candidate.id();
     for (var row : catalog.fluidInputRequirements(id)) {
       ports.add(new RequiredPort(PortKind.FLUID_INPUT, row.selector(catalog.selectors(id).fluidInput())));
@@ -71,6 +79,7 @@ public final class RecipeResourceRequirements {
     candidate.inputs().forEach(input -> ports.add(new RequiredPort(PortKind.ITEM_INPUT, input.key().selector())));
     candidate.outputs().stream().filter(output -> !output.ignoreOutputCheck())
         .forEach(output -> ports.add(new RequiredPort(PortKind.ITEM_OUTPUT, output.key().selector())));
+    ports.addAll(extensionPorts);
     return Set.copyOf(ports);
   }
 

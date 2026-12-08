@@ -11,13 +11,11 @@ import com.lw.modularmachine.integration.embers.EmbersIntegration;
 import com.lw.modularmachine.util.Mods;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.NeoForge;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Optional platform adapters are installed before machine declarations are
  * initialized.
  */
-@ApiStatus.Internal
 public final class MachineIntegrations {
   private MachineIntegrations() {
   }

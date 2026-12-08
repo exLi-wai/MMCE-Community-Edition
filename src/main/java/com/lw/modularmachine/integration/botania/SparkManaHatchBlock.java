@@ -9,9 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class SparkManaHatchBlock extends TickingRecipeHatchBlock {
   public SparkManaHatchBlock(Properties properties) {
     super(properties, SparkManaHatchBlockEntity::new);

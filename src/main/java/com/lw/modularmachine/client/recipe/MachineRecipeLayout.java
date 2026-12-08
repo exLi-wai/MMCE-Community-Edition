@@ -6,6 +6,7 @@ import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -69,6 +70,8 @@ public final class MachineRecipeLayout {
   private final LegacyRecipeResources resources;
   private final List<ItemDisplay> inputItems, outputItems;
   private final List<IngredientArrayData.Group> itemInputGroups;
+  private final List<List<MachineRecipeItemChoices.Entry>> itemInputChoices;
+  private final BitSet matcherInputs = new BitSet();
   private final List<FluidStack> inputFluids, outputFluids;
   public final List<Part> parts;
   public final int width, height, arrowX, arrowY;
@@ -78,6 +81,14 @@ public final class MachineRecipeLayout {
     this.itemInputGroups = itemInputGroups;
     inputItems = recipe.inputs().stream().map(ItemDisplay::new).toList();
     outputItems = recipe.outputs().stream().map(ItemDisplay::new).toList();
+    var choices = new ArrayList<List<MachineRecipeItemChoices.Entry>>();
+    for (int row = 0; row < recipe.inputs().size(); row++) {
+      var amount = recipe.inputs().get(row);
+      matcherInputs.set(row, amount.matcher().isPresent());
+      choices.add(MachineRecipeItemChoices.ordinary(amount));
+    }
+    itemInputGroups.forEach(group -> choices.add(MachineRecipeItemChoices.group(group)));
+    itemInputChoices = List.copyOf(choices);
     inputFluids = MachineRecipeDisplay.fluids(recipe, true);
     outputFluids = MachineRecipeDisplay.fluids(recipe, false);
     parts = geometry.parts();
@@ -175,9 +186,17 @@ public final class MachineRecipeLayout {
     return part.kind() == Kind.ITEM && part.input() && part.index() >= inputItems.size() ? itemInputGroups.get(part.index() - inputItems.size()) : null;
   }
 
-  public List<IngredientArrayData.Choice> itemAlternatives(Part part) {
-    var group = itemGroup(part);
-    return group == null ? List.of() : group.alternatives();
+  public boolean alternativeItemSlot(Part part) {
+    return part.kind() == Kind.ITEM && part.input()
+        && (part.index() >= inputItems.size() || matcherInputs.get(part.index()));
+  }
+
+  public List<MachineRecipeItemChoices.Entry> itemAlternatives(Part part) {
+    return alternativeItemSlot(part) ? itemInputChoices.get(part.index()) : List.of();
+  }
+
+  public List<MachineRecipeItemChoices.Entry> itemInputChoices(int index) {
+    return itemInputChoices.get(index);
   }
 
   FluidStack fluid(Part part) {

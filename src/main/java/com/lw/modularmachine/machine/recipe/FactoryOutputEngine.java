@@ -1,12 +1,12 @@
 package com.lw.modularmachine.machine.recipe;
 
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
+import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.recipe.search.FluidOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.FluidResourceKey;
 import com.lw.modularmachine.machine.recipe.search.ItemOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
-import com.lw.modularmachine.machine.recipe.search.RecipePlan;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
 import com.lw.modularmachine.machine.PortKind;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
@@ -25,10 +25,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import net.minecraft.core.NonNullList;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.fluids.FluidStack;
 
 /**
  * Resumable, atomic output planning for every frozen run in a factory thread.
@@ -49,8 +46,9 @@ public final class FactoryOutputEngine {
     final RecipeOutputClaims<ItemResourceKey> itemTotals = new RecipeOutputClaims<>();
     final RecipeOutputClaims<FluidResourceKey> fluidTotals = new RecipeOutputClaims<>();
     final RecipeResourceExecutionRegistry.OutputClaims extensions = new RecipeResourceExecutionRegistry.OutputClaims();
+    RecipeResourceExecutionRegistry.OutputClaims.Capture extensionCapture;
     final Set<RequiredPort> outputPorts = new HashSet<>();
-    int runIndex, itemRow, fluidRow;
+    int runIndex, itemRow, fluidRow, chemicalRow;
     StructureService.Registration registration;
     long structureRevision;
     int bindingIndex;
@@ -65,12 +63,28 @@ public final class FactoryOutputEngine {
     ItemOutputLayout.Capture items;
     FluidOutputLayout.Capture fluids;
     ItemOutputLayout itemLayout;
-    RecipePlanner.Session<ItemResourceKey> itemPlanner;
+    ItemOutputLayout.Planning itemPlanner;
     FluidOutputLayout.Planning fluidPlanner;
     RecipeResourceExecutionRegistry.OutputPlanning resourcePlanner;
 
     Work(FactoryRunSet set) {
       this.set = set;
+    }
+
+    void close() {
+      var previous = resourcePlanner;
+      resourcePlanner = null;
+      if (previous != null) {
+        previous.close();
+      }
+    }
+
+    void discard() {
+      close();
+      if (extensionCapture != null) {
+        extensionCapture.close();
+        extensionCapture = null;
+      }
     }
 
     int captureClaims(ServerLevel level, StructureService.Registration current, int budget) {
@@ -80,23 +94,26 @@ public final class FactoryOutputEngine {
         structureRevision = revision;
         bindingIndex = 0;
         mismatched = false;
+        close();
         ticket = null;
         changedParts.clear();
       }
       int used = 0;
       while (!mismatched && used < budget && (runIndex < set.runs().size() || bindingIndex < set.runs().size())) {
-        used++;
         // A changed structure invalidates the binding proof, not the frozen claims.
         if (bindingIndex <= runIndex && bindingIndex < set.runs().size()) {
+          used++;
           mismatched = !set.runs().get(bindingIndex++).matchesBindings(current.pattern);
           continue;
         }
         var run = set.runs().get(runIndex);
         if (itemRow < run.outputRowCount("outputs")) {
+          used++;
           var claim = run.outputClaim(itemRow++, level.registryAccess());
           itemTotals.add(claim.key(), claim.count(), claim.ignoreOutputCheck());
           outputPorts.add(new RequiredPort(PortKind.ITEM_OUTPUT, claim.key().selector()));
         } else if (fluidRow < run.outputRowCount("fluid_outputs")) {
+          used++;
           var requirement = run.fluidOutputRequirement(fluidRow++, level.registryAccess());
           var fluid = requirement.stack();
           String selector = requirement.selector(run.selectors().fluidOutput());
@@ -105,13 +122,25 @@ public final class FactoryOutputEngine {
               (long) fluid.getAmount(),
               requirement.ignoreOutputCheck());
           outputPorts.add(new RequiredPort(PortKind.FLUID_OUTPUT, selector));
+        } else if (!run.chemicalOutputsReady()) {
+          used += run.advanceChemicalOutputs(budget - used);
+        } else if (chemicalRow < run.chemicalOutputs().size()) {
+          used++;
+          var row = run.chemicalOutputs().get(chemicalRow++);
+          outputPorts.add(new RequiredPort(PortKind.CHEMICAL_OUTPUT, row.selector()));
         } else {
-          extensions.add(run, level.registryAccess());
-          for (var row : run.chemicalOutputs()) {
-            outputPorts.add(new RequiredPort(PortKind.CHEMICAL_OUTPUT, row.selector()));
+          if (extensionCapture == null) {
+            extensionCapture = extensions.beginAdd(run, level.registryAccess());
           }
+          var progress = extensionCapture.advance(budget - used);
+          used += progress.workUsed();
+          if (progress.status() == RecipeResourcePlanning.Status.PENDING) {
+            return used;
+          }
+          extensionCapture.close();
+          extensionCapture = null;
           runIndex++;
-          itemRow = fluidRow = 0;
+          itemRow = fluidRow = chemicalRow = 0;
         }
       }
       if (runIndex == set.runs().size() && !claimsReady && used < budget) {
@@ -130,6 +159,7 @@ public final class FactoryOutputEngine {
     }
 
     void captureSpaces(RecipeExecutionTicket current, ServerLevel level) {
+      close();
       ticket = current;
       var available = changedParts.isEmpty() ? current : current
           .forOutputParts(port -> !changedParts.contains(port.partId()));
@@ -152,7 +182,7 @@ public final class FactoryOutputEngine {
           return used;
         }
         itemLayout = items.layout();
-        itemPlanner = itemClaims.prepare(itemLayout.snapshot());
+        itemPlanner = itemLayout.planPaidOutputs(itemClaims);
         items = null;
         used++;
       }
@@ -181,6 +211,7 @@ public final class FactoryOutputEngine {
           }
         }
       }
+      close();
       ticket = null;
       return Result.STALE;
     }
@@ -189,10 +220,12 @@ public final class FactoryOutputEngine {
       // An unavailable stable subset cannot prove that the full domain is blocked.
       if (!changedParts.isEmpty()) {
         changedParts.clear();
+        close();
         ticket = null;
         return Result.PLANNING;
       }
       if (!ticket.dependenciesCurrent()) {
+        close();
         ticket = null;
       }
       return Result.BLOCKED;
@@ -255,7 +288,7 @@ public final class FactoryOutputEngine {
 
       return result;
     } catch (RuntimeException failure) {
-      workByThread.remove(threadId);
+      discardThread(threadId);
       attempts.put(threadId, new Attempt(level.getGameTime(), Result.STALE));
       factory.runCoordinator().warnFailure(threadId, "output planning", factory.getBlockPos(), failure);
 
@@ -267,16 +300,17 @@ public final class FactoryOutputEngine {
 
   private Result advanceOnce(FactoryControllerBlockEntity factory, String threadId, FactoryRunSet set, ServerLevel level) {
     if (set == null || factory.runSet(threadId) != set || !set.allPendingOutput()) {
-      workByThread.remove(threadId);
+      discardThread(threadId);
       return Result.STALE;
     }
     var registration = factory.registration();
     if (registration == null || !factory.canCommitStructure()) {
-      workByThread.remove(threadId);
+      discardThread(threadId);
       return Result.STALE;
     }
     var work = workByThread.get(threadId);
     if (work == null || work.set != set) {
+      discardThread(threadId);
       work = new Work(set);
       workByThread.put(threadId, work);
     }
@@ -306,11 +340,10 @@ public final class FactoryOutputEngine {
         return Result.PLANNING;
       }
     } catch (RuntimeException failure) {
-      workByThread.remove(threadId);
+      discardThread(threadId);
       factory.runCoordinator().warnFailure(threadId, "output preparation", factory.getBlockPos(), failure);
       return Result.BLOCKED;
     }
-    RecipePlan<ItemResourceKey> itemPlacement = null;
     if (work.fluidPlanner != null && work.fluidPlanner.status() == RecipePlanner.Status.BUDGET_EXHAUSTED) {
       var fluidResult = work.fluidPlanner.advance(budget);
       budget -= fluidResult.workUsed();
@@ -330,7 +363,6 @@ public final class FactoryOutputEngine {
       if (itemResult.status() == RecipePlanner.Status.BUDGET_EXHAUSTED) {
         return Result.PLANNING;
       }
-      itemPlacement = itemResult.plan().orElseThrow();
       budget -= itemResult.workUsed();
     }
     if (work.resourcePlanner.status() != RecipePlanner.Status.SELECTED) {
@@ -350,11 +382,12 @@ public final class FactoryOutputEngine {
             && overflow.contains(new RequiredPort(port.kind(), port.selector()))) {
           // An omitted matching tank or bus might still accept this overflow.
           work.changedParts.clear();
+          work.close();
           work.ticket = null;
           return Result.PLANNING;
         }
       }
-      var itemTargets = itemPlacement == null ? Set.<String>of() : work.itemLayout.targetParts(itemPlacement);
+      var itemTargets = work.itemPlanner == null ? Set.<String>of() : work.itemPlanner.targetParts();
       var fluidTargets = work.fluidPlanner == null ? Set.<String>of() : work.fluidPlanner.targetParts();
       work.placementProof = work.commitTicket(itemTargets, fluidTargets, overflow);
     }
@@ -375,45 +408,57 @@ public final class FactoryOutputEngine {
       case READY -> {
       }
     }
-    Map<String, NonNullList<ItemStack>> replacements = itemPlacement == null ? Map.of() : work.itemLayout
-        .prepare(itemPlacement);
-    var additions = work.fluidPlanner == null ? Map.<String, FluidStack>of() : work.fluidPlanner.additions();
+    Map<String, ItemOutputLayout.Replacement> replacements = work.itemPlanner == null ? Map.of() : work.itemPlanner
+        .prepare(work.placementProof);
+    var additions = work.fluidPlanner == null ? Map.<String, FluidOutputLayout.Addition>of() : work.fluidPlanner.additions();
     var checked = work.placementProof.currentForCommit();
     if (checked.isEmpty()) {
       return work.retryChanged();
     }
     if (factory.runSet(threadId) != set || !logicalPortsMatch(factory, set)) {
-      workByThread.remove(threadId);
+      discardThread(threadId);
       return Result.STALE;
     }
-    var additionalResources = work.resourcePlanner.prepared(checked.orElseThrow());
-    // Finish all output copies before checking the upgrade bus and output
-    // inventories.
-    // A component codec can edit either inventory without advancing its revision.
-    if (!runtime.current()) {
-      return Result.STALE;
-    }
-    if (!additionalResources.current() || !runtime.versionsCurrent()) {
-      workByThread.remove(threadId);
-      return Result.STALE;
+    var checkedPlacement = checked.orElseThrow();
+    var checkedResources = checkedPlacement;
+    if (!work.extensions.requiresAllOutputPorts()) {
+      // Built-in finish strategies plan only against the selected chemical
+      // output view. Keep that view when rebinding their detached plans; the
+      // outer placement proof remains responsible for native item/fluid targets.
+      var refreshedExtension = work.extensionTicket.currentForCommit();
+      if (refreshedExtension.isEmpty()) {
+        return work.retryChanged();
+      }
+      checkedResources = refreshedExtension.orElseThrow();
     }
     var itemLeases = new LinkedHashMap<String, MachinePortBlockEntity.ItemStartLease>();
     var fluidLeases = new LinkedHashMap<String, MachinePortBlockEntity.FluidStartLease>();
     var upgradeLeases = new ArrayList<UpgradeBusBlockEntity.StartCostLease>();
-    PatternInputTransaction patternRelease;
-    try {
-      patternRelease = PatternInputTransaction.release(factory, set.runs());
-    } catch (RuntimeException unavailable) {
-      return Result.STALE;
-    }
     var resourceTransaction = new RecipeResourceTransaction();
     var itemResources = resourceTransaction.phase();
     var fluidResources = resourceTransaction.phase();
     resourceTransaction.phase().track(upgradeLeases, UpgradeBusBlockEntity.StartCostLease::resolve);
-    resourceTransaction.phase().enlist(additionalResources);
-    resourceTransaction.phase().enlist(patternRelease);
+    var additionalResourcePhase = resourceTransaction.phase();
+    var patternPhase = resourceTransaction.phase();
+    RecipeResourceExecutionRegistry.Prepared additionalResources = null;
+    PatternInputTransaction patternRelease = null;
     boolean committed = false;
     try {
+      additionalResources = additionalResourcePhase.enlist(work.resourcePlanner.prepared(checkedResources));
+      // Component copies may reenter. Retain ownership before any current check,
+      // pattern release capture or acquisition can reject this attempt.
+      if (!runtime.current()) {
+        return Result.STALE;
+      }
+      if (!additionalResources.current() || !runtime.versionsCurrent()) {
+        discardThread(threadId);
+        return Result.STALE;
+      }
+      try {
+        patternRelease = patternPhase.enlist(PatternInputTransaction.release(factory, set.runs()));
+      } catch (RuntimeException unavailable) {
+        return Result.STALE;
+      }
       patternRelease.acquire();
       runtime.acquireInto(upgradeLeases);
       additionalResources.acquire();
@@ -438,11 +483,11 @@ public final class FactoryOutputEngine {
         if (lease == null) {
           return Result.STALE;
         }
-        lease.replacePrepared(replacement.getValue());
+        lease.replacePrepared(replacement.getValue().items());
       }
       for (var addition : additions.entrySet()) {
         var lease = fluidLeases.get(addition.getKey());
-        if (lease == null || !lease.fillExact(addition.getValue())) {
+        if (lease == null || !lease.fillExact(addition.getValue().stack())) {
           return Result.STALE;
         }
       }
@@ -452,14 +497,14 @@ public final class FactoryOutputEngine {
       committed = true;
     } catch (RuntimeException failure) {
       factory.runCoordinator().warnFailure(threadId, "output commit", factory.getBlockPos(), failure);
-      workByThread.remove(threadId);
+      discardThread(threadId);
       return Result.STALE;
     } finally {
       resourceTransaction.resolve(committed);
     }
     patternRelease.publish();
     additionalResources.publish();
-    workByThread.remove(threadId);
+    discardThread(threadId);
     factory.upgradeRuntimeWork().clear(UpgradeRuntimeData.Phase.FINISHED, threadId);
     UpgradeStartCosts.publish(factory, upgradeLeases);
     factory.setChanged();
@@ -470,12 +515,21 @@ public final class FactoryOutputEngine {
     return Result.COMMITTED;
   }
 
+  private void discardThread(String threadId) {
+    var previous = workByThread.remove(threadId);
+    if (previous != null) {
+      previous.discard();
+    }
+  }
+
   public void clear() {
+    workByThread.values().forEach(Work::discard);
     workByThread.clear();
     attempts.clear();
   }
 
   public void invalidate() {
+    workByThread.values().forEach(Work::discard);
     workByThread.clear();
   }
 

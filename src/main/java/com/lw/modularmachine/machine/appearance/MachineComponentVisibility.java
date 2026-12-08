@@ -22,12 +22,10 @@ import net.neoforged.neoforge.event.level.ChunkWatchEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal main-thread visibility leases; never mutates blocks or inventories.
  */
-@ApiStatus.Internal
 public final class MachineComponentVisibility {
   private static final Map<ServerLevel, LevelState> LEVELS = new IdentityHashMap<>();
   private static long nextGeneration;

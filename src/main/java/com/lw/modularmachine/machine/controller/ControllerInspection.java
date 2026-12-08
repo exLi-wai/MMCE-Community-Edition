@@ -27,13 +27,11 @@ import com.lw.modularmachine.api.controller.MachineControllerApi.RunSnapshot;
 import com.lw.modularmachine.api.controller.MachineControllerApi.StructureDiagnostic;
 import com.lw.modularmachine.api.controller.MachineControllerApi.RecipeInputDiagnostic;
 import com.lw.modularmachine.api.controller.MachineControllerApi.InputShortage;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Main-thread read-only controller snapshots and bounded structure/input
  * diagnostics.
  */
-@ApiStatus.Internal
 public final class ControllerInspection {
   private ControllerInspection() {
   }

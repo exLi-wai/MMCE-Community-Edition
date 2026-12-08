@@ -23,10 +23,8 @@ import com.lw.modularmachine.api.upgrade.UpgradeEvents.Listener;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents.RunSnapshot;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents.Type;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents.Upgrade;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal committed upgrade event dispatch and callback guards. */
-@ApiStatus.Internal
 public final class UpgradeLifecyclePublisher {
   public record Subscription(ResourceLocation handlerId, Upgrade upgrade) {
     public Subscription {

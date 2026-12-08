@@ -20,9 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class RecipeAdapterNativeResources {
   private static final Set<ResourceLocation> LEGACY_ROW_RESOURCES = Set.of(
       RecipeResourceDefinitions.ITEM.id(),

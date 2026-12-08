@@ -11,10 +11,8 @@ import com.lw.modularmachine.api.upgrade.UpgradeBusData.Preparer;
 import com.lw.modularmachine.api.upgrade.UpgradeBusData.Update;
 import com.lw.modularmachine.api.upgrade.UpgradeItemData;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal persistent bus data, callback registry and preparation. */
-@ApiStatus.Internal
 public final class UpgradeBusDataHandlers {
   public static final String NBT_KEY = "upgrade_custom_data";
   public static final int MAX_ENTRIES = 256;

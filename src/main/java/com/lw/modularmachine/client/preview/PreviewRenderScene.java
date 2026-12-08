@@ -15,13 +15,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Immutable scene with spatial indexes shared by projection and blueprint
  * previews.
  */
-@ApiStatus.Internal
 public final class PreviewRenderScene {
   private static final int BATCH_SIZE = 512;
   private final long request;
