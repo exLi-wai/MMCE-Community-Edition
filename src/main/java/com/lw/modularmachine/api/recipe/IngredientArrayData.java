@@ -130,13 +130,15 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
         var item = choice.item().orElseThrow(() -> new IllegalArgumentException("Large ingredient groups require items"));
         if (!choice.match().equals("item")
             || !item.isComponentsPatchEmpty()
+            || choice.ingredient().isPresent()
             || !seen.add(item.getItem())
             || choice.amount() != first.amount()
             || choice.chance() != first.chance()
             || choice.minAmount() != first.minAmount()
             || choice.maxAmount() != first.maxAmount()
             || !choice.checker().equals(first.checker())
-            || !choice.modifiers().equals(first.modifiers())) {
+            || !choice.modifiers().equals(first.modifiers())
+            || choice.allocation() != first.allocation()) {
           throw new IllegalArgumentException(
               "Large ingredient groups require distinct item identities with the same input rule");
         }
@@ -156,8 +158,7 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
         choices.add(
             new Choice(
                 "item",
-                Optional.of(new ItemStack(item)),
-                Optional.empty(),
+                RecipeStackPrototype.of(Optional.of(new ItemStack(item)), Optional.empty()),
                 Optional.empty(),
                 first.amount(),
                 first.chance(),
@@ -165,7 +166,9 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
                 first.modifiers(),
                 first.minAmount(),
                 first.maxAmount(),
-                first.match()));
+                first.match(),
+                Optional.empty(),
+                first.allocation()));
       }
       return choices;
     }

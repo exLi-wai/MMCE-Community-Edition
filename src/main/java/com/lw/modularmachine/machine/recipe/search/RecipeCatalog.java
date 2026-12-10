@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.recipe.search;
 
+import it.unimi.dsi.fastutil.ints.IntList;
+import it.unimi.dsi.fastutil.ints.IntLists;
 import com.lw.modularmachine.machine.recipe.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.RecipeItemPreparation;
@@ -121,10 +123,8 @@ public final class RecipeCatalog {
     fluidSearchBindings = necessaryBindings.fluidBindings();
     chemicalSearchBindings = necessaryBindings.chemicalBindings();
     energySearchBindings = necessaryBindings.energyBindings();
-    itemIndex = ItemRecipeIndex.withBoundClauses(
-        recipes,
-        necessaryBindings.itemBindings(),
-        conditionLeaves(ResourceType.ITEM));
+    itemIndex = ItemRecipeIndex
+        .withBoundClauses(recipes, necessaryBindings.itemBindings(), conditionLeaves(ResourceType.ITEM));
     var ports = new HashSet<RecipeResourceRequirements.RequiredPort>();
     var planningEntries = new HashMap<String, SearchEntry>();
     searchExtensions = extensionCompilation.bindIndex(itemIndex);
@@ -339,8 +339,8 @@ public final class RecipeCatalog {
   final class CapturedResources {
     private static final int MAX_PHYSICAL_DIAGNOSTIC_QUERIES = 32;
     private final List<RecipeSearchResource.Captured> all = new ArrayList<>();
-    private final Map<List<Integer>, List<RecipeSearchResource.Captured>> subsets = new HashMap<>();
-    private final List<Integer> selectedStrategies;
+    private final Map<IntList, List<RecipeSearchResource.Captured>> subsets = new HashMap<>();
+    private final IntList selectedStrategies;
     private final List<ResourceInputQuery> independentPhysicalInputs = new ArrayList<>();
     private boolean physicalDiagnosticsComplete = true;
     private boolean otherInputAnchors;
@@ -355,7 +355,7 @@ public final class RecipeCatalog {
     }
 
     void captureNext(RecipeExecutionTicket ticket, RecipeSearchResources resources) {
-      int index = selectedStrategies == null ? all.size() : selectedStrategies.get(all.size());
+      int index = selectedStrategies == null ? all.size() : selectedStrategies.getInt(all.size());
       var strategy = resourceSearches.strategies().get(index);
       var captured = strategy.capture(ticket, resources);
       all.add(captured);
@@ -395,9 +395,9 @@ public final class RecipeCatalog {
       if (selectedStrategies != null) {
         return all;
       }
-      var indices = resourceSearches.byRecipe().getOrDefault(id, List.of());
+      var indices = resourceSearches.byRecipe().getOrDefault(id, IntLists.emptyList());
       return indices.size() == all.size() ? all : subsets
-          .computeIfAbsent(indices, selected -> selected.stream().map(all::get).toList());
+          .computeIfAbsent(indices, selected -> selected.intStream().mapToObj(all::get).toList());
     }
   }
 
@@ -428,8 +428,8 @@ public final class RecipeCatalog {
   }
 
   List<RecipeSearchResource.Captured> captureForRecipe(String id, RecipeExecutionTicket ticket, RecipeSearchResources resources) {
-    return resourceSearches.byRecipe().getOrDefault(id, List.of()).stream()
-        .map(index -> resourceSearches.strategies().get(index).capture(ticket, resources)).toList();
+    return resourceSearches.byRecipe().getOrDefault(id, IntLists.emptyList()).intStream()
+        .mapToObj(index -> resourceSearches.strategies().get(index).capture(ticket, resources)).toList();
   }
 
   RecipeExecutionTicket ticketForRecipe(RecipeExecutionTicket ticket, RecipeCandidate<ItemResourceKey> candidate, MachineRecipe definition) {

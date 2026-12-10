@@ -4,10 +4,16 @@ import com.lw.modularmachine.machine.recipe.RecipeOutputClaims;
 import java.util.Iterator;
 import java.util.HashSet;
 import java.math.BigInteger;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.LinkedHashMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongMaps;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -29,6 +35,11 @@ public final class RecipePlanner {
     SELECTED,
     NO_MATCH,
     BUDGET_EXHAUSTED
+  }
+
+  public enum RejectionReason {
+    INPUT,
+    OUTPUT
   }
 
   public record SearchResult<K>(Status status, Optional<RecipePlan<K>> plan, int workUsed) {
@@ -78,7 +89,7 @@ public final class RecipePlanner {
 
     public PaidOutputs(String id, RecipeOutputClaims.FrozenRows<K> rows) {
       var candidate = RecipeCandidate.outputOnly(id, rows);
-      entries = List.of(new CompiledRecipeSet.Entry<>(0, candidate, Map.of(), rows.required(), null));
+      entries = List.of(new CompiledRecipeSet.Entry<>(0, candidate, Object2LongMaps.emptyMap(), rows.required(), null));
     }
 
     public Session<K> prepare(ResourceSnapshot<K> snapshot) {
@@ -106,11 +117,13 @@ public final class RecipePlanner {
     private final ResourceSnapshot<K> snapshot;
     private final List<CompiledRecipeSet.Entry<K>> candidates;
     private final boolean outputOnly;
-    private final Map<Integer, RecipePlan.Insertion<K>> insertions = new LinkedHashMap<>();
-    private final List<Integer> emptySlots = new ArrayList<>();
+    private final Int2ObjectMap<RecipePlan.Insertion<K>> insertions = new Int2ObjectLinkedOpenHashMap<>();
+    private final Map<String, RejectionReason> rejections = new Object2ObjectOpenHashMap<>();
+    private final IntArrayList emptySlots = new IntArrayList();
     private Phase phase = Phase.NEXT;
     private CompiledRecipeSet.Entry<K> current;
-    private int candidateCursor, inputCursor, outputCursor, depth, missingTypes;
+    private int candidateCursor, outputCursor, depth, missingTypes;
+    private ObjectIterator<Object2LongMap.Entry<K>> inputEntries;
     private long[] remaining, amounts;
     private int[] next, chosen;
     private boolean[] triedPlacement;
@@ -129,7 +142,7 @@ public final class RecipePlanner {
     private long overflowRemaining;
     private Set<K> discardedOverflow = Set.of();
     private Iterator<RecipePlan.Insertion<K>> materialization;
-    private List<RecipePlan.Insertion<K>> completedInsertions;
+    private ObjectArrayList<RecipePlan.Insertion<K>> completedInsertions;
 
     public Set<K> discardedOverflow() {
       return Set.copyOf(discardedOverflow);
@@ -149,6 +162,10 @@ public final class RecipePlanner {
 
     public long totalWork() {
       return totalWork;
+    }
+
+    public Map<String, RejectionReason> rejections() {
+      return Map.copyOf(rejections);
     }
 
     /**
@@ -197,12 +214,14 @@ public final class RecipePlanner {
       }
       current = candidates.get(candidateCursor++);
       if (!outputOnly && current.anchorKey != null && snapshot.inputCount(current.anchorKey) < current.anchorAmount) {
+        rejections.put(current.recipe.id(), RejectionReason.INPUT);
         phase = Phase.NEXT;
         return;
       }
       remaining = current.outputAmounts();
       missingTypes = remaining.length;
-      inputCursor = outputCursor = depth = 0;
+      inputEntries = Object2LongMaps.fastIterator(current.input);
+      outputCursor = depth = 0;
       insertions.clear();
       discardedOverflow = Set.of();
       emptySlots.clear();
@@ -211,12 +230,13 @@ public final class RecipePlanner {
     }
 
     private void checkInput() {
-      if (inputCursor == current.inputEntries.size()) {
+      if (!inputEntries.hasNext()) {
         phase = Phase.EXISTING;
         return;
       }
-      var entry = current.inputEntries.get(inputCursor++);
-      if (snapshot.inputCount(entry.getKey()) < entry.getValue()) {
+      var entry = inputEntries.next();
+      if (snapshot.inputCount(entry.getKey()) < entry.getLongValue()) {
+        rejections.put(current.recipe.id(), RejectionReason.INPUT);
         phase = Phase.NEXT;
       }
     }
@@ -228,6 +248,7 @@ public final class RecipePlanner {
           needed = needed.add(BigInteger.valueOf(amount));
         }
         if (needed.compareTo(emptyCapacity) > 0) {
+          rejections.put(current.recipe.id(), RejectionReason.OUTPUT);
           phase = Phase.NEXT;
           return;
         }
@@ -247,8 +268,8 @@ public final class RecipePlanner {
         }
         return;
       }
-      Integer key = current.outputIndices.get(slot.key());
-      if (key == null || remaining[key] == 0) {
+      int key = current.outputIndices.getInt(slot.key());
+      if (key < 0 || remaining[key] == 0) {
         return;
       }
       long amount = Math.min(remaining[key], Math.max(0, slot.capacityFor(slot.key()) - slot.count()));
@@ -295,10 +316,11 @@ public final class RecipePlanner {
         return;
       }
       if (capacitySlot == emptySlots.size()) {
+        rejections.put(current.recipe.id(), RejectionReason.OUTPUT);
         phase = Phase.NEXT;
         return;
       }
-      long available = snapshot.outputs().get(emptySlots.get(capacitySlot++))
+      long available = snapshot.outputs().get(emptySlots.getInt(capacitySlot++))
           .capacityFor(current.outputKeys.get(capacityKey));
       capacityCount += Math.min(available, needed - capacityCount);
     }
@@ -320,7 +342,7 @@ public final class RecipePlanner {
         }
         long amount = Math.min(
             remaining[key],
-            snapshot.outputs().get(emptySlots.get(depth)).capacityFor(current.outputKeys.get(key)));
+            snapshot.outputs().get(emptySlots.getInt(depth)).capacityFor(current.outputKeys.get(key)));
         if (amount == 0) {
           return;
         }
@@ -356,6 +378,7 @@ public final class RecipePlanner {
 
     private void backtrack() {
       if (depth == 0) {
+        rejections.put(current.recipe.id(), RejectionReason.OUTPUT);
         phase = Phase.NEXT;
         return;
       }
@@ -379,8 +402,8 @@ public final class RecipePlanner {
         int i = collectionCursor++;
         if (chosen[i] >= 0) {
           insertions.put(
-              emptySlots.get(i),
-              new RecipePlan.Insertion<>(emptySlots.get(i), current.outputKeys.get(chosen[i]), amounts[i]));
+              emptySlots.getInt(i),
+              new RecipePlan.Insertion<>(emptySlots.getInt(i), current.outputKeys.get(chosen[i]), amounts[i]));
         }
         return;
       }
@@ -402,7 +425,7 @@ public final class RecipePlanner {
     private void placeOverflow() {
       if (overflowOutput == null) {
         materialization = insertions.values().iterator();
-        completedInsertions = new ArrayList<>(insertions.size());
+        completedInsertions = new ObjectArrayList<>(insertions.size());
         phase = Phase.MATERIALIZE;
         return;
       }

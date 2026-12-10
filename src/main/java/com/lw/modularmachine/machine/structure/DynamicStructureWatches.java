@@ -1,10 +1,14 @@
 package com.lw.modularmachine.machine.structure;
 
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Set;
+import it.unimi.dsi.fastutil.longs.Long2IntMap;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2LongMap;
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongSet;
+import it.unimi.dsi.fastutil.objects.Object2BooleanLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.util.function.LongConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -16,31 +20,31 @@ import net.minecraft.world.level.ChunkPos;
  */
 final class DynamicStructureWatches {
   private static final class Segment {
-    final Map<BlockPos, Boolean> positions = new LinkedHashMap<>();
-    final Map<Long, Integer> chunks = new HashMap<>();
+    final Object2BooleanLinkedOpenHashMap<BlockPos> positions = new Object2BooleanLinkedOpenHashMap<>();
+    final Long2IntMap chunks = new Long2IntOpenHashMap();
   }
 
   private final Segment[] segments = new Segment[64];
-  private final Map<BlockPos, Long> positions = new HashMap<>();
-  private final Map<BlockPos, Long> contents = new HashMap<>();
-  private final Map<Long, Integer> sections = new HashMap<>();
-  private final Map<Long, Long> chunks = new HashMap<>();
+  private final Object2LongMap<BlockPos> positions = new Object2LongOpenHashMap<>();
+  private final Object2LongMap<BlockPos> contents = new Object2LongOpenHashMap<>();
+  private final Long2IntMap sections = new Long2IntOpenHashMap();
+  private final Long2LongMap chunks = new Long2LongOpenHashMap();
   private long cleaning;
 
-  Set<Long> sections() {
+  LongSet sections() {
     return sections.keySet();
   }
 
-  Set<Long> chunks() {
+  LongSet chunks() {
     return chunks.keySet();
   }
 
   long affected(BlockPos position, boolean contentChange) {
-    return (contentChange ? contents : positions).getOrDefault(position, 0L);
+    return (contentChange ? contents : positions).getLong(position);
   }
 
   long affectedChunk(long chunk) {
-    return chunks.getOrDefault(chunk, 0L);
+    return chunks.get(chunk);
   }
 
   void add(int index, BlockPos position, boolean watchesContents) {
@@ -50,20 +54,20 @@ final class DynamicStructureWatches {
     }
     var pos = position.immutable();
     long bit = 1L << index;
-    Boolean previous = segment.positions.putIfAbsent(pos, watchesContents);
-    if (previous == null) {
+    if (!segment.positions.containsKey(pos)) {
+      segment.positions.put(pos, watchesContents);
       long section = SectionPos.asLong(pos);
       long chunk = chunk(section);
       if (!positions.containsKey(pos)) {
-        sections.merge(section, 1, Integer::sum);
+        sections.mergeInt(section, 1, Integer::sum);
       }
-      positions.merge(pos, bit, (left, right) -> left | right);
-      segment.chunks.merge(chunk, 1, Integer::sum);
-      chunks.merge(chunk, bit, (left, right) -> left | right);
+      positions.mergeLong(pos, bit, (left, right) -> left | right);
+      segment.chunks.mergeInt(chunk, 1, Integer::sum);
+      chunks.mergeLong(chunk, bit, (left, right) -> left | right);
     }
     if (watchesContents) {
       segment.positions.put(pos, true);
-      contents.merge(pos, bit, (left, right) -> left | right);
+      contents.mergeLong(pos, bit, (left, right) -> left | right);
     }
   }
 
@@ -91,7 +95,7 @@ final class DynamicStructureWatches {
         used++;
         continue;
       }
-      var iterator = segment.positions.entrySet().iterator();
+      var iterator = segment.positions.object2BooleanEntrySet().iterator();
       while (used < budget && iterator.hasNext()) {
         var entry = iterator.next();
         var pos = entry.getKey();
@@ -106,7 +110,7 @@ final class DynamicStructureWatches {
             sections.put(section, remaining);
           }
         }
-        if (entry.getValue()) {
+        if (entry.getBooleanValue()) {
           removeBit(contents, pos, bit);
         }
         int remaining = segment.chunks.get(chunk) - 1;
@@ -125,8 +129,18 @@ final class DynamicStructureWatches {
     return used;
   }
 
-  private static <T> boolean removeBit(Map<T, Long> index, T key, long bit) {
-    long remaining = index.getOrDefault(key, 0L) & ~bit;
+  private static boolean removeBit(Object2LongMap<BlockPos> index, BlockPos key, long bit) {
+    long remaining = index.getLong(key) & ~bit;
+    if (remaining == 0) {
+      index.removeLong(key);
+      return true;
+    }
+    index.put(key, remaining);
+    return false;
+  }
+
+  private static boolean removeBit(Long2LongMap index, long key, long bit) {
+    long remaining = index.get(key) & ~bit;
     if (remaining == 0) {
       index.remove(key);
       return true;

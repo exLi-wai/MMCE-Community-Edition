@@ -15,14 +15,25 @@ import com.lw.modularmachine.machine.PortKind;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.OrientationCompilation;
 import com.lw.modularmachine.machine.orientation.PropertySpace;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntAVLTreeSet;
+import it.unimi.dsi.fastutil.ints.IntImmutableList;
+import it.unimi.dsi.fastutil.ints.IntList;
+import it.unimi.dsi.fastutil.ints.IntLists;
+import it.unimi.dsi.fastutil.longs.Long2IntLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2IntMap;
+import it.unimi.dsi.fastutil.longs.Long2IntMaps;
+import it.unimi.dsi.fastutil.longs.LongSet;
+import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import it.unimi.dsi.fastutil.objects.ObjectSets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.CancellationException;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -31,7 +42,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import java.util.stream.Collectors;
 
 /**
  * Immutable absolute layout. Production uses Builder; synchronous constructors
@@ -46,11 +56,11 @@ public final class CompiledStructure {
   public final Direction facing;
 
   private final List<BlockPos> positions;
-  private final List<Integer> recipePartIndices;
+  private final IntList recipePartIndices;
   private final Set<BlockPos> recipePartPositions;
-  private final Map<Block, List<Integer>> componentIndices;
-  private final Map<Long, Integer> sectionGroups;
-  private final Map<BlockPos, Integer> contentGroups;
+  private final Object2ObjectMap<Block, IntList> componentIndices;
+  private final Long2IntMap sectionGroups;
+  private final Set<BlockPos> contentPositions;
   private final int[][] groups;
   private final BlockPos energyInputPosition;
   private final BlockPos energyOutputPosition;
@@ -76,10 +86,14 @@ public final class CompiledStructure {
     facing = orientation.front();
     positions = data.positions;
     recipePartIndices = data.recipePartIndices;
-    recipePartPositions = recipePartIndices.stream().map(positions::get).collect(Collectors.toUnmodifiableSet());
+    var recipePositions = new ObjectOpenHashSet<BlockPos>(recipePartIndices.size());
+    for (int index : recipePartIndices) {
+      recipePositions.add(positions.get(index));
+    }
+    recipePartPositions = ObjectSets.unmodifiable(recipePositions);
     componentIndices = data.componentIndices;
     sectionGroups = data.sections;
-    contentGroups = data.contents;
+    contentPositions = data.contents;
     groups = data.groups;
     energyInputPosition = data.input;
     energyOutputPosition = data.output;
@@ -130,9 +144,9 @@ public final class CompiledStructure {
       return this;
     }
     var shifted = new ArrayList<BlockPos>(positions.size());
-    var sections = new LinkedHashMap<Long, Integer>();
-    var contents = new LinkedHashMap<BlockPos, Integer>();
-    var indices = new ArrayList<List<Integer>>();
+    var sections = new Long2IntLinkedOpenHashMap();
+    var contents = new ObjectOpenHashSet<BlockPos>();
+    var indices = new ArrayList<IntList>();
     int lowX = Integer.MAX_VALUE, lowY = Integer.MAX_VALUE, lowZ = Integer.MAX_VALUE;
     int highX = Integer.MIN_VALUE, highY = Integer.MIN_VALUE, highZ = Integer.MIN_VALUE;
     BlockPos input = null, output = null;
@@ -147,16 +161,16 @@ public final class CompiledStructure {
           Math.addExact(target.getZ(), local.getZ()));
       shifted.add(pos);
       long section = SectionPos.asLong(pos);
-      Integer group = sections.get(section);
-      if (group == null) {
+      int group = sections.getOrDefault(section, -1);
+      if (group < 0) {
         group = indices.size();
         sections.put(section, group);
-        indices.add(new ArrayList<>());
+        indices.add(new IntArrayList());
       }
       indices.get(group).add(index);
       var part = definition.parts().get(index);
       if (watchesContents(part) || modifierPlan.contentParts.contains(index)) {
-        contents.put(pos, group);
+        contents.add(pos);
       }
       if (part.rule().port() == PortKind.ENERGY_INPUT) {
         input = pos;
@@ -179,9 +193,9 @@ public final class CompiledStructure {
             List.copyOf(shifted),
             recipePartIndices,
             componentIndices,
-            Map.copyOf(sections),
-            Map.copyOf(contents),
-            indices.stream().map(values -> values.stream().mapToInt(Integer::intValue).toArray()).toArray(int[][]::new),
+            Long2IntMaps.unmodifiable(sections),
+            ObjectSets.unmodifiable(contents),
+            indices.stream().map(IntList::toIntArray).toArray(int[][]::new),
             input,
             output,
             rotateProperties,
@@ -212,10 +226,10 @@ public final class CompiledStructure {
       BlockPos origin,
       MachineOrientation orientation,
       List<BlockPos> positions,
-      List<Integer> recipePartIndices,
-      Map<Block, List<Integer>> componentIndices,
-      Map<Long, Integer> sections,
-      Map<BlockPos, Integer> contents,
+      IntList recipePartIndices,
+      Object2ObjectMap<Block, IntList> componentIndices,
+      Long2IntMap sections,
+      Set<BlockPos> contents,
       int[][] groups,
       BlockPos input,
       BlockPos output,
@@ -242,11 +256,11 @@ public final class CompiledStructure {
     private final OrientationCompilation.RulePreparation rules;
     private final StructureModifierTracker.Builder modifiers;
     private final List<BlockPos> positions = new ArrayList<>();
-    private final List<Integer> recipePartIndices = new ArrayList<>();
-    private final Map<Block, List<Integer>> componentIndices = new LinkedHashMap<>();
-    private final Map<Long, Integer> sections = new LinkedHashMap<>();
-    private final Map<BlockPos, Integer> contents = new LinkedHashMap<>();
-    private final List<List<Integer>> groupIndices = new ArrayList<>();
+    private final IntList recipePartIndices = new IntArrayList();
+    private final Object2ObjectMap<Block, IntList> componentIndices = new Object2ObjectLinkedOpenHashMap<>();
+    private final Long2IntMap sections = new Long2IntLinkedOpenHashMap();
+    private final Set<BlockPos> contents = new ObjectOpenHashSet<>();
+    private final List<IntList> groupIndices = new ArrayList<>();
     private final boolean[] rotateProperties;
     private final BitSet workingSensitiveParts = new BitSet();
     private int cursor;
@@ -311,21 +325,21 @@ public final class CompiledStructure {
             Math.addExact(origin.getZ(), offset.getZ()));
         positions.add(position);
         for (var alternative : part.rule().alternatives()) {
-          var indices = componentIndices.computeIfAbsent(alternative.block(), ignored -> new ArrayList<>());
-          if (indices.isEmpty() || indices.getLast() != cursor) {
+          var indices = componentIndices.computeIfAbsent(alternative.block(), ignored -> new IntArrayList());
+          if (indices.isEmpty() || indices.getInt(indices.size() - 1) != cursor) {
             indices.add(cursor);
           }
         }
         long section = SectionPos.asLong(position);
-        Integer group = sections.get(section);
-        if (group == null) {
+        int group = sections.getOrDefault(section, -1);
+        if (group < 0) {
           group = groupIndices.size();
           sections.put(section, group);
-          groupIndices.add(new ArrayList<>());
+          groupIndices.add(new IntArrayList());
         }
         groupIndices.get(group).add(cursor);
         if (watchesContents(part) || modifiers.result().contentParts.contains(cursor)) {
-          contents.put(position, group);
+          contents.add(position);
         }
         if (part.rule().port() == PortKind.ENERGY_INPUT) {
           input = position;
@@ -348,18 +362,17 @@ public final class CompiledStructure {
       if (rules.complete() && modifiers.complete() && cursor == definition.parts().size()) {
         // Bounded final freezing: at most 4096 entries, no world reads or external
         // callbacks.
-        int[][] groups = groupIndices.stream().map(indices -> indices.stream().mapToInt(Integer::intValue).toArray())
-            .toArray(int[][]::new);
-        componentIndices.replaceAll((block, indices) -> List.copyOf(indices));
+        int[][] groups = groupIndices.stream().map(IntList::toIntArray).toArray(int[][]::new);
+        componentIndices.replaceAll((block, indices) -> new IntImmutableList(indices));
         data = new Data(
             definition,
             origin,
             orientation,
             List.copyOf(positions),
-            List.copyOf(recipePartIndices),
-            Map.copyOf(componentIndices),
-            Map.copyOf(sections),
-            Map.copyOf(contents),
+            new IntImmutableList(recipePartIndices),
+            Object2ObjectMaps.unmodifiable(new Object2ObjectLinkedOpenHashMap<>(componentIndices)),
+            Long2IntMaps.unmodifiable(new Long2IntLinkedOpenHashMap(sections)),
+            ObjectSets.unmodifiable(new ObjectOpenHashSet<>(contents)),
             groups,
             input,
             output,
@@ -577,7 +590,7 @@ public final class CompiledStructure {
     return Arrays.stream(groups).map(int[]::clone).toArray(int[][]::new);
   }
 
-  public Set<Long> sections() {
+  public LongSet sections() {
     return sectionGroups.keySet();
   }
 
@@ -609,13 +622,13 @@ public final class CompiledStructure {
 
   public List<Integer> componentIndices(Set<? extends Block> blocks) {
     if (blocks.size() == 1) {
-      return componentIndices.getOrDefault(blocks.iterator().next(), List.of());
+      return componentIndices.getOrDefault(blocks.iterator().next(), IntLists.emptyList());
     }
-    var indices = new TreeSet<Integer>();
+    var indices = new IntAVLTreeSet();
     for (var block : blocks) {
-      indices.addAll(componentIndices.getOrDefault(block, List.of()));
+      indices.addAll(componentIndices.getOrDefault(block, IntLists.emptyList()));
     }
-    return List.copyOf(indices);
+    return new IntImmutableList(indices);
   }
 
   public BlockPos energyInputPosition() {
@@ -627,7 +640,7 @@ public final class CompiledStructure {
   }
 
   public boolean watchesContentsAt(BlockPos pos) {
-    return contentGroups.containsKey(pos);
+    return contentPositions.contains(pos);
   }
 
   public boolean chunksAvailable(ServerLevel level) {

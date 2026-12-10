@@ -29,9 +29,7 @@ final class StructureWorkScheduler {
     int used = StructureService.advanceScriptCleanup(state, level, Math.min(budget, 32), deadline);
     int idle = 0;
     while (used < budget && System.nanoTime() < deadline && !state.queue.isEmpty()) {
-      var iterator = state.queue.iterator();
-      StructureWork work = iterator.next();
-      iterator.remove();
+      StructureWork work = state.queue.removeFirst();
       int slice = Math.min(perController, budget - used);
       int before = used;
       if (work instanceof Registration retired) {

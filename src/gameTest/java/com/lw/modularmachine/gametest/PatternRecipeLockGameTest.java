@@ -1,36 +1,34 @@
 package com.lw.modularmachine.gametest;
 
+import appeng.api.crafting.PatternDetailsHelper;
+import appeng.api.networking.crafting.ICraftingProvider;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.GenericStack;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
 import com.lw.modularmachine.machine.factory.FactoryThreadState;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
-import com.lw.modularmachine.machine.network.pattern.PatternDefinition;
-import com.lw.modularmachine.machine.network.pattern.PatternRecipeDefinition;
-import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
+import com.lw.modularmachine.machine.recipe.PatternCompatibilityProof;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.PatternProductionService;
-import com.lw.modularmachine.machine.recipe.PatternCompatibilityProof;
+import com.lw.modularmachine.machine.recipe.PatternRecipeChecks;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 import java.util.List;
-import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import java.util.Set;
 
 @GameTestHolder("mmcece")
 @PrefixGameTestTemplate(false)
 public final class PatternRecipeLockGameTest {
   @GameTest(template = "empty16", timeoutTicks = 160)
-  public static void provider_rechecks_factory_recipe_lock_and_pattern_amounts(GameTestHelper helper) {
+  public static void providerPublishesMismatchedPatternsWhileRuntimeRejectsWrongAmounts(GameTestHelper helper) {
     if (!Mods.AE2.isLoaded()) {
       helper.succeed();
       return;
@@ -57,81 +55,77 @@ public final class PatternRecipeLockGameTest {
         FactoryThreadState.Reason.NONE,
         0,
         UpgradeSnapshot.identity(0));
-    factory.threadConfiguration().replaceThreads(List.of(thread));
+    factory.threadConfiguration().replaceThreads(List.of());
     helper.runAfterDelay(3, () -> {
       for (int attempt = 0; attempt < 200 && !factory.canCommitStructure(); attempt++) {
         StructureService.advance(level, 512, 64, 50_000_000L);
       }
       helper.assertTrue(factory.canCommitStructure(), "Factory must own the pattern gateway");
+      var registries = level.registryAccess();
+      var wrongAmountStack = PatternDetailsHelper.encodeProcessingPattern(
+          List.of(new GenericStack(AEItemKey.of(Items.DIRT), 2)),
+          List.of(new GenericStack(AEItemKey.of(Items.IRON_INGOT), 1)));
+      provider.patternInventory().setStackInSlot(0, wrongAmountStack);
+      var wrongAmount = provider.connection().pattern(wrongAmountStack).orElseThrow();
+      helper.assertTrue(
+          availablePatterns(provider).size() == 1,
+          "Structure confirmation must publish patterns without business threads or a recipe search");
+      factory.threadConfiguration().replaceThreads(List.of(thread));
       var catalog = MachineRecipeService
           .catalogForFactory(factory, thread.threadId(), MachineRecipeService.catalogFor(factory).orElseThrow())
           .orElseThrow();
-      var registries = level.registryAccess();
-      var definition = PatternDefinition.capture(new ItemStack(Items.PAPER), registries);
-      var input = PatternResourceKey.capture(new NetworkPortResource.Item(new ItemStack(Items.DIRT)), registries);
-      var output = PatternResourceKey
-          .capture(new NetworkPortResource.Item(new ItemStack(Items.IRON_INGOT)), registries);
-      var valid = new PatternRecipeDefinition(definition, Map.of(input, 1L), Map.of(output, 1L));
-      var wrongAmount = new PatternRecipeDefinition(definition, Map.of(input, 2L), Map.of(output, 1L));
-      PatternProductionService.observe(factory, catalog, thread.threadId());
-      helper.assertTrue(PatternProductionService.compatibilityStatus(provider, valid) == PatternCompatibilityProof.Status.PENDING,
-          "An empty provider queues declaration proof before accepting any delivery");
-      helper.startSequence()
-          .thenWaitUntil(() -> helper.assertTrue(PatternProductionService.isCompatible(provider, valid),
-              "The shared network queue must finish the locked declaration without inventory"))
-          .thenExecute(() -> helper.assertTrue(hasTrackedProof(provider),
-              "A completed promise remains attached to the provider lifecycle"))
-          .thenWaitUntil(() -> helper.assertTrue(
-              PatternProductionService.compatibilityStatus(provider, wrongAmount) != PatternCompatibilityProof.Status.PENDING,
-              "The wrong-amount declaration is still being checked"))
-          .thenExecute(() -> {
-            helper.assertTrue(!PatternProductionService.isCompatible(provider, wrongAmount), "Lock bypassed input amount");
-            factory.threadConfiguration().replaceThreads(List.of(thread.withLockedRecipe(recipe.withSuffix("_missing"))));
-            PatternProductionService.observe(factory, catalog, thread.threadId());
-          })
-          .thenWaitUntil(() -> helper.assertTrue(
-              PatternProductionService.compatibilityStatus(provider, valid) != PatternCompatibilityProof.Status.PENDING,
-              "The changed lock declaration is still pending"))
-          .thenExecute(() -> {
-            helper.assertTrue(!PatternProductionService.isCompatible(provider, valid), "Missing lock fell back to all recipes");
-            factory.threadConfiguration().replaceThreads(List.of(thread.withLockedRecipe(null)));
-            PatternProductionService.observe(factory, catalog, thread.threadId());
-          })
-          .thenWaitUntil(() -> helper.assertTrue(PatternProductionService.isCompatible(provider, valid),
-              "Unlock should republish the native recipe without a delivery or search"))
+      var nativeRecipe = catalog.definition(recipe.toString());
+      helper.assertTrue(nativeRecipe != null, "The locked native recipe must be available for runtime verification");
+      var nativeMismatch = PatternRecipeChecks
+          .prepareMatch(wrongAmount, "", nativeRecipe, UpgradeSnapshot.identity(0), registries);
+      try {
+        int visits = 0;
+        while (nativeMismatch.status() == PatternCompatibilityProof.Status.PENDING) {
+          helper.assertTrue(++visits < 10_000, "The mismatched input proof must finish");
+          nativeMismatch.advance(64);
+        }
+        helper.assertTrue(
+            nativeMismatch.status() == PatternCompatibilityProof.Status.NO_MATCH,
+            "The production payment proof must still reject the wrong declared input amount");
+      } finally {
+        nativeMismatch.close();
+      }
+      helper.assertTrue(
+          availablePatterns(provider).size() == 1,
+          "AE must publish the real processing pattern even though its declared input amount mismatches the recipe");
+      helper.startSequence().thenExecute(() -> {
+        factory.threadConfiguration().replaceThreads(List.of(thread.withLockedRecipe(recipe.withSuffix("_missing"))));
+        helper.assertTrue(
+            availablePatterns(provider).size() == 1,
+            "AE publication must not depend on the configured factory recipe lock resolving");
+      }).thenExecute(() -> {
+        factory.threadConfiguration().replaceThreads(List.of(thread.withLockedRecipe(null)));
+      }).thenExecute(
+          () -> helper.assertTrue(
+              availablePatterns(provider).size() == 1,
+              "Unlock must retain the pattern already published by the provider"))
           .thenExecute(() -> {
             var saved = provider.saveWithoutMetadata(registries);
             provider.connection().onChunkUnloaded();
             provider.loadWithComponents(saved, registries);
             provider.connection().onLoad();
-            helper.assertTrue(!hasTrackedProof(provider),
-                "Same-entity provider restore closes every cached export proof immediately");
-          })
-          .thenWaitUntil(() -> {
+          }).thenWaitUntil(() -> {
             helper.assertTrue(factory.canCommitStructure(), "Provider restore must revalidate the structure");
-            PatternProductionService.observe(factory, catalog, thread.threadId());
-            helper.assertTrue(PatternProductionService.isCompatible(provider, valid),
-                "The restored empty provider must receive a new current declaration proof");
-          })
-          .thenExecute(() -> {
+            helper.assertTrue(
+                availablePatterns(provider).size() == 1,
+                "The restored provider must continue publishing its saved pattern");
+          }).thenExecute(() -> {
+            StructureService.unregister(factory);
             PatternProductionService.invalidate(factory);
-            helper.assertTrue(!hasTrackedProof(provider), "Owner end closes completed export proofs");
-            helper.assertTrue(PatternProductionService.compatibilityStatus(provider, valid) == PatternCompatibilityProof.Status.NO_MATCH,
-                "Ending the owner session revokes its remembered export promise");
-          })
-          .thenSucceed();
+            helper.assertTrue(
+                availablePatterns(provider).isEmpty(),
+                "An ownerless provider must stop publishing patterns");
+          }).thenSucceed();
     });
   }
 
-  private static boolean hasTrackedProof(PatternProviderBlockEntity provider) {
-    try {
-      var field = PatternProductionService.class.getDeclaredField("PROVIDER_PROOFS");
-      field.setAccessible(true);
-      var proofs = (Map<?, ?>) field.get(null);
-      return proofs.get(provider) instanceof Set<?> tracked && !tracked.isEmpty();
-    } catch (ReflectiveOperationException failure) {
-      throw new IllegalStateException("Cannot inspect export lifecycle ownership", failure);
-    }
+  private static List<?> availablePatterns(PatternProviderBlockEntity provider) {
+    return ((ICraftingProvider) provider.connection()).getAvailablePatterns();
   }
 
   private PatternRecipeLockGameTest() {

@@ -4,7 +4,7 @@ import com.lw.modularmachine.api.recipe.RecipeSearchBinding;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputIndex;
 import java.util.List;
 import java.util.function.Function;
-import java.util.HashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.util.Map;
 
 /**
@@ -15,22 +15,27 @@ public final class EnergyRecipeIndex {
   private final RequiredInputIndex<RecipeSearchBinding.EnergyPort> inputs;
 
   public EnergyRecipeIndex(List<String> recipeIds, Function<String, List<RecipeSearchBinding.EnergyPort>> boundPorts) {
-    this.inputs = RequiredInputIndex.grouped(recipeIds.stream()
-        .map(recipeId -> new RequiredInputIndex.RecipeInputGroups<>(recipeId, boundPorts.apply(recipeId).stream().map(List::of).toList()))
-        .toList());
+    this.inputs = RequiredInputIndex.grouped(
+        recipeIds.stream()
+            .map(
+                recipeId -> new RequiredInputIndex.RecipeInputGroups<>(
+                    recipeId,
+                    boundPorts.apply(recipeId).stream().map(List::of).toList()))
+            .toList());
   }
 
   public EnergyRecipeIndex(List<String> recipeIds, Map<String, List<List<RecipeSearchBinding.EnergyPort>>> boundClauses) {
-    this.inputs = RequiredInputIndex.grouped(recipeIds.stream()
-        .map(recipeId -> new RequiredInputIndex.RecipeInputGroups<>(recipeId,
-            boundClauses.getOrDefault(recipeId, List.of()).stream().map(List::copyOf).toList()))
-        .toList());
+    this.inputs = RequiredInputIndex.grouped(
+        recipeIds.stream()
+            .map(
+                recipeId -> new RequiredInputIndex.RecipeInputGroups<>(
+                    recipeId,
+                    boundClauses.getOrDefault(recipeId, List.of()).stream().map(List::copyOf).toList()))
+            .toList());
   }
 
-  public static EnergyRecipeIndex withBoundClauses(
-      List<String> recipeIds,
-      Function<String, List<List<RecipeSearchBinding.EnergyPort>>> boundClauses) {
-    var map = new HashMap<String, List<List<RecipeSearchBinding.EnergyPort>>>();
+  public static EnergyRecipeIndex withBoundClauses(List<String> recipeIds, Function<String, List<List<RecipeSearchBinding.EnergyPort>>> boundClauses) {
+    var map = new Object2ObjectOpenHashMap<String, List<List<RecipeSearchBinding.EnergyPort>>>(recipeIds.size());
     recipeIds.forEach(id -> map.put(id, boundClauses.apply(id)));
     return new EnergyRecipeIndex(recipeIds, map);
   }

@@ -1,8 +1,9 @@
 package com.lw.modularmachine.machine.structure;
 
 import com.lw.modularmachine.block.ParallelControllerBlock;
-import java.util.HashMap;
-import java.util.Map;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import it.unimi.dsi.fastutil.objects.Object2IntMaps;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
 
@@ -15,7 +16,7 @@ final class PreparedStructure {
   final IncrementalVerifier verifier;
   final StructureModifierTracker modifiers;
   final int[] interfaceParts, parallelParts;
-  final Map<BlockPos, Integer> interfaceIndices;
+  final Object2IntMap<BlockPos> interfaceIndices;
 
   PreparedStructure(CompiledStructure pattern, long started) {
     this.pattern = pattern;
@@ -23,11 +24,11 @@ final class PreparedStructure {
     modifiers = new StructureModifierTracker(pattern, started);
     interfaceParts = IntStream.range(0, pattern.definition.parts().size())
         .filter(index -> !pattern.definition.parts().get(index).interfaceType().isEmpty()).toArray();
-    var indices = new HashMap<BlockPos, Integer>();
+    var indices = new Object2IntOpenHashMap<BlockPos>();
     for (int index : interfaceParts) {
       indices.put(pattern.position(index), index);
     }
-    interfaceIndices = Map.copyOf(indices);
+    interfaceIndices = Object2IntMaps.unmodifiable(indices);
     parallelParts = IntStream.range(0, pattern.definition.parts().size())
         .filter(
             index -> pattern.definition.parts().get(index).rule().alternatives().stream()

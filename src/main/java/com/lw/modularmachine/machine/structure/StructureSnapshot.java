@@ -11,8 +11,8 @@ import com.lw.modularmachine.blockentity.ParallelControllerBlockEntity;
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.BitSet;
-import java.util.HashMap;
-import java.util.Map;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.concurrent.CancellationException;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -43,7 +43,7 @@ public final class StructureSnapshot {
     private final BlockState[] baseStates;
     private final CheckResult[] details;
     private final boolean[] modifierScripts;
-    private final Map<Long, LevelChunk> chunks = new HashMap<>();
+    private final Long2ObjectMap<LevelChunk> chunks = new Long2ObjectOpenHashMap<>();
     private int cursor;
     private int modifierCursor;
 

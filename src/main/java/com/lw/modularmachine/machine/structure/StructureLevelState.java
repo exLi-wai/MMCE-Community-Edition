@@ -1,9 +1,10 @@
 package com.lw.modularmachine.machine.structure;
 
 import com.lw.modularmachine.api.controller.VerificationFailure;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
-import java.util.LinkedHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -15,13 +16,13 @@ import com.lw.modularmachine.machine.structure.StructureService.StructureSubject
  * server levels.
  */
 final class StructureLevelState {
-  final Map<Long, StructureAnchor> anchors = new HashMap<>();
-  final Map<Long, Set<Registration>> sections = new HashMap<>();
-  final Map<Long, Set<Registration>> chunks = new HashMap<>();
-  final Map<Long, Set<StructureAnchor>> dynamicSections = new HashMap<>();
-  final Map<Long, Set<StructureAnchor>> dynamicChunks = new HashMap<>();
-  final LinkedHashSet<StructureWork> queue = new LinkedHashSet<>();
-  final Map<StructureSubject, ScriptCleanup> scriptCleanup = new LinkedHashMap<>();
+  final Long2ObjectMap<StructureAnchor> anchors = new Long2ObjectOpenHashMap<>();
+  final Long2ObjectMap<Set<Registration>> sections = new Long2ObjectOpenHashMap<>();
+  final Long2ObjectMap<Set<Registration>> chunks = new Long2ObjectOpenHashMap<>();
+  final Long2ObjectMap<Set<StructureAnchor>> dynamicSections = new Long2ObjectOpenHashMap<>();
+  final Long2ObjectMap<Set<StructureAnchor>> dynamicChunks = new Long2ObjectOpenHashMap<>();
+  final ObjectLinkedOpenHashSet<StructureWork> queue = new ObjectLinkedOpenHashSet<>();
+  final Map<StructureSubject, ScriptCleanup> scriptCleanup = new Object2ObjectLinkedOpenHashMap<>();
   final ConcurrentLinkedQueue<StructureAnchor> ready = new ConcurrentLinkedQueue<>();
   long nextGeneration, nextProjectionRevision, revision;
 

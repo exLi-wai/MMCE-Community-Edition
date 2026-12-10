@@ -6,7 +6,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.RandomAccess;
 import java.util.Set;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
 
 /** Immutable resource view used by the pure recipe planner. */
 public record ResourceSnapshot<K>(long revision, Map<K, Long> inputs, List<OutputSlot<K>> outputs) {
@@ -32,18 +34,42 @@ public record ResourceSnapshot<K>(long revision, Map<K, Long> inputs, List<Outpu
 
   private static final class OwnedInputs<K> extends AbstractMap<K, Long> {
     private final Map<K, Long> values;
+    private final Map<K, Long> readOnly;
 
     private OwnedInputs(Map<K, Long> values) {
-      this.values = Collections.unmodifiableMap(Objects.requireNonNull(values, "inputs"));
+      this.values = Objects.requireNonNull(values, "inputs");
+      // JDK entry wrappers also reject Entry.setValue; fastutil's set wrapper
+      // alone only prevents changes to the entry set itself.
+      readOnly = Collections.unmodifiableMap(values);
+    }
+
+    @Override
+    public Long get(Object key) {
+      return values.get(key);
+    }
+
+    @Override
+    public boolean containsKey(Object key) {
+      return values.containsKey(key);
+    }
+
+    @Override
+    public Set<K> keySet() {
+      return readOnly.keySet();
     }
 
     @Override
     public Set<Entry<K, Long>> entrySet() {
-      return values.entrySet();
+      return readOnly.entrySet();
+    }
+
+    @Override
+    public int size() {
+      return values.size();
     }
   }
 
-  private static final class OwnedOutputs<K> extends AbstractList<OutputSlot<K>> {
+  private static final class OwnedOutputs<K> extends AbstractList<OutputSlot<K>> implements RandomAccess {
     private final List<OutputSlot<K>> values;
 
     private OwnedOutputs(List<OutputSlot<K>> values) {
@@ -62,7 +88,11 @@ public record ResourceSnapshot<K>(long revision, Map<K, Long> inputs, List<Outpu
   }
 
   public long inputCount(K key) {
-    return inputs.getOrDefault(Objects.requireNonNull(key, "key"), 0L);
+    Objects.requireNonNull(key, "key");
+    if (inputs instanceof OwnedInputs<K> owned && owned.values instanceof Object2LongMap<K> primitive) {
+      return primitive.getLong(key);
+    }
+    return inputs.getOrDefault(key, 0L);
   }
 
   /**

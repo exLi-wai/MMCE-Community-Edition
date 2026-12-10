@@ -14,7 +14,8 @@ import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import java.util.LinkedHashSet;
+import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -36,10 +37,15 @@ public final class RequiredInputIndex<K> {
    * indexes combined in one query must use that same catalog and rank space.
    */
   public RequiredInputIndex(List<RecipeInputs<K>> recipes) {
-    this(recipes.stream().map(recipe -> new RecipeInputGroups<>(recipe.recipeId(), recipe.keys().stream().map(List::of).toList())).toList(), false);
+    this(recipes.stream()
+        .map(recipe -> new RecipeInputGroups<>(recipe.recipeId(), recipe.keys().stream().map(List::of).toList()))
+        .toList(), false);
   }
 
-  /** Builds a grouped index where every outer condition is required and its keys are alternatives. */
+  /**
+   * Builds a grouped index where every outer condition is required and its keys
+   * are alternatives.
+   */
   public static <K> RequiredInputIndex<K> grouped(List<RecipeInputGroups<K>> recipes) {
     return new RequiredInputIndex<>(recipes, true);
   }
@@ -49,7 +55,7 @@ public final class RequiredInputIndex<K> {
     var frequency = new Object2IntOpenHashMap<K>();
     frequency.defaultReturnValue(0);
     for (var recipe : recipes) {
-      var distinct = new LinkedHashSet<K>();
+      var distinct = new ObjectOpenHashSet<K>();
       for (var condition : recipe.conditions()) {
         distinct.addAll(condition);
       }
@@ -68,9 +74,7 @@ public final class RequiredInputIndex<K> {
       if (ids.put(recipe.recipeId(), rank) != -1) {
         throw new IllegalArgumentException("Duplicate recipe ID: " + recipe.recipeId());
       }
-      var declaredConditions = recipe.conditions().stream()
-          .map(condition -> Set.copyOf(new LinkedHashSet<>(condition)))
-          .filter(condition -> !condition.isEmpty())
+      var declaredConditions = recipe.conditions().stream().map(Set::copyOf).filter(condition -> !condition.isEmpty())
           .toList();
       Set<K> anchor = null;
       long anchorCost = Long.MAX_VALUE;
@@ -78,7 +82,7 @@ public final class RequiredInputIndex<K> {
         for (var condition : declaredConditions) {
           long cost = 0;
           for (var key : condition) {
-            cost += frequency.get(key);
+            cost += frequency.getInt(key);
           }
           if (anchor == null || cost < anchorCost) {
             anchor = condition;
@@ -90,7 +94,7 @@ public final class RequiredInputIndex<K> {
         K selected = null;
         for (var condition : declaredConditions) {
           for (var key : condition) {
-            if (selected == null || frequency.get(key) < frequency.get(selected)) {
+            if (selected == null || frequency.getInt(key) < frequency.getInt(selected)) {
               selected = key;
             }
           }
@@ -108,8 +112,11 @@ public final class RequiredInputIndex<K> {
       }
     }
     var frozen = new Object2ObjectOpenHashMap<K, IntList>(anchored.size());
-    anchored.object2ObjectEntrySet()
-        .forEach(entry -> frozen.put(entry.getKey(), IntLists.unmodifiable(entry.getValue())));
+    anchored.object2ObjectEntrySet().forEach(entry -> {
+      entry.getValue().trim();
+      frozen.put(entry.getKey(), IntLists.unmodifiable(entry.getValue()));
+    });
+    unanchored.trim();
     anchors = List.copyOf(compiled);
     conditions = List.copyOf(compiledConditions);
     ranksById = Object2IntMaps.unmodifiable(ids);
@@ -121,7 +128,15 @@ public final class RequiredInputIndex<K> {
     return !ranksByAnchor.isEmpty();
   }
 
-  /** Null means this resource cannot exclude the recipe by an input anchor. OR anchors have no single key. */
+  /** Returns the owning catalog rank, or -1 when the ID is absent. */
+  public int rankOf(String recipeId) {
+    return ranksById.getInt(recipeId);
+  }
+
+  /**
+   * Null means this resource cannot exclude the recipe by an input anchor. OR
+   * anchors have no single key.
+   */
   public @Nullable K anchorKey(int rank) {
     var keys = anchors.get(rank).keys();
     if (keys == null) {
@@ -199,8 +214,8 @@ public final class RequiredInputIndex<K> {
 
   /**
    * Creates a budgeted candidate-union cursor over immutable postings. The
-   * captured available-key and allowed-ID sets must remain stable for the
-   * cursor lifetime; search sessions pass immutable owner snapshots.
+   * captured available-key and allowed-ID sets must remain stable for the cursor
+   * lifetime; search sessions pass immutable owner snapshots.
    */
   public CandidateRanks candidateRanks(Set<K> available, Set<String> allowedIds, int rankLimit) {
     return new CandidateRanks(available, allowedIds, rankLimit);
@@ -210,7 +225,6 @@ public final class RequiredInputIndex<K> {
     private final Set<String> allowedIds;
     private final int rankLimit;
     private final Iterator<K> availableKeys;
-    private final Set<K> available;
     private final BitSet selected = new BitSet();
     private IntList posting = IntLists.EMPTY_LIST;
     private int postingCursor;
@@ -222,7 +236,6 @@ public final class RequiredInputIndex<K> {
     private CandidateRanks(Set<K> available, Set<String> allowedIds, int rankLimit) {
       this.allowedIds = allowedIds;
       this.rankLimit = Math.min(Math.max(rankLimit, 0), anchors.size());
-      this.available = available;
       availableKeys = available.iterator();
       complete = this.rankLimit == 0;
     }
@@ -306,25 +319,25 @@ public final class RequiredInputIndex<K> {
       }
       return selected;
     }
-    include(selected, ranksWithoutAnchor, allowedIds, available);
+    include(selected, ranksWithoutAnchor, allowedIds);
     if (available.size() > ranksByAnchor.size()) {
       for (var posting : ranksByAnchor.object2ObjectEntrySet()) {
         if (available.contains(posting.getKey())) {
-          include(selected, posting.getValue(), allowedIds, available);
+          include(selected, posting.getValue(), allowedIds);
         }
       }
     } else {
       for (var key : available) {
         var posting = ranksByAnchor.get(key);
         if (posting != null) {
-          include(selected, posting, allowedIds, available);
+          include(selected, posting, allowedIds);
         }
       }
     }
     return selected;
   }
 
-  private void include(BitSet selected, IntList ranks, Set<String> allowedIds, Set<K> available) {
+  private void include(BitSet selected, IntList ranks, Set<String> allowedIds) {
     for (int index = 0; index < ranks.size(); index++) {
       int rank = ranks.getInt(index);
       var anchor = anchors.get(rank);
@@ -372,7 +385,9 @@ public final class RequiredInputIndex<K> {
         for (var posting : ranksByAnchor.object2ObjectEntrySet()) {
           if (available.contains(posting.getKey())) {
             count += posting.getValue().size();
-            if (count >= stopAt) return count;
+            if (count >= stopAt) {
+              return count;
+            }
           }
         }
       } else {
@@ -380,7 +395,9 @@ public final class RequiredInputIndex<K> {
           var posting = ranksByAnchor.get(key);
           if (posting != null) {
             count += posting.size();
-            if (count >= stopAt) return count;
+            if (count >= stopAt) {
+              return count;
+            }
           }
         }
       }
@@ -394,7 +411,9 @@ public final class RequiredInputIndex<K> {
       for (var posting : ranksByAnchor.object2ObjectEntrySet()) {
         if (available.contains(posting.getKey())) {
           posting.getValue().forEach((int rank) -> matched.set(rank));
-          if (matched.cardinality() >= stopAt) return matched.cardinality();
+          if (matched.cardinality() >= stopAt) {
+            return matched.cardinality();
+          }
         }
       }
     } else {
@@ -402,7 +421,9 @@ public final class RequiredInputIndex<K> {
         var posting = ranksByAnchor.get(key);
         if (posting != null) {
           posting.forEach((int rank) -> matched.set(rank));
-          if (matched.cardinality() >= stopAt) return matched.cardinality();
+          if (matched.cardinality() >= stopAt) {
+            return matched.cardinality();
+          }
         }
       }
     }
@@ -415,7 +436,7 @@ public final class RequiredInputIndex<K> {
       if (recipeId == null || recipeId.isBlank()) {
         throw new IllegalArgumentException("Recipe id is required");
       }
-      keys = List.copyOf(new LinkedHashSet<>(keys));
+      keys = List.copyOf(new ObjectLinkedOpenHashSet<>(keys));
     }
   }
 
@@ -424,7 +445,7 @@ public final class RequiredInputIndex<K> {
       if (recipeId == null || recipeId.isBlank()) {
         throw new IllegalArgumentException("Recipe id is required");
       }
-      conditions = conditions.stream().map(condition -> List.copyOf(new LinkedHashSet<>(condition))).toList();
+      conditions = conditions.stream().map(condition -> List.copyOf(new ObjectLinkedOpenHashSet<>(condition))).toList();
     }
   }
 

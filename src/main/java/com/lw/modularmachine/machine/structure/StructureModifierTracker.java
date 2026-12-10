@@ -7,17 +7,26 @@ import com.lw.modularmachine.machine.orientation.OrientationCompilation;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
+import it.unimi.dsi.fastutil.ints.Int2IntMap;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntArrays;
+import it.unimi.dsi.fastutil.ints.IntImmutableList;
+import it.unimi.dsi.fastutil.ints.IntLinkedOpenHashSet;
+import it.unimi.dsi.fastutil.ints.IntList;
+import it.unimi.dsi.fastutil.ints.IntLists;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import it.unimi.dsi.fastutil.ints.IntSet;
+import it.unimi.dsi.fastutil.ints.IntSets;
 import java.util.List;
-import java.util.Map;
 import java.util.function.IntFunction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
-import java.util.Set;
 import java.util.function.IntPredicate;
-import java.util.stream.Collectors;
 
 /**
  * Optional predicates share structure subscriptions and budget; their
@@ -30,30 +39,35 @@ public final class StructureModifierTracker {
   static final class Plan {
     final List<StructureModifierDefinition> groups;
     final List<Condition> conditions;
-    final Map<Integer, List<Integer>> replacements;
-    final Set<Integer> contentParts;
-    final Set<Integer> workingSensitiveParts;
+    final Int2ObjectMap<IntList> replacements;
+    final IntSet contentParts;
+    final IntSet workingSensitiveParts;
 
     Plan(List<StructureModifierDefinition> groups, List<Condition> conditions) {
       this.groups = List.copyOf(groups);
       this.conditions = List.copyOf(conditions);
-      contentParts = conditions.stream()
-          .filter(condition -> condition.script() != null && condition.script().needsData()).map(Condition::part)
-          .collect(Collectors.toUnmodifiableSet());
-      workingSensitiveParts = conditions.stream()
-          .filter(condition -> CompiledStructure.watchesWorkingState(condition.rule(), condition.script()))
-          .map(Condition::part).collect(Collectors.toUnmodifiableSet());
-      var mutable = new HashMap<Integer, List<Integer>>();
+      var content = new IntOpenHashSet();
+      var working = new IntOpenHashSet();
+      for (var condition : conditions) {
+        if (condition.script() != null && condition.script().needsData()) {
+          content.add(condition.part());
+        }
+        if (CompiledStructure.watchesWorkingState(condition.rule(), condition.script())) {
+          working.add(condition.part());
+        }
+      }
+      contentParts = IntSets.unmodifiable(content);
+      workingSensitiveParts = IntSets.unmodifiable(working);
+      var mutable = new Int2ObjectOpenHashMap<IntList>();
       for (int group = 0; group < groups.size(); group++) {
         if (groups.get(group).allowReplacement()) {
           for (int part : groups.get(group).partIndices()) {
-            mutable.computeIfAbsent(part, ignored -> new ArrayList<>()).add(group);
+            mutable.computeIfAbsent(part, ignored -> new IntArrayList()).add(group);
           }
         }
       }
-      var frozen = new HashMap<Integer, List<Integer>>();
-      mutable.forEach((part, indices) -> frozen.put(part, List.copyOf(indices)));
-      replacements = Map.copyOf(frozen);
+      mutable.replaceAll((part, indices) -> new IntImmutableList(indices));
+      replacements = Int2ObjectMaps.unmodifiable(mutable);
     }
 
     CheckResult read(ServerLevel level, CompiledStructure pattern, Condition condition) {
@@ -135,7 +149,7 @@ public final class StructureModifierTracker {
     }
 
     boolean allows(int part, boolean[] active) {
-      for (int group : replacements.getOrDefault(part, List.of())) {
+      for (int group : replacements.getOrDefault(part, IntLists.emptyList())) {
         if (active[group]) {
           return true;
         }
@@ -258,8 +272,8 @@ public final class StructureModifierTracker {
   private final Plan plan;
   private final CompiledStructure pattern;
   private final IncrementalVerifier verifier;
-  private final Map<Integer, Integer> watchedGroups;
-  private final Map<Integer, int[]> affectedGroups;
+  private final Int2IntMap watchedGroups;
+  private final Int2ObjectMap<int[]> affectedGroups;
   private final boolean[] matched;
   private final int[] missing;
   private boolean[] active;
@@ -271,44 +285,45 @@ public final class StructureModifierTracker {
     matched = new boolean[plan.conditions.size()];
     missing = new int[plan.groups.size()];
     active = new boolean[plan.groups.size()];
-    var localGroups = new LinkedHashMap<Integer, List<Integer>>();
+    var localGroups = new Int2ObjectLinkedOpenHashMap<IntList>();
     for (int index = 0; index < plan.conditions.size(); index++) {
       var condition = plan.conditions.get(index);
       missing[condition.group()]++;
       int sectionGroup = pattern.groupFor(pattern.position(condition.part()));
-      localGroups.computeIfAbsent(sectionGroup, ignored -> new ArrayList<>()).add(index);
+      localGroups.computeIfAbsent(sectionGroup, ignored -> new IntArrayList()).add(index);
     }
-    var watch = new HashMap<Integer, Integer>();
+    var watch = new Int2IntOpenHashMap();
     var checks = new ArrayList<int[]>();
-    localGroups.forEach((original, indices) -> {
-      watch.put(original, checks.size());
-      checks.add(indices.stream().mapToInt(Integer::intValue).toArray());
-    });
-    watchedGroups = Map.copyOf(watch);
+    for (var entry : localGroups.int2ObjectEntrySet()) {
+      watch.put(entry.getIntKey(), checks.size());
+      checks.add(entry.getValue().toIntArray());
+    }
+    watchedGroups = watch;
     verifier = checks.isEmpty() ? null : new IncrementalVerifier(checks.toArray(int[][]::new), now);
-    var propagation = new HashMap<Integer, LinkedHashSet<Integer>>();
+    var propagation = new Int2ObjectOpenHashMap<IntLinkedOpenHashSet>();
     for (var group : plan.groups) {
-      var sections = new LinkedHashSet<Integer>();
+      var sections = new IntLinkedOpenHashSet();
       for (int partIndex : group.partIndices()) {
         sections.add(pattern.groupFor(pattern.position(partIndex)));
       }
       for (int section : sections) {
-        propagation.computeIfAbsent(section, ignored -> new LinkedHashSet<>()).addAll(sections);
+        propagation.computeIfAbsent(section, ignored -> new IntLinkedOpenHashSet()).addAll(sections);
       }
     }
-    var frozen = new HashMap<Integer, int[]>();
-    propagation
-        .forEach((section, affected) -> frozen.put(section, affected.stream().mapToInt(Integer::intValue).toArray()));
-    affectedGroups = Map.copyOf(frozen);
+    var frozen = new Int2ObjectOpenHashMap<int[]>();
+    for (var entry : propagation.int2ObjectEntrySet()) {
+      frozen.put(entry.getIntKey(), entry.getValue().toIntArray());
+    }
+    affectedGroups = frozen;
   }
 
   int[] markDirty(int group, long now) {
-    var local = watchedGroups.get(group);
-    if (local != null) {
+    int local = watchedGroups.getOrDefault(group, -1);
+    if (local >= 0) {
       verifier.markDirty(local, now);
     }
 
-    return affectedGroups.getOrDefault(group, new int[0]);
+    return affectedGroups.getOrDefault(group, IntArrays.EMPTY_ARRAY);
   }
 
   void markAllDirty(long now) {

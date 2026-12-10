@@ -6,9 +6,16 @@ import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import it.unimi.dsi.fastutil.objects.Object2IntMaps;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongMaps;
+import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,16 +31,16 @@ public final class CompiledRecipeSet<K> {
   private final List<Entry<K>> entries;
   private final List<RecipeCandidate<K>> candidates;
   private final Set<K> outputKeys;
-  private final Map<String, Entry<K>> byId;
+  private final Object2ObjectMap<String, Entry<K>> byId;
   private final RequiredInputIndex<K> inputIndex;
 
   public CompiledRecipeSet(Collection<RecipeCandidate<K>> candidates) {
     if (candidates.size() > MAX_CANDIDATES) {
       throw new IllegalArgumentException("Too many recipe candidates");
     }
-    var ids = new HashSet<String>();
+    var ids = new ObjectOpenHashSet<String>();
     var pending = new ArrayList<Pending<K>>();
-    var keys = new HashSet<K>();
+    var keys = new ObjectOpenHashSet<K>();
     for (var recipe : candidates) {
       if (!ids.add(recipe.id())) {
         throw new IllegalArgumentException("Duplicate recipe ID: " + recipe.id());
@@ -57,11 +64,11 @@ public final class CompiledRecipeSet<K> {
     entries = List.copyOf(compiled);
     this.candidates = entries.stream().map(entry -> entry.recipe).toList();
     outputKeys = Set.copyOf(keys);
-    var indexed = new HashMap<String, Entry<K>>();
+    var indexed = new Object2ObjectOpenHashMap<String, Entry<K>>(entries.size());
     for (var entry : entries) {
       indexed.put(entry.recipe.id(), entry);
     }
-    byId = Map.copyOf(indexed);
+    byId = Object2ObjectMaps.unmodifiable(indexed);
   }
 
   public Set<K> outputKeys() {
@@ -152,31 +159,31 @@ public final class CompiledRecipeSet<K> {
   static final class Entry<K> {
     final int rank;
     final RecipeCandidate<K> recipe;
-    final Map<K, Long> input;
-    final List<Map.Entry<K, Long>> inputEntries;
+    final Object2LongMap<K> input;
     final List<K> outputKeys;
-    final Map<K, Integer> outputIndices;
+    final Object2IntMap<K> outputIndices;
     final List<RecipeCandidate.Output<K>> overflowOutputs;
     final K anchorKey;
     final long anchorAmount;
     private final long[] amounts;
 
-    Entry(int rank, RecipeCandidate<K> recipe, Map<K, Long> input, Map<K, Long> output, K anchor) {
+    Entry(int rank, RecipeCandidate<K> recipe, Object2LongMap<K> input, Map<K, Long> output, K anchor) {
       this.rank = rank;
       this.recipe = recipe;
       overflowOutputs = recipe.outputs() instanceof RecipeOutputClaims.FrozenRows<K> rows ? rows.overflow() : recipe
           .outputs().stream().filter(RecipeCandidate.Output::ignoreOutputCheck).toList();
-      this.input = Map.copyOf(input);
-      inputEntries = input.entrySet().stream().map(entry -> Map.entry(entry.getKey(), entry.getValue())).toList();
+      this.input = Object2LongMaps.unmodifiable(input);
       anchorKey = anchor;
-      anchorAmount = anchor == null ? 0 : input.get(anchor);
+      anchorAmount = anchor == null ? 0 : input.getLong(anchor);
       outputKeys = List.copyOf(output.keySet());
-      var indices = new LinkedHashMap<K, Integer>();
+      var indices = new Object2IntOpenHashMap<K>(outputKeys.size());
+      indices.defaultReturnValue(-1);
       for (int i = 0; i < outputKeys.size(); i++) {
         indices.put(outputKeys.get(i), i);
       }
-      outputIndices = Map.copyOf(indices);
-      amounts = output.values().stream().mapToLong(Long::longValue).toArray();
+      outputIndices = Object2IntMaps.unmodifiable(indices);
+      amounts = output instanceof Object2LongMap<K> primitive ? primitive.values().toLongArray() : output.values()
+          .stream().mapToLong(Long::longValue).toArray();
     }
 
     long[] outputAmounts() {
@@ -194,21 +201,21 @@ public final class CompiledRecipeSet<K> {
   static <K> Entry<K> compileOutputCandidate(RecipeCandidate<K> recipe) {
     var counts = demands(recipe);
 
-    return new Entry<>(0, recipe, Map.of(), counts.output(), null);
+    return new Entry<>(0, recipe, Object2LongMaps.emptyMap(), counts.output(), null);
   }
 
   private static <K> Pending<K> demands(RecipeCandidate<K> recipe) {
-    var input = new LinkedHashMap<K, Long>();
-    var output = new LinkedHashMap<K, Long>();
-    var keys = new HashSet<K>();
+    var input = new Object2LongLinkedOpenHashMap<K>();
+    var output = new Object2LongLinkedOpenHashMap<K>();
+    var keys = new ObjectOpenHashSet<K>();
     try {
       for (var demand : recipe.inputs()) {
-        input.merge(demand.key(), demand.count(), Math::addExact);
+        input.mergeLong(demand.key(), demand.count(), Math::addExact);
       }
       for (var demand : recipe.outputs()) {
         keys.add(demand.key());
         if (!demand.ignoreOutputCheck()) {
-          output.merge(demand.key(), demand.count(), Math::addExact);
+          output.mergeLong(demand.key(), demand.count(), Math::addExact);
         }
       }
     } catch (ArithmeticException overflow) {
@@ -220,6 +227,6 @@ public final class CompiledRecipeSet<K> {
     return new Pending<>(recipe, input, output, keys);
   }
 
-  private record Pending<K>(RecipeCandidate<K> recipe, Map<K, Long> input, Map<K, Long> output, Set<K> keys) {
+  private record Pending<K>(RecipeCandidate<K> recipe, Object2LongMap<K> input, Object2LongMap<K> output, Set<K> keys) {
   }
 }

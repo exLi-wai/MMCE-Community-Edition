@@ -245,16 +245,22 @@ public final class PatternIngredientCompatibilityGameTests {
     var gold = key(helper, new ItemStack(Items.GOLD_INGOT));
     var diamond = key(helper, new ItemStack(Items.DIAMOND));
     helper.assertTrue(matches(helper, tagRecipe, "", Map.of(gold, 2L)), "A declared tag member can satisfy the sample");
-    helper.assertFalse(matches(helper, tagRecipe, "", Map.of(diamond, 2L)), "An item outside the captured tag cannot satisfy it");
+    helper.assertFalse(
+        matches(helper, tagRecipe, "", Map.of(diamond, 2L)),
+        "An item outside the captured tag cannot satisfy it");
 
     var anyOfRecipe = recipe(helper, """
         {"inputs":[{"ingredient":{"kind":"any_of","values":[
           {"kind":"item","id":"minecraft:iron_ingot"},
           {"kind":"item","id":"minecraft:gold_ingot"}]},"amount":2}]}
         """);
-    helper.assertTrue(matches(helper, anyOfRecipe, "", Map.of(iron, 2L)), "AnyOf can select a legal exact pattern member");
+    helper.assertTrue(
+        matches(helper, anyOfRecipe, "", Map.of(iron, 2L)),
+        "AnyOf can select a legal exact pattern member");
     helper.assertTrue(matches(helper, anyOfRecipe, "", Map.of(gold, 2L)), "AnyOf retains the other legal member");
-    helper.assertFalse(matches(helper, anyOfRecipe, "", Map.of(diamond, 2L)), "AnyOf cannot invent an unmatched pattern key");
+    helper.assertFalse(
+        matches(helper, anyOfRecipe, "", Map.of(diamond, 2L)),
+        "AnyOf cannot invent an unmatched pattern key");
     helper.succeed();
   }
 
@@ -269,13 +275,16 @@ public final class PatternIngredientCompatibilityGameTests {
         {"inputs":[{"ingredient":{"kind":"item","id":"minecraft:iron_ingot"},
           "amount":4,"allocation":"mixed"}]}
         """);
-    helper.assertTrue(matches(helper, mixed, "", inputs), "A mixed row may split its amount across matching exact keys");
+    helper
+        .assertTrue(matches(helper, mixed, "", inputs), "A mixed row may split its amount across matching exact keys");
     var single = recipe(helper, """
         {"inputs":[{"ingredient":{"kind":"item","id":"minecraft:iron_ingot"},
           "amount":4,"allocation":"single_key"}]}
         """);
     helper.assertFalse(matches(helper, single, "", inputs), "A single_key row cannot divide its amount across keys");
-    helper.assertTrue(matches(helper, single, "", Map.of(plainKey, 4L)), "A single_key row can use one matching exact key");
+    helper.assertTrue(
+        matches(helper, single, "", Map.of(plainKey, 4L)),
+        "A single_key row can use one matching exact key");
     helper.succeed();
   }
 
@@ -311,7 +320,9 @@ public final class PatternIngredientCompatibilityGameTests {
     helper.assertFalse(
         matches(helper, recipe, "", Map.of(iron, 2L)),
         "A fully enumerated exact matcher must not send its unmatched amount to a fabricated key");
-    helper.assertTrue(matches(helper, recipe, "", Map.of(iron, 3L)), "The complete fixed plus matched cost is declared once");
+    helper.assertTrue(
+        matches(helper, recipe, "", Map.of(iron, 3L)),
+        "The complete fixed plus matched cost is declared once");
     helper.succeed();
   }
 
@@ -320,17 +331,22 @@ public final class PatternIngredientCompatibilityGameTests {
     var namedIron = new ItemStack(Items.IRON_INGOT);
     namedIron.set(DataComponents.CUSTOM_NAME, Component.literal("exact matcher component"));
     var registries = helper.getLevel().registryAccess();
-    var encoded = ItemStack.SINGLE_ITEM_CODEC.encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), namedIron)
-        .getOrThrow();
+    var encoded = ItemStack.SINGLE_ITEM_CODEC
+        .encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), namedIron).getOrThrow();
     var matcher = JsonParser.parseString("{\"kind\":\"exact\",\"stack\":" + encoded + "}");
     var declaration = JsonParser.parseString("{\"inputs\":[{\"ingredient\":{},\"amount\":2}]}").getAsJsonObject();
     declaration.getAsJsonArray("inputs").get(0).getAsJsonObject().add("ingredient", matcher);
     var exact = recipe(helper, declaration.toString());
     var named = key(helper, namedIron);
     var plain = key(helper, new ItemStack(Items.IRON_INGOT));
-    helper.assertTrue(matches(helper, exact, "", Map.of(named, 2L)), "An exact matcher accepts its captured components");
-    helper.assertFalse(matches(helper, exact, "", Map.of(plain, 2L)), "An exact matcher rejects a component-different key");
-    helper.assertFalse(matches(helper, exact, "", Map.of(named, 1L)), "A later delivery cannot repair an underdeclared execution");
+    helper
+        .assertTrue(matches(helper, exact, "", Map.of(named, 2L)), "An exact matcher accepts its captured components");
+    helper.assertFalse(
+        matches(helper, exact, "", Map.of(plain, 2L)),
+        "An exact matcher rejects a component-different key");
+    helper.assertFalse(
+        matches(helper, exact, "", Map.of(named, 1L)),
+        "A later delivery cannot repair an underdeclared execution");
     helper.succeed();
   }
 
@@ -374,8 +390,8 @@ public final class PatternIngredientCompatibilityGameTests {
   }
 
   static boolean matches(GameTestHelper helper, MachineRecipe recipe, String selector, PatternRecipeDefinition pattern) {
-    var proof = PatternProductionService.prepareMatch(pattern, selector, recipe, UpgradeSnapshot.identity(0),
-        helper.getLevel().registryAccess());
+    var proof = PatternRecipeChecks
+        .prepareMatch(pattern, selector, recipe, UpgradeSnapshot.identity(0), helper.getLevel().registryAccess());
     try {
       int visits = 0;
       while (proof.status() == PatternCompatibilityProof.Status.PENDING) {

@@ -24,10 +24,14 @@ import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.PortKind;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
 import com.lw.modularmachine.machine.structure.StructureService;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -60,11 +64,11 @@ public final class RecipeSearch implements AutoCloseable {
   private int screeningResourceCursor;
   private boolean screeningNeedsPreparation;
   private final List<RecipeCandidate<ItemResourceKey>> inputPreparationCandidates = new ArrayList<>();
-  private final Map<String, CompiledRecipeSet.Entry<ItemResourceKey>> preparedCandidates = new HashMap<>();
+  private final Map<String, CompiledRecipeSet.Entry<ItemResourceKey>> preparedCandidates = new Object2ObjectOpenHashMap<>();
   private final List<CompiledRecipeSet.Entry<ItemResourceKey>> orderedEntries = new ArrayList<>();
   private List<RecipeCandidate<ItemResourceKey>> screeningOrder;
   private int entryCursor;
-  private final Map<String, PreparedInputs> preparedDefinitions = new HashMap<>();
+  private final Map<String, PreparedInputs> preparedDefinitions = new Object2ObjectOpenHashMap<>();
   private int inputPreparationCursor;
   private RecipeItemCallbackService.InputPreparation inputPreparation;
   private RecipeIngredientArrayPreparation ingredientPreparation;
@@ -72,7 +76,7 @@ public final class RecipeSearch implements AutoCloseable {
   private long inputPreparationWork;
   private RecipePreparationHandlers.Session preChecks;
   private boolean preChecked;
-  private final Map<String, Integer> preparationLimits = new HashMap<>();
+  private final Object2IntMap<String> preparationLimits = new Object2IntOpenHashMap<>();
 
   private record PreparedInputs(
       MachineRecipe definition,
@@ -116,7 +120,7 @@ public final class RecipeSearch implements AutoCloseable {
   private final BitSet finishedGroups = new BitSet();
   private RecipeStartPlan groupBest;
   private int groupBestIndex = -1;
-  private final Map<Integer, IndexGroupState> groupIndexStates = new HashMap<>();
+  private final Int2ObjectMap<IndexGroupState> groupIndexStates = new Int2ObjectOpenHashMap<>();
   private GroupIndexContinuation pendingGroupIndexContinuation;
   private IndexGroupState retryContinuationGroup;
   private IndexContinuation continuation;
@@ -144,7 +148,8 @@ public final class RecipeSearch implements AutoCloseable {
   private long completedRetryWork;
   private long retainedInputChanceSeed = -1;
   private boolean resourcesChangedAtCompletion;
-
+  private final RecipeSearchFailureLedger failureLedger;
+  private RecipeSearchFailureLedger.Observation failureObservation;
   private record IndexGroupState(int inputGroup, BitSet itemCandidates, Set<ItemResourceKey> itemKeys) {
     private IndexGroupState {
       itemCandidates = (BitSet) itemCandidates.clone();
@@ -155,6 +160,7 @@ public final class RecipeSearch implements AutoCloseable {
     public BitSet itemCandidates() {
       return (BitSet) itemCandidates.clone();
     }
+
   }
 
   private record GroupIndexContinuation(RecipeExecutionTicket ticket, IndexGroupState state) {
@@ -171,6 +177,7 @@ public final class RecipeSearch implements AutoCloseable {
     private final long definitionEpoch;
     private final long structureRevision;
     private final List<IndexGroupState> groups;
+    private final RecipeSearchFailureLedger ledger;
 
     private IndexContinuation(RecipeSearch search, List<IndexGroupState> groups) {
       catalog = search.catalog;
@@ -179,6 +186,7 @@ public final class RecipeSearch implements AutoCloseable {
       definitionEpoch = search.ticket.definitionEpoch();
       structureRevision = search.ticket.structureRevision();
       this.groups = List.copyOf(groups);
+      ledger = search.failureLedger.copy();
     }
 
     private boolean matches(RecipeCatalog currentCatalog, RecipeExecutionTicket currentTicket, RecipeCatalog.CandidateFilter currentFilter, List<RecipeExecutionTicket> currentGroups) {
@@ -311,6 +319,7 @@ public final class RecipeSearch implements AutoCloseable {
     groupSlotIndex = -1;
     this.factoryThread = startThread(ticket, factoryThread);
     this.groups = groups;
+    failureLedger = continuation == null ? new RecipeSearchFailureLedger() : continuation.ledger.copy();
     this.continuation = continuation;
     groupSearches.addAll(Collections.nCopies(groups.size(), null));
     groupPlans.addAll(Collections.nCopies(groups.size(), null));
@@ -332,6 +341,7 @@ public final class RecipeSearch implements AutoCloseable {
     this.continuationGroup = continuationGroup;
     this.groupSlotIndex = groupSlotIndex;
     this.factoryThread = startThread(ticket, factoryThread);
+    failureLedger = new RecipeSearchFailureLedger();
     factory = this.factoryThread != null
         && ticket.owner() instanceof FactoryControllerBlockEntity factoryOwner ? factoryOwner : null;
     factoryScope = factory == null ? null : UpgradeRecipeCheckHandlers.capture(factory, this.factoryThread);
@@ -603,7 +613,7 @@ public final class RecipeSearch implements AutoCloseable {
           var candidate = RecipeItemCallbackService
               .compilePrepared(nativeRecipe, catalog.searchEntry(original.id()).id(), ticket.level().registryAccess());
           recordPreparedCandidate(original, candidate, nativeRecipe);
-          preparationLimits.merge(original.id(), ingredientPreparation.preparedParallelLimit(), Math::min);
+          preparationLimits.mergeInt(original.id(), ingredientPreparation.preparedParallelLimit(), Math::min);
           preparedDefinitions
               .put(original.id(), new PreparedInputs(nativeRecipe, original, candidate, ingredientPreparation.epoch()));
         }
@@ -717,6 +727,7 @@ public final class RecipeSearch implements AutoCloseable {
   }
 
   private static Optional<RecipeSearch> begin(StructureService.StructureSubject owner, RecipeCatalog catalog, Set<String> allowedIds, String factoryThread, LockedRestart restart, IndexContinuation continuation) {
+    Objects.requireNonNull(owner, "owner");
     Objects.requireNonNull(catalog, "catalog");
     if (catalog.recipes().size() == 0) {
       return Optional.empty();
@@ -729,7 +740,6 @@ public final class RecipeSearch implements AutoCloseable {
       return Optional.empty();
     }
     var ticket = captured.orElseThrow();
-    PatternProductionService.observe(owner, catalog, factoryThread);
     var groups = ticket.searchContexts();
     if (restart != null
         && (groups.size() != 1
@@ -1212,10 +1222,7 @@ public final class RecipeSearch implements AutoCloseable {
   }
 
   private IndexGroupState indexGroupState() {
-    return indexedItemCandidates == null ? null : new IndexGroupState(
-        ticket.inputGroup(),
-        indexedItemCandidates,
-        indexedItemKeys);
+    return indexedItemCandidates == null ? null : new IndexGroupState(ticket.inputGroup(), indexedItemCandidates, indexedItemKeys);
   }
 
   /** Retain a terminal proof; a later visit only rechecks its inputs. */
@@ -1253,9 +1260,8 @@ public final class RecipeSearch implements AutoCloseable {
   }
 
   private static boolean hasDynamicInputModifiers(MachineRecipe definition) {
-    return definition.scriptOptions().itemCallbacks().stream().anyMatch(
-        binding -> binding.io() == RecipeModifier.Io.INPUT
-            && !binding.modifiers().isEmpty());
+    return definition.scriptOptions().itemCallbacks().stream()
+        .anyMatch(binding -> binding.io() == RecipeModifier.Io.INPUT && !binding.modifiers().isEmpty());
   }
 
   private String allocationRecipeId() {

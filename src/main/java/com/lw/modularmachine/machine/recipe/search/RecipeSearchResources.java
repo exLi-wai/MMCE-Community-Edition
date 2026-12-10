@@ -13,12 +13,17 @@ import com.lw.modularmachine.machine.recipe.search.index.fluid.FluidRecipeIndex;
 import com.lw.modularmachine.machine.recipe.search.index.item.ItemMatcherBinding;
 import com.lw.modularmachine.machine.PortKind;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
+import it.unimi.dsi.fastutil.objects.Object2BooleanMap;
+import it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongMaps;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -50,11 +55,10 @@ public final class RecipeSearchResources {
   final RecipeSearch.LockedRestart restart;
   final RecipeItemInputAllocation.MatchingSlots matchingSlots;
   private final Set<ItemResourceKey> targetInputKeys;
-  private Map<RecipePortSnapshot, PortInputs> items;
   private Map<RecipePortSnapshot, StoredFluid> fluids;
   private Map<RecipePortSnapshot, ChemicalResourceKey> chemicals;
-  private final Map<RecipeExecutionTicket, Map<RecipeSearchBinding.EnergyPort, Boolean>> energyPorts = new IdentityHashMap<>();
-  private final Map<ItemSlotDomain, ResourceSnapshot.SlotLimit<ItemResourceKey>> limits = new HashMap<>();
+  private final Map<RecipeExecutionTicket, Map<RecipeSearchBinding.EnergyPort, Boolean>> energyPorts = new Reference2ObjectOpenHashMap<>();
+  private final Map<ItemSlotDomain, ResourceSnapshot.SlotLimit<ItemResourceKey>> limits = new Object2ObjectOpenHashMap<>();
   private final List<ItemSlotRef> outputRefs = new ArrayList<>();
   private final List<ResourceSnapshot.OutputSlot<ItemResourceKey>> buildingOutputs = new ArrayList<>();
   private List<ResourceSnapshot.OutputSlot<ItemResourceKey>> outputSpaces;
@@ -78,15 +82,15 @@ public final class RecipeSearchResources {
    */
   final class GroupItems {
     private final RecipeExecutionTicket ticket;
-    private Map<ItemResourceKey, Long> counts = new HashMap<>();
+    private Object2LongMap<ItemResourceKey> counts = new Object2LongOpenHashMap<>();
     private int portIndex;
     private int slotIndex;
-    private final Set<PhysicalView> seen = new HashSet<>();
+    private final Set<PhysicalView> seen = new ObjectOpenHashSet<>();
     private Iterator<ItemMatcherBinding> matcherKeys;
     private ItemResourceKey matchingKey;
     private long matchingCount;
     private boolean snapshotTaken;
-    private final Map<RecipeSearchBinding.EnergyPort, Boolean> energyPortKeys = new HashMap<>();
+    private final Object2BooleanMap<RecipeSearchBinding.EnergyPort> energyPortKeys = new Object2BooleanOpenHashMap<>();
 
     GroupItems(RecipeExecutionTicket ticket) {
       this.ticket = ticket;
@@ -104,7 +108,7 @@ public final class RecipeSearchResources {
           if (matcherKeys.hasNext()) {
             var matcher = matcherKeys.next();
             if (matcher.matches(matchingKey)) {
-              counts.merge(matcher.condition(), matchingCount, Math::addExact);
+              counts.mergeLong(matcher.condition(), matchingCount, Math::addExact);
             }
           } else {
             matcherKeys = null;
@@ -131,13 +135,13 @@ public final class RecipeSearchResources {
                       || alias != null && targetInputKeys.contains(alias))) {
                 matchingSlots.add(port, slot, key);
               }
-              counts.merge(key, count, Math::addExact);
+              counts.mergeLong(key, count, Math::addExact);
               if (alias != null) {
-                counts.merge(alias, count, Math::addExact);
+                counts.mergeLong(alias, count, Math::addExact);
               }
               var exact = catalog.exactItemInputMatcher(key);
               if (exact != null) {
-                counts.merge(exact.condition(), count, Math::addExact);
+                counts.mergeLong(exact.condition(), count, Math::addExact);
               }
               matchingKey = key;
               matchingCount = count;
@@ -157,11 +161,9 @@ public final class RecipeSearchResources {
           continue;
         }
         if (port.kind() == PortKind.ENERGY_INPUT) {
-          energyPortKeys
-              .put(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, port.selector()), Boolean.TRUE);
+          energyPortKeys.put(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, port.selector()), true);
         } else if (port.kind() == PortKind.ENERGY_OUTPUT) {
-          energyPortKeys
-              .put(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.OUTPUT, port.selector()), Boolean.TRUE);
+          energyPortKeys.put(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.OUTPUT, port.selector()), true);
         }
         portIndex++;
         slotIndex = 0;
@@ -188,7 +190,7 @@ public final class RecipeSearchResources {
         var key = port.matchingItemKey(slot, restart.singleInput);
         if (key != null) {
           long amount = port.itemAmount(slot);
-          counts.merge(restart.singleInput, amount, Math::addExact);
+          counts.mergeLong(restart.singleInput, amount, Math::addExact);
           matchingSlots.add(port, slot, key);
         }
         return;
@@ -209,10 +211,10 @@ public final class RecipeSearchResources {
       matchingSlots.add(port, slot, key);
       long amount = port.itemAmount(slot);
       if (exact) {
-        counts.merge(key, amount, Math::addExact);
+        counts.mergeLong(key, amount, Math::addExact);
       }
       if (alias != null) {
-        counts.merge(alias, amount, Math::addExact);
+        counts.mergeLong(alias, amount, Math::addExact);
       }
     }
 
@@ -230,16 +232,11 @@ public final class RecipeSearchResources {
       }
       snapshotTaken = true;
       var ownedCounts = counts;
-      counts = Map.of();
+      counts = Object2LongMaps.emptyMap();
       // Output capacity is a completed immutable view shared by every input
       // group in this search. Only the group-local input map transfers here.
       return ResourceSnapshot.takeOwnership(ticket.structureRevision(), ownedCounts, outputSpaces);
     }
-  }
-
-  private static final class PortInputs {
-    private final Map<ItemResourceKey, Long> counts = new HashMap<>();
-    private int next;
   }
 
   ItemSlotRef outputRef(int index) {
@@ -249,11 +246,11 @@ public final class RecipeSearchResources {
   Fluids fluids(RecipeExecutionTicket ticket) {
     ticket.requireServerThread();
     if (fluids == null) {
-      fluids = new IdentityHashMap<>();
+      fluids = new Reference2ObjectOpenHashMap<>();
     }
-    var inputs = new HashMap<FluidRecipeIndex.Key, List<StoredFluid>>();
-    var inputAmounts = new HashMap<FluidResourceKey, BigInteger>();
-    var physicalInputs = new HashMap<Object, StoredFluid>();
+    var inputs = new Object2ObjectOpenHashMap<FluidRecipeIndex.Key, List<StoredFluid>>();
+    var inputAmounts = new Object2ObjectOpenHashMap<FluidResourceKey, BigInteger>();
+    var physicalInputs = new Object2ObjectOpenHashMap<Object, StoredFluid>();
     for (var port : ticket.ports()) {
       if (port.kind() != PortKind.FLUID_INPUT) {
         continue;
@@ -297,9 +294,9 @@ public final class RecipeSearchResources {
   Set<ChemicalResourceKey> chemicalInputKeys(RecipeExecutionTicket ticket) {
     ticket.requireServerThread();
     if (chemicals == null) {
-      chemicals = new IdentityHashMap<>();
+      chemicals = new Reference2ObjectOpenHashMap<>();
     }
-    var keys = new HashSet<ChemicalResourceKey>();
+    var keys = new ObjectOpenHashSet<ChemicalResourceKey>();
     for (var port : ticket.ports()) {
       if (port.kind() == PortKind.CHEMICAL_INPUT && !port.chemical().isEmpty()) {
         keys.add(
@@ -359,7 +356,7 @@ public final class RecipeSearchResources {
       if (required.isEmpty()) {
         return true;
       }
-      var reserved = new HashMap<FluidResourceKey, BigInteger>();
+      var reserved = new Object2ObjectOpenHashMap<FluidResourceKey, BigInteger>();
       for (var row : required) {
         var demand = row.stack();
         var key = new FluidResourceKey(demand, registries).withSelector(row.selector(defaultSelector));
@@ -373,7 +370,7 @@ public final class RecipeSearchResources {
     }
 
     private static <K> Map<K, List<StoredFluid>> freeze(Map<K, List<StoredFluid>> source) {
-      var result = new HashMap<K, List<StoredFluid>>();
+      var result = new Object2ObjectOpenHashMap<K, List<StoredFluid>>();
       source.forEach((key, value) -> result.put(key, List.copyOf(value)));
 
       return Map.copyOf(result);

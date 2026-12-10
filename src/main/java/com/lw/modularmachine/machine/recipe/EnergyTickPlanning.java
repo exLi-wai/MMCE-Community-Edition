@@ -110,24 +110,32 @@ final class EnergyTickPlanning {
         InputStatus.STALE);
   }
 
-  private record PortImage(Object address, PortKind kind, String selector, long revision, long extractable, long receivable) {
+  private record PortImage(Object address, PortKind kind, String selector, long extractable, long receivable, long debit, long credit) {
     private static PortImage capture(RecipePortSnapshot port) {
       return new PortImage(
           port.detachedPhysicalIdentity(),
           port.kind(),
           port.selector(),
-          port.revision(),
           port.energyExtractable(),
-          port.energyReceivable());
+          port.energyReceivable(),
+          0,
+          0);
     }
 
-    private boolean matches(RecipePortSnapshot port) {
+    private boolean matches(RecipePortSnapshot port, boolean validateDebit) {
       return address.equals(port.detachedPhysicalIdentity())
           && kind == port.kind()
           && selector.equals(port.selector())
-          && revision == port.revision()
-          && extractable == port.energyExtractable()
-          && receivable == port.energyReceivable();
+          && (!validateDebit || debit <= port.energyExtractable())
+          && (credit == 0 || credit <= port.energyReceivable());
+    }
+
+    private PortImage withDebit(long amount) {
+      return new PortImage(address, kind, selector, extractable, receivable, amount, credit);
+    }
+
+    private PortImage withCredit(long amount) {
+      return new PortImage(address, kind, selector, extractable, receivable, debit, amount);
     }
   }
 
@@ -178,6 +186,7 @@ final class EnergyTickPlanning {
     private boolean found;
     private boolean inputOverflow;
     private boolean imageMismatch;
+    private long validationInputRemaining;
 
     private Planning(Object runContext, List<FrozenRecipeRun> runs) {
       this.runContext = runContext;
@@ -266,12 +275,25 @@ final class EnergyTickPlanning {
 
     @Override
     public boolean matches(int index, RecipePortSnapshot port) {
-      return index >= 0 && index < ports.size() && ports.get(index).matches(port);
+      if (index < 0 || index >= ports.size() || !ports.get(index).matches(port, inputStatus == InputStatus.READY)) {
+        return false;
+      }
+      if (inputStatus == InputStatus.INSUFFICIENT
+          && port.kind() == PortKind.ENERGY_INPUT
+          && port.selector().equals(inputSelectors.get(selectorIndex))) {
+        validationInputRemaining -= Math.min(validationInputRemaining, port.energyExtractable());
+      }
+      return true;
     }
 
     @Override
     public void beginValidation() {
       imageMismatch = false;
+      // A shortage must still cover the entire failed selector's demand. The
+      // partial debit plan cannot prove failure after its empty ports are refilled.
+      validationInputRemaining = inputStatus == InputStatus.INSUFFICIENT
+          ? inputRequirements.get(inputSelectors.get(selectorIndex))
+          : 0;
     }
 
     @Override
@@ -281,6 +303,9 @@ final class EnergyTickPlanning {
 
     private Result result(RecipeExecutionTicket fresh) {
       if (outputStatus == EnergyOutputTransactions.Status.STALE || inputStatus == InputStatus.STALE) {
+        return EnergyTickPlanning.stale();
+      }
+      if (inputStatus == InputStatus.INSUFFICIENT && fresh != null && validationInputRemaining == 0) {
         return EnergyTickPlanning.stale();
       }
       var outputCredits = new ArrayList<EnergyOutputTransactions.Credit>();
@@ -504,6 +529,7 @@ final class EnergyTickPlanning {
         long amount = Math.min(remaining, port.receivable());
         if (amount > 0) {
           credits.add(new Allocation(currentPort, amount));
+          ports.set(currentPort, port.withCredit(amount));
           remaining -= amount;
         }
       }
@@ -548,6 +574,7 @@ final class EnergyTickPlanning {
         long amount = Math.min(remaining, port.extractable());
         if (amount > 0) {
           debits.add(new Allocation(currentPort, amount));
+          ports.set(currentPort, port.withDebit(amount));
           remaining -= amount;
         }
       }

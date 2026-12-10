@@ -1,12 +1,12 @@
 package com.lw.modularmachine.machine.recipe.search;
 
-import java.util.AbstractList;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectImmutableList;
 import java.util.AbstractMap;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.RandomAccess;
 import java.util.Set;
 
 /**
@@ -39,8 +39,12 @@ public record RecipePlan<K>(
    * immutable consumption. The caller relinquishes all mutation of both values;
    * each insertion has already passed its record constructor validation.
    */
-  static <K> RecipePlan<K> takeOwnership(long sourceRevision, RecipeCandidate<K> candidate, Map<K, Long> consumed, List<Insertion<K>> insertions) {
-    return new RecipePlan<>(sourceRevision, candidate, new OwnedConsumption<>(consumed), new OwnedInsertions<>(insertions));
+  static <K> RecipePlan<K> takeOwnership(long sourceRevision, RecipeCandidate<K> candidate, Map<K, Long> consumed, ObjectArrayList<Insertion<K>> insertions) {
+    return new RecipePlan<>(
+        sourceRevision,
+        candidate,
+        new OwnedConsumption<>(consumed),
+        new OwnedInsertions<>(insertions));
   }
 
   private static final class OwnedConsumption<K> extends AbstractMap<K, Long> {
@@ -71,21 +75,14 @@ public record RecipePlan<K>(
     }
   }
 
-  private static final class OwnedInsertions<K> extends AbstractList<Insertion<K>> implements RandomAccess {
-    private final List<Insertion<K>> values;
-
-    private OwnedInsertions(List<Insertion<K>> values) {
-      this.values = Collections.unmodifiableList(Objects.requireNonNull(values, "insertions"));
-    }
-
-    @Override
-    public Insertion<K> get(int index) {
-      return values.get(index);
-    }
-
-    @Override
-    public int size() {
-      return values.size();
+  private static final class OwnedInsertions<E> extends ObjectImmutableList<E> {
+    private OwnedInsertions(ObjectArrayList<E> values) {
+      // Materialization allocates the exact final size and charges every entry.
+      // Transfer that completed backing array without a second unbudgeted copy.
+      super(Objects.requireNonNull(values, "insertions").elements());
+      if (values.size() != size()) {
+        throw new IllegalArgumentException("Insertion list must be completely materialized");
+      }
     }
   }
 

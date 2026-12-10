@@ -13,6 +13,7 @@ import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.PatternProductionService;
 import com.lw.modularmachine.machine.controller.MachineEventPublisher;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.smart.SmartInterfaceAssignment;
@@ -20,10 +21,18 @@ import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.machine.selection.RangedSelectionTask;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import com.mojang.logging.LogUtils;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2IntMap;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongList;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,7 +79,10 @@ public final class StructureService {
   private record Catalog(long epoch, Map<ResourceLocation, MachineDefinition> definitions) {
   }
 
-  private record PendingDefinitions(MinecraftServer owner, long baseEpoch, Map<ResourceLocation, MachineDefinition> definitions) {
+  private record PendingDefinitions(
+      MinecraftServer owner,
+      long baseEpoch,
+      Map<ResourceLocation, MachineDefinition> definitions) {
   }
 
   private static volatile Catalog catalog = new Catalog(0, Map.of());
@@ -149,12 +161,12 @@ public final class StructureService {
     if (server != null) {
       ServerThreadGuard.require(server, "Definition staging");
     }
-    PENDING_DEFINITIONS.put(
-        target,
-        new PendingDefinitions(server, catalog.epoch(), Map.copyOf(candidate)));
+    PENDING_DEFINITIONS.put(target, new PendingDefinitions(server, catalog.epoch(), Map.copyOf(candidate)));
   }
 
-  /** Definitions visible to the recipe compiler for this prospective reload only. */
+  /**
+   * Definitions visible to the recipe compiler for this prospective reload only.
+   */
   public static synchronized Map<ResourceLocation, MachineDefinition> definitionsSnapshot(RecipeManager target) {
     var pending = PENDING_DEFINITIONS.get(target);
     return pending == null ? catalog.definitions() : pending.definitions();
@@ -503,10 +515,10 @@ public final class StructureService {
       long section = SectionPos.asLong(position);
       long chunk = ChunkPos.asLong(SectionPos.x(section), SectionPos.z(section));
       if (!anchor.dynamicWatches.sections().contains(section)) {
-        state.dynamicSections.computeIfAbsent(section, ignored -> new HashSet<>()).add(anchor);
+        state.dynamicSections.computeIfAbsent(section, ignored -> new ObjectOpenHashSet<>()).add(anchor);
       }
       if (!anchor.dynamicWatches.chunks().contains(chunk)) {
-        state.dynamicChunks.computeIfAbsent(chunk, ignored -> new HashSet<>()).add(anchor);
+        state.dynamicChunks.computeIfAbsent(chunk, ignored -> new ObjectOpenHashSet<>()).add(anchor);
       }
       anchor.dynamicWatches.add(segment, position, contents);
     });
@@ -520,7 +532,7 @@ public final class StructureService {
     return used;
   }
 
-  private static void removeDynamicWatch(Map<Long, Set<StructureAnchor>> index, long key, StructureAnchor anchor) {
+  private static void removeDynamicWatch(Long2ObjectMap<Set<StructureAnchor>> index, long key, StructureAnchor anchor) {
     var watched = index.get(key);
     if (watched != null && watched.remove(anchor) && watched.isEmpty()) {
       index.remove(key);
@@ -623,11 +635,11 @@ public final class StructureService {
     if (anchor.draft != null && anchor.retired == null) {
       Registration draft = anchor.draft;
       while (used < budget && draft.subscribed < draft.sections.size()) {
-        long section = draft.sections.get(draft.subscribed++);
-        state.sections.computeIfAbsent(section, ignored -> new HashSet<>()).add(draft);
+        long section = draft.sections.getLong(draft.subscribed++);
+        state.sections.computeIfAbsent(section, ignored -> new ObjectOpenHashSet<>()).add(draft);
         long chunk = ChunkPos.asLong(SectionPos.x(section), SectionPos.z(section));
-        state.chunks.computeIfAbsent(chunk, ignored -> new HashSet<>()).add(draft);
-        draft.chunkReferences.merge(chunk, 1, Integer::sum);
+        state.chunks.computeIfAbsent(chunk, ignored -> new ObjectOpenHashSet<>()).add(draft);
+        draft.chunkReferences.mergeInt(chunk, 1, Integer::sum);
         used++;
       }
       if (used < budget && draft.subscribed == draft.sections.size()) {
@@ -677,6 +689,7 @@ public final class StructureService {
     if (registration != null && used < budget) {
       used += registration.visuals.advanceWorking(level, budget - used);
     }
+    PatternProductionService.observe(anchor.controller);
     refreshAppearance(anchor.controller);
     MachineEventPublisher.observeStructure(anchor.controller);
     return used;
@@ -723,7 +736,7 @@ public final class StructureService {
       used += registration.visuals.advanceWorking(level, budget);
     }
     while (used < budget && registration.cleaned < registration.subscribed) {
-      long section = registration.sections.get(registration.cleaned++);
+      long section = registration.sections.getLong(registration.cleaned++);
       Set<Registration> watched = state.sections.get(section);
       if (watched != null) {
         watched.remove(registration);
@@ -1015,15 +1028,15 @@ public final class StructureService {
     final StructureModifierTracker modifiers;
     private final int[] interfaceParts;
     private final int[] parallelParts;
-    private final Map<BlockPos, Integer> interfaceIndices;
+    private final Object2IntMap<BlockPos> interfaceIndices;
     final StructureAnchor owner;
     private final long epoch, generation;
-    private final List<Long> sections;
-    private final Map<Long, Integer> chunkReferences = new HashMap<>();
+    private final LongList sections;
+    private final Long2IntMap chunkReferences = new Long2IntOpenHashMap();
     boolean valid = true;
     private boolean published;
     boolean interfacesReady;
-    private Map<Integer, String> interfaceAssignments = Map.of();
+    private Int2ObjectMap<String> interfaceAssignments = Int2ObjectMaps.emptyMap();
     private int subscribed, cleaned;
     final StructureVisualState visuals;
     private long conservativeModifierRevision = Long.MIN_VALUE;
@@ -1038,7 +1051,7 @@ public final class StructureService {
       visuals = new StructureVisualState(this);
       epoch = owner.epoch;
       generation = owner.generation;
-      sections = List.copyOf(pattern.sections());
+      sections = new LongArrayList(pattern.sections());
       verifier = prepared.verifier;
       modifiers = prepared.modifiers;
       interfaceParts = prepared.interfaceParts;
@@ -1082,7 +1095,7 @@ public final class StructureService {
 
     private void establishInterfaces(ServerLevel level) {
       var slots = new ArrayList<SmartInterfaceAssignment.Slot>();
-      var interfaces = new HashMap<Integer, SmartInterfaceBlockEntity>();
+      var interfaces = new Int2ObjectOpenHashMap<SmartInterfaceBlockEntity>();
       for (int index : interfaceParts) {
         var position = pattern.position(index);
         if (!level.hasChunkAt(position)
@@ -1100,7 +1113,7 @@ public final class StructureService {
         interfaces.put(index, smart);
       }
       var assignment = SmartInterfaceAssignment.assign(pattern.definition.interfaceTypes(), slots);
-      interfaceAssignments = assignment;
+      interfaceAssignments = Int2ObjectMaps.unmodifiable(new Int2ObjectOpenHashMap<>(assignment));
       for (int index : interfaceParts) {
         interfaces.get(index)
             .establish(controller, pattern.definition.interfaceTypes().get(assignment.get(index)), index);

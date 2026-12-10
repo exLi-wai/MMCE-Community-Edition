@@ -334,7 +334,7 @@ public final class WaitingQueueAcceptanceGameTests {
       helper.assertTrue(
           node().getGrid().getEnergyService().isNetworkPowered() && provider.connection().active(),
           "The real AE provider must have active power and a channel");
-      PatternProductionService.observe(controller, MachineRecipeService.catalogFor(controller).orElseThrow());
+      PatternProductionService.observe(controller);
     }
 
     private void published() {
@@ -370,12 +370,7 @@ public final class WaitingQueueAcceptanceGameTests {
       supply = (PipeEssentiaHatch) helper.getLevel().getBlockEntity(inputPosition.north());
       hatch.request(TERRA, 7, null);
       helper.assertValueEqual(
-          hatch.insert(
-              EssentiaHatch
-                  .resolveAspect(helper.getLevel().registryAccess(), TERRA),
-              7,
-              Direction.UP,
-              false),
+          hatch.insert(EssentiaHatch.resolveAspect(helper.getLevel().registryAccess(), TERRA), 7, Direction.UP, false),
           7,
           "Stock exactly seven actual terra units before searching");
     }
@@ -486,15 +481,10 @@ public final class WaitingQueueAcceptanceGameTests {
               && hatch.available(TERRA) == 0
               && hatch.outstandingRequest(AER, null) == 0
               && hatch.outstandingRequest(IGNIS, null) == 0
+              && supply
+                  .extract(EssentiaHatch.resolveAspect(helper.getLevel().registryAccess(), AER), 100, null, true) == 0
               && supply.extract(
-                  EssentiaHatch
-                      .resolveAspect(helper.getLevel().registryAccess(), AER),
-                  100,
-                  null,
-                  true) == 0
-              && supply.extract(
-                  EssentiaHatch
-                      .resolveAspect(helper.getLevel().registryAccess(), IGNIS),
+                  EssentiaHatch.resolveAspect(helper.getLevel().registryAccess(), IGNIS),
                   100,
                   null,
                   true) == 0,

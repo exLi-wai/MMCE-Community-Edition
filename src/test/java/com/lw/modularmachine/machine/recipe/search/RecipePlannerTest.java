@@ -1,6 +1,9 @@
 package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.machine.recipe.RecipeStartPlan;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectList;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,6 +13,36 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RecipePlannerTest {
+  @Test
+  void ownedSnapshotQueriesDoNotEnumerateInputsAndEntriesRemainReadOnly() {
+    int[] enumerations = {0};
+    var inputs = new Object2LongOpenHashMap<String>() {
+      @Override
+      public Object2LongMap.FastEntrySet<String> object2LongEntrySet() {
+        enumerations[0]++;
+        return super.object2LongEntrySet();
+      }
+    };
+    for (int index = 0; index < 1024; index++) {
+      inputs.put("input_" + index, index + 1L);
+    }
+    var snapshot = ResourceSnapshot.takeOwnership(1, inputs, List.of());
+    assertEquals(1024, snapshot.inputs().size());
+    assertTrue(snapshot.inputs().containsKey("input_1023"));
+    assertEquals(1024L, snapshot.inputs().get("input_1023"));
+    assertEquals(1024, snapshot.inputCount("input_1023"));
+    assertEquals(0, snapshot.inputCount("missing"));
+    assertNull(snapshot.inputs().get("missing"));
+    assertEquals(1024, snapshot.inputs().keySet().size());
+    assertEquals(0, enumerations[0], "Point queries must not scan the captured inventory");
+    assertThrows(UnsupportedOperationException.class, () -> snapshot.inputs().put("other", 1L));
+    assertThrows(
+        UnsupportedOperationException.class,
+        () -> snapshot.inputs().entrySet().iterator().next().setValue(2L));
+    assertThrows(UnsupportedOperationException.class, () -> snapshot.inputs().keySet().remove("input_0"));
+    assertEquals(1, snapshot.inputCount("input_0"));
+  }
+
   @Test
   void completedWitnessMaterializesPerWorkAndSurvivesCandidateRejection() {
     int[] capacityCalls = {0};
@@ -52,7 +85,8 @@ class RecipePlannerTest {
     } while (result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED);
     assertEquals(RecipePlanner.Status.SELECTED, result.status());
     assertEquals(65, capacityCalls[0]);
-    assertTrue(lastCapacityWork >= 0 && session.totalWork() - lastCapacityWork >= 65,
+    assertTrue(
+        lastCapacityWork >= 0 && session.totalWork() - lastCapacityWork >= 65,
         "The final 65-entry witness was copied and selected inside one remaining work");
     var first = result.plan().orElseThrow();
     assertEquals("high", first.candidate().id());
@@ -64,10 +98,13 @@ class RecipePlannerTest {
       assertEquals(new RecipePlan.Insertion<>(slot, "output", 1), savedInsertions.get(slot));
     }
     assertThrows(UnsupportedOperationException.class, () -> first.consumed().put("input_0", 2L));
-    assertThrows(UnsupportedOperationException.class,
-        () -> first.consumed().entrySet().iterator().next().setValue(2L));
-    assertThrows(UnsupportedOperationException.class,
+    assertThrows(UnsupportedOperationException.class, () -> first.consumed().entrySet().iterator().next().setValue(2L));
+    assertThrows(
+        UnsupportedOperationException.class,
         () -> first.insertions().set(0, new RecipePlan.Insertion<>(0, "changed", 1)));
+    var primitiveInsertions = (ObjectList<RecipePlan.Insertion<String>>) first.insertions();
+    assertThrows(UnsupportedOperationException.class, () -> primitiveInsertions.size(0));
+    assertThrows(UnsupportedOperationException.class, () -> primitiveInsertions.subList(0, 1).size(0));
     assertSame(first, session.advance(0).plan().orElseThrow());
     session.rejectSelected();
     assertTrue(session.advance(0).plan().isEmpty());
@@ -149,7 +186,8 @@ class RecipePlannerTest {
         assertEquals(RecipePlanner.Status.NO_MATCH, result.status());
         assertTrue(result.plan().isEmpty());
       }
-      assertTrue(snapshot.outputs().stream().allMatch(slot -> slot.key() == null && slot.count() == 0),
+      assertTrue(
+          snapshot.outputs().stream().allMatch(slot -> slot.key() == null && slot.count() == 0),
           "Budgeted capacity checks changed the captured slot contents");
     }
   }
@@ -190,7 +228,8 @@ class RecipePlannerTest {
     } while (result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED);
     assertEquals(RecipePlanner.Status.SELECTED, result.status());
     assertTrue(lastCapacityWork >= 0);
-    assertTrue(session.totalWork() - lastCapacityWork >= 65,
+    assertTrue(
+        session.totalWork() - lastCapacityWork >= 65,
         "Collecting 65 chosen slots was hidden inside one work after the final capacity probe");
     var plan = result.plan().orElseThrow();
     assertEquals(9, plan.sourceRevision());

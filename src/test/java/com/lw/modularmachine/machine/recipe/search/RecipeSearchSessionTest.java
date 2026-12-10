@@ -45,8 +45,9 @@ class RecipeSearchSessionTest {
     assertEquals(1, detached.get());
     proof.onInvalidation(new Object(), detached::incrementAndGet);
     assertEquals(2, detached.get());
-    assertEquals(Status.REJECTED, proof.publishOne(
-        REQUEST, 1, 1, new PublicationCost(1), () -> true, guard -> fail()).status());
+    assertEquals(
+        Status.REJECTED,
+        proof.publishOne(REQUEST, 1, 1, new PublicationCost(1), () -> true, guard -> fail()).status());
   }
 
   @Test
@@ -56,8 +57,9 @@ class RecipeSearchSessionTest {
     Object[] source = {original};
     proof.observeConnection(new Object(), true, () -> true, () -> source[0] == original);
     source[0] = new Object();
-    assertEquals(Status.REJECTED, proof.publishOne(
-        REQUEST, 2, 2, new PublicationCost(1), () -> true, guard -> fail()).status());
+    assertEquals(
+        Status.REJECTED,
+        proof.publishOne(REQUEST, 2, 2, new PublicationCost(1), () -> true, guard -> fail()).status());
   }
 
   @Test
@@ -71,8 +73,12 @@ class RecipeSearchSessionTest {
       });
     }
     var publicationCost = new PublicationCost(1);
-    assertEquals(new Progress(Status.REJECTED, 0), proof.publishOne(REQUEST, 1, 1, publicationCost, () -> true, guard -> fail()));
-    assertEquals(new Progress(Status.PENDING, 0), proof.publishOne(REQUEST, 1, 4, publicationCost, () -> true, guard -> fail()));
+    assertEquals(
+        new Progress(Status.REJECTED, 0),
+        proof.publishOne(REQUEST, 1, 1, publicationCost, () -> true, guard -> fail()));
+    assertEquals(
+        new Progress(Status.PENDING, 0),
+        proof.publishOne(REQUEST, 1, 4, publicationCost, () -> true, guard -> fail()));
     assertEquals(0, reads.get());
     assertEquals(
         new Progress(Status.REJECTED, 1),
@@ -99,7 +105,32 @@ class RecipeSearchSessionTest {
     }));
     assertEquals(1, reads.get());
     proof.observeConnection(hatch, false, () -> false);
-    assertEquals(new Progress(Status.REJECTED, 0), proof.publishOne(REQUEST, 2, 2, publicationCost, () -> true, guard -> fail()));
+    assertEquals(
+        new Progress(Status.REJECTED, 0),
+        proof.publishOne(REQUEST, 2, 2, publicationCost, () -> true, guard -> fail()));
+  }
+
+  @Test
+  void connectionProofKeepsFalseObservationsAndDistinctEqualSources() {
+    var proof = new RecipeSearchResource.ReplenishmentProof();
+    var disconnected = new String("equal-source");
+    var connected = new String("equal-source");
+    var reads = new AtomicInteger();
+    proof.observeConnection(disconnected, false, () -> {
+      reads.incrementAndGet();
+      return false;
+    });
+    proof.observeConnection(disconnected, false, () -> fail("A repeated false observation must share its check"));
+    proof.observeConnection(connected, true, () -> {
+      reads.incrementAndGet();
+      return true;
+    });
+    assertEquals(
+        new Progress(Status.READY, 3),
+        proof.publishOne(REQUEST, 3, 3, new PublicationCost(1), () -> true, guard -> new Progress(Status.READY, 1)));
+    assertEquals(2, reads.get());
+    proof.observeConnection(disconnected, true, () -> true);
+    assertFalse(proof.current());
   }
 
   @Test
@@ -118,8 +149,12 @@ class RecipeSearchSessionTest {
     };
 
     var publicationCost = new PublicationCost(1);
-    assertEquals(new Progress(Status.REJECTED, 0), proof.publishOne(REQUEST, 1, 1, publicationCost, () -> true, publish));
-    assertEquals(new Progress(Status.PENDING, 0), proof.publishOne(REQUEST, 1, 2, publicationCost, () -> true, publish));
+    assertEquals(
+        new Progress(Status.REJECTED, 0),
+        proof.publishOne(REQUEST, 1, 1, publicationCost, () -> true, publish));
+    assertEquals(
+        new Progress(Status.PENDING, 0),
+        proof.publishOne(REQUEST, 1, 2, publicationCost, () -> true, publish));
     assertEquals(0, reads.get());
     assertEquals(0, publications.get());
     assertEquals(new Progress(Status.READY, 2), proof.publishOne(REQUEST, 2, 2, publicationCost, () -> true, publish));
@@ -148,7 +183,9 @@ class RecipeSearchSessionTest {
       secondReads.incrementAndGet();
       return true;
     });
-    assertEquals(new Progress(Status.READY, 2), scoped.publishOne(firstKey, 2, 2, publicationCost, () -> true, publish));
+    assertEquals(
+        new Progress(Status.READY, 2),
+        scoped.publishOne(firstKey, 2, 2, publicationCost, () -> true, publish));
     assertEquals(1, firstReads.get());
     assertEquals(0, secondReads.get());
 
@@ -164,7 +201,9 @@ class RecipeSearchSessionTest {
       return true;
     });
     shared.shareDeficitCredit();
-    assertEquals(new Progress(Status.READY, 3), shared.publishOne(firstKey, 3, 3, publicationCost, () -> true, publish));
+    assertEquals(
+        new Progress(Status.READY, 3),
+        shared.publishOne(firstKey, 3, 3, publicationCost, () -> true, publish));
     assertEquals(1, allFirstReads.get());
     assertEquals(1, allSecondReads.get());
   }
@@ -187,13 +226,9 @@ class RecipeSearchSessionTest {
       return new Progress(Status.READY, 1);
     };
 
-    assertEquals(new Progress(Status.REJECTED, 1), proof.publishOne(
-        REQUEST,
-        2,
-        2,
-        new PublicationCost(1),
-        () -> true,
-        publish));
+    assertEquals(
+        new Progress(Status.REJECTED, 1),
+        proof.publishOne(REQUEST, 2, 2, new PublicationCost(1), () -> true, publish));
     assertEquals(1, reads.get());
     assertEquals(0, publications.get());
 
@@ -201,13 +236,9 @@ class RecipeSearchSessionTest {
     boundary.observeExpiry(10, () -> 10);
     assertTrue(boundary.current(), "A proof remains current at its inclusive expiry tick");
     boundary.observeConnection(hatch, true, () -> true);
-    assertEquals(new Progress(Status.READY, 2), boundary.publishOne(
-        REQUEST,
-        2,
-        2,
-        new PublicationCost(1),
-        () -> true,
-        guard -> {
+    assertEquals(
+        new Progress(Status.READY, 2),
+        boundary.publishOne(REQUEST, 2, 2, new PublicationCost(1), () -> true, guard -> {
           assertTrue(guard.getAsBoolean());
           return new Progress(Status.READY, 1);
         }));
@@ -223,11 +254,12 @@ class RecipeSearchSessionTest {
 
   @Test
   void lockAndGroupLimitsAlsoApplyToUnindexedSearchExtensions() {
-    var recipes = new CompiledRecipeSet<ItemResourceKey>(List.of(
-        new RecipeCandidate<>("a", 4, List.of(), List.of()),
-        new RecipeCandidate<>("b", 3, List.of(), List.of()),
-        new RecipeCandidate<>("c", 2, List.of(), List.of()),
-        new RecipeCandidate<>("d", 1, List.of(), List.of())));
+    var recipes = new CompiledRecipeSet<ItemResourceKey>(
+        List.of(
+            new RecipeCandidate<>("a", 4, List.of(), List.of()),
+            new RecipeCandidate<>("b", 3, List.of(), List.of()),
+            new RecipeCandidate<>("c", 2, List.of(), List.of()),
+            new RecipeCandidate<>("d", 1, List.of(), List.of())));
     var fallback = new BitSet();
     fallback.set(0, recipes.size());
     var extensions = new RecipeSearchExtensionRegistry.Suite(List.of(), fallback, fallback, false);
@@ -243,7 +275,11 @@ class RecipeSearchSessionTest {
     var rejectedInFirstGroup = new BitSet();
     rejectedInFirstGroup.set(recipes.rankOf("a"));
     var limited = new RecipeCatalog.CandidateQuery(
-        recipes, List.of(), allowed, recipes.rankOf("c"), rejectedInFirstGroup);
+        recipes,
+        List.of(),
+        allowed,
+        recipes.rankOf("c"),
+        rejectedInFirstGroup);
     while (!limited.complete()) {
       limited.advance(1);
     }
@@ -252,23 +288,31 @@ class RecipeSearchSessionTest {
 
   @Test
   void indexedInputExtensionsDoNotGetReaddedToTheUnindexedFallback() {
-    var recipes = new CompiledRecipeSet<ItemResourceKey>(List.of(
-        new RecipeCandidate<>("known", 2, List.of(), List.of()),
-        new RecipeCandidate<>("unknown", 1, List.of(), List.of())));
+    var recipes = new CompiledRecipeSet<ItemResourceKey>(
+        List.of(
+            new RecipeCandidate<>("known", 2, List.of(), List.of()),
+            new RecipeCandidate<>("unknown", 1, List.of(), List.of())));
     var fallback = new BitSet();
     fallback.set(1);
     var extensions = new RecipeSearchExtensionRegistry.Suite(List.of(), fallback, fallback, false);
     var filter = new RecipeCatalog.CandidateFilter(recipes, extensions, null);
-    var index = new RequiredInputIndex<>(List.of(
-        new RequiredInputIndex.RecipeInputs<>("known", List.of("present")),
-        new RequiredInputIndex.RecipeInputs<>("unknown", List.of())));
+    var index = new RequiredInputIndex<>(
+        List.of(
+            new RequiredInputIndex.RecipeInputs<>("known", List.of("present")),
+            new RequiredInputIndex.RecipeInputs<>("unknown", List.of())));
     var query = new RecipeCatalog.CandidateQuery(
-        recipes, List.of(new RequiredInputQuery<>(index, Set.of("present"))), filter, recipes.size(), null);
+        recipes,
+        List.of(new RequiredInputQuery<>(index, Set.of("present"))),
+        filter,
+        recipes.size(),
+        null);
     while (!query.complete()) {
       query.advance(1);
     }
 
-    assertEquals(List.of("known", "unknown"), query.candidates().stream().map(RecipeCandidate::id).toList(),
+    assertEquals(
+        List.of("known", "unknown"),
+        query.candidates().stream().map(RecipeCandidate::id).toList(),
         "An extension without a proven condition remains an unanchored candidate");
   }
 
@@ -283,8 +327,7 @@ class RecipeSearchSessionTest {
     var extensions = new RecipeSearchExtensionRegistry.Suite(List.of(), new BitSet(), new BitSet(), false);
     var filter = new RecipeCatalog.CandidateFilter(recipes, extensions, null);
     var inputs = candidates.stream()
-        .map(candidate -> new RequiredInputIndex.RecipeInputs<String>(candidate.id(), List.of()))
-        .toList();
+        .map(candidate -> new RequiredInputIndex.RecipeInputs<String>(candidate.id(), List.of())).toList();
     var index = new RequiredInputIndex<>(inputs);
     var inputQuery = new RequiredInputQuery<>(index, Set.of());
     var query = new RecipeCatalog.CandidateQuery(recipes, List.of(inputQuery), filter, count, null);
@@ -317,11 +360,12 @@ class RecipeSearchSessionTest {
     fallback.set(3);
     var extensions = new RecipeSearchExtensionRegistry.Suite(List.of(), new BitSet(), fallback, false);
     var filter = new RecipeCatalog.CandidateFilter(recipes, extensions, null);
-    var index = new RequiredInputIndex<>(List.of(
-        new RequiredInputIndex.RecipeInputs<>("rank_0", List.of("present")),
-        new RequiredInputIndex.RecipeInputs<>("rank_1", List.of("missing")),
-        new RequiredInputIndex.RecipeInputs<>("rank_2", List.of("present")),
-        new RequiredInputIndex.RecipeInputs<>("rank_3", List.of("missing"))));
+    var index = new RequiredInputIndex<>(
+        List.of(
+            new RequiredInputIndex.RecipeInputs<>("rank_0", List.of("present")),
+            new RequiredInputIndex.RecipeInputs<>("rank_1", List.of("missing")),
+            new RequiredInputIndex.RecipeInputs<>("rank_2", List.of("present")),
+            new RequiredInputIndex.RecipeInputs<>("rank_3", List.of("missing"))));
     var inputQuery = new RequiredInputQuery<>(index, Set.of("present"));
     var query = new RecipeCatalog.CandidateQuery(recipes, List.of(inputQuery), filter, recipes.size(), null);
 
@@ -333,7 +377,8 @@ class RecipeSearchSessionTest {
     }
 
     assertTrue(work >= 4);
-    assertEquals(List.of("rank_0", "rank_2"),
+    assertEquals(
+        List.of("rank_0", "rank_2"),
         query.candidates().stream().map(RecipeCandidate::id).toList(),
         "Unknown extension proof must not bypass another sound resource condition");
   }

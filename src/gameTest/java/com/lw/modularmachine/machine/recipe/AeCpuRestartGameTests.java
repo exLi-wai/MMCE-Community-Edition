@@ -68,7 +68,10 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.minecraft.world.item.Item;
 
-/** Real CPU and native Interface requester links persist in world files across two JVMs. */
+/**
+ * Real CPU and native Interface requester links persist in world files across
+ * two JVMs.
+ */
 @GameTestHolder("mmcece_ae_cpu_restart")
 @PrefixGameTestTemplate(false)
 public final class AeCpuRestartGameTests {
@@ -95,13 +98,20 @@ public final class AeCpuRestartGameTests {
 
   @GameTest(template = "empty16", batch = BATCH, timeoutTicks = 1200)
   public static void nativeCpuRequesterAndPaidMirrorRunRestoreFromAnotherJvm(GameTestHelper helper) {
-    helper.assertTrue(Mods.AE2.isLoaded(), "This restart fixture requires the actual AE CPU and native Interface requester");
+    helper.assertTrue(
+        Mods.AE2.isLoaded(),
+        "This restart fixture requires the actual AE CPU and native Interface requester");
     var phase = System.getProperty("mmcece.aeCpuRestart.phase", "");
-    helper.assertTrue(phase.equals("save") || phase.equals("restore"),
+    helper.assertTrue(
+        phase.equals("save") || phase.equals("restore"),
         "Run save and restore in two separate JVMs with mmcece.aeCpuRestart.phase");
     counters = new Counters();
-    RecipeLifecycleEvents.register(OBSERVER,
-        EnumSet.of(RecipeLifecycleEvents.Type.STARTED, RecipeLifecycleEvents.Type.TICK, RecipeLifecycleEvents.Type.FINISHED),
+    RecipeLifecycleEvents.register(
+        OBSERVER,
+        EnumSet.of(
+            RecipeLifecycleEvents.Type.STARTED,
+            RecipeLifecycleEvents.Type.TICK,
+            RecipeLifecycleEvents.Type.FINISHED),
         context -> {
           if (!context.controllerPosition().equals(ORIGIN) || !context.machine().equals(MACHINE)) {
             return;
@@ -125,53 +135,50 @@ public final class AeCpuRestartGameTests {
 
   private static void save(GameTestHelper helper) {
     var scenario = new Scenario(helper, true);
-    helper.startSequence()
-        .thenWaitUntil(scenario::nodesReady)
-        .thenWaitUntil(scenario::networkReady)
-        .thenExecute(scenario::requestFromNativeInterface)
-        .thenWaitUntil(scenario::deliveryReady)
-        .thenExecute(scenario::allowProduction)
-        .thenWaitUntil(scenario::running)
-        .thenExecute(scenario::pauseProduction)
-        .thenExecuteAfter(8, scenario::saveCheckpoint)
-        .thenSucceed();
+    helper.startSequence().thenWaitUntil(scenario::nodesReady).thenWaitUntil(scenario::networkReady)
+        .thenExecute(scenario::requestFromNativeInterface).thenWaitUntil(scenario::deliveryReady)
+        .thenExecute(scenario::allowProduction).thenWaitUntil(scenario::running).thenExecute(scenario::pauseProduction)
+        .thenExecuteAfter(8, scenario::saveCheckpoint).thenSucceed();
   }
 
   private static void restore(GameTestHelper helper) {
     var level = helper.getLevel();
     var data = marker(level).data;
-    helper.assertTrue(data.getInt("schema") == 1 && data.getString("phase").equals("saved")
+    helper.assertTrue(
+        data.getInt("schema") == 1
+            && data.getString("phase").equals("saved")
             && data.getLong("pid") != ProcessHandle.current().pid(),
         "Restore must read the completed save marker from a different JVM");
     // GameTestServer creates new PrimaryLevelData. Clock calibration is part of
     // this controlled fixture, separate from normal DedicatedServer acceptance.
     long initialTick = level.getGameTime();
-    level.getServer().getWorldData().overworldData().setGameTime(Math.max(initialTick, Math.addExact(data.getLong("saved_tick"), 1)));
+    level.getServer().getWorldData().overworldData()
+        .setGameTime(Math.max(initialTick, Math.addExact(data.getLong("saved_tick"), 1)));
     var scenario = new Scenario(helper, false);
-    helper.assertValueEqual(level.getDirectSignalTo(ORIGIN), 15,
+    helper.assertValueEqual(
+        level.getDirectSignalTo(ORIGIN),
+        15,
         "The saved ceiling lever must keep the original paid run paused before verification");
-    helper.startSequence()
-        .thenWaitUntil(scenario::nodesReady)
-        .thenWaitUntil(scenario::networkReady)
-        .thenExecuteAfter(8, () -> scenario.verifyCheckpoint(data))
-        .thenExecute(scenario::allowProduction)
-        .thenWaitUntil(scenario::nativeOutputReady)
-        .thenExecute(scenario::installImporter)
-        .thenWaitUntil(scenario::importerReady)
-        .thenExecute(scenario::connectImporter)
-        .thenWaitUntil(() -> scenario.completed(data))
-        .thenExecuteAfter(80, () -> {
+    helper.startSequence().thenWaitUntil(scenario::nodesReady).thenWaitUntil(scenario::networkReady)
+        .thenExecuteAfter(8, () -> scenario.verifyCheckpoint(data)).thenExecute(scenario::allowProduction)
+        .thenWaitUntil(scenario::nativeOutputReady).thenExecute(scenario::installImporter)
+        .thenWaitUntil(scenario::importerReady).thenExecute(scenario::connectImporter)
+        .thenWaitUntil(() -> scenario.completed(data)).thenExecuteAfter(80, () -> {
           scenario.completed(data);
           var complete = data.copy();
           complete.putString("phase", "restored");
           complete.putLong("restored_pid", ProcessHandle.current().pid());
           marker(level).replace(complete);
-          ModularMachine.LOGGER.info("MMCE_AE_CPU_RESTART phase=restore pid={} savedPid={} job={} run={} remainingTicks={} requester=ae_interface delivered=1 noReplay=true controlledClockInitial={}",
-              ProcessHandle.current().pid(), data.getLong("pid"), data.getUUID("job"), data.getCompound("run").getUUID("run_id"),
-              DURATION - data.getCompound("run").getInt("progress"), initialTick);
+          ModularMachine.LOGGER.info(
+              "MMCE_AE_CPU_RESTART phase=restore pid={} savedPid={} job={} run={} remainingTicks={} requester=ae_interface delivered=1 noReplay=true controlledClockInitial={}",
+              ProcessHandle.current().pid(),
+              data.getLong("pid"),
+              data.getUUID("job"),
+              data.getCompound("run").getUUID("run_id"),
+              DURATION - data.getCompound("run").getInt("progress"),
+              initialTick);
           level.setChunkForced(ORIGIN.getX() >> 4, ORIGIN.getZ() >> 4, false);
-        })
-        .thenSucceed();
+        }).thenSucceed();
   }
 
   private static final class Scenario {
@@ -200,20 +207,27 @@ public final class AeCpuRestartGameTests {
             }
           }
         }
-        level.setBlockAndUpdate(ORIGIN, MachineControllerBlock.withOrientation(
-            MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+        level.setBlockAndUpdate(
+            ORIGIN,
+            MachineControllerBlock
+                .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
         level.setBlockAndUpdate(ORIGIN.offset(-1, 0, 1), MachineRegistries.ME_PATTERN_MIRROR.get().defaultBlockState());
         level.setBlockAndUpdate(ORIGIN.offset(1, 0, 1), MachineRegistries.ME_PATTERN_MIRROR.get().defaultBlockState());
-        level.setBlockAndUpdate(ORIGIN.offset(0, 0, 2), MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+        level.setBlockAndUpdate(
+            ORIGIN.offset(0, 0, 2),
+            MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
         // Drive's north/front face cannot connect. A real east-side cable spine
         // connects every block and restores the topology without injected links.
-        level.setBlockAndUpdate(ORIGIN.offset(-5, 0, 0), MachineRegistries.ME_PATTERN_PROVIDER.get().defaultBlockState());
+        level.setBlockAndUpdate(
+            ORIGIN.offset(-5, 0, 0),
+            MachineRegistries.ME_PATTERN_PROVIDER.get().defaultBlockState());
         level.setBlockAndUpdate(ORIGIN.offset(-5, 0, 1), AEBlocks.DRIVE.block().defaultBlockState());
         level.setBlockAndUpdate(ORIGIN.offset(-5, 0, 2), AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState());
         level.setBlockAndUpdate(ORIGIN.offset(-5, 0, 3), AEBlocks.INTERFACE.block().defaultBlockState());
         level.setBlockAndUpdate(ORIGIN.offset(-5, 0, 4), AEBlocks.CRAFTING_STORAGE_1K.block().defaultBlockState());
       }
-      helper.assertTrue(level.getBlockEntity(ORIGIN) instanceof MachineControllerBlockEntity
+      helper.assertTrue(
+          level.getBlockEntity(ORIGIN) instanceof MachineControllerBlockEntity
               && level.getBlockEntity(ORIGIN.offset(-5, 0, 3)) instanceof InterfaceBlockEntity,
           "The complete original controller and native requester must exist in the world files");
       controller = (MachineControllerBlockEntity) level.getBlockEntity(ORIGIN);
@@ -236,19 +250,23 @@ public final class AeCpuRestartGameTests {
         requester.getMainNode().setOwningPlayerId(owner);
         cpu.getMainNode().setOwningPlayerId(owner);
         for (int z = 0; z <= 4; z++) {
-          var cable = PartHelper.setPart(level, ORIGIN.offset(-4, 0, z), null, player, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+          var cable = PartHelper
+              .setPart(level, ORIGIN.offset(-4, 0, z), null, player, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
           helper.assertTrue(cable != null, "Install the physical transparent glass cable at spine index " + z);
           cable.getMainNode().setOwningPlayerId(owner);
         }
         bind(first);
         bind(second);
         controller.bindMachine(MACHINE);
-        helper.assertTrue(drive.getInternalInventory().insertItem(0, AEItems.ITEM_CELL_1K.stack(), false).isEmpty()
+        helper.assertTrue(
+            drive.getInternalInventory().insertItem(0, AEItems.ITEM_CELL_1K.stack(), false).isEmpty()
                 && drive.getInternalInventory().insertItem(1, AEItems.FLUID_CELL_1K.stack(), false).isEmpty(),
             "The real drive must accept actual empty item and fluid cells");
-        provider.patternInventory().setStackInSlot(0, PatternDetailsHelper.encodeProcessingPattern(
-            List.of(new GenericStack(IRON, 2), new GenericStack(GOLD, 2), new GenericStack(WATER, DURATION)),
-            List.of(new GenericStack(DIAMOND, 1))));
+        provider.patternInventory().setStackInSlot(
+            0,
+            PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(IRON, 2), new GenericStack(GOLD, 2), new GenericStack(WATER, DURATION)),
+                List.of(new GenericStack(DIAMOND, 1))));
       }
     }
 
@@ -261,13 +279,20 @@ public final class AeCpuRestartGameTests {
     }
 
     private void nodesReady() {
-      helper.assertTrue(providerNode() != null && drive.getMainNode().getNode() != null && power.getMainNode().getNode() != null
-              && requester.getMainNode().getNode() != null && cpu.getMainNode().getNode() != null
-              && cpu.getCluster() != null && !cpu.getCluster().isDestroyed(),
+      helper.assertTrue(
+          providerNode() != null
+              && drive.getMainNode().getNode() != null
+              && power.getMainNode().getNode() != null
+              && requester.getMainNode().getNode() != null
+              && cpu.getMainNode().getNode() != null
+              && cpu.getCluster() != null
+              && !cpu.getCluster().isDestroyed(),
           "All actual AE nodes and the saved CPU must initialize");
       for (int z = 0; z <= 4; z++) {
-        var cable = PartHelper.getPart(AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT), helper.getLevel(), ORIGIN.offset(-4, 0, z), null);
-        helper.assertTrue(cable != null && cable.getGridNode() != null,
+        var cable = PartHelper
+            .getPart(AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT), helper.getLevel(), ORIGIN.offset(-4, 0, z), null);
+        helper.assertTrue(
+            cable != null && cable.getGridNode() != null,
             "The original physical glass cable and its real grid node must initialize at spine index " + z);
       }
     }
@@ -277,40 +302,62 @@ public final class AeCpuRestartGameTests {
         StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
       }
       helper.assertTrue(controller.canCommitStructure(), "Both real mirrors must obtain the current structural proof");
-      MachineRecipeService.catalogFor(controller).ifPresent(catalog -> PatternProductionService.observe(controller, catalog));
+      PatternProductionService.observe(controller);
       var grid = grid();
       assertJoined("drive", drive.getMainNode().getNode(), grid);
       assertJoined("power", power.getMainNode().getNode(), grid);
       assertJoined("requester", requester.getMainNode().getNode(), grid);
       assertJoined("cpu", cpu.getMainNode().getNode(), grid);
       for (int z = 0; z <= 4; z++) {
-        var cable = PartHelper.getPart(AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT), helper.getLevel(), ORIGIN.offset(-4, 0, z), null);
+        var cable = PartHelper
+            .getPart(AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT), helper.getLevel(), ORIGIN.offset(-4, 0, z), null);
         assertJoined("cable[" + z + "]", cable.getGridNode(), grid);
       }
-      helper.assertTrue(grid.getEnergyService().isNetworkPowered(),
+      helper.assertTrue(
+          grid.getEnergyService().isNetworkPowered(),
           "The physical restored grid must receive actual creative-cell power; " + nodeDiagnostic(providerNode()));
-      helper.assertTrue(provider.connection().active(), "The real provider must be active; " + nodeDiagnostic(providerNode()));
-      helper.assertTrue(requester.getMainNode().isActive(),
-          "The native requester must have real power and a channel; " + nodeDiagnostic(requester.getMainNode().getNode()));
-      helper.assertTrue(cpu.getCluster().isActive() && grid.getCraftingService().getCpus().contains(cpu.getCluster()),
-          "The real CPU must be active and registered on the same physical grid; " + nodeDiagnostic(cpu.getMainNode().getNode())
-              + ", cpuActive=" + cpu.getCluster().isActive() + ", registered=" + grid.getCraftingService().getCpus().contains(cpu.getCluster()));
-      helper.assertTrue(grid.getCraftingService().isCraftable(DIAMOND), "The native recipe proof must publish the exact actual AE pattern");
-      helper.assertTrue(PatternProductionService.sources(controller).stream().filter(source -> source.container() == null).count() == 1,
+      helper.assertTrue(
+          provider.connection().active(),
+          "The real provider must be active; " + nodeDiagnostic(providerNode()));
+      helper.assertTrue(
+          requester.getMainNode().isActive(),
+          "The native requester must have real power and a channel; " + nodeDiagnostic(
+              requester.getMainNode().getNode()));
+      helper.assertTrue(
+          cpu.getCluster().isActive() && grid.getCraftingService().getCpus().contains(cpu.getCluster()),
+          "The real CPU must be active and registered on the same physical grid; " + nodeDiagnostic(
+              cpu.getMainNode().getNode()) + ", cpuActive=" + cpu.getCluster()
+                  .isActive() + ", registered=" + grid.getCraftingService().getCpus().contains(cpu.getCluster()));
+      helper.assertTrue(
+          grid.getCraftingService().isCraftable(DIAMOND),
+          "The native recipe proof must publish the exact actual AE pattern");
+      helper.assertTrue(
+          PatternProductionService.sources(controller).stream().filter(source -> source.container() == null)
+              .count() == 1,
           "Both saved mirrors must expose exactly one physical provider storage view");
     }
 
     private void requestFromNativeInterface() {
       var inventory = grid().getStorageService().getInventory();
       var action = IActionSource.ofMachine(requester.getInterfaceLogic());
-      helper.assertValueEqual(inventory.insert(IRON, 2, Actionable.MODULATE, action), 2L, "Seed exactly two actual iron ingots");
-      helper.assertValueEqual(inventory.insert(GOLD, 2, Actionable.MODULATE, action), 2L, "Seed exactly two actual gold ingots");
-      helper.assertValueEqual(inventory.insert(WATER, DURATION, Actionable.MODULATE, action), (long) DURATION,
+      helper.assertValueEqual(
+          inventory.insert(IRON, 2, Actionable.MODULATE, action),
+          2L,
+          "Seed exactly two actual iron ingots");
+      helper.assertValueEqual(
+          inventory.insert(GOLD, 2, Actionable.MODULATE, action),
+          2L,
+          "Seed exactly two actual gold ingots");
+      helper.assertValueEqual(
+          inventory.insert(WATER, DURATION, Actionable.MODULATE, action),
+          (long) DURATION,
           "Seed exactly the complete actual CPU tick-fluid demand");
-      helper.assertTrue(requester.getInterfaceLogic().getUpgrades().insertItem(0, AEItems.CRAFTING_CARD.stack(), false).isEmpty(),
+      helper.assertTrue(
+          requester.getInterfaceLogic().getUpgrades().insertItem(0, AEItems.CRAFTING_CARD.stack(), false).isEmpty(),
           "Install a native Interface Crafting Card rather than a test requester service");
       requester.getInterfaceLogic().getConfig().setStack(0, new GenericStack(DIAMOND, 1));
-      helper.assertTrue(diamondsInRequester() == 0 && diamondsInOutput() == 0,
+      helper.assertTrue(
+          diamondsInRequester() == 0 && diamondsInOutput() == 0,
           "The native requester must begin without its configured product");
     }
 
@@ -321,41 +368,64 @@ public final class AeCpuRestartGameTests {
       var job = PatternJobs.get(helper.getLevel()).job(link.getCraftingID());
       var scope = provider.state().current(0).orElseThrow().resources();
       var receipt = scope.receipts().get(link.getCraftingID());
-      helper.assertTrue(job != null && job.status() == JobStatus.ACTIVE && receipt != null,
+      helper.assertTrue(
+          job != null && job.status() == JobStatus.ACTIVE && receipt != null,
           "Real CPU execution has not created its own exact receipt through the actual Mixin");
-      var completeInputs = Map.of(itemKey(Items.IRON_INGOT), 2L, itemKey(Items.GOLD_INGOT), 2L, waterKey(), (long) DURATION);
-      helper.assertTrue(!link.isCanceled() && !link.isDone() && !link.isStandalone()
+      var completeInputs = Map
+          .of(itemKey(Items.IRON_INGOT), 2L, itemKey(Items.GOLD_INGOT), 2L, waterKey(), (long) DURATION);
+      helper.assertTrue(
+          !link.isCanceled()
+              && !link.isDone()
+              && !link.isStandalone()
               && cpu.getCluster().craftingLogic.getLastLink().getCraftingID().equals(link.getCraftingID())
               && job.cpu().position().equals(cpu.getCluster().getBoundsMin())
-              && receipt.status() == JobStatus.ACTIVE && receipt.delivered().equals(completeInputs)
-              && receipt.remaining().equals(completeInputs) && receipt.runs().isEmpty()
-              && scope.unowned().isEmpty() && scope.unownedRuns().isEmpty() && controller.runningRecipe().isEmpty(),
+              && receipt.status() == JobStatus.ACTIVE
+              && receipt.delivered().equals(completeInputs)
+              && receipt.remaining().equals(completeInputs)
+              && receipt.runs().isEmpty()
+              && scope.unowned().isEmpty()
+              && scope.unownedRuns().isEmpty()
+              && controller.runningRecipe().isEmpty(),
           "The native requester, actual CPU and complete exact receipt must share one nonterminal job before startup");
       assertMeInputsEmpty();
     }
 
     private void running() {
-      helper.assertTrue(controller.runningRecipe().filter(run -> run.progress() >= 4 && run.progress() < DURATION).isPresent(),
+      helper.assertTrue(
+          controller.runningRecipe().filter(run -> run.progress() >= 4 && run.progress() < DURATION).isPresent(),
           "The actual controller has not paid the first four real ticks from its CPU receipt");
     }
 
     private void pauseProduction() {
-      helper.getLevel().setBlockAndUpdate(ORIGIN.below(), Blocks.LEVER.defaultBlockState()
-          .setValue(LeverBlock.FACE, AttachFace.CEILING).setValue(LeverBlock.POWERED, true));
-      helper.assertValueEqual(helper.getLevel().getDirectSignalTo(ORIGIN), 15,
+      helper.getLevel().setBlockAndUpdate(
+          ORIGIN.below(),
+          Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.CEILING)
+              .setValue(LeverBlock.POWERED, true));
+      helper.assertValueEqual(
+          helper.getLevel().getDirectSignalTo(ORIGIN),
+          15,
           "A powered ceiling lever must actually pause the native controller with strong signal");
     }
 
     private void allowProduction() {
       helper.getLevel().setBlockAndUpdate(ORIGIN.below(), Blocks.AIR.defaultBlockState());
-      helper.assertValueEqual(helper.getLevel().getDirectSignalTo(ORIGIN), 0, "Release the actual strong-signal production gate");
+      helper.assertValueEqual(
+          helper.getLevel().getDirectSignalTo(ORIGIN),
+          0,
+          "Release the actual strong-signal production gate");
     }
 
     private void saveCheckpoint() {
       var level = helper.getLevel();
       var run = controller.runningRecipe().orElseThrow();
-      helper.assertTrue(run.progress() >= 4 && run.progress() < DURATION && counters.started == 1
-              && counters.ticks == run.progress() && counters.finished == 0 && diamondsInRequester() == 0 && diamondsInOutput() == 0,
+      helper.assertTrue(
+          run.progress() >= 4
+              && run.progress() < DURATION
+              && counters.started == 1
+              && counters.ticks == run.progress()
+              && counters.finished == 0
+              && diamondsInRequester() == 0
+              && diamondsInOutput() == 0,
           "Save a genuine in-progress paid CPU run without any delivered product");
       assertPaidReceipt(run);
       var data = new CompoundTag();
@@ -382,8 +452,13 @@ public final class AeCpuRestartGameTests {
       drive.setChanged();
       power.setChanged();
       requester.setChanged();
-      ModularMachine.LOGGER.info("MMCE_AE_CPU_RESTART phase=save pid={} job={} run={} progress={} provider={} slot={} requester=ae_interface",
-          ProcessHandle.current().pid(), link.getCraftingID(), run.runId(), run.progress(), provider.providerId(),
+      ModularMachine.LOGGER.info(
+          "MMCE_AE_CPU_RESTART phase=save pid={} job={} run={} progress={} provider={} slot={} requester=ae_interface",
+          ProcessHandle.current().pid(),
+          link.getCraftingID(),
+          run.runId(),
+          run.progress(),
+          provider.providerId(),
           provider.state().current(0).orElseThrow().address());
     }
 
@@ -391,28 +466,48 @@ public final class AeCpuRestartGameTests {
       var level = helper.getLevel();
       var run = controller.runningRecipe().orElseThrow();
       var requested = requester.getInterfaceLogic().getRequestedJobs();
-      helper.assertTrue(requested.size() == 1, "The real Interface BE must restore exactly one native requester link from disk");
+      helper.assertTrue(
+          requested.size() == 1,
+          "The real Interface BE must restore exactly one native requester link from disk");
       link = requested.iterator().next();
       var cpuLink = cpu.getCluster().craftingLogic.getLastLink();
-      helper.assertTrue(link.getCraftingID().equals(data.getUUID("job")) && cpuLink != null
+      helper.assertTrue(
+          link.getCraftingID().equals(data.getUUID("job"))
+              && cpuLink != null
               && cpuLink.getCraftingID().equals(data.getUUID("job"))
-              && linkData(link).equals(data.getCompound("requester_link")) && linkData(cpuLink).equals(data.getCompound("cpu_link"))
+              && linkData(link).equals(data.getCompound("requester_link"))
+              && linkData(cpuLink).equals(data.getCompound("cpu_link"))
               && interfaceData().equals(data.getCompound("interface"))
-              && !link.isCanceled() && !link.isDone() && !cpuLink.isCanceled() && !cpuLink.isDone() && cpu.getCluster().isBusy(),
+              && !link.isCanceled()
+              && !link.isDone()
+              && !cpuLink.isCanceled()
+              && !cpuLink.isDone()
+              && cpu.getCluster().isBusy(),
           "Both actual native CPU/requester links, Interface config/storage/upgrades and nonterminal status must survive the JVM");
-      helper.assertTrue(run.save().equals(data.getCompound("run")) && controller.patternRunSources().save().equals(data.get("source"))
+      helper.assertTrue(
+          run.save().equals(data.getCompound("run"))
+              && controller.patternRunSources().save().equals(data.get("source"))
               && provider.state().save().equals(data.get("provider"))
-              && PatternJobs.get(level).save(new CompoundTag(), level.registryAccess()).equals(data.getCompound("jobs")),
+              && PatternJobs.get(level).save(new CompoundTag(), level.registryAccess())
+                  .equals(data.getCompound("jobs")),
           "Disk loading must preserve the complete frozen run, sidecar, stable provider slot/generation/receipt/hold and CPU job authority");
-      helper.assertTrue(mirrorData(first).equals(data.getCompound("first")) && mirrorData(second).equals(data.getCompound("second"))
-              && first.resolveProvider().orElseThrow() == provider && second.resolveProvider().orElseThrow() == provider,
+      helper.assertTrue(
+          mirrorData(first).equals(data.getCompound("first"))
+              && mirrorData(second).equals(data.getCompound("second"))
+              && first.resolveProvider().orElseThrow() == provider
+              && second.resolveProvider().orElseThrow() == provider,
           "Both stable saved mirror references and revisions must still resolve their original provider");
-      helper.assertTrue(counters.started == 0 && counters.ticks == 0 && counters.finished == 0
-              && diamondsInRequester() == 0 && diamondsInOutput() == 0,
+      helper.assertTrue(
+          counters.started == 0
+              && counters.ticks == 0
+              && counters.finished == 0
+              && diamondsInRequester() == 0
+              && diamondsInOutput() == 0,
           "World loading and real network restoration must not replay startup, tick payment, finish or delivery");
       assertPaidReceipt(run);
       assertMeInputsEmpty();
-      helper.assertTrue(PatternJobs.canStart(level, link.getCraftingID()),
+      helper.assertTrue(
+          PatternJobs.canStart(level, link.getCraftingID()),
           "Restored persisted authority must resolve the real same-ID live CPU link rather than a fabricated test receipt");
     }
 
@@ -420,24 +515,34 @@ public final class AeCpuRestartGameTests {
       var scope = provider.state().current(0).orElseThrow().resources();
       var receipt = scope.receipts().get(link.getCraftingID());
       var remaining = Map.of(waterKey(), (long) (DURATION - run.progress()));
-      helper.assertTrue(receipt != null && receipt.status() == JobStatus.ACTIVE && receipt.remaining().equals(remaining)
-              && receipt.runs().equals(Set.of(run.runId())) && scope.physical().equals(remaining)
-              && scope.unowned().isEmpty() && scope.unownedRuns().isEmpty() && scope.receipts().size() == 1,
+      helper.assertTrue(
+          receipt != null
+              && receipt.status() == JobStatus.ACTIVE
+              && receipt.remaining().equals(remaining)
+              && receipt.runs().equals(Set.of(run.runId()))
+              && scope.physical().equals(remaining)
+              && scope.unowned().isEmpty()
+              && scope.unownedRuns().isEmpty()
+              && scope.receipts().size() == 1,
           "Exactly the actual CPU receipt must retain all future fluid fees and the sole paid run hold");
       var source = PatternRunSources.source(controller, run);
-      helper.assertTrue(source != null && source.provider() == provider && source.current(),
+      helper.assertTrue(
+          source != null && source.provider() == provider && source.current(),
           "The frozen paid source must resolve the original stable provider after both mirror gateways deduplicate");
     }
 
     private void nativeOutputReady() {
-      helper.assertTrue(controller.runningRecipe().isEmpty() && diamondsInOutput() == 1 && diamondsInRequester() == 0,
+      helper.assertTrue(
+          controller.runningRecipe().isEmpty() && diamondsInOutput() == 1 && diamondsInRequester() == 0,
           "The restored native ticker must complete exactly one real diamond before automatic return");
-      helper.assertTrue(!link.isDone() && !link.isCanceled() && cpu.getCluster().isBusy(),
+      helper.assertTrue(
+          !link.isDone() && !link.isCanceled() && cpu.getCluster().isBusy(),
           "The native CPU/requester order must still await the actual produced item returning to ME");
     }
 
     private void installImporter() {
-      importer = PartHelper.setPart(helper.getLevel(), output.getBlockPos().east(), Direction.WEST, player, AEParts.IMPORT_BUS.get());
+      importer = PartHelper
+          .setPart(helper.getLevel(), output.getBlockPos().east(), Direction.WEST, player, AEParts.IMPORT_BUS.get());
       helper.assertTrue(importer != null, "Place a real Import Bus addressing the actual output inventory");
       importer.getMainNode().setOwningPlayerId(IPlayerRegistry.getPlayerId(player));
     }
@@ -454,16 +559,32 @@ public final class AeCpuRestartGameTests {
       var job = PatternJobs.get(helper.getLevel()).job(data.getUUID("job"));
       var scope = provider.state().current(0).orElseThrow().resources();
       var receipt = scope.receipts().get(data.getUUID("job"));
-      helper.assertTrue(importer.getGridNode().getGrid() == grid() && importer.getMainNode().isActive() && importer.isPowered()
-              && link.isDone() && !link.isCanceled() && job != null && job.status() == JobStatus.COMPLETED
-              && !cpu.getCluster().isBusy() && requester.getInterfaceLogic().getRequestedJobs().isEmpty()
-              && diamondsInRequester() == 1 && diamondsInOutput() == 0,
+      helper.assertTrue(
+          importer.getGridNode().getGrid() == grid()
+              && importer.getMainNode().isActive()
+              && importer.isPowered()
+              && link.isDone()
+              && !link.isCanceled()
+              && job != null
+              && job.status() == JobStatus.COMPLETED
+              && !cpu.getCluster().isBusy()
+              && requester.getInterfaceLogic().getRequestedJobs().isEmpty()
+              && diamondsInRequester() == 1
+              && diamondsInOutput() == 0,
           "Actual automatic import must finish the restored CPU order and deliver one product to the native Interface exactly once");
-      helper.assertTrue(controller.runningRecipe().isEmpty() && counters.started == 0 && counters.finished == 1
+      helper.assertTrue(
+          controller.runningRecipe().isEmpty()
+              && counters.started == 0
+              && counters.finished == 1
               && counters.ticks == DURATION - data.getCompound("run").getInt("progress")
-              && scope.receipts().size() == 1 && receipt != null && receipt.status() == JobStatus.COMPLETED
-              && receipt.remaining().isEmpty() && receipt.runs().isEmpty() && scope.physical().isEmpty()
-              && scope.unowned().isEmpty() && scope.unownedRuns().isEmpty()
+              && scope.receipts().size() == 1
+              && receipt != null
+              && receipt.status() == JobStatus.COMPLETED
+              && receipt.remaining().isEmpty()
+              && receipt.runs().isEmpty()
+              && scope.physical().isEmpty()
+              && scope.unowned().isEmpty()
+              && scope.unownedRuns().isEmpty()
               && ((CompoundTag) controller.patternRunSources().save()).getList("sources", 10).isEmpty(),
           "Only remaining ticks may pay after restart; finish, receipt hold/source release and terminal proof must occur once without unowned conversion");
       assertMeInputsEmpty();
@@ -471,29 +592,34 @@ public final class AeCpuRestartGameTests {
 
     private void assertMeInputsEmpty() {
       var stock = grid().getStorageService().getInventory().getAvailableStacks();
-      helper.assertTrue(stock.get(IRON) == 0 && stock.get(GOLD) == 0 && stock.get(WATER) == 0 && stock.get(DIAMOND) == 0,
+      helper.assertTrue(
+          stock.get(IRON) == 0 && stock.get(GOLD) == 0 && stock.get(WATER) == 0 && stock.get(DIAMOND) == 0,
           "Real ME inputs must remain withdrawn once and no extra product may remain outside the native requester");
     }
 
     private void assertJoined(String name, IGridNode node, IGrid expected) {
-      helper.assertTrue(node.getGrid() == expected,
-          "Physical node " + name + " must join the provider grid without test-created links; actual=" + nodeDiagnostic(node)
-              + ", provider=" + nodeDiagnostic(providerNode()));
+      helper.assertTrue(
+          node.getGrid() == expected,
+          "Physical node " + name + " must join the provider grid without test-created links; actual=" + nodeDiagnostic(
+              node) + ", provider=" + nodeDiagnostic(providerNode()));
     }
 
     private String nodeDiagnostic(IGridNode node) {
       if (node == null) {
         return "node=null";
       }
-      return "owner=" + node.getOwner().getClass().getSimpleName() + ", grid=" + System.identityHashCode(node.getGrid())
-          + ", gridSize=" + node.getGrid().size() + ", active=" + node.isActive() + ", powered=" + node.isPowered()
-          + ", booted=" + node.hasGridBooted() + ", channels=" + node.meetsChannelRequirements()
-          + ", connectedSides=" + node.getConnectedSides() + ", links=" + node.getConnections().size();
+      return "owner=" + node.getOwner().getClass().getSimpleName() + ", grid=" + System
+          .identityHashCode(node.getGrid()) + ", gridSize=" + node.getGrid().size() + ", active=" + node
+              .isActive() + ", powered=" + node.isPowered() + ", booted=" + node.hasGridBooted() + ", channels=" + node
+                  .meetsChannelRequirements() + ", connectedSides=" + node
+                      .getConnectedSides() + ", links=" + node.getConnections().size();
     }
 
     private long diamondsInRequester() {
       var stack = requester.getInterfaceLogic().getStorage().getStack(0);
-      helper.assertTrue(stack == null || DIAMOND.equals(stack.what()), "The native requester slot must contain only the configured actual product");
+      helper.assertTrue(
+          stack == null || DIAMOND.equals(stack.what()),
+          "The native requester slot must contain only the configured actual product");
       return stack == null ? 0 : stack.amount();
     }
 
@@ -509,11 +635,13 @@ public final class AeCpuRestartGameTests {
     }
 
     private PatternResourceKey waterKey() {
-      return PatternResourceKey.capture(new NetworkPortResource.Fluid(new FluidStack(Fluids.WATER, 1)), helper.getLevel().registryAccess());
+      return PatternResourceKey
+          .capture(new NetworkPortResource.Fluid(new FluidStack(Fluids.WATER, 1)), helper.getLevel().registryAccess());
     }
 
     private PatternResourceKey itemKey(Item item) {
-      return PatternResourceKey.capture(new NetworkPortResource.Item(new ItemStack(item)), helper.getLevel().registryAccess());
+      return PatternResourceKey
+          .capture(new NetworkPortResource.Item(new ItemStack(item)), helper.getLevel().registryAccess());
     }
 
     private CompoundTag interfaceData() {
@@ -523,13 +651,20 @@ public final class AeCpuRestartGameTests {
     }
 
     private CompoundTag mirrorData(PatternMirrorBlockEntity mirror) {
-      return mirror.saveWithoutMetadata(helper.getLevel().registryAccess()).getCompound(PatternMirrorBlockEntity.DATA_TAG);
+      return mirror.saveWithoutMetadata(helper.getLevel().registryAccess())
+          .getCompound(PatternMirrorBlockEntity.DATA_TAG);
     }
 
     private void bind(PatternMirrorBlockEntity mirror) {
       player.setPos(mirror.getBlockPos().getCenter());
-      helper.assertTrue(mirror.bind(player, mirror.bindingRevision(), new PatternProviderReference(
-          helper.getLevel().dimension().location(), provider.getBlockPos(), provider.providerId())),
+      helper.assertTrue(
+          mirror.bind(
+              player,
+              mirror.bindingRevision(),
+              new PatternProviderReference(
+                  helper.getLevel().dimension().location(),
+                  provider.getBlockPos(),
+                  provider.providerId())),
           "Bind a real mirror using nearby-player permissions and the current binding revision");
     }
   }

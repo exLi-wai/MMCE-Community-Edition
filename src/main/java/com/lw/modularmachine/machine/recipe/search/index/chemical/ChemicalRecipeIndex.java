@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.LinkedHashSet;
+import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
 
 /**
  * Necessary chemical identity and selector anchors for startup inputs.
@@ -26,29 +26,23 @@ public final class ChemicalRecipeIndex {
     this(recipeIds, inputs, boundGroups, ignored -> List.of());
   }
 
-  private ChemicalRecipeIndex(
-      List<String> recipeIds,
-      Map<String, List<ChemicalRequirement>> inputs,
-      Function<String, List<RecipeSearchBinding.ChemicalGroup>> boundGroups,
-      Function<String, List<List<RecipeSearchBinding.ChemicalGroup>>> boundClauses) {
+  private ChemicalRecipeIndex(List<String> recipeIds, Map<String, List<ChemicalRequirement>> inputs, Function<String, List<RecipeSearchBinding.ChemicalGroup>> boundGroups, Function<String, List<List<RecipeSearchBinding.ChemicalGroup>>> boundClauses) {
     var requirements = new ArrayList<RequiredInputIndex.RecipeInputGroups<ChemicalResourceKey>>(recipeIds.size());
     for (var recipeId : recipeIds) {
       var conditions = new ArrayList<List<ChemicalResourceKey>>();
-      // Native admission still requires every declared row before frozen chance sampling.
+      // Native admission still requires every declared row before frozen chance
+      // sampling.
       for (var input : inputs.getOrDefault(recipeId, List.of())) {
         conditions.add(List.of(new ChemicalResourceKey(input.chemical(), input.selector())));
       }
       for (var group : boundGroups.apply(recipeId)) {
-        conditions.add(group.alternatives().stream()
-            .map(id -> new ChemicalResourceKey(id, group.selector()))
-            .distinct()
-            .toList());
+        conditions.add(
+            group.alternatives().stream().map(id -> new ChemicalResourceKey(id, group.selector())).distinct().toList());
       }
       for (var clause : boundClauses.apply(recipeId)) {
-        var alternatives = new LinkedHashSet<ChemicalResourceKey>();
+        var alternatives = new ObjectLinkedOpenHashSet<ChemicalResourceKey>();
         for (var group : clause) {
-          group.alternatives().stream()
-              .map(id -> new ChemicalResourceKey(id, group.selector()))
+          group.alternatives().stream().map(id -> new ChemicalResourceKey(id, group.selector()))
               .forEach(alternatives::add);
         }
         if (!alternatives.isEmpty()) {
@@ -60,10 +54,7 @@ public final class ChemicalRecipeIndex {
     this.inputs = RequiredInputIndex.grouped(requirements);
   }
 
-  public static ChemicalRecipeIndex withBoundClauses(
-      List<String> recipeIds,
-      Map<String, List<ChemicalRequirement>> inputs,
-      Function<String, List<List<RecipeSearchBinding.ChemicalGroup>>> boundClauses) {
+  public static ChemicalRecipeIndex withBoundClauses(List<String> recipeIds, Map<String, List<ChemicalRequirement>> inputs, Function<String, List<List<RecipeSearchBinding.ChemicalGroup>>> boundClauses) {
     return new ChemicalRecipeIndex(recipeIds, inputs, ignored -> List.of(), boundClauses);
   }
 

@@ -54,11 +54,18 @@ public sealed interface ItemInputMatcher permits ItemInputMatcher.Exact, ItemInp
   }
 
   record Exact(RecipeStackPrototype prototype) implements ItemInputMatcher {
-    private static final MapCodec<Exact> CODEC = Codec.lazyInitialized(() -> ItemStack.SINGLE_ITEM_CODEC)
-        .xmap(Exact::new, value -> value.prototype().item().orElseThrow()).fieldOf("stack");
+    private static final MapCodec<Exact> CODEC = RecordCodecBuilder.mapCodec(
+        instance -> instance
+            .group(
+                Codec.lazyInitialized(() -> ItemStack.SINGLE_ITEM_CODEC).fieldOf("stack")
+                    .forGetter(value -> value.prototype().item().orElseThrow()),
+                RecipeStackPrototype.COMPONENT_OPS.forGetter(ignored -> NbtOps.INSTANCE))
+            .apply(
+                instance,
+                (stack, ops) -> new Exact(RecipeStackPrototype.of(Optional.of(stack), Optional.empty()).capture(ops))));
 
     public Exact(ItemStack stack) {
-      this(RecipeStackPrototype.of(Optional.of(stack.copyWithCount(1)), Optional.empty()).capture(NbtOps.INSTANCE));
+      this(RecipeStackPrototype.of(Optional.of(stack.copyWithCount(1)), Optional.empty()));
     }
 
     public Exact {
@@ -114,16 +121,19 @@ public sealed interface ItemInputMatcher permits ItemInputMatcher.Exact, ItemInp
 
     @Override
     public List<ItemStack> candidates() {
-      return List.of(new ItemStack(BuiltInRegistries.ITEM.getOptional(id)
-          .orElseThrow(() -> new IllegalArgumentException("Unknown item matcher: " + id))));
+      return List.of(
+          new ItemStack(
+              BuiltInRegistries.ITEM.getOptional(id)
+                  .orElseThrow(() -> new IllegalArgumentException("Unknown item matcher: " + id))));
     }
   }
 
   record Tag(ResourceLocation id, List<ResourceLocation> members) implements ItemInputMatcher {
-    private static final MapCodec<Tag> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
-        ResourceLocation.CODEC.fieldOf("id").forGetter(Tag::id),
-        ResourceLocation.CODEC.listOf(0, MAX_MEMBERS).optionalFieldOf("members", List.of()).forGetter(Tag::members))
-        .apply(instance, Tag::new));
+    private static final MapCodec<Tag> CODEC = RecordCodecBuilder.mapCodec(
+        instance -> instance.group(
+            ResourceLocation.CODEC.fieldOf("id").forGetter(Tag::id),
+            ResourceLocation.CODEC.listOf(0, MAX_MEMBERS).optionalFieldOf("members", List.of()).forGetter(Tag::members))
+            .apply(instance, Tag::new));
 
     public Tag(ResourceLocation id) {
       this(id, List.of());

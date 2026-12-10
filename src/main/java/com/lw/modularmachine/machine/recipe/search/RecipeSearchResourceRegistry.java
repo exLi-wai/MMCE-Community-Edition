@@ -11,6 +11,10 @@ import com.lw.modularmachine.api.recipe.EmberRecipeData;
 import com.lw.modularmachine.api.recipe.LaserRecipeData;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
 import com.lw.modularmachine.machine.recipe.resource.buffered.BufferedRecipeResources;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntList;
+import it.unimi.dsi.fastutil.ints.IntLists;
+import it.unimi.dsi.fastutil.objects.Object2IntLinkedOpenHashMap;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -88,7 +92,7 @@ public final class RecipeSearchResourceRegistry {
     }
   }
 
-  record Suite(List<RecipeSearchResource> strategies, Map<String, List<Integer>> byRecipe, boolean externalStrategies) {
+  record Suite(List<RecipeSearchResource> strategies, Map<String, IntList> byRecipe, boolean externalStrategies) {
   }
 
   static synchronized Suite compile(RecipeCatalog catalog) {
@@ -121,7 +125,8 @@ public final class RecipeSearchResourceRegistry {
           }
         }
       }
-      if (!catalog.fluidInputRequirements(candidate.id()).isEmpty() || !catalog.guaranteedFluidOutputs(candidate.id()).isEmpty()) {
+      if (!catalog.fluidInputRequirements(candidate.id()).isEmpty()
+          || !catalog.guaranteedFluidOutputs(candidate.id()).isEmpty()) {
         ids.add(RecipeResourceDefinitions.FLUID.id());
       }
       // Public necessary conditions need the same captured physical queries
@@ -142,17 +147,24 @@ public final class RecipeSearchResourceRegistry {
       perRecipe.put(candidate.id(), ids);
     }
     var compiled = new ArrayList<RecipeSearchResource>(frozen.size());
-    var indices = new LinkedHashMap<ResourceLocation, Integer>();
+    var indices = new Object2IntLinkedOpenHashMap<ResourceLocation>();
     for (var registration : frozen) {
       if (active.contains(registration.id())) {
         indices.put(registration.id(), compiled.size());
         compiled.add(Objects.requireNonNull(registration.factory().compile(catalog), "compiled resource search"));
       }
     }
-    var masks = new HashMap<Set<ResourceLocation>, List<Integer>>();
-    var byRecipe = new LinkedHashMap<String, List<Integer>>();
-    perRecipe.forEach((id, mask) -> byRecipe.put(id, masks.computeIfAbsent(mask, keys ->
-            indices.entrySet().stream().filter(entry -> keys.contains(entry.getKey())).map(Map.Entry::getValue).toList())));
+    var masks = new HashMap<Set<ResourceLocation>, IntList>();
+    var byRecipe = new LinkedHashMap<String, IntList>();
+    perRecipe.forEach((id, mask) -> byRecipe.put(id, masks.computeIfAbsent(mask, keys -> {
+      var selected = new IntArrayList(keys.size());
+      for (var entry : indices.object2IntEntrySet()) {
+        if (keys.contains(entry.getKey())) {
+          selected.add(entry.getIntValue());
+        }
+      }
+      return IntLists.unmodifiable(selected);
+    })));
 
     return new Suite(List.copyOf(compiled), Map.copyOf(byRecipe), !BUILT_INS.containsAll(supported));
   }

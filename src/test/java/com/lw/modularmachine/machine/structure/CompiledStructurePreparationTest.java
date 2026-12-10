@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
+import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -137,6 +138,17 @@ class CompiledStructurePreparationTest {
     for (int i = 0; i < 3; i++) {
       assertTrue(pattern.groupFor(pattern.position(i)) >= 0);
     }
+  }
+
+  @Test
+  void publishedPrimitiveIndicesRejectResizingWithoutChangingTheLayout() {
+    var pattern = new CompiledStructure(definition(false), BlockPos.ZERO, MachineOrientation.IDENTITY);
+    var indices = (IntList) pattern.recipePartIndices();
+    var expected = indices.toIntArray();
+    assertFalse(indices.isEmpty());
+    assertThrows(UnsupportedOperationException.class, () -> indices.size(0));
+    assertThrows(UnsupportedOperationException.class, () -> indices.subList(0, 1).size(0));
+    assertArrayEquals(expected, ((IntList) pattern.recipePartIndices()).toIntArray());
   }
 
   @Test
