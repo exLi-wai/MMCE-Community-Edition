@@ -14,8 +14,8 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
-import com.lw.modularmachine.integration.thaumaturge.PipeEssentiaHatch;
+import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
+import com.lw.modularmachine.blockentity.thaumaturge.PipeEssentiaHatch;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchInvalidation;
@@ -43,7 +43,7 @@ import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import com.lw.modularmachine.integration.thaumaturge.EssentiaHatch;
+import com.lw.modularmachine.blockentity.thaumaturge.EssentiaHatch;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**

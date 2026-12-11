@@ -1,6 +1,6 @@
 package com.lw.modularmachine.item;
 
-import com.lw.modularmachine.blockentity.PatternMirrorBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.Tag;

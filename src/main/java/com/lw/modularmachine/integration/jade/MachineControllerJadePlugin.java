@@ -2,9 +2,9 @@ package com.lw.modularmachine.integration.jade;
 
 import com.lw.modularmachine.block.FactoryControllerBlock;
 import com.lw.modularmachine.block.MachineControllerBlock;
-import com.lw.modularmachine.block.NetworkPortBlock;
-import com.lw.modularmachine.block.PatternMirrorBlock;
-import com.lw.modularmachine.block.PatternProviderBlock;
+import com.lw.modularmachine.block.ae2.NetworkPortBlock;
+import com.lw.modularmachine.block.ae2.PatternMirrorBlock;
+import com.lw.modularmachine.block.ae2.PatternProviderBlock;
 import snownee.jade.api.IWailaClientRegistration;
 import snownee.jade.api.IWailaCommonRegistration;
 import snownee.jade.api.IWailaPlugin;

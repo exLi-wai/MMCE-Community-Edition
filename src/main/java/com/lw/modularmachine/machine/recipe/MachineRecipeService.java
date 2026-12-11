@@ -255,7 +255,6 @@ public final class MachineRecipeService {
         entry -> entry.getKey() != manager
             && ACTIVE.values().stream().noneMatch(active -> active.manager == entry.getKey()));
     PREPARED.put(manager, candidate);
-    StructureService.commitStagedDefinitions(server, manager);
   }
 
   /**
@@ -624,7 +623,18 @@ public final class MachineRecipeService {
     ServerThreadGuard.require(server, "Machine recipe catalog accessed");
     var manager = server.getRecipeManager();
     var prepared = PREPARED.get(manager);
-    if (prepared == null || prepared.structureEpoch() != StructureService.definitionEpoch()) {
+    if (prepared == null) {
+      return null;
+    }
+    // A recipe listener can finish before a later resource listener rejects
+    // the reload. Commit the paired structure generation only after this
+    // manager has become the server's live manager.
+    try {
+      StructureService.commitStagedDefinitions(server, manager);
+    } catch (IllegalStateException stale) {
+      return null;
+    }
+    if (prepared.structureEpoch() != StructureService.definitionEpoch()) {
       return null;
     }
     var view = manager.getRecipes();

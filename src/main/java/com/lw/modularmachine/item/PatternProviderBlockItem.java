@@ -1,6 +1,6 @@
 package com.lw.modularmachine.item;
 
-import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;

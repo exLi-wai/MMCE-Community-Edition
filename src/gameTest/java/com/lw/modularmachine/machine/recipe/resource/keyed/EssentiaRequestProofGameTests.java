@@ -1,7 +1,6 @@
 package com.lw.modularmachine.machine.recipe.resource.keyed;
 
-import com.lw.modularmachine.integration.thaumaturge.EssentiaHatch;
-import com.lw.modularmachine.integration.thaumaturge.PipeEssentiaHatch;
+import com.lw.modularmachine.blockentity.thaumaturge.PipeEssentiaHatch;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.ReplenishmentProof;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;

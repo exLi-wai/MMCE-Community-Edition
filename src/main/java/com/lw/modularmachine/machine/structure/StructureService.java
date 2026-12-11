@@ -180,7 +180,7 @@ public final class StructureService {
 
   /** Commit only after recipe compilation and validation has completed. */
   public static synchronized void commitStagedDefinitions(MinecraftServer server, RecipeManager target) {
-    var pending = PENDING_DEFINITIONS.remove(target);
+    var pending = PENDING_DEFINITIONS.get(target);
     if (pending == null) {
       return;
     }
@@ -188,6 +188,7 @@ public final class StructureService {
       throw new IllegalStateException("Machine definitions changed while the recipe generation was staged");
     }
     replaceDefinitions(server, target, pending.definitions());
+    PENDING_DEFINITIONS.remove(target);
   }
 
   /** Drop a candidate when the matching recipe generation is rejected. */
@@ -932,7 +933,12 @@ public final class StructureService {
   public static synchronized void onServerAboutToStart(ServerAboutToStartEvent event) {
     var server = event.getServer();
     // World loading completes the initial reload before a server instance exists.
-    if (startupManager.get() == server.getRecipeManager()) {
+    var manager = server.getRecipeManager();
+    var pending = PENDING_DEFINITIONS.get(manager);
+    if (pending != null && pending.owner() == null) {
+      PENDING_DEFINITIONS.put(manager, new PendingDefinitions(server, pending.baseEpoch(), pending.definitions()));
+    }
+    if (startupManager.get() == manager) {
       definitionOwner = server;
     }
     startupManager.clear();

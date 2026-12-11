@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.network.pattern;
 
-import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.core.HolderLookup;

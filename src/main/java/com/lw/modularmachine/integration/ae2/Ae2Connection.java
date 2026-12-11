@@ -12,7 +12,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.storage.StorageHelper;
 import appeng.api.util.AECableType;
 import com.lw.modularmachine.api.component.ChemicalStackData;
-import com.lw.modularmachine.blockentity.NetworkPortBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
 import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
 import java.util.function.Function;
 import net.minecraft.core.Direction;

@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.recipe;
 
 import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.machine.network.pattern.PatternContainerRef;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.machine.structure.StructureService.StructureSubject;

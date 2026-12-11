@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.network;
 
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.blockentity.NetworkPortBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
 import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.IdentityHashMap;

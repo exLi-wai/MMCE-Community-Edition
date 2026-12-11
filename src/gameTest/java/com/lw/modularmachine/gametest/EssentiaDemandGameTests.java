@@ -1,7 +1,7 @@
 package com.lw.modularmachine.gametest;
 
-import com.lw.modularmachine.integration.thaumaturge.EssentiaHatch;
-import com.lw.modularmachine.integration.thaumaturge.PipeEssentiaHatch;
+import com.lw.modularmachine.blockentity.thaumaturge.EssentiaHatch;
+import com.lw.modularmachine.blockentity.thaumaturge.PipeEssentiaHatch;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 import net.minecraft.core.BlockPos;

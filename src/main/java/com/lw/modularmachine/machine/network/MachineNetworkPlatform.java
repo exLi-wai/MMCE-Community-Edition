@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.network;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
-import com.lw.modularmachine.blockentity.NetworkPortBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
 import java.util.Objects;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;

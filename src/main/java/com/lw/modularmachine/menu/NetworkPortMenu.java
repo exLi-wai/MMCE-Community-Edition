@@ -1,6 +1,6 @@
 package com.lw.modularmachine.menu;
 
-import com.lw.modularmachine.blockentity.NetworkPortBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
 import com.lw.modularmachine.machine.network.NetworkPortRecipePlan;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;

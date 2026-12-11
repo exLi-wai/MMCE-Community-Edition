@@ -136,7 +136,7 @@ public class MachinePortBlock extends BaseEntityBlock {
   }
 
   private void appendFluidTooltip(List<Component> tooltip) {
-    tooltip.add(Component.translatable("tooltip.mmcece.fluid_hatch.capacity", tier.capacity()).withStyle(ChatFormatting.GRAY));
+    tooltip.add(Component.translatable("tooltip.mmcece.fluid_hatch.capacity", fluidCapacity()).withStyle(ChatFormatting.GRAY));
     appendInputGroupTooltip(tooltip);
   }
 

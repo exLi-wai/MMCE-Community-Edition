@@ -10,7 +10,7 @@ import com.lw.modularmachine.block.FactoryControllerBlock;
 import com.lw.modularmachine.block.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
-import com.lw.modularmachine.integration.neovitae.MeteorHatchBlockEntity;
+import com.lw.modularmachine.blockentity.neovitae.MeteorHatchBlockEntity;
 import com.lw.modularmachine.machine.recipe.MeteorRunFixtures;
 import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;

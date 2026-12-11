@@ -1,5 +1,7 @@
 package com.lw.modularmachine.integration.thaumaturge;
 
+import com.lw.modularmachine.block.thaumaturge.EssentiaHatchBlock;
+import com.lw.modularmachine.blockentity.thaumaturge.EssentiaHatch;
 import com.leclowndu93150.thaumaturge.api.aspect.AspectComponents;
 import com.leclowndu93150.thaumaturge.api.items.GogglesAccess;
 import com.leclowndu93150.thaumaturge.content.research.pool.AspectPools;

@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe;
 
-import com.lw.modularmachine.integration.astral.StarlightHatch;
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
 import com.lw.modularmachine.integration.astral.StarlightOutputTestAccess;
 import hellfirepvp.astralsorcery.common.starlight.transmission.StarlightTransmissionPacket;
 import net.minecraft.world.level.block.Blocks;

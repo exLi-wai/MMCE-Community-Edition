@@ -1039,7 +1039,7 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
 
   @Override
   public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
-    if (!schemaSupported()) {
+    if (player.isSpectator() || !schemaSupported()) {
       return null;
     }
     if (kind.resource() != ResourceType.ITEM && player instanceof ServerPlayer serverPlayer) {

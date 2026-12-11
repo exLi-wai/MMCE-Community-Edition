@@ -1,7 +1,7 @@
 package com.lw.modularmachine.gametest;
 
 import com.breakinblocks.neovitae.common.entity.projectile.EntityMeteor;
-import com.lw.modularmachine.integration.neovitae.MeteorHatchBlockEntity;
+import com.lw.modularmachine.blockentity.neovitae.MeteorHatchBlockEntity;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 import net.minecraft.core.BlockPos;

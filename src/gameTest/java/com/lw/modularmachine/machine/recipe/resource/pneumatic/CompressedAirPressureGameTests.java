@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.resource.pneumatic;
 
 import com.lw.modularmachine.api.recipe.CompressedAirRecipeData.Amount;
-import com.lw.modularmachine.integration.pneumaticcraft.CompressedAirHatchBlockEntity;
+import com.lw.modularmachine.blockentity.pneumaticcraft.CompressedAirHatchBlockEntity;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;

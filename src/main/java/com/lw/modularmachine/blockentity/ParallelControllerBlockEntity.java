@@ -204,6 +204,8 @@ public final class ParallelControllerBlockEntity extends BlockEntity implements 
 
   @Override
   public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
-    return tier.configurable() && schemaSupported() ? new ParallelControllerMenu(id, inventory, this) : null;
+    return !player.isSpectator() && tier.configurable() && schemaSupported()
+        ? new ParallelControllerMenu(id, inventory, this)
+        : null;
   }
 }

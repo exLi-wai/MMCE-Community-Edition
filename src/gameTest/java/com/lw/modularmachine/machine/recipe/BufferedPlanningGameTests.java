@@ -193,6 +193,43 @@ public final class BufferedPlanningGameTests {
   }
 
   @GameTest(template = "empty16", timeoutTicks = 140)
+  public static void exhaustedScanDrainsAllQueuedChangesBeforeRejecting(GameTestHelper helper) {
+    var owner = build(helper, false);
+    helper.runAfterDelay(2, () -> {
+      settle(helper, owner);
+      helper.assertTrue(
+          MachineRecipeService.catalogFor(owner)
+              .filter(catalog -> catalog.isCurrent() && catalog.machineId().equals(MACHINE)).isPresent(),
+          "Cold startup must publish the current machine recipe catalog");
+      var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipePorts(Set.of());
+      var inputs = hatches(source, false);
+      var plan = BufferedRecipeResources.HEAT.inputs(source, new BufferedAmountRecipeData(10, 0));
+      // Aggregate one claim, initialize the block/position cursors, capture all
+      // zero buffers and finish enumeration without making the final miss decision.
+      helper.assertTrue(
+          plan.advance(inputs.size() + 4).status() == RecipeResourcePlanning.Status.PENDING,
+          "Yield immediately after exhausting the zero-buffer scan");
+      helper.assertValueEqual(inputs.get(0).receive(1, false), 1L, "Queue a still-insufficient first update");
+      helper.assertValueEqual(inputs.get(1).receive(10, false), 10L, "Queue enough stock in a later update");
+
+      var progress = plan.advance(1);
+      helper.assertTrue(
+          progress.workUsed() == 1 && progress.status() == RecipeResourcePlanning.Status.PENDING,
+          "The first dirty observation cannot reject while a later notification is pending");
+      finish(helper, plan);
+      var participant = plan.prepared(source);
+      helper.assertTrue(
+          participant != null && participant.current() && total(inputs) == 11,
+          "All queued changes must contribute before rejecting, without paying during planning");
+      participant.acquire();
+      participant.resolve(true);
+      participant.publish();
+      helper.assertTrue(total(inputs) == 1, "The recovered selection must debit exactly the demand once");
+      helper.succeed();
+    });
+  }
+
+  @GameTest(template = "empty16", timeoutTicks = 140)
   public static void zeroOutputSpaceIsReobservedAndClosingPlanKeepsBoundWitness(GameTestHelper helper) {
     var owner = build(helper, true);
     helper.runAfterDelay(2, () -> {

@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.resource.keyed;
 
 import appeng.api.networking.GridHelper;
-import com.lw.modularmachine.integration.thaumaturge.MeEssentiaHatch;
+import com.lw.modularmachine.blockentity.appliedthaumaturge.MeEssentiaHatch;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.ReplenishmentProof;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;

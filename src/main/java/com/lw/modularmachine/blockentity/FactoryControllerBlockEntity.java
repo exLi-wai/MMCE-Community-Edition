@@ -1139,7 +1139,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
 
   @Override
   public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
-    return new FactoryControllerMenu(id, inventory, this);
+    return player.isSpectator() ? null : new FactoryControllerMenu(id, inventory, this);
   }
 
   @Override

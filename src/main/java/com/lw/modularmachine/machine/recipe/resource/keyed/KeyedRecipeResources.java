@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.recipe.resource.keyed;
 
 import com.lw.modularmachine.api.recipe.KeyedAmountRecipeData;
-import com.lw.modularmachine.integration.astral.StarlightHatch;
-import com.lw.modularmachine.integration.thaumaturge.EssentiaHatch;
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
+import com.lw.modularmachine.blockentity.thaumaturge.EssentiaHatch;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;

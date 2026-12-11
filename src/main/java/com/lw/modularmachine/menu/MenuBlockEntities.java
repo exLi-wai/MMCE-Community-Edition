@@ -10,6 +10,9 @@ final class MenuBlockEntities {
   }
 
   static <T extends BlockEntity> T read(Inventory inventory, FriendlyByteBuf data, Class<T> type, String name) {
+    if (data == null || data.readableBytes() < Long.BYTES) {
+      throw new IllegalStateException("Missing opening position for " + name + " menu");
+    }
     var entity = inventory.player.level().getBlockEntity(data.readBlockPos());
     if (type.isInstance(entity)) {
       return type.cast(entity);

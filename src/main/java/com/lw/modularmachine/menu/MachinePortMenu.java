@@ -38,6 +38,9 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
   }
 
   private static OpenData readOpenData(Inventory inventory, FriendlyByteBuf data) {
+    if (data == null) {
+      throw new IllegalStateException("Missing opening data for machine port menu");
+    }
     if (data.readVarInt() != OPEN_VERSION) {
       throw new IllegalStateException("Unsupported machine port menu version");
     }

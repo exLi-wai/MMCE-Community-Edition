@@ -1,9 +1,9 @@
 package com.lw.modularmachine.integration.jade;
 
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.blockentity.NetworkPortBlockEntity;
-import com.lw.modularmachine.blockentity.PatternMirrorBlockEntity;
-import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.Locale;

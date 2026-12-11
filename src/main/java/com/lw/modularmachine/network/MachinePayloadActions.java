@@ -21,6 +21,7 @@ final class MachinePayloadActions {
 
   static void handleResourceAction(ResourcePortActionPayload payload, IPayloadContext context) {
     if (!(context.player() instanceof ServerPlayer player)
+        || player.isSpectator()
         || !(player.containerMenu instanceof MachineResourceMenu menu)
         || !menu.stillValid(player)
         || !menu.port().getBlockPos().equals(payload.position())) {
@@ -38,6 +39,7 @@ final class MachinePayloadActions {
 
   static void handleFactoryAction(FactoryThreadActionPayload payload, IPayloadContext context) {
     if (!(context.player() instanceof ServerPlayer player)
+        || player.isSpectator()
         || !(player.containerMenu instanceof FactoryControllerMenu menu)
         || !menu.stillValid(player)
         || !menu.factory().getBlockPos().equals(payload.position())) {

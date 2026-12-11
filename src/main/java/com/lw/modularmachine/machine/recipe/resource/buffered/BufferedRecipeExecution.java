@@ -274,18 +274,30 @@ public final class BufferedRecipeExecution<D> {
         ready();
         return;
       }
-      if (!recoveries.isEmpty() && recoveries.peek().tick() <= source.level().getGameTime()) {
-        recoveries.remove().recover().run();
-        return;
-      }
-      if (!dirty.isEmpty()) {
-        var observation = dirty.removeFirst();
-        observation.queued = false;
-        if (observation.capture()) {
-          allocation = null;
-          changes.clear();
+      boolean refreshed = false;
+      // Once allocation starts, finish its bounded sweep from the captured
+      // snapshot. Later notifications stay queued; the selection is rechecked
+      // against live hatches before it can be prepared or acquired.
+      if (allocation == null) {
+        if (!recoveries.isEmpty() && recoveries.peek().tick() <= source.level().getGameTime()) {
+          recoveries.remove().recover().run();
         }
-        return;
+        if (!dirty.isEmpty()) {
+          var observation = dirty.removeFirst();
+          observation.queued = false;
+          if (observation.capture()) {
+            changes.clear();
+          }
+          refreshed = true;
+        }
+      }
+
+      if (allocation == null && captured.compareTo(BigInteger.valueOf(demand)) >= 0) {
+        remaining = demand;
+        allocation = observations.iterator();
+        if (!refreshed) {
+          return;
+        }
       }
       if (allocation != null) {
         if (remaining == 0) {
@@ -297,17 +309,20 @@ public final class BufferedRecipeExecution<D> {
             changes.add(new Change(observation.hatch, accepted));
             remaining -= accepted;
           }
+          if (remaining == 0) {
+            ready();
+          }
         } else {
           throw new IllegalStateException("Buffered snapshot allocation lost its captured total");
         }
         return;
       }
-      if (captured.compareTo(BigInteger.valueOf(demand)) >= 0) {
-        remaining = demand;
-        allocation = observations.iterator();
-        return;
-      }
       if (exhausted) {
+        // A miss is only final after all queued updates and due recoveries have
+        // been captured, one owner-budgeted step at a time.
+        if (!dirty.isEmpty() || !recoveries.isEmpty() && recoveries.peek().tick() <= source.level().getGameTime()) {
+          return;
+        }
         detachObservations();
         status = Status.REJECTED;
         return;

@@ -1,6 +1,6 @@
 package com.lw.modularmachine.integration.embers;
 
-import com.lw.modularmachine.blockentity.EmberInputHatchBlockEntity;
+import com.lw.modularmachine.blockentity.embers.EmberInputHatchBlockEntity;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.rekindled.embers.api.capabilities.EmbersCapabilities;
 import com.rekindled.embers.power.DefaultEmberCapability;

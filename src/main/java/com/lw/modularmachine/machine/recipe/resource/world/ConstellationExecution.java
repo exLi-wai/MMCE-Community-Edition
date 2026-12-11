@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.resource.world;
 
 import com.lw.modularmachine.api.recipe.ConstellationRecipeData;
-import com.lw.modularmachine.integration.astral.StarlightHatch;
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
 import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.TickOutputWork;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;

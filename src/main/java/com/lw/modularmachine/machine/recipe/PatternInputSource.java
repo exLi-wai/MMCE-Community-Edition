@@ -2,8 +2,8 @@ package com.lw.modularmachine.machine.recipe;
 
 import com.lw.modularmachine.machine.PortKind;
 import com.lw.modularmachine.api.component.ChemicalStackData;
-import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.PatternMirrorBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.machine.network.pattern.*;
 import java.util.*;
 import net.minecraft.core.BlockPos;

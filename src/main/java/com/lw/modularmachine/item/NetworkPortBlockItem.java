@@ -1,6 +1,6 @@
 package com.lw.modularmachine.item;
 
-import com.lw.modularmachine.block.NetworkPortBlock;
+import com.lw.modularmachine.block.ae2.NetworkPortBlock;
 import com.lw.modularmachine.api.component.ResourceType;
 import java.util.Map;
 import java.util.function.Predicate;

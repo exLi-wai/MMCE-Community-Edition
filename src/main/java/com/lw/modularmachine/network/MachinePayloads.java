@@ -136,7 +136,7 @@ public final class MachinePayloads {
           || !tier.matches("[a-z_]{1,32}")
           || amount < 0
           || capacity <= 0
-          || amount > capacity && kind.resource() != ResourceType.CHEMICAL
+          || amount > capacity && kind.resource() != ResourceType.CHEMICAL && kind.resource() != ResourceType.FLUID
           || transferLimit < 0
           || fluid == null
           || chemical == null

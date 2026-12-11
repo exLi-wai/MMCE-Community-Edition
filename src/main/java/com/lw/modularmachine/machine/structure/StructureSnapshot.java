@@ -2,10 +2,10 @@ package com.lw.modularmachine.machine.structure;
 
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.block.ParallelControllerBlock;
-import com.lw.modularmachine.block.PatternProviderBlock;
-import com.lw.modularmachine.block.PatternMirrorBlock;
-import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.PatternMirrorBlockEntity;
+import com.lw.modularmachine.block.ae2.PatternProviderBlock;
+import com.lw.modularmachine.block.ae2.PatternMirrorBlock;
+import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.ParallelControllerBlockEntity;
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;

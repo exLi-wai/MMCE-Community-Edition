@@ -8,6 +8,8 @@ import com.lw.modularmachine.client.recipe.MachineRecipeLayout;
 import com.lw.modularmachine.client.recipe.MachineRecipeItemChoices;
 import com.lw.modularmachine.api.recipe.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.FluidRequirement;
+import com.lw.modularmachine.api.recipe.RecipeModifier;
+import com.lw.modularmachine.api.recipe.TriggeredResourceData;
 import com.lw.modularmachine.integration.mekanism.emi.MekanismEmiIngredients;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.util.Mods;
@@ -43,8 +45,9 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
     var chemicals = recipe.chemicals();
     int itemAndFluidCount = recipe.inputs().size() + recipe.outputs().size() + recipe.fluidInputRequirements().size() + recipe.fluidOutputRequirements().size() + recipe.fluidPerTickInputs().size() + recipe.fluidPerTickOutputs().size();
     int chemicalCount = chemicals.inputs().size() + chemicals.outputs().size() + chemicals.perTick().size() + chemicals.perTickOutputs().size();
+    int triggeredCount = recipe.triggeredResources().rows().size();
     var groups = layout.itemInputGroups();
-    hasExactCosts = inputs.size() + outputs.size() == itemAndFluidCount + groups.size() + chemicalCount
+    hasExactCosts = inputs.size() + outputs.size() == itemAndFluidCount + groups.size() + chemicalCount + triggeredCount
         && inputs.stream().noneMatch(EmiIngredient::isEmpty)
         && recipe.ingredientArrays().inputs().size() == groups.size()
         && recipe.ingredientArrays().randomOutputs().isEmpty()
@@ -183,6 +186,9 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
     recipe.fluidInputRequirements().forEach(row -> result.add(NeoForgeEmiStack.of(row.stack()).setChance((float) row.chance())));
     recipe.chemicals().inputs().forEach(row -> addChemical(result, row, 1));
     recipe.chemicals().perTick().forEach(row -> addChemical(result, row, recipe.duration()));
+    recipe.triggeredResources().rows().stream()
+        .filter(row -> row.io() == RecipeModifier.Io.INPUT)
+        .forEach(row -> result.add(triggered(row)));
 
     return List.copyOf(result);
   }
@@ -194,6 +200,9 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
     recipe.fluidPerTickOutputs().forEach(row -> result.add(perTickFluid(row, recipe.duration())));
     recipe.chemicals().outputs().forEach(row -> addChemical(result, row, 1));
     recipe.chemicals().perTickOutputs().forEach(row -> addChemical(result, row, recipe.duration()));
+    recipe.triggeredResources().rows().stream()
+        .filter(row -> row.io() == RecipeModifier.Io.OUTPUT)
+        .forEach(row -> addTriggeredOutput(result, row));
 
     return List.copyOf(result);
   }
@@ -220,6 +229,36 @@ final class MachineEmiItemRecipe extends BasicEmiRecipe {
       stack.setChance((float) row.chance());
       result.add(stack);
     }
+  }
+
+  private static EmiIngredient triggered(TriggeredResourceData.Row row) {
+    return switch (row.resource()) {
+      case "item" -> {
+        var stack = EmiStack.of(row.item().orElseThrow(), row.amount()).setChance((float) row.chance());
+        yield row.match().equals("item") ? stack : stack.comparison(Comparison.compareComponents());
+      }
+      case "fluid" -> NeoForgeEmiStack.of(row.fluid().orElseThrow().copyWithAmount(Math.toIntExact(row.amount())))
+          .setChance((float) row.chance());
+      case "chemical" -> chemical(row);
+      default -> EmiStack.EMPTY;
+    };
+  }
+
+  private static void addTriggeredOutput(List<EmiStack> result, TriggeredResourceData.Row row) {
+    EmiIngredient ingredient = triggered(row);
+    if (ingredient instanceof EmiStack stack && !stack.isEmpty()) {
+      result.add(stack);
+    }
+  }
+
+  private static EmiIngredient chemical(TriggeredResourceData.Row row) {
+    var stack = chemicalStack(
+        new ChemicalRequirement(row.chemical().orElseThrow(), row.amount(), row.selector(), row.chance()));
+    if (!stack.isEmpty()) {
+      stack.setChance((float) row.chance());
+    }
+
+    return stack;
   }
 
   private static EmiStack chemicalStack(ChemicalRequirement row) {

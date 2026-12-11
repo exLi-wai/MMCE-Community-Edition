@@ -102,6 +102,137 @@ class CompressedAirRecipeExecutionTest {
   }
 
   @Test
+  void repeatedStockNotificationsDoNotStarveOneWorkPlanning() {
+    var hatch = new Port(20);
+    var plan = CompressedAirRecipeExecution.inputs(List.of(hatch), List.of(new Amount(2, 8)));
+
+    for (int tick = 0; plan.status() == RecipeResourcePlanning.Status.PENDING && tick < 100; tick++) {
+      assertEquals(1, plan.advance(1).workUsed());
+      // Reproduce a live network that reports an inventory update every tick,
+      // even while the endpoint continues to hold enough pressure.
+      hatch.setAir(20 + tick);
+    }
+
+    assertEquals(RecipeResourcePlanning.Status.READY, plan.status());
+    int before = hatch.air;
+    var payment = plan.rebindSelection();
+    assertNotNull(payment);
+    payment.acquire();
+    payment.resolve(true);
+    assertEquals(before - 8, hatch.air);
+  }
+
+  @Test
+  void refreshedStockPreservesItsAlreadyPlannedDebit() {
+    var hatch = new Port(20);
+    var plan = CompressedAirRecipeExecution.inputs(List.of(hatch), List.of(new Amount(2, 8)));
+    assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(6).status());
+
+    hatch.setAir(30);
+    var payment = finish(plan);
+    assertNotNull(payment);
+    payment.acquire();
+    payment.resolve(true);
+    assertEquals(22, hatch.air);
+  }
+
+  @Test
+  void refreshedEndpointCanBeRevisitedAfterTheAllocationCursorPassedIt() {
+    var first = new Port(0);
+    var second = new Port(0);
+    var plan = CompressedAirRecipeExecution.inputs(List.of(first, second), List.of(new Amount(2, 8)));
+    for (int step = 0; step < 8; step++) {
+      assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(1).status());
+    }
+
+    second.setAir(20);
+    var payment = finish(plan);
+    assertNotNull(payment);
+    payment.acquire();
+    payment.resolve(true);
+    assertEquals(0, first.air);
+    assertEquals(12, second.air);
+  }
+
+  @Test
+  void unchangedQueuedNotificationCannotRejectBeforeLaterReplenishmentIsRefreshed() {
+    var first = new Port(0);
+    var second = new Port(0);
+    var plan = CompressedAirRecipeExecution.inputs(List.of(first, second), List.of(new Amount(2, 8)));
+    assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(8).status());
+
+    first.setAir(0);
+    second.setAir(20);
+    assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(1).status());
+    var payment = finish(plan);
+    assertNotNull(payment);
+    payment.acquire();
+    payment.resolve(true);
+    assertEquals(0, first.air);
+    assertEquals(12, second.air);
+  }
+
+  @Test
+  void secondReplenishmentCanSatisfyPressureAfterTheFirstRemainsInsufficient() {
+    var hatch = new Port(0);
+    var plan = CompressedAirRecipeExecution.inputs(List.of(hatch), List.of(new Amount(2, 8)));
+    assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(6).status());
+
+    hatch.setAir(1);
+    assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(1).status());
+    hatch.setAir(20);
+    assertNotNull(finish(plan));
+    var payment = plan.rebindSelection();
+    assertNotNull(payment);
+    payment.acquire();
+    payment.resolve(true);
+    assertEquals(12, hatch.air);
+  }
+
+  @Test
+  void repeatedReplenishmentPreservesEachAlreadyPlannedPartialDebit() {
+    var hatch = new Port(1);
+    var plan = CompressedAirRecipeExecution.inputs(List.of(hatch), List.of(new Amount(0, 8)));
+    assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(6).status());
+    assertEquals(1, hatch.air);
+
+    hatch.setAir(3);
+    assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(1).status());
+    assertEquals(3, hatch.air);
+    hatch.setAir(20);
+    assertNotNull(finish(plan));
+    var payment = plan.rebindSelection();
+    assertNotNull(payment);
+    payment.acquire();
+    payment.resolve(true);
+    assertEquals(12, hatch.air);
+  }
+
+  @Test
+  void repeatedLowPressureChangesCannotStarveLaterFundedEndpoints() {
+    var first = new Port(0);
+    var middle = new Port(0);
+    var last = new Port(20);
+    var plan = CompressedAirRecipeExecution.inputs(List.of(first, middle, last), List.of(new Amount(2, 8)));
+    assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(8).status());
+
+    for (int step = 0; plan.status() == RecipeResourcePlanning.Status.PENDING && step < 32; step++) {
+      first.setAir((step + 1) % 2);
+      assertEquals(1, plan.advance(1).workUsed());
+    }
+
+    assertEquals(RecipeResourcePlanning.Status.READY, plan.status());
+    int firstBefore = first.air;
+    var payment = plan.rebindSelection();
+    assertNotNull(payment);
+    payment.acquire();
+    payment.resolve(true);
+    assertEquals(firstBefore, first.air);
+    assertEquals(0, middle.air);
+    assertEquals(12, last.air);
+  }
+
+  @Test
   void duplicatePhysicalEndpointsNeverContributeAnotherCopyOfInputOrOutputCapacity() {
     var hatch = new Port(20);
     hatch.space = 10;
@@ -209,6 +340,60 @@ class CompressedAirRecipeExecutionTest {
     assertEquals(26, hatch.air);
     output.resolve(false);
     assertEquals(20, hatch.air);
+  }
+
+  @Test
+  void outputRewindSkipsEndpointsAlreadySelectedForTheSamePlan() {
+    var earlier = new Port(0);
+    var later = new Port(0);
+    var finalPort = new Port(0);
+    later.space = 4;
+    finalPort.space = 4;
+    var plan = CompressedAirRecipeExecution.outputs(
+        List.of(earlier, later, finalPort), List.of(new Amount(0, 12)));
+    for (int step = 0; step < 8; step++) {
+      assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(1).status());
+    }
+
+    earlier.setSpace(4);
+    var output = finish(plan);
+    assertNotNull(output);
+    output.acquire();
+    output.resolve(true);
+
+    assertEquals(4, earlier.air);
+    assertEquals(4, later.air);
+    assertEquals(4, finalPort.air);
+  }
+
+  @Test
+  void selectedOutputEndpointCanAddNewSpaceToItsSinglePreparedChange() {
+    var hatch = new Port(0);
+    hatch.space = 4;
+    var plan = CompressedAirRecipeExecution.outputs(List.of(hatch), List.of(new Amount(0, 8)));
+    assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(5).status());
+
+    hatch.setSpace(8);
+    assertNotNull(finish(plan));
+    var output = plan.rebindSelection();
+    assertNotNull(output, "The same physical endpoint must have one combined output change");
+    output.acquire();
+    assertEquals(8, hatch.air);
+    output.resolve(false);
+    assertEquals(0, hatch.air);
+  }
+
+  @Test
+  void selectedOutputEndpointOnlyCountsSpaceBeyondItsPlannedReservation() {
+    var hatch = new Port(0);
+    hatch.space = 4;
+    var plan = CompressedAirRecipeExecution.outputs(List.of(hatch), List.of(new Amount(0, 8)));
+    assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(5).status());
+
+    hatch.setSpace(6);
+    assertNull(finish(plan));
+    assertEquals(RecipeResourcePlanning.Status.REJECTED, plan.status());
+    assertEquals(0, hatch.air);
   }
 
   @Test

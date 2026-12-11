@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe;
 
-import com.lw.modularmachine.integration.astral.StarlightHatch;
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
 import hellfirepvp.astralsorcery.common.linking.Linkable;
 import hellfirepvp.astralsorcery.common.starlight.api.TransmissionSourceNode;
 import hellfirepvp.astralsorcery.common.starlight.transmission.StarlightTransmissionChain;

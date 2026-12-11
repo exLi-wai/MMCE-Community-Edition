@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe;
 
 import com.breakinblocks.neovitae.common.item.BloodOrbItem;
-import com.lw.modularmachine.integration.neovitae.LifeEssenceHatchBlockEntity;
+import com.lw.modularmachine.blockentity.neovitae.LifeEssenceHatchBlockEntity;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 import net.minecraft.core.BlockPos;

@@ -37,7 +37,7 @@ public final class UpgradeBusMenu extends AbstractContainerMenu {
   }
 
   public int upgradeSlots() {
-    return bus.tier().slots();
+    return bus.slotCount();
   }
 
   public UpgradeBusPayloads.Status status() {
@@ -81,7 +81,7 @@ public final class UpgradeBusMenu extends AbstractContainerMenu {
       return ItemStack.EMPTY;
     }
     var original = slot.getItem().copy();
-    int busSlots = bus.tier().slots();
+    int busSlots = bus.slotCount();
     if (!PlayerInventorySlots
         .moveBetweenMachineAndPlayer(slot.getItem(), index, busSlots, slots.size(), this::moveItemStackTo)) {
       return ItemStack.EMPTY;

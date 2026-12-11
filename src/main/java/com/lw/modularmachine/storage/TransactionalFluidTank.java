@@ -109,6 +109,13 @@ public final class TransactionalFluidTank extends FluidTank {
       readAllowed();
     }
 
+    // A capacity reduction may leave valid saved contents above the new
+    // limit. Do not let FluidTank's free-space calculation produce a negative
+    // fill amount and replace those contents with a truncated stack.
+    if (fluid.getAmount() > capacity) {
+      return 0;
+    }
+
     return super.fill(resource, action);
   }
 

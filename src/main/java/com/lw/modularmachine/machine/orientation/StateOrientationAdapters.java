@@ -140,14 +140,26 @@ public final class StateOrientationAdapters {
         Map<String, Property<?>> properties = new LinkedHashMap<>();
         for (BlockReference reference : entry.getValue()) {
           for (PropertyReference required : reference.properties()) {
-            Property<?> property = block.getStateDefinition().getProperty(required.name());
-            if (property == null) {
-              throw new JsonParseException(required.path() + ": Unknown block property: " + required.name());
+            try {
+              Property<?> property = block.getStateDefinition().getProperty(required.name());
+              if (property == null) {
+                throw new JsonParseException(required.path() + ": Unknown block property: " + required.name());
+              }
+              Comparable<?> parsed = property.getValue(required.literal()).orElseThrow(
+                  () -> new JsonParseException(required.path() + ": Invalid property value: " + required.literal()));
+              properties.put(required.name(), property);
+              literals.computeIfAbsent(required.name(), ignored -> new LinkedHashMap<>()).put(required.literal(), parsed);
+            } catch (JsonParseException | IllegalArgumentException invalid) {
+              // This snapshot is shared by every machine that references the
+              // block. Keep valid properties/literals so one bad declaration
+              // cannot make another machine treat the whole block as missing.
+              // The bad declaration still fails when its uncaptured value is
+              // resolved during definition compilation.
+              LOGGER.warn(
+                  "Machine definition requests an invalid property on block {} ({}); rejecting only declarations using it",
+                  id,
+                  invalid.getMessage());
             }
-            Comparable<?> parsed = property.getValue(required.literal()).orElseThrow(
-                () -> new JsonParseException(required.path() + ": Invalid property value: " + required.literal()));
-            properties.put(required.name(), property);
-            literals.computeIfAbsent(required.name(), ignored -> new LinkedHashMap<>()).put(required.literal(), parsed);
           }
         }
         Map<String, PropertySnapshot> snapshots = new LinkedHashMap<>();

@@ -733,7 +733,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
 
   @Override
   public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
-    return new MachineControllerMenu(id, inventory, this);
+    return player.isSpectator() ? null : new MachineControllerMenu(id, inventory, this);
   }
 
   public void bindMachine(ResourceLocation id) {

@@ -973,7 +973,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
 
   @Override
   public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
-    return schemaSupported() ? new UpgradeBusMenu(id, inventory, this) : null;
+    return player.isSpectator() || !schemaSupported() ? null : new UpgradeBusMenu(id, inventory, this);
   }
 
   @Override

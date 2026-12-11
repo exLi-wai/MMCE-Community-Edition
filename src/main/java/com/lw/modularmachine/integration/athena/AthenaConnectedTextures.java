@@ -219,9 +219,9 @@ public final class AthenaConnectedTextures {
 
     private static int tileSelection(CtmState state) {
       return CtmUtils.getTexture(state.up(), state.left(), state.upLeft()) | CtmUtils
-          .getTexture(state.up(), state.right(), state.upRight()) << 3 | CtmUtils
-              .getTexture(state.down(), state.left(), state.downLeft()) << 6 | CtmUtils
-                  .getTexture(state.down(), state.right(), state.downRight()) << 9;
+                     .getTexture(state.up(), state.right(), state.upRight()) << 3 | CtmUtils
+                     .getTexture(state.down(), state.left(), state.downLeft()) << 6 | CtmUtils
+                     .getTexture(state.down(), state.right(), state.downRight()) << 9;
     }
 
     @Override

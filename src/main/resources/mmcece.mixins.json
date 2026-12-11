@@ -4,17 +4,17 @@
   "package": "com.lw.modularmachine.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "KubeJSRecipesEventMixin",
-    "Ae2CraftingCpuMixin",
-    "Ae2CraftingClusterMixin",
-    "LevelChunkMixin",
-    "EnvironmentBiomeSectionMixin",
-    "LevelBlockEntityChangeMixin",
-    "MinecraftServerReloadMixin"
+    "kubejs.KubeJSRecipesEventMixin",
+    "ae2.Ae2CraftingCpuMixin",
+    "ae2.Ae2CraftingClusterMixin",
+    "minecraft.LevelChunkMixin",
+    "minecraft.EnvironmentBiomeSectionMixin",
+    "minecraft.LevelBlockEntityChangeMixin",
+    "minecraft.MinecraftServerReloadMixin"
   ],
   "client": [
-    "EmiGhostPickerInputMixin",
-    "PreviewLevelRendererMixin"
+    "emi.EmiGhostPickerInputMixin",
+    "minecraft.PreviewLevelRendererMixin"
   ],
   "injectors": {"defaultRequire": 1}
 }

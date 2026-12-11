@@ -38,7 +38,7 @@ public final class GroupInputMenu extends PlayerInventoryMenu {
   }
 
   public static boolean open(Player player, MachinePortBlockEntity port, int button) {
-    if (button != OPEN_BUTTON || !port.canGroupInput() || !valid(player, port)) {
+    if (button != OPEN_BUTTON || player.isSpectator() || !port.canGroupInput() || !valid(player, port)) {
       return false;
     }
     if (player instanceof ServerPlayer serverPlayer) {

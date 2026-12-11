@@ -392,7 +392,7 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
 
   @Override
   public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
-    return new SmartInterfaceMenu(id, inventory, this);
+    return player.isSpectator() ? null : new SmartInterfaceMenu(id, inventory, this);
   }
 
   @Override
