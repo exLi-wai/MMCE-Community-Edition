@@ -4,8 +4,9 @@ import java.util.function.LongSupplier;
 import net.neoforged.neoforge.energy.IEnergyStorage;
 
 /**
- * Owned by the server thread; integer FE adapter over long storage and tick
- * limits.
+ * Owned by the server thread; all protocols share the same exact FE balance and
+ * tick limits. The fractional part preserves native protocol conversion
+ * residue.
  */
 public final class LongEnergyBuffer implements IEnergyStorage {
   private final long capacity;
@@ -15,9 +16,10 @@ public final class LongEnergyBuffer implements IEnergyStorage {
   private final Runnable changed;
   private final Runnable beforeMutation;
   private long stored;
+  private EnergyAmount fraction = EnergyAmount.ZERO;
   private long budgetTick = Long.MIN_VALUE;
-  private long received;
-  private long extracted;
+  private EnergyAmount received = EnergyAmount.ZERO;
+  private EnergyAmount extracted = EnergyAmount.ZERO;
   private Lease active;
 
   public LongEnergyBuffer(long capacity, long transferLimit, boolean input, LongSupplier clock, Runnable changed) {
@@ -37,20 +39,20 @@ public final class LongEnergyBuffer implements IEnergyStorage {
     this.beforeMutation = beforeMutation;
   }
 
-  private long receiveAllowance() {
-    return transferLimit - (clock.getAsLong() == budgetTick ? received : 0);
+  private EnergyAmount receiveAllowance() {
+    return EnergyAmount.of(transferLimit).subtract(clock.getAsLong() == budgetTick ? received : EnergyAmount.ZERO);
   }
 
-  private long extractAllowance() {
-    return transferLimit - (clock.getAsLong() == budgetTick ? extracted : 0);
+  private EnergyAmount extractAllowance() {
+    return EnergyAmount.of(transferLimit).subtract(clock.getAsLong() == budgetTick ? extracted : EnergyAmount.ZERO);
   }
 
   private void rollTick() {
     long now = clock.getAsLong();
     if (now != budgetTick) {
       budgetTick = now;
-      received = 0;
-      extracted = 0;
+      received = EnergyAmount.ZERO;
+      extracted = EnergyAmount.ZERO;
     }
   }
 
@@ -69,7 +71,23 @@ public final class LongEnergyBuffer implements IEnergyStorage {
       beforeMutation.run();
       rollTick();
       stored += accepted;
-      received += accepted;
+      received = received.add(EnergyAmount.of(accepted));
+      changed.run();
+    }
+    return accepted;
+  }
+
+  public EnergyAmount receiveEnergyAmount(EnergyAmount amount, boolean simulate) {
+    readAllowed();
+    if (!input || amount.isZero()) {
+      return EnergyAmount.ZERO;
+    }
+    EnergyAmount accepted = amount.min(receivableAmount());
+    if (!simulate && !accepted.isZero()) {
+      beforeMutation.run();
+      rollTick();
+      setExactStored(storedAmount().add(accepted));
+      received = received.add(accepted);
       changed.run();
     }
     return accepted;
@@ -85,12 +103,28 @@ public final class LongEnergyBuffer implements IEnergyStorage {
     if (input || amount <= 0) {
       return 0;
     }
-    long accepted = Math.min(amount, Math.min(stored, extractAllowance()));
+    long accepted = Math.min(amount, extractableNow());
     if (!simulate && accepted > 0) {
       beforeMutation.run();
       rollTick();
       stored -= accepted;
-      extracted += accepted;
+      extracted = extracted.add(EnergyAmount.of(accepted));
+      changed.run();
+    }
+    return accepted;
+  }
+
+  public EnergyAmount extractEnergyAmount(EnergyAmount amount, boolean simulate) {
+    readAllowed();
+    if (input || amount.isZero()) {
+      return EnergyAmount.ZERO;
+    }
+    EnergyAmount accepted = amount.min(extractableAmount());
+    if (!simulate && !accepted.isZero()) {
+      beforeMutation.run();
+      rollTick();
+      setExactStored(storedAmount().subtract(accepted));
+      extracted = extracted.add(accepted);
       changed.run();
     }
     return accepted;
@@ -110,9 +144,9 @@ public final class LongEnergyBuffer implements IEnergyStorage {
     rollTick();
     target.rollTick();
     stored -= amount;
-    extracted += amount;
+    extracted = extracted.add(EnergyAmount.of(amount));
     target.stored += amount;
-    target.received += amount;
+    target.received = target.received.add(EnergyAmount.of(amount));
     changed.run();
     target.changed.run();
     return true;
@@ -126,9 +160,8 @@ public final class LongEnergyBuffer implements IEnergyStorage {
         && target != this
         && amount > 0
         && stored >= amount
-        && extractAllowance() >= amount
-        && target.capacity - target.stored >= amount
-        && target.receiveAllowance() >= amount;
+        && extractAllowance().compareTo(EnergyAmount.of(amount)) >= 0
+        && target.receivableAmount().compareTo(EnergyAmount.of(amount)) >= 0;
   }
 
   /**
@@ -143,6 +176,38 @@ public final class LongEnergyBuffer implements IEnergyStorage {
     readAllowed();
     beforeMutation.run();
     stored = Math.max(0, amount);
+    fraction = EnergyAmount.ZERO;
+  }
+
+  /**
+   * Internal deserialization of the fraction belonging to the same FE balance.
+   */
+  public void loadFraction(EnergyAmount amount) {
+    readAllowed();
+    if (amount.compareTo(EnergyAmount.of(1)) >= 0) {
+      throw new IllegalArgumentException("Stored energy fraction must be less than one FE");
+    }
+    beforeMutation.run();
+    fraction = amount;
+  }
+
+  public EnergyAmount fraction() {
+    readAllowed();
+    return fraction;
+  }
+
+  public EnergyAmount exactStored() {
+    readAllowed();
+    return storedAmount();
+  }
+
+  private EnergyAmount storedAmount() {
+    return EnergyAmount.of(stored).add(fraction);
+  }
+
+  private void setExactStored(EnergyAmount amount) {
+    stored = amount.floorLong();
+    fraction = amount.fraction();
   }
 
   public long stored() {
@@ -153,12 +218,28 @@ public final class LongEnergyBuffer implements IEnergyStorage {
   public long extractableNow() {
     readAllowed();
 
-    return Math.min(stored, Math.max(0, extractAllowance()));
+    return extractableAmount().floorLong();
   }
 
   public long receivableNow() {
     readAllowed();
-    return Math.max(0, Math.min(capacity - stored, receiveAllowance()));
+    return receivableAmount().floorLong();
+  }
+
+  public EnergyAmount extractableAmount() {
+    readAllowed();
+    return storedAmount().min(extractAllowance());
+  }
+
+  public EnergyAmount receivableAmount() {
+    readAllowed();
+    return freeCapacity().min(receiveAllowance());
+  }
+
+  private EnergyAmount freeCapacity() {
+    EnergyAmount maximum = EnergyAmount.of(capacity);
+    EnergyAmount balance = storedAmount();
+    return balance.compareTo(maximum) >= 0 ? EnergyAmount.ZERO : maximum.subtract(balance);
   }
 
   private void readAllowed() {
@@ -178,44 +259,47 @@ public final class LongEnergyBuffer implements IEnergyStorage {
   public Lease acquire() {
     readAllowed();
     beforeMutation.run();
-    active = new Lease(stored, budgetTick, received, extracted);
+    active = new Lease(stored, fraction, budgetTick, received, extracted);
 
     return active;
   }
 
   public final class Lease implements AutoCloseable {
-    private final long beforeStored, beforeBudgetTick, beforeReceived, beforeExtracted;
+    private final long beforeStored, beforeBudgetTick;
+    private final EnergyAmount beforeFraction, beforeReceived, beforeExtracted;
     private boolean resolved;
 
-    private Lease(long beforeStored, long beforeBudgetTick, long beforeReceived, long beforeExtracted) {
+    private Lease(long beforeStored, EnergyAmount beforeFraction, long beforeBudgetTick, EnergyAmount beforeReceived, EnergyAmount beforeExtracted) {
       this.beforeStored = beforeStored;
+      this.beforeFraction = beforeFraction;
       this.beforeBudgetTick = beforeBudgetTick;
       this.beforeReceived = beforeReceived;
       this.beforeExtracted = beforeExtracted;
     }
 
     public boolean extractExact(long amount) {
-      return extractExact(amount, true);
+      check();
+      return amount > 0 && extractExact(EnergyAmount.of(amount), true);
     }
 
     public boolean extractExternalExact(long amount) {
+      check();
+      return amount > 0 && extractExternalExact(EnergyAmount.of(amount));
+    }
+
+    public boolean extractExternalExact(EnergyAmount amount) {
       return extractExact(amount, false);
     }
 
-    private boolean extractExact(long amount, boolean inputSide) {
+    private boolean extractExact(EnergyAmount amount, boolean inputSide) {
       check();
-      long now = clock.getAsLong();
-      long available = Math.min(stored, now == budgetTick ? transferLimit - extracted : transferLimit);
-      if (input != inputSide || amount <= 0 || amount > available) {
+      EnergyAmount available = storedAmount().min(extractAllowance());
+      if (input != inputSide || amount.isZero() || amount.compareTo(available) > 0) {
         return false;
       }
-      if (now != budgetTick) {
-        budgetTick = now;
-        received = 0;
-        extracted = 0;
-      }
-      stored -= amount;
-      extracted += amount;
+      rollTick();
+      setExactStored(storedAmount().subtract(amount));
+      extracted = extracted.add(amount);
 
       return true;
     }
@@ -224,27 +308,28 @@ public final class LongEnergyBuffer implements IEnergyStorage {
      * Machine production fills an output hatch with its long per-tick allowance.
      */
     public boolean insertExact(long amount) {
-      return insertExact(amount, false);
+      check();
+      return amount > 0 && insertExact(EnergyAmount.of(amount), false);
     }
 
     public boolean receiveExternalExact(long amount) {
+      check();
+      return amount > 0 && receiveExternalExact(EnergyAmount.of(amount));
+    }
+
+    public boolean receiveExternalExact(EnergyAmount amount) {
       return insertExact(amount, true);
     }
 
-    private boolean insertExact(long amount, boolean inputSide) {
+    private boolean insertExact(EnergyAmount amount, boolean inputSide) {
       check();
-      long now = clock.getAsLong();
-      long available = Math.min(capacity - stored, now == budgetTick ? transferLimit - received : transferLimit);
-      if (input != inputSide || amount <= 0 || amount > available) {
+      EnergyAmount available = freeCapacity().min(receiveAllowance());
+      if (input != inputSide || amount.isZero() || amount.compareTo(available) > 0) {
         return false;
       }
-      if (now != budgetTick) {
-        budgetTick = now;
-        received = 0;
-        extracted = 0;
-      }
-      stored += amount;
-      received += amount;
+      rollTick();
+      setExactStored(storedAmount().add(amount));
+      received = received.add(amount);
       return true;
     }
 
@@ -252,6 +337,7 @@ public final class LongEnergyBuffer implements IEnergyStorage {
       check();
       if (!commit) {
         stored = beforeStored;
+        fraction = beforeFraction;
         budgetTick = beforeBudgetTick;
         received = beforeReceived;
         extracted = beforeExtracted;

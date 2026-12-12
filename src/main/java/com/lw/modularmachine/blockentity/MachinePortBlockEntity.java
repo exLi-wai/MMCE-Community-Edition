@@ -19,6 +19,9 @@ import com.lw.modularmachine.menu.MachineResourceMenu;
 import com.lw.modularmachine.network.MachinePayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.storage.LongEnergyBuffer;
+import com.lw.modularmachine.storage.EnergyAmount;
+import com.lw.modularmachine.storage.ExternalEnergyStorage;
+import java.math.BigInteger;
 import com.lw.modularmachine.storage.TransactionalFluidTank;
 import com.lw.modularmachine.storage.TransactionalChemicalTank;
 import com.lw.modularmachine.storage.TransactionalItemStackHandler;
@@ -58,6 +61,8 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
   private final IItemHandler itemCapability;
   private final IFluidHandler fluidCapability;
   private final IEnergyStorage energyCapability;
+  private final ExternalEnergyStorage longEnergyCapability;
+  private boolean energyAccessActive;
   private final PortAutoTransfer autoTransfer = new PortAutoTransfer();
 
   private long resourceRevision;
@@ -105,21 +110,71 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
         this::beforeResourceWrite,
         this::changed);
 
+    longEnergyCapability = new ExternalEnergyStorage() {
+      @Override
+      public long receiveEnergy(long amount, boolean simulate) {
+        return transferCapabilityEnergy(EnergyAmount.of(Math.max(0, amount)), simulate, true, true).floorLong();
+      }
+
+      @Override
+      public long extractEnergy(long amount, boolean simulate) {
+        return transferCapabilityEnergy(EnergyAmount.of(Math.max(0, amount)), simulate, false, true).floorLong();
+      }
+
+      @Override
+      public EnergyAmount receiveEnergyAmount(EnergyAmount amount, boolean simulate) {
+        return transferCapabilityEnergy(amount, simulate, true, false);
+      }
+
+      @Override
+      public EnergyAmount extractEnergyAmount(EnergyAmount amount, boolean simulate) {
+        return transferCapabilityEnergy(amount, simulate, false, false);
+      }
+
+      @Override
+      public long stored() {
+        return exactStored().floorLong();
+      }
+
+      @Override
+      public EnergyAmount exactStored() {
+        assertMutationThread();
+        return energyCapabilityAvailable() ? energy.exactStored() : EnergyAmount.ZERO;
+      }
+
+      @Override
+      public long capacity() {
+        return energy.capacity();
+      }
+
+      @Override
+      public boolean canReceive() {
+        assertMutationThread();
+        return energyCapabilityAvailable() && kind.isInput();
+      }
+
+      @Override
+      public boolean canExtract() {
+        assertMutationThread();
+        return energyCapabilityAvailable() && !kind.isInput();
+      }
+    };
+
     energyCapability = new IEnergyStorage() {
 
       @Override
       public int receiveEnergy(int amount, boolean simulate) {
-        return schemaSupported() && !autoTransferBusy() ? energy.receiveEnergy(amount, simulate) : 0;
+        return (int) longEnergyCapability.receiveEnergy(amount, simulate);
       }
 
       @Override
       public int extractEnergy(int amount, boolean simulate) {
-        return schemaSupported() && !autoTransferBusy() ? energy.extractEnergy(amount, simulate) : 0;
+        return (int) longEnergyCapability.extractEnergy(amount, simulate);
       }
 
       @Override
       public int getEnergyStored() {
-        return autoTransferBusy() ? 0 : energy.getEnergyStored();
+        return (int) Math.min(Integer.MAX_VALUE, longEnergyCapability.stored());
       }
 
       @Override
@@ -129,12 +184,12 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
 
       @Override
       public boolean canExtract() {
-        return schemaSupported() && !autoTransferBusy() && energy.canExtract();
+        return longEnergyCapability.canExtract();
       }
 
       @Override
       public boolean canReceive() {
-        return schemaSupported() && !autoTransferBusy() && energy.canReceive();
+        return longEnergyCapability.canReceive();
       }
     };
 
@@ -226,6 +281,42 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
       resourceRevision = Math.incrementExact(resourceRevision);
       setChanged();
       StructureChangeRouter.resourceChanged(server, this);
+    }
+  }
+
+  private boolean energyCapabilityAvailable() {
+    return level instanceof ServerLevel
+        && !isRemoved()
+        && schemaSupported()
+        && kind.resource() == ResourceType.ENERGY
+        && !energyAccessActive
+        && !resourceTransactionInProgress()
+        && !RecipeLifecyclePublisher.isDispatching();
+  }
+
+  private EnergyAmount transferCapabilityEnergy(EnergyAmount requested, boolean simulate, boolean receive, boolean wholeFe) {
+    assertMutationThread();
+    if (!energyCapabilityAvailable() || receive != kind.isInput() || requested.isZero()) {
+      return EnergyAmount.ZERO;
+    }
+    EnergyAmount available = receive ? energy.receivableAmount() : energy.extractableAmount();
+    EnergyAmount moved = requested.min(available);
+    if (wholeFe) {
+      moved = EnergyAmount.of(moved.floorLong());
+    }
+    if (simulate || moved.isZero()) {
+      return moved;
+    }
+    energyAccessActive = true;
+    try (var lease = acquireEnergyStart(resourceRevision)) {
+      if (!lease.transferExternalExact(moved)) {
+        throw new IllegalStateException("Energy capability allowance changed");
+      }
+      lease.resolve(true);
+      lease.publish();
+      return moved;
+    } finally {
+      energyAccessActive = false;
     }
   }
 
@@ -438,6 +529,10 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     }
 
     public boolean transferExternalExact(long amount) {
+      return transferExternalExact(EnergyAmount.of(amount));
+    }
+
+    public boolean transferExternalExact(EnergyAmount amount) {
       assertMutationThread();
       boolean transferred = kind.isInput() ? storage.receiveExternalExact(amount) : storage
           .extractExternalExact(amount);
@@ -837,6 +932,11 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     return energyCapability;
   }
 
+  /** Internal shared FE-unit view used by all optional energy capabilities. */
+  public ExternalEnergyStorage longEnergyCapability() {
+    return longEnergyCapability;
+  }
+
   @Override
   public int machineColor() {
     return colorState.color();
@@ -886,7 +986,7 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
       return;
     }
     CompoundTag data = new CompoundTag();
-    data.putInt("schema", 1);
+    data.putInt("schema", kind.resource() == ResourceType.ENERGY ? 2 : 1);
     data.putInt("input_group", inputGroup);
     data.putInt("preferred_input_group", preferredInputGroup);
     if (canConfigureAutoIo()) {
@@ -903,6 +1003,12 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     }
     if (kind.resource() == ResourceType.ENERGY) {
       data.putLong("energy", energy.stored());
+      if (!energy.fraction().isZero()) {
+        CompoundTag fraction = new CompoundTag();
+        fraction.putString("numerator", energy.fraction().numerator().toString());
+        fraction.putString("denominator", energy.fraction().denominator().toString());
+        data.put("energy_fraction", fraction);
+      }
     }
     tag.put("mmcece", data);
   }
@@ -920,7 +1026,8 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     colorState.restore(tag);
     boolean previouslySupported = schemaSupported();
     CompoundTag data = tag.getCompound("mmcece");
-    if (data.getInt("schema") > 1
+    if (data.getInt("schema") > (kind.resource() == ResourceType.ENERGY ? 2 : 1)
+        || data.contains("energy_fraction") && (kind.resource() != ResourceType.ENERGY || data.getInt("schema") != 2)
         || data.getInt("input_group") > 0
             && data.contains("preferred_input_group")
             && data.getInt("input_group") != data.getInt("preferred_input_group")
@@ -995,7 +1102,32 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
       }
     }
     if (kind.resource() == ResourceType.ENERGY) {
-      energy.load(data.getLong("energy"));
+      try {
+        EnergyAmount fraction = EnergyAmount.ZERO;
+        if (data.contains("energy_fraction")) {
+          if (!data.contains("energy_fraction", Tag.TAG_COMPOUND)) {
+            throw new IllegalArgumentException("Invalid fractional energy tag");
+          }
+          CompoundTag saved = data.getCompound("energy_fraction");
+          if (!saved.contains("numerator", Tag.TAG_STRING) || !saved.contains("denominator", Tag.TAG_STRING)) {
+            throw new IllegalArgumentException("Invalid fractional energy value");
+          }
+          fraction = new EnergyAmount(
+              new BigInteger(saved.getString("numerator")),
+              new BigInteger(saved.getString("denominator")));
+          if (fraction.compareTo(EnergyAmount.of(1)) >= 0) {
+            throw new IllegalArgumentException("Energy fraction is not below one FE");
+          }
+        }
+        energy.loadPreservingExcess(data.getLong("energy"));
+        energy.loadFraction(fraction);
+      } catch (IllegalArgumentException invalid) {
+        unsupportedData = data.copy();
+        if (level instanceof ServerLevel server) {
+          StructureChangeRouter.blockChanged(server, worldPosition);
+        }
+        return;
+      }
     }
     if (level instanceof ServerLevel server) {
       changed();

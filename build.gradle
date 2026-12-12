@@ -25,6 +25,13 @@ sourceSets.main.resources {
 repositories {
     mavenCentral()
     maven {
+        name = 'GrandPower'
+        url = 'https://modmaven.dev/'
+        content {
+            includeGroup 'dev.technici4n'
+        }
+    }
+    maven {
         name = 'BlameJared'
         url = 'https://maven.blamejared.com'
     }
@@ -157,6 +164,9 @@ dependencies {
     compileOnly("vazkii.botania:botania-neoforge-1.21.1:${botania_version}") {exclude group: 'mezz.jei'}
     compileOnly 'com.github.Towdium:PinIn:1.6.0'
     compileOnly "curse.maven:mek-268560:${mek_file_id}"
+    // Optional native long energy protocols; neither is bundled or required at runtime.
+    compileOnly "dev.technici4n:GrandPower:${grandpower_version}"
+    compileOnly "curse.maven:flux-networks-248020:${flux_networks_file_id}"
     compileOnly "curse.maven:appmek-574300:${appmek_file_id}"
     compileOnly "curse.maven:PneumaticCraft-281849:${PneumaticCraft_file_id}"
     compileOnly "curse.maven:apptt-1718689:${apptt_file_id}"

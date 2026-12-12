@@ -22,8 +22,12 @@ public final class MekanismIntegration {
   }
 
   private static void registerCapabilities(RegisterCapabilitiesEvent event) {
+    MekanismEnergyIntegration.registerCapabilities(event);
     event.registerBlockEntity(Capabilities.HEAT, MachineRegistries.HEAT_ENTITY.get(), (hatch, side) -> hatch);
-    event.registerBlockEntity(Capabilities.LASER_RECEPTOR, MachineRegistries.LASER_INPUT_ENTITY.get(), (hatch, side) -> new ILaserReceptor() {
+    event.registerBlockEntity(
+        Capabilities.LASER_RECEPTOR,
+        MachineRegistries.LASER_INPUT_ENTITY.get(),
+        (hatch, side) -> new ILaserReceptor() {
           @Override
           public void receiveLaserEnergy(long energy) {
             hatch.receive(energy, false);
@@ -34,6 +38,10 @@ public final class MekanismIntegration {
             return false;
           }
         });
-    event.registerBlockEntity(Capabilities.CHEMICAL.block(), MachineRegistries.PORT_ENTITY.get(), (port, side) -> port.schemaSupported() && port.kind().resource() == ResourceType.CHEMICAL ? new MekanismPortHandler(port) : null);
+    event.registerBlockEntity(
+        Capabilities.CHEMICAL.block(),
+        MachineRegistries.PORT_ENTITY.get(),
+        (port, side) -> port.schemaSupported()
+            && port.kind().resource() == ResourceType.CHEMICAL ? new MekanismPortHandler(port) : null);
   }
 }

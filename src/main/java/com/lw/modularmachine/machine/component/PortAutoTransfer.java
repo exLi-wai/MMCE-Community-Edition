@@ -3,6 +3,8 @@ package com.lw.modularmachine.machine.component;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
+import com.lw.modularmachine.integration.ExternalEnergyProtocols;
+import com.lw.modularmachine.storage.EnergyAmount;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
 import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
 import it.unimi.dsi.fastutil.Hash;
@@ -88,7 +90,7 @@ public final class PortAutoTransfer {
         if (!port.autoIoEnabled(face)) {
           continue;
         }
-        if (energy && energyAvailable(port) <= 0) {
+        if (energy && energyAvailable(port).isZero()) {
           break;
         }
         var neighbor = port.getBlockPos().relative(face);
@@ -119,23 +121,23 @@ public final class PortAutoTransfer {
     }
   }
 
-  private static long energyAvailable(MachinePortBlockEntity port) {
-    return port.kind().isInput() ? port.energy().receivableNow() : port.energy().extractableNow();
+  private static EnergyAmount energyAvailable(MachinePortBlockEntity port) {
+    return port.kind().isInput() ? port.energy().receivableAmount() : port.energy().extractableAmount();
   }
 
   private static void transferEnergy(ServerLevel level, MachinePortBlockEntity port, BlockPos neighbor, Direction face) {
-    var peer = level.getCapability(Capabilities.EnergyStorage.BLOCK, neighbor, face.getOpposite());
+    var peer = ExternalEnergyProtocols.find(level, neighbor, face.getOpposite());
     boolean input = port.kind().isInput();
-    if (peer == null || peer == port.energyCapability() || !(input ? peer.canExtract() : peer.canReceive())) {
+    if (peer == null || !(input ? peer.canExtract() : peer.canReceive())) {
       return;
     }
-    int maximum = (int) Math.min(Integer.MAX_VALUE, energyAvailable(port));
-    if (maximum == 0 || port.isRemoved() || !port.autoIoEnabled(face)) {
+    EnergyAmount maximum = energyAvailable(port);
+    if (maximum.isZero() || port.isRemoved() || !port.autoIoEnabled(face)) {
       return;
     }
     try (var lease = port.acquireEnergyStart(port.resourceRevision())) {
-      int moved = input ? peer.extractEnergy(maximum, false) : peer.receiveEnergy(maximum, false);
-      if (moved < 0 || moved > maximum || moved > 0 && !lease.transferExternalExact(moved)) {
+      EnergyAmount moved = input ? peer.extractEnergyAmount(maximum, false) : peer.receiveEnergyAmount(maximum, false);
+      if (moved.compareTo(maximum) > 0 || !moved.isZero() && !lease.transferExternalExact(moved)) {
         throw new IllegalStateException("Invalid adjacent energy transfer");
       }
       lease.resolve(true);
