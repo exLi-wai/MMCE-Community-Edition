@@ -4,6 +4,7 @@ import com.lw.modularmachine.api.recipe.RecipeRunState;
 import com.lw.modularmachine.api.recipe.RecipeSelectors;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.ChemicalRecipeData;
+import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.mojang.serialization.JsonOps;
 import java.util.Set;
@@ -15,9 +16,9 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.fluids.FluidStack;
 
-/** Schema 4 decoding and persistence checks, without live recipe lookup. */
+/** Schema 5 decoding and persistence checks, without live recipe lookup. */
 final class FrozenRecipeRunCodec {
-  static final int SCHEMA = 4;
+  static final int SCHEMA = 5;
   private static final Set<String> FIELDS = Set.of(
       "schema",
       "run_id",
@@ -30,6 +31,7 @@ final class FrozenRecipeRunCodec {
       "definition_epoch",
       "definition",
       "ports",
+      "component_selectors",
       "pattern_inputs",
       "dynamic_lengths",
       "input_group",
@@ -78,7 +80,8 @@ final class FrozenRecipeRunCodec {
 
   static Header readHeader(CompoundTag source) {
     if (!source.contains("schema", Tag.TAG_INT) || source.getInt("schema") != SCHEMA) {
-      throw new IllegalArgumentException("Unsupported paid-run schema: " + source.get("schema") + "; expected " + SCHEMA);
+      throw new IllegalArgumentException(
+          "Unsupported paid-run schema: " + source.get("schema") + "; expected " + SCHEMA);
     }
     for (String key : source.getAllKeys()) {
       if (!FIELDS.contains(key)) {
@@ -184,7 +187,9 @@ final class FrozenRecipeRunCodec {
     }
     boolean tickResourceOutputs = !chemicals.perTickOutputs().isEmpty()
         || definition.contains("fluid_per_tick_outputs", Tag.TAG_LIST)
-            && !definition.getList("fluid_per_tick_outputs", Tag.TAG_COMPOUND).isEmpty();
+            && !definition.getList("fluid_per_tick_outputs", Tag.TAG_COMPOUND).isEmpty()
+        || scalarTickOutputs(definition, "mana_output_per_tick")
+        || scalarTickOutputs(definition, "life_essence_output_per_tick");
     if (tickResourceOutputs && !source.contains("resource_output_progress", Tag.TAG_INT)
         || source.contains("resource_output_progress") && !source.contains("resource_output_progress", Tag.TAG_INT)) {
       throw new IllegalArgumentException("Missing or invalid tick resource output progress");
@@ -256,6 +261,11 @@ final class FrozenRecipeRunCodec {
     return FluidStack.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), data).getOrThrow();
   }
 
+  private static boolean scalarTickOutputs(CompoundTag definition, String field) {
+    return definition.contains(field)
+        && !BufferedAmountRecipeData.ROWS.parse(NbtOps.INSTANCE, definition.get(field)).getOrThrow().isEmpty();
+  }
+
   static CompoundTag save(FrozenRecipeRun run, CompoundTag data, int energyOutputProgress, int resourceOutputProgress) {
     var saved = data.copy();
     saved.putInt("schema", SCHEMA);
@@ -264,7 +274,9 @@ final class FrozenRecipeRunCodec {
       saved.putInt("energy_output_progress", energyOutputProgress);
     }
     if (!data.getCompound("definition").getCompound("chemicals").getList("per_tick_outputs", Tag.TAG_COMPOUND).isEmpty()
-        || !data.getCompound("definition").getList("fluid_per_tick_outputs", Tag.TAG_COMPOUND).isEmpty()) {
+        || !data.getCompound("definition").getList("fluid_per_tick_outputs", Tag.TAG_COMPOUND).isEmpty()
+        || scalarTickOutputs(data.getCompound("definition"), "mana_output_per_tick")
+        || scalarTickOutputs(data.getCompound("definition"), "life_essence_output_per_tick")) {
       saved.putInt("resource_output_progress", resourceOutputProgress);
     }
     saved.putString("state", run.state().name());
@@ -275,9 +287,7 @@ final class FrozenRecipeRunCodec {
           data.contains("outputs") ? data.getList("outputs", Tag.TAG_COMPOUND).copy() : data.getCompound("definition")
               .getList("outputs", Tag.TAG_COMPOUND).copy());
       if (data.getCompound("definition").contains("fluid_outputs")) {
-        saved.put(
-            "fluid_outputs",
-            data.getList("fluid_outputs", Tag.TAG_COMPOUND).copy());
+        saved.put("fluid_outputs", data.getList("fluid_outputs", Tag.TAG_COMPOUND).copy());
       }
     } else {
       saved.remove("outputs");

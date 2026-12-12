@@ -1,6 +1,7 @@
 package com.lw.modularmachine.machine.structure;
 
 import com.lw.modularmachine.block.MachinePortBlock;
+import com.lw.modularmachine.block.RecipeResourceHatchBlock;
 import com.lw.modularmachine.block.ParallelControllerBlock;
 import com.lw.modularmachine.block.SmartInterfaceBlock;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
@@ -214,8 +215,13 @@ public record MachineDefinition(
       throw new IllegalArgumentException("Machine exceeds 4194304 expanded parts");
     }
     for (var part : declaredParts) {
-      if (!part.selector().isEmpty() && part.rule().port() == null) {
-        throw new IllegalArgumentException("Resource selectors require typed resource ports");
+      if (!part.selector().isEmpty()
+          && part.rule().port() == null
+          && (part.rule().alternatives().isEmpty()
+              || part.rule().alternatives().stream()
+                  .anyMatch(alternative -> !(alternative.block() instanceof RecipeResourceHatchBlock)))) {
+        throw new IllegalArgumentException(
+            "Resource selectors require typed resource ports or recipe resource hatches");
       }
       if (!part.interfaceType().isEmpty()
           && (part.rule().port() != null

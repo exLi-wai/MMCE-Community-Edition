@@ -6,6 +6,7 @@ import com.lw.modularmachine.api.controller.ControllerScriptDataApi;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.RunSnapshot;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents.Type;
+import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterCustomization.PreparationBinding;
 import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
@@ -31,6 +32,16 @@ public final class RecipePreparationHandlers {
       Type type,
       boolean factoryOnly,
       RecipePreparationEvents.Handler callback) {
+  }
+
+  /** Internal detached derivation order produced by the adapter compiler. */
+  public record DerivedRecipe(Source target, Optional<Source> source, List<PreparationBinding> bindings) {
+    public DerivedRecipe {
+      bindings = List.copyOf(bindings);
+    }
+  }
+
+  public record Source(ResourceLocation machine, ResourceLocation recipe) {
   }
 
   private record Key(ResourceLocation machine, ResourceLocation recipe, Type type) {

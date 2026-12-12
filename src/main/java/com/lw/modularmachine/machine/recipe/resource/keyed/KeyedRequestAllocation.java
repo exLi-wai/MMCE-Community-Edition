@@ -1,6 +1,10 @@
 package com.lw.modularmachine.machine.recipe.resource.keyed;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning.Status;
+import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedInputAllocation.Edge;
+import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedInputAllocation.Node;
+import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedRecipeExecution.ClaimKey;
+import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedRecipeExecution.StockAddress;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,21 +19,32 @@ import net.minecraft.resources.ResourceLocation;
 final class KeyedRequestAllocation {
   private enum Phase {
     CONNECT,
+    ALLOCATE_OUTSTANDING,
+    ENABLE_CONFIRMED,
     ALLOCATE_CONFIRMED,
     ENABLE_FALLBACK,
     ALLOCATE_FALLBACK,
+    COLLECT_OUTSTANDING,
     COLLECT_CONFIRMED,
     COLLECT_FALLBACK
   }
 
-  record Request(KeyedRecipeExecution.Port port, ResourceLocation key, long confirmed, long fallback) {
+  record Request(KeyedRecipeExecution.Port port, ResourceLocation key, long confirmed, long fallback, String selector) {
   }
 
-  private final Node source = new Node();
-  private final Node sink = new Node();
+  private Node source;
+  private Node sink;
   private final List<Deficit> deficits = new ArrayList<>();
+  private List<Map.Entry<ClaimKey, Long>> claims;
+  private List<Edge> demands;
+  private final Map<StockAddress, Edge> outstanding = new HashMap<>();
+  private final Map<StockAddress, Supply> confirmedSupplies = new HashMap<>();
+  private Iterator<Supply> enablingConfirmed;
   private final List<Edge> destinations = new ArrayList<>();
   private final List<Route> routes = new ArrayList<>();
+  private final List<PendingRoute> pendingRoutes = new ArrayList<>();
+  private final Map<StockAddress, Long> pendingTotals = new HashMap<>();
+  private final Map<ClaimKey, Map<StockAddress, Long>> pendingClaims = new HashMap<>();
   private final List<Request> requests = new ArrayList<>();
   private Phase phase = Phase.CONNECT;
   private int deficitCursor;
@@ -37,6 +52,7 @@ final class KeyedRequestAllocation {
   private int supplyCursor;
   private int unsatisfied;
   private boolean hasConfirmed;
+  private boolean hasOutstanding;
   private boolean hasFallback;
   private Map<Node, Path> visited;
   private ArrayDeque<Node> pending;
@@ -46,62 +62,104 @@ final class KeyedRequestAllocation {
   private Edge augment;
   private long increase;
 
-  void addDeficit(ResourceLocation key, long amount) {
-    deficits.add(new Deficit(key, source.connect(new Node(), amount)));
+  void connectInputs(Node source, Node sink, List<Map.Entry<ClaimKey, Long>> claims, List<Edge> demands) {
+    this.source = source;
+    this.sink = sink;
+    this.claims = claims;
+    this.demands = demands;
   }
 
   List<Request> requests() {
     return requests;
   }
 
+  long pendingTotal(StockAddress address) {
+    return pendingTotals.getOrDefault(address, 0L);
+  }
+
+  long pendingClaim(ClaimKey claim, StockAddress address) {
+    return pendingClaims.getOrDefault(claim, Map.of()).getOrDefault(address, 0L);
+  }
+
+  Map<StockAddress, Long> pendingClaims(ClaimKey claim) {
+    return pendingClaims.getOrDefault(claim, Map.of());
+  }
+
   Status step(List<KeyedRecipeExecution.Port> ports) {
-    if (deficits.isEmpty()) {
-      return Status.READY;
-    }
     if (ports.isEmpty()) {
       return Status.REJECTED;
     }
     return switch (phase) {
       case CONNECT -> connect(ports);
-      case ALLOCATE_CONFIRMED, ALLOCATE_FALLBACK -> augment();
+      case ALLOCATE_OUTSTANDING, ALLOCATE_CONFIRMED, ALLOCATE_FALLBACK -> augment();
+      case ENABLE_CONFIRMED -> enableConfirmed();
       case ENABLE_FALLBACK -> enableFallback();
+      case COLLECT_OUTSTANDING -> collectOutstanding();
       case COLLECT_CONFIRMED, COLLECT_FALLBACK -> collectRequests();
     };
   }
 
   private Status connect(List<KeyedRecipeExecution.Port> ports) {
+    if (deficits.size() == deficitCursor) {
+      var claim = claims.get(deficitCursor);
+      deficits.add(
+          new Deficit(
+              claim.getKey().resource(),
+              demands.get(deficitCursor),
+              claim.getKey().selector(),
+              claim.getValue()));
+      return Status.PENDING;
+    }
     var deficit = deficits.get(deficitCursor);
     var port = ports.get(portCursor);
     if (deficitCursor == 0) {
       destinations.add(new Node().connect(sink, port.hatch().requestSpace()));
     }
-    deficit.edge().room -= Math.min(deficit.edge().room, port.hatch().outstandingRequest(deficit.key(), null));
+    boolean matches = port.selectors().contains(deficit.selector());
+    if (matches) {
+      var pending = outstanding.computeIfAbsent(
+          new StockAddress(port, deficit.key()),
+          ignored -> new Node().connect(sink, Math.max(0, port.hatch().outstandingRequest(deficit.key(), null))));
+      if (pending.room > 0) {
+        var route = deficit.edge().target.connect(pending.reverse.target, deficit.amount());
+        pendingRoutes.add(
+            new PendingRoute(
+                new ClaimKey(deficit.key(), deficit.selector()),
+                new StockAddress(port, deficit.key()),
+                route));
+        hasOutstanding = true;
+      }
+    }
     var destination = destinations.get(portCursor);
-    long limit = Math.min(deficit.edge().room, destination.room);
-    if (limit > 0 && port.hatch().canRequest(deficit.key())) {
-      long available = Math.clamp(port.hatch().requestSupply(deficit.key(), limit), 0, limit);
+    long limit = Math.min(deficit.amount(), destination.room);
+    if (matches && limit > 0 && port.hatch().canRequest(deficit.key())) {
       var from = deficit.edge().target;
       var to = destination.reverse.target;
-      Edge confirmed = available == 0 ? null : from.connect(to, available, 0);
-      Edge fallback = available == limit ? null : from.connect(to, 0, 1);
-      routes.add(new Route(port, deficit.key(), confirmed, fallback, limit - available));
-      hasConfirmed |= available > 0;
-      hasFallback |= limit > available;
+      var supply = confirmedSupplies.computeIfAbsent(
+          new StockAddress(port, deficit.key()),
+          ignored -> new Supply(
+              new Node().connect(to, 0),
+              Math.clamp(port.hatch().requestSupply(deficit.key(), destination.room), 0, destination.room)));
+      Edge confirmed = supply.limit() == 0 ? null : from.connect(supply.edge().reverse.target, limit);
+      Edge fallback = from.connect(to, 0, 1);
+      routes.add(new Route(port, deficit.key(), confirmed, fallback, limit, deficit.selector()));
+      hasConfirmed |= supply.limit() > 0;
+      hasFallback = true;
     }
     if (++portCursor == ports.size()) {
       portCursor = 0;
       if (deficit.edge().room > 0) {
         unsatisfied++;
       }
-      if (++deficitCursor == deficits.size()) {
-        if (routes.isEmpty() || unsatisfied == 0) {
+      if (++deficitCursor == claims.size()) {
+        if ((!hasOutstanding && !hasConfirmed && !hasFallback) || unsatisfied == 0) {
           return Status.REJECTED;
         }
-        if (hasConfirmed) {
-          phase = Phase.ALLOCATE_CONFIRMED;
+        if (hasOutstanding) {
+          phase = Phase.ALLOCATE_OUTSTANDING;
           beginPath();
         } else {
-          phase = Phase.ENABLE_FALLBACK;
+          phase = Phase.ENABLE_CONFIRMED;
         }
       }
     }
@@ -126,7 +184,8 @@ final class KeyedRequestAllocation {
       if (previous == source && augment.room == 0) {
         unsatisfied--;
         if (unsatisfied == 0) {
-          phase = Phase.COLLECT_CONFIRMED;
+          phase = Phase.COLLECT_OUTSTANDING;
+          supplyCursor = 0;
           return Status.PENDING;
         }
       }
@@ -142,7 +201,7 @@ final class KeyedRequestAllocation {
       if (edge.room > 0 && edge.target != source && (previous == null || cost < previous.cost())) {
         long amount = Math.min(edge.room, path.amount());
         visited.put(edge.target, new Path(edge, amount, cost));
-        if (edge.target == sink && phase == Phase.ALLOCATE_CONFIRMED) {
+        if (edge.target == sink && phase != Phase.ALLOCATE_FALLBACK) {
           augment = edge;
           increase = amount;
         } else if (edge.target != sink && queued.add(edge.target)) {
@@ -156,6 +215,8 @@ final class KeyedRequestAllocation {
         if (path != null) {
           augment = path.edge();
           increase = path.amount();
+        } else if (phase == Phase.ALLOCATE_OUTSTANDING) {
+          phase = Phase.ENABLE_CONFIRMED;
         } else if (phase == Phase.ALLOCATE_CONFIRMED && hasFallback) {
           phase = Phase.ENABLE_FALLBACK;
         } else {
@@ -164,6 +225,42 @@ final class KeyedRequestAllocation {
       } else {
         queued.remove(visiting);
         neighbors = visiting.edges.iterator();
+      }
+    }
+    return Status.PENDING;
+  }
+
+  private Status collectOutstanding() {
+    if (supplyCursor < pendingRoutes.size()) {
+      var route = pendingRoutes.get(supplyCursor++);
+      long amount = route.edge().reverse.room;
+      if (amount > 0) {
+        pendingTotals.merge(route.address(), amount, Math::addExact);
+        pendingClaims.computeIfAbsent(route.claim(), ignored -> new HashMap<>())
+            .merge(route.address(), amount, Math::addExact);
+      }
+    } else {
+      phase = Phase.COLLECT_CONFIRMED;
+      supplyCursor = 0;
+    }
+    return Status.PENDING;
+  }
+
+  private Status enableConfirmed() {
+    if (enablingConfirmed == null) {
+      enablingConfirmed = confirmedSupplies.values().iterator();
+    }
+    if (enablingConfirmed.hasNext()) {
+      var supply = enablingConfirmed.next();
+      supply.edge().room = supply.limit();
+    } else {
+      enablingConfirmed = null;
+      supplyCursor = 0;
+      if (hasConfirmed) {
+        phase = Phase.ALLOCATE_CONFIRMED;
+        beginPath();
+      } else {
+        phase = Phase.ENABLE_FALLBACK;
       }
     }
     return Status.PENDING;
@@ -188,7 +285,7 @@ final class KeyedRequestAllocation {
   private Status collectRequests() {
     if (supplyCursor == routes.size()) {
       if (phase == Phase.COLLECT_FALLBACK || !hasFallback) {
-        return Status.READY;
+        return requests.isEmpty() ? Status.REJECTED : Status.READY;
       }
       phase = Phase.COLLECT_FALLBACK;
       supplyCursor = 0;
@@ -201,12 +298,12 @@ final class KeyedRequestAllocation {
     // its last units on a fallback hint while confirmed supply is still pending.
     boolean publishInThisPass = phase == Phase.COLLECT_CONFIRMED ? fallback == 0 : fallback > 0;
     if ((confirmed > 0 || fallback > 0) && publishInThisPass) {
-      requests.add(new Request(route.port, route.key, confirmed, fallback));
+      requests.add(new Request(route.port, route.key, confirmed, fallback, route.selector));
     }
     return Status.PENDING;
   }
 
-  private record Deficit(ResourceLocation key, Edge edge) {
+  private record Deficit(ResourceLocation key, Edge edge, String selector, long amount) {
   }
 
   private record Route(
@@ -214,40 +311,17 @@ final class KeyedRequestAllocation {
       ResourceLocation key,
       Edge confirmed,
       Edge fallback,
-      long fallbackLimit) {
+      long fallbackLimit,
+      String selector) {
+  }
+
+  private record Supply(Edge edge, long limit) {
+  }
+
+  private record PendingRoute(ClaimKey claim, StockAddress address, Edge edge) {
   }
 
   private record Path(Edge edge, long amount, int cost) {
   }
 
-  private static final class Node {
-    private final List<Edge> edges = new ArrayList<>();
-
-    private Edge connect(Node target, long room) {
-      return connect(target, room, 0);
-    }
-
-    private Edge connect(Node target, long room, int cost) {
-      var forward = new Edge(target, room, cost);
-      var reverse = new Edge(this, 0, -cost);
-      forward.reverse = reverse;
-      reverse.reverse = forward;
-      edges.add(forward);
-      target.edges.add(reverse);
-      return forward;
-    }
-  }
-
-  private static final class Edge {
-    private final Node target;
-    private final int cost;
-    private long room;
-    private Edge reverse;
-
-    private Edge(Node target, long room, int cost) {
-      this.target = target;
-      this.room = room;
-      this.cost = cost;
-    }
-  }
 }

@@ -287,6 +287,7 @@ public final class UpgradeCatalogService {
   public static void stopped(ServerStoppedEvent event) {
     DynamicUpgradeHandlers.clearOnServerStop();
     UpgradeLifecyclePublisher.clearOnServerStop();
+    UpgradeNotificationPublisher.clearOnServerStop();
     UpgradeRecipeCheckHandlers.clearOnServerStop();
     UpgradeItemDataHandlers.clearOnServerStop();
     UpgradeBusDataHandlers.clearOnServerStop();

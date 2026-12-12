@@ -2,6 +2,7 @@ package com.lw.modularmachine.machine.upgrade;
 
 import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
+import com.lw.modularmachine.api.upgrade.UpgradeModifierRule;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -9,6 +10,7 @@ import com.lw.modularmachine.machine.recipe.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.RecipeModifiers;
 import com.mojang.serialization.JsonOps;
 import java.util.LinkedHashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -33,7 +35,8 @@ public record UpgradeDefinition(
     UpgradeRestrictions restrictions,
     UpgradeStartCost tickCost,
     ResourceLocation tickDataHandler,
-    ResourceLocation finishDataHandler) {
+    ResourceLocation finishDataHandler,
+    ResourceLocation notificationHandler) {
   public static final int MAX_COMPONENTS = 64;
   private static final Set<String> FIELDS = Set.of(
       "schema_version",
@@ -50,6 +53,7 @@ public record UpgradeDefinition(
       "components",
       "dynamic_effect",
       "lifecycle_handler",
+      "notification_handler",
       "recipe_check_handler",
       "start_cost",
       "tick_cost",
@@ -58,9 +62,15 @@ public record UpgradeDefinition(
       "start_data_handler",
       "start_bus_data_handler",
       "recipe_modifiers",
+      "fixed_modifiers",
       "incompatible_upgrades",
       "exclusive_group",
       "max_count");
+
+  public UpgradeDefinition(ResourceLocation item, UpgradeEntry effect, UpgradeCompatibility compatibility, JsonObject components, ResourceLocation dynamicEffect, ResourceLocation lifecycleHandler, ResourceLocation recipeCheckHandler, UpgradeStartCost startCost, ResourceLocation startDataHandler, ResourceLocation startBusDataHandler, UpgradeRestrictions restrictions, UpgradeStartCost tickCost, ResourceLocation tickDataHandler, ResourceLocation finishDataHandler) {
+    this(item, effect, compatibility, components, dynamicEffect, lifecycleHandler, recipeCheckHandler, startCost,
+        startDataHandler, startBusDataHandler, restrictions, tickCost, tickDataHandler, finishDataHandler, null);
+  }
 
   public UpgradeDefinition(ResourceLocation item, UpgradeEntry effect, UpgradeCompatibility compatibility, JsonObject components, ResourceLocation dynamicEffect, ResourceLocation lifecycleHandler, ResourceLocation recipeCheckHandler, UpgradeStartCost startCost, ResourceLocation startDataHandler, ResourceLocation startBusDataHandler, UpgradeRestrictions restrictions) {
     this(item, effect, compatibility, components, dynamicEffect, lifecycleHandler, recipeCheckHandler, startCost,
@@ -140,6 +150,9 @@ public record UpgradeDefinition(
     if (lifecycleHandler != null && lifecycleHandler.toString().length() > 256) {
       throw new IllegalArgumentException("Lifecycle upgrade handler identifier is too long");
     }
+    if (notificationHandler != null && notificationHandler.toString().length() > 256) {
+      throw new IllegalArgumentException("Upgrade notification handler identifier is too long");
+    }
     effect.snapshot(0);
     if (recipeCheckHandler != null && recipeCheckHandler.toString().length() > 256) {
       throw new IllegalArgumentException("Recipe check upgrade handler identifier is too long");
@@ -176,7 +189,8 @@ public record UpgradeDefinition(
         restrictions,
         tickCost,
         tickDataHandler,
-        finishDataHandler);
+        finishDataHandler,
+        notificationHandler);
   }
 
   public ItemResourceKey compileMatcher(HolderLookup.Provider registries) {
@@ -247,7 +261,8 @@ public record UpgradeDefinition(
               integer(root, "fluid_numerator", 1),
               integer(root, "fluid_denominator", 1),
               root.has("recipe_modifiers") ? RecipeModifiers
-                  .parse(root.get("recipe_modifiers"), id + ": $.recipe_modifiers") : List.of()),
+                  .parse(root.get("recipe_modifiers"), id + ": $.recipe_modifiers") : List.of(),
+              fixedModifiers(root)),
           new UpgradeCompatibility(machines(root, "compatible_machines"), machines(root, "incompatible_machines")),
           root.has("components") ? root.getAsJsonObject("components") : null,
           dynamic,
@@ -259,7 +274,8 @@ public record UpgradeDefinition(
           UpgradeRestrictions.parse(root, id),
           UpgradeStartCost.parse(root.get("tick_cost"), "tick_cost"),
           handlerIdentifier(root, "tick_data_handler"),
-          handlerIdentifier(root, "finish_data_handler"));
+          handlerIdentifier(root, "finish_data_handler"),
+          handlerIdentifier(root, "notification_handler"));
     } catch (RuntimeException invalid) {
       throw new JsonParseException(id + ": Invalid fixed upgrade: " + invalid.getMessage(), invalid);
     }
@@ -275,6 +291,38 @@ public record UpgradeDefinition(
     }
 
     return ResourceLocation.parse(value.getAsString());
+  }
+
+  private static List<UpgradeModifierRule> fixedModifiers(JsonObject root) {
+    if (!root.has("fixed_modifiers")) {
+      return List.of();
+    }
+    var value = root.get("fixed_modifiers");
+    if (!value.isJsonArray() || value.getAsJsonArray().size() > RecipeModifiers.MAX_RULES) {
+      throw new IllegalArgumentException("fixed_modifiers must be a bounded list");
+    }
+    var rules = new ArrayList<UpgradeModifierRule>();
+    for (var element : value.getAsJsonArray()) {
+      if (!element.isJsonObject()) {
+        throw new IllegalArgumentException("Invalid keyed upgrade modifier");
+      }
+      var rule = element.getAsJsonObject();
+      if (!rule.keySet().equals(Set.of("stack_able", "modifier_key", "modifier"))
+          || !rule.get("stack_able").isJsonPrimitive()
+          || !rule.getAsJsonPrimitive("stack_able").isBoolean()
+          || !rule.get("modifier_key").isJsonPrimitive()
+          || !rule.getAsJsonPrimitive("modifier_key").isString()) {
+        throw new IllegalArgumentException("Invalid keyed upgrade modifier fields");
+      }
+      var numeric = new com.google.gson.JsonArray();
+      numeric.add(rule.get("modifier"));
+      rules.add(
+          new UpgradeModifierRule(
+              rule.get("stack_able").getAsBoolean(),
+              rule.get("modifier_key").getAsString(),
+              RecipeModifiers.parse(numeric, "$.fixed_modifiers.modifier").getFirst()));
+    }
+    return List.copyOf(rules);
   }
 
   private static Set<ResourceLocation> machines(JsonObject root, String field) {

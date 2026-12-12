@@ -1,0 +1,18 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_mana_lp_tick_atomic",
+  "duration": 2,
+  "parallelized": false,
+  "failure_action": "still",
+  "energy_per_tick": 4,
+  "inputs": [{"stack": {"id": "minecraft:echo_shard"}, "amount": 1}],
+  "outputs": [{"stack": {"id": "minecraft:diamond"}, "amount": 1}],
+  "mana_input": [{"amount": 2, "selector": "mana"}],
+  "mana_output": [{"amount": 3, "selector": "mana"}],
+  "mana_input_per_tick": [{"amount": 3, "selector": "mana"}],
+  "mana_output_per_tick": [{"amount": 5, "selector": "mana"}],
+  "life_essence_input": [{"amount": 4, "selector": "lp"}],
+  "life_essence_output": [{"amount": 6, "selector": "lp"}],
+  "life_essence_input_per_tick": [{"amount": 7, "selector": "lp"}],
+  "life_essence_output_per_tick": [{"amount": 11, "selector": "lp"}]
+}

@@ -449,6 +449,20 @@ public final class RecipeExecutionTicket {
     return componentPositions(Set.of(block));
   }
 
+  /**
+   * Reads the captured layout; this neither binds a component nor grants write
+   * authority.
+   */
+  public String componentSelector(BlockPos position) {
+    requireServerThread();
+    return proof.registration.pattern.componentSelector(position);
+  }
+
+  public Map<String, String> componentSelectorBindings() {
+    requireServerThread();
+    return proof.registration.pattern.componentSelectorBindings();
+  }
+
   public Iterator<BlockPos> componentPositionCandidates(Block block) {
     requireServerThread();
     var pattern = proof.registration.pattern;

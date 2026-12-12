@@ -17,6 +17,31 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CompiledStructurePreparationTest {
   @Test
+  void selectorsFollowTheBudgetedOrientedAndRelocatedLayout() {
+    var source = JsonParser.parseString("""
+        {"orientation":{"policy":"all_24"},"parts":[
+         {"offset":[1,2,3],"block":"item_input","selector":"feed"},
+         {"offset":[2,0,0],"block":"item_output"}]}
+        """).getAsJsonObject();
+    var definition = MachineDefinitionParser.parse(
+        ResourceLocation.parse("test:selectors"),
+        source,
+        new StateOrientationAdapters.RegistrySnapshot(Map.of()));
+    var builder = CompiledStructure
+        .prepare(definition, new BlockPos(10, 20, 30), MachineOrientation.of(Direction.UP, 2));
+    while (!builder.complete()) {
+      assertTrue(builder.advance(1) <= 1);
+    }
+    var pattern = builder.result();
+    assertEquals("feed", pattern.componentSelector(pattern.position(0)));
+    assertEquals("", pattern.componentSelector(pattern.position(1)));
+    assertEquals("", pattern.componentSelector(BlockPos.ZERO));
+    var relocated = pattern.relocate(new BlockPos(-20, 40, 50));
+    assertEquals("feed", relocated.componentSelector(relocated.position(0)));
+    assertEquals("", relocated.componentSelector(pattern.position(0)));
+  }
+
+  @Test
   void scriptNbtAndCheckerSubscribeToContentsButPreviewOnlyDoesNot() {
     for (var condition : new StructureScriptChecks.Condition[]{
         new StructureScriptChecks.Condition(new CompoundTag(), null, null),

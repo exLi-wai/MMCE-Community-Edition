@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.material.Fluid;
@@ -222,11 +221,22 @@ public final class RecipeTriggeredResources {
     }
   }
 
-  /** Private detached sums preserve original hash iteration and fixed/scaled rules. */
+  /**
+   * Private detached sums preserve original hash iteration and fixed/scaled
+   * rules.
+   */
   static final class ArithmeticCursor implements AutoCloseable {
     private enum Stage {
-      DURATION, CHEMICAL_INPUTS, CHEMICAL_OUTPUTS, FLUID_INPUTS, FLUID_OUTPUTS,
-      TRIGGERS, EVENT, MERGE_NORMAL, BOUNDS, DONE
+      DURATION,
+      CHEMICAL_INPUTS,
+      CHEMICAL_OUTPUTS,
+      FLUID_INPUTS,
+      FLUID_OUTPUTS,
+      TRIGGERS,
+      EVENT,
+      MERGE_NORMAL,
+      BOUNDS,
+      DONE
     }
 
     private TriggeredResourceData triggers;
@@ -254,9 +264,7 @@ public final class RecipeTriggeredResources {
           recipe.selectors().fluidPerTick(), recipe.duration(), limit, aggregate, upgrades);
     }
 
-    ArithmeticCursor(TriggeredResourceData triggers, ChemicalRecipeData chemicals, List<FluidRequirement> fluidInputs,
-        List<FluidRequirement> fluidOutputs, String fluidInputSelector, int originalDuration, int limit,
-        boolean aggregate, UpgradeSnapshot upgrades) {
+    ArithmeticCursor(TriggeredResourceData triggers, ChemicalRecipeData chemicals, List<FluidRequirement> fluidInputs, List<FluidRequirement> fluidOutputs, String fluidInputSelector, int originalDuration, int limit, boolean aggregate, UpgradeSnapshot upgrades) {
       this.triggers = triggers;
       this.chemicals = chemicals;
       this.fluidInputs = fluidInputs;
@@ -303,7 +311,8 @@ public final class RecipeTriggeredResources {
                 long maximum = row.resource().equals("fluid") ? Integer.MAX_VALUE : Long.MAX_VALUE;
                 boolean fixed = aggregate && row.parallelUnaffected();
                 limit = Bound.ZERO.plus(row.amount(), fixed).limit(limit, maximum);
-                var at = events.computeIfAbsent(scaledTick(row.tick(), originalDuration, duration), ignored -> new HashMap<>());
+                var at = events
+                    .computeIfAbsent(scaledTick(row.tick(), originalDuration, duration), ignored -> new HashMap<>());
                 var key = new QuantityKey(row.io(), row.selector(), identity(row));
                 at.put(key, at.getOrDefault(key, Bound.ZERO).plus(row.amount(), fixed));
               } else {
@@ -451,11 +460,26 @@ public final class RecipeTriggeredResources {
             new RecipeResources.Entry<>(
                 RecipeResourceDefinitions.CHEMICAL,
                 effectiveChemicals(run, original.get(RecipeResourceDefinitions.CHEMICAL))));
+      } else if (entry.data() instanceof com.lw.modularmachine.api.recipe.BufferedAmountRecipeData data
+          && !run.canEmitTickOutputs()
+          && !data.perTickOutputs().isEmpty()) {
+        entries.add(bufferedWithoutOutputs(entry, data));
       } else {
         entries.add(entry);
       }
     }
     return new RecipeResources(entries);
+  }
+
+  private static <D> RecipeResources.Entry<D> bufferedWithoutOutputs(RecipeResources.Entry<D> entry, com.lw.modularmachine.api.recipe.BufferedAmountRecipeData data) {
+    return new RecipeResources.Entry<>(
+        entry.type(),
+        entry.type().dataClass().cast(
+            new com.lw.modularmachine.api.recipe.BufferedAmountRecipeData(
+                data.inputs(),
+                data.outputs(),
+                data.perTickInputs(),
+                List.of())));
   }
 
   private static FluidRecipeData effectiveFluids(FrozenRecipeRun run, FluidRecipeData data) {
@@ -495,8 +519,13 @@ public final class RecipeTriggeredResources {
   }
 
   static long sampledAmount(FrozenRecipeRun run, TriggeredResourceData.Row row, int index) {
-    var sampling = new TriggeredItemSampling(row.amount(), row.parallelUnaffected() ? 1 : run.parallelInstances(),
-        row.chance(), run.randomSeed(), row.tick(), index);
+    var sampling = new TriggeredItemSampling(
+        row.amount(),
+        row.parallelUnaffected() ? 1 : run.parallelInstances(),
+        row.chance(),
+        run.randomSeed(),
+        row.tick(),
+        index);
     while (!sampling.complete()) {
       sampling.advance(Integer.MAX_VALUE);
     }

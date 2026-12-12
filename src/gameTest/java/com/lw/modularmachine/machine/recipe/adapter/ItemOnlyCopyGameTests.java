@@ -77,12 +77,9 @@ public final class ItemOnlyCopyGameTests {
   }
 
   private static MachineRecipeBuilder paymentRecipe() {
-    return MachineRecipeBuilder.create(PAYMENT, TARGET, 5)
-        .parallelized(false)
-        .itemInputIgnoringComponents(new ItemStack(Items.IRON_INGOT), 2)
-        .setInputAllocation(ItemAllocationMode.MIXED)
-        .itemInput(paymentExactItem(), 1)
-        .itemOutput(new ItemStack(Items.DIRT), 1);
+    return MachineRecipeBuilder.create(PAYMENT, TARGET, 5).parallelized(false)
+        .itemInputIgnoringComponents(new ItemStack(Items.IRON_INGOT), 2).setInputAllocation(ItemAllocationMode.MIXED)
+        .itemInput(paymentExactItem(), 1).itemOutput(new ItemStack(Items.DIRT), 1);
   }
 
   private static ItemStack paymentExactItem() {
@@ -112,27 +109,39 @@ public final class ItemOnlyCopyGameTests {
     for (int visit = 1; visit < 64 && found.status() == RecipePlanner.Status.BUDGET_EXHAUSTED; visit++) {
       found = search.advance(8192);
     }
-    helper.assertValueEqual(found.status(), RecipePlanner.Status.SELECTED, "The published multirow recipe is startable");
+    helper
+        .assertValueEqual(found.status(), RecipePlanner.Status.SELECTED, "The published multirow recipe is startable");
     var plan = found.plan().orElseThrow();
-    helper.assertValueEqual(plan.recipe().id(), PAYMENT.toString(), "The committed plan uses the registered Java recipe");
+    helper
+        .assertValueEqual(plan.recipe().id(), PAYMENT.toString(), "The committed plan uses the registered Java recipe");
     var started = plan.start(8192);
-    helper.assertValueEqual(started, AtomicRecipeStarter.Result.STARTED, "The published ordinary multirow proof pays once");
-    helper.assertTrue(inventory.getStackInSlot(0).isEmpty() && inventory.getStackInSlot(1).isEmpty(),
+    helper.assertValueEqual(
+        started,
+        AtomicRecipeStarter.Result.STARTED,
+        "The published ordinary multirow proof pays once");
+    helper.assertTrue(
+        inventory.getStackInSlot(0).isEmpty() && inventory.getStackInSlot(1).isEmpty(),
         "Both exact and item-only rows pay their own physical slices");
-    helper.assertTrue(controller.runningRecipe().orElseThrow().recipeId().equals(PAYMENT),
+    helper.assertTrue(
+        controller.runningRecipe().orElseThrow().recipeId().equals(PAYMENT),
         "The committed paid run retains the registered recipe identity");
-    helper.assertValueEqual(plan.start(8192), AtomicRecipeStarter.Result.ALREADY_RUNNING,
+    helper.assertValueEqual(
+        plan.start(8192),
+        AtomicRecipeStarter.Result.ALREADY_RUNNING,
         "A consumed startup proof cannot pay twice");
     var paid = controller.runningRecipe().orElseThrow();
-    helper.assertValueEqual(paid.save().getInt("schema"), 4, "The committed run uses the paid definition schema");
-    helper.assertTrue(paid.definition().getList("inputs", Tag.TAG_COMPOUND).isEmpty(),
+    helper.assertValueEqual(paid.save().getInt("schema"), 5, "The committed run uses the paid definition schema");
+    helper.assertTrue(
+        paid.definition().getList("inputs", Tag.TAG_COMPOUND).isEmpty(),
         "The committed run omits both served startup-item rows");
     var saved = controller.saveWithoutMetadata(helper.getLevel().registryAccess());
     controller.loadWithComponents(saved, helper.getLevel().registryAccess());
     var restored = controller.runningRecipe().orElseThrow();
     helper.assertValueEqual(restored.runId(), paid.runId(), "Controller NBT recovery retains the same paid run");
-    helper.assertTrue(restored.definition().getList("inputs", Tag.TAG_COMPOUND).isEmpty()
-        && inventory.getStackInSlot(0).isEmpty() && inventory.getStackInSlot(1).isEmpty(),
+    helper.assertTrue(
+        restored.definition().getList("inputs", Tag.TAG_COMPOUND).isEmpty()
+            && inventory.getStackInSlot(0).isEmpty()
+            && inventory.getStackInSlot(1).isEmpty(),
         "Controller NBT recovery neither recreates startup requirements nor consumes any additional input");
     helper.succeed();
   }
@@ -219,21 +228,52 @@ public final class ItemOnlyCopyGameTests {
       groups.add(water.deepCopy());
     }
     var additions = new RecipeAdapterCustomization.ResourceAdditions(
-        List.of(new ItemAmount(new ItemStack(Items.GOLD_INGOT), 2, 1, "", "exact", ItemStack.EMPTY, false, 0, 0, false)
-            .withAllocation(ItemAllocationMode.MIXED)),
-        IngredientArrayData.NONE, ItemPaymentData.NONE, List.of(), Optional.empty(), Map.of());
+        List.of(
+            new ItemAmount(new ItemStack(Items.GOLD_INGOT), 2, 1, "", "exact", ItemStack.EMPTY, false, 0, 0, false)
+                .withAllocation(ItemAllocationMode.MIXED)),
+        IngredientArrayData.NONE,
+        ItemPaymentData.NONE,
+        List.of(),
+        Optional.empty(),
+        Map.of());
     var settings = new RecipeAdapterCustomization(
-        List.of(), List.of(), List.of(), List.of(), Optional.empty(), List.of(), List.of(), List.of(), List.of(),
-        Map.of(), Optional.empty(), Optional.empty(), 0, Optional.empty(), Optional.empty(), List.of(), List.of(),
-        List.of(), List.of(), List.of(), List.of(), additions);
+        List.of(),
+        List.of(),
+        List.of(),
+        List.of(),
+        Optional.empty(),
+        List.of(),
+        List.of(),
+        List.of(),
+        List.of(),
+        Map.of(),
+        Optional.empty(),
+        Optional.empty(),
+        0,
+        Optional.empty(),
+        Optional.empty(),
+        List.of(),
+        List.of(),
+        List.of(),
+        List.of(),
+        List.of(),
+        List.of(),
+        additions);
     var copied = copy(helper, json, settings);
-    helper.assertValueEqual(copied.ingredientArrays().inputs().size(), IngredientArrayData.MAX_GROUPS,
+    helper.assertValueEqual(
+        copied.ingredientArrays().inputs().size(),
+        IngredientArrayData.MAX_GROUPS,
         "An appended static item does not invent a sixty-fifth material group");
-    helper.assertTrue(copied.inputs().size() == 2 && copied.inputs().getFirst().ignoresComponents(),
+    helper.assertTrue(
+        copied.inputs().size() == 2 && copied.inputs().getFirst().ignoresComponents(),
         "The source item-only row remains an ordinary row");
-    helper.assertValueEqual(copied.inputs().getFirst().allocation(), ItemAllocationMode.SINGLE_KEY,
+    helper.assertValueEqual(
+        copied.inputs().getFirst().allocation(),
+        ItemAllocationMode.SINGLE_KEY,
         "Copied source allocation");
-    helper.assertValueEqual(copied.inputs().getLast().allocation(), ItemAllocationMode.MIXED,
+    helper.assertValueEqual(
+        copied.inputs().getLast().allocation(),
+        ItemAllocationMode.MIXED,
         "Appended input allocation");
     helper.succeed();
   }

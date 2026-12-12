@@ -1,6 +1,9 @@
 package com.lw.modularmachine.machine.recipe;
 
 import com.lw.modularmachine.api.recipe.ItemAmount;
+import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
+import com.lw.modularmachine.api.recipe.KeyedAmountRecipeData;
+import com.lw.modularmachine.api.recipe.WorldPoolRecipeData;
 import com.lw.modularmachine.api.recipe.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.FluidRequirement;
@@ -112,6 +115,36 @@ public final class MachineRecipeCompiler {
           entries.add(new RecipeResources.Entry<>(RecipeResourceDefinitions.ENERGY, scaledEnergy));
         } else if (entry.type() == RecipeResourceDefinitions.CHEMICAL) {
           entries.add(new RecipeResources.Entry<>(RecipeResourceDefinitions.CHEMICAL, scaledChemical));
+        } else if (entry.type() == RecipeResourceDefinitions.MANA) {
+          entries.add(
+              new RecipeResources.Entry<>(
+                  RecipeResourceDefinitions.MANA,
+                  buffered(resources.get(RecipeResourceDefinitions.MANA), Target.MANA, modifiers)));
+        } else if (entry.type() == RecipeResourceDefinitions.LIFE_ESSENCE) {
+          entries.add(
+              new RecipeResources.Entry<>(
+                  RecipeResourceDefinitions.LIFE_ESSENCE,
+                  buffered(resources.get(RecipeResourceDefinitions.LIFE_ESSENCE), Target.LIFE_ESSENCE, modifiers)));
+        } else if (entry.type() == RecipeResourceDefinitions.AURA) {
+          entries.add(
+              new RecipeResources.Entry<>(
+                  RecipeResourceDefinitions.AURA,
+                  buffered(resources.get(RecipeResourceDefinitions.AURA), Target.AURA, modifiers)));
+        } else if (entry.type() == RecipeResourceDefinitions.AURA_WORLD) {
+          entries.add(
+              new RecipeResources.Entry<>(
+                  RecipeResourceDefinitions.AURA_WORLD,
+                  worldAura(resources.get(RecipeResourceDefinitions.AURA_WORLD), modifiers)));
+        } else if (entry.type() == RecipeResourceDefinitions.ESSENTIA) {
+          entries.add(
+              new RecipeResources.Entry<>(
+                  RecipeResourceDefinitions.ESSENTIA,
+                  keyed(resources.get(RecipeResourceDefinitions.ESSENTIA), Target.ESSENTIA, modifiers)));
+        } else if (entry.type() == RecipeResourceDefinitions.STARLIGHT) {
+          entries.add(
+              new RecipeResources.Entry<>(
+                  RecipeResourceDefinitions.STARLIGHT,
+                  keyed(resources.get(RecipeResourceDefinitions.STARLIGHT), Target.STARLIGHT, modifiers)));
         } else {
           entries.add(entry);
         }
@@ -214,6 +247,46 @@ public final class MachineRecipeCompiler {
                 modifiers.chance(Target.CHEMICAL, io, row.chance()),
                 row.ignoreOutputCheck()))
         .toList();
+  }
+
+  private static BufferedAmountRecipeData buffered(BufferedAmountRecipeData data, Target target, RecipeModifiers modifiers) {
+    return new BufferedAmountRecipeData(
+        bufferedRows(data.inputs(), target, Io.INPUT, modifiers),
+        bufferedRows(data.outputs(), target, Io.OUTPUT, modifiers),
+        bufferedRows(data.perTickInputs(), target, Io.INPUT, modifiers),
+        bufferedRows(data.perTickOutputs(), target, Io.OUTPUT, modifiers));
+  }
+
+  private static List<BufferedAmountRecipeData.Amount> bufferedRows(List<BufferedAmountRecipeData.Amount> rows, Target target, Io io, RecipeModifiers modifiers) {
+    return rows.stream().map(row -> row.withAmount(modifiers.amount(target, io, row.amount(), 1, Long.MAX_VALUE)))
+        .toList();
+  }
+
+  private static KeyedAmountRecipeData keyed(KeyedAmountRecipeData data, Target target, RecipeModifiers modifiers) {
+    return new KeyedAmountRecipeData(
+        keyedRows(data.inputRows(), target, Io.INPUT, modifiers),
+        keyedRows(data.outputRows(), target, Io.OUTPUT, modifiers));
+  }
+
+  private static List<KeyedAmountRecipeData.Amount> keyedRows(List<KeyedAmountRecipeData.Amount> rows, Target target, Io io, RecipeModifiers modifiers) {
+    return rows.stream().map(row -> row.withAmount(modifiers.amount(target, io, row.amount(), 1, Long.MAX_VALUE)))
+        .toList();
+  }
+
+  private static WorldPoolRecipeData worldAura(WorldPoolRecipeData data, RecipeModifiers modifiers) {
+    return new WorldPoolRecipeData(
+        data.input().map(claim -> worldAuraClaim(claim, Io.INPUT, modifiers)),
+        data.output().map(claim -> worldAuraClaim(claim, Io.OUTPUT, modifiers)));
+  }
+
+  private static WorldPoolRecipeData.Claim worldAuraClaim(WorldPoolRecipeData.Claim claim, Io io, RecipeModifiers modifiers) {
+    return new WorldPoolRecipeData.Claim(
+        claim.kind(),
+        modifiers.amount(Target.AURA, io, claim.amount(), 1, Long.MAX_VALUE),
+        claim.multichunk(),
+        claim.radius(),
+        claim.limit(),
+        claim.selector());
   }
 
   private static List<IngredientArrayData.Group> groups(List<IngredientArrayData.Group> groups, Io io, RecipeModifiers modifiers) {

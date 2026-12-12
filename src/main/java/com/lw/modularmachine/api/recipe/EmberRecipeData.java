@@ -8,7 +8,7 @@ import com.mojang.serialization.codecs.PrimitiveCodec;
 import java.math.BigDecimal;
 
 /** Ember charged at start, in exact millionths of an Ember. */
-public record EmberRecipeData(long micros) {
+public record EmberRecipeData(java.util.List<BufferedAmountRecipeData.Amount> inputs) {
   private static final long MAX_MICROS = 100_000_000_000_000L;
   public static final EmberRecipeData NONE = new EmberRecipeData(0);
   private static final Codec<EmberRecipeData> AMOUNT = new PrimitiveCodec<>() {
@@ -29,10 +29,31 @@ public record EmberRecipeData(long micros) {
     }
   };
 
-  public static final MapCodec<EmberRecipeData> CODEC = AMOUNT.optionalFieldOf("ember_input", NONE);
+  public static final MapCodec<EmberRecipeData> CODEC = Codec
+      .either(AMOUNT, BufferedAmountRecipeData.Amount.CODEC.listOf(0, BufferedAmountRecipeData.MAX_ROWS))
+      .xmap(
+          value -> value.map(data -> data, EmberRecipeData::new),
+          data -> com.mojang.datafixers.util.Either.right(data.inputs()))
+      .optionalFieldOf("ember_input", NONE);
+  public EmberRecipeData(long micros) {
+    this(micros == 0 ? java.util.List.of() : java.util.List.of(new BufferedAmountRecipeData.Amount(micros, "")));
+  }
+  public long micros() {
+    long total = 0;
+    for (var row : inputs) {
+      total = Math.addExact(total, row.amount());
+    }
+    return total;
+  }
+  public EmberRecipeData scaled(int instances) {
+    return new EmberRecipeData(
+        inputs.stream().map(row -> row.withAmount(Math.multiplyExact(row.amount(), instances))).toList());
+  }
 
   public EmberRecipeData {
-    if (!supportsMicros(micros)) {
+    inputs = java.util.List.copyOf(inputs);
+    if (inputs.size() > BufferedAmountRecipeData.MAX_ROWS
+        || inputs.stream().anyMatch(row -> !supportsMicros(row.amount()))) {
       throw new IllegalArgumentException("Ember input exceeds the supported range");
     }
   }
@@ -54,6 +75,6 @@ public record EmberRecipeData(long micros) {
   }
 
   public double amount() {
-    return micros / 1_000_000.0;
+    return micros() / 1_000_000.0;
   }
 }

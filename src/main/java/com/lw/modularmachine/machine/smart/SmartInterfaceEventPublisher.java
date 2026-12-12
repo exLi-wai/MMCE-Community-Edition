@@ -4,6 +4,8 @@ import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
+import com.lw.modularmachine.machine.upgrade.UpgradeNotificationPublisher;
+import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.util.callback.ServerCallbackRegistry;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.HashMap;
@@ -49,7 +51,7 @@ public final class SmartInterfaceEventPublisher {
   }
 
   public static boolean hasListeners() {
-    return !HANDLERS.isEmpty();
+    return !HANDLERS.isEmpty() || UpgradeNotificationPublisher.hasListeners();
   }
 
   public static boolean isDispatching() {
@@ -66,7 +68,8 @@ public final class SmartInterfaceEventPublisher {
     }
     ServerThreadGuard.require(level, "Smart interface event delivery");
     var registration = owner.structureRegistration();
-    if (HANDLERS.isEmpty()
+    if (!hasListeners()
+        || UpgradeLifecyclePublisher.isDispatchingAny()
         || isDispatching()
         || source.isRemoved()
         || !level.hasChunkAt(source.getBlockPos())
@@ -88,8 +91,16 @@ public final class SmartInterfaceEventPublisher {
         owner instanceof FactoryControllerBlockEntity,
         level.getGameTime(),
         actor,
-        change
-    );
+        change);
+    UpgradeNotificationPublisher.smart(
+        owner,
+        context,
+        () -> !source.isRemoved()
+            && level.hasChunkAt(source.getBlockPos())
+            && level.getBlockEntity(source.getBlockPos()) == source
+            && source.matchesBinding(change.after())
+            && owner.structureRegistration() == registration
+            && registration.canCommit(level));
     var deliveries = HANDLERS.orderedSnapshot();
     activeOwner = owner;
     try {
@@ -105,8 +116,7 @@ public final class SmartInterfaceEventPublisher {
                 change.reason(),
                 delivery.getKey(),
                 source.getBlockPos(),
-                failure
-            );
+                failure);
           }
         }
       }

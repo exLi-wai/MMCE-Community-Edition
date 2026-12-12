@@ -539,6 +539,7 @@
   "jei.mmcece.machine_item.interface_input": "接口 %s：%s..%s",
   "jei.mmcece.machine_item.priority": "优先级：%s",
   "jei.mmcece.machine_item.selector": "资源选择器：%s",
+  "jei.mmcece.machine_item.resource_per_tick": "每个工作 tick 结算",
   "jei.mmcece.main_structure": "主体结构",
   "jei.mmcece.modifier_cycle": "左键／右键切换结构修饰器",
   "jei.mmcece.materials_empty": "清单为空",

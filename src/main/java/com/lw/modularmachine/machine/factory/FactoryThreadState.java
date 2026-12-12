@@ -131,7 +131,8 @@ public record FactoryThreadState(
         upgradeSnapshot.energyDenominator(),
         upgradeSnapshot.fluidNumerator(),
         upgradeSnapshot.fluidDenominator(),
-        upgradeSnapshot.recipeModifiers());
+        upgradeSnapshot.unkeyedRecipeModifiers(),
+        upgradeSnapshot.fixedModifiers());
     return new FactoryThreadState(
         threadId,
         machineId,

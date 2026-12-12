@@ -184,6 +184,8 @@ public final class KubeJSRecipeBuilder {
 
     @Override
     RecipeBuilder clearLastResourceRow() {
+      clearNativeResourceRow();
+      clearNativeResourceRow();
       last = LastRequirement.NONE;
       lastItem = null;
       lastChemical = null;
@@ -313,6 +315,7 @@ public final class KubeJSRecipeBuilder {
       for (var value : Objects.requireNonNull(stacks, "resources")) {
         addInput(context, value);
       }
+      clearNativeResourceRow();
       last = LastRequirement.NONE;
       lastItem = null;
       lastFluid = null;
@@ -335,6 +338,7 @@ public final class KubeJSRecipeBuilder {
           throw new IllegalArgumentException("Mixed resources require Item.of(...) or Fluid.of(...) values");
         }
       }
+      clearNativeResourceRow();
       last = LastRequirement.NONE;
       lastItem = null;
       lastFluid = null;
@@ -430,6 +434,7 @@ public final class KubeJSRecipeBuilder {
       for (var value : values) {
         addItemInput(context, value);
       }
+      clearNativeResourceRow();
       last = LastRequirement.NONE;
       lastItem = null;
       return this;
@@ -453,6 +458,7 @@ public final class KubeJSRecipeBuilder {
       for (var stack : stacks) {
         addItem(rows, stack, stack == null ? 0 : stack.getCount());
       }
+      clearNativeResourceRow();
       last = LastRequirement.NONE;
       lastItem = null;
       return this;
@@ -578,6 +584,7 @@ public final class KubeJSRecipeBuilder {
           addFluidPerTickInput(fluid);
         }
       }
+      clearNativeResourceRow();
       last = LastRequirement.NONE;
       lastFluid = null;
 
@@ -605,6 +612,7 @@ public final class KubeJSRecipeBuilder {
           addFluidInput(fluid);
         }
       }
+      clearNativeResourceRow();
       last = LastRequirement.NONE;
       lastItem = null;
       return this;
@@ -709,6 +717,7 @@ public final class KubeJSRecipeBuilder {
       for (var chemical : chemicals) {
         addChemical(rows, chemical);
       }
+      clearNativeResourceRow();
       last = LastRequirement.NONE;
       lastChemical = null;
 
@@ -765,6 +774,7 @@ public final class KubeJSRecipeBuilder {
               type,
               Objects.requireNonNull(minimum, "minimum").doubleValue(),
               Objects.requireNonNull(maximum, "maximum").doubleValue()));
+      clearNativeResourceRow();
       last = LastRequirement.NONE;
       lastItem = null;
       return this;
@@ -945,6 +955,9 @@ public final class KubeJSRecipeBuilder {
     public RecipeBuilder setTag(String selector) {
       requireMutable();
       ResourceSelector.require(selector);
+      if (last == LastRequirement.NONE && trySetResourceTag(selector)) {
+        return this;
+      }
       if (last == LastRequirement.ITEM && lastItem != null) {
         lastItem.selector = selector;
       } else if (last == LastRequirement.FUEL) {
@@ -1241,10 +1254,20 @@ public final class KubeJSRecipeBuilder {
         if (!group.resource().equals("item")) {
           throw new IllegalStateException("Allocation policy requires an item input");
         }
-        ingredientArrays.set(ingredientArrays.size() - 1,
-            new IngredientArrayData.Group(group.alternatives().stream().map(choice -> choice.withAllocation(mode)).toList(),
-                group.chance(), group.parallelUnaffected(), group.selector(), group.optional(), group.tooltips(), group.recipeModifiers()));
-      } else if (last == LastRequirement.ITEM && lastItem != null && inputs.contains(lastItem) && lastItem.triggerTime == 0) {
+        ingredientArrays.set(
+            ingredientArrays.size() - 1,
+            new IngredientArrayData.Group(
+                group.alternatives().stream().map(choice -> choice.withAllocation(mode)).toList(),
+                group.chance(),
+                group.parallelUnaffected(),
+                group.selector(),
+                group.optional(),
+                group.tooltips(),
+                group.recipeModifiers()));
+      } else if (last == LastRequirement.ITEM
+          && lastItem != null
+          && inputs.contains(lastItem)
+          && lastItem.triggerTime == 0) {
         lastItem.allocation = mode;
       } else {
         throw new IllegalStateException("Allocation policy requires an ordinary item input");

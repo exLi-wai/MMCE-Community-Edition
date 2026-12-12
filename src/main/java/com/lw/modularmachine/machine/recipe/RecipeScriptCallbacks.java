@@ -3,6 +3,7 @@ package com.lw.modularmachine.machine.recipe;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
+import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.util.callback.ServerCallbackRegistry;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -26,6 +27,7 @@ public final class RecipeScriptCallbacks {
   private static final Map<ResourceLocation, RecipeItemCallbacks.Checker> ADAPTER_CHECKERS = new LinkedHashMap<>();
   private static final Map<ResourceLocation, RecipeItemCallbacks.Modifier> ADAPTER_MODIFIERS = new LinkedHashMap<>();
   private static final Map<ResourceLocation, RecipeItemCallbacks.InputModifier> ADAPTER_INPUT_MODIFIERS = new LinkedHashMap<>();
+  private static final Map<ResourceLocation, RecipePreparationEvents.Handler> ADAPTER_PREPARATION = new LinkedHashMap<>();
   private static int inlineCount;
   private static long generation;
   private static Function<ResourceLocation, JsonElement> selectedDeclaration;
@@ -123,13 +125,19 @@ public final class RecipeScriptCallbacks {
     ADAPTER_INPUT_MODIFIERS.put(id, modifier);
   }
 
+  public static synchronized void adapterPreparation(ResourceLocation id, RecipePreparationEvents.Handler handler) {
+    requireScriptId(id);
+    requireCapacity(ADAPTER_PREPARATION, id);
+    ADAPTER_PREPARATION.put(id, Objects.requireNonNull(handler));
+  }
+
   private static <K> void requireCapacity(Map<K, ?> callbacks, K key) {
     requireCapacity(callbacks.containsKey(key) ? 0 : 1);
   }
 
   private static void requireCapacity(int additional) {
     if (inlineCount + ADAPTER_CHECKERS.size() + ADAPTER_MODIFIERS.size() + ADAPTER_INPUT_MODIFIERS
-        .size() + additional > MAX_CALLBACKS) {
+        .size() + ADAPTER_PREPARATION.size() + additional > MAX_CALLBACKS) {
       throw new IllegalStateException("Too many KubeJS recipe callback bindings");
     }
   }
@@ -145,6 +153,10 @@ public final class RecipeScriptCallbacks {
    * callbacks.
    */
   static synchronized Snapshot snapshot(long callbackGeneration, Set<ResourceLocation> acceptedRecipes) {
+    return snapshot(callbackGeneration, acceptedRecipes, List.of());
+  }
+
+  static synchronized Snapshot snapshot(long callbackGeneration, Set<ResourceLocation> acceptedRecipes, List<RecipePreparationHandlers.DerivedRecipe> derivedRecipes) {
     if (callbackGeneration != RecipeScriptSources.NO_CALLBACK_GENERATION
         && (callbackGeneration != generation || selectedDeclaration == null)) {
       throw new IllegalStateException("Recipe item callback capture changed before catalog staging");
@@ -169,7 +181,51 @@ public final class RecipeScriptCallbacks {
       }
     }
 
+    appendAdapterPreparation(preparation, derivedRecipes);
+
     return new Snapshot(generation, initialized, checkers, modifiers, inputModifiers, lifecycle, preparation);
+  }
+
+  private static void appendAdapterPreparation(List<RecipePreparationHandlers.Handler> handlers, List<RecipePreparationHandlers.DerivedRecipe> derivedRecipes) {
+    var byRecipe = new LinkedHashMap<RecipePreparationHandlers.Source, List<RecipePreparationHandlers.Handler>>();
+    for (var handler : handlers) {
+      byRecipe.computeIfAbsent(
+          new RecipePreparationHandlers.Source(handler.machine(), handler.recipe()),
+          key -> new ArrayList<>()).add(handler);
+    }
+    for (var derived : derivedRecipes) {
+      var target = derived.target();
+      var additions = new ArrayList<RecipePreparationHandlers.Handler>();
+      for (var inherited : derived.source().map(source -> byRecipe.getOrDefault(source, List.of())).orElse(List.of())) {
+        additions.add(
+            new RecipePreparationHandlers.Handler(
+                inherited.id(),
+                target.machine(),
+                target.recipe(),
+                inherited.type(),
+                inherited.factoryOnly(),
+                inherited.callback()));
+      }
+      for (var binding : derived.bindings()) {
+        var callback = ADAPTER_PREPARATION.get(binding.id());
+        if (callback == null) {
+          throw new IllegalArgumentException("Missing adapter preparation callback " + binding.id());
+        }
+        additions.add(
+            new RecipePreparationHandlers.Handler(
+                binding.id(),
+                target.machine(),
+                target.recipe(),
+                binding.type(),
+                binding.factoryOnly(),
+                callback));
+      }
+      if (handlers.size() + additions.size() > MAX_CALLBACKS) {
+        throw new IllegalArgumentException("Too many derived recipe preparation callbacks");
+      }
+      handlers.addAll(additions);
+      byRecipe.put(target, additions);
+    }
   }
 
   public static synchronized boolean isCurrent(Snapshot snapshot) {
@@ -219,5 +275,6 @@ public final class RecipeScriptCallbacks {
     ADAPTER_CHECKERS.clear();
     ADAPTER_MODIFIERS.clear();
     ADAPTER_INPUT_MODIFIERS.clear();
+    ADAPTER_PREPARATION.clear();
   }
 }

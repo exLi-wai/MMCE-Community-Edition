@@ -28,6 +28,7 @@ import org.jetbrains.annotations.Nullable;
 final class FrozenRecipeBindings {
   private final Map<String, PortKind> logicalPorts;
   private final Map<String, String> logicalSelectors;
+  private final Map<String, String> componentSelectors;
   private final int inputGroup;
   private final Map<String, Integer> logicalInputGroups;
   private final Map<String, Integer> dynamicLengths;
@@ -36,6 +37,24 @@ final class FrozenRecipeBindings {
   private volatile WeakReference<CompiledStructure> verifiedPattern;
 
   FrozenRecipeBindings(CompoundTag source) {
+    if (source.contains("component_selectors") && !source.contains("component_selectors", Tag.TAG_COMPOUND)) {
+      throw new IllegalArgumentException("Invalid frozen component selector map");
+    }
+    var selectorTag = source.getCompound("component_selectors");
+    var componentMap = new LinkedHashMap<String, String>();
+    if (selectorTag.size() > 4096) {
+      throw new IllegalArgumentException("Too many frozen component selectors");
+    }
+    for (var id : selectorTag.getAllKeys()) {
+      if (id.isBlank()
+          || id.length() > 128
+          || !selectorTag.contains(id, Tag.TAG_STRING)
+          || selectorTag.getString(id).isEmpty()) {
+        throw new IllegalArgumentException("Invalid frozen component selector");
+      }
+      componentMap.put(id, ResourceSelector.require(selectorTag.getString(id)));
+    }
+    componentSelectors = Map.copyOf(componentMap);
     if (source.contains("dynamic_lengths") && !source.contains("dynamic_lengths", Tag.TAG_COMPOUND)) {
       throw new IllegalArgumentException("Invalid frozen dynamic lengths");
     }
@@ -229,6 +248,17 @@ final class FrozenRecipeBindings {
       return false;
     }
     var parts = definition.parts();
+    if (recipePartIndices == null) {
+      var labels = new LinkedHashMap<String, String>();
+      for (var part : parts) {
+        if (part.rule().port() == null && !part.selector().isEmpty()) {
+          labels.put(part.id(), part.selector());
+        }
+      }
+      if (!labels.equals(componentSelectors)) {
+        return false;
+      }
+    }
     int size = recipePartIndices == null ? parts.size() : recipePartIndices.size();
     int ports = 0;
     for (int i = 0; i < size; i++) {
@@ -250,7 +280,8 @@ final class FrozenRecipeBindings {
     if (previous != null && previous.get() == pattern) {
       return true;
     }
-    if (!matchesDefinition(pattern.definition, pattern.recipePartIndices())) {
+    if (!componentSelectors.equals(pattern.componentSelectorBindings())
+        || !matchesDefinition(pattern.definition, pattern.recipePartIndices())) {
       return false;
     }
     verifiedPattern = new WeakReference<>(pattern);
@@ -265,6 +296,7 @@ final class FrozenRecipeBindings {
     return dynamicLengths.equals(other.dynamicLengths)
         && logicalPorts.equals(other.logicalPorts)
         && logicalSelectors.equals(other.logicalSelectors)
+        && componentSelectors.equals(other.componentSelectors)
         && Objects.equals(patternSource, other.patternSource)
         && patternInputs.equals(other.patternInputs);
   }

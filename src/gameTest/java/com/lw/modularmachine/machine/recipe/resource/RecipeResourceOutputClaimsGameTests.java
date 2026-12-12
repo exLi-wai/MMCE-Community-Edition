@@ -77,8 +77,13 @@ public final class RecipeResourceOutputClaimsGameTests {
 
   @GameTest(template = "empty16")
   public static void invalidDescriptorAbortsTheWholeCaptureAndCannotBeSkippedOnResume(GameTestHelper helper) {
-    var type = new RecipeResourceType<>(ResourceLocation.parse("test:unregistered_output"), Boolean.class,
-        Codec.BOOL.fieldOf("unregistered_output"), false, value -> false, Boolean::booleanValue);
+    var type = new RecipeResourceType<>(
+        ResourceLocation.parse("test:unregistered_output"),
+        Boolean.class,
+        Codec.BOOL.fieldOf("unregistered_output"),
+        false,
+        value -> false,
+        Boolean::booleanValue);
     var owner = new RecipeResourceExecutionRegistry.OutputClaims();
     var capture = owner.beginAdd(run(), () -> new RecipeResources(List.of(new RecipeResources.Entry<>(type, true))));
     assertEquals(0, capture.advance(0).workUsed());
@@ -154,7 +159,7 @@ public final class RecipeResourceOutputClaimsGameTests {
     outputs.add(output);
     definition.put("outputs", outputs);
     var source = new CompoundTag();
-    source.putInt("schema", 4);
+    source.putInt("schema", 5);
     source.putUUID("run_id", new UUID(1, 2));
     source.putString("machine", "mmcece:test");
     source.putString("recipe", "mmcece:test_output_claims");

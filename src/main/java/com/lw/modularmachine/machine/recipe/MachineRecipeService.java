@@ -222,7 +222,7 @@ public final class MachineRecipeService {
     if (!RecipeAdapterScriptSources.isCurrent(imports.scriptRevision())) {
       throw new IllegalStateException("Recipe adapter scripts changed before recipe publication");
     }
-    var itemCallbacks = RecipeScriptCallbacks.snapshot(callbackGeneration, acceptedScriptIds);
+    var itemCallbacks = RecipeScriptCallbacks.snapshot(callbackGeneration, acceptedScriptIds, imports.preparation());
     if (changed) {
       var replacements = new ArrayList<RecipeHolder<?>>();
       var installed = new LinkedHashSet<ResourceLocation>();
@@ -670,8 +670,10 @@ public final class MachineRecipeService {
    * Restore the last published recipe table when this listener rejects a
    * prospective generation after RecipeManager has already applied it.
    *
-   * <p>The published catalog remains authoritative; rebuilding the manager
-   * view only re-establishes the identity fence used by {@link #current}.</p>
+   * <p>
+   * The published catalog remains authoritative; rebuilding the manager view only
+   * re-establishes the identity fence used by {@link #current}.
+   * </p>
    */
   static void retainPublishedAfterRejection(RecipeManager manager) {
     var server = ServerLifecycleHooks.getCurrentServer();

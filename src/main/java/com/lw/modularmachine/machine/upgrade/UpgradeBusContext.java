@@ -6,6 +6,7 @@ import com.lw.modularmachine.api.upgrade.UpgradeBusData;
 import com.lw.modularmachine.api.upgrade.UpgradeItemData;
 import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents;
+import com.lw.modularmachine.api.upgrade.UpgradeNotifications;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -38,7 +39,8 @@ public record UpgradeBusContext(
     List<UpgradeRuntimeDataHandlers.Subscription> tickData,
     List<UpgradeRuntimeDataHandlers.Subscription> finishData,
     List<UpgradeItemDataHandlers.Subscription> itemData,
-    List<UpgradeBusDataHandlers.Subscription> busData) {
+    List<UpgradeBusDataHandlers.Subscription> busData,
+    List<UpgradeNotificationPublisher.Subscription> notifications) {
   public record Requirements(
       boolean checks,
       boolean modifiers,
@@ -63,6 +65,7 @@ public record UpgradeBusContext(
     finishData = List.copyOf(finishData);
     itemData = List.copyOf(itemData);
     busData = List.copyOf(busData);
+    notifications = List.copyOf(notifications);
   }
 
   public List<UpgradeRuntimeDataHandlers.Subscription> runtimeData(UpgradeRuntimeData.Phase phase) {
@@ -81,6 +84,7 @@ public record UpgradeBusContext(
         false,
         List.of(),
         UpgradeRestrictions.evaluate(List.of()),
+        List.of(),
         List.of(),
         List.of(),
         List.of(),
@@ -128,7 +132,8 @@ public record UpgradeBusContext(
           continue;
         }
         checksRequired |= definition.recipeCheckHandler() != null;
-        modifiersRequired |= !definition.effect().recipeModifiers().isEmpty();
+        modifiersRequired |= !definition.effect().recipeModifiers().isEmpty()
+            || !definition.effect().fixedModifiers().isEmpty();
         costsRequired |= definition.startCost().present();
         itemDataRequired |= definition.startDataHandler() != null;
         busDataRequired |= definition.startBusDataHandler() != null;
@@ -187,10 +192,12 @@ public record UpgradeBusContext(
             tickData,
             finishData,
             List.of(),
+            List.of(),
             List.of());
       }
       var entries = new ArrayList<UpgradeEntry>();
       var lifecycle = new ArrayList<UpgradeLifecyclePublisher.Subscription>();
+      var notifications = new ArrayList<UpgradeNotificationPublisher.Subscription>();
       var checks = new ArrayList<UpgradeRecipeCheckHandlers.Subscription>();
       var dataHandlers = new ArrayList<UpgradeItemDataHandlers.Subscription>();
       var groups = new LinkedHashMap<ResourceLocation, List<UpgradeEvents.Upgrade>>();
@@ -212,19 +219,25 @@ public record UpgradeBusContext(
             || selected.lifecycleHandler() == null
                 && selected.recipeCheckHandler() == null
                 && selected.startDataHandler() == null
-                && selected.startBusDataHandler() == null) {
+                && selected.startBusDataHandler() == null
+                && selected.notificationHandler() == null) {
           continue;
         }
         if (selected.lifecycleHandler() != null && !UpgradeEvents.isRegistered(selected.lifecycleHandler())
             || selected.recipeCheckHandler() != null && !UpgradeRecipeChecks.isRegistered(selected.recipeCheckHandler())
             || selected.startDataHandler() != null && !UpgradeItemData.isRegistered(selected.startDataHandler())
-            || selected.startBusDataHandler() != null && !UpgradeBusData.isRegistered(selected.startBusDataHandler())) {
+            || selected.startBusDataHandler() != null && !UpgradeBusData.isRegistered(selected.startBusDataHandler())
+            || selected.notificationHandler() != null
+                && !UpgradeNotifications.isRegistered(selected.notificationHandler())) {
           throw new IllegalArgumentException("Missing upgrade callback handler");
         }
         var source = UpgradeLifecyclePublisher
             .captureUpgrade(selected, slot.stack(), position, slot.slot(), entry, busData);
         if (selected.lifecycleHandler() != null) {
           lifecycle.add(new UpgradeLifecyclePublisher.Subscription(selected.lifecycleHandler(), source));
+        }
+        if (selected.notificationHandler() != null) {
+          notifications.add(new UpgradeNotificationPublisher.Subscription(selected.notificationHandler(), source));
         }
         if (selected.recipeCheckHandler() != null) {
           checks.add(new UpgradeRecipeCheckHandlers.Subscription(selected.recipeCheckHandler(), source));
@@ -264,7 +277,8 @@ public record UpgradeBusContext(
           tickData,
           finishData,
           dataHandlers,
-          busData);
+          busData,
+          notifications);
     } catch (RuntimeException invalid) {
       return new UpgradeBusContext(
           machine,
@@ -283,6 +297,7 @@ public record UpgradeBusContext(
           tickCosts,
           runtimeGroups.build(),
           finishGroups.build(),
+          List.of(),
           List.of(),
           List.of());
     }

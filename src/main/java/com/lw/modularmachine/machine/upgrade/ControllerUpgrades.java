@@ -55,6 +55,7 @@ public final class ControllerUpgrades {
   }
 
   public void invalidate() {
+    UpgradeNotificationPublisher.forget(owner);
     registration = null;
     parts = new UpgradeBusParts(List.of(), Set.of());
     discoveryTick = Long.MIN_VALUE;

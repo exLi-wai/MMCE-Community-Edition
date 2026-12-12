@@ -67,8 +67,7 @@ class CompressedAirRecipeExecutionTest {
   void laterVolumeChangeRollsBackEarlierAcquisition() {
     var first = new Port(20);
     var second = new Port(20);
-    var payment = prepared(
-        List.of(first, second), List.of(new Amount(2, 30)));
+    var payment = prepared(List.of(first, second), List.of(new Amount(2, 30)));
     assertNotNull(payment);
     first.afterAcquire = () -> second.volume = 20;
 
@@ -249,10 +248,13 @@ class CompressedAirRecipeExecutionTest {
   @Test
   void aggregationOverflowRejectsBeforeReadingAnyPhysicalEndpoint() {
     var hatch = new Port(20);
-    var plan = CompressedAirRecipeExecution.inputs(
-        List.of(hatch), List.of(new Amount(2, Long.MAX_VALUE), new Amount(2, 1)));
-    assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(1).status());
-    assertEquals(RecipeResourcePlanning.Status.REJECTED, plan.advance(1).status());
+    var plan = CompressedAirRecipeExecution
+        .inputs(List.of(hatch), List.of(new Amount(2, Long.MAX_VALUE), new Amount(2, 1)));
+    for (int visit = 0; plan.status() == RecipeResourcePlanning.Status.PENDING && visit < 8; visit++) {
+      assertEquals(1, plan.advance(1).workUsed());
+      assertEquals(0, hatch.reads);
+    }
+    assertEquals(RecipeResourcePlanning.Status.REJECTED, plan.status());
     assertEquals(0, hatch.reads);
     assertNull(plan.selection());
   }
@@ -278,8 +280,7 @@ class CompressedAirRecipeExecutionTest {
       ports.add(port);
       ports.add(port);
     }
-    var plan = CompressedAirRecipeExecution.inputs(
-        ports, List.of(new Amount(1, 2_800), new Amount(2, 2_000)));
+    var plan = CompressedAirRecipeExecution.inputs(ports, List.of(new Amount(1, 2_800), new Amount(2, 2_000)));
     for (int visit = 0; plan.status() == RecipeResourcePlanning.Status.PENDING && visit < 4096; visit++) {
       assertEquals(1, plan.advance(1).workUsed());
       assertEquals(20, ((Port) ports.get(visit % ports.size())).air);
@@ -349,8 +350,7 @@ class CompressedAirRecipeExecutionTest {
     var finalPort = new Port(0);
     later.space = 4;
     finalPort.space = 4;
-    var plan = CompressedAirRecipeExecution.outputs(
-        List.of(earlier, later, finalPort), List.of(new Amount(0, 12)));
+    var plan = CompressedAirRecipeExecution.outputs(List.of(earlier, later, finalPort), List.of(new Amount(0, 12)));
     for (int step = 0; step < 8; step++) {
       assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(1).status());
     }
@@ -431,7 +431,8 @@ class CompressedAirRecipeExecutionTest {
     private int space;
     private int reads;
     private final List<Runnable> observers = new ArrayList<>();
-    private Runnable afterAcquire = () -> {};
+    private Runnable afterAcquire = () -> {
+    };
 
     private Port(int air) {
       this.air = air;

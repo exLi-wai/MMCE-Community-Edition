@@ -87,6 +87,9 @@ public final class CompressedAirRecipeExecution {
     return new AirPlan(ports.iterator(), declarations, Flow.OUTPUT);
   }
 
+  private record AirClaim(float pressure, String selector) {
+  }
+
   private enum Flow {
     INPUT,
     OUTPUT
@@ -102,6 +105,7 @@ public final class CompressedAirRecipeExecution {
 
   private static final class AirStock {
     private final CompressedAirPort port;
+    private final String selector;
     private final int index;
     // The port retains this weakly; planning keeps it live until close().
     private final Runnable changed;
@@ -114,8 +118,9 @@ public final class CompressedAirRecipeExecution {
     private long allocationGeneration;
     private long remaining;
 
-    private AirStock(CompressedAirPort port, AirPlan plan, int index) {
+    private AirStock(CompressedAirPort port, AirPlan plan, int index, String selector) {
       this.port = port;
+      this.selector = selector;
       this.index = index;
       changed = () -> plan.changed(this);
       observation = port.observeAirChanges(changed);
@@ -153,7 +158,8 @@ public final class CompressedAirRecipeExecution {
     private final int instances;
     private final Flow flow;
     private final Iterator<CompressedAirPort> suppliedPorts;
-    private final Map<Float, Long> totals = new TreeMap<>(Comparator.reverseOrder());
+    private final Map<AirClaim, Long> totals = new TreeMap<>(
+        Comparator.comparing(AirClaim::pressure, Comparator.reverseOrder()).thenComparing(AirClaim::selector));
     private final List<AirStock> stocks = new ArrayList<>();
     private final ArrayDeque<AirStock> dirtyStocks = new ArrayDeque<>();
     private final List<AirChange> changes = new ArrayList<>();
@@ -164,9 +170,10 @@ public final class CompressedAirRecipeExecution {
     private Status status = Status.PENDING;
     private Block block;
     private Iterator<BlockPos> positions;
-    private Iterator<Map.Entry<Float, Long>> claims;
+    private Iterator<Map.Entry<AirClaim, Long>> claims;
+    private Iterator<Amount> rows = Collections.emptyIterator();
+    private String selector = "";
     private long remaining;
-    private long outputTotal;
     private long allocationGeneration;
     private float pressure;
     private int cursor;
@@ -224,24 +231,20 @@ public final class CompressedAirRecipeExecution {
     }
 
     private void aggregate() {
-      if (declarations.hasNext()) {
-        var data = declarations.next();
-        var claim = flow == Flow.INPUT ? data.input() : data.output();
-        if (claim.isPresent()) {
-          var amount = claim.orElseThrow();
-          try {
-            long quantity = Math.multiplyExact(amount.air(), instances);
-            if (flow == Flow.INPUT) {
-              float minimum = amount.pressure() == 0 ? 0 : amount.pressure();
-              totals.merge(minimum, quantity, Math::addExact);
-            } else {
-              outputTotal = Math.addExact(outputTotal, quantity);
-            }
-          } catch (ArithmeticException overflow) {
-            status = Status.REJECTED;
-          }
+      if (rows.hasNext()) {
+        var amount = rows.next();
+        try {
+          totals.merge(
+              new AirClaim(flow == Flow.INPUT ? amount.pressure() : 0, amount.selector()),
+              Math.multiplyExact(amount.air(), instances),
+              Math::addExact);
+        } catch (ArithmeticException overflow) {
+          status = Status.REJECTED;
         }
-      } else if (flow == Flow.INPUT ? totals.isEmpty() : outputTotal == 0) {
+      } else if (declarations.hasNext()) {
+        var data = declarations.next();
+        rows = (flow == Flow.INPUT ? data.inputs() : data.outputs()).iterator();
+      } else if (totals.isEmpty()) {
         ready();
       } else {
         stage = Stage.PORTS;
@@ -250,6 +253,7 @@ public final class CompressedAirRecipeExecution {
 
     private void capturePort() {
       CompressedAirPort port;
+      String portSelector = "";
       if (suppliedPorts != null) {
         if (!suppliedPorts.hasNext()) {
           finishCapture();
@@ -279,11 +283,12 @@ public final class CompressedAirRecipeExecution {
           return;
         }
         port = candidate;
+        portSelector = source.componentSelector(position);
       }
       if (!distinct.add(port)) {
         return;
       }
-      stocks.add(new AirStock(port, this, stocks.size()));
+      stocks.add(new AirStock(port, this, stocks.size(), portSelector));
     }
 
     private void finishCapture() {
@@ -300,9 +305,7 @@ public final class CompressedAirRecipeExecution {
     private void refreshStock() {
       var stock = dirtyStocks.removeFirst();
       stock.dirty = false;
-      long allocated = stock.allocationGeneration == allocationGeneration
-          ? (long) stock.before - stock.remaining
-          : 0;
+      long allocated = stock.allocationGeneration == allocationGeneration ? (long) stock.before - stock.remaining : 0;
       boolean snapshotChanged = stock.capture();
       if (stock.allocationGeneration == allocationGeneration) {
         // Keep planned debits while updating the amount available to later
@@ -326,26 +329,26 @@ public final class CompressedAirRecipeExecution {
       allocationGeneration++;
       cursor = 0;
       retryCursor = -1;
-      if (flow == Flow.INPUT) {
-        claims = totals.entrySet().iterator();
-        stage = Stage.CLAIM;
-      } else {
-        remaining = outputTotal;
-        stage = Stage.ALLOCATE;
-      }
+      claims = totals.entrySet().iterator();
+      stage = Stage.CLAIM;
     }
 
     private void nextClaim() {
       if (claims.hasNext()) {
         var claim = claims.next();
-        pressure = claim.getKey();
+        pressure = claim.getKey().pressure();
+        selector = claim.getKey().selector();
         remaining = claim.getValue();
         cursor = 0;
         retryCursor = -1;
         stage = Stage.ALLOCATE;
       } else {
         cursor = 0;
-        stage = Stage.CHANGES;
+        if (flow == Flow.INPUT) {
+          stage = Stage.CHANGES;
+        } else {
+          ready();
+        }
       }
     }
 
@@ -355,11 +358,7 @@ public final class CompressedAirRecipeExecution {
         retryCursor = -1;
       }
       if (remaining == 0) {
-        if (flow == Flow.INPUT) {
-          stage = Stage.CLAIM;
-        } else {
-          ready();
-        }
+        stage = Stage.CLAIM;
       } else if (cursor == stocks.size()) {
         // A later queued refresh may still make a visited endpoint usable.
         if (dirtyStocks.isEmpty()) {
@@ -367,7 +366,7 @@ public final class CompressedAirRecipeExecution {
         }
       } else {
         var stock = stocks.get(cursor++);
-        if (!stock.current || stock.volume <= 0) {
+        if (!stock.current || stock.volume <= 0 || !selector.equals(stock.selector)) {
           return;
         }
         if (flow == Flow.OUTPUT) {

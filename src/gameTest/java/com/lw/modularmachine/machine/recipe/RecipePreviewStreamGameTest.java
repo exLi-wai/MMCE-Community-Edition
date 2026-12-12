@@ -339,7 +339,7 @@ public final class RecipePreviewStreamGameTest {
     var registries = helper.getLevel().registryAccess();
     var recipe = roundTrip(helper, source);
     var saved = new CompoundTag();
-    saved.putInt("schema", 4);
+    saved.putInt("schema", 5);
     saved.putUUID("run_id", UUID.randomUUID());
     saved.putString("machine", recipe.machineId().toString());
     saved.putString("recipe", "mmcece:saved_native_resource");
@@ -367,11 +367,17 @@ public final class RecipePreviewStreamGameTest {
     var paidEntries = new ArrayList<RecipeResources.Entry<?>>(recipe.resourceData().entries());
     for (int index = 0; index < paidEntries.size(); index++) {
       if (paidEntries.get(index).type() == RecipeResourceDefinitions.ITEM) {
-        paidEntries.set(index, new RecipeResources.Entry<>(RecipeResourceDefinitions.ITEM, new ItemRecipeData(List.of(), recipe.outputs())));
+        paidEntries.set(
+            index,
+            new RecipeResources.Entry<>(
+                RecipeResourceDefinitions.ITEM,
+                new ItemRecipeData(List.of(), recipe.outputs())));
       }
     }
     var paidResources = new RecipeResources(paidEntries);
-    helper.assertTrue(restored.resourceData(registries).equals(paidResources), "Saved future-stage resource data changed");
+    helper.assertTrue(
+        restored.resourceData(registries).equals(paidResources),
+        "Saved future-stage resource data changed");
     definition.getList("fluid_inputs", Tag.TAG_COMPOUND).getCompound(0).putString("id", "mmcece:unregistered_fluid");
     boolean rejected = false;
     try {
@@ -382,8 +388,7 @@ public final class RecipePreviewStreamGameTest {
       rejected = true;
     }
     helper.assertTrue(rejected, "Saved run deferred invalid native resource data until production");
-    helper
-        .assertTrue(restored.resourceData(registries).equals(paidResources), "Bad source mutated restored run");
+    helper.assertTrue(restored.resourceData(registries).equals(paidResources), "Bad source mutated restored run");
     helper.succeed();
   }
 }

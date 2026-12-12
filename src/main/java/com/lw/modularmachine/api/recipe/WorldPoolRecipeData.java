@@ -1,6 +1,7 @@
 package com.lw.modularmachine.api.recipe;
 
 import com.lw.modularmachine.util.math.ExactIntegers;
+import com.lw.modularmachine.machine.recipe.ResourceSelector;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
@@ -21,7 +22,8 @@ public record WorldPoolRecipeData(Optional<Claim> input, Optional<Claim> output)
     if (!hasInput) {
       return outputCodec.xmap(output -> new WorldPoolRecipeData(Optional.empty(), output), WorldPoolRecipeData::output);
     }
-    return RecordCodecBuilder.mapCodec(instance -> instance.group(
+    return RecordCodecBuilder.mapCodec(
+        instance -> instance.group(
             Claim.CODEC.optionalFieldOf(field + "_input").forGetter(WorldPoolRecipeData::input),
             outputCodec.forGetter(WorldPoolRecipeData::output)).apply(instance, WorldPoolRecipeData::new));
   }
@@ -40,7 +42,7 @@ public record WorldPoolRecipeData(Optional<Claim> input, Optional<Claim> output)
    * Radius is Chebyshev distance in chunks. Multi-chunk radius zero remains
    * multi-chunk.
    */
-  public record Claim(String kind, long amount, boolean multichunk, int radius, long limit) {
+  public record Claim(String kind, long amount, boolean multichunk, int radius, long limit, String selector) {
 
     public static final int MAX_RADIUS = 4;
     private static final Codec<Long> LIMIT = new PrimitiveCodec<>() {
@@ -63,22 +65,35 @@ public record WorldPoolRecipeData(Optional<Claim> input, Optional<Claim> output)
       }
     };
 
-    public static final Codec<Claim> CODEC = RecordCodecBuilder.create(
-        instance -> instance.group(
-            Codec.STRING.optionalFieldOf("type", "").forGetter(Claim::kind),
-            BufferedAmountRecipeData.AMOUNT.fieldOf("amount").forGetter(Claim::amount),
-            Codec.BOOL.optionalFieldOf("multichunk", false).forGetter(Claim::multichunk),
-            Codec.intRange(0, MAX_RADIUS).optionalFieldOf("radius", 0).forGetter(Claim::radius),
-            LIMIT.optionalFieldOf("limit", 0L).forGetter(Claim::limit)).apply(instance, Claim::new));
+    public static final Codec<Claim> CODEC = RecordCodecBuilder
+        .create(
+            instance -> instance
+                .group(
+                    Codec.STRING.optionalFieldOf("type", "").forGetter(Claim::kind),
+                    BufferedAmountRecipeData.AMOUNT.fieldOf("amount").forGetter(Claim::amount),
+                    Codec.BOOL.optionalFieldOf("multichunk", false).forGetter(Claim::multichunk),
+                    Codec.intRange(0, MAX_RADIUS).optionalFieldOf("radius", 0).forGetter(Claim::radius),
+                    LIMIT.optionalFieldOf("limit", 0L).forGetter(Claim::limit),
+                    Codec.STRING.optionalFieldOf("selector", "").forGetter(Claim::selector))
+                .apply(instance, Claim::new));
+
+    public Claim(String kind, long amount, boolean multichunk, int radius, long limit) {
+      this(kind, amount, multichunk, radius, limit, "");
+    }
 
     public Claim {
+      ResourceSelector.require(selector);
       if (kind == null || kind.length() > 128 || amount <= 0 || limit < 0 || radius < 0 || radius > MAX_RADIUS) {
         throw new IllegalArgumentException("Invalid chunk resource claim");
       }
     }
 
     private Claim scaled(int instances) {
-      return new Claim(kind, Math.multiplyExact(amount, instances), multichunk, radius, limit);
+      return new Claim(kind, Math.multiplyExact(amount, instances), multichunk, radius, limit, selector);
+    }
+
+    public Claim withSelector(String selector) {
+      return new Claim(kind, amount, multichunk, radius, limit, selector);
     }
 
   }

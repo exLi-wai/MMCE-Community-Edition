@@ -8,6 +8,7 @@ import com.lw.modularmachine.api.upgrade.UpgradeBusData;
 import com.lw.modularmachine.api.upgrade.UpgradeItemData;
 import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents;
+import com.lw.modularmachine.api.upgrade.UpgradeNotifications;
 import com.lw.modularmachine.api.upgrade.DynamicUpgrades;
 import com.lw.modularmachine.api.upgrade.UpgradeType;
 import com.lw.modularmachine.api.upgrade.UpgradeDescriptions;
@@ -75,6 +76,8 @@ public final class KubeJSUpgradeDeclarations {
     private final List<String> descriptions = new ArrayList<>();
     private UpgradeDescriptions.Handler descriptionHandler;
     private UpgradeDescriptions.Handler busDescriptionHandler;
+    private final Map<UpgradeNotifications.Type, List<UpgradeNotifications.Listener>> notifications = new java.util.EnumMap<>(
+        UpgradeNotifications.Type.class);
 
     private FixedUpgradeBuilder(String id, String item) {
       idText = id;
@@ -201,6 +204,69 @@ public final class KubeJSUpgradeDeclarations {
       return this;
     }
 
+    public FixedUpgradeBuilder notificationHandler(String id) {
+      mutable();
+      if (!notifications.isEmpty()) {
+        throw new IllegalStateException("Inline upgrade notifications already declared");
+      }
+      source.addProperty("notification_handler", id);
+      return this;
+    }
+
+    public FixedUpgradeBuilder addMachinePreTickHandler(UpgradeNotifications.Listener handler) {
+      return notification(UpgradeNotifications.Type.MACHINE_PRE_TICK, handler);
+    }
+
+    public FixedUpgradeBuilder addMachinePostTickHandler(UpgradeNotifications.Listener handler) {
+      return notification(UpgradeNotifications.Type.MACHINE_POST_TICK, handler);
+    }
+
+    public FixedUpgradeBuilder addStructureFormedHandler(UpgradeNotifications.Listener handler) {
+      return notification(UpgradeNotifications.Type.STRUCTURE_FORMED, handler);
+    }
+
+    public FixedUpgradeBuilder addStructureUpdateHandler(UpgradeNotifications.Listener handler) {
+      return notification(UpgradeNotifications.Type.STRUCTURE_UPDATE, handler);
+    }
+
+    public FixedUpgradeBuilder addSmartInterfaceUpdateHandler(UpgradeNotifications.Listener handler) {
+      return notification(UpgradeNotifications.Type.SMART_INTERFACE_UPDATE, handler);
+    }
+
+    private FixedUpgradeBuilder notification(UpgradeNotifications.Type type, UpgradeNotifications.Listener handler) {
+      mutable();
+      Objects.requireNonNull(handler, "handler");
+      if (notifications.isEmpty() && source.has("notification_handler")) {
+        throw new IllegalStateException("Explicit upgrade notification handler already declared");
+      }
+      if (notifications.values().stream().mapToInt(List::size).sum() >= 64) {
+        throw new IllegalArgumentException("Too many inline upgrade notification handlers");
+      }
+      notifications.computeIfAbsent(type, ignored -> new ArrayList<>()).add(handler);
+      source.addProperty(
+          "notification_handler",
+          ResourceLocation.parse(idText).withPrefix("upgrade_notifications/").toString());
+      return this;
+    }
+
+    private void compileNotifications(Map<ResourceLocation, UpgradeNotifications.Listener> handlers) {
+      if (notifications.isEmpty()) {
+        return;
+      }
+      var captured = new java.util.EnumMap<UpgradeNotifications.Type, List<UpgradeNotifications.Listener>>(
+          UpgradeNotifications.Type.class);
+      notifications.forEach((type, listeners) -> captured.put(type, List.copyOf(listeners)));
+      var id = ResourceLocation.parse(source.get("notification_handler").getAsString());
+      UpgradeNotifications.Listener listener = (context, upgrade) -> {
+        for (var callback : captured.getOrDefault(context.type(), List.of())) {
+          callback.onEvent(context, upgrade);
+        }
+      };
+      if (handlers.putIfAbsent(id, listener) != null) {
+        throw new IllegalArgumentException("Duplicate upgrade notification handler: " + id);
+      }
+    }
+
     public FixedUpgradeBuilder recipeCheckHandler(String id) {
       mutable();
       source.addProperty("recipe_check_handler", id);
@@ -280,8 +346,7 @@ public final class KubeJSUpgradeDeclarations {
                 RecipeModifier.Io.parse(io),
                 RecipeModifier.Operation.parse(operation),
                 value,
-                affectChance)
-        );
+                affectChance));
       } catch (RuntimeException invalid) {
         valid = false;
         throw invalid;
@@ -300,6 +365,27 @@ public final class KubeJSUpgradeDeclarations {
               .getOrThrow());
       source.add("recipe_modifiers", modifiers);
       return this;
+    }
+
+    public FixedUpgradeBuilder addModifier(boolean stackAble, String modifierKey, RecipeModifier modifier) {
+      mutable();
+      try {
+        new com.lw.modularmachine.api.upgrade.UpgradeModifierRule(stackAble, modifierKey, modifier);
+        var modifiers = source.has("fixed_modifiers") ? source.getAsJsonArray("fixed_modifiers") : new JsonArray();
+        if (modifiers.size() >= RecipeModifiers.MAX_RULES) {
+          throw new IllegalArgumentException("Too many keyed upgrade recipe modifiers");
+        }
+        var rule = new JsonObject();
+        rule.addProperty("stack_able", stackAble);
+        rule.addProperty("modifier_key", modifierKey);
+        rule.add("modifier", RecipeModifier.CODEC.encodeStart(JsonOps.INSTANCE, modifier).getOrThrow());
+        modifiers.add(rule);
+        source.add("fixed_modifiers", modifiers);
+        return this;
+      } catch (RuntimeException invalid) {
+        valid = false;
+        throw invalid;
+      }
     }
 
     public FixedUpgradeBuilder addModifiers(List<RecipeModifier> modifiers) {
@@ -357,8 +443,7 @@ public final class KubeJSUpgradeDeclarations {
           new UpgradeType(ResourceLocation.parse(idText), localizedName, level, maxStack, dynamicType, descriptions),
           compile(),
           descriptionHandler,
-          busDescriptionHandler
-      );
+          busDescriptionHandler);
     }
 
     private UpgradeDefinition compile() {
@@ -373,6 +458,7 @@ public final class KubeJSUpgradeDeclarations {
     private final Map<ResourceLocation, DynamicUpgrades.Evaluator> dynamic = new HashMap<>();
     private final Map<ResourceLocation, UpgradeRecipeChecks.Checker> checks = new HashMap<>();
     private final Map<ResourceLocation, UpgradeEvents.Listener> events = new HashMap<>();
+    private final Map<ResourceLocation, UpgradeNotifications.Listener> notifications = new HashMap<>();
     private final Map<ResourceLocation, UpgradeItemData.Preparer> itemData = new HashMap<>();
     private final Map<ResourceLocation, UpgradeBusData.Preparer> busData = new HashMap<>();
     private final Map<ResourceLocation, UpgradeRuntimeData.Preparer> runtimeData = new HashMap<>();
@@ -486,6 +572,10 @@ public final class KubeJSUpgradeDeclarations {
       put(events, id, handler);
     }
 
+    public void notification(String id, UpgradeNotifications.Listener handler) {
+      put(notifications, id, handler);
+    }
+
     public void startItemData(String id, UpgradeItemData.Preparer handler) {
       put(itemData, id, handler);
     }
@@ -527,11 +617,17 @@ public final class KubeJSUpgradeDeclarations {
       if (valid) {
         try {
           definitions.stream().map(FixedUpgradeBuilder::compile).forEach(compiled::add);
+          definitions.forEach(builder -> builder.compileNotifications(notifications));
           for (var entry : types.entrySet()) {
             if (!entry.getValue().registeredType) {
               throw new IllegalStateException("Upgrade type must buildAndRegister");
             }
             compiledTypes.put(entry.getKey(), entry.getValue().compileType());
+            entry.getValue().compileNotifications(notifications);
+          }
+          identifiers.addAll(notifications.keySet());
+          if (identifiers.size() > ServerCallbackRegistry.MAX_HANDLERS) {
+            throw new IllegalArgumentException("Too many upgrade callback identifiers");
           }
           for (var binding : bindings) {
             var type = compiledTypes.get(binding.type());
@@ -552,11 +648,16 @@ public final class KubeJSUpgradeDeclarations {
             compiledTypes.put(
                 effect.effect().id(),
                 new UpgradeScriptType(
-                    new UpgradeType(effect.effect().id(), effect.effect().id().toString(), 0, 256, false, definition.descriptions),
+                    new UpgradeType(
+                        effect.effect().id(),
+                        effect.effect().id().toString(),
+                        0,
+                        256,
+                        false,
+                        definition.descriptions),
                     effect,
                     definition.descriptionHandler,
-                    definition.busDescriptionHandler)
-            );
+                    definition.busDescriptionHandler));
           }
         } catch (RuntimeException invalid) {
           valid = false;
@@ -571,7 +672,8 @@ public final class KubeJSUpgradeDeclarations {
           runtimeData,
           compiled,
           compiledTypes,
-          supportedItems);
+          supportedItems,
+          notifications);
     }
   }
 

@@ -5,6 +5,7 @@ import com.lw.modularmachine.api.upgrade.UpgradeBusData;
 import com.lw.modularmachine.api.upgrade.UpgradeItemData;
 import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents;
+import com.lw.modularmachine.api.upgrade.UpgradeNotifications;
 import com.lw.modularmachine.api.upgrade.DynamicUpgrades;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +27,11 @@ public final class UpgradeScriptHandlers {
       Map<ResourceLocation, UpgradeRuntimeData.Preparer> runtimeData,
       List<UpgradeDefinition> definitions,
       Map<ResourceLocation, UpgradeScriptType> types,
-      Set<ResourceLocation> supportedItems) {
+      Set<ResourceLocation> supportedItems,
+      Map<ResourceLocation, UpgradeNotifications.Listener> notifications) {
+    public Snapshot(Map<ResourceLocation, DynamicUpgrades.Evaluator> dynamic, Map<ResourceLocation, UpgradeRecipeChecks.Checker> checks, Map<ResourceLocation, UpgradeEvents.Listener> events, Map<ResourceLocation, UpgradeItemData.Preparer> itemData, Map<ResourceLocation, UpgradeBusData.Preparer> busData, Map<ResourceLocation, UpgradeRuntimeData.Preparer> runtimeData, List<UpgradeDefinition> definitions, Map<ResourceLocation, UpgradeScriptType> types, Set<ResourceLocation> supportedItems) {
+      this(dynamic, checks, events, itemData, busData, runtimeData, definitions, types, supportedItems, Map.of());
+    }
     public Snapshot(Map<ResourceLocation, DynamicUpgrades.Evaluator> dynamic, Map<ResourceLocation, UpgradeRecipeChecks.Checker> checks, Map<ResourceLocation, UpgradeEvents.Listener> events, Map<ResourceLocation, UpgradeItemData.Preparer> itemData, Map<ResourceLocation, UpgradeBusData.Preparer> busData, Map<ResourceLocation, UpgradeRuntimeData.Preparer> runtimeData, List<UpgradeDefinition> definitions) {
       this(dynamic, checks, events, itemData, busData, runtimeData, definitions, Map.of(), Set.of());
     }
@@ -49,6 +54,7 @@ public final class UpgradeScriptHandlers {
       definitions = List.copyOf(definitions);
       types = Map.copyOf(types);
       supportedItems = Set.copyOf(supportedItems);
+      notifications = Map.copyOf(notifications);
     }
   }
 
@@ -85,6 +91,14 @@ public final class UpgradeScriptHandlers {
 
   public static boolean hasEvents() {
     return !current.events().isEmpty();
+  }
+
+  public static UpgradeNotifications.Listener notification(ResourceLocation id) {
+    return current.notifications().get(id);
+  }
+
+  public static boolean hasNotifications() {
+    return !current.notifications().isEmpty();
   }
 
   public static UpgradeItemData.Preparer startItemData(ResourceLocation id) {

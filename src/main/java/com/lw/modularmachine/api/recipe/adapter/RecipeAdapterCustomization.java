@@ -19,6 +19,7 @@ import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
+import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import com.lw.modularmachine.machine.recipe.ResourceSelector;
 import java.util.List;
@@ -54,7 +55,8 @@ public record RecipeAdapterCustomization(
     List<ChemicalRequirement> chemicalPerTickOutputs,
     List<FluidRequirement> fluidPerTickInputs,
     List<FluidRequirement> fluidPerTickOutputs,
-    ResourceAdditions resourceAdditions) {
+    ResourceAdditions resourceAdditions,
+    List<PreparationBinding> preparationHandlers) {
   public static final int MAX_REQUIREMENTS = 256;
   public static final RecipeAdapterCustomization NONE = new RecipeAdapterCustomization(
       List.of(),
@@ -84,6 +86,13 @@ public record RecipeAdapterCustomization(
         chemicalPerTick, itemOutputs, selectors, parallelized, failureAction, energyOutputPerTick, threadName,
         maxThreads, tooltips, itemCallbacks, itemParallelism, chemicalPerTickOutputs, fluidPerTickInputs,
         fluidPerTickOutputs, ResourceAdditions.NONE);
+  }
+
+  public RecipeAdapterCustomization(List<RecipeModifier> modifiers, List<SmartNumberRequirement> interfaceInputs, List<FluidRequirement> fluidInputs, List<FluidRequirement> fluidOutputs, Optional<FluidRequirement> fluidPerTick, List<ChemicalRequirement> chemicalInputs, List<ChemicalRequirement> chemicalOutputs, List<ChemicalRequirement> chemicalPerTick, List<ItemAmount> itemOutputs, Map<Phase, String> selectors, Optional<Boolean> parallelized, Optional<RecipeFailureAction> failureAction, long energyOutputPerTick, Optional<String> threadName, Optional<Integer> maxThreads, List<String> tooltips, List<CallbackBinding> itemCallbacks, List<ItemParallelism> itemParallelism, List<ChemicalRequirement> chemicalPerTickOutputs, List<FluidRequirement> fluidPerTickInputs, List<FluidRequirement> fluidPerTickOutputs, ResourceAdditions resourceAdditions) {
+    this(modifiers, interfaceInputs, fluidInputs, fluidOutputs, fluidPerTick, chemicalInputs, chemicalOutputs,
+        chemicalPerTick, itemOutputs, selectors, parallelized, failureAction, energyOutputPerTick, threadName,
+        maxThreads, tooltips, itemCallbacks, itemParallelism, chemicalPerTickOutputs, fluidPerTickInputs,
+        fluidPerTickOutputs, resourceAdditions, List.of());
   }
 
   public RecipeAdapterCustomization(List<RecipeModifier> modifiers, List<SmartNumberRequirement> interfaceInputs, List<FluidRequirement> fluidInputs, List<FluidRequirement> fluidOutputs, Optional<FluidRequirement> fluidPerTick, List<ChemicalRequirement> chemicalInputs, List<ChemicalRequirement> chemicalOutputs, List<ChemicalRequirement> chemicalPerTick, List<ItemAmount> itemOutputs, Map<Phase, String> selectors, Optional<Boolean> parallelized, Optional<RecipeFailureAction> failureAction, long energyOutputPerTick, Optional<String> threadName, Optional<Integer> maxThreads, List<String> tooltips, List<CallbackBinding> itemCallbacks, List<ItemParallelism> itemParallelism) {
@@ -122,6 +131,10 @@ public record RecipeAdapterCustomization(
     tooltips = new RecipeScriptOptions(tooltips, List.of()).tooltips();
     itemCallbacks = bounded(itemCallbacks);
     itemParallelism = bounded(itemParallelism);
+    preparationHandlers = bounded(preparationHandlers);
+    if (preparationHandlers.stream().map(PreparationBinding::id).distinct().count() != preparationHandlers.size()) {
+      throw new IllegalArgumentException("Duplicate adapter preparation callback identity");
+    }
 
     if (energyOutputPerTick < 0) {
       throw new IllegalArgumentException("Adapter energy output cannot be negative");
@@ -136,7 +149,8 @@ public record RecipeAdapterCustomization(
    */
   public void validateCaptureSize(HolderLookup.Provider registries) {
     var ops = registries.createSerializationContext(JsonOps.INSTANCE);
-    for (var rows : List.of(fluidInputs, fluidOutputs, fluidPerTickInputs, fluidPerTickOutputs, fluidPerTick.stream().toList())) {
+    for (var rows : List
+        .of(fluidInputs, fluidOutputs, fluidPerTickInputs, fluidPerTickOutputs, fluidPerTick.stream().toList())) {
       for (var row : rows) {
         requireSize(encodedSize(FluidRequirement.CODEC, ops, row));
       }
@@ -155,9 +169,18 @@ public record RecipeAdapterCustomization(
     var extra = resourceAdditions;
     var size = new CaptureSize();
     size.array("inputs", extra.inputs(), row -> encodedSize(ItemAmount.CODEC, ops, row));
-    size.array("ingredient_arrays", extra.groups().inputs(), row -> encodedSize(IngredientArrayData.Group.CODEC, ops, row));
-    size.array("random_item_outputs", extra.groups().randomOutputs(), row -> encodedSize(IngredientArrayData.Group.CODEC, ops, row));
-    size.array("triggered_resources", extra.triggers(), trigger -> encodedSize(TriggeredResourceData.Row.CODEC, ops, trigger.row()));
+    size.array(
+        "ingredient_arrays",
+        extra.groups().inputs(),
+        row -> encodedSize(IngredientArrayData.Group.CODEC, ops, row));
+    size.array(
+        "random_item_outputs",
+        extra.groups().randomOutputs(),
+        row -> encodedSize(IngredientArrayData.Group.CODEC, ops, row));
+    size.array(
+        "triggered_resources",
+        extra.triggers(),
+        trigger -> encodedSize(TriggeredResourceData.Row.CODEC, ops, trigger.row()));
     size.array("output_ranges", ranges, String::length);
     extra.loadJei().ifPresent(value -> size.field("load_jei", Boolean.toString(value).length()));
 
@@ -299,6 +322,17 @@ public record RecipeAdapterCustomization(
       Objects.requireNonNull(io, "io");
       if (row < 0 || row >= 256) {
         throw new IllegalArgumentException("Invalid adapter source item parallel row");
+      }
+    }
+  }
+
+  /** Pure identity; the function is installed only with the validated catalog. */
+  public record PreparationBinding(ResourceLocation id, RecipePreparationEvents.Type type, boolean factoryOnly) {
+    public PreparationBinding {
+      Objects.requireNonNull(id, "id");
+      Objects.requireNonNull(type, "type");
+      if (!id.getNamespace().equals("kubejs") || id.toString().length() > 256) {
+        throw new IllegalArgumentException("Adapter preparation callbacks require bounded kubejs IDs");
       }
     }
   }

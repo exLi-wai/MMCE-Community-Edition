@@ -8,6 +8,7 @@ import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterTags;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.MachineRecipeReloadListener;
+import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
 import com.lw.modularmachine.machine.structure.MachineDefinition;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -16,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
@@ -29,10 +31,12 @@ public final class RecipeAdapterImports {
   public record Generated(
       Map<ResourceLocation, MachineRecipe> recipes,
       Map<ResourceLocation, MachineRecipeDeclaration> sources,
-      long scriptRevision) {
+      long scriptRevision,
+      List<RecipePreparationHandlers.DerivedRecipe> preparation) {
     public Generated {
       recipes = Map.copyOf(recipes);
       sources = Map.copyOf(sources);
+      preparation = List.copyOf(preparation);
     }
   }
 
@@ -74,7 +78,7 @@ public final class RecipeAdapterImports {
     if (!RecipeAdapterScriptSources.isCurrent(scripts.revision())) {
       throw new IllegalStateException("Recipe adapter scripts changed during import preparation");
     }
-    return new Generated(generation.recipes, generation.declarations, scripts.revision());
+    return new Generated(generation.recipes, generation.declarations, scripts.revision(), generation.preparation);
   }
 
   private static Map<ResourceLocation, List<RecipeAdapterImport>> combinedImports(Map<ResourceLocation, MachineDefinition> machines, Map<ResourceLocation, List<RecipeAdapterImport>> scripts) {
@@ -97,6 +101,7 @@ public final class RecipeAdapterImports {
     private final Map<ResourceLocation, RecipeHolder<?>> originalsById = new LinkedHashMap<>();
     private final Map<ResourceLocation, MachineRecipe> recipes = new LinkedHashMap<>();
     private final Map<ResourceLocation, MachineRecipeDeclaration> declarations = new LinkedHashMap<>();
+    private final List<RecipePreparationHandlers.DerivedRecipe> preparation = new ArrayList<>();
     // A furnace's alternatives occupy input row zero across downstream machine
     // copies.
     private final Set<ResourceLocation> groupedFurnaceInputs = new LinkedHashSet<>();
@@ -213,6 +218,11 @@ public final class RecipeAdapterImports {
         boolean groupedSourceInput = groupedFurnaceInputs.contains(sourceId);
         var declaration = MachineRecipeCopies.copy(source, machine.id(), settings, additions, groupedSourceInput);
         addGenerated(id, declaration, machine.id(), groupedSourceInput);
+        preparation.add(
+            new RecipePreparationHandlers.DerivedRecipe(
+                new RecipePreparationHandlers.Source(machine.id(), id),
+                Optional.of(new RecipePreparationHandlers.Source(settings.adapter(), sourceId)),
+                settings.customization().preparationHandlers()));
       }
     }
 
@@ -263,6 +273,11 @@ public final class RecipeAdapterImports {
         var declaration = additions
             .apply(original, original.machineId(), original.priority(), original.duration(), 0, groupedSourceInput);
         addGenerated(id, declaration, machine.id(), groupedSourceInput);
+        preparation.add(
+            new RecipePreparationHandlers.DerivedRecipe(
+                new RecipePreparationHandlers.Source(machine.id(), id),
+                Optional.empty(),
+                settings.customization().preparationHandlers()));
       }
     }
 

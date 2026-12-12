@@ -9,35 +9,77 @@ import java.util.Optional;
  * Positive air quantities at start and completion. Input quantities with the
  * same minimum pressure share a batch debit.
  */
-public record CompressedAirRecipeData(Optional<Amount> input, Optional<Amount> output) {
+public record CompressedAirRecipeData(java.util.List<Amount> inputs, java.util.List<Amount> outputs) {
   public static final CompressedAirRecipeData NONE = new CompressedAirRecipeData(Optional.empty(), Optional.empty());
+  private static final Codec<java.util.List<Amount>> ROWS = Codec
+      .either(Amount.CODEC, Amount.CODEC.listOf(0, BufferedAmountRecipeData.MAX_ROWS))
+      .xmap(value -> value.map(java.util.List::of, rows -> rows), com.mojang.datafixers.util.Either::right);
   public static final MapCodec<CompressedAirRecipeData> CODEC = RecordCodecBuilder.mapCodec(
       instance -> instance.group(
-              Amount.CODEC.optionalFieldOf("compressed_air_input").forGetter(CompressedAirRecipeData::input),
-              Amount.CODEC.optionalFieldOf("compressed_air_output").forGetter(CompressedAirRecipeData::output))
+          ROWS.optionalFieldOf("compressed_air_input", java.util.List.of()).forGetter(CompressedAirRecipeData::inputs),
+          ROWS.optionalFieldOf("compressed_air_output", java.util.List.of())
+              .forGetter(CompressedAirRecipeData::outputs))
           .apply(instance, CompressedAirRecipeData::new));
 
+  public CompressedAirRecipeData(Optional<Amount> input, Optional<Amount> output) {
+    this(input.stream().toList(), output.stream().toList());
+  }
+  public CompressedAirRecipeData {
+    inputs = java.util.List.copyOf(inputs);
+    outputs = java.util.List.copyOf(outputs);
+    if (inputs.size() > BufferedAmountRecipeData.MAX_ROWS || outputs.size() > BufferedAmountRecipeData.MAX_ROWS) {
+      throw new IllegalArgumentException("Too many air rows");
+    }
+  }
+  public Optional<Amount> input() {
+    return aggregate(inputs);
+  }
+  public Optional<Amount> output() {
+    return aggregate(outputs);
+  }
+  private static Optional<Amount> aggregate(java.util.List<Amount> rows) {
+    if (rows.isEmpty()) {
+      return Optional.empty();
+    }
+    long total = 0;
+    float pressure = -1;
+    for (var row : rows) {
+      total = Math.addExact(total, row.air());
+      pressure = Math.max(pressure, row.pressure());
+    }
+    return Optional.of(new Amount(pressure, total));
+  }
   public CompressedAirRecipeData scaled(int instances) {
     return new CompressedAirRecipeData(
-        input.map(amount -> amount.scaled(instances)),
-        output.map(amount -> amount.scaled(instances)));
+        inputs.stream().map(amount -> amount.scaled(instances)).toList(),
+        outputs.stream().map(amount -> amount.scaled(instances)).toList());
   }
 
-  public record Amount(float pressure, long air) {
+  public record Amount(float pressure, long air, String selector) {
     public static final Codec<Amount> CODEC = RecordCodecBuilder
-        .create(instance -> instance.group(
+        .create(
+            instance -> instance
+                .group(
                     Codec.floatRange(-1, 100).optionalFieldOf("pressure", 0.0F).forGetter(Amount::pressure),
-                    BufferedAmountRecipeData.AMOUNT.fieldOf("air").forGetter(Amount::air))
+                    BufferedAmountRecipeData.AMOUNT.fieldOf("air").forGetter(Amount::air),
+                    Codec.STRING.optionalFieldOf("selector", "").forGetter(Amount::selector))
                 .apply(instance, Amount::new));
 
+    public Amount(float pressure, long air) {
+      this(pressure, air, "");
+    }
+    public Amount withSelector(String value) {
+      return new Amount(pressure, air, value);
+    }
     public Amount {
+      com.lw.modularmachine.machine.recipe.ResourceSelector.require(selector);
       if (!Float.isFinite(pressure) || pressure < -1 || pressure > 100 || air < 1) {
         throw new IllegalArgumentException("Invalid compressed air requirement");
       }
     }
 
     private Amount scaled(int instances) {
-      return new Amount(pressure, Math.multiplyExact(air, instances));
+      return new Amount(pressure, Math.multiplyExact(air, instances), selector);
     }
   }
 }

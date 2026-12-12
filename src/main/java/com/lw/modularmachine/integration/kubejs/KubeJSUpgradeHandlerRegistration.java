@@ -3,6 +3,7 @@ package com.lw.modularmachine.integration.kubejs;
 import com.lw.modularmachine.api.upgrade.DynamicUpgrades;
 import com.lw.modularmachine.api.upgrade.UpgradeBusData;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents;
+import com.lw.modularmachine.api.upgrade.UpgradeNotifications;
 import com.lw.modularmachine.api.upgrade.UpgradeItemData;
 import com.lw.modularmachine.machine.upgrade.UpgradeScriptHandlers;
 import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks;
@@ -38,6 +39,10 @@ public final class KubeJSUpgradeHandlerRegistration implements KubeEvent {
 
   public void lifecycle(String id, UpgradeEvents.Listener handler) {
     handlers.lifecycle(id, handler);
+  }
+
+  public void notification(String id, UpgradeNotifications.Listener handler) {
+    handlers.notification(id, handler);
   }
 
   public void startItemData(String id, UpgradeItemData.Preparer handler) {

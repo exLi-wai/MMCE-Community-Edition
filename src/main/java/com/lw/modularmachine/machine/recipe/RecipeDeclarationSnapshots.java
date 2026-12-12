@@ -94,7 +94,8 @@ public final class RecipeDeclarationSnapshots {
         source.chemicalPerTickOutputs(),
         map(source.fluidPerTickInputs(), this::fluid),
         map(source.fluidPerTickOutputs(), this::fluid),
-        additions(source.resourceAdditions()));
+        additions(source.resourceAdditions()),
+        source.preparationHandlers());
   }
 
   private RecipeAdapterCustomization.ResourceAdditions additions(RecipeAdapterCustomization.ResourceAdditions source) {

@@ -14,9 +14,7 @@ import com.lw.modularmachine.api.recipe.resource.RecipeResources;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceBuilderDeclarations;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
@@ -57,17 +55,18 @@ public final class RecipeAdapterNativeResources {
       case BufferedAmountRecipeData next -> {
         var previous = (BufferedAmountRecipeData) source;
         yield new BufferedAmountRecipeData(
-            Math.addExact(previous.input(), next.input()),
-            Math.addExact(previous.output(), next.output()));
+            append(previous.inputs(), next.inputs()),
+            append(previous.outputs(), next.outputs()),
+            append(previous.perTickInputs(), next.perTickInputs()),
+            append(previous.perTickOutputs(), next.perTickOutputs()));
       }
-      case LaserRecipeData next -> new LaserRecipeData(Math.addExact(((LaserRecipeData) source).input(), next.input()));
-      case EmberRecipeData next ->
-        new EmberRecipeData(Math.addExact(((EmberRecipeData) source).micros(), next.micros()));
+      case LaserRecipeData next -> new LaserRecipeData(append(((LaserRecipeData) source).inputs(), next.inputs()));
+      case EmberRecipeData next -> new EmberRecipeData(append(((EmberRecipeData) source).inputs(), next.inputs()));
       case CompressedAirRecipeData next -> {
         var previous = (CompressedAirRecipeData) source;
         yield new CompressedAirRecipeData(
-            mergeAir(previous.input(), next.input()),
-            mergeAir(previous.output(), next.output()));
+            append(previous.inputs(), next.inputs()),
+            append(previous.outputs(), next.outputs()));
       }
       case WorldPoolRecipeData next -> {
         var previous = (WorldPoolRecipeData) source;
@@ -78,31 +77,17 @@ public final class RecipeAdapterNativeResources {
       case KeyedAmountRecipeData next -> {
         var previous = (KeyedAmountRecipeData) source;
         yield new KeyedAmountRecipeData(
-            mergeAmounts(previous.input(), next.input()),
-            mergeAmounts(previous.output(), next.output()));
+            append(previous.inputRows(), next.inputRows()),
+            append(previous.outputRows(), next.outputRows()));
       }
       case EnvironmentRecipeData next ->
         new EnvironmentRecipeData(append(((EnvironmentRecipeData) source).requirements(), next.requirements()));
       case ConstellationRecipeData next ->
-        new ConstellationRecipeData(append(((ConstellationRecipeData) source).active(), next.active()));
+        new ConstellationRecipeData(append(((ConstellationRecipeData) source).conditions(), next.conditions()));
       case MeteorRecipeData next ->
         new MeteorRecipeData(single(id, "output", ((MeteorRecipeData) source).output(), next.output()));
       default -> throw new IllegalArgumentException("No additive adapter rule for recipe resource " + id);
     };
-  }
-
-  private static Optional<CompressedAirRecipeData.Amount> mergeAir(Optional<CompressedAirRecipeData.Amount> source, Optional<CompressedAirRecipeData.Amount> addition) {
-    if (source.isEmpty() || addition.isEmpty()) {
-      return source.or(() -> addition);
-    }
-    var previous = source.orElseThrow();
-    var next = addition.orElseThrow();
-    if (Float.compare(previous.pressure(), next.pressure()) != 0) {
-      throw new IllegalArgumentException(
-          "Adapter compressed air declarations of one direction must use the same pressure");
-    }
-    return Optional
-        .of(new CompressedAirRecipeData.Amount(previous.pressure(), Math.addExact(previous.air(), next.air())));
   }
 
   private static <T> Optional<T> single(ResourceLocation id, String direction, Optional<T> source, Optional<T> addition) {
@@ -110,12 +95,6 @@ public final class RecipeAdapterNativeResources {
       throw new IllegalArgumentException("Adapter conflicts with existing " + id + " " + direction);
     }
     return source.or(() -> addition);
-  }
-
-  private static Map<ResourceLocation, Long> mergeAmounts(Map<ResourceLocation, Long> source, Map<ResourceLocation, Long> addition) {
-    var result = new LinkedHashMap<>(source);
-    addition.forEach((key, amount) -> result.merge(key, amount, Math::addExact));
-    return result;
   }
 
   private static <T> List<T> append(List<T> source, List<T> addition) {

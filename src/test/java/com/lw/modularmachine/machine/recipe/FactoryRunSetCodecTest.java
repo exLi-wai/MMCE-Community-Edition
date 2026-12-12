@@ -23,7 +23,7 @@ class FactoryRunSetCodecTest {
     var restored = FactoryRunSetCodec.read(FactoryRunSetCodec.write(FactoryRunSet.empty().add(run)), null);
     assertEquals(run.runId(), restored.runs().get(0).runId());
     assertEquals(run.save(), restored.runs().get(0).save());
-    assertEquals(4, restored.runs().get(0).save().getInt("schema"));
+    assertEquals(5, restored.runs().get(0).save().getInt("schema"));
   }
 
   @Test
@@ -76,7 +76,9 @@ class FactoryRunSetCodecTest {
     source.add(entry(valid(3)));
 
     var restored = FactoryRunSetCodec.read(source, null);
-    assertEquals(List.of(new UUID(9, 1), new UUID(9, 3)), restored.runs().stream().map(FrozenRecipeRun::runId).toList());
+    assertEquals(
+        List.of(new UUID(9, 1), new UUID(9, 3)),
+        restored.runs().stream().map(FrozenRecipeRun::runId).toList());
     assertEquals(1, restored.rejectedEntries().size());
     assertEquals(expected, restored.rejectedEntries().getFirst().payload());
     rejected.putString("original_marker", "caller changed");
@@ -104,7 +106,9 @@ class FactoryRunSetCodecTest {
     var restored = FactoryRunSetCodec.read(source, null);
 
     assertEquals(List.of(new UUID(9, 2)), restored.runs().stream().map(FrozenRecipeRun::runId).toList());
-    assertEquals(List.of(first, duplicate), restored.rejectedEntries().stream().map(FactoryRunSet.RejectedEntry::payload).toList());
+    assertEquals(
+        List.of(first, duplicate),
+        restored.rejectedEntries().stream().map(FactoryRunSet.RejectedEntry::payload).toList());
     assertEquals(2, FactoryRunSetCodec.read(FactoryRunSetCodec.write(restored), null).rejectedEntries().size());
   }
 
@@ -137,8 +141,7 @@ class FactoryRunSetCodecTest {
     var second = restored.runs().getLast();
     var third = FrozenRecipeRun.read(valid(3));
 
-    var changed = restored.add(third).replace(first.advanced(1))
-        .replaceAll(Map.of(second.runId(), second.advanced(1)))
+    var changed = restored.add(third).replace(first.advanced(1)).replaceAll(Map.of(second.runId(), second.advanced(1)))
         .remove(third.runId()).applyFailureDecisions(Map.of(), Set.of(second.runId())).remove(first.runId());
 
     assertTrue(changed.runs().isEmpty());

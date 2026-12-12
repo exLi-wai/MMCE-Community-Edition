@@ -196,6 +196,7 @@ public final class FactoryUpgradeSources {
   }
 
   public void clearDiscovery() {
+    com.lw.modularmachine.machine.upgrade.UpgradeNotificationPublisher.forget(owner);
     appliedRestrictionSources = List.of();
     upgradeRestrictionSourcesValid = true;
     upgradeRestrictionStatus = UpgradeRestrictions.evaluate(List.of());

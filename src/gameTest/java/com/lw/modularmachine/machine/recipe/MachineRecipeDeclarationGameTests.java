@@ -86,7 +86,8 @@ public final class MachineRecipeDeclarationGameTests {
     } finally {
       buffer.release();
     }
-    var inputPort = ticket.ports().stream().filter(port -> port.kind() == PortKind.ITEM_INPUT).findFirst().orElseThrow();
+    var inputPort = ticket.ports().stream().filter(port -> port.kind() == PortKind.ITEM_INPUT).findFirst()
+        .orElseThrow();
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(inputPort.position());
     var namedIron = new ItemStack(Items.IRON_INGOT, 2);
     namedIron.set(DataComponents.CUSTOM_NAME, Component.literal("selected input"));
@@ -98,28 +99,36 @@ public final class MachineRecipeDeclarationGameTests {
     input.loadWithComponents(tag, registries);
     ticket = RecipeExecutionTicket.capture(ticket.owner()).orElseThrow();
     var allocation = RecipeItemInputAllocation.capture(resolved, ticket, 1, true).orElseThrow();
-    var deductions = allocation.deductions(new long[] {2, 0});
-    helper.assertTrue(deductions.size() == 1 && deductions.getFirst().count() == 2
-        && deductions.getFirst().slot().slot() == 0 && deductions.getFirst().key().matches(namedIron),
+    var deductions = allocation.deductions(new long[]{2, 0});
+    helper.assertTrue(
+        deductions.size() == 1
+            && deductions.getFirst().count() == 2
+            && deductions.getFirst().slot().slot() == 0
+            && deductions.getFirst().key().matches(namedIron),
         "Selected catalyst is required by the full proof but receives no physical debit");
-    helper.assertTrue(input.inventory().getStackInSlot(0).getCount() == 2
-        && input.inventory().getStackInSlot(1).is(Items.DIAMOND)
-        && input.inventory().getStackInSlot(1).getCount() == 1,
+    helper.assertTrue(
+        input.inventory().getStackInSlot(0).getCount() == 2
+            && input.inventory().getStackInSlot(1).is(Items.DIAMOND)
+            && input.inventory().getStackInSlot(1).getCount() == 1,
         "Read-only catalyst preparation preserves the complete physical stock");
     var run = FrozenRecipeFactory.freeze(JAVA_ID, resolved, 0, registries, ticket.ports(), -1);
     var restored = FrozenRecipeRun.read(run.save(), registries);
-    helper.assertValueEqual(restored.save().getInt("schema"), 4, "Paid run schema");
+    helper.assertValueEqual(restored.save().getInt("schema"), 5, "Paid run schema");
     var items = restored.resourceData(registries).get(RecipeResourceDefinitions.ITEM);
-    helper.assertTrue(items.inputs().isEmpty() && items.payments().isEmpty(),
+    helper.assertTrue(
+        items.inputs().isEmpty() && items.payments().isEmpty(),
         "Paid recovery does not retain the consumed input or catalyst startup proof");
-    helper.assertTrue(items.outputs().size() == 1 && items.outputs().getFirst().ingredientStack().is(Items.DIRT),
+    helper.assertTrue(
+        items.outputs().size() == 1 && items.outputs().getFirst().ingredientStack().is(Items.DIRT),
         "Paid recovery retains the frozen completion output");
-    var rows = restored.save().getCompound("definition")
-        .getList("inputs", Tag.TAG_COMPOUND);
+    var rows = restored.save().getCompound("definition").getList("inputs", Tag.TAG_COMPOUND);
     helper.assertTrue(rows.isEmpty(), "Paid run persists an empty startup-item vector");
     var frozen = restored.definition();
-    helper.assertTrue(!frozen.contains("ingredient_arrays") && !frozen.contains("item_payments")
-        && !frozen.contains("item_callbacks") && !frozen.contains("modifiers"),
+    helper.assertTrue(
+        !frozen.contains("ingredient_arrays")
+            && !frozen.contains("item_payments")
+            && !frozen.contains("item_callbacks")
+            && !frozen.contains("modifiers"),
         "Paid run contains no live startup-item selection, payment or callback declarations");
     helper.succeed();
   }
@@ -129,17 +138,24 @@ public final class MachineRecipeDeclarationGameTests {
     var namedIron = new ItemStack(Items.IRON_INGOT);
     namedIron.set(DataComponents.CUSTOM_NAME, Component.literal("component probe"));
     var direct = rows.getFirst();
-    helper.assertTrue(direct.ingredientStack().is(Items.IRON_INGOT) && direct.ignoresComponents()
-        && direct.amount() == 2 && direct.chance() == 1,
+    helper.assertTrue(
+        direct.ingredientStack().is(Items.IRON_INGOT)
+            && direct.ignoresComponents()
+            && direct.amount() == 2
+            && direct.chance() == 1,
         "Direct iron keeps its quantity and component-insensitive match");
     var catalyst = rows.getLast();
     var matcher = catalyst.matcher().orElseThrow();
     var namedDiamond = new ItemStack(Items.DIAMOND);
     namedDiamond.set(DataComponents.CUSTOM_NAME, Component.literal("different catalyst"));
-    helper.assertTrue(matcher instanceof ItemInputMatcher.Exact && matcher.matches(new ItemStack(Items.DIAMOND))
-        && !matcher.matches(namedDiamond) && !matcher.matches(namedIron)
-        && catalyst.amount() == 1 && catalyst.chance() == 0
-        && catalyst.allocation().effective(false) == ItemAllocationMode.MIXED,
+    helper.assertTrue(
+        matcher instanceof ItemInputMatcher.Exact
+            && matcher.matches(new ItemStack(Items.DIAMOND))
+            && !matcher.matches(namedDiamond)
+            && !matcher.matches(namedIron)
+            && catalyst.amount() == 1
+            && catalyst.chance() == 0
+            && catalyst.allocation().effective(false) == ItemAllocationMode.MIXED,
         "Selected catalyst keeps exact components, full presence and zero consumption");
   }
 

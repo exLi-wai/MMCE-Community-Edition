@@ -7,7 +7,7 @@ import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
-public class TickingRecipeHatchBlock extends MachineCasingBlock {
+public class TickingRecipeHatchBlock extends RecipeResourceHatchBlock {
   private final BlockEntityType.BlockEntitySupplier<?> factory;
 
   public TickingRecipeHatchBlock(Properties properties, BlockEntityType.BlockEntitySupplier<?> factory) {

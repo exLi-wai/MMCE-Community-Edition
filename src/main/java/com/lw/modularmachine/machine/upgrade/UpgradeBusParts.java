@@ -13,7 +13,8 @@ import net.minecraft.core.BlockPos;
  */
 public record UpgradeBusParts(List<BlockPos> positions, Set<BlockPos> membership) {
   public UpgradeBusParts {
-    positions = positions.stream().map(BlockPos::immutable).toList();
+    positions = positions.stream().map(BlockPos::immutable).sorted(java.util.Comparator.comparingLong(BlockPos::asLong))
+        .toList();
     membership = Set.copyOf(membership);
   }
 

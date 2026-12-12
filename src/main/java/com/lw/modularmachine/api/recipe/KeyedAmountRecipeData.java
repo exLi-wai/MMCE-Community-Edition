@@ -1,50 +1,92 @@
 package com.lw.modularmachine.api.recipe;
 
+import com.lw.modularmachine.machine.recipe.ResourceSelector;
+import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.LongUnaryOperator;
 import net.minecraft.resources.ResourceLocation;
 
-/** Exact amounts of distinct registry IDs at payment and completion. */
-public record KeyedAmountRecipeData(Map<ResourceLocation, Long> input, Map<ResourceLocation, Long> output) {
+/** Exact registry-keyed claims, retaining each physical port selector. */
+public record KeyedAmountRecipeData(List<Amount> inputRows, List<Amount> outputRows) {
   public static final KeyedAmountRecipeData NONE = new KeyedAmountRecipeData(Map.of(), Map.of());
   public static final int MAX_KEYS = 64;
   public static final ResourceLocation ANY_STARLIGHT = ResourceLocation.fromNamespaceAndPath("mmcece", "any");
-
-  public KeyedAmountRecipeData {
-    input = checked(input);
-    output = checked(output);
+  public record Amount(ResourceLocation key, long amount, String selector) {
+    public static final Codec<Amount> CODEC = RecordCodecBuilder
+        .create(
+            instance -> instance
+                .group(
+                    ResourceLocation.CODEC.fieldOf("key").forGetter(Amount::key),
+                    BufferedAmountRecipeData.AMOUNT.fieldOf("amount").forGetter(Amount::amount),
+                    Codec.STRING.optionalFieldOf("selector", "").forGetter(Amount::selector))
+                .apply(instance, Amount::new));
+    public Amount {
+      if (key == null || amount <= 0) {
+        throw new IllegalArgumentException("Invalid keyed amount");
+      }
+      ResourceSelector.require(selector);
+    }
+    public Amount withAmount(long value) {
+      return new Amount(key, value, selector);
+    }
+    public Amount withSelector(String value) {
+      return new Amount(key, amount, value);
+    }
   }
-
+  private static final Codec<List<Amount>> ROWS = Codec
+      .either(
+          Codec.unboundedMap(ResourceLocation.CODEC, BufferedAmountRecipeData.AMOUNT),
+          Amount.CODEC.listOf(0, MAX_KEYS))
+      .xmap(value -> value.map(KeyedAmountRecipeData::rows, rows -> rows), Either::right);
+  public KeyedAmountRecipeData(Map<ResourceLocation, Long> input, Map<ResourceLocation, Long> output) {
+    this(rows(input), rows(output));
+  }
+  public KeyedAmountRecipeData {
+    inputRows = checked(inputRows);
+    outputRows = checked(outputRows);
+  }
+  public Map<ResourceLocation, Long> input() {
+    return totals(inputRows);
+  }
+  public Map<ResourceLocation, Long> output() {
+    return totals(outputRows);
+  }
   public static MapCodec<KeyedAmountRecipeData> codec(String key) {
-    var amounts = Codec.unboundedMap(ResourceLocation.CODEC, BufferedAmountRecipeData.AMOUNT);
     return RecordCodecBuilder.mapCodec(
-        instance -> instance.group(
-                amounts.optionalFieldOf(key + "_input", Map.of()).forGetter(KeyedAmountRecipeData::input),
-                amounts.optionalFieldOf(key + "_output", Map.of()).forGetter(KeyedAmountRecipeData::output))
+        instance -> instance
+            .group(
+                ROWS.optionalFieldOf(key + "_input", List.of()).forGetter(KeyedAmountRecipeData::inputRows),
+                ROWS.optionalFieldOf(key + "_output", List.of()).forGetter(KeyedAmountRecipeData::outputRows))
             .apply(instance, KeyedAmountRecipeData::new));
   }
-
   public boolean present() {
-    return !input.isEmpty() || !output.isEmpty();
+    return !inputRows.isEmpty() || !outputRows.isEmpty();
   }
-
   public KeyedAmountRecipeData scaled(int instances) {
-    return new KeyedAmountRecipeData(scale(input, instances), scale(output, instances));
+    return mapAmounts(value -> Math.multiplyExact(value, instances));
   }
-
-  private static Map<ResourceLocation, Long> checked(Map<ResourceLocation, Long> values) {
-    if (values.size() > MAX_KEYS || values.values().stream().anyMatch(amount -> amount <= 0)) {
-      throw new IllegalArgumentException("Invalid keyed recipe resource amounts");
+  public KeyedAmountRecipeData mapAmounts(LongUnaryOperator values) {
+    return new KeyedAmountRecipeData(
+        inputRows.stream().map(row -> row.withAmount(values.applyAsLong(row.amount()))).toList(),
+        outputRows.stream().map(row -> row.withAmount(values.applyAsLong(row.amount()))).toList());
+  }
+  private static List<Amount> checked(List<Amount> rows) {
+    if (rows.size() > MAX_KEYS) {
+      throw new IllegalArgumentException("Too many keyed claims");
     }
-    return Map.copyOf(values);
+    return List.copyOf(rows);
   }
-
-  private static Map<ResourceLocation, Long> scale(Map<ResourceLocation, Long> values, int instances) {
-    var result = new LinkedHashMap<ResourceLocation, Long>();
-    values.forEach((key, amount) -> result.put(key, Math.multiplyExact(amount, instances)));
-    return result;
+  private static List<Amount> rows(Map<ResourceLocation, Long> values) {
+    return values.entrySet().stream().map(entry -> new Amount(entry.getKey(), entry.getValue(), "")).toList();
+  }
+  private static Map<ResourceLocation, Long> totals(List<Amount> rows) {
+    var totals = new LinkedHashMap<ResourceLocation, Long>();
+    rows.forEach(row -> totals.merge(row.key(), row.amount(), Math::addExact));
+    return Map.copyOf(totals);
   }
 }

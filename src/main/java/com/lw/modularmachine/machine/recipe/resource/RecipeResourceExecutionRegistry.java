@@ -84,12 +84,12 @@ public final class RecipeResourceExecutionRegistry {
         FluidTickResourceExecution.freeze(),
         FluidTickResourceExecution.validation());
     EnvironmentRecipeExecution.register();
-    BufferedRecipeResources.LASER.register(Mods.MEKANISM, LaserRecipeData::new);
-    BufferedRecipeResources.EMBER.register(Mods.EMBERS, EmberRecipeData::new);
+    BufferedRecipeResources.LASER.register(Mods.MEKANISM, LaserRecipeData::scaled);
+    BufferedRecipeResources.EMBER.register(Mods.EMBERS, EmberRecipeData::scaled);
     BufferedRecipeResources.MANA.register(Mods.BOTANIA, BufferedAmountRecipeData::scaled);
     BufferedRecipeResources.HEAT.register(Mods.MEKANISM, BufferedAmountRecipeData::scaled);
     CompressedAirRecipeExecution.register();
-    BufferedRecipeResources.AURA.register(Mods.NATURES_AURA, amount -> new BufferedAmountRecipeData(amount, 0));
+    BufferedRecipeResources.AURA.register(Mods.NATURES_AURA, BufferedAmountRecipeData::scaled);
     WorldPoolResources.register();
     BufferedRecipeResources.LIFE_ESSENCE.register(Mods.NEO_VITAE, BufferedAmountRecipeData::scaled);
     MeteorExecution.register();

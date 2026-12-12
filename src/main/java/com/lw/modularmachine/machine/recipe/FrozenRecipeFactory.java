@@ -64,13 +64,33 @@ final class FrozenRecipeFactory {
   }
 
   static FrozenRecipeRun freeze(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipePortSnapshot> ports, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances, Map<String, Integer> dynamicLengths, RecipeItemCallbacks.Context callbackContext) {
-    return prepare(recipeId, recipe, epoch, registries, ports, tick, upgrades, inputGroup, parallelInstances,
-        dynamicLengths, callbackContext).run();
+    return prepare(
+        recipeId,
+        recipe,
+        epoch,
+        registries,
+        ports,
+        tick,
+        upgrades,
+        inputGroup,
+        parallelInstances,
+        dynamicLengths,
+        callbackContext).run();
   }
 
   static PreparedRecipeStart prepare(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipePortSnapshot> ports, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances, Map<String, Integer> dynamicLengths, RecipeItemCallbacks.Context callbackContext) {
-    try (var preparation = beginPrepare(recipeId, recipe, epoch, registries, ports, tick, upgrades, inputGroup,
-        parallelInstances, dynamicLengths, callbackContext)) {
+    try (var preparation = beginPrepare(
+        recipeId,
+        recipe,
+        epoch,
+        registries,
+        ports,
+        tick,
+        upgrades,
+        inputGroup,
+        parallelInstances,
+        dynamicLengths,
+        callbackContext)) {
       while (!preparation.complete()) {
         preparation.advance(Integer.MAX_VALUE);
       }
@@ -79,6 +99,22 @@ final class FrozenRecipeFactory {
   }
 
   static Preparation beginPrepare(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipePortSnapshot> ports, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances, Map<String, Integer> dynamicLengths, RecipeItemCallbacks.Context callbackContext) {
+    return beginPrepare(
+        recipeId,
+        recipe,
+        epoch,
+        registries,
+        ports,
+        tick,
+        upgrades,
+        inputGroup,
+        parallelInstances,
+        dynamicLengths,
+        callbackContext,
+        Map.of());
+  }
+
+  static Preparation beginPrepare(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipePortSnapshot> ports, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances, Map<String, Integer> dynamicLengths, RecipeItemCallbacks.Context callbackContext, Map<String, String> componentSelectors) {
     if (!recipe.ingredientArrays().inputs().isEmpty()) {
       throw new IllegalArgumentException("Startup ingredient groups must be resolved before freezing a paid run");
     }
@@ -133,6 +169,11 @@ final class FrozenRecipeFactory {
     }
     logicalBindings.values().forEach(mapping::add);
     tag.put("ports", mapping);
+    if (!componentSelectors.isEmpty()) {
+      var labels = new CompoundTag();
+      componentSelectors.forEach(labels::putString);
+      tag.put("component_selectors", labels);
+    }
     if (patternSource != null) {
       var pattern = patternSource.save();
       var kinds = new ListTag();
@@ -146,14 +187,21 @@ final class FrozenRecipeFactory {
       tag.put("dynamic_lengths", lengths);
     }
 
-    return new Preparation(recipe, definition, tag, registries, callbackContext, recipe.energyOutputPerTick() > 0, upgrades);
+    return new Preparation(
+        recipe,
+        definition,
+        tag,
+        registries,
+        callbackContext,
+        recipe.energyOutputPerTick() > 0,
+        upgrades);
   }
 
   /**
    * Owns one unpaid identity while native upgrades/scaling, weighted Item
    * outputs, startup Fluid draws and row decoding share the owner's allowance.
-   * Retained callback information is an immutable DTO; source tickets, ports
-   * and world objects never survive the setup visit.
+   * Retained callback information is an immutable DTO; source tickets, ports and
+   * world objects never survive the setup visit.
    */
   static final class Preparation implements AutoCloseable {
     private enum Stage {
@@ -220,8 +268,9 @@ final class FrozenRecipeFactory {
     }
 
     boolean callbacksCurrent() {
-      return !closed && (run == null ? RecipeItemCallbackService.isCurrent(preparationCallbackEpoch)
-          : run.preparedItemCallbacksCurrent());
+      return !closed
+          && (run == null ? RecipeItemCallbackService.isCurrent(preparationCallbackEpoch) : run
+              .preparedItemCallbacksCurrent());
     }
 
     FrozenRecipeRun run() {
@@ -249,7 +298,8 @@ final class FrozenRecipeFactory {
             used += arithmetic.advance(budget - used);
             if (arithmetic.complete()) {
               if (arithmetic.maximum() < instances) {
-                throw new IllegalArgumentException("Combined trigger and per-tick amounts exceed frozen arithmetic limits");
+                throw new IllegalArgumentException(
+                    "Combined trigger and per-tick amounts exceed frozen arithmetic limits");
               }
               arithmetic.close();
               arithmetic = null;
@@ -275,7 +325,8 @@ final class FrozenRecipeFactory {
             }
           } else if (stage == Stage.RESOURCE_FREEZE) {
             if (resourceFreezing == null) {
-              resourceFreezing = RecipeResourceExecutionRegistry.beginFreezeDefinition(definition, instances, registries);
+              resourceFreezing = RecipeResourceExecutionRegistry
+                  .beginFreezeDefinition(definition, instances, registries);
             }
             used += resourceFreezing.advance(budget - used);
             if (resourceFreezing.complete()) {
@@ -304,8 +355,10 @@ final class FrozenRecipeFactory {
             }
           } else if (rowIndex < sampledRows.size()) {
             used++;
-            fluidInputs.add(FluidRequirement.CODEC.parse(
-                registries.createSerializationContext(NbtOps.INSTANCE), sampledRows.getCompound(rowIndex++)).getOrThrow());
+            fluidInputs.add(
+                FluidRequirement.CODEC
+                    .parse(registries.createSerializationContext(NbtOps.INSTANCE), sampledRows.getCompound(rowIndex++))
+                    .getOrThrow());
           } else {
             used++;
             result = new PreparedRecipeStart(run, resources, fluidInputs);
@@ -354,7 +407,9 @@ final class FrozenRecipeFactory {
         header.putInt("energy_output_progress", 0);
       }
       if (!definition.getCompound("chemicals").getList("per_tick_outputs", Tag.TAG_COMPOUND).isEmpty()
-          || !definition.getList("fluid_per_tick_outputs", Tag.TAG_COMPOUND).isEmpty()) {
+          || !definition.getList("fluid_per_tick_outputs", Tag.TAG_COMPOUND).isEmpty()
+          || !definition.getList("mana_output_per_tick", Tag.TAG_COMPOUND).isEmpty()
+          || !definition.getList("life_essence_output_per_tick", Tag.TAG_COMPOUND).isEmpty()) {
         header.putInt("resource_output_progress", 0);
       }
       if (callbackEpoch >= 0) {
@@ -467,7 +522,10 @@ final class FrozenRecipeFactory {
     }
   }
 
-  /** Mutates only the caller's detached unpaid declaration, one native row per work. */
+  /**
+   * Mutates only the caller's detached unpaid declaration, one native row per
+   * work.
+   */
   static final class UpgradeCursor implements AutoCloseable {
     private enum Stage {
       DURATION,
@@ -560,10 +618,13 @@ final class FrozenRecipeFactory {
     }
   }
 
-  /** Preserves native field/row order and all original fixed-quantity and overflow rules. */
+  /**
+   * Preserves native field/row order and all original fixed-quantity and overflow
+   * rules.
+   */
   static final class ScaleCursor implements AutoCloseable {
-    private static final List<String> FIELDS = List.of(
-        "inputs", "fluid_inputs", "fluid_outputs", "fluid_per_tick_inputs", "fluid_per_tick_outputs");
+    private static final List<String> FIELDS = List
+        .of("inputs", "fluid_inputs", "fluid_outputs", "fluid_per_tick_inputs", "fluid_per_tick_outputs");
 
     private enum Stage {
       SCALARS,
@@ -620,10 +681,12 @@ final class FrozenRecipeFactory {
         switch (stage) {
           case SCALARS -> {
             if (definition.contains("energy_per_tick", Tag.TAG_ANY_NUMERIC)) {
-              definition.putLong("energy_per_tick", Math.multiplyExact(definition.getLong("energy_per_tick"), instances));
+              definition
+                  .putLong("energy_per_tick", Math.multiplyExact(definition.getLong("energy_per_tick"), instances));
             }
             if (definition.contains("energy_output_per_tick", Tag.TAG_ANY_NUMERIC)) {
-              definition.putLong("energy_output_per_tick",
+              definition.putLong(
+                  "energy_output_per_tick",
                   Math.multiplyExact(definition.getLong("energy_output_per_tick"), instances));
             }
             stage = Stage.ROWS;

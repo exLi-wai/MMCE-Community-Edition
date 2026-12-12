@@ -788,7 +788,8 @@ public final class RecipeStartPlan {
                 ticket.inputGroup(),
                 instances,
                 ticket.dynamicLengths(),
-                RecipeItemPreparation.context(ticket, recipeId, Optional.ofNullable(thread), instances));
+                RecipeItemPreparation.context(ticket, recipeId, Optional.ofNullable(thread), instances),
+                ticket.componentSelectorBindings());
             if (!draft.callbacksCurrent()) {
               throw new UpgradeRecipeCheckHandlers.StaleException();
             }

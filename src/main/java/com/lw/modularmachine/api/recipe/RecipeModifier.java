@@ -13,8 +13,14 @@ public record RecipeModifier(Target target, Io io, Operation operation, double v
           Codec.STRING.fieldOf("io").forGetter(rule -> rule.io().serialized()),
           Codec.STRING.fieldOf("operation").forGetter(rule -> rule.operation().serialized()),
           Codec.DOUBLE.fieldOf("value").forGetter(RecipeModifier::value),
-          Codec.BOOL.optionalFieldOf("affect_chance", false).forGetter(RecipeModifier::affectChance))
-          .apply(instance, (target, io, operation, value, chance) -> new RecipeModifier(Target.parse(target), Io.parse(io), Operation.parse(operation), value, chance)));
+          Codec.BOOL.optionalFieldOf("affect_chance", false).forGetter(RecipeModifier::affectChance)).apply(
+              instance,
+              (target, io, operation, value, chance) -> new RecipeModifier(
+                  Target.parse(target),
+                  Io.parse(io),
+                  Operation.parse(operation),
+                  value,
+                  chance)));
 
   public RecipeModifier {
     Objects.requireNonNull(target, "target");
@@ -35,6 +41,11 @@ public record RecipeModifier(Target target, Io io, Operation operation, double v
     FLUID,
     CHEMICAL,
     ENERGY,
+    MANA,
+    LIFE_ESSENCE,
+    ESSENTIA,
+    AURA,
+    STARLIGHT,
     DURATION;
 
     public String serialized() {
@@ -47,6 +58,11 @@ public record RecipeModifier(Target target, Io io, Operation operation, double v
         case "fluid" -> FLUID;
         case "chemical" -> CHEMICAL;
         case "energy" -> ENERGY;
+        case "mana" -> MANA;
+        case "life_essence" -> LIFE_ESSENCE;
+        case "essentia" -> ESSENTIA;
+        case "aura" -> AURA;
+        case "starlight" -> STARLIGHT;
         case "duration" -> DURATION;
         default -> throw new IllegalArgumentException("Unknown modifier target: " + value);
       };

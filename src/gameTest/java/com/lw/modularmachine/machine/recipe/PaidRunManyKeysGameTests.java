@@ -253,7 +253,7 @@ public final class PaidRunManyKeysGameTests {
       var saved = run.save();
       long saveNanos = System.nanoTime() - startedAt;
       helper.assertTrue(
-          saved.getInt("schema") == 4 && saved.getCompound("definition").getList("inputs", Tag.TAG_COMPOUND).isEmpty(),
+          saved.getInt("schema") == 5 && saved.getCompound("definition").getList("inputs", Tag.TAG_COMPOUND).isEmpty(),
           "The persisted paid definition must omit its already-consumed257-key startup vector");
       startedAt = System.nanoTime();
       var restored = FrozenRecipeRun.read(saved, helper.getLevel().registryAccess());

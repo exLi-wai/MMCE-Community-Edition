@@ -1,0 +1,14 @@
+{
+  "orientation": {"policy": "all_24"},
+  "parallelizable": false,
+  "parts": [
+    {"part_id": "items_in", "offset": [-1, 0, 1], "block": "item_input_bus"},
+    {"part_id": "items_out", "offset": [1, 0, 1], "block": "item_output_bus"},
+    {"part_id": "energy", "offset": [-1, 1, 1], "block": "energy_input_hatch"},
+    {"part_id": "upgrade", "offset": [0, 0, 1], "block": "mmcece:upgrade_bus_normal"},
+    {"part_id": "mana_in", "offset": [-2, 1, 1], "block": "mmcece:spark_mana_input_hatch", "selector": "mana"},
+    {"part_id": "mana_out", "offset": [2, 1, 1], "block": "mmcece:spark_mana_output_hatch", "selector": "mana"},
+    {"part_id": "lp_in", "offset": [-2, -1, 1], "block": "mmcece:life_essence_input_hatch", "selector": "lp"},
+    {"part_id": "lp_out", "offset": [2, -1, 1], "block": "mmcece:life_essence_output_hatch", "selector": "lp"}
+  ]
+}

@@ -21,11 +21,15 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public abstract class BufferedRecipeHatchBlockEntity extends MachineCasingBlockEntity {
   private final LongEnergyBuffer buffer;
+  private final java.util.UUID recipeBufferIdentity = java.util.UUID.randomUUID();
   private final String nbtKey;
   private final Set<Runnable> recipeBufferObservers = Collections.newSetFromMap(new WeakHashMap<>());
   private long observedStorageLimit = Long.MIN_VALUE;
 
-  /** Amount available now, and the next tick at which its transfer allowance can recover. */
+  /**
+   * Amount available now, and the next tick at which its transfer allowance can
+   * recover.
+   */
   public record RecipeBufferSnapshot(long amount, long recoveryTick) {
   }
 
@@ -36,7 +40,17 @@ public abstract class BufferedRecipeHatchBlockEntity extends MachineCasingBlockE
   protected BufferedRecipeHatchBlockEntity(BlockEntityType<?> type, BlockPos position, BlockState state, long capacity, String nbtKey, boolean input) {
     super(type, position, state);
     this.nbtKey = nbtKey;
-    buffer = new LongEnergyBuffer(capacity, capacity, input, () -> level == null ? 0L : level.getGameTime(), this::requireMutation, this::setChanged);
+    buffer = new LongEnergyBuffer(
+        capacity,
+        capacity,
+        input,
+        () -> level == null ? 0L : level.getGameTime(),
+        this::requireMutation,
+        this::setChanged);
+  }
+
+  public final java.util.UUID recipeBufferIdentity() {
+    return recipeBufferIdentity;
   }
 
   public final long receive(long amount, boolean simulate) {
@@ -80,15 +94,19 @@ public abstract class BufferedRecipeHatchBlockEntity extends MachineCasingBlockE
     }
     long limit = storageLimit();
     long stored = buffer.stored();
-    long amount = output ? Math.min(Math.max(0, limit - stored), buffer.receivableNow())
-        : limit > 0 ? buffer.extractableNow() : 0;
-    long recovered = output
-        ? Math.max(0, Math.min(Math.min(limit - stored, buffer.capacity() - stored), buffer.transferLimit()))
-        : limit > 0 ? Math.min(stored, buffer.transferLimit()) : 0;
+    long amount = output ? Math
+        .min(Math.max(0, limit - stored), buffer.receivableNow()) : limit > 0 ? buffer.extractableNow() : 0;
+    long recovered = output ? Math.max(
+        0,
+        Math.min(Math.min(limit - stored, buffer.capacity() - stored), buffer.transferLimit())) : limit > 0 ? Math
+            .min(stored, buffer.transferLimit()) : 0;
     return new RecipeBufferSnapshot(amount, amount < recovered ? level.getGameTime() + 1 : Long.MAX_VALUE);
   }
 
-  /** Weak subscriptions belong to planning; close explicitly detaches their callbacks. */
+  /**
+   * Weak subscriptions belong to planning; close explicitly detaches their
+   * callbacks.
+   */
   public final void watchRecipeBuffer(Runnable observer) {
     if (live()) {
       observedStorageLimit = storageLimit();
@@ -109,8 +127,10 @@ public abstract class BufferedRecipeHatchBlockEntity extends MachineCasingBlockE
   @Override
   public void setChanged() {
     super.setChanged();
-    // Inventory-backed limits (life-essence orbs) change independently of the buffer.
-    // Cosmetic dirty marks must not repeatedly restart otherwise stable observations.
+    // Inventory-backed limits (life-essence orbs) change independently of the
+    // buffer.
+    // Cosmetic dirty marks must not repeatedly restart otherwise stable
+    // observations.
     if (buffer != null && !buffer.isInTransaction() && !recipeBufferObservers.isEmpty() && live()) {
       long limit = storageLimit();
       if (limit != observedStorageLimit) {

@@ -138,7 +138,7 @@ public final class MeteorExecution {
         if (count > Launch.MAX_LAUNCHES || total > Launch.MAX_LAUNCHES) {
           status = Status.REJECTED;
         } else {
-          launches.add(new Launch(launch.catalyst(), (int) count));
+          launches.add(new Launch(launch.catalyst(), (int) count, launch.selector()));
         }
         return;
       }
@@ -169,6 +169,10 @@ public final class MeteorExecution {
         return;
       }
       var position = positions.next();
+      var launch = launches.get(launchIndex);
+      if (!launch.selector().equals(source.componentSelector(position))) {
+        return;
+      }
       // The address must be watched even when its hatch/chunk is currently absent.
       if (columnPositions.add(position.immutable())) {
         columns.add(MeteorReadinessObservations.watch(source.level(), position, readinessChanged));
@@ -180,9 +184,9 @@ public final class MeteorExecution {
         if (watched.add(port)) {
           port.watchReadiness(readinessChanged);
         }
-        if (!distinct.contains(port) && port.current() && port.available(launches.get(launchIndex).catalyst())) {
+        if (!distinct.contains(port) && port.current() && port.available(launch.catalyst())) {
           distinct.add(port);
-          placements.add(new Placement(port, launches.get(launchIndex).catalyst()));
+          placements.add(new Placement(port, launch.catalyst(), position.immutable(), launch.selector()));
           if (--needed == 0) {
             if (++launchIndex == launches.size()) {
               ready();
@@ -234,7 +238,7 @@ public final class MeteorExecution {
     }
   }
 
-  private record Placement(MeteorPort port, ResourceLocation catalyst) {
+  private record Placement(MeteorPort port, ResourceLocation catalyst, BlockPos position, String selector) {
     private boolean current() {
       return port.current() && port.available(catalyst);
     }
@@ -304,7 +308,11 @@ public final class MeteorExecution {
 
     @Override
     public boolean current() {
-      return ticket.sameTickStampCurrent() && selected.current();
+      return ticket.sameTickStampCurrent()
+          && ticket.dependenciesCurrent()
+          && selected.placements.stream()
+              .allMatch(placement -> placement.selector().equals(ticket.componentSelector(placement.position())))
+          && selected.current();
     }
 
     @Override

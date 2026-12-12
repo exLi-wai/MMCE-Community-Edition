@@ -119,7 +119,11 @@ public final class UpgradeEntryResolver {
       throw new IllegalArgumentException("Dynamic handlers cannot replace declared recipe modifiers");
     }
 
-    return Optional.of(resolved.withRecipeModifiers(declared));
+    var fixed = base.orElseThrow().fixedModifiers();
+    if (!resolved.fixedModifiers().isEmpty() && !resolved.fixedModifiers().equals(fixed)) {
+      throw new IllegalArgumentException("Dynamic handlers cannot replace declared keyed recipe modifiers");
+    }
+    return Optional.of(resolved.withRecipeModifiers(declared).withFixedModifiers(fixed));
   }
 
   private static Optional<UpgradeEntry> resolveBaseMatched(ItemStack stack, UpgradeDefinition selected) {
@@ -154,7 +158,8 @@ public final class UpgradeEntryResolver {
           intValue(data, "energy_denominator", 1),
           intValue(data, "fluid_numerator", 1),
           intValue(data, "fluid_denominator", 1),
-          selected == null ? List.of() : selected.effect().recipeModifiers());
+          selected == null ? List.of() : selected.effect().recipeModifiers(),
+          selected == null ? List.of() : selected.effect().fixedModifiers());
 
       return Optional.of(entry.multipliedBy(stack.getCount()));
     } catch (IllegalArgumentException | ArithmeticException invalid) {

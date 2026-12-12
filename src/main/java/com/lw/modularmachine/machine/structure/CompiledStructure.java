@@ -33,6 +33,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import net.minecraft.core.BlockPos;
@@ -59,6 +61,8 @@ public final class CompiledStructure {
   private final IntList recipePartIndices;
   private final Set<BlockPos> recipePartPositions;
   private final Object2ObjectMap<Block, IntList> componentIndices;
+  private final Object2ObjectMap<BlockPos, String> componentSelectors;
+  private final Map<String, String> componentSelectorBindings;
   private final Long2IntMap sectionGroups;
   private final Set<BlockPos> contentPositions;
   private final int[][] groups;
@@ -92,6 +96,8 @@ public final class CompiledStructure {
     }
     recipePartPositions = ObjectSets.unmodifiable(recipePositions);
     componentIndices = data.componentIndices;
+    componentSelectors = data.componentSelectors;
+    componentSelectorBindings = data.componentSelectorBindings;
     sectionGroups = data.sections;
     contentPositions = data.contents;
     groups = data.groups;
@@ -146,6 +152,7 @@ public final class CompiledStructure {
     var shifted = new ArrayList<BlockPos>(positions.size());
     var sections = new Long2IntLinkedOpenHashMap();
     var contents = new ObjectOpenHashSet<BlockPos>();
+    var selectors = new Object2ObjectLinkedOpenHashMap<BlockPos, String>();
     var indices = new ArrayList<IntList>();
     int lowX = Integer.MAX_VALUE, lowY = Integer.MAX_VALUE, lowZ = Integer.MAX_VALUE;
     int highX = Integer.MIN_VALUE, highY = Integer.MIN_VALUE, highZ = Integer.MIN_VALUE;
@@ -169,6 +176,9 @@ public final class CompiledStructure {
       }
       indices.get(group).add(index);
       var part = definition.parts().get(index);
+      if (!part.selector().isEmpty()) {
+        selectors.put(pos, part.selector());
+      }
       if (watchesContents(part) || modifierPlan.contentParts.contains(index)) {
         contents.add(pos);
       }
@@ -193,6 +203,8 @@ public final class CompiledStructure {
             List.copyOf(shifted),
             recipePartIndices,
             componentIndices,
+            Object2ObjectMaps.unmodifiable(selectors),
+            componentSelectorBindings,
             Long2IntMaps.unmodifiable(sections),
             ObjectSets.unmodifiable(contents),
             indices.stream().map(IntList::toIntArray).toArray(int[][]::new),
@@ -228,6 +240,8 @@ public final class CompiledStructure {
       List<BlockPos> positions,
       IntList recipePartIndices,
       Object2ObjectMap<Block, IntList> componentIndices,
+      Object2ObjectMap<BlockPos, String> componentSelectors,
+      Map<String, String> componentSelectorBindings,
       Long2IntMap sections,
       Set<BlockPos> contents,
       int[][] groups,
@@ -258,6 +272,8 @@ public final class CompiledStructure {
     private final List<BlockPos> positions = new ArrayList<>();
     private final IntList recipePartIndices = new IntArrayList();
     private final Object2ObjectMap<Block, IntList> componentIndices = new Object2ObjectLinkedOpenHashMap<>();
+    private final Object2ObjectMap<BlockPos, String> componentSelectors = new Object2ObjectLinkedOpenHashMap<>();
+    private final Map<String, String> componentSelectorBindings = new LinkedHashMap<>();
     private final Long2IntMap sections = new Long2IntLinkedOpenHashMap();
     private final Set<BlockPos> contents = new ObjectOpenHashSet<>();
     private final List<IntList> groupIndices = new ArrayList<>();
@@ -324,6 +340,12 @@ public final class CompiledStructure {
             Math.addExact(origin.getY(), offset.getY()),
             Math.addExact(origin.getZ(), offset.getZ()));
         positions.add(position);
+        if (!part.selector().isEmpty()) {
+          componentSelectors.put(position, part.selector());
+          if (part.rule().port() == null) {
+            componentSelectorBindings.put(part.id(), part.selector());
+          }
+        }
         for (var alternative : part.rule().alternatives()) {
           var indices = componentIndices.computeIfAbsent(alternative.block(), ignored -> new IntArrayList());
           if (indices.isEmpty() || indices.getInt(indices.size() - 1) != cursor) {
@@ -371,6 +393,8 @@ public final class CompiledStructure {
             List.copyOf(positions),
             new IntImmutableList(recipePartIndices),
             Object2ObjectMaps.unmodifiable(new Object2ObjectLinkedOpenHashMap<>(componentIndices)),
+            Object2ObjectMaps.unmodifiable(new Object2ObjectLinkedOpenHashMap<>(componentSelectors)),
+            Map.copyOf(componentSelectorBindings),
             Long2IntMaps.unmodifiable(new Long2IntLinkedOpenHashMap(sections)),
             ObjectSets.unmodifiable(new ObjectOpenHashSet<>(contents)),
             groups,
@@ -614,6 +638,15 @@ public final class CompiledStructure {
   /** Typed resource ports and smart interfaces in definition order. */
   public List<Integer> recipePartIndices() {
     return recipePartIndices;
+  }
+
+  /** Exact routing metadata from this immutable, oriented layout. */
+  public String componentSelector(BlockPos position) {
+    return componentSelectors.getOrDefault(position, "");
+  }
+
+  public Map<String, String> componentSelectorBindings() {
+    return componentSelectorBindings;
   }
 
   boolean hasRecipePartAt(BlockPos pos) {

@@ -1,6 +1,10 @@
 package com.lw.modularmachine.machine.recipe.resource.buffered;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
+import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData.Amount;
+import java.util.function.Function;
+import java.util.Map;
+import java.util.TreeMap;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
 import com.lw.modularmachine.blockentity.BufferedRecipeHatchBlockEntity;
 import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
@@ -8,7 +12,6 @@ import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
-import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.storage.LongEnergyBuffer;
 import com.lw.modularmachine.util.Mods;
 import java.math.BigInteger;
@@ -34,21 +37,24 @@ public final class BufferedRecipeExecution<D> {
   private final RecipeResourceType<D> type;
   private final Supplier<Set<? extends Block>> blocks;
   private final ToLongFunction<D> quantity;
+  private final Function<D, List<Amount>> inputRows;
+  private final Function<D, List<Amount>> outputRows;
   private final LongPredicate supported;
   private final Supplier<Set<? extends Block>> outputs;
   private final ToLongFunction<D> outputQuantity;
 
-  public BufferedRecipeExecution(RecipeResourceType<D> type, Supplier<Set<? extends Block>> blocks, ToLongFunction<D> quantity, LongPredicate supported) {
-    this(type, blocks, quantity, supported, Set::of, ignored -> 0);
+  public BufferedRecipeExecution(RecipeResourceType<D> type, Supplier<Set<? extends Block>> blocks, ToLongFunction<D> quantity, LongPredicate supported, Function<D, List<Amount>> inputRows) {
+    this(type, blocks, quantity, supported, Set::of, ignored -> 0, inputRows, ignored -> List.of());
   }
-
-  public BufferedRecipeExecution(RecipeResourceType<D> type, Supplier<Set<? extends Block>> blocks, ToLongFunction<D> quantity, LongPredicate supported, Supplier<Set<? extends Block>> outputs, ToLongFunction<D> outputQuantity) {
+  public BufferedRecipeExecution(RecipeResourceType<D> type, Supplier<Set<? extends Block>> blocks, ToLongFunction<D> quantity, LongPredicate supported, Supplier<Set<? extends Block>> outputs, ToLongFunction<D> outputQuantity, Function<D, List<Amount>> inputRows, Function<D, List<Amount>> outputRows) {
     this.type = type;
     this.blocks = blocks;
     this.quantity = quantity;
     this.supported = supported;
     this.outputs = outputs;
     this.outputQuantity = outputQuantity;
+    this.inputRows = inputRows;
+    this.outputRows = outputRows;
   }
 
   public void register(Mods dependency, LongFunction<D> frozenData) {
@@ -60,24 +66,14 @@ public final class BufferedRecipeExecution<D> {
   public void register(Mods dependency, RecipeResourceExecution.Freeze<D> freeze) {
     RecipeResourceExecutionRegistry.registerPlannedStart(
         type,
-        input -> new SelectionPlan(
+        input -> new RowsPlan(
             input.ticket(),
             List.of(input.data()).iterator(),
-            outputQuantity,
+            outputRows,
             input.instances(),
             Flow.OUTPUT),
         this::prepareStart,
-        new RecipeResourceExecution.Tick<>() {
-          @Override
-          public boolean required(D data) {
-            return false;
-          }
-
-          @Override
-          public RecipeResourceExecution.TickResult prepare(StructureService.StructureSubject owner, List<RecipeResourceExecution.Run<D>> runs) {
-            throw new IllegalStateException("Buffered input is only charged at start: " + type.id());
-          }
-        },
+        BufferedTickPlanning.tick(type, blocks, outputs),
         this::prepareFinish,
         freeze,
         (data, registries) -> {
@@ -88,24 +84,143 @@ public final class BufferedRecipeExecution<D> {
   }
 
   private RecipeResourceExecution.Preparation prepareStart(RecipeExecutionTicket ticket, List<D> inputs) {
-    return new SelectionPlan(ticket, inputs.iterator(), quantity, 1, Flow.INPUT);
+    return new RowsPlan(ticket, inputs.iterator(), inputRows, 1, Flow.INPUT);
   }
 
   private RecipeResourceExecution.Output prepareFinish(RecipeExecutionTicket ticket, List<RecipeResourceExecution.Run<D>> runs) {
-    return new SelectionPlan(
+    return new RowsPlan(
         ticket,
         runs.stream().map(RecipeResourceExecution.Run::data).iterator(),
-        outputQuantity,
+        outputRows,
         1,
         Flow.OUTPUT);
   }
 
   public RecipeResourceExecution.Output inputs(RecipeExecutionTicket ticket, D data) {
-    return new SelectionPlan(ticket, List.of(data).iterator(), quantity, 1, Flow.INPUT);
+    return new RowsPlan(ticket, List.of(data).iterator(), inputRows, 1, Flow.INPUT);
   }
 
   public RecipeResourcePlanning outputs(RecipeExecutionTicket ticket, D data) {
-    return new SelectionPlan(ticket, List.of(data).iterator(), outputQuantity, 1, Flow.OUTPUT);
+    return new RowsPlan(ticket, List.of(data).iterator(), outputRows, 1, Flow.OUTPUT);
+  }
+
+  private final class RowsPlan implements RecipeResourceExecution.Output {
+    private final RecipeExecutionTicket source;
+    private final Iterator<D> declarations;
+    private final Function<D, List<Amount>> rows;
+    private final int instances;
+    private final Flow flow;
+    private final Map<String, Long> totals = new TreeMap<>();
+    private final List<SelectionPlan> plans = new ArrayList<>();
+    private Iterator<Amount> row = Collections.emptyIterator();
+    private Iterator<Map.Entry<String, Long>> groups;
+    private SelectionPlan active;
+    private Status status = Status.PENDING;
+    RowsPlan(RecipeExecutionTicket source, Iterator<D> declarations, Function<D, List<Amount>> rows, int instances, Flow flow) {
+      this.source = source;
+      this.declarations = declarations;
+      this.rows = rows;
+      this.instances = instances;
+      this.flow = flow;
+    }
+    @Override
+    public Status status() {
+      return status;
+    }
+    @Override
+    public Progress advance(int budget) {
+      source.requireServerThread();
+      if (budget < 0) {
+        throw new IllegalArgumentException("Negative scalar row budget");
+      }
+      int used = 0;
+      while (status == Status.PENDING && used < budget) {
+        if (groups == null) {
+          used++;
+          if (row.hasNext()) {
+            var value = row.next();
+            try {
+              totals.merge(value.selector(), Math.multiplyExact(value.amount(), instances), Math::addExact);
+            } catch (ArithmeticException overflow) {
+              status = Status.REJECTED;
+            }
+          } else if (declarations.hasNext()) {
+            row = rows.apply(declarations.next()).iterator();
+          } else {
+            groups = totals.entrySet().iterator();
+          }
+        } else if (active != null) {
+          var progress = active.advance(budget - used);
+          used += progress.workUsed();
+          if (progress.status() == Status.REJECTED) {
+            status = Status.REJECTED;
+          } else if (progress.status() == Status.READY) {
+            active = null;
+          }
+        } else if (groups.hasNext()) {
+          var group = groups.next();
+          used++;
+          active = new SelectionPlan(source, group.getValue(), group.getKey(), flow);
+          plans.add(active);
+        } else {
+          used++;
+          status = Status.READY;
+        }
+      }
+      return new Progress(status, used);
+    }
+    @Override
+    public PreparedRecipeResource prepared(RecipeExecutionTicket ticket) {
+      if (status != Status.READY) {
+        return null;
+      }
+      var participants = new ArrayList<PreparedRecipeResource>();
+      for (var plan : plans) {
+        var participant = plan.prepared(ticket);
+        if (participant == null) {
+          participants.forEach(value -> value.resolve(false));
+          return null;
+        }
+        participants.add(participant);
+      }
+      return combine(participants);
+    }
+    @Override
+    public boolean searchCurrent(RecipeExecutionTicket ticket) {
+      return status == Status.READY && plans.stream().allMatch(plan -> plan.searchCurrent(ticket));
+    }
+    @Override
+    public void close() {
+      plans.forEach(SelectionPlan::close);
+      plans.clear();
+      status = Status.REJECTED;
+    }
+  }
+
+  static PreparedRecipeResource combine(List<PreparedRecipeResource> participants) {
+    return new PreparedRecipeResource() {
+      private final RecipeResourceTransaction transaction = new RecipeResourceTransaction();
+      {
+        var phase = transaction.phase();
+        participants.forEach(phase::enlist);
+      }
+      @Override
+      public boolean current() {
+        return participants.stream().allMatch(PreparedRecipeResource::current);
+      }
+      @Override
+      public void acquire() {
+        participants.forEach(PreparedRecipeResource::acquire);
+      }
+      @Override
+      public void resolve(boolean commit) {
+        transaction.resolve(commit);
+      }
+      @Override
+      public void publish() {
+        participants.forEach(PreparedRecipeResource::publish);
+      }
+    };
   }
 
   private enum Flow {
@@ -149,9 +264,7 @@ public final class BufferedRecipeExecution<D> {
 
   private final class SelectionPlan implements RecipeResourceExecution.Output {
     private final RecipeExecutionTicket source;
-    private final Iterator<D> claims;
-    private final ToLongFunction<D> amount;
-    private final int instances;
+    private final String selector;
     private final Flow flow;
     private final List<Change> changes = new ArrayList<>();
     private final List<Observation> observations = new ArrayList<>();
@@ -225,12 +338,14 @@ public final class BufferedRecipeExecution<D> {
       }
     }
 
-    private SelectionPlan(RecipeExecutionTicket source, Iterator<D> claims, ToLongFunction<D> amount, int instances, Flow flow) {
+    private SelectionPlan(RecipeExecutionTicket source, long amount, String selector, Flow flow) {
       this.source = source;
-      this.claims = claims;
-      this.amount = amount;
-      this.instances = instances;
+      this.remaining = amount;
+      this.selector = selector;
       this.flow = flow;
+      if (amount < 0 || flow == Flow.INPUT && !supported.test(amount)) {
+        status = Status.REJECTED;
+      }
     }
 
     @Override
@@ -254,19 +369,6 @@ public final class BufferedRecipeExecution<D> {
 
     private void step() {
       if (!summed) {
-        if (claims.hasNext()) {
-          try {
-            long next = Math.multiplyExact(amount.applyAsLong(claims.next()), instances);
-            if (next < 0 || flow == Flow.INPUT && !supported.test(next)) {
-              status = Status.REJECTED;
-            } else {
-              remaining = Math.addExact(remaining, next);
-            }
-          } catch (ArithmeticException overflow) {
-            status = Status.REJECTED;
-          }
-          return;
-        }
         summed = true;
         demand = remaining;
       }
@@ -351,6 +453,9 @@ public final class BufferedRecipeExecution<D> {
         return;
       }
       var position = positions.next();
+      if (!selector.equals(source.componentSelector(position))) {
+        return;
+      }
       var chunk = source.level().getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
       if (chunk == null
           || !chunk.getBlockState(position).is(block)

@@ -17,8 +17,14 @@ public record UpgradeEntry(
     int energyDenominator,
     int fluidNumerator,
     int fluidDenominator,
-    List<RecipeModifier> recipeModifiers) {
+    List<RecipeModifier> recipeModifiers,
+    List<UpgradeModifierRule> fixedModifiers) {
   public static final int MAX_RATIO_COMPONENT = 1_000_000;
+
+  public UpgradeEntry(ResourceLocation id, int parallelAdd, int speedNumerator, int speedDenominator, int energyNumerator, int energyDenominator, int fluidNumerator, int fluidDenominator, List<RecipeModifier> recipeModifiers) {
+    this(id, parallelAdd, speedNumerator, speedDenominator, energyNumerator, energyDenominator, fluidNumerator,
+        fluidDenominator, recipeModifiers, List.of());
+  }
 
   public UpgradeEntry(ResourceLocation id, int parallelAdd, int speedNumerator, int speedDenominator, int energyNumerator, int energyDenominator, int fluidNumerator, int fluidDenominator) {
     this(id, parallelAdd, speedNumerator, speedDenominator, energyNumerator, energyDenominator, fluidNumerator,
@@ -28,7 +34,11 @@ public record UpgradeEntry(
   public UpgradeEntry {
     Objects.requireNonNull(id, "id");
     recipeModifiers = List.copyOf(recipeModifiers);
+    fixedModifiers = List.copyOf(fixedModifiers);
     new RecipeModifiers(recipeModifiers);
+    if (fixedModifiers.size() > RecipeModifiers.MAX_RULES) {
+      throw new IllegalArgumentException("Too many keyed upgrade recipe modifiers");
+    }
     if (parallelAdd < 0
         || speedNumerator < 1
         || speedDenominator < 1
@@ -71,7 +81,17 @@ public record UpgradeEntry(
       fluidDen = Math.multiplyExact(fluidDen, fluidDenominator);
     }
 
-    return new UpgradeEntry(id, parallel, speedNum, speedDen, energyNum, energyDen, fluidNum, fluidDen, rules);
+    return new UpgradeEntry(
+        id,
+        parallel,
+        speedNum,
+        speedDen,
+        energyNum,
+        energyDen,
+        fluidNum,
+        fluidDen,
+        rules,
+        fixedModifiers.stream().map(rule -> rule.multipliedBy(count)).toList());
   }
 
   public UpgradeEntry withRecipeModifiers(List<RecipeModifier> rules) {
@@ -84,6 +104,21 @@ public record UpgradeEntry(
         energyDenominator,
         fluidNumerator,
         fluidDenominator,
+        rules,
+        fixedModifiers);
+  }
+
+  public UpgradeEntry withFixedModifiers(List<UpgradeModifierRule> rules) {
+    return new UpgradeEntry(
+        id,
+        parallelAdd,
+        speedNumerator,
+        speedDenominator,
+        energyNumerator,
+        energyDenominator,
+        fluidNumerator,
+        fluidDenominator,
+        recipeModifiers,
         rules);
   }
 
@@ -97,6 +132,7 @@ public record UpgradeEntry(
         energyDenominator,
         fluidNumerator,
         fluidDenominator,
-        recipeModifiers);
+        recipeModifiers,
+        fixedModifiers);
   }
 }

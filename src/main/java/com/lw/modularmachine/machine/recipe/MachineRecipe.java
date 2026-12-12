@@ -52,7 +52,7 @@ import com.lw.modularmachine.api.recipe.ChemicalRequirement;
  * or bypass machine admission.
  */
 public final class MachineRecipe implements Recipe<RecipeInput> {
-  private static final int WIRE_VERSION = 22;
+  private static final int WIRE_VERSION = 23;
 
   private record Extras(
       RecipeExecutionOptions executionOptions,

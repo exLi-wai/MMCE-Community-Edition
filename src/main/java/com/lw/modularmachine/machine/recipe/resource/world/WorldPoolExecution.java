@@ -11,6 +11,7 @@ import com.lw.modularmachine.machine.recipe.RecipeCommitGuard;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource;
@@ -37,7 +38,6 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
@@ -185,7 +185,8 @@ public final class WorldPoolExecution {
           positions,
           coverage.radius(),
           position -> chunk(ChunkPos.asLong(position)).map(loaded -> {
-            if (!loaded.getBlockState(position).is(block)) {
+            if (!loaded.getBlockState(position).is(block)
+                || !ticket.componentSelector(position).equals(coverage.selector())) {
               return false;
             }
             var proof = hatches.computeIfAbsent(
@@ -275,6 +276,9 @@ public final class WorldPoolExecution {
     private final Set<Long> visited = new LinkedHashSet<>();
     private final Set<Balance> changed = new LinkedHashSet<>();
     private final TreeMap<BlockPos, Balance> local = new TreeMap<>();
+    private final Map<BlockPos, Balance> localBalances = new HashMap<>();
+    private List<Balance> localComponent;
+    private LocalAuraAllocation.Planning localPlanning;
     private Access adapter;
     private Status status = Status.PENDING;
     private Iterator<Claim> claims;
@@ -355,6 +359,9 @@ public final class WorldPoolExecution {
         visited.clear();
         changed.clear();
         local.clear();
+        localBalances.clear();
+        localComponent = null;
+        localPlanning = null;
         if (batch != null) {
           batch.totals.clear();
         }
@@ -378,7 +385,7 @@ public final class WorldPoolExecution {
         }
         claim = claims.next();
         coverage = snapshot.coverages
-            .computeIfAbsent(new Coverage(claim.multichunk(), claim.radius()), snapshot::coverage);
+            .computeIfAbsent(new Coverage(claim.multichunk(), claim.radius(), claim.selector()), snapshot::coverage);
         remaining = claim.amount();
         return;
       }
@@ -397,7 +404,7 @@ public final class WorldPoolExecution {
         visit(claim, positions.next());
         return;
       }
-      if (!local.isEmpty()) {
+      if (localPlanning != null || !local.isEmpty()) {
         if (remaining > 0) {
           allocateLocal(claim.limit());
           return;
@@ -423,7 +430,12 @@ public final class WorldPoolExecution {
       if (remaining == 0) {
         return;
       }
-      var address = new Address(entry.getKey(), claim.kind());
+      // World chunk balances share one address; local aura output is tied to
+      // its actual drain spot, which must not be substituted by another label.
+      var address = new Address(
+          entry.getKey(),
+          claim.kind(),
+          type == RecipeResourceDefinitions.AURA_WORLD ? entry.getValue() : null);
       var balance = balances.computeIfAbsent(
           address,
           key -> snapshot.pools.computeIfAbsent(key, ignored -> snapshot.pool(adapter, key, entry.getValue()))
@@ -440,6 +452,7 @@ public final class WorldPoolExecution {
       var position = balance.pool.localOutput();
       if (position != null) {
         local.put(position, balance);
+        localBalances.put(position, balance);
       } else {
         long allowed = snapshot.output ? Math
             .min(balance.pool.capacity(), claim.limit()) - balance.amount : balance.amount - claim.limit();
@@ -448,37 +461,38 @@ public final class WorldPoolExecution {
     }
 
     private void allocateLocal(long limit) {
-      var component = new ArrayList<Balance>(4);
-      component.add(local.pollFirstEntry().getValue());
-      for (int index = 0; index < component.size(); index++) {
-        var position = component.get(index).pool.localOutput();
-        for (var direction : Direction.values()) {
-          var adjacent = local.remove(position.relative(direction));
-          if (adjacent != null) {
-            component.add(adjacent);
+      if (localPlanning != null) {
+        if (localPlanning.step()) {
+          var amounts = localPlanning.result();
+          for (int index = 0; index < amounts.length; index++) {
+            allocate(localComponent.get(index), amounts[index], limit);
           }
+          localPlanning = null;
+          localComponent = null;
         }
+        return;
       }
+      var component = LocalAuraAllocation.takeComponent(local.navigableKeySet(), position -> {
+        var reserved = localBalances.get(position);
+        return reserved != null && reserved.amount != reserved.before;
+      }).stream().map(localBalances::get).toList();
       var nodes = new ArrayList<LocalAuraAllocation.Node>(component.size());
       for (var balance : component) {
         var position = balance.pool.localOutput();
-        long surrounding = balance.amount;
-        for (var other : component) {
-          if (position.distManhattan(other.pool.localOutput()) == 1) {
-            surrounding += other.amount - other.before;
-          }
-        }
         nodes.add(
             new LocalAuraAllocation.Node(
                 position,
                 balance.pool.capacity() - balance.amount,
-                limit - surrounding,
-                balance.amount == balance.before ? Long.MAX_VALUE : balance.outputLimit - surrounding));
+                limit - balance.amount,
+                balance.amount == balance.before ? Long.MAX_VALUE : balance.outputLimit - balance.amount));
       }
-      var amounts = LocalAuraAllocation.allocate(nodes, remaining);
-      for (int index = 0; index < amounts.length; index++) {
-        allocate(component.get(index), amounts[index], limit);
-      }
+      localComponent = component;
+      localPlanning = new LocalAuraAllocation.Planning(nodes, position -> {
+        var balance = localBalances.get(position);
+        return balance == null || balance.amount == balance.before ? null : new LocalAuraAllocation.Reservation(
+            balance.amount - balance.before,
+            balance.outputLimit - balance.amount);
+      }, remaining);
     }
 
     private void allocate(Balance balance, long amount, long limit) {
@@ -492,7 +506,7 @@ public final class WorldPoolExecution {
   }
 
   static final class ClaimBatch {
-    private record Key(String kind, boolean multichunk, int radius, long limit) {
+    private record Key(String kind, boolean multichunk, int radius, long limit, String selector) {
     }
 
     private final Map<Key, Long> totals;
@@ -501,13 +515,13 @@ public final class WorldPoolExecution {
       var byLimit = Comparator.comparingLong(Key::limit);
       totals = new TreeMap<>(
           Comparator.comparingInt(Key::radius).thenComparing(output ? byLimit : byLimit.reversed())
-              .thenComparing(Key::kind).thenComparing(Key::multichunk));
+              .thenComparing(Key::kind).thenComparing(Key::multichunk).thenComparing(Key::selector));
     }
 
     boolean add(Claim claim) {
       try {
         totals.merge(
-            new Key(claim.kind(), claim.multichunk(), claim.radius(), claim.limit()),
+            new Key(claim.kind(), claim.multichunk(), claim.radius(), claim.limit(), claim.selector()),
             claim.amount(),
             Math::addExact);
         return true;
@@ -519,7 +533,7 @@ public final class WorldPoolExecution {
     Iterator<Claim> iterator() {
       return totals.entrySet().stream().map(entry -> {
         var key = entry.getKey();
-        return new Claim(key.kind(), entry.getValue(), key.multichunk(), key.radius(), key.limit());
+        return new Claim(key.kind(), entry.getValue(), key.multichunk(), key.radius(), key.limit(), key.selector());
       }).iterator();
     }
   }
@@ -548,10 +562,10 @@ public final class WorldPoolExecution {
     void publish();
   }
 
-  private record Address(long position, String kind) {
+  private record Address(long position, String kind, BlockPos localAnchor) {
   }
 
-  private record Coverage(boolean multichunk, int radius) {
+  private record Coverage(boolean multichunk, int radius, String selector) {
   }
 
   private record HatchProof(BlockPos position, Block block, LevelChunk chunk, BlockEntity identity) {

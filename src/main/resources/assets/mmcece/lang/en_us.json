@@ -540,6 +540,7 @@
   "jei.mmcece.machine_item.interface_input": "Interface %s: %s..%s",
   "jei.mmcece.machine_item.priority": "Priority: %s",
   "jei.mmcece.machine_item.selector": "Resource selector: %s",
+  "jei.mmcece.machine_item.resource_per_tick": "Paid every working tick",
   "jei.mmcece.main_structure": "Main structure",
   "jei.mmcece.modifier_cycle": "Left / right click to change modifier",
   "jei.mmcece.materials_empty": "The list is empty",

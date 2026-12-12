@@ -48,7 +48,8 @@ final class PreparedRecipeOutputs implements AutoCloseable {
     remainingBudget = budget;
     var source = plan.source();
     source.requireServerThread();
-    if (!plan.validateForStart() || !contextCurrent()
+    if (!plan.validateForStart()
+        || !contextCurrent()
         || draft != null && !draft.callbacksCurrent()
         || starts.stream().anyMatch(start -> !start.run().preparedItemCallbacksCurrent())) {
       close();
@@ -80,7 +81,8 @@ final class PreparedRecipeOutputs implements AutoCloseable {
               source.inputGroup(),
               aggregate ? instances : 1,
               source.dynamicLengths(),
-              context);
+              context,
+              source.componentSelectorBindings());
           remainingBudget--;
         } else {
           remainingBudget -= draft.advance(remainingBudget);
@@ -90,7 +92,8 @@ final class PreparedRecipeOutputs implements AutoCloseable {
             draft = null;
           }
         }
-        if (!plan.validateForStart() || !contextCurrent()
+        if (!plan.validateForStart()
+            || !contextCurrent()
             || draft != null && !draft.callbacksCurrent()
             || starts.stream().anyMatch(start -> !start.run().preparedItemCallbacksCurrent())) {
           close();

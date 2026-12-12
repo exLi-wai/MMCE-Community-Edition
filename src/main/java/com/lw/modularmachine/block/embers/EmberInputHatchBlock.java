@@ -1,6 +1,6 @@
 package com.lw.modularmachine.block.embers;
 
-import com.lw.modularmachine.block.MachineCasingBlock;
+import com.lw.modularmachine.block.RecipeResourceHatchBlock;
 import com.lw.modularmachine.blockentity.embers.EmberInputHatchBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.EmberHatchTier;
@@ -17,7 +17,7 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class EmberInputHatchBlock extends MachineCasingBlock {
+public final class EmberInputHatchBlock extends RecipeResourceHatchBlock {
   private final MapCodec<EmberInputHatchBlock> codec;
   private final EmberHatchTier tier;
 
@@ -43,10 +43,11 @@ public final class EmberInputHatchBlock extends MachineCasingBlock {
     long stored = data == null ? 0 : data.copyTag().getLong(EmberInputHatchBlockEntity.STORED_AMOUNT_TAG);
     long amount = Math.max(0, stored);
     var format = DecimalFormats.getDecimalFormat("embers.decimal_format.ember");
-    tooltip.add(Component.translatable("embers.tooltip.item.ember",
+    tooltip.add(
+        Component.translatable(
+            "embers.tooltip.item.ember",
             format.format(amount / 1_000_000.0),
-            format.format(MachineConfig.emberInputCapacity(tier))).withStyle(ChatFormatting.GRAY)
-    );
+            format.format(MachineConfig.emberInputCapacity(tier))).withStyle(ChatFormatting.GRAY));
   }
 
   public EmberHatchTier tier() {

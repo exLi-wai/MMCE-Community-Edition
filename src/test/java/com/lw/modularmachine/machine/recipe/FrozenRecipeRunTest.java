@@ -22,6 +22,29 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.StringTag;
 
 class FrozenRecipeRunTest {
+  @Test
+  void frozenAddonSelectorsParticipateInLayoutAndRejectInvalidMaps() {
+    var original = valid();
+    var labels = new CompoundTag();
+    labels.putString("mana_in", "feed");
+    original.put("component_selectors", labels);
+    var first = new FrozenRecipeBindings(original);
+    assertTrue(first.sameLayout(new FrozenRecipeBindings(original.copy())));
+    var changed = original.copy();
+    changed.getCompound("component_selectors").putString("mana_in", "other");
+    assertFalse(first.sameLayout(new FrozenRecipeBindings(changed)));
+    var invalid = original.copy();
+    invalid.getCompound("component_selectors").putString("mana_in", "*");
+    assertThrows(IllegalArgumentException.class, () -> new FrozenRecipeBindings(invalid));
+  }
+
+  @Test
+  void previousRunSchemaIsRejectedInsteadOfReinterpretingAddonRouting() {
+    var previous = valid();
+    previous.putInt("schema", 4);
+    assertThrows(IllegalArgumentException.class, () -> FrozenRecipeRun.read(previous));
+  }
+
   private static CompoundTag requirement(String item) {
     var stack = new CompoundTag();
     stack.putString("id", item);
@@ -50,7 +73,7 @@ class FrozenRecipeRunTest {
     outputs.add(requirement("minecraft:diamond"));
     definition.put("outputs", outputs);
     var run = new CompoundTag();
-    run.putInt("schema", 4);
+    run.putInt("schema", 5);
     run.putUUID("run_id", new UUID(1, 2));
     run.putString("machine", "mmcece:test");
     run.putString("recipe", "mmcece:mmcece/test");
@@ -158,7 +181,7 @@ class FrozenRecipeRunTest {
   @Test
   void preservesFrozenEnergyFeesAcrossRunSaveAndRestore() {
     var source = valid();
-    source.putInt("schema", 4);
+    source.putInt("schema", 5);
     source.putLong("last_progress_tick", 40);
     source.getCompound("definition").putLong("energy_per_tick", 128);
     addPort(source, PortKind.ENERGY_INPUT);
@@ -190,7 +213,7 @@ class FrozenRecipeRunTest {
   @Test
   void preservesTheFluidFeeDefinitionAcrossRunSaveAndRestore() {
     var source = valid();
-    source.putInt("schema", 4);
+    source.putInt("schema", 5);
     source.putLong("last_progress_tick", 40);
     var definition = source.getCompound("definition");
     definition.put("fluid_per_tick", new CompoundTag());
@@ -241,7 +264,7 @@ class FrozenRecipeRunTest {
   void appliesResetStillAndDecreaseOnlyToRunningProgress() {
     for (var entry : Map.of("reset", 0, "still", 5, "decrease", 4).entrySet()) {
       var source = valid();
-      source.putInt("schema", 4);
+      source.putInt("schema", 5);
       source.putLong("last_progress_tick", 10);
       source.putInt("progress", 5);
       var definition = source.getCompound("definition");
@@ -293,7 +316,7 @@ class FrozenRecipeRunTest {
   @Test
   void preservesRandomSeedAcrossFrozenRunRecovery() {
     var source = valid();
-    source.putInt("schema", 4);
+    source.putInt("schema", 5);
     source.putLong("last_progress_tick", 1);
     var definition = source.getCompound("definition");
     definition.putLong("random_seed", Long.MAX_VALUE);
@@ -306,7 +329,7 @@ class FrozenRecipeRunTest {
   @Test
   void freezesChanceResultsOnceAndPreservesThemAcrossPendingRecovery() {
     var source = valid();
-    source.putInt("schema", 4);
+    source.putInt("schema", 5);
     source.putLong("last_progress_tick", 1);
     source.putLong("random_seed", 7);
     var definition = source.getCompound("definition");
@@ -334,7 +357,7 @@ class FrozenRecipeRunTest {
   @Test
   void rejectsFutureSchemaAndFields() {
     var root = valid();
-    root.putInt("schema", 5);
+    root.putInt("schema", 6);
     assertThrows(IllegalArgumentException.class, () -> FrozenRecipeRun.read(root));
     var other = valid();
     other.putBoolean("finish_generated", true);
@@ -356,7 +379,7 @@ class FrozenRecipeRunTest {
     var source = valid();
     var saved = FrozenRecipeRun.read(source).advanced(10).save();
     var restored = FrozenRecipeRun.read(saved);
-    assertEquals(4, restored.save().getInt("schema"));
+    assertEquals(5, restored.save().getInt("schema"));
     assertTrue(restored.definition().getList("inputs", Tag.TAG_COMPOUND).isEmpty());
     assertEquals(source.getCompound("definition").get("outputs"), restored.definition().get("outputs"));
     assertEquals(saved, restored.save());
@@ -368,14 +391,17 @@ class FrozenRecipeRunTest {
     inputs.getCompound("definition").getList("inputs", Tag.TAG_COMPOUND).add(requirement("minecraft:dirt"));
     assertThrows(IllegalArgumentException.class, () -> FrozenRecipeRun.read(inputs));
     for (var field : Map.of(
-        "ingredient_arrays", "[{\"alternatives\":[{\"resource\":\"item\",\"item\":{\"id\":\"minecraft:diamond\"},\"amount\":1}]}]",
-        "item_payments", "{\"tools\":[{\"row\":0,\"durability\":1}]}",
-        "item_callbacks", "[{\"io\":\"input\",\"row\":0,\"checker\":\"test:checker\"}]",
-        "modifiers", "[{\"target\":\"duration\",\"operation\":\"addition\",\"value\":1}]").entrySet()) {
+        "ingredient_arrays",
+        "[{\"alternatives\":[{\"resource\":\"item\",\"item\":{\"id\":\"minecraft:diamond\"},\"amount\":1}]}]",
+        "item_payments",
+        "{\"tools\":[{\"row\":0,\"durability\":1}]}",
+        "item_callbacks",
+        "[{\"io\":\"input\",\"row\":0,\"checker\":\"test:checker\"}]",
+        "modifiers",
+        "[{\"target\":\"duration\",\"operation\":\"addition\",\"value\":1}]").entrySet()) {
       var source = valid();
-      source.getCompound("definition").put(field.getKey(),
-          JsonOps.INSTANCE.convertTo(NbtOps.INSTANCE,
-              JsonParser.parseString(field.getValue())));
+      source.getCompound("definition")
+          .put(field.getKey(), JsonOps.INSTANCE.convertTo(NbtOps.INSTANCE, JsonParser.parseString(field.getValue())));
       assertThrows(IllegalArgumentException.class, () -> FrozenRecipeRun.read(source), field.getKey());
     }
   }

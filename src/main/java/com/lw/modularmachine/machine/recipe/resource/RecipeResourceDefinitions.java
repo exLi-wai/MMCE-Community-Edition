@@ -115,16 +115,16 @@ public final class RecipeResourceDefinitions {
   public static final RecipeResourceType<BufferedAmountRecipeData> MANA = new RecipeResourceType<>(
       id("mana"),
       BufferedAmountRecipeData.class,
-      BufferedAmountRecipeData.codec("mana_input", "mana_output"),
+      BufferedAmountRecipeData.codec("mana_input", "mana_output", true),
       BufferedAmountRecipeData.NONE,
-      data -> data.input() > 0 || data.output() > 0,
-      data -> data.output() > 0);
+      BufferedAmountRecipeData::present,
+      data -> data.output() > 0 || data.outputPerTick() > 0);
   public static final RecipeResourceType<BufferedAmountRecipeData> AURA = new RecipeResourceType<>(
       id("aura"),
       BufferedAmountRecipeData.class,
       BufferedAmountRecipeData.inputCodec("aura_input"),
       BufferedAmountRecipeData.NONE,
-      data -> data.input() > 0 || data.output() > 0,
+      BufferedAmountRecipeData::present,
       data -> false);
 
   public static final RecipeResourceType<BufferedAmountRecipeData> HEAT = new RecipeResourceType<>(
@@ -132,8 +132,8 @@ public final class RecipeResourceDefinitions {
       BufferedAmountRecipeData.class,
       BufferedAmountRecipeData.codec("heat_input", "heat_output"),
       BufferedAmountRecipeData.NONE,
-      data -> data.input() > 0 || data.output() > 0,
-      data -> data.output() > 0);
+      BufferedAmountRecipeData::present,
+      data -> data.output() > 0 || data.outputPerTick() > 0);
 
   public static final RecipeResourceType<CompressedAirRecipeData> COMPRESSED_AIR = new RecipeResourceType<>(
       id("compressed_air"),
@@ -150,10 +150,10 @@ public final class RecipeResourceDefinitions {
   public static final RecipeResourceType<BufferedAmountRecipeData> LIFE_ESSENCE = new RecipeResourceType<>(
       id("life_essence"),
       BufferedAmountRecipeData.class,
-      BufferedAmountRecipeData.codec("life_essence_input", "life_essence_output"),
+      BufferedAmountRecipeData.codec("life_essence_input", "life_essence_output", true),
       BufferedAmountRecipeData.NONE,
-      data -> data.input() > 0 || data.output() > 0,
-      data -> data.output() > 0);
+      BufferedAmountRecipeData::present,
+      data -> data.output() > 0 || data.outputPerTick() > 0);
 
   private static RecipeResourceType<WorldPoolRecipeData> worldPool(String name, String field, boolean hasInput) {
     return new RecipeResourceType<>(
