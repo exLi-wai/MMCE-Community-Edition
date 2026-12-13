@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.assembly;
 
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.mojang.authlib.GameProfile;

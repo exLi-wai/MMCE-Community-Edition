@@ -1,16 +1,16 @@
 package com.lw.modularmachine.machine.recipe.resource.chemical;
 
-import com.lw.modularmachine.api.recipe.ChemicalRecipeData;
-import com.lw.modularmachine.api.recipe.ChemicalRequirement;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.machine.PortKind;
-import com.lw.modularmachine.machine.recipe.ChemicalRecipeSampling;
-import com.lw.modularmachine.machine.recipe.ChemicalTransactions;
-import com.lw.modularmachine.machine.recipe.PatternInputTransaction;
-import com.lw.modularmachine.machine.recipe.RecipeCommitGuard;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.RecipePortSnapshot;
-import com.lw.modularmachine.machine.recipe.TickInputAllocation;
+import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.recipe.execution.ChemicalRecipeSampling;
+import com.lw.modularmachine.machine.recipe.execution.ChemicalTransactions;
+import com.lw.modularmachine.machine.recipe.execution.PatternInputTransaction;
+import com.lw.modularmachine.machine.recipe.execution.RecipeCommitGuard;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
+import com.lw.modularmachine.machine.recipe.execution.TickInputAllocation;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.machine.recipe.search.ChemicalResourceKey;

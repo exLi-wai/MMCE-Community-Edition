@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.recipe.resource.environment;
 
-import com.lw.modularmachine.api.recipe.EnvironmentRecipeData;
-import com.lw.modularmachine.api.recipe.EnvironmentRequirement;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
+import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRecipeData;
+import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRequirement;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;

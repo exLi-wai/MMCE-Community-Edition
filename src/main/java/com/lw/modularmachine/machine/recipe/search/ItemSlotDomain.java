@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.search;
 
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;

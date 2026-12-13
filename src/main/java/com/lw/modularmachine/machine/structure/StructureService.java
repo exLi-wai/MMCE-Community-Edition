@@ -1,19 +1,21 @@
 package com.lw.modularmachine.machine.structure;
 
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionReloadListener;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.machine.structure.StructureLevelState.ScriptCleanup;
 import com.lw.modularmachine.api.controller.VerificationState;
-import com.lw.modularmachine.block.FactoryControllerBlock;
-import com.lw.modularmachine.block.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
-import com.lw.modularmachine.machine.controller.MachineControllerScriptDataService;
+import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
-import com.lw.modularmachine.machine.recipe.PatternProductionService;
+import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.controller.MachineEventPublisher;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.smart.SmartInterfaceAssignment;
@@ -156,8 +158,8 @@ public final class StructureService {
     }
   }
 
-  /** Stage definitions until the matching machine recipe generation validates. */
-  static synchronized void stageDefinitions(MinecraftServer server, RecipeManager target, Map<ResourceLocation, MachineDefinition> candidate) {
+  /** Internal staging until the matching machine recipe generation validates. */
+  public static synchronized void stageDefinitions(MinecraftServer server, RecipeManager target, Map<ResourceLocation, MachineDefinition> candidate) {
     if (server != null) {
       ServerThreadGuard.require(server, "Definition staging");
     }
@@ -196,7 +198,8 @@ public final class StructureService {
     PENDING_DEFINITIONS.remove(target);
   }
 
-  static synchronized boolean keepDefinitionsAfterRejection(MinecraftServer server, RecipeManager target, Throwable failure) {
+  /** Internal rejection handling for the definition reload listener. */
+  public static synchronized boolean keepDefinitionsAfterRejection(MinecraftServer server, RecipeManager target, Throwable failure) {
     if (server == null || definitionOwner != server) {
       return false;
     }

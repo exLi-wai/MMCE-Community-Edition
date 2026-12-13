@@ -1,10 +1,10 @@
 /**
- * Internal client preview UI and render resources. Public scene/camera/render
- * contracts live in api.client.preview. ClientMachineCatalog owns server
- * display generations and disconnect cleanup for blueprints, JEI and EMI.
- * Display state owns the renderer; SectionMeshCache owns builds/pages and its
- * transparent batch. Model capture and GPU work stay on the render thread;
- * packing/sorting use detached arrays. Close, replacement and resource reload
- * release the existing owned resources.
+ * Internal client preview coordination. model owns catalog generations and
+ * scene capture; render owns drawing, mesh caches and GPU resource cleanup;
+ * screen owns preview UI. Public scene, camera and render contracts live in
+ * api.client.preview. ClientMachineCatalog owns server display generations and
+ * disconnect cleanup for blueprints, JEI and EMI. Render-thread capture and GPU
+ * work remain separate from detached packing and sorting; close, replacement
+ * and resource reload release resources through their existing owners.
  */
 package com.lw.modularmachine.client.preview;

@@ -1,15 +1,17 @@
 package com.lw.modularmachine.machine.factory;
 
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalog;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
-import com.lw.modularmachine.machine.upgrade.UpgradeRestrictions;
-import com.lw.modularmachine.machine.upgrade.UpgradeRestrictions.Installed;
-import com.lw.modularmachine.machine.upgrade.UpgradeRestrictions.Result;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions.Installed;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions.Result;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusParts;
-import com.lw.modularmachine.machine.recipe.PatternProductionService;
+import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;

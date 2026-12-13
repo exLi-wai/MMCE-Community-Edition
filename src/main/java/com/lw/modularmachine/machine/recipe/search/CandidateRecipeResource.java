@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.recipe.search;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputIndex;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputQuery;
 import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery;

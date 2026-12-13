@@ -1,14 +1,19 @@
 package com.lw.modularmachine.integration.jei;
 
-import com.lw.modularmachine.client.preview.ClientMachineCatalog;
+import com.lw.modularmachine.integration.jei.recipe.MachineItemRecipeJeiCategory;
+import com.lw.modularmachine.integration.jei.recipe.MachineRecipeJeiPage;
+import com.lw.modularmachine.integration.jei.recipe.MachineStructureJeiCategory;
+import com.lw.modularmachine.integration.jei.transfer.NetworkPortGhostIngredientHandler;
+import com.lw.modularmachine.integration.jei.transfer.NetworkPortRecipeTransfer;
+import com.lw.modularmachine.client.preview.model.ClientMachineCatalog;
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.client.FactoryControllerScreen;
-import com.lw.modularmachine.client.MachinePortScreen;
-import com.lw.modularmachine.client.MachineResourceScreen;
-import com.lw.modularmachine.client.NetworkPortScreen;
+import com.lw.modularmachine.client.screen.controller.FactoryControllerScreen;
+import com.lw.modularmachine.client.screen.port.MachinePortScreen;
+import com.lw.modularmachine.client.screen.port.MachineResourceScreen;
+import com.lw.modularmachine.client.screen.network.NetworkPortScreen;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
-import com.lw.modularmachine.network.NetworkPortPayloads;
+import com.lw.modularmachine.network.port.NetworkPortPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 import com.lw.modularmachine.util.minecraft.registry.RegisteredMachineItems;
@@ -42,7 +47,12 @@ public final class MachineJeiPlugin implements IModPlugin {
   private final NetworkPortRecipeTransfer.Pending pendingTransfers = new NetworkPortRecipeTransfer.Pending();
   private MachineStructureJeiCategory structureOverview;
   private Map<ResourceLocation, List<RecipeHolder<MachineRecipe>>> recipes = Map.of();
-  static IJeiRuntime runtime;
+  private static IJeiRuntime runtime;
+
+  /** Internal transfer readiness query without exposing the mutable runtime. */
+  public static boolean isRuntimeAvailable() {
+    return runtime != null;
+  }
   @Override
   public ResourceLocation getPluginUid() {
     return ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "jei");
@@ -137,7 +147,8 @@ public final class MachineJeiPlugin implements IModPlugin {
     }
   }
 
-  static void bookmark(ItemStack stack) {
+  /** Internal preview action for the JEI recipe presentation. */
+  public static void bookmark(ItemStack stack) {
     if (runtime != null) {
       runtime.getIngredientManager().createTypedIngredient(VanillaTypes.ITEM_STACK, stack, false).ifPresent(runtime.getBookmarkManager()::add);
     }

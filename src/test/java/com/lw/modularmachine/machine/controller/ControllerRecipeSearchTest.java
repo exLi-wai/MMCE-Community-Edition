@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 import com.lw.modularmachine.machine.appearance.ControllerAppearanceState;
-import com.lw.modularmachine.machine.recipe.ControllerMetrics;
+import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;

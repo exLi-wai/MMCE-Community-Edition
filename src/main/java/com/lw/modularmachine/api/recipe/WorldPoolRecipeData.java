@@ -1,7 +1,7 @@
 package com.lw.modularmachine.api.recipe;
 
 import com.lw.modularmachine.util.math.ExactIntegers;
-import com.lw.modularmachine.machine.recipe.ResourceSelector;
+import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;

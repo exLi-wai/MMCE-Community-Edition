@@ -1,6 +1,6 @@
 package com.lw.modularmachine.mixin.emi;
 
-import com.lw.modularmachine.client.NetworkPortScreen;
+import com.lw.modularmachine.client.screen.network.NetworkPortScreen;
 import dev.emi.emi.runtime.EmiDrawContext;
 import dev.emi.emi.screen.EmiScreenBase;
 import net.minecraft.client.Minecraft;

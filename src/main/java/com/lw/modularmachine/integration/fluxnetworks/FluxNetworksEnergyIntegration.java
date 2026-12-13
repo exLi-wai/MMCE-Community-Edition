@@ -2,7 +2,7 @@ package com.lw.modularmachine.integration.fluxnetworks;
 
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.registry.MachineRegistries;
-import com.lw.modularmachine.storage.ExternalEnergyStorage;
+import com.lw.modularmachine.storage.energy.ExternalEnergyStorage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;

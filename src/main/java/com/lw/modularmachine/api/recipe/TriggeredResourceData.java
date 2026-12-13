@@ -3,7 +3,7 @@ package com.lw.modularmachine.api.recipe;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import com.lw.modularmachine.machine.recipe.ResourceSelector;
+import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;

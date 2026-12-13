@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.controller.MachineEvents;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.controller.MachineEventPublisher;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
-import com.lw.modularmachine.machine.upgrade.UpgradeDefinition;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.ArrayList;

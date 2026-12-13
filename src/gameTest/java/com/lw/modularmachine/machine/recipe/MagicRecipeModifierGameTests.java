@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.KeyedAmountRecipeData;

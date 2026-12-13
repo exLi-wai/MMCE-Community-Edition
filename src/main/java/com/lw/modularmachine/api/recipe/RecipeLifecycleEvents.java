@@ -2,7 +2,7 @@ package com.lw.modularmachine.api.recipe;
 
 import com.lw.modularmachine.api.controller.ControllerOwnership;
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.controller.VerificationState;
 import java.util.HashSet;

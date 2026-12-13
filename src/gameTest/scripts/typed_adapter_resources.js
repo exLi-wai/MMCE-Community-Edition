@@ -1,5 +1,5 @@
 ServerEvents.tags('item', event => {
-  const probe = Java.loadClass('com.lw.modularmachine.integration.kubejs.KubeJSAdapterResourcesRhinoGameTest')
+  const probe = Java.loadClass('com.lw.modularmachine.integration.kubejs.recipe.KubeJSAdapterResourcesRhinoGameTest')
   event.add('mmcece_test:reload_choice', probe.tagMember())
 })
 

@@ -1,10 +1,13 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterTags;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;

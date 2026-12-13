@@ -1,11 +1,12 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;

@@ -4,7 +4,7 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.structure.AsyncStructureWork;
 import com.lw.modularmachine.machine.structure.CompiledStructure;
 import com.lw.modularmachine.machine.structure.DynamicStructureMatcher;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.structure.StructureSnapshot;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;

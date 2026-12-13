@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.search.index.chemical;
 
-import com.lw.modularmachine.api.recipe.ChemicalRequirement;
-import com.lw.modularmachine.api.recipe.RecipeSearchBinding;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
 import com.lw.modularmachine.machine.recipe.search.ChemicalResourceKey;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputIndex;
 import java.util.ArrayList;

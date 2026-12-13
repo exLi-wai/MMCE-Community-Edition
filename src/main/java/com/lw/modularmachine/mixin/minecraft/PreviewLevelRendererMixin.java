@@ -1,6 +1,6 @@
 package com.lw.modularmachine.mixin.minecraft;
 
-import com.lw.modularmachine.client.preview.WorldProjection;
+import com.lw.modularmachine.client.preview.render.WorldProjection;
 import com.lw.modularmachine.client.selection.RangedSelectionClient;
 import net.minecraft.client.renderer.LevelRenderer;
 import org.spongepowered.asm.mixin.Mixin;

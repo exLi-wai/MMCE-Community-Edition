@@ -1,11 +1,11 @@
 package com.lw.modularmachine.registry;
 
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachineCasingBlockEntity;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
-import com.lw.modularmachine.blockentity.ParallelControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;

@@ -6,13 +6,13 @@ import com.lw.modularmachine.api.recipe.MeteorRecipeData;
 import com.lw.modularmachine.api.recipe.MeteorRecipeData.Launch;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
-import com.lw.modularmachine.block.FactoryControllerBlock;
-import com.lw.modularmachine.block.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
+import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.neovitae.MeteorHatchBlockEntity;
-import com.lw.modularmachine.machine.recipe.MeteorRunFixtures;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.MeteorRunFixtures;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
@@ -31,7 +31,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import com.lw.modularmachine.machine.recipe.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 
 @GameTestHolder("mmcece_i5_meteor_budget")
 @PrefixGameTestTemplate(false)

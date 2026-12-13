@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.recipe.resource.world;
 import com.lw.modularmachine.api.recipe.MeteorRecipeData;
 import com.lw.modularmachine.api.recipe.MeteorRecipeData.Launch;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning.Status;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;

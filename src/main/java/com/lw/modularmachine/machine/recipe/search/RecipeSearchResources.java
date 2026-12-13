@@ -1,17 +1,17 @@
 package com.lw.modularmachine.machine.recipe.search;
 
-import com.lw.modularmachine.api.recipe.FluidRequirement;
-import com.lw.modularmachine.api.recipe.RecipeSearchBinding;
+import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.machine.recipe.RecipePortSnapshot;
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
-import com.lw.modularmachine.machine.recipe.ItemSlotRef;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.RecipeItemInputAllocation;
+import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemSlotRef;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeItemInputAllocation;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputQuery;
 import com.lw.modularmachine.machine.recipe.search.index.fluid.FluidRecipeIndex;
 import com.lw.modularmachine.machine.recipe.search.index.item.ItemMatcherBinding;
-import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import it.unimi.dsi.fastutil.objects.Object2BooleanMap;
 import it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap;
@@ -243,7 +243,8 @@ public final class RecipeSearchResources {
     return outputRefs.get(index);
   }
 
-  Fluids fluids(RecipeExecutionTicket ticket) {
+  /** Internal cross-package access for recipe orchestration. */
+  public Fluids fluids(RecipeExecutionTicket ticket) {
     ticket.requireServerThread();
     if (fluids == null) {
       fluids = new Reference2ObjectOpenHashMap<>();
@@ -275,14 +276,15 @@ public final class RecipeSearchResources {
 
   /**
    * Available only after the shared, budgeted port capture finishes for this
-   * exact input group.
+   * exact input group. Internal cross-package access for recipe orchestration.
    */
-  boolean energyPortsCaptured(RecipeExecutionTicket ticket) {
+  public boolean energyPortsCaptured(RecipeExecutionTicket ticket) {
     ticket.requireServerThread();
     return energyPorts.containsKey(ticket);
   }
 
-  Map<RecipeSearchBinding.EnergyPort, Boolean> energyPorts(RecipeExecutionTicket ticket) {
+  /** Internal cross-package access for recipe orchestration. */
+  public Map<RecipeSearchBinding.EnergyPort, Boolean> energyPorts(RecipeExecutionTicket ticket) {
     ticket.requireServerThread();
     var ports = energyPorts.get(ticket);
     if (ports == null) {
@@ -291,7 +293,8 @@ public final class RecipeSearchResources {
     return ports;
   }
 
-  Set<ChemicalResourceKey> chemicalInputKeys(RecipeExecutionTicket ticket) {
+  /** Internal cross-package access for recipe orchestration. */
+  public Set<ChemicalResourceKey> chemicalInputKeys(RecipeExecutionTicket ticket) {
     ticket.requireServerThread();
     if (chemicals == null) {
       chemicals = new Reference2ObjectOpenHashMap<>();
@@ -337,7 +340,10 @@ public final class RecipeSearchResources {
     }
   }
 
-  static final class Fluids {
+  /**
+   * Internal captured fluid availability shared with built-in search strategies.
+   */
+  public static final class Fluids {
     private final Map<FluidRecipeIndex.Key, List<StoredFluid>> inputs;
     private final Map<FluidResourceKey, BigInteger> inputAmounts;
     private final HolderLookup.Provider registries;
@@ -348,11 +354,11 @@ public final class RecipeSearchResources {
       this.registries = registries;
     }
 
-    RequiredInputQuery<FluidRecipeIndex.Key> inputQuery(FluidRecipeIndex index) {
+    public RequiredInputQuery<FluidRecipeIndex.Key> inputQuery(FluidRecipeIndex index) {
       return RequiredInputQuery.fromImmutableSnapshot(index.inputs(), inputs);
     }
 
-    boolean inputsAvailable(List<FluidRequirement> required, String defaultSelector) {
+    public boolean inputsAvailable(List<FluidRequirement> required, String defaultSelector) {
       if (required.isEmpty()) {
         return true;
       }

@@ -1,8 +1,8 @@
 package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
-import com.lw.modularmachine.machine.PortKind;
-import com.lw.modularmachine.network.MachinePayloads;
+import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.network.machine.MachinePayloads;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;

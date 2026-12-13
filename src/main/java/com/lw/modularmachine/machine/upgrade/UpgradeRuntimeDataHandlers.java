@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.upgrade;
 
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;

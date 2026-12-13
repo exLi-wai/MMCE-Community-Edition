@@ -1,7 +1,7 @@
 package com.lw.modularmachine.client.selection;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.client.preview.MachinePreviewDefinition;
+import com.lw.modularmachine.client.preview.model.MachinePreviewDefinition;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Design;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Segment;

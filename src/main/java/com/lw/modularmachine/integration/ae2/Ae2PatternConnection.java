@@ -27,7 +27,7 @@ import com.lw.modularmachine.machine.network.pattern.PatternProviderState;
 import com.lw.modularmachine.machine.network.pattern.PatternRecipeDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceLedger.JobStatus;
-import com.lw.modularmachine.machine.recipe.PatternProductionService;
+import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;
 import java.util.HashMap;

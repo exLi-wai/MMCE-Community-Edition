@@ -1,16 +1,16 @@
 package com.lw.modularmachine.machine.recipe.resource.world;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.api.recipe.ConstellationRecipeData;
+import com.lw.modularmachine.api.recipe.resource.environment.ConstellationRecipeData;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
-import com.lw.modularmachine.block.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
-import com.lw.modularmachine.machine.recipe.ConstellationRunFixtures;
-import com.lw.modularmachine.machine.recipe.FrozenRecipeRun;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.TickOutputWork;
+import com.lw.modularmachine.machine.recipe.execution.ConstellationRunFixtures;
+import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.TickOutputWork;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.structure.StructureService;

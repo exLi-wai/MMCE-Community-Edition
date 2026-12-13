@@ -1,6 +1,6 @@
 package com.lw.modularmachine.integration.mekanism.emi;
 
-import com.lw.modularmachine.api.recipe.ChemicalRequirement;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
 import dev.emi.emi.api.stack.EmiStack;
 import java.util.Optional;

@@ -1,8 +1,10 @@
 package com.lw.modularmachine.machine.upgrade;
 
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeScriptType;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.google.gson.JsonParseException;
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;

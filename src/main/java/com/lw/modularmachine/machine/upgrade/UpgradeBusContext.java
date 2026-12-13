@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.upgrade;
 
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.lw.modularmachine.api.upgrade.UpgradeBusData;

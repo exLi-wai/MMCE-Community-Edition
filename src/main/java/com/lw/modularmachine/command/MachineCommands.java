@@ -2,9 +2,9 @@ package com.lw.modularmachine.command;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.controller.MachineControllerApi;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.controller.DedicatedControllerCatalog;
+import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.presentation.MachineDiagnosticText;
 import com.mojang.brigadier.CommandDispatcher;

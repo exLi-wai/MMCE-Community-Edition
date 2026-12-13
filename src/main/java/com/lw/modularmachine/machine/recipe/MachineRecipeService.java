@@ -1,5 +1,9 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
+import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources;
+import com.lw.modularmachine.machine.recipe.execution.TickOutputWork;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
@@ -8,14 +12,14 @@ import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterTags;
 import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.controller.MachineControllerScriptDataService;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
+import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.structure.StructureService;
-import com.lw.modularmachine.machine.recipe.adapter.RecipeAdapterImports;
-import com.lw.modularmachine.machine.recipe.adapter.RecipeAdapterScriptSources;
+import com.lw.modularmachine.machine.recipe.adapter.compilation.RecipeAdapterImports;
+import com.lw.modularmachine.machine.recipe.adapter.definition.RecipeAdapterScriptSources;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -567,7 +571,8 @@ public final class MachineRecipeService {
         .empty();
   }
 
-  static Optional<MachineRecipe> definitionForStart(MachineControllerBlockEntity controller, RecipeStartPlan plan) {
+  /** Internal cross-package access for recipe orchestration. */
+  public static Optional<MachineRecipe> definitionForStart(MachineControllerBlockEntity controller, RecipeStartPlan plan) {
     return definitionForStart((StructureService.StructureSubject) controller, plan);
   }
 

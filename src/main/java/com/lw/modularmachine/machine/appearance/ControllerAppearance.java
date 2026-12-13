@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.appearance;
 
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
-import com.lw.modularmachine.machine.factory.FactoryRunSet;
-import com.lw.modularmachine.machine.factory.FactoryThreadState;
+import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.List;

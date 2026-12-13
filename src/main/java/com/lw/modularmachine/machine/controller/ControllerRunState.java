@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.controller;
 
-import com.lw.modularmachine.machine.recipe.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;

@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.selection;
 
-import com.lw.modularmachine.machine.structure.MachineDefinitionParser;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -10,10 +10,10 @@ import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Segment;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Settings;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.PartEdit;
-import com.lw.modularmachine.machine.structure.DynamicLayoutValidator;
-import com.lw.modularmachine.machine.structure.DynamicPatternDefinition;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
-import com.lw.modularmachine.machine.structure.MachineDefinitionFiles;
+import com.lw.modularmachine.machine.structure.definition.DynamicLayoutValidator;
+import com.lw.modularmachine.machine.structure.definition.DynamicPatternDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionFiles;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;

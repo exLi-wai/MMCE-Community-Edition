@@ -2,18 +2,18 @@ package com.lw.modularmachine.machine.recipe.search;
 
 import it.unimi.dsi.fastutil.ints.IntList;
 import it.unimi.dsi.fastutil.ints.IntLists;
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
-import com.lw.modularmachine.machine.recipe.RecipeItemPreparation;
+import com.lw.modularmachine.machine.recipe.execution.RecipeItemPreparation;
 import com.lw.modularmachine.machine.recipe.search.index.item.ItemRecipeIndex;
-import com.lw.modularmachine.api.recipe.RecipeSearchBinding;
-import com.lw.modularmachine.api.recipe.RecipeSearchCondition;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputQuery;
 import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RecipeSelectors;
-import com.lw.modularmachine.api.recipe.FluidRequirement;
+import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import java.util.Collection;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -464,7 +464,8 @@ public final class RecipeCatalog {
     return new CandidateQuery(recipes, queries, filter, rankLimit, rejected, seedRanks);
   }
 
-  List<RecipeSearchCondition> conditionLeaves(ResourceType resource) {
+  /** Internal cross-package access for recipe orchestration. */
+  public List<RecipeSearchCondition> conditionLeaves(ResourceType resource) {
     return booleanConditions.leaves(resource);
   }
 
@@ -714,23 +715,28 @@ public final class RecipeCatalog {
     return guaranteedFluidOutputs(recipeId).stream().map(FluidRequirement::stack).toList();
   }
 
-  List<FluidRequirement> fluidInputRequirements(String recipeId) {
+  /** Internal cross-package access for recipe orchestration. */
+  public List<FluidRequirement> fluidInputRequirements(String recipeId) {
     return fluidInputs.getOrDefault(recipeId, List.of());
   }
 
-  List<List<RecipeSearchBinding.FluidGroup>> fluidSearchBindings(String recipeId) {
+  /** Internal cross-package access for recipe orchestration. */
+  public List<List<RecipeSearchBinding.FluidGroup>> fluidSearchBindings(String recipeId) {
     return fluidSearchBindings.getOrDefault(recipeId, List.of());
   }
 
-  List<List<RecipeSearchBinding.ChemicalGroup>> chemicalSearchBindings(String recipeId) {
+  /** Internal cross-package access for recipe orchestration. */
+  public List<List<RecipeSearchBinding.ChemicalGroup>> chemicalSearchBindings(String recipeId) {
     return chemicalSearchBindings.getOrDefault(recipeId, List.of());
   }
 
-  List<List<RecipeSearchBinding.EnergyPort>> energySearchBindings(String recipeId) {
+  /** Internal cross-package access for recipe orchestration. */
+  public List<List<RecipeSearchBinding.EnergyPort>> energySearchBindings(String recipeId) {
     return energySearchBindings.getOrDefault(recipeId, List.of());
   }
 
-  List<FluidRequirement> guaranteedFluidOutputs(String recipeId) {
+  /** Internal cross-package access for recipe orchestration. */
+  public List<FluidRequirement> guaranteedFluidOutputs(String recipeId) {
     return fluidOutputs.getOrDefault(recipeId, List.of());
   }
 

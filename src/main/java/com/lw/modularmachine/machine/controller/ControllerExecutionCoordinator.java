@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.controller;
 
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
-import com.lw.modularmachine.machine.recipe.ControllerMetrics;
-import com.lw.modularmachine.machine.recipe.RecipeRunEngine;
+import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
+import com.lw.modularmachine.machine.recipe.execution.RecipeRunEngine;
 import com.lw.modularmachine.machine.structure.StructureService;
 import net.minecraft.server.level.ServerLevel;
 

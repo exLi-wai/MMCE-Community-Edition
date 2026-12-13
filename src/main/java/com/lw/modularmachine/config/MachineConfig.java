@@ -1,13 +1,13 @@
 package com.lw.modularmachine.config;
 
-import com.lw.modularmachine.machine.EmberHatchTier;
-import com.lw.modularmachine.machine.HatchTier;
-import com.lw.modularmachine.machine.ParallelControllerTier;
-import com.lw.modularmachine.machine.PortKind;
-import com.lw.modularmachine.machine.StarlightInputTier;
-import com.lw.modularmachine.machine.UpgradeBusTier;
+import com.lw.modularmachine.machine.component.EmberHatchTier;
+import com.lw.modularmachine.machine.component.HatchTier;
+import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
+import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.StarlightInputTier;
+import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
-import com.lw.modularmachine.machine.factory.FactoryThreadStateCodec;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadStateCodec;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;

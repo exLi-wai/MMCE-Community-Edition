@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.search;
 
-import com.lw.modularmachine.machine.recipe.ResourceSelector;
+import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.NbtOps;
 import net.neoforged.neoforge.fluids.FluidStack;

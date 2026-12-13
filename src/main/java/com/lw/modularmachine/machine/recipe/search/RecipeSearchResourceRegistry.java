@@ -1,5 +1,12 @@
 package com.lw.modularmachine.machine.recipe.search;
 
+import com.lw.modularmachine.machine.recipe.search.builtin.BufferedInputRecipeSearchResource;
+import com.lw.modularmachine.machine.recipe.search.builtin.ChemicalRecipeSearchResource;
+import com.lw.modularmachine.machine.recipe.search.builtin.CompressedAirRecipeSearchResource;
+import com.lw.modularmachine.machine.recipe.search.builtin.EnergyRecipeSearchResource;
+import com.lw.modularmachine.machine.recipe.search.builtin.EnvironmentRecipeSearchResource;
+import com.lw.modularmachine.machine.recipe.search.builtin.FluidRecipeSearchResource;
+import com.lw.modularmachine.machine.recipe.search.builtin.ItemPaymentSearchResource;
 import com.lw.modularmachine.machine.recipe.resource.world.WorldPoolResources;
 import com.lw.modularmachine.machine.recipe.resource.world.MeteorExecution;
 import com.lw.modularmachine.machine.recipe.resource.world.ConstellationExecution;

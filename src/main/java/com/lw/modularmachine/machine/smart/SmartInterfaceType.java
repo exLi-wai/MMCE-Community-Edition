@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.smart;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
-import com.lw.modularmachine.machine.recipe.ResourceSelector;
+import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;

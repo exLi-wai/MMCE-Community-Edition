@@ -8,7 +8,7 @@ import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.block.TickingRecipeHatchBlock;
 import com.lw.modularmachine.blockentity.MachineCasingBlockEntity;
-import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedRequestObservers;
 import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedResourcePort;
 import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedStock;

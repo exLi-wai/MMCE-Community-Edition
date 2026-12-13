@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.ingredient.StackIdentity;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
@@ -8,8 +10,8 @@ import com.lw.modularmachine.api.recipe.RecipeSelectors;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 import com.lw.modularmachine.api.recipe.ItemAmount;
-import com.lw.modularmachine.api.recipe.ChemicalRecipeData;
-import com.lw.modularmachine.api.recipe.FluidRequirement;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
+import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
@@ -45,7 +47,7 @@ import com.lw.modularmachine.api.recipe.ItemPaymentData;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements;
 import java.util.stream.IntStream;
-import com.lw.modularmachine.api.recipe.ChemicalRequirement;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 
 /**
  * Native data definition. This recipe cannot assemble through a crafting grid
@@ -338,7 +340,8 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
     return resourceData.get(RecipeResourceDefinitions.CHEMICAL);
   }
 
-  RecipeCandidate<ItemResourceKey> compile(ResourceLocation id, HolderLookup.Provider registries) {
+  /** Internal cross-package access for recipe orchestration. */
+  public RecipeCandidate<ItemResourceKey> compile(ResourceLocation id, HolderLookup.Provider registries) {
     return new RecipeCandidate<>(
         id.toString(),
         priority,

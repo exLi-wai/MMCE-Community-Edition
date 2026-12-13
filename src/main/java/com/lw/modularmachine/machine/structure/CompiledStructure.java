@@ -1,17 +1,18 @@
 package com.lw.modularmachine.machine.structure;
 
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.controller.VerificationState;
-import com.lw.modularmachine.block.ParallelControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
 import com.lw.modularmachine.block.ae2.PatternProviderBlock;
 import com.lw.modularmachine.block.ae2.PatternMirrorBlock;
 import com.lw.modularmachine.block.StatedMachineComponentBlock;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.blockentity.ParallelControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
-import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.OrientationCompilation;
 import com.lw.modularmachine.machine.orientation.PropertySpace;

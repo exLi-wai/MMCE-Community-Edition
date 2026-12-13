@@ -3,7 +3,7 @@ package com.lw.modularmachine.block.embers;
 import com.lw.modularmachine.block.RecipeResourceHatchBlock;
 import com.lw.modularmachine.blockentity.embers.EmberInputHatchBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.EmberHatchTier;
+import com.lw.modularmachine.machine.component.EmberHatchTier;
 import com.mojang.serialization.MapCodec;
 import com.rekindled.embers.util.DecimalFormats;
 import java.util.List;

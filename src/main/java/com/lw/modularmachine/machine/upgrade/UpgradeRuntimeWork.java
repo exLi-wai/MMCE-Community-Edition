@@ -2,10 +2,10 @@ package com.lw.modularmachine.machine.upgrade;
 
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.recipe.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
-import com.lw.modularmachine.machine.recipe.RecipeTickPreparation;
-import com.lw.modularmachine.machine.recipe.PatternRunSources;
+import com.lw.modularmachine.machine.recipe.execution.RecipeTickPreparation;
+import com.lw.modularmachine.machine.recipe.execution.PatternRunSources;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayDeque;

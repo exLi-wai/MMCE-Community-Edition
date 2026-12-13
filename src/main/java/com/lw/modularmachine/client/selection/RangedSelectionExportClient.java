@@ -2,7 +2,7 @@ package com.lw.modularmachine.client.selection;
 
 import com.google.gson.Gson;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Design;
-import com.lw.modularmachine.network.RangedSelectionExportPayloads;
+import com.lw.modularmachine.network.selection.RangedSelectionExportPayloads;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.UUID;

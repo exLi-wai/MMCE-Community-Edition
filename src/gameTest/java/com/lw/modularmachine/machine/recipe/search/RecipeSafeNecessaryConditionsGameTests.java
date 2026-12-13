@@ -1,16 +1,18 @@
 package com.lw.modularmachine.machine.recipe.search;
 
+import com.lw.modularmachine.machine.recipe.search.builtin.ChemicalRecipeSearchResource;
+import com.lw.modularmachine.machine.recipe.search.builtin.FluidRecipeSearchResource;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
-import com.lw.modularmachine.api.recipe.RecipeSearchBinding;
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.RecipeItemCallbackService;
-import com.lw.modularmachine.machine.recipe.RecipeResourceRegressionGameTests;
+import com.lw.modularmachine.machine.recipe.execution.RecipeItemCallbackService;
+import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputQuery;
 import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery;
 import com.lw.modularmachine.machine.recipe.search.index.chemical.ChemicalRecipeIndex;

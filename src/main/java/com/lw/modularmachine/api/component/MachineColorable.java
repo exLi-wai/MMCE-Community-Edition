@@ -4,7 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import com.lw.modularmachine.network.MachineColorPayloads;
+import com.lw.modularmachine.network.appearance.MachineColorPayloads;
 import com.lw.modularmachine.config.MachineConfig;
 import net.minecraft.server.level.ServerLevel;
 

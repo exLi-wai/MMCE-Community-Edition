@@ -1,8 +1,8 @@
 package com.lw.modularmachine.command;
 
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
-import com.lw.modularmachine.machine.factory.FactoryThreadConfiguration;
-import com.lw.modularmachine.machine.factory.FactoryThreadState;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;

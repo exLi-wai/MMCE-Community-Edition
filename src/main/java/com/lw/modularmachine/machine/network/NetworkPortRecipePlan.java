@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.network;
 
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.api.recipe.ChemicalRequirement;
-import com.lw.modularmachine.api.recipe.FluidRequirement;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
+import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import java.util.LinkedHashMap;

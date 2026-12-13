@@ -1,10 +1,10 @@
 package com.lw.modularmachine.machine.configuration;
 
-import com.lw.modularmachine.machine.factory.FactoryThreadPreset;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
-import com.lw.modularmachine.machine.factory.FactoryThreadStateCodec;
-import com.lw.modularmachine.machine.recipe.InputGroup;
-import com.lw.modularmachine.machine.recipe.ResourceSelector;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadStateCodec;
+import com.lw.modularmachine.machine.recipe.routing.InputGroup;
+import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;

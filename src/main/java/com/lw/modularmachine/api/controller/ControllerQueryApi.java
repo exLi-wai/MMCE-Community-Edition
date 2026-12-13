@@ -1,6 +1,6 @@
 package com.lw.modularmachine.api.controller;
 
-import com.lw.modularmachine.machine.controller.ControllerQueryService;
+import com.lw.modularmachine.machine.controller.query.ControllerQueryService;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;

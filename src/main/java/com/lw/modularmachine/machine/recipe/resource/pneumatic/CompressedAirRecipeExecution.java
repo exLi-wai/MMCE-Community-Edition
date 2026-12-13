@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.recipe.resource.pneumatic;
 import com.lw.modularmachine.api.recipe.CompressedAirRecipeData;
 import com.lw.modularmachine.api.recipe.CompressedAirRecipeData.Amount;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;

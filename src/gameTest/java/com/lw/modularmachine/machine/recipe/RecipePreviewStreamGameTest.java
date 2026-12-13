@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.datafixers.util.Pair;
@@ -7,13 +8,13 @@ import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.MapLike;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
-import com.lw.modularmachine.machine.recipe.resource.ItemRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.data.ItemRecipeData;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout.Kind;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout.Part;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
-import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.machine.component.PortKind;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Map;

@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.api.smart.SmartNumberRequirement;
-import com.lw.modularmachine.machine.recipe.RecipeOutputClaims;
+import com.lw.modularmachine.machine.recipe.execution.RecipeOutputClaims;
 import java.util.List;
 import java.util.Objects;
 

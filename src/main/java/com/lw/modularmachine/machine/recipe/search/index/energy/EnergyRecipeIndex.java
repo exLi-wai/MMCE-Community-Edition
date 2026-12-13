@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.search.index.energy;
 
-import com.lw.modularmachine.api.recipe.RecipeSearchBinding;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputIndex;
 import java.util.List;
 import java.util.function.Function;

@@ -1,9 +1,11 @@
 package com.lw.modularmachine.machine.structure;
 
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import java.util.HashMap;
 import java.util.HashSet;

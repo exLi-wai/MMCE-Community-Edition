@@ -1,7 +1,7 @@
 package com.lw.modularmachine.api.controller;
 
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
-import com.lw.modularmachine.machine.controller.ControllerInspection;
+import com.lw.modularmachine.machine.controller.query.ControllerInspection;
 import com.lw.modularmachine.api.recipe.RecipeRunState;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.structure.StructureService;

@@ -1,10 +1,10 @@
 package com.lw.modularmachine.machine.recipe.search.index.fluid;
 
-import com.lw.modularmachine.machine.recipe.ResourceSelector;
+import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputIndex;
 import com.lw.modularmachine.api.recipe.RecipeSelectors;
-import com.lw.modularmachine.api.recipe.FluidRequirement;
-import com.lw.modularmachine.api.recipe.RecipeSearchBinding;
+import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
 import java.util.ArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
 import java.util.List;

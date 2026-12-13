@@ -1,7 +1,7 @@
 package com.lw.modularmachine.gametest;
 
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.controller.ControllerVisualData;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.machine.controller.script.ControllerVisualData;
 import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.ArrayList;
 import java.util.List;

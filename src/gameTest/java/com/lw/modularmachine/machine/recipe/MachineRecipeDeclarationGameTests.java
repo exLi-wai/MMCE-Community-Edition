@@ -1,8 +1,14 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.RecipeDeclarationExecutionFixture;
+import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeIngredientArrayResolution;
+import com.lw.modularmachine.machine.recipe.execution.RecipeItemInputAllocation;
+import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
-import com.lw.modularmachine.api.recipe.FluidRequirement;
+import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.api.recipe.ItemAllocationMode;
 import com.lw.modularmachine.api.recipe.ItemAmount;
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
@@ -11,13 +17,13 @@ import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterContext;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
-import com.lw.modularmachine.machine.recipe.resource.FluidRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.data.FluidRecipeData;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.nbt.Tag;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.machine.component.PortKind;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.core.component.DataComponents;
@@ -99,7 +105,7 @@ public final class MachineRecipeDeclarationGameTests {
     input.loadWithComponents(tag, registries);
     ticket = RecipeExecutionTicket.capture(ticket.owner()).orElseThrow();
     var allocation = RecipeItemInputAllocation.capture(resolved, ticket, 1, true).orElseThrow();
-    var deductions = allocation.deductions(new long[]{2, 0});
+    var deductions = RecipeDeclarationExecutionFixture.deductions(allocation, new long[]{2, 0});
     helper.assertTrue(
         deductions.size() == 1
             && deductions.getFirst().count() == 2
@@ -111,7 +117,7 @@ public final class MachineRecipeDeclarationGameTests {
             && input.inventory().getStackInSlot(1).is(Items.DIAMOND)
             && input.inventory().getStackInSlot(1).getCount() == 1,
         "Read-only catalyst preparation preserves the complete physical stock");
-    var run = FrozenRecipeFactory.freeze(JAVA_ID, resolved, 0, registries, ticket.ports(), -1);
+    var run = RecipeDeclarationExecutionFixture.freeze(JAVA_ID, resolved, 0, registries, ticket.ports(), -1);
     var restored = FrozenRecipeRun.read(run.save(), registries);
     helper.assertValueEqual(restored.save().getInt("schema"), 5, "Paid run schema");
     var items = restored.resourceData(registries).get(RecipeResourceDefinitions.ITEM);
@@ -287,14 +293,14 @@ public final class MachineRecipeDeclarationGameTests {
     var item = group.getAsJsonArray("alternatives").get(0).getAsJsonObject().getAsJsonObject("item");
     var shared = MachineRecipeCompiler.compile(MachineRecipeJson.decode(source, registries));
     helper.assertValueEqual(
-        RecipeRandomItemOutputs.arithmeticLimit(shared, 2, true),
+        RecipeDeclarationExecutionFixture.randomOutputLimit(shared, 2, true),
         1,
         "Same key combines fixed and random amounts");
 
     group.addProperty("selector", "other");
     var routed = MachineRecipeCompiler.compile(MachineRecipeJson.decode(source, registries));
     helper.assertValueEqual(
-        RecipeRandomItemOutputs.arithmeticLimit(routed, 2, true),
+        RecipeDeclarationExecutionFixture.randomOutputLimit(routed, 2, true),
         2,
         "Different selectors keep independent totals");
 
@@ -302,7 +308,7 @@ public final class MachineRecipeDeclarationGameTests {
     item.add("components", JsonParser.parseString("{\"minecraft:custom_model_data\":7}"));
     var decorated = MachineRecipeCompiler.compile(MachineRecipeJson.decode(source, registries));
     helper.assertValueEqual(
-        RecipeRandomItemOutputs.arithmeticLimit(decorated, 2, true),
+        RecipeDeclarationExecutionFixture.randomOutputLimit(decorated, 2, true),
         2,
         "Different components keep independent totals");
     helper.succeed();

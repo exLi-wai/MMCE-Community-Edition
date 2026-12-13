@@ -4,7 +4,7 @@ import com.google.common.collect.Maps;
 import com.google.gson.JsonElement;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import com.lw.modularmachine.integration.kubejs.MachineItemRecipeKubeJSSources;
+import com.lw.modularmachine.integration.kubejs.recipe.MachineItemRecipeKubeJSSources;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
 import dev.latvian.mods.kubejs.recipe.RecipeTypeFunction;
 import dev.latvian.mods.kubejs.recipe.RecipesKubeEvent;

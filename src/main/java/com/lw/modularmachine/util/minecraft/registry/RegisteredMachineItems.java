@@ -1,7 +1,7 @@
 package com.lw.modularmachine.util.minecraft.registry;
 
-import com.lw.modularmachine.block.FactoryControllerBlock;
-import com.lw.modularmachine.block.MachineControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;

@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.recipe.search.index;
 
 import java.util.BitSet;
 import java.util.Set;
-import com.lw.modularmachine.api.recipe.RecipeSearchCondition;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
 
 /**
  * One immutable necessary-condition query in its owning catalog's rank space.

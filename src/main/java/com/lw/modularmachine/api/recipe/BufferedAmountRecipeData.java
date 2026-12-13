@@ -1,6 +1,6 @@
 package com.lw.modularmachine.api.recipe;
 
-import com.lw.modularmachine.machine.recipe.ResourceSelector;
+import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.lw.modularmachine.util.math.ExactIntegers;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;

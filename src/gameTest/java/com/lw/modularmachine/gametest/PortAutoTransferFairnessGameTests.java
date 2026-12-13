@@ -2,7 +2,7 @@ package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.machine.component.PortKind;
 import java.util.BitSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;

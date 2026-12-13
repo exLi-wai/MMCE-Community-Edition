@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.assembly;
 
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.util.minecraft.placement.PlacementMaterials;
 import com.lw.modularmachine.util.minecraft.placement.PlacementMaterials.Choices;
 import com.lw.modularmachine.util.minecraft.placement.PlacementOutcome;

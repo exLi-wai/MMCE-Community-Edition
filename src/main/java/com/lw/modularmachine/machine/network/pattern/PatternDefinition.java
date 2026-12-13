@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.network.pattern;
 
-import com.lw.modularmachine.machine.recipe.ItemStackSnapshots;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemStackSnapshots;
 import java.util.Objects;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;

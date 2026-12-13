@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
-import com.lw.modularmachine.machine.recipe.RecipeOutputClaims;
+import com.lw.modularmachine.machine.recipe.execution.RecipeOutputClaims;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

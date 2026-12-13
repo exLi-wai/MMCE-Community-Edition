@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.smart;
 
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.upgrade.UpgradeNotificationPublisher;

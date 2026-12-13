@@ -1,8 +1,8 @@
 package com.lw.modularmachine;
 
-import com.lw.modularmachine.client.ClientBootstrap;
-import com.lw.modularmachine.client.ClientRenderRegistration;
-import com.lw.modularmachine.client.ClientScreenRegistration;
+import com.lw.modularmachine.client.registration.ClientBootstrap;
+import com.lw.modularmachine.client.registration.ClientRenderRegistration;
+import com.lw.modularmachine.client.registration.ClientScreenRegistration;
 import com.lw.modularmachine.client.appearance.MachineColorHandlers;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;

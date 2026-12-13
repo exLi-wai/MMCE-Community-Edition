@@ -1,6 +1,6 @@
 package com.lw.modularmachine.client.selection;
 
-import com.lw.modularmachine.client.preview.StructurePreviewPanel;
+import com.lw.modularmachine.client.preview.screen.StructurePreviewPanel;
 import com.lw.modularmachine.client.selection.RangedSelectionClient.Target;
 import com.lw.modularmachine.machine.selection.RangedSelectionData;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;

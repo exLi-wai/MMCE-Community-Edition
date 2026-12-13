@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.search;
 
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 
 /** A lost read proof is distinct from a matcher rejecting one candidate. */
 public final class RecipeSearchInvalidation extends IllegalStateException {

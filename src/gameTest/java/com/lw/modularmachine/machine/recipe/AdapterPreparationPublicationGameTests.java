@@ -1,15 +1,16 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterCustomization.PreparationBinding;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterTags;
-import com.lw.modularmachine.integration.kubejs.AdapterPreparationScriptFixtures;
+import com.lw.modularmachine.integration.kubejs.recipe.AdapterPreparationScriptFixtures;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
-import com.lw.modularmachine.machine.recipe.adapter.RecipeAdapterImports;
-import com.lw.modularmachine.machine.recipe.adapter.RecipeAdapterScriptSources;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
-import com.lw.modularmachine.machine.structure.MachineDefinitionParser;
+import com.lw.modularmachine.machine.recipe.adapter.compilation.RecipeAdapterImports;
+import com.lw.modularmachine.machine.recipe.adapter.definition.RecipeAdapterScriptSources;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;

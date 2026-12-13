@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.resource.chemical;
 
-import com.lw.modularmachine.api.recipe.ChemicalRecipeData;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.machine.recipe.search.ChemicalOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.ChemicalResourceKey;

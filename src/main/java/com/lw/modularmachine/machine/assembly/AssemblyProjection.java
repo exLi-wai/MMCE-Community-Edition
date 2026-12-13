@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.assembly;
 
 import com.lw.modularmachine.machine.structure.StructureService;
-import com.lw.modularmachine.network.ProjectionPayloads;
+import com.lw.modularmachine.network.assembly.ProjectionPayloads;
 import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;

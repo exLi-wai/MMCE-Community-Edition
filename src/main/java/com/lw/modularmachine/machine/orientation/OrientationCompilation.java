@@ -2,8 +2,8 @@ package com.lw.modularmachine.machine.orientation;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.google.gson.JsonParseException;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
-import com.lw.modularmachine.machine.structure.StructureModifierDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.StructureModifierDefinition;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;

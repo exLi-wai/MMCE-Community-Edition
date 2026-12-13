@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.structure;
 
-import com.lw.modularmachine.block.ParallelControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntMaps;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;

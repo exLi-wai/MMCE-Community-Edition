@@ -2,9 +2,9 @@ package com.lw.modularmachine.integration.mekanism;
 
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.registry.MachineRegistries;
-import com.lw.modularmachine.storage.EnergyAmount;
-import com.lw.modularmachine.storage.EnergyTransferTarget;
-import com.lw.modularmachine.storage.ExternalEnergyStorage;
+import com.lw.modularmachine.storage.energy.EnergyAmount;
+import com.lw.modularmachine.storage.energy.EnergyTransferTarget;
+import com.lw.modularmachine.storage.energy.ExternalEnergyStorage;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import mekanism.api.Action;

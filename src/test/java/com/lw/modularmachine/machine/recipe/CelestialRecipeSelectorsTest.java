@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe;
 
 import com.google.gson.JsonParser;
-import com.lw.modularmachine.api.recipe.ConstellationRecipeData;
+import com.lw.modularmachine.api.recipe.resource.environment.ConstellationRecipeData;
 import com.lw.modularmachine.api.recipe.MeteorRecipeData;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.nbt.NbtOps;

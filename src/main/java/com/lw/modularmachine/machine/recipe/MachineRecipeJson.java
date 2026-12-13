@@ -1,5 +1,8 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.RecipeIngredientArrayResolution;
+import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources;
+import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
@@ -11,7 +14,7 @@ import net.minecraft.nbt.ByteTag;
 import java.util.Optional;
 import com.lw.modularmachine.api.recipe.RecipeSelectors;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
-import com.lw.modularmachine.api.recipe.ChemicalRecipeData;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.mojang.serialization.JsonOps;
 import com.google.gson.JsonElement;
@@ -222,12 +225,16 @@ public final class MachineRecipeJson {
     return validate(root, false);
   }
 
-  static Header validate(JsonElement root, boolean resolved) {
+  /** Internal cross-package access for recipe orchestration. */
+  public static Header validate(JsonElement root, boolean resolved) {
     return validate(root, resolved ? ValidationPurpose.RESOLVED : ValidationPurpose.SOURCE);
   }
 
-  /** Paid execution data has no remaining ordinary item startup requirements. */
-  static Header validatePaid(JsonElement root) {
+  /**
+   * Paid execution data has no remaining ordinary item startup requirements.
+   * Internal cross-package access for recipe orchestration.
+   */
+  public static Header validatePaid(JsonElement root) {
     try {
       return validate(root, ValidationPurpose.PAID);
     } catch (JsonParseException invalid) {
@@ -669,8 +676,11 @@ public final class MachineRecipeJson {
     }
   }
 
-  /** Native NBT booleans are bytes; restore only declared row flag fields. */
-  static void restoreRowBooleans(JsonObject json, CompoundTag source) {
+  /**
+   * Native NBT booleans are bytes; restore only declared row flag fields.
+   * Internal cross-package access for recipe orchestration.
+   */
+  public static void restoreRowBooleans(JsonObject json, CompoundTag source) {
     for (String field : List.of("ingredient_arrays", "random_item_outputs")) {
       if (json.has(field)) {
         var rows = source.getList(field, Tag.TAG_COMPOUND);

@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.recipe.search;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning.Progress;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning.Status;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.PublicationCost;
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputIndex;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputQuery;
 import java.util.ArrayList;

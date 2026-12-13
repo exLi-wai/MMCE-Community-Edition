@@ -1,11 +1,11 @@
 package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.machine.PortKind;
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
-import com.lw.modularmachine.machine.recipe.RecipeCommitGuard;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.RecipeResourceRegressionGameTests;
+import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.execution.RecipeCommitGuard;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import java.util.List;
 import java.util.Set;

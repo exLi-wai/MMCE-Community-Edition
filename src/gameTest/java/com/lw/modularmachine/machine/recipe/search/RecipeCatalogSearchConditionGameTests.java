@@ -1,10 +1,10 @@
 package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
-import com.lw.modularmachine.api.recipe.RecipeSearchBinding;
-import com.lw.modularmachine.api.recipe.RecipeSearchCondition;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
 import com.lw.modularmachine.api.recipe.RecipeSelectors;
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputQuery;
 import com.lw.modularmachine.machine.recipe.search.index.fluid.FluidRecipeIndex;
 import com.lw.modularmachine.machine.recipe.search.index.item.ItemRecipeIndex;

@@ -1,0 +1,161 @@
+package com.lw.modularmachine.machine.recipe.execution;
+
+import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
+import com.lw.modularmachine.machine.recipe.search.ItemOutputLayout;
+import com.lw.modularmachine.machine.structure.StructureService;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.core.NonNullList;
+import net.minecraft.world.item.ItemStack;
+
+/** Frozen item triggers share the owner's capture, sampling and allocation allowance. */
+public final class TriggeredItemExecution {
+  record Debit(RecipePortSnapshot port, int slot, long amount) {
+  }
+
+  private TriggeredItemExecution() {
+  }
+
+  public static RecipeResourceExecution.TickResult prepare(StructureService.StructureSubject owner, List<FrozenRecipeRun> runs) {
+    if (runs.isEmpty()) {
+      return RecipeResourceExecution.TickResult.ready(empty());
+    }
+    var ticket = RecipeExecutionTicket.captureTickItems(owner).orElse(null);
+    if (ticket == null) {
+      return RecipeResourceExecution.TickResult.failed(RecipeResourceExecution.TickStatus.STALE);
+    }
+    var bound = new TriggeredItemTickPlanning[1];
+    try {
+      var planning = TickOutputWork.forOwner(owner).visit(
+          ticket.level().getGameTime(),
+          TriggeredItemTickPlanning.class,
+          runs.getFirst().runId(),
+          previous -> {
+            if (!previous.matches(ticket, runs)) {
+              return false;
+            }
+            bound[0] = previous;
+            return true;
+          },
+          () -> {
+            var created = new TriggeredItemTickPlanning(ticket, runs);
+            bound[0] = created;
+            return created;
+          });
+      return planning.prepared();
+    } finally {
+      if (bound[0] != null) {
+        bound[0].detach();
+      }
+    }
+  }
+
+  static PreparedRecipeResource bind(RecipeExecutionTicket ticket, List<RecipeExecutionTicket> proofs, List<Debit> debits, ItemOutputLayout.Planning outputs) {
+    var changes = inputChanges(debits);
+    if (outputs != null) {
+      for (var replacement : outputs.prepare(ticket).values()) {
+        var port = replacement.port();
+        if (changes.putIfAbsent(port.physicalIdentity(), new Change(port, replacement.items())) != null) {
+          throw new IllegalStateException("Triggered input and output share physical item storage");
+        }
+      }
+    }
+    return new Batch(ticket, proofs, debits, List.copyOf(changes.values()));
+  }
+
+  private static Map<Object, Change> inputChanges(List<Debit> debits) {
+    var changes = new LinkedHashMap<Object, Change>();
+    for (var debit : debits) {
+      if (debit.port().patternInput()) {
+        continue;
+      }
+      var change = changes.computeIfAbsent(
+          debit.port().physicalIdentity(),
+          ignored -> new Change(debit.port(), debit.port().copyItemContents()));
+      var before = change.items().get(debit.slot());
+      change.items().set(debit.slot(), before.copyWithCount(Math.toIntExact(before.getCount() - debit.amount())));
+    }
+
+    return changes;
+  }
+
+  private record Change(RecipePortSnapshot port, NonNullList<ItemStack> items) {
+  }
+
+  private static final class Batch implements PreparedRecipeResource {
+    private final RecipeExecutionTicket output;
+    private final List<RecipeExecutionTicket> proofs;
+    private final List<Debit> debits;
+    private final List<Change> changes;
+    private final RecipeResourceTransaction transaction = new RecipeResourceTransaction();
+    private final List<MachinePortBlockEntity.ItemStartLease> leases = new ArrayList<>();
+
+    Batch(RecipeExecutionTicket output, List<RecipeExecutionTicket> proofs, List<Debit> debits, List<Change> changes) {
+      this.output = output;
+      this.proofs = List.copyOf(proofs);
+      this.debits = List.copyOf(debits);
+      this.changes = List.copyOf(changes);
+    }
+
+    @Override
+    public boolean current() {
+      return RecipeCommitGuard.validateViews(output, proofs);
+    }
+
+    @Override
+    public void addPatterns(PatternInputTransaction patterns) {
+      for (var debit : debits) {
+        if (debit.port().patternInput()) {
+          patterns.consumeItem(debit.port(), debit.slot(), debit.amount());
+        }
+      }
+    }
+
+    @Override
+    public void acquire() {
+      var phase = transaction.phase();
+      for (var change : changes) {
+        var lease = phase.enlist(
+            change.port().identity().acquireItemStart(change.port().revision()),
+            MachinePortBlockEntity.ItemStartLease::resolve);
+        leases.add(lease);
+        lease.replacePrepared(change.items());
+      }
+    }
+
+    @Override
+    public void resolve(boolean commit) {
+      transaction.resolve(commit);
+    }
+
+    @Override
+    public void publish() {
+      RecipeResourceTransaction.publishAll(
+          leases,
+          MachinePortBlockEntity.ItemStartLease::publish,
+          error -> ModularMachine.LOGGER.warn("Committed trigger item notification failed", error));
+    }
+  }
+
+  private static PreparedRecipeResource empty() {
+    return new PreparedRecipeResource() {
+      @Override
+      public void acquire() {
+      }
+
+      @Override
+      public void resolve(boolean commit) {
+      }
+
+      @Override
+      public void publish() {
+      }
+    };
+  }
+}

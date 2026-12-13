@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.recipe.resource;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
-import com.lw.modularmachine.machine.recipe.FrozenRecipeRun;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
 import java.util.Set;
 import com.lw.modularmachine.machine.structure.StructureService;

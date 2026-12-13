@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.structure;
 
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import java.util.LinkedHashMap;
 import java.util.HashMap;

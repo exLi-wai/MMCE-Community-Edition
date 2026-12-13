@@ -1,9 +1,9 @@
 package com.lw.modularmachine.machine.recipe.search;
 
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.RecipePortSnapshot;
-import com.lw.modularmachine.api.recipe.FluidRequirement;
-import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
+import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
+import com.lw.modularmachine.machine.component.PortKind;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;

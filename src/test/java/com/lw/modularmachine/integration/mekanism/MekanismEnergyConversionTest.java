@@ -1,7 +1,7 @@
 package com.lw.modularmachine.integration.mekanism;
 
-import com.lw.modularmachine.storage.EnergyAmount;
-import com.lw.modularmachine.storage.LongEnergyBuffer;
+import com.lw.modularmachine.storage.energy.EnergyAmount;
+import com.lw.modularmachine.storage.energy.LongEnergyBuffer;
 import java.math.BigInteger;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;

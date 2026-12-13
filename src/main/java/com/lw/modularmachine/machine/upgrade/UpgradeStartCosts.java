@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.upgrade;
 import com.lw.modularmachine.api.upgrade.UpgradeItemData;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
-import com.lw.modularmachine.machine.recipe.ItemStackSnapshots;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemStackSnapshots;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;

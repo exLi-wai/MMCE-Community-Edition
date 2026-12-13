@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.resource;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
-import com.lw.modularmachine.machine.recipe.PatternInputTransaction;
+import com.lw.modularmachine.machine.recipe.execution.PatternInputTransaction;
 
 /**
  * Internal prepared writes; acquiring this value never grants script

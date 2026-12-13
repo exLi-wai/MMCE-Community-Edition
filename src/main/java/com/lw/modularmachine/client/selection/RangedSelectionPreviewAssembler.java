@@ -2,8 +2,8 @@ package com.lw.modularmachine.client.selection;
 
 import com.lw.modularmachine.api.client.preview.PreviewSceneData;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Snapshot;
-import com.lw.modularmachine.network.ProjectionPayloads;
-import com.lw.modularmachine.network.RangedSelectionPayloads.Preview;
+import com.lw.modularmachine.network.assembly.ProjectionPayloads;
+import com.lw.modularmachine.network.selection.RangedSelectionPayloads.Preview;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

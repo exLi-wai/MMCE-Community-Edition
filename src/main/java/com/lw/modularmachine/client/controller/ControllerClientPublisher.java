@@ -2,9 +2,9 @@ package com.lw.modularmachine.client.controller;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.client.controller.ControllerClientEvents;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
-import com.lw.modularmachine.integration.kubejs.KubeJSControllerClientRegistration;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.integration.kubejs.client.KubeJSControllerClientRegistration;
 import com.lw.modularmachine.machine.appearance.ControllerAppearance;
 import java.util.HashSet;
 import java.util.List;

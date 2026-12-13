@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.appearance;
 
-import com.lw.modularmachine.network.MachineVisibilityPayloads;
+import com.lw.modularmachine.network.appearance.MachineVisibilityPayloads;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayDeque;
 import java.util.ArrayList;

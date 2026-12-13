@@ -1,13 +1,14 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.RecipeIngredientArrayResolution;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.api.recipe.RecipeSearchBinding;
-import com.lw.modularmachine.api.recipe.RecipeSearchCondition;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
 import com.mojang.serialization.JsonOps;
 import java.util.Collections;
 import java.util.List;

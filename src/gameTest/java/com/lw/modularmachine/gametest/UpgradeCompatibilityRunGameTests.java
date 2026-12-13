@@ -1,13 +1,13 @@
 package com.lw.modularmachine.gametest;
 
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
-import com.lw.modularmachine.machine.upgrade.UpgradeCompatibility;
-import com.lw.modularmachine.machine.upgrade.UpgradeDefinition;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeCompatibility;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
-import com.lw.modularmachine.network.UpgradeBusPayloads;
+import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.List;
 import java.util.Set;

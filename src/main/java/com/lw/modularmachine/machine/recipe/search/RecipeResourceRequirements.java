@@ -2,10 +2,10 @@ package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.PortKind;
-import com.lw.modularmachine.machine.factory.FactoryThreadState;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import java.util.EnumMap;
 import java.util.Collection;
 import java.util.HashSet;
@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import com.lw.modularmachine.machine.recipe.RecipeTriggeredResources;
+import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources;
 
 /**
  * Internal component availability; quantities and transactions remain separate.

@@ -2,8 +2,8 @@ package com.lw.modularmachine.machine.assembly;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.PropertySpace;
-import com.lw.modularmachine.machine.PortKind;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
+import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.block.MachinePortBlock;
 import com.lw.modularmachine.util.minecraft.state.BlockStateValues;

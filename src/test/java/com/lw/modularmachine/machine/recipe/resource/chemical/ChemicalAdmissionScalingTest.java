@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.resource.chemical;
 
-import com.lw.modularmachine.api.recipe.ChemicalRecipeData;
-import com.lw.modularmachine.api.recipe.ChemicalRequirement;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import java.util.ArrayList;
 import java.util.List;

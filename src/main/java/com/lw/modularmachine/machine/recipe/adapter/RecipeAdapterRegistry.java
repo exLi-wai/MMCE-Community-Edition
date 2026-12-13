@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.adapter;
 
+import com.lw.modularmachine.machine.recipe.adapter.builtin.SmeltingRecipeAdapter;
 import com.lw.modularmachine.api.recipe.adapter.MachineRecipeAdapter;
 import com.lw.modularmachine.util.Mods;
 import java.util.LinkedHashMap;
@@ -13,7 +14,6 @@ import net.minecraft.resources.ResourceLocation;
  * Internal startup metadata; no adapter instances or world state are retained.
  */
 public final class RecipeAdapterRegistry {
-  private static final int MAX_ADAPTERS = 128;
   private static final Map<ResourceLocation, Entry> REGISTRATIONS = new LinkedHashMap<>();
   private static Map<ResourceLocation, Entry> frozen;
 
@@ -45,9 +45,6 @@ public final class RecipeAdapterRegistry {
     }
     if (REGISTRATIONS.containsKey(id)) {
       throw new IllegalArgumentException("Duplicate recipe adapter: " + id);
-    }
-    if (REGISTRATIONS.size() >= MAX_ADAPTERS) {
-      throw new IllegalArgumentException("Too many recipe adapters");
     }
     REGISTRATIONS.put(id, entry);
   }

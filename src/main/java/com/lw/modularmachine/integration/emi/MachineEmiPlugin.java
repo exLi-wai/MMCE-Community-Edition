@@ -1,13 +1,19 @@
 package com.lw.modularmachine.integration.emi;
 
+import com.lw.modularmachine.integration.emi.recipe.EmiPreviewInput;
+import com.lw.modularmachine.integration.emi.recipe.MachineEmiCategory;
+import com.lw.modularmachine.integration.emi.recipe.MachineEmiItemRecipe;
+import com.lw.modularmachine.integration.emi.recipe.MachineEmiRecipe;
+import com.lw.modularmachine.integration.emi.transfer.NetworkPortEmiDragDropHandler;
+import com.lw.modularmachine.integration.emi.transfer.NetworkPortEmiRecipeHandler;
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.client.FactoryControllerScreen;
-import com.lw.modularmachine.client.MachinePortScreen;
-import com.lw.modularmachine.client.MachineResourceScreen;
-import com.lw.modularmachine.client.NetworkPortScreen;
+import com.lw.modularmachine.client.screen.controller.FactoryControllerScreen;
+import com.lw.modularmachine.client.screen.port.MachinePortScreen;
+import com.lw.modularmachine.client.screen.port.MachineResourceScreen;
+import com.lw.modularmachine.client.screen.network.NetworkPortScreen;
 import com.lw.modularmachine.util.Mods;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout;
-import com.lw.modularmachine.client.preview.ClientMachineCatalog;
+import com.lw.modularmachine.client.preview.model.ClientMachineCatalog;
 import com.lw.modularmachine.util.minecraft.registry.RegisteredMachineItems;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;

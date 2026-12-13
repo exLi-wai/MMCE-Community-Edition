@@ -2,7 +2,7 @@ package com.lw.modularmachine.integration.grandpower;
 
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.registry.MachineRegistries;
-import com.lw.modularmachine.storage.ExternalEnergyStorage;
+import com.lw.modularmachine.storage.energy.ExternalEnergyStorage;
 import dev.technici4n.grandpower.api.ILongEnergyStorage;
 import dev.technici4n.grandpower.impl.NonLongWrapper;
 import net.minecraft.core.BlockPos;

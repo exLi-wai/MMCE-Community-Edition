@@ -1,12 +1,12 @@
 package com.lw.modularmachine.machine.assembly;
 
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
-import com.lw.modularmachine.item.MachineConstructionTool;
+import com.lw.modularmachine.item.tool.MachineConstructionTool;
 import com.lw.modularmachine.api.assembly.AssemblyPlan;
 import com.lw.modularmachine.api.assembly.AssemblyPage;
-import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;

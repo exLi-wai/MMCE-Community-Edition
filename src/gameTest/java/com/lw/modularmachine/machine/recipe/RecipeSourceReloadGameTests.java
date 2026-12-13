@@ -1,14 +1,18 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.AtomicRecipeStarter;
+import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterContext;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
-import com.lw.modularmachine.block.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.machine.recipe.adapter.SmeltingRecipeAdapter;
+import com.lw.modularmachine.machine.recipe.adapter.builtin.SmeltingRecipeAdapter;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
@@ -130,8 +134,10 @@ public final class RecipeSourceReloadGameTests {
           phase = "checking successful tag publication";
           helper.assertTrue(!oldCatalog.isCurrent(), "A successful tag generation kept the old catalog authorized");
           for (var plan : oldPlans) {
-            helper.assertTrue(!plan.catalog().isCurrent() && !plan.validateForStart()
-                && AtomicRecipeStarter.start(plan, 32) == AtomicRecipeStarter.Result.STALE,
+            helper.assertTrue(
+                !plan.catalog().isCurrent()
+                    && !plan.validateForStart()
+                    && plan.start(32) == AtomicRecipeStarter.Result.STALE,
                 "A successful generation reauthorized an old unpaid plan");
           }
           assertPaid();
@@ -278,13 +284,14 @@ public final class RecipeSourceReloadGameTests {
     private void start(MachineControllerBlockEntity controller, RecipeStartPlan plan) {
       var result = AtomicRecipeStarter.Result.BUSY;
       for (int visit = 0; result == AtomicRecipeStarter.Result.BUSY && visit < 1024; visit++) {
-        result = AtomicRecipeStarter.start(plan, 32);
+        result = plan.start(32);
       }
       helper.assertTrue(result == AtomicRecipeStarter.Result.STARTED,
           "A real source failed payment before the reload: " + result);
-      helper.assertTrue(input(controller).inventory().getStackInSlot(0).isEmpty()
-          && input(controller).inventory().getStackInSlot(1).isEmpty()
-          && AtomicRecipeStarter.start(plan, 32) == AtomicRecipeStarter.Result.ALREADY_RUNNING,
+      helper.assertTrue(
+          input(controller).inventory().getStackInSlot(0).isEmpty()
+              && input(controller).inventory().getStackInSlot(1).isEmpty()
+              && plan.start(32) == AtomicRecipeStarter.Result.ALREADY_RUNNING,
           "A source did not pay exactly once");
       var run = controller.runningRecipe()
           .orElseThrow(() -> new IllegalStateException("Committed reload source lost run: " + plan.recipe().id()));

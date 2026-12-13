@@ -1,7 +1,7 @@
 package com.lw.modularmachine.api.controller;
 
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.machine.controller.ControllerScriptDataValues;
+import com.lw.modularmachine.machine.controller.script.ControllerScriptDataValues;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;

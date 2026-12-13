@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.upgrade;
 
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeScriptType;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.upgrade.UpgradeDescriptions;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;

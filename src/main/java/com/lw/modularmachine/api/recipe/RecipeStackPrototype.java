@@ -1,5 +1,6 @@
 package com.lw.modularmachine.api.recipe;
 
+import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;

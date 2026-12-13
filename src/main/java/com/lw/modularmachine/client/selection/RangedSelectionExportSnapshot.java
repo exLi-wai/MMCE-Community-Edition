@@ -4,7 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.machine.selection.DynamicDefinitionEditor;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Design;
-import com.lw.modularmachine.machine.structure.DynamicPatternDefinition;
+import com.lw.modularmachine.machine.structure.definition.DynamicPatternDefinition;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;

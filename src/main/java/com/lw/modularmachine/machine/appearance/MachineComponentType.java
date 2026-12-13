@@ -2,11 +2,11 @@ package com.lw.modularmachine.machine.appearance;
 
 import com.lw.modularmachine.api.component.ResourceType;
 import java.util.Map;
-import com.lw.modularmachine.block.FactoryControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.MachineCasingBlock;
-import com.lw.modularmachine.block.MachineControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.block.MachinePortBlock;
-import com.lw.modularmachine.block.ParallelControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
 import com.lw.modularmachine.block.SmartInterfaceBlock;
 import com.lw.modularmachine.block.UpgradeBusBlock;
 import net.minecraft.util.StringRepresentable;

@@ -2,7 +2,7 @@ package com.lw.modularmachine.blockentity.neovitae;
 
 import com.breakinblocks.neovitae.api.soul.AnimaTicket;
 import com.breakinblocks.neovitae.common.datacomponent.Anima;
-import com.lw.modularmachine.storage.LongEnergyBuffer;
+import com.lw.modularmachine.storage.energy.LongEnergyBuffer;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;

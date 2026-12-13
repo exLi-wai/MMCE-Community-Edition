@@ -3,7 +3,7 @@ package com.lw.modularmachine.block.astralsorcery;
 import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
 import com.lw.modularmachine.block.TickingRecipeHatchBlock;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.StarlightInputTier;
+import com.lw.modularmachine.machine.component.StarlightInputTier;
 import hellfirepvp.astralsorcery.common.lib.BlocksAS;
 import java.util.List;
 import net.minecraft.ChatFormatting;

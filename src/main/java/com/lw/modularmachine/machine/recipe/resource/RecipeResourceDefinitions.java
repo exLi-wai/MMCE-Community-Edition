@@ -1,15 +1,18 @@
 package com.lw.modularmachine.machine.recipe.resource;
 
+import com.lw.modularmachine.machine.recipe.resource.data.EnergyRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.data.FluidRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.data.ItemRecipeData;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
-import com.lw.modularmachine.api.recipe.ChemicalRecipeData;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.CompressedAirRecipeData;
-import com.lw.modularmachine.api.recipe.EnvironmentRecipeData;
+import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRecipeData;
 import com.lw.modularmachine.api.recipe.EmberRecipeData;
 import com.lw.modularmachine.api.recipe.LaserRecipeData;
 import com.lw.modularmachine.api.recipe.WorldPoolRecipeData;
 import com.lw.modularmachine.api.recipe.MeteorRecipeData;
 import com.lw.modularmachine.api.recipe.KeyedAmountRecipeData;
-import com.lw.modularmachine.api.recipe.ConstellationRecipeData;
+import com.lw.modularmachine.api.recipe.resource.environment.ConstellationRecipeData;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
 import com.lw.modularmachine.machine.component.ResourceTypeRegistry;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;

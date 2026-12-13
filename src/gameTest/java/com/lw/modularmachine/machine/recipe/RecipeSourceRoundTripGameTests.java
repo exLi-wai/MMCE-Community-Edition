@@ -1,5 +1,8 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.AtomicRecipeStarter;
+import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.ItemAllocationMode;
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
@@ -7,10 +10,10 @@ import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterContext;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
-import com.lw.modularmachine.block.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.machine.recipe.adapter.SmeltingRecipeAdapter;
+import com.lw.modularmachine.machine.recipe.adapter.builtin.SmeltingRecipeAdapter;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
@@ -168,7 +171,7 @@ public final class RecipeSourceRoundTripGameTests {
     var plan = found.plan().orElseThrow();
     var started = AtomicRecipeStarter.Result.BUSY;
     for (int visit = 0; started == AtomicRecipeStarter.Result.BUSY && visit < 1024; visit++) {
-      started = AtomicRecipeStarter.start(plan, 32);
+      started = plan.start(32);
     }
     helper.assertTrue(
         started == AtomicRecipeStarter.Result.STARTED
@@ -176,7 +179,7 @@ public final class RecipeSourceRoundTripGameTests {
             && input.inventory().getStackInSlot(1).isEmpty(),
         "Published source " + id + " did not commit its exact physical slices once: " + started);
     helper.assertTrue(
-        AtomicRecipeStarter.start(plan, 32) == AtomicRecipeStarter.Result.ALREADY_RUNNING,
+        plan.start(32) == AtomicRecipeStarter.Result.ALREADY_RUNNING,
         "Source " + id + " reused a consumed plan to pay twice");
     var paid = controller.runningRecipe()
         .orElseThrow(() -> new IllegalStateException("Successful source start did not retain its paid run"));

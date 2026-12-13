@@ -1,9 +1,9 @@
 package com.lw.modularmachine.machine.recipe.resource.world;
 
-import com.lw.modularmachine.api.recipe.ConstellationRecipeData;
-import com.lw.modularmachine.api.recipe.ConstellationRecipeData.Condition;
+import com.lw.modularmachine.api.recipe.resource.environment.ConstellationRecipeData;
+import com.lw.modularmachine.api.recipe.resource.environment.ConstellationRecipeData.Condition;
 import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;

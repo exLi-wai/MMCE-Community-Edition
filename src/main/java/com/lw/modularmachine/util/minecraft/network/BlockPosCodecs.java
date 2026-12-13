@@ -18,7 +18,8 @@ public final class BlockPosCodecs {
       BlockPos::getY,
       ByteBufCodecs.INT,
       BlockPos::getZ,
-      BlockPos::new);
+      BlockPos::new
+  );
 
   private BlockPosCodecs() {
   }

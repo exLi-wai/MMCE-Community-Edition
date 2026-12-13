@@ -2,12 +2,12 @@ package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
-import com.lw.modularmachine.api.recipe.RecipeSearchBinding;
-import com.lw.modularmachine.api.recipe.RecipeSearchCondition;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.RecipeResourceRegressionGameTests;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
 import com.lw.modularmachine.machine.recipe.search.index.item.ItemRecipeIndex;
 import java.util.ArrayList;
 import java.util.List;

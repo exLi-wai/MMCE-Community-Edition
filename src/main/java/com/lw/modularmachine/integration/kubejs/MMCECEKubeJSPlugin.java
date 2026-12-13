@@ -1,5 +1,11 @@
 package com.lw.modularmachine.integration.kubejs;
 
+import com.lw.modularmachine.integration.kubejs.lifecycle.KubeJSRecipeLifecycleRegistration;
+import com.lw.modularmachine.integration.kubejs.machine.KubeJSMachineRegistration;
+import com.lw.modularmachine.integration.kubejs.recipe.KubeJSRecipeAdapterRegistration;
+import com.lw.modularmachine.integration.kubejs.recipe.KubeJSRecipeLoading;
+import com.lw.modularmachine.integration.kubejs.smart.KubeJSSmartInterfaceRegistration;
+import com.lw.modularmachine.integration.kubejs.upgrade.KubeJSUpgradeHandlerRegistration;
 import com.google.gson.JsonElement;
 import dev.latvian.mods.kubejs.core.RecipeManagerKJS;
 import dev.latvian.mods.kubejs.event.EventGroup;

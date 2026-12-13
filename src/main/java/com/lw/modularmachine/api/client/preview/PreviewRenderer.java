@@ -1,6 +1,6 @@
 package com.lw.modularmachine.api.client.preview;
 
-import com.lw.modularmachine.client.preview.CachedPreviewRenderer;
+import com.lw.modularmachine.client.preview.render.CachedPreviewRenderer;
 import net.minecraft.client.gui.GuiGraphics;
 
 /**

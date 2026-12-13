@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.search;
 
-import com.lw.modularmachine.machine.recipe.ResourceSelector;
+import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import java.util.Objects;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import net.minecraft.resources.ResourceLocation;

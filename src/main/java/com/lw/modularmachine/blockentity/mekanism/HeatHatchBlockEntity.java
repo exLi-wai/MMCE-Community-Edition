@@ -3,7 +3,7 @@ package com.lw.modularmachine.blockentity.mekanism;
 import com.lw.modularmachine.block.TickingRecipeHatchBlock;
 import com.lw.modularmachine.blockentity.BufferedRecipeHatchBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.registry.MachineRegistries;
 import mekanism.api.heat.HeatAPI;
 import mekanism.api.heat.IHeatHandler;

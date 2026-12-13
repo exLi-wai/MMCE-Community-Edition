@@ -2,7 +2,7 @@ package com.lw.modularmachine.gametest;
 
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
-import com.lw.modularmachine.machine.recipe.RecipeResourceRegressionGameTests;
+import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
 import com.lw.modularmachine.machine.structure.StructureService;
 import java.io.IOException;
 import java.nio.file.Files;

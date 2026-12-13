@@ -1,9 +1,18 @@
 package com.lw.modularmachine.integration.kubejs;
 
+import com.lw.modularmachine.integration.kubejs.client.KubeJSControllerClientBridge;
+import com.lw.modularmachine.integration.kubejs.client.KubeJSControllerClientRegistration;
+import com.lw.modularmachine.integration.kubejs.lifecycle.KubeJSRecipeLifecycleRegistration;
+import com.lw.modularmachine.integration.kubejs.machine.KubeJSMachineBuilder;
+import com.lw.modularmachine.integration.kubejs.machine.KubeJSMachineEventRegistration;
+import com.lw.modularmachine.integration.kubejs.machine.KubeJSMachineRegistration;
+import com.lw.modularmachine.integration.kubejs.recipe.KubeJSRecipeAdapterRegistration;
+import com.lw.modularmachine.integration.kubejs.smart.KubeJSSmartInterfaceRegistration;
+import com.lw.modularmachine.integration.kubejs.upgrade.KubeJSUpgradeHandlerRegistration;
 import com.lw.modularmachine.machine.recipe.RecipeScriptCallbacks;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.machine.upgrade.UpgradeScriptHandlers;
-import com.lw.modularmachine.machine.recipe.adapter.RecipeAdapterScriptSources;
+import com.lw.modularmachine.machine.recipe.adapter.definition.RecipeAdapterScriptSources;
 import com.lw.modularmachine.api.recipe.RecipeCommandActions;
 import dev.latvian.mods.kubejs.event.EventHandler;
 import dev.latvian.mods.kubejs.recipe.schema.RecipeSchemaRegistry;

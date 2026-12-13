@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.resource;
 
-import com.lw.modularmachine.machine.recipe.TickOutputWork;
+import com.lw.modularmachine.machine.recipe.execution.TickOutputWork;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;

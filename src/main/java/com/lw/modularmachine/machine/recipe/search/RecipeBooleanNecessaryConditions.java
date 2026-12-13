@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.api.recipe.RecipeSearchBinding;
-import com.lw.modularmachine.api.recipe.RecipeSearchCondition;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
 import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery;
 import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery.LeafMatcher;
 import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery.Presence;

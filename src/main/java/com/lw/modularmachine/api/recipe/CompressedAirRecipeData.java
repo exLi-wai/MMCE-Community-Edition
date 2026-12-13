@@ -72,7 +72,7 @@ public record CompressedAirRecipeData(java.util.List<Amount> inputs, java.util.L
       return new Amount(pressure, air, value);
     }
     public Amount {
-      com.lw.modularmachine.machine.recipe.ResourceSelector.require(selector);
+      com.lw.modularmachine.machine.recipe.routing.ResourceSelector.require(selector);
       if (!Float.isFinite(pressure) || pressure < -1 || pressure > 100 || air < 1) {
         throw new IllegalArgumentException("Invalid compressed air requirement");
       }

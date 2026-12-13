@@ -1,9 +1,9 @@
 package com.lw.modularmachine.gametest;
 
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
-import com.lw.modularmachine.machine.factory.FactoryThreadState.State;
-import com.lw.modularmachine.machine.factory.FactoryThreadState;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadState.State;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;

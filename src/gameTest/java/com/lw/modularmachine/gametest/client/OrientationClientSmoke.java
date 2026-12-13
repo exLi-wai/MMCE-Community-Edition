@@ -1,6 +1,6 @@
 package com.lw.modularmachine.gametest.client;
 
-import com.lw.modularmachine.block.MachineControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;

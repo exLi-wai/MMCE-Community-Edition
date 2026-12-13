@@ -1,12 +1,12 @@
 package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
-import com.lw.modularmachine.api.recipe.RecipeSearchExtensionId;
-import com.lw.modularmachine.api.recipe.RecipeSearchExtensionContract;
-import com.lw.modularmachine.api.recipe.RecipeSearchBinding;
-import com.lw.modularmachine.api.recipe.RecipeSearchBindingProvider;
-import com.lw.modularmachine.api.recipe.RecipeSearchCondition;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchExtensionId;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchExtensionContract;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchBindingProvider;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.recipe.search.index.item.ItemRecipeIndex;
@@ -25,7 +25,7 @@ import net.minecraft.resources.ResourceLocation;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
-import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.machine.component.PortKind;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.stream.Collectors;
@@ -82,9 +82,9 @@ public final class RecipeSearchExtensionRegistry {
 
   /**
    * Conditional catalyst rules can change every row in their declared target and
-   * IO.
+   * IO. Internal cross-package access for recipe orchestration.
    */
-  static boolean hasConditionalRule(MachineRecipe definition, RecipeModifier.Target target, RecipeModifier.Io io) {
+  public static boolean hasConditionalRule(MachineRecipe definition, RecipeModifier.Target target, RecipeModifier.Io io) {
     if (definition == null) {
       return false;
     }

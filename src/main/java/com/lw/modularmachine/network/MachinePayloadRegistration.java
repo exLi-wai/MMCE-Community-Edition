@@ -1,5 +1,19 @@
 package com.lw.modularmachine.network;
 
+import com.lw.modularmachine.network.appearance.MachineColorPayloads;
+import com.lw.modularmachine.network.appearance.MachineVisibilityPayloads;
+import com.lw.modularmachine.network.assembly.ProjectionLengthPayloads;
+import com.lw.modularmachine.network.assembly.ProjectionPayloads;
+import com.lw.modularmachine.network.catalog.MachineJeiPayloads;
+import com.lw.modularmachine.network.machine.ControllerGuiDataPayloads;
+import com.lw.modularmachine.network.machine.MachinePayloads;
+import com.lw.modularmachine.network.machine.ParallelControllerPayloads;
+import com.lw.modularmachine.network.port.GroupInputPayloads;
+import com.lw.modularmachine.network.port.NetworkPortPayloads;
+import com.lw.modularmachine.network.port.PatternProviderPayloads;
+import com.lw.modularmachine.network.selection.RangedSelectionExportPayloads;
+import com.lw.modularmachine.network.smart.SmartInterfacePayloads;
+import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
 import net.neoforged.bus.api.IEventBus;
 
 /** Common payload listeners, kept in their established registration order. */

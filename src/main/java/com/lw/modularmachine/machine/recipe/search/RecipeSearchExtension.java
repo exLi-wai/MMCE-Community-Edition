@@ -2,11 +2,11 @@ package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import net.minecraft.resources.ResourceLocation;
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import java.util.Set;
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.api.recipe.RecipeSearchExtensionContract;
-import com.lw.modularmachine.api.recipe.RecipeSearchBinding;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchExtensionContract;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
 
 /**
  * A typed recipe-search extension. Extensions describe how a recipe

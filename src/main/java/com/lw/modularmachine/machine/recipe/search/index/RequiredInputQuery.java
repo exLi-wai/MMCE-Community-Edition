@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.List;
-import com.lw.modularmachine.api.recipe.RecipeSearchCondition;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
 
 /** Binds an index to captured keys without losing the key type. */
 public final class RequiredInputQuery<K> implements ResourceInputQuery {

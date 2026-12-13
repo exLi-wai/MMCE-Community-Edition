@@ -1,5 +1,5 @@
 ServerEvents.tags('item', event => {
-  const probe = Java.loadClass('com.lw.modularmachine.integration.kubejs.KubeJSRecipeSearchGameTests')
+  const probe = Java.loadClass('com.lw.modularmachine.integration.kubejs.recipe.KubeJSRecipeSearchGameTests')
   event.add('mmcece_test:search_input', probe.tagMember())
 })
 

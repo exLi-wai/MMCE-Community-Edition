@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Collections;

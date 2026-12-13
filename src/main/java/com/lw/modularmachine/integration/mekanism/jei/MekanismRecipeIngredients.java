@@ -1,7 +1,7 @@
 package com.lw.modularmachine.integration.mekanism.jei;
 
-import com.lw.modularmachine.api.recipe.ChemicalRequirement;
-import com.lw.modularmachine.integration.jei.RecipeSlotTooltipRenderer;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
+import com.lw.modularmachine.integration.jei.recipe.RecipeSlotTooltipRenderer;
 import mekanism.api.MekanismAPI;
 import mekanism.api.chemical.ChemicalStack;
 import mekanism.client.recipe_viewer.jei.ChemicalStackRenderer;

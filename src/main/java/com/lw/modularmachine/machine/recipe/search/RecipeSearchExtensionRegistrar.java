@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.search;
 
-import com.lw.modularmachine.api.recipe.RecipeSearchBindingProvider;
-import com.lw.modularmachine.api.recipe.RecipeSearchExtensionId;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchBindingProvider;
+import com.lw.modularmachine.api.recipe.search.RecipeSearchExtensionId;
 
 /** Internal bridge from the public recipe API to the catalog-owned registry. */
 public final class RecipeSearchExtensionRegistrar {

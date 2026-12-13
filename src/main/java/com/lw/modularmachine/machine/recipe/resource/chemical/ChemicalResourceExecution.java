@@ -1,12 +1,12 @@
 package com.lw.modularmachine.machine.recipe.resource.chemical;
 
-import com.lw.modularmachine.api.recipe.ChemicalRecipeData;
-import com.lw.modularmachine.api.recipe.ChemicalRequirement;
-import com.lw.modularmachine.machine.recipe.ChemicalTransactions;
-import com.lw.modularmachine.machine.recipe.RecipeOutputClaims;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
+import com.lw.modularmachine.machine.recipe.execution.ChemicalTransactions;
+import com.lw.modularmachine.machine.recipe.execution.RecipeOutputClaims;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.TickOutputWork;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.TickOutputWork;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.machine.recipe.search.ChemicalOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.ChemicalResourceKey;

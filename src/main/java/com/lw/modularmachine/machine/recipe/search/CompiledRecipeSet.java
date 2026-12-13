@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputIndex;
-import com.lw.modularmachine.machine.recipe.RecipeOutputClaims;
+import com.lw.modularmachine.machine.recipe.execution.RecipeOutputClaims;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collection;

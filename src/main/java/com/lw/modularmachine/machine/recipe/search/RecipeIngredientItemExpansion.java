@@ -2,12 +2,12 @@ package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.ItemAllocationMode;
-import com.lw.modularmachine.machine.PortKind;
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
+import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.RecipeIngredientArrayResolution.Selection;
-import com.lw.modularmachine.machine.recipe.RecipeItemPreparation;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeIngredientArrayResolution.Selection;
+import com.lw.modularmachine.machine.recipe.execution.RecipeItemPreparation;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;

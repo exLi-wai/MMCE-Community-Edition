@@ -1,14 +1,14 @@
 package com.lw.modularmachine.client.recipe;
 
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
-import com.lw.modularmachine.api.recipe.EnvironmentRequirement;
+import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRequirement;
 import com.lw.modularmachine.api.recipe.KeyedAmountRecipeData;
 import com.lw.modularmachine.api.recipe.WorldPoolRecipeData;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout.Kind;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout.Part;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.integration.pneumaticcraft.CompressedAirGauge;
-import com.lw.modularmachine.machine.EmberHatchTier;
+import com.lw.modularmachine.machine.component.EmberHatchTier;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.util.client.gui.GuiPanelDraw;

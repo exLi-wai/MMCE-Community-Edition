@@ -6,7 +6,7 @@ ServerEvents.recipes(event => {
   recipe('mmcece_reload:edited', 20).addPreCheckHandler(ctx => {}).build()
   recipe('mmcece_reload:edited_disabled', 20).addPreCheckHandler(ctx => {}).build()
   recipe('mmcece_reload:removed', 20).addPreCheckHandler(ctx => {}).build()
-  const javaReader = Java.loadClass('com.lw.modularmachine.integration.kubejs.TypedRecipeReloadGameTests')
+  const javaReader = Java.loadClass('com.lw.modularmachine.integration.kubejs.recipe.TypedRecipeReloadGameTests')
   const duration = javaReader.addedRecipeDuration(event, 'mmcece_reload:edited')
   event.addedRecipes.forEach(entry => {
     if (String(entry.getId()) === 'mmcece_reload:edited') {

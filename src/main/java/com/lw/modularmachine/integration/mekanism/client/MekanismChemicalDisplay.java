@@ -1,6 +1,6 @@
 package com.lw.modularmachine.integration.mekanism.client;
 
-import com.lw.modularmachine.client.ChemicalDisplay;
+import com.lw.modularmachine.client.resource.ChemicalDisplay;
 import mekanism.api.MekanismAPI;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.network.chat.Component;
