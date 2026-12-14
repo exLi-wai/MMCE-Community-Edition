@@ -38,6 +38,10 @@ import net.minecraft.server.level.ServerLevel;
  * share one commit decision.
  */
 public final class RecipeRunEngine {
+  /**
+   * Fallback for non-observable output inventories after a definitive space miss.
+   */
+  public static final int OUTPUT_RECHECK_TICKS = 5;
 
   private long lastAttempt = Long.MIN_VALUE;
   private RecipeRunStatus status = RecipeRunStatus.IDLE;
@@ -86,6 +90,24 @@ public final class RecipeRunEngine {
 
   public RecipeRunStatus status() {
     return status;
+  }
+
+  /**
+   * Only a completed, blocked output plan may wait. Tick IO and pending work stay
+   * active.
+   */
+  public boolean waitingForOutputSpace() {
+    return status == RecipeRunStatus.OUTPUT_BLOCKED && work != null && work.run.pendingOutput();
+  }
+
+  public void restored() {
+    invalidate();
+    status = RecipeRunStatus.IDLE;
+  }
+
+  public void pauseForStructure() {
+    invalidate();
+    status = RecipeRunStatus.PAUSED;
   }
 
   public void started() {
@@ -340,13 +362,7 @@ public final class RecipeRunEngine {
     return applyResourceFailure(controller, run, tick, result, resource, null);
   }
 
-  private RecipeRunStatus applyResourceFailure(
-      MachineControllerBlockEntity controller,
-      FrozenRecipeRun run,
-      long tick,
-      RecipeRunStatus result,
-      RecipeLifecycleEvents.ResourceFailure resource,
-      RecipeExecutionTicket energyProof) {
+  private RecipeRunStatus applyResourceFailure(MachineControllerBlockEntity controller, FrozenRecipeRun run, long tick, RecipeRunStatus result, RecipeLifecycleEvents.ResourceFailure resource, RecipeExecutionTicket energyProof) {
     var decision = RecipeLifecyclePublisher.decideResourceFailure(controller, Optional.empty(), run, resource);
     if (controller.runningRecipe().orElse(null) != run
         || !controller.canCommitProduction()
@@ -403,11 +419,7 @@ public final class RecipeRunEngine {
     return stillUnavailable(controller, run, resource, null);
   }
 
-  private static boolean stillUnavailable(
-      MachineControllerBlockEntity controller,
-      FrozenRecipeRun run,
-      RecipeLifecycleEvents.ResourceFailure resource,
-      RecipeExecutionTicket energyProof) {
+  private static boolean stillUnavailable(MachineControllerBlockEntity controller, FrozenRecipeRun run, RecipeLifecycleEvents.ResourceFailure resource, RecipeExecutionTicket energyProof) {
     if (resource.type() != ResourceType.ENERGY) {
       return RecipeResourceExecutionRegistry.stillUnavailable(controller, List.of(run), resource.type());
     }
@@ -434,12 +446,21 @@ public final class RecipeRunEngine {
     return compatible;
   }
 
+  private RecipeRunStatus blockedOutput(Work active) {
+    if (!active.ticket.dependenciesCurrent()) {
+      clearWork();
+    }
+    return RecipeRunStatus.OUTPUT_BLOCKED;
+  }
+
   private RecipeRunStatus flush(MachineControllerBlockEntity controller, FrozenRecipeRun run, ServerLevel level) {
     if (!qualified(controller, run)) {
       clearWork();
       return RecipeRunStatus.PAUSED;
     }
-    if (work == null || work.run != run || !work.ticket.dependenciesCurrent()) {
+    // A definitive miss must recapture live space on wake, even for an external
+    // inventory without a reliable change stamp. The paid run owns the outputs.
+    if (work == null || work.run != run || waitingForOutputSpace() || !work.ticket.dependenciesCurrent()) {
       clearWork();
       var captured = RecipeExecutionTicket.captureOutputs(controller);
       if (captured.isEmpty()) {
@@ -457,7 +478,7 @@ public final class RecipeRunEngine {
       return RecipeRunStatus.OUTPUT_PLANNING;
     }
     if (active.fluidPlan.status() == RecipePlanner.Status.NO_MATCH) {
-      return RecipeRunStatus.OUTPUT_BLOCKED;
+      return blockedOutput(active);
     }
     var fluidAdditions = active.fluidPlan.additions();
     if (active.resourcePlan.status() != RecipePlanner.Status.SELECTED) {
@@ -468,7 +489,7 @@ public final class RecipeRunEngine {
       return RecipeRunStatus.OUTPUT_PLANNING;
     }
     if (active.resourcePlan.status() == RecipePlanner.Status.NO_MATCH) {
-      return RecipeRunStatus.OUTPUT_BLOCKED;
+      return blockedOutput(active);
     }
     var replacements = Map.<String, ItemOutputLayout.Replacement>of();
     if (active.planner != null) {
@@ -477,7 +498,7 @@ public final class RecipeRunEngine {
         return RecipeRunStatus.OUTPUT_PLANNING;
       }
       if (result.status() == RecipePlanner.Status.NO_MATCH) {
-        return RecipeRunStatus.OUTPUT_BLOCKED;
+        return blockedOutput(active);
       }
       // A selected plan may discard every optional output when no space remains.
       replacements = active.planner.prepare(active.ticket);

@@ -254,7 +254,11 @@ public final class RecipeCatalog {
   }
 
   boolean supportsLockedRestart() {
-    return !resourceSearches.externalStrategies() && !searchExtensions.external();
+    return !hasExternalSearchStrategies();
+  }
+
+  boolean hasExternalSearchStrategies() {
+    return resourceSearches.externalStrategies() || searchExtensions.external();
   }
 
   boolean hasProviderConditions(String recipeId) {
@@ -365,7 +369,7 @@ public final class RecipeCatalog {
         } else {
           physicalDiagnosticsComplete = false;
         }
-      } else if (!resourceSearches.externalStrategies() && !searchExtensions.external()) {
+      } else if (!hasExternalSearchStrategies()) {
         otherInputAnchors |= captured.inputs().hasAnchors();
       }
     }
@@ -376,8 +380,7 @@ public final class RecipeCatalog {
 
     boolean missingPhysicalInputs(Map<ItemResourceKey, Long> items, CandidateFilter filter) {
       if (!filter.transformedRanks.isEmpty()
-          || resourceSearches.externalStrategies()
-          || searchExtensions.external()
+          || hasExternalSearchStrategies()
           || !physicalDiagnosticsComplete
           || filter.firstRank >= recipes.size()) {
         return false;
@@ -434,7 +437,7 @@ public final class RecipeCatalog {
 
   RecipeExecutionTicket ticketForRecipe(RecipeExecutionTicket ticket, RecipeCandidate<ItemResourceKey> candidate, MachineRecipe definition) {
     // An extension may inspect any physical port, including undeclared roles.
-    return resourceSearches.externalStrategies() || searchExtensions.external() ? ticket : ticket.forRecipePorts(
+    return hasExternalSearchStrategies() ? ticket : ticket.forRecipePorts(
         RecipeResourceRequirements.forCandidate(
             this,
             candidate,

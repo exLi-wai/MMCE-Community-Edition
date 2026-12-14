@@ -17,6 +17,7 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.controller.MachineEventPublisher;
+import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.smart.SmartInterfaceAssignment;
 import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
@@ -240,11 +241,19 @@ public final class StructureService {
     if (!liveController(level, controller)) {
       if (previous != null && previous.controller == controller) {
         removeAnchor(state, previous);
+        if (controller instanceof ControllerServices.Host displaced
+            && level.hasChunkAt(controller.structurePosition())
+            && level.getBlockEntity(controller.structurePosition()) != controller) {
+          displaced.retireMachine();
+        }
       }
       return;
     }
     if (previous != null && previous.controller != controller) {
       removeAnchor(state, previous);
+      if (previous.controller instanceof ControllerServices.Host displaced) {
+        displaced.retireMachine();
+      }
     }
     StructureAnchor anchor = state.anchors.computeIfAbsent(key, ignored -> new StructureAnchor(controller));
     if (anchor.turning) {
@@ -975,8 +984,9 @@ public final class StructureService {
   @SubscribeEvent
   public static synchronized void onServerStopped(ServerStoppedEvent event) {
     RangedSelectionTask.stop();
-    LEVELS.values().forEach(StructureLevelState::clear);
+    var retiring = List.copyOf(LEVELS.values());
     LEVELS.clear();
+    retiring.forEach(StructureLevelState::clear);
     AsyncStructureWork.stop();
     REJECTED_RELOADS.clear();
     PENDING_DEFINITIONS.clear();

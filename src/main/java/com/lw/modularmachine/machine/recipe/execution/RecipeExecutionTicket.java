@@ -998,15 +998,31 @@ public final class RecipeExecutionTicket {
     return dependenciesCurrent(true);
   }
 
+  /**
+   * Only for scheduling a retry after a built-in search found no match. Keep
+   * every input group and pattern source in scope. FE transfers leave the port
+   * identity, capacity and transfer limit checks intact. Grants no payment
+   * authority.
+   */
+  public boolean builtinSearchMissCurrent() {
+    requireServerThread();
+    return patternSourcesCurrent()
+        && proof.builtinSearchMissCurrent(patternSource, recipePorts == null ? proof.ports : selectedPorts);
+  }
+
+  private boolean patternSourcesCurrent() {
+    return recipePorts != null
+        || patternSource != null
+        || proof.patternSources.stream().allMatch(PatternInputSource::current);
+  }
+
   private boolean dependenciesCurrent(boolean compareContents) {
     return dependenciesCurrent(compareContents, null);
   }
 
   private boolean dependenciesCurrent(boolean compareContents, RecipeTicketProof.PortImageFence portImageFence) {
     ServerThreadGuard.require(proof.level, "Recipe resource access");
-    return (recipePorts != null
-        || patternSource != null
-        || proof.patternSources.stream().allMatch(PatternInputSource::current))
+    return patternSourcesCurrent()
         && proof.matchesDependencies(
             patternSource,
             recipePorts == null ? proof.ports : selectedPorts,

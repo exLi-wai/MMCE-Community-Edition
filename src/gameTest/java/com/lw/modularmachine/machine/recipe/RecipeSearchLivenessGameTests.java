@@ -50,8 +50,7 @@ public final class RecipeSearchLivenessGameTests {
     var source = MachineRecipeJson.decode(json, registries);
     var members = new RecipeAdapterTags(Map.of(ResourceLocation.parse("test:search_input"), List.of(Items.DIRT)));
     var resolved = RecipeItemMatcherCompilation.resolve(source, members);
-    var input = resolved.resources().get(RecipeResourceDefinitions.ITEM)
-        .inputs().getFirst();
+    var input = resolved.resources().get(RecipeResourceDefinitions.ITEM).inputs().getFirst();
     helper.assertTrue(
         input.matcher().orElseThrow().matches(new ItemStack(Items.DIRT)),
         "Staged tag member did not resolve");
@@ -141,6 +140,19 @@ public final class RecipeSearchLivenessGameTests {
     // The shared fixture seeds two dirt. A two-to-three update now preserves
     // scoped quantity-only preparation, so capture an empty key domain here.
     port(helper, ticket, PortKind.ITEM_INPUT).inventory().setStackInSlot(0, ItemStack.EMPTY);
+    helper.assertTrue(
+        !RecipeSearch.wakesOnPortChange(catalog, PortKind.ENERGY_INPUT)
+            && !RecipeSearch.wakesOnPortChange(catalog, PortKind.ENERGY_OUTPUT)
+            && RecipeSearch.wakesOnPortChange(catalog, PortKind.ITEM_INPUT),
+        "The native catalog must wake on material changes and keep its retry deadline during FE transfers");
+    try (var charging = RecipeSearch.begin(owner, catalog).orElseThrow()) {
+      var energy = port(helper, ticket, PortKind.ENERGY_INPUT);
+      helper.assertTrue(energy.energy().receiveEnergy(1, false) == 1, "Energy fixture did not change");
+      var miss = searchToTerminal(helper, charging);
+      helper.assertTrue(
+          miss.status() == RecipePlanner.Status.NO_MATCH && !charging.resourcesChangedAtCompletion(),
+          "Charging alone forced a new search for the same missing input");
+    }
     var search = RecipeSearch.begin(owner, catalog).orElseThrow();
     port(helper, ticket, PortKind.ITEM_INPUT).inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
     var result = search.advance(1);
@@ -261,12 +273,8 @@ public final class RecipeSearchLivenessGameTests {
   public static void unrelated_fe_transfers_preserve_the_pure_search_context(GameTestHelper helper) {
     var original = RecipeResourceRegressionGameTests.build(helper, false);
     var roles = Set.of(
-        new RecipeResourceRequirements.RequiredPort(
-            PortKind.ITEM_INPUT,
-            ""),
-        new RecipeResourceRequirements.RequiredPort(
-            PortKind.ITEM_OUTPUT,
-            ""));
+        new RecipeResourceRequirements.RequiredPort(PortKind.ITEM_INPUT, ""),
+        new RecipeResourceRequirements.RequiredPort(PortKind.ITEM_OUTPUT, ""));
     var scoped = original.forRecipePorts(roles);
     var energy = port(helper, original, PortKind.ENERGY_INPUT);
     helper.assertTrue(energy.energy().receiveEnergy(1, false) == 1, "Energy fixture did not change");
@@ -274,6 +282,9 @@ public final class RecipeSearchLivenessGameTests {
     helper.assertTrue(scoped.preparationDependenciesCurrent(), "An unrelated FE port discarded recipe-scoped work");
     helper.assertTrue(scoped.preparationInvalidation().isEmpty(), "An unrelated FE port became the first failed fence");
     helper.assertTrue(!original.dependenciesCurrent(), "The old full ticket retained commit authority");
+    helper.assertTrue(original.builtinSearchMissCurrent(), "Charging alone invalidated the idle retry deadline");
+    port(helper, original, PortKind.ITEM_INPUT).inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
+    helper.assertTrue(!original.builtinSearchMissCurrent(), "A same-key item refill was hidden by an FE transfer");
     helper.succeed();
   }
 

@@ -55,6 +55,7 @@ public final class FactoryOutputEngine {
     int bindingIndex;
     boolean mismatched;
     boolean claimsReady;
+    boolean waitingForSpace;
     RecipePlanner.PaidOutputs<ItemResourceKey> itemClaims;
     RecipePlanner.PaidOutputs<FluidResourceKey> fluidClaims;
     RecipeExecutionTicket ticket;
@@ -225,10 +226,9 @@ public final class FactoryOutputEngine {
         ticket = null;
         return Result.PLANNING;
       }
-      if (!ticket.dependenciesCurrent()) {
-        close();
-        ticket = null;
-      }
+      waitingForSpace = ticket.dependenciesCurrent();
+      close();
+      ticket = null;
       return Result.BLOCKED;
     }
 
@@ -318,6 +318,9 @@ public final class FactoryOutputEngine {
 
     int budget = MachineConfig.FACTORY_OUTPUT_WORK.get();
     try {
+      // A completed miss released only the space plan. Keep frozen claims and
+      // the binding cursor, then capture a fresh inventory image on this visit.
+      work.waitingForSpace = false;
       budget -= work.captureClaims(level, registration, budget);
       if (work.mismatched) {
         return Result.STALE;
@@ -411,7 +414,8 @@ public final class FactoryOutputEngine {
     }
     Map<String, ItemOutputLayout.Replacement> replacements = work.itemPlanner == null ? Map.of() : work.itemPlanner
         .prepare(work.placementProof);
-    var additions = work.fluidPlanner == null ? Map.<String, FluidOutputLayout.Addition>of() : work.fluidPlanner.additions();
+    var additions = work.fluidPlanner == null ? Map.<String, FluidOutputLayout.Addition>of() : work.fluidPlanner
+        .additions();
     var checked = work.placementProof.currentForCommit();
     if (checked.isEmpty()) {
       return work.retryChanged();
@@ -514,6 +518,15 @@ public final class FactoryOutputEngine {
     fluidLeases.values().forEach(FactoryOutputEngine::publishFluid);
 
     return Result.COMMITTED;
+  }
+
+  /**
+   * A preparation exception or a lost ticket does not prove that space is
+   * missing.
+   */
+  public boolean waitingForSpace(String threadId, FactoryRunSet set) {
+    var work = workByThread.get(threadId);
+    return work != null && work.set == set && work.waitingForSpace;
   }
 
   private void discardThread(String threadId) {

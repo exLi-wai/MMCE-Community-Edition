@@ -1,6 +1,10 @@
 package com.lw.modularmachine.machine.factory.run;
 
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
+import com.lw.modularmachine.machine.recipe.execution.RecipeRunEngine;
+import com.lw.modularmachine.machine.controller.lifecycle.MachineComponent;
+import com.lw.modularmachine.machine.controller.lifecycle.MachineComponentManager;
+import com.lw.modularmachine.machine.controller.lifecycle.TickSubscription;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.execution.FactoryRunResourceResult;
 import com.lw.modularmachine.machine.recipe.execution.FactoryOutputEngine;
@@ -12,6 +16,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import com.lw.modularmachine.ModularMachine;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
@@ -23,11 +28,20 @@ import java.util.Objects;
  * Advances the factory's paid batches before new searches, sharing existing
  * resource committers.
  */
-public final class FactoryRunCoordinator {
+public final class FactoryRunCoordinator implements MachineComponent {
   private final FactoryThreadConfiguration threadConfiguration;
   private final FactoryRunState runState;
   private final Host host;
   private final FactoryOutputEngine outputEngine = new FactoryOutputEngine();
+  private record OutputRetry(FactoryRunSet batch, long after) {
+  }
+  private final Map<String, OutputRetry> outputRetries = new HashMap<>();
+  private List<String> activeThreads = List.of();
+  private boolean refreshThreads = true;
+  private long nextOutputCheck = Long.MAX_VALUE;
+  private TickSubscription runTick;
+  private long outputChanges;
+  private boolean formed;
   private record FailureKey(String thread, ResourceLocation recipe, String stage, Class<?> type) {
   }
   private record Report(long tick, long suppressed) {
@@ -85,10 +99,82 @@ public final class FactoryRunCoordinator {
    * changes.
    */
   public void invalidateOutput() {
+    resetWaits();
     outputEngine.invalidate();
   }
 
-  public void unloadOutput() {
+  @Override
+  public void onMachineLoad(MachineComponentManager manager) {
+    runTick = manager.subscription(this, MachineComponentManager.Stage.RUN);
+  }
+
+  @Override
+  public void onContextInvalidated() {
+    formed = false;
+    invalidateOutput();
+  }
+
+  @Override
+  public void onStructureFormed() {
+    formed = true;
+    resetWaits();
+    admissionChanged();
+  }
+
+  @Override
+  public void onStructurePending() {
+    runTick.unsubscribe();
+    onContextInvalidated();
+  }
+
+  @Override
+  public void onStructureInvalidated() {
+    onStructurePending();
+  }
+
+  @Override
+  public void onMachineReload() {
+    invalidateOutput();
+    admissionChanged();
+  }
+
+  public long occupancyRevision() {
+    return runState.occupancyRevision();
+  }
+
+  private void resetWaits() {
+    outputChanges++;
+    outputRetries.clear();
+    activeThreads = List.of();
+    refreshThreads = true;
+    nextOutputCheck = Long.MAX_VALUE;
+  }
+
+  public void wakeOutputs() {
+    if (outputRetries.isEmpty()) {
+      outputChanges++;
+      return;
+    }
+    resetWaits();
+    admissionChanged();
+  }
+
+  /**
+   * A different thread may have finished. Keep waits tied to the original paid
+   * set.
+   */
+  public void admissionChanged() {
+    refreshThreads = true;
+    if (runTick != null && !runState.view().isEmpty()) {
+      runTick.wakeUp();
+    }
+  }
+
+  @Override
+  public void onMachineUnload() {
+    formed = false;
+    runTick = null;
+    resetWaits();
     outputEngine.clear();
     failures.clear();
   }
@@ -101,15 +187,58 @@ public final class FactoryRunCoordinator {
     return !runState.runSet(threadId).isEmpty();
   }
 
-  public void advance() {
+  private void refreshActiveThreads(long now) {
+    nextOutputCheck = Long.MAX_VALUE;
+    outputRetries.entrySet().removeIf(
+        entry -> entry.getValue().after() <= now || entry.getValue().batch() != runState.runSet(entry.getKey()));
+    var active = new ArrayList<String>();
+    // Retain the authoritative map's order, including after inserts and rehashes.
+    for (var id : runState.view().keySet()) {
+      var thread = threadConfiguration.scheduler().channel(id);
+      if (thread == null || !thread.enabled()) {
+        continue;
+      }
+      var retry = outputRetries.get(id);
+      if (retry == null) {
+        active.add(id);
+      } else {
+        nextOutputCheck = Math.min(nextOutputCheck, retry.after());
+      }
+    }
+    activeThreads = active;
+    refreshThreads = false;
+  }
+
+  /** Only active channels enter this tick's immutable visit snapshot. */
+  public boolean advance() {
+    long now = host.gameTime();
+    if (!formed || !runTick.claim(now)) {
+      return false;
+    }
     if (!host.confirmed()) {
-      outputEngine.invalidate();
-      return;
+      runTick.wakeUp();
+      return false;
     }
-    // Capture values too: replacing a run set changes the live map entry.
-    for (var entry : runState.view().entrySet().stream().map(Map.Entry::copyOf).toList()) {
+    if (refreshThreads || now >= nextOutputCheck) {
+      refreshActiveThreads(now);
+    }
+    boolean continuing = false;
+    // Capture values too. A commit can replace the live map entry.
+    var visits = activeThreads.stream().map(id -> Map.entry(id, runState.runSet(id))).toList();
+    for (var entry : visits) {
       advanceThread(entry);
+      if (!formed || runTick == null) {
+        return true;
+      }
+      String id = entry.getKey();
+      if (!runState.runSet(id).runs().isEmpty() && !outputRetries.containsKey(id)) {
+        continuing = true;
+      } else {
+        refreshThreads = true;
+      }
     }
+    runTick.scheduleServerTick(continuing ? now + 1 : nextOutputCheck);
+    return true;
   }
 
   private void advanceThread(Map.Entry<String, FactoryRunSet> entry) {
@@ -120,7 +249,8 @@ public final class FactoryRunCoordinator {
     }
     if (entry.getValue().runs().isEmpty()) {
       if (entry.getValue().hasRejectedEntries()) {
-        threadConfiguration.updateThreadState(threadId, FactoryThreadState.State.INVALID, FactoryThreadState.Reason.CHECK_ERROR);
+        threadConfiguration
+            .updateThreadState(threadId, FactoryThreadState.State.INVALID, FactoryThreadState.Reason.CHECK_ERROR);
       }
       return;
     }
@@ -138,7 +268,9 @@ public final class FactoryRunCoordinator {
     }
     if (!active.isEmpty() && !host.completionOutputsReady(active)) {
       threadConfiguration.updateThreadState(
-          thread.threadId(), FactoryThreadState.State.WAITING, FactoryThreadState.Reason.RESOURCE_PLANNING);
+          thread.threadId(),
+          FactoryThreadState.State.WAITING,
+          FactoryThreadState.Reason.RESOURCE_PLANNING);
       return;
     }
     if (entry.getValue().runs().size() > 1
@@ -232,7 +364,15 @@ public final class FactoryRunCoordinator {
     if (thread == null || completed == null || !completed.allPendingOutput()) {
       return;
     }
+    long observed = outputChanges;
     var result = advanceOutput(threadId, completed);
+    if (result == FactoryOutputEngine.Result.BLOCKED
+        && observed == outputChanges
+        && outputEngine.waitingForSpace(threadId, completed)) {
+      long after = host.gameTime() + RecipeRunEngine.OUTPUT_RECHECK_TICKS;
+      outputRetries.put(threadId, new OutputRetry(completed, after));
+      nextOutputCheck = Math.min(nextOutputCheck, after);
+    }
     switch (result) {
       case PLANNING -> threadConfiguration.updateThreadState(
           thread.threadId(),
@@ -248,7 +388,8 @@ public final class FactoryRunCoordinator {
           FactoryThreadState.Reason.STALE_RESOURCES);
       case COMMITTED -> {
         boolean rejected = runState.runSet(threadId).hasRejectedEntries();
-        threadConfiguration.updateThreadState(thread.threadId(),
+        threadConfiguration.updateThreadState(
+            thread.threadId(),
             rejected ? FactoryThreadState.State.INVALID : FactoryThreadState.State.IDLE,
             rejected ? FactoryThreadState.Reason.CHECK_ERROR : FactoryThreadState.Reason.NONE);
       }

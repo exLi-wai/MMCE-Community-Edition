@@ -15,8 +15,25 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.fml.event.config.ModConfigEvent;
 
 public final class MachineConfig {
+  private static volatile long revision;
+
+  /**
+   * Config callbacks publish a signal only. Controller work stays on the server
+   * thread.
+   */
+  public static void reloaded(ModConfigEvent.Reloading event) {
+    if (event.getConfig().getSpec() == SPEC) {
+      revision++;
+    }
+  }
+
+  public static long revision() {
+    return revision;
+  }
+
   // A single ordinary output bus must fit the existing output planner budget.
   public static final int MAX_ITEM_BUS_SLOTS = 1024;
   // Retain inventories saved before the configurable bus limit was reduced.
@@ -182,7 +199,10 @@ public final class MachineConfig {
     builder.translation("mmcece.config.upgrade_bus").push("upgrade_bus");
     var busSlots = new LinkedHashMap<String, ModConfigSpec.IntValue>();
     for (var tier : UpgradeBusTier.values()) {
-      busSlots.put(tier.path(), builder.translation("mmcece.config.upgrade_bus." + tier.path()).defineInRange(tier.path(), tier.slots(), 1, 18));
+      busSlots.put(
+          tier.path(),
+          builder.translation("mmcece.config.upgrade_bus." + tier.path())
+              .defineInRange(tier.path(), tier.slots(), 1, 18));
     }
     UPGRADE_BUS_SLOTS = Map.copyOf(busSlots);
     builder.pop();
@@ -191,8 +211,7 @@ public final class MachineConfig {
     ESSENTIA_OUTPUT_CAPACITY = addonCapacity(
         builder,
         "essentia_output",
-        "Ordinary output hatch capacity in essentia units."
-    )
+        "Ordinary output hatch capacity in essentia units.")
         .defineInRange("essentia_output", 4_096, 1, MAX_ESSENTIA_OUTPUT_CAPACITY);
     ESSENTIA_OUTPUT_FULL_ACTION = builder.translation("mmcece.config.addon_hatch.essentia_output_full_action").comment(
         "Ordinary essentia output hatch overflow: halt, spill_random (one unit per tick), or spill_all (the entire excess on output).")
@@ -377,7 +396,8 @@ public final class MachineConfig {
   }
 
   private static ModConfigSpec.Builder addonCapacity(ModConfigSpec.Builder builder, String key, String comment) {
-    return builder.translation("mmcece.config.addon_hatch." + key).comment(comment, "Re-enter the world after changing. Keep client and server values matching.").worldRestart();
+    return builder.translation("mmcece.config.addon_hatch." + key)
+        .comment(comment, "Re-enter the world after changing. Keep client and server values matching.").worldRestart();
   }
 
   private static <T extends Number> T configuredCapacity(ModConfigSpec.ConfigValue<T> value) {
@@ -389,7 +409,9 @@ public final class MachineConfig {
     builder.translation("mmcece.config." + section).push(section);
     var values = new LinkedHashMap<String, ModConfigSpec.IntValue>();
     for (var tier : HatchTier.ITEMS) {
-      values.put(tier.name(), builder.translation("mmcece.config." + section + "." + tier.name()).comment(
+      values.put(
+          tier.name(),
+          builder.translation("mmcece.config." + section + "." + tier.name()).comment(
               "Number of item slots for this bus tier and direction. Each slot keeps its original stack limit, up to 64 items.",
               "Re-enter the world after changing. Existing stored items are preserved when reducing the slot count.")
               .worldRestart().defineInRange(tier.name(), (int) tier.capacity(), 1, MAX_ITEM_BUS_SLOTS));
@@ -405,7 +427,10 @@ public final class MachineConfig {
     for (var tier : tiers) {
       long fallback = transfer ? Math.max(1, tier.transferLimit()) : tier.capacity();
       int value = (int) Math.min(Integer.MAX_VALUE, fallback);
-      values.put(tier.name(), builder.translation("mmcece.config." + section + "." + tier.name()).defineInRange(tier.name(), value, 1, max));
+      values.put(
+          tier.name(),
+          builder.translation("mmcece.config." + section + "." + tier.name())
+              .defineInRange(tier.name(), value, 1, max));
     }
     builder.pop();
     return Map.copyOf(values);
@@ -421,7 +446,9 @@ public final class MachineConfig {
     builder.translation("mmcece.config.chemical_hatch").push("chemical_hatch");
     var values = new LinkedHashMap<String, ModConfigSpec.LongValue>();
     for (var tier : HatchTier.CHEMICALS) {
-      values.put(tier.name(), builder.translation("mmcece.config.chemical_hatch." + tier.name()).comment(
+      values.put(
+          tier.name(),
+          builder.translation("mmcece.config.chemical_hatch." + tier.name()).comment(
               "Chemical tank capacity in mB, independent of fluid hatch settings. Re-enter the world after changing.")
               .worldRestart().defineInRange(tier.name(), tier.capacity(), 1L, Long.MAX_VALUE));
     }
@@ -435,7 +462,9 @@ public final class MachineConfig {
     var values = new LinkedHashMap<String, ModConfigSpec.LongValue>();
     for (var tier : HatchTier.ENERGY) {
       long fallback = transfer ? Math.max(1, tier.transferLimit()) : tier.capacity();
-      values.put(tier.name(), builder.translation("mmcece.config." + section + "." + tier.name()).comment(
+      values.put(
+          tier.name(),
+          builder.translation("mmcece.config." + section + "." + tier.name()).comment(
               "Internal FE amount; reload the world to rebuild existing block entity buffers after changing this value.")
               .worldRestart().defineInRange(tier.name(), fallback, 1L, maximum));
     }

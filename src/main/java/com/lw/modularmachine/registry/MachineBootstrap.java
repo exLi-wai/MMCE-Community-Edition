@@ -46,6 +46,7 @@ public final class MachineBootstrap {
   }
 
   private static void registerModListeners(IEventBus modEventBus) {
+    modEventBus.addListener(MachineConfig::reloaded);
     modEventBus.addListener(DedicatedControllerResources::register);
     MachinePayloadRegistration.registerListeners(modEventBus);
     modEventBus.addListener(MachineCapabilities::register);

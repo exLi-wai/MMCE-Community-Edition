@@ -25,6 +25,8 @@ import java.util.Objects;
 public final class FactoryRunState {
   private final FactoryThreadConfiguration threadConfiguration;
   private final Host host;
+  private long occupancyRevision;
+
   private final Map<String, FactoryRunSet> runSets = new HashMap<>();
   private final Map<String, FactoryRunSet> view = Collections.unmodifiableMap(runSets);
   private final Set<String> startingThreads = new HashSet<>();
@@ -55,6 +57,13 @@ public final class FactoryRunState {
     return view;
   }
 
+  /**
+   * A scheduling hint only. No callbacks from inside a lease or before resolve.
+   */
+  public long occupancyRevision() {
+    return occupancyRevision;
+  }
+
   public Set<String> startingThreads() {
     return startingView;
   }
@@ -69,6 +78,7 @@ public final class FactoryRunState {
 
   public void clearRuns() {
     runSets.clear();
+    occupancyRevision++;
   }
 
   public void clearStarts() {
@@ -116,6 +126,7 @@ public final class FactoryRunState {
       throw new IllegalArgumentException("Batch exceeds current factory thread parallel limit");
     }
     runSets.put(threadId, runSets.getOrDefault(threadId, FactoryRunSet.empty()).addAll(runs));
+    occupancyRevision++;
   }
 
   public void finishRunStart(String threadId, boolean committed) {
@@ -135,6 +146,7 @@ public final class FactoryRunState {
     runSets.put(threadId, set.remove(expected.runId()));
     if (runSets.get(threadId).isEmpty()) {
       runSets.remove(threadId);
+      occupancyRevision++;
     }
     return true;
   }
@@ -163,6 +175,7 @@ public final class FactoryRunState {
     var retained = expected.withoutRuns();
     if (retained.isEmpty()) {
       runSets.remove(threadId);
+      occupancyRevision++;
     } else {
       runSets.put(threadId, retained);
     }
@@ -192,6 +205,7 @@ public final class FactoryRunState {
     }
     if (replacement.isEmpty()) {
       runSets.remove(threadId);
+      occupancyRevision++;
     } else {
       runSets.put(threadId, replacement);
     }
@@ -249,14 +263,15 @@ public final class FactoryRunState {
     var recovered = new HashMap<String, FactoryRunSet>();
     for (var entry : entries.entrySet()) {
       var thread = threadConfiguration.scheduler().channel(entry.getKey());
-      recovered.put(entry.getKey(), FactoryRunSetCodec.read(entry.getValue(), registries, thread.machineId(), duplicates));
+      recovered
+          .put(entry.getKey(), FactoryRunSetCodec.read(entry.getValue(), registries, thread.machineId(), duplicates));
     }
     runSets.clear();
     runSets.putAll(recovered);
+    occupancyRevision++;
     for (var entry : recovered.entrySet()) {
       if (entry.getValue().runs().isEmpty()) {
-        threadConfiguration.updateThreadState(
-            entry.getKey(), FactoryThreadState.State.INVALID, FactoryThreadState.Reason.CHECK_ERROR);
+        threadConfiguration.updateThreadState(entry.getKey(), FactoryThreadState.State.INVALID, FactoryThreadState.Reason.CHECK_ERROR);
       } else {
         threadConfiguration.restoreRunningThread(entry.getKey());
       }

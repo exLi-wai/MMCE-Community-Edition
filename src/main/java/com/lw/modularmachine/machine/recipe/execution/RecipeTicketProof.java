@@ -11,6 +11,7 @@ import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity.Snapshot;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity;
 import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.structure.StructureService;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -127,10 +128,13 @@ final class RecipeTicketProof {
         patternSource,
         contents,
         compareContents,
-        preparation,
+        preparation ? Validation.PREPARATION : Validation.EXACT,
         portImageFence,
-        preparationOutputKeys,
-        false);
+        preparationOutputKeys);
+  }
+
+  boolean builtinSearchMissCurrent(PatternInputSource patternSource, List<RecipePortSnapshot> contents) {
+    return firstInvalidation(patternSource, contents, true, Validation.SEARCH_MISS, null, null) == null;
   }
 
   /**
@@ -138,10 +142,22 @@ final class RecipeTicketProof {
    * authority.
    */
   Invalidation preparationContextInvalidation(PatternInputSource patternSource, List<RecipePortSnapshot> contents) {
-    return firstInvalidation(patternSource, contents, false, false, null, null, true);
+    return firstInvalidation(patternSource, contents, false, Validation.CONTEXT, null, null);
   }
 
-  private Invalidation firstInvalidation(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents, boolean preparation, PortImageFence portImageFence, Set<ItemResourceKey> preparationOutputKeys, boolean contextOnly) {
+  private enum Validation {
+    EXACT,
+    PREPARATION,
+    CONTEXT,
+    SEARCH_MISS;
+
+    boolean usesPreparationStamp(RecipePortSnapshot port) {
+      return this == PREPARATION || this == SEARCH_MISS && port.kind().resource() == ResourceType.ENERGY;
+    }
+  }
+
+  private Invalidation firstInvalidation(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents, Validation validation, PortImageFence portImageFence, Set<ItemResourceKey> preparationOutputKeys) {
+    boolean contextOnly = validation == Validation.CONTEXT;
     if (patternSource != null && !(contextOnly ? patternSource.contextCurrent() : patternSource.current())) {
       return invalid(Fence.PATTERN_SOURCE);
     }
@@ -182,7 +198,7 @@ final class RecipeTicketProof {
       portImageFence.reject();
       return new Invalidation(Fence.PORT_STAMP, "", portImageFence.expectedPortCount(), contents.size());
     }
-    long[] itemRevisions = preparation ? new long[contents.size()] : null;
+    long[] itemRevisions = validation == Validation.PREPARATION ? new long[contents.size()] : null;
     if (itemRevisions != null) {
       for (int index = 0; index < contents.size(); index++) {
         var port = contents.get(index);
@@ -192,7 +208,9 @@ final class RecipeTicketProof {
     if (compareContents) {
       for (int index = 0; index < contents.size(); index++) {
         var port = contents.get(index);
-        if (!(preparation ? port.matchesPreparation(level, preparationOutputKeys) : port.matches(level))) {
+        boolean projected = validation.usesPreparationStamp(port);
+        boolean current = projected ? port.matchesPreparation(level, preparationOutputKeys) : port.matches(level);
+        if (!current) {
           return portInvalid(Fence.PORT_CONTENTS, port);
         }
         if (portImageFence != null && !portImageFence.matches(index, port)) {
@@ -208,8 +226,10 @@ final class RecipeTicketProof {
       boolean current;
       if (contextOnly) {
         current = port.preparationContextStampCurrent(level);
+      } else if (validation.usesPreparationStamp(port)) {
+        current = port.samePreparationStamp(level, preparationOutputKeys);
       } else {
-        current = preparation ? port.samePreparationStamp(level, preparationOutputKeys) : port.sameLiveStamp(level);
+        current = port.sameLiveStamp(level);
       }
       if (!current || !port.patternInput() && port.identity().resourceTransactionInProgress()) {
         return portInvalid(Fence.PORT_STAMP, port);

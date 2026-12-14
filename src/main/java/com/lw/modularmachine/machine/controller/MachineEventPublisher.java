@@ -74,6 +74,11 @@ public final class MachineEventPublisher {
     return activeOwner == owner;
   }
 
+  /** Keep the weak tick fence across a same-instance unload and reload. */
+  public static void forgetStructure(StructureService.StructureSubject owner) {
+    STRUCTURES.remove(owner);
+  }
+
   public static void clear() {
     HANDLERS.clear();
     STRUCTURES.clear();

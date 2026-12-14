@@ -209,6 +209,7 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
     bindings.put(key, next);
     revision++;
     setChanged();
+    controller.wakeRecipeSearch();
     if (SmartInterfaceEventPublisher.hasListeners()) {
       var staged = pendingNotifications.get(controller.structurePosition());
       var before = staged == null ? Optional.ofNullable(previousBinding) : staged.before();
@@ -399,6 +400,7 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
     bindings.put(key, next);
     revision++;
     setChanged();
+    owner.wakeRecipeSearch();
     if (SmartInterfaceEventPublisher.hasListeners()) {
       SmartInterfaceEventPublisher.publish(
           this,

@@ -22,6 +22,7 @@ import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
 import com.lw.modularmachine.machine.structure.StructureService;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
@@ -707,6 +708,15 @@ public final class RecipeSearch implements AutoCloseable {
     return threadId;
   }
 
+  /**
+   * Built-in search checks FE port roles and selectors. Payment checks stored FE,
+   * so transfers can leave the scheduled retry in place. External strategies may
+   * inspect any port's current amount.
+   */
+  public static boolean wakesOnPortChange(RecipeCatalog catalog, PortKind kind) {
+    return kind.resource() != ResourceType.ENERGY || catalog != null && catalog.hasExternalSearchStrategies();
+  }
+
   public static Optional<RecipeSearch> begin(MachineControllerBlockEntity controller, RecipeCatalog catalog) {
     return begin(controller, catalog, (IndexContinuation) null);
   }
@@ -877,7 +887,9 @@ public final class RecipeSearch implements AutoCloseable {
       // A finite snapshot pass may finish while resources move. Its obsolete
       // negative proof cannot be cached, but enumeration has not lost context.
       if (result.status() == RecipePlanner.Status.NO_MATCH) {
-        resourcesChangedAtCompletion = !ticket.dependenciesCurrent();
+        boolean current = catalog.hasExternalSearchStrategies() ? ticket.dependenciesCurrent() : ticket
+            .builtinSearchMissCurrent();
+        resourcesChangedAtCompletion = !current;
         if (resourcesChangedAtCompletion) {
           inputMiss = null;
         }
@@ -1222,7 +1234,10 @@ public final class RecipeSearch implements AutoCloseable {
   }
 
   private IndexGroupState indexGroupState() {
-    return indexedItemCandidates == null ? null : new IndexGroupState(ticket.inputGroup(), indexedItemCandidates, indexedItemKeys);
+    return indexedItemCandidates == null ? null : new IndexGroupState(
+        ticket.inputGroup(),
+        indexedItemCandidates,
+        indexedItemKeys);
   }
 
   /** Retain a terminal proof; a later visit only rechecks its inputs. */

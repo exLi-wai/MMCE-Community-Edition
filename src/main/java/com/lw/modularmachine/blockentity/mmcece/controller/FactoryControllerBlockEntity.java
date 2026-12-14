@@ -13,13 +13,12 @@ import com.lw.modularmachine.machine.appearance.ControllerAppearance;
 import com.lw.modularmachine.machine.appearance.MachineComponentType;
 import com.lw.modularmachine.machine.controller.GenericControllerDiscovery;
 import com.lw.modularmachine.machine.controller.script.ControllerScriptState;
-import com.lw.modularmachine.machine.controller.script.ControllerScriptStateOwner;
+import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
+import com.lw.modularmachine.machine.controller.lifecycle.MachineComponentManager;
 import com.lw.modularmachine.machine.controller.script.ControllerVisualData;
 import com.lw.modularmachine.machine.controller.script.ControllerVisualDataSync;
 import com.lw.modularmachine.machine.controller.ownership.ControllerOwnershipState;
 import com.lw.modularmachine.machine.recipe.command.ControllerCommandState;
-import com.lw.modularmachine.machine.recipe.command.ControllerCommandSubject;
-import com.lw.modularmachine.machine.recipe.command.RecipeCommandService;
 import com.lw.modularmachine.machine.controller.ownership.ControllerOwnershipService;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
 import com.lw.modularmachine.machine.factory.run.FactoryRunState;
@@ -34,7 +33,6 @@ import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions.Result;
 import com.lw.modularmachine.machine.upgrade.UpgradeRuntimeWork;
 import com.lw.modularmachine.machine.upgrade.UpgradeStartCosts;
-import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
 import com.lw.modularmachine.machine.upgrade.UpgradeStartState;
 import com.lw.modularmachine.machine.orientation.ControllerPlacementData;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
@@ -93,7 +91,7 @@ import com.lw.modularmachine.machine.recipe.execution.RecipeTickPreparation;
 import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
 import java.util.HashSet;
 
-public final class FactoryControllerBlockEntity extends BlockEntity implements MenuProvider, UpgradeBusOwner, ControllerScriptStateOwner, ControllerCommandSubject {
+public final class FactoryControllerBlockEntity extends BlockEntity implements MenuProvider, ControllerServices.Host {
   private static final int FACTORY_SCHEMA = 7;
   private final ControllerMetrics metrics = new ControllerMetrics();
   private final RecipeExecutionTicket.TickCache tickResourceTickets = new RecipeExecutionTicket.TickCache();
@@ -102,7 +100,8 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     return tickResourceTickets;
   }
 
-  private final FactoryThreadConfiguration threadConfiguration = new FactoryThreadConfiguration(new ThreadConfigurationHost());
+  private final FactoryThreadConfiguration threadConfiguration = new FactoryThreadConfiguration(
+      new ThreadConfigurationHost());
   private boolean persistentStateValid = true;
   private CompoundTag opaqueFactoryState;
   private ControllerScriptState controllerScriptState = ControllerScriptState.empty();
@@ -113,18 +112,47 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   private PatternRunSources patternRunSources = new PatternRunSources();
   private final GenericControllerDiscovery genericDiscovery = new GenericControllerDiscovery();
   private ResourceLocation machineId = ControllerPlacementData.UNBOUND_MACHINE;
-  private final ControllerBlueprintInventory blueprintInventory = new ControllerBlueprintInventory(this::checkBlueprintWrite, this::blueprintChanged);
+  private final ControllerBlueprintInventory blueprintInventory = new ControllerBlueprintInventory(
+      this::checkBlueprintWrite,
+      this::blueprintChanged);
   private StructureService.Registration registration;
   private VerificationState detachedState = VerificationState.PENDING;
   private VerificationFailure detachedFailure = VerificationFailure.UNVERIFIED;
-  private final FactorySearchCoordinator searchCoordinator = new FactorySearchCoordinator(threadConfiguration, new SearchHost());
+  private final FactorySearchCoordinator searchCoordinator = new FactorySearchCoordinator(
+      threadConfiguration,
+      new SearchHost());
   private final FactoryRunState runState = new FactoryRunState(threadConfiguration, new RunStateHost());
-  private final FactoryUpgradeSources upgrades = new FactoryUpgradeSources(this, threadConfiguration, new UpgradeSourcesHost());
+  private final FactoryUpgradeSources upgrades = new FactoryUpgradeSources(
+      this,
+      threadConfiguration,
+      new UpgradeSourcesHost());
   private final UpgradeRuntimeWork runtimeUpgrades = new UpgradeRuntimeWork(this);
-  private final FactoryRunCoordinator runCoordinator = new FactoryRunCoordinator(threadConfiguration, runState, new RunHost());
-  private final FactoryExecutionCoordinator execution = new FactoryExecutionCoordinator(threadConfiguration, upgrades, runCoordinator, searchCoordinator, metrics, new ExecutionHost());
+  private final FactoryRunCoordinator runCoordinator = new FactoryRunCoordinator(
+      threadConfiguration,
+      runState,
+      new RunHost());
+  private final FactoryExecutionCoordinator execution = new FactoryExecutionCoordinator(
+      threadConfiguration,
+      upgrades,
+      runCoordinator,
+      searchCoordinator,
+      metrics,
+      new ExecutionHost());
+
+  private final ControllerServices services = new ControllerServices(this, this::prepareMachineLoad);
+  private final MachineComponentManager components = new MachineComponentManager(
+      services,
+      genericDiscovery,
+      upgrades,
+      runtimeUpgrades,
+      runCoordinator,
+      execution);
 
   private final class ExecutionHost implements FactoryExecutionCoordinator.Host {
+    @Override
+    public void appearanceChanged() {
+      services.appearanceChanged();
+    }
 
     @Override
     public RecipeCatalog catalog() {
@@ -144,6 +172,10 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   }
 
   private final class UpgradeSourcesHost implements FactoryUpgradeSources.Host {
+    @Override
+    public long occupancyRevision() {
+      return runState.occupancyRevision();
+    }
 
     @Override
     public boolean confirmed() {
@@ -303,7 +335,9 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     public void requireLoadAllowed() {
       if (level instanceof ServerLevel server) {
         ServerThreadGuard.require(server, "Factory load");
-        if (UpgradeLifecyclePublisher.isDispatchingAny() || SmartInterfaceEventPublisher.isDispatching() || !runState.startingThreads().isEmpty()) {
+        if (UpgradeLifecyclePublisher.isDispatchingAny()
+            || SmartInterfaceEventPublisher.isDispatching()
+            || !runState.startingThreads().isEmpty()) {
           throw new IllegalStateException("Factory load during an active upgrade callback or startup");
         }
       }
@@ -364,15 +398,11 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
 
     @Override
     public RecipeSearch beginSearch(String threadId, RecipeCatalog catalog, Set<String> allowed, RecipeSearch.LockedRestart restart) {
-      return RecipeSearch.beginFactory(FactoryControllerBlockEntity.this, threadId, catalog, allowed, restart).orElse(null);
+      return RecipeSearch.beginFactory(FactoryControllerBlockEntity.this, threadId, catalog, allowed, restart)
+          .orElse(null);
     }
     @Override
-    public RecipeSearch beginSearch(
-        String threadId,
-        RecipeCatalog catalog,
-        Set<String> allowed,
-        RecipeSearch.LockedRestart restart,
-        RecipeSearch.IndexContinuation continuation) {
+    public RecipeSearch beginSearch(String threadId, RecipeCatalog catalog, Set<String> allowed, RecipeSearch.LockedRestart restart, RecipeSearch.IndexContinuation continuation) {
       return RecipeSearch
           .beginFactory(FactoryControllerBlockEntity.this, threadId, catalog, allowed, restart, continuation)
           .orElse(null);
@@ -425,7 +455,9 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
 
     @Override
     public boolean current() {
-      return !isRemoved() && level.hasChunkAt(worldPosition) && level.getBlockEntity(worldPosition) == FactoryControllerBlockEntity.this;
+      return !structureRemoved()
+          && level.hasChunkAt(worldPosition)
+          && level.getBlockEntity(worldPosition) == FactoryControllerBlockEntity.this;
     }
 
     @Override
@@ -537,32 +569,39 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     return ownership;
   }
 
-
   public PatternRunSources patternRunSources() {
     return patternRunSources;
   }
 
-
   public void patternResourcesChanged() {
-    if (level instanceof ServerLevel server) {
+    if (components.loaded() && level instanceof ServerLevel server) {
       if (!server.getServer().isSameThread()) {
         throw new IllegalStateException("Pattern resource notification outside server thread");
       }
       // Wake idle retries; in-flight searches retain their bounded progress and
       // invalidate themselves only when their actual dependencies change.
-      searchCoordinator.wakeRetries();
+      wakeRecipeSearch();
       setChanged();
     }
   }
 
   @Override
   public void wakeRecipeSearch() {
-    searchCoordinator.wakeRetries();
+    if (components.loaded()) {
+      searchCoordinator.wakeRetries();
+      runCoordinator.wakeOutputs();
+      services.appearanceChanged();
+    }
   }
 
   @Override
   public void wakeRecipeSearch(MachinePortBlockEntity port) {
-    searchCoordinator.wakeRetries(port);
+    if (components.loaded()) {
+      searchCoordinator.wakeRetries(port);
+      if (!port.kind().isInput()) {
+        runCoordinator.wakeOutputs();
+      }
+    }
   }
 
   @Override
@@ -595,16 +634,17 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   @Override
   public void onLoad() {
     super.onLoad();
-    if (level instanceof ServerLevel
-        && blueprintInventory.machine() != null
-        && !blueprintInventory.machine().equals(machineId)) {
+    if (!(level instanceof ServerLevel) || components.loaded() || isRemoved()) {
+      return;
+    }
+    components.load();
+    refreshAppearanceState();
+  }
+
+  private void prepareMachineLoad() {
+    if (blueprintInventory.machine() != null && !blueprintInventory.machine().equals(machineId)) {
       threadConfiguration.configureMachine(blueprintInventory.machine());
     }
-    StructureService.register(this);
-    refreshAppearanceState();
-    RecipeCommandService.schedule(this);
-    ControllerVisualDataSync.schedule(this);
-
   }
 
   @Override
@@ -646,24 +686,21 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     super.onChunkUnloaded();
   }
 
-  private void detachRuntime() {
-    tickResourceTickets.clear();
-    TickOutputWork.forget(this);
-    ControllerVisualDataSync.remove(this);
-    clientVisualData = null;
-    PatternProductionService.invalidate(this);
-    RecipeCommandService.unschedule(this);
-    genericDiscovery.clear();
-    runtimeUpgrades.clear();
-    upgrades.clearDiscovery();
-    upgrades.clearBuses();
-    searchCoordinator.invalidate();
-    runState.clearRuns();
-    runCoordinator.unloadOutput();
-    runState.clearStarts();
-    upgrades.clearPublished();
-    StructureService.unregister(this);
+  @Override
+  public void retireMachine() {
+    detachRuntime();
+  }
 
+  @Override
+  public void destroyMachine() {
+    services.retire(components, true);
+  }
+
+  private void detachRuntime() {
+    clientVisualData = null;
+    services.retire(components, false);
+    tickResourceTickets.clear();
+    runState.clearStarts();
   }
 
   public FactoryScheduler scheduler() {
@@ -694,7 +731,8 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
       }
     }
 
-    return preset.startAllowed(threadId, threadConfiguration.scheduler().channels(), occupied, maximumBusinessThreads());
+    return preset
+        .startAllowed(threadId, threadConfiguration.scheduler().channels(), occupied, maximumBusinessThreads());
   }
 
   /** Internal start admission; existing paid runs keep their admitted thread. */
@@ -753,7 +791,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     ServerThreadGuard.require(server, "Factory controller script state edited");
 
     return persistentStateValid()
-        && !isRemoved()
+        && !structureRemoved()
         && server.hasChunkAt(worldPosition)
         && server.getBlockEntity(worldPosition) == this
         && matchesStructureBlock(server.getBlockState(worldPosition))
@@ -774,6 +812,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
       return false;
     }
     PatternProductionService.invalidate(this);
+    services.appearanceChanged();
     controllerScriptState = replacement;
     if (!expected.snapshot().customData().equals(replacement.snapshot().customData())) {
       ControllerVisualDataSync.schedule(this);
@@ -899,11 +938,8 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
 
   @Override
   public void attach(StructureService.Registration registration) {
+    components.invalidateContext();
     tickResourceTickets.clear();
-    PatternProductionService.invalidate(this);
-    runtimeUpgrades.clear();
-    upgrades.clearDiscovery();
-    runCoordinator.invalidateOutput();
     this.registration = registration;
     detachedState = VerificationState.PENDING;
     detachedFailure = VerificationFailure.UNVERIFIED;
@@ -912,10 +948,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
 
   @Override
   public void failPreparation(VerificationFailure failure) {
-    tickResourceTickets.clear();
-    upgrades.clearDiscovery();
-    runCoordinator.invalidateOutput();
-    registration = null;
+    attach(null);
     detachedState = VerificationState.INVALID;
     detachedFailure = failure;
     refreshAppearanceState();
@@ -926,7 +959,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
       return;
     }
     ServerThreadGuard.require(server, "Factory appearance refreshed");
-    if (isRemoved() || !server.hasChunkAt(worldPosition) || server.getBlockEntity(worldPosition) != this) {
+    if (structureRemoved() || !server.hasChunkAt(worldPosition) || server.getBlockEntity(worldPosition) != this) {
       return;
     }
     var definition = StructureService.definition(machineId);
@@ -1003,20 +1036,26 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     }
     tickResourceTickets.beginTick(server.getGameTime());
     TickOutputWork.beginTick(
-            this,
-            server.getGameTime(),
-            () -> runState.view().values().stream().flatMap(set -> set.runs().stream()).map(FrozenRecipeRun::runId)
-    );
+        this,
+        server.getGameTime(),
+        () -> runState.view().values().stream().flatMap(set -> set.runs().stream()).map(FrozenRecipeRun::runId));
 
-    RecipeCommandService.schedule(this);
-    if (UpgradeLifecyclePublisher.isDispatchingAny()) {
+    if (UpgradeLifecyclePublisher.isDispatchingAny()
+        || RecipeLifecyclePublisher.isDispatching()
+        || SmartInterfaceEventPublisher.isDispatching()
+        || !runState.startingThreads().isEmpty()) {
+      return;
+    }
+    if (!services.beginTick(components, server)) {
       return;
     }
     try {
       MachineEventPublisher.tick(this, MachineEvents.Type.MACHINE_PRE_TICK);
-      tickController(server);
+      if (components.loaded()) {
+        tickController(server);
+      }
     } finally {
-      refreshAppearanceState();
+      services.finishTick(server.getGameTime());
       RecipeLifecyclePublisher.machineTick(this);
       MachineEventPublisher.tick(this, MachineEvents.Type.MACHINE_POST_TICK);
       MachineEventPublisher.tick(this, MachineEvents.Type.MACHINE_TICK);
@@ -1035,8 +1074,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
           structureOrientation(server),
           blueprintInventory.machine(),
           block.dedicated() == null ? null : block.dedicated().machine(),
-          true
-      );
+          true);
 
       if (found != null && !found.equals(machineId)) {
         threadConfiguration.configureMachine(found);
@@ -1044,6 +1082,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     }
 
     StructureService.register(this);
+    services.observeStructure(components, server);
     execution.advance(server);
 
   }
@@ -1108,14 +1147,15 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
 
   @Override
   public boolean structureRemoved() {
-    return isRemoved();
+    return isRemoved() || services.retired();
   }
 
   @Override
   public MachineOrientation structureOrientation(ServerLevel server) {
     BlockState state = server.getBlockState(worldPosition);
     if (state.hasProperty(FactoryControllerBlock.FACING) && state.hasProperty(FactoryControllerBlock.ROLL)) {
-      return MachineOrientation.of(state.getValue(FactoryControllerBlock.FACING), state.getValue(FactoryControllerBlock.ROLL));
+      return MachineOrientation
+          .of(state.getValue(FactoryControllerBlock.FACING), state.getValue(FactoryControllerBlock.ROLL));
     }
     return MachineOrientation.of(Direction.NORTH, 0);
   }
@@ -1151,7 +1191,9 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     tag.put(ControllerCommandState.NBT_KEY, commandState.save(false));
     tag.put(PatternRunSources.NBT_KEY, patternRunSources.save());
     tag.put("controller_blueprint", blueprintInventory.save(registries));
-    tag.put(ControllerScriptState.NBT_KEY, unsupportedScriptData == null ? controllerScriptState.save() : unsupportedScriptData.copy());
+    tag.put(
+        ControllerScriptState.NBT_KEY,
+        unsupportedScriptData == null ? controllerScriptState.save() : unsupportedScriptData.copy());
     if (!persistentStateValid && opaqueFactoryState != null) {
       tag.merge(opaqueFactoryState);
       return;
@@ -1173,8 +1215,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
         throw new IllegalStateException("Factory load during an active upgrade callback or startup");
       }
     }
-    runtimeUpgrades.clear();
-    PatternProductionService.invalidate(this);
+    components.invalidateContext();
     super.loadAdditional(tag, registries);
     ownership = ControllerOwnershipState.load(tag);
     commandState = ControllerCommandState.load(tag.get(ControllerCommandState.NBT_KEY));
@@ -1186,18 +1227,20 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     } catch (RuntimeException invalidScriptData) {
       unsupportedScriptData = tag.get(ControllerScriptState.NBT_KEY).copy();
     }
-    ControllerVisualDataSync.schedule(this);
     genericDiscovery.clear();
     blueprintInventory.load(registries, tag.get("controller_blueprint"));
-    upgrades.clearDiscovery();
-    runCoordinator.invalidateOutput();
     persistentStateValid = false;
     threadConfiguration.resetState();
     opaqueFactoryState = null;
     upgrades.resetState();
-    searchCoordinator.invalidate();
     runState.clearRuns();
     runState.clearStarts();
+    tickResourceTickets.clear();
+    restoreFactory(tag, registries);
+    components.restored();
+  }
+
+  private void restoreFactory(CompoundTag tag, HolderLookup.Provider registries) {
     if (!tag.contains("mmcece_factory_schema", Tag.TAG_INT)
         || tag.getInt("mmcece_factory_schema") != FACTORY_SCHEMA
         || !tag.contains("upgrade_sources_managed", Tag.TAG_BYTE)
@@ -1214,17 +1257,21 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
       upgrades.restoreManaged(tag.getBoolean("upgrade_sources_managed"));
       machineId = ResourceLocation.parse(tag.getString("machine"));
       threadConfiguration.load(tag);
-      if (threadConfiguration.scheduler().channels().stream().anyMatch(thread -> !thread.machineId().equals(machineId))) {
+      if (threadConfiguration.scheduler().channels().stream()
+          .anyMatch(thread -> !thread.machineId().equals(machineId))) {
         throw new IllegalArgumentException("Factory thread machine differs from its controller");
       }
       runState.load(tag, registries);
       persistentStateValid = true;
       long rejected = runState.rejectedRunCount();
       if (rejected > 0) {
-        var reason = runState.view().values().stream().flatMap(set -> set.rejectedEntries().stream())
-            .findFirst().orElseThrow().reason();
-        ModularMachine.LOGGER.warn("Factory {} preserved {} rejected nested paid run entries; other valid runs remain restored. First rejection: {}",
-            worldPosition, rejected, reason);
+        var reason = runState.view().values().stream().flatMap(set -> set.rejectedEntries().stream()).findFirst()
+            .orElseThrow().reason();
+        ModularMachine.LOGGER.warn(
+            "Factory {} preserved {} rejected nested paid run entries; other valid runs remain restored. First rejection: {}",
+            worldPosition,
+            rejected,
+            reason);
       }
     } catch (RuntimeException exception) {
       threadConfiguration.resetState();

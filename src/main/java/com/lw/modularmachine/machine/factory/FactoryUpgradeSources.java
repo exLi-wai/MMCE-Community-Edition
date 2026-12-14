@@ -1,113 +1,132 @@
 package com.lw.modularmachine.machine.factory;
 
+import com.lw.modularmachine.api.upgrade.UpgradeEntry;
+import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
+import com.lw.modularmachine.block.UpgradeBusBlock;
+import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
+import com.lw.modularmachine.config.MachineConfig;
+import com.lw.modularmachine.machine.controller.lifecycle.MachineComponent;
+import com.lw.modularmachine.machine.factory.thread.FactoryScheduler;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
-import com.lw.modularmachine.machine.upgrade.UpgradeCatalog;
-import com.lw.modularmachine.api.upgrade.UpgradeEntry;
-import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
-import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions.Installed;
-import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions.Result;
-import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
-import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
-import com.lw.modularmachine.machine.upgrade.UpgradeBusParts;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
-import com.lw.modularmachine.machine.structure.StructureService;
+import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
+import com.lw.modularmachine.machine.upgrade.UpgradeBusSources;
+import com.lw.modularmachine.machine.upgrade.UpgradeCatalog;
+import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
+import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions.Result;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
-import com.lw.modularmachine.block.UpgradeBusBlock;
-import com.lw.modularmachine.config.MachineConfig;
 
 /**
  * Factory source discovery, restriction proofs and idle-thread snapshot
  * publication.
  */
-public final class FactoryUpgradeSources {
+public final class FactoryUpgradeSources implements MachineComponent {
   public interface Host {
     boolean persistentStateValid();
     boolean confirmed();
     boolean idle(String threadId);
+    long occupancyRevision();
     void markChanged();
     void invalidateSearch();
     void invalidateSearch(String threadId, long tick);
   }
+
   private final UpgradeBusOwner owner;
   private final FactoryThreadConfiguration configuration;
   private final Host host;
+  private final UpgradeBusSources installed;
+  private final Map<BlockPos, UpgradeBusBlockEntity> upgradeBusSources = new HashMap<>();
+  private UpgradeSnapshot pendingUpgradeSnapshot;
+  private FactoryScheduler diagnosedScheduler;
+  private long diagnosedOccupancy = -1;
+  private long waitingOccupancy = -1;
+  private long upgradeSourceEpoch;
+  private boolean upgradeSourcesManaged;
+  private boolean upgradeSourcesValid;
+  private Result upgradeRestrictionStatus = UpgradeRestrictions.evaluate(List.of());
 
   public FactoryUpgradeSources(UpgradeBusOwner owner, FactoryThreadConfiguration configuration, Host host) {
     this.owner = owner;
     this.configuration = configuration;
     this.host = host;
+    installed = new UpgradeBusSources(owner);
+  }
+
+  @Override
+  public void onContextInvalidated() {
+    clearDiscovery();
+  }
+
+  @Override
+  public void onStructurePending() {
+    installed.requestDiscovery();
+    sourceChanged();
+  }
+
+  @Override
+  public void onStructureFormed() {
+    installed.requestDiscovery();
+  }
+
+  @Override
+  public void onStructureInvalidated() {
+    clearDiscovery();
+  }
+
+  @Override
+  public void onMachineUnload() {
+    clearDiscovery();
   }
 
   public boolean valid() {
-    return upgradeSourcesValid;
+    return upgradeSourcesValid && installed.cached();
   }
+
   public boolean appliedTo(FactoryThreadState thread) {
-    return pendingUpgradeSnapshot == null || thread.upgradeSnapshot().equals(pendingUpgradeSnapshot);
+    return valid()
+        && (pendingUpgradeSnapshot == null || thread.upgradeSnapshot().equals(pendingUpgradeSnapshot))
+        && upgradeRestrictionsCurrent();
   }
+
   public boolean managed() {
     return upgradeSourcesManaged;
   }
+
   public void restoreManaged(boolean managed) {
     upgradeSourcesManaged = managed;
   }
+
   public void clearPublished() {
-    appliedUpgradeSourceView = null;
+    installed.changed();
     pendingUpgradeSnapshot = null;
+    waitingOccupancy = -1;
+    diagnosedScheduler = null;
+    upgradeSourcesValid = false;
   }
+
   public void configurationInstalled() {
     clearPublished();
-    upgradeSourcesValid = true;
   }
+
   public void clearBuses() {
     upgradeBusSources.clear();
-  }
-  public void resetState() {
-    clearBuses();
     clearPublished();
+  }
+
+  /** Called while reading the factory NBT, after context invalidation. */
+  public void resetState() {
     upgradeSourceEpoch = 0;
     upgradeSourcesManaged = false;
-    upgradeSourcesValid = true;
-  }
-
-  private final Map<BlockPos, UpgradeBusBlockEntity> upgradeBusSources = new HashMap<>();
-  private StructureService.Registration upgradeDiscoveryRegistration;
-  private List<BlockPos> upgradeDiscoveryPositions = List.of();
-  private Set<BlockPos> upgradeDiscoveryMembership = Set.of();
-  private long lastUpgradeDiscoveryTick = Long.MIN_VALUE;
-  private List<Source> appliedUpgradeSourceView;
-  private UpgradeSnapshot pendingUpgradeSnapshot;
-  private long upgradeSourceEpoch;
-  private boolean upgradeSourcesManaged;
-  private boolean upgradeSourcesValid = true;
-  private List<RestrictionSource> appliedRestrictionSources = List.of();
-  private boolean upgradeRestrictionSourcesValid = true;
-  private Result upgradeRestrictionStatus = UpgradeRestrictions.evaluate(List.of());
-
-  private record RestrictionSource(
-      BlockPos position,
-      UpgradeBusBlockEntity identity,
-      long revision,
-      long definitionEpoch,
-      ResourceLocation machine,
-      boolean valid,
-      List<Installed> installed) {
-    private RestrictionSource {
-      position = position.immutable();
-      installed = List.copyOf(installed);
-    }
   }
 
   public boolean updateUpgradeSnapshot(String threadId, long expectedRevision, UpgradeSnapshot snapshot) {
@@ -163,11 +182,15 @@ public final class FactoryUpgradeSources {
     }
   }
 
+  /**
+   * Live callback sources only. A transient busy lease must not remove a binding.
+   */
   public List<Source> sources() {
     requireUpgradeThread();
-    upgradeBusSources.entrySet().removeIf(entry -> !entry.getValue().isBoundTo(owner));
 
-    return upgradeBusSources.entrySet().stream().sorted(Comparator.comparingLong(entry -> entry.getKey().asLong()))
+    return upgradeBusSources.entrySet().stream()
+        .filter(entry -> entry.getValue().publishedTo(owner) && entry.getValue().isBoundTo(owner))
+        .sorted(Comparator.comparingLong(entry -> entry.getKey().asLong()))
         .map(entry -> new Source(entry.getKey(), entry.getValue().upgradeCatalog(owner))).toList();
   }
 
@@ -180,84 +203,69 @@ public final class FactoryUpgradeSources {
     if (!upgradeBusSources.containsKey(position) && upgradeBusSources.size() >= UpgradeCatalog.MAX_SLOTS) {
       return false;
     }
-    upgradeBusSources.put(position, bus);
+    if (upgradeBusSources.put(position, bus) != bus || !bus.publishedTo(owner)) {
+      sourceChanged();
+    }
 
     return true;
   }
 
   public void withdrawUpgradeBus(UpgradeBusBlockEntity bus) {
     requireUpgradeThread();
-    upgradeBusSources.remove(bus.getBlockPos(), bus);
+    var position = bus.getBlockPos();
+    var previous = upgradeBusSources.get(position);
+    // Invalid contexts can carry restriction diagnostics without a published
+    // catalog. A retiring instance cannot withdraw its replacement.
+    if (previous == null || upgradeBusSources.remove(position, bus)) {
+      sourceChanged();
+    }
   }
 
-  private void requireUpgradeThread() {
+  private void sourceChanged() {
+    boolean wasValid = upgradeSourcesValid;
+    clearPublished();
+    if (wasValid) {
+      PatternProductionService.invalidate(owner);
+    }
+  }
+
+  private ServerLevel requireUpgradeThread() {
     if (!(owner.getLevel() instanceof ServerLevel server)) {
       throw new IllegalStateException("Factory upgrade sources require a server level");
     }
     ServerThreadGuard.require(server, "Factory upgrade sources accessed");
+
+    return server;
   }
 
   public void clearDiscovery() {
-    com.lw.modularmachine.machine.upgrade.UpgradeNotificationPublisher.forget(owner);
-    appliedRestrictionSources = List.of();
-    upgradeRestrictionSourcesValid = true;
+    installed.clear();
+    clearBuses();
     upgradeRestrictionStatus = UpgradeRestrictions.evaluate(List.of());
-    upgradeDiscoveryRegistration = null;
-    upgradeDiscoveryPositions = List.of();
-    upgradeDiscoveryMembership = Set.of();
-    lastUpgradeDiscoveryTick = Long.MIN_VALUE;
   }
 
   public void refreshBindings(ServerLevel server) {
-    if (!owner.canCommitStructure()) {
-      clearDiscovery();
-      return;
-    }
-    prepareUpgradeDiscovery();
-    long now = server.getGameTime();
-    if (lastUpgradeDiscoveryTick != Long.MIN_VALUE
-        && now >= lastUpgradeDiscoveryTick
-        && now - lastUpgradeDiscoveryTick < 20) {
-      return;
-    }
-    lastUpgradeDiscoveryTick = now;
-    for (var position : upgradeDiscoveryPositions) {
-      if (server.hasChunkAt(position) && server.getBlockEntity(position) instanceof UpgradeBusBlockEntity bus) {
-        bus.bindOwner(owner);
+    if (!installed.refreshBindings(server) && !UpgradeLifecyclePublisher.isDispatching(owner)) {
+      if (upgradeSourcesValid || pendingUpgradeSnapshot != null) {
+        sourceChanged();
       }
     }
   }
 
   public boolean containsUpgradeBusPart(BlockPos position) {
     requireUpgradeThread();
-    if (!owner.canCommitStructure()) {
-      return false;
-    }
-    prepareUpgradeDiscovery();
 
-    return upgradeDiscoveryMembership.contains(position);
-  }
-
-  private void prepareUpgradeDiscovery() {
-    var registration = owner.structureRegistration();
-    if (upgradeDiscoveryRegistration != registration) {
-      var parts = UpgradeBusParts.compile(registration);
-      upgradeDiscoveryRegistration = registration;
-      upgradeDiscoveryPositions = parts.positions();
-      upgradeDiscoveryMembership = parts.membership();
-      lastUpgradeDiscoveryTick = Long.MIN_VALUE;
-    }
+    return owner.canCommitStructure() && installed.parts().membership().contains(position);
   }
 
   public List<BlockPos> upgradeBusPositions() {
-    requireUpgradeThread();
+    var server = requireUpgradeThread();
     var registration = owner.structureRegistration();
-    if (registration == null || !registration.currentForObservation((ServerLevel) owner.getLevel())) {
+    if (registration == null || !registration.currentForObservation(server)) {
       return List.of();
     }
-    prepareUpgradeDiscovery();
 
-    return upgradeDiscoveryPositions;
+    return installed.parts().positions();
   }
 
   public boolean mayHaveTickWork() {
@@ -295,135 +303,109 @@ public final class FactoryUpgradeSources {
   }
 
   public List<UpgradeBusBlockEntity> upgradeCallbackBuses() {
-    requireUpgradeThread();
-    if (!owner.canCommitStructure()) {
-      return List.of();
-    }
-    prepareUpgradeDiscovery();
-    var server = (ServerLevel) owner.getLevel();
-    var buses = new ArrayList<UpgradeBusBlockEntity>();
-    for (var position : upgradeDiscoveryPositions) {
-      if (server.hasChunkAt(position)
-          && server.getBlockEntity(position) instanceof UpgradeBusBlockEntity bus
-          && bus.hasOwnerBinding(owner)) {
-        buses.add(bus);
-      }
-    }
-
-    return List.copyOf(buses);
+    return installed.boundBuses(requireUpgradeThread());
   }
 
   public void refreshSnapshot() {
-    if (!host.confirmed() || configuration.scheduler().channels().isEmpty()) {
+    if (!host.confirmed()
+        || configuration.scheduler().channels().isEmpty()
+        || UpgradeLifecyclePublisher.isDispatching(owner)) {
       return;
     }
-    if (!refreshUpgradeRestrictions()) {
-      upgradeSourcesManaged = true;
-      upgradeSourcesValid = false;
-      appliedUpgradeSourceView = null;
-      pendingUpgradeSnapshot = null;
-      host.invalidateSearch();
-      var reason = upgradeRestrictionStatus
-          .valid() ? FactoryThreadState.Reason.CHECK_ERROR : FactoryThreadState.Reason.UPGRADE_CONFLICT;
-      for (var thread : List.copyOf(configuration.scheduler().channels())) {
-        if (host.idle(thread.threadId())) {
-          configuration.updateThreadState(thread.threadId(), FactoryThreadState.State.WAITING, reason);
-        }
+    if (!installed.cached()) {
+      // beginRunStart can reach this entry before the regular factory visit.
+      var server = requireUpgradeThread();
+      if (!installed.refreshBindings(server)) {
+        return;
       }
-      return;
+      refreshStaticSources(server);
     }
-    var sources = sources();
-    if (sources.isEmpty() && !upgradeSourcesManaged) {
+    if (!upgradeSourcesValid) {
+      diagnoseIdleThreads();
+    } else if (pendingUpgradeSnapshot != null) {
+      publishIdleThreads();
+    }
+  }
+
+  private void refreshStaticSources(ServerLevel server) {
+    clearPublished();
+    var result = installed.evaluate(server);
+    upgradeRestrictionStatus = result.restrictions();
+    if (result.effects() != null && !result.hasBus() && !upgradeSourcesManaged) {
+      // Never managed by physical buses: preserve configured thread effects.
       upgradeSourcesValid = true;
+      PatternProductionService.invalidate(owner);
+      owner.wakeRecipeSearch();
       return;
     }
-    if (!sources.equals(appliedUpgradeSourceView)) {
-      PatternProductionService.invalidate(owner);
+    if (result.hasBus()) {
       upgradeSourcesManaged = true;
+    }
+    if (result.effects() != null) {
       try {
         long maximumRevision = configuration.scheduler().channels().stream()
             .mapToLong(FactoryThreadState::upgradeRevision).max().orElse(0L);
         long nextEpoch = Math.incrementExact(Math.max(upgradeSourceEpoch, maximumRevision));
-        var composed = sources.isEmpty() ? UpgradeSnapshot.identity(nextEpoch) : UpgradeSnapshot
-            .compose(sources.stream().map(source -> source.catalog().snapshot()).toList());
-        pendingUpgradeSnapshot = composed.withRevision(nextEpoch);
+        pendingUpgradeSnapshot = result.effects().withRevision(nextEpoch);
         upgradeSourceEpoch = nextEpoch;
         upgradeSourcesValid = true;
       } catch (IllegalArgumentException | ArithmeticException invalid) {
-        pendingUpgradeSnapshot = null;
         upgradeSourcesValid = false;
-        host.invalidateSearch();
       }
-      appliedUpgradeSourceView = List.copyOf(sources);
-      host.markChanged();
     }
     if (!upgradeSourcesValid) {
-      for (var thread : List.copyOf(configuration.scheduler().channels())) {
-        if (host.idle(thread.threadId())) {
-          configuration.updateThreadState(
-              thread.threadId(),
-              FactoryThreadState.State.WAITING,
-              FactoryThreadState.Reason.CHECK_ERROR);
-        }
+      host.invalidateSearch();
+    }
+    host.markChanged();
+    PatternProductionService.invalidate(owner);
+  }
+
+  private void diagnoseIdleThreads() {
+    var scheduler = configuration.scheduler();
+    long occupancy = host.occupancyRevision();
+    if (scheduler == diagnosedScheduler && diagnosedOccupancy == occupancy) {
+      return;
+    }
+    var reason = upgradeRestrictionStatus
+        .valid() ? FactoryThreadState.Reason.CHECK_ERROR : FactoryThreadState.Reason.UPGRADE_CONFLICT;
+    for (var thread : scheduler.channels()) {
+      if (host.idle(thread.threadId())) {
+        configuration.updateThreadState(thread.threadId(), FactoryThreadState.State.WAITING, reason);
       }
+    }
+    diagnosedScheduler = configuration.scheduler();
+    diagnosedOccupancy = occupancy;
+  }
+
+  private void publishIdleThreads() {
+    long occupancy = host.occupancyRevision();
+    if (occupancy >= 0 && waitingOccupancy == occupancy) {
       return;
     }
-    if (pendingUpgradeSnapshot == null) {
-      return;
-    }
+    var target = pendingUpgradeSnapshot;
     boolean complete = true;
-    for (var thread : List.copyOf(configuration.scheduler().channels())) {
-      if (thread.upgradeSnapshot().equals(pendingUpgradeSnapshot)) {
+    boolean retry = false;
+    for (var thread : configuration.scheduler().channels()) {
+      if (thread.upgradeSnapshot().equals(target)) {
         continue;
       }
-      complete = false;
-      if (host.idle(thread.threadId())) {
-        updateUpgradeSnapshot(thread.threadId(), thread.revision(), pendingUpgradeSnapshot);
+      if (!host.idle(thread.threadId())) {
+        complete = false;
+        continue;
+      }
+      if (!updateUpgradeSnapshot(thread.threadId(), thread.revision(), target)) {
+        complete = false;
+        retry = true;
+      }
+      if (target != pendingUpgradeSnapshot || !valid()) {
+        return;
       }
     }
+    // Only a busy thread can wait for occupancy. A rejected write needs a retry.
+    waitingOccupancy = complete || retry ? -1 : occupancy;
     if (complete) {
       pendingUpgradeSnapshot = null;
     }
-  }
-
-  private List<RestrictionSource> captureRestrictionSources(boolean refresh) {
-    var result = new ArrayList<RestrictionSource>();
-    for (var bus : upgradeCallbackBuses()) {
-      if (refresh) {
-        bus.refreshUpgradeDefinitions();
-      }
-      boolean valid = bus.upgradeRestrictionSourcesValid(owner);
-      result.add(
-          new RestrictionSource(
-              bus.getBlockPos(),
-              bus,
-              bus.upgradeRevision(),
-              UpgradeCatalogService.snapshot().epoch(),
-              owner.machineId(),
-              valid,
-              valid ? bus.upgradeRestrictions(owner) : List.of()));
-    }
-
-    return List.copyOf(result);
-  }
-
-  private boolean refreshUpgradeRestrictions() {
-    var sources = captureRestrictionSources(true);
-    if (!sources.equals(appliedRestrictionSources)) {
-      upgradeRestrictionSourcesValid = sources.stream().allMatch(RestrictionSource::valid);
-      try {
-        upgradeRestrictionStatus = upgradeRestrictionSourcesValid ? UpgradeRestrictions
-            .evaluate(sources.stream().flatMap(source -> source.installed().stream()).toList()) : UpgradeRestrictions
-                .evaluate(List.of());
-      } catch (IllegalArgumentException | ArithmeticException inconsistent) {
-        upgradeRestrictionSourcesValid = false;
-        upgradeRestrictionStatus = UpgradeRestrictions.evaluate(List.of());
-      }
-      appliedRestrictionSources = sources;
-      host.markChanged();
-    }
-
-    return upgradeRestrictionSourcesValid && upgradeRestrictionStatus.valid();
   }
 
   public Result upgradeRestrictionStatus() {
@@ -434,12 +416,12 @@ public final class FactoryUpgradeSources {
 
   /** Passive final fence: this read never runs a dynamic upgrade callback. */
   public boolean upgradeRestrictionsCurrent() {
-    requireUpgradeThread();
-
-    return owner.canCommitStructure()
-        && upgradeRestrictionSourcesValid
-        && upgradeRestrictionStatus.valid()
-        && captureRestrictionSources(false).equals(appliedRestrictionSources);
+    var server = requireUpgradeThread();
+    if (upgradeSourcesValid) {
+      return installed.current(server);
+    }
+    // Direct searches can precede the first BE tick. Only an unmanaged factory
+    // with no candidate positions can prove absence without discovery.
+    return !upgradeSourcesManaged && owner.canCommitStructure() && installed.parts().positions().isEmpty();
   }
-
 }

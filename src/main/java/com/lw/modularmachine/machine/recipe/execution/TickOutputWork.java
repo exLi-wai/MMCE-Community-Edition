@@ -14,8 +14,8 @@ import java.util.stream.Stream;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * Detached resource planning sharing one round-robin allowance per
- * controller tick.
+ * Detached resource planning sharing one round-robin allowance per controller
+ * tick.
  */
 public final class TickOutputWork {
   private static final int WORK = 64;
@@ -67,6 +67,17 @@ public final class TickOutputWork {
       if (work.plans.isEmpty() && work.resourceSequences.isEmpty() && work.remaining == WORK) {
         OWNERS.remove(owner);
       }
+    }
+  }
+
+  /**
+   * Drop captured plans on an in-place load without replenishing this tick's
+   * allowance.
+   */
+  public static void invalidate(StructureService.StructureSubject owner) {
+    var work = OWNERS.get(owner);
+    if (work != null) {
+      work.close();
     }
   }
 

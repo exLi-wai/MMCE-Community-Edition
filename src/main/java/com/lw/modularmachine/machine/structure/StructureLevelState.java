@@ -1,6 +1,7 @@
 package com.lw.modularmachine.machine.structure;
 
 import com.lw.modularmachine.api.controller.VerificationFailure;
+import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
@@ -41,7 +42,7 @@ final class StructureLevelState {
 
   void clear() {
     scriptCleanup.clear();
-    for (StructureAnchor anchor : anchors.values()) {
+    for (StructureAnchor anchor : java.util.List.copyOf(anchors.values())) {
       anchor.alive = false;
       if (anchor.registration != null) {
         anchor.registration.valid = false;
@@ -57,6 +58,9 @@ final class StructureLevelState {
       }
       if (anchor.draft != null) {
         anchor.draft.snapshotWork.discard();
+      }
+      if (anchor.controller instanceof ControllerServices.Host controller) {
+        controller.retireMachine();
       }
       anchor.controller.failPreparation(VerificationFailure.UNVERIFIED);
     }

@@ -1,49 +1,34 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.block.UpgradeBusBlock;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
+import com.lw.modularmachine.machine.controller.lifecycle.MachineComponent;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
-import com.lw.modularmachine.machine.structure.StructureService;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.block.state.BlockState;
 
-/**
- * Ordinary-controller aggregation over the same physical sources and arithmetic
- * used by factories.
- */
-public final class ControllerUpgrades {
-  private final UpgradeBusOwner owner;
-  private StructureService.Registration registration;
-  private UpgradeBusParts parts = new UpgradeBusParts(List.of(), Set.of());
-  private List<Source> applied;
-  private long epoch = -1;
-  private long revision;
-  private long discoveryTick = Long.MIN_VALUE;
-  private boolean ready;
-  private UpgradeSnapshot snapshot = UpgradeSnapshot.identity(0);
-  private UpgradeRestrictions.Result restrictions = UpgradeRestrictions.evaluate(List.of());
-
-  private record Source(
-      BlockPos position,
-      BlockState state,
-      UpgradeBusBlockEntity bus,
-      long revision,
-      UpgradeCatalog catalog,
-      boolean bound,
-      boolean valid,
-      boolean rulesValid,
-      List<UpgradeRestrictions.Installed> rules) {
+/** Ordinary-controller publication of the installed upgrade effects. */
+public final class ControllerUpgrades implements MachineComponent {
+  private enum State {
+    UNKNOWN,
+    UNAVAILABLE,
+    CONFLICT,
+    READY
   }
+
+  private static final UpgradeRestrictions.Result NO_CONFLICT = UpgradeRestrictions.evaluate(List.of());
+  private final UpgradeBusOwner owner;
+  private final UpgradeBusSources sources;
+  private State state = State.UNKNOWN;
+  private UpgradeSnapshot snapshot = UpgradeSnapshot.identity(0);
+  private UpgradeRestrictions.Result restrictions = NO_CONFLICT;
 
   public ControllerUpgrades(UpgradeBusOwner owner) {
     this.owner = owner;
+    sources = new UpgradeBusSources(owner);
   }
 
   private ServerLevel server() {
@@ -55,70 +40,75 @@ public final class ControllerUpgrades {
     return server;
   }
 
+  @Override
+  public void onContextInvalidated() {
+    invalidate();
+  }
+
+  @Override
+  public void onStructurePending() {
+    sources.requestDiscovery();
+    withdraw();
+  }
+
+  @Override
+  public void onStructureFormed() {
+    sources.requestDiscovery();
+  }
+
+  @Override
+  public void onStructureInvalidated() {
+    invalidate();
+  }
+
+  @Override
+  public void onMachineUnload() {
+    invalidate();
+  }
+
   public void invalidate() {
-    UpgradeNotificationPublisher.forget(owner);
-    registration = null;
-    parts = new UpgradeBusParts(List.of(), Set.of());
-    discoveryTick = Long.MIN_VALUE;
-    applied = null;
-    ready = false;
+    sources.clear();
+    state = State.UNKNOWN;
+    restrictions = NO_CONFLICT;
+  }
+
+  /** Repeated menu and discovery publications of the same binding are cheap. */
+  public boolean publishUpgradeBus(UpgradeBusBlockEntity bus) {
+    server();
+    if (!bus.isBoundTo(owner)) {
+      return false;
+    }
+    if (!bus.publishedTo(owner)) {
+      withdraw();
+    }
+
+    return true;
   }
 
   public void withdraw() {
     server();
-    boolean wasReady = ready;
-    applied = null;
-    ready = false;
-    if (wasReady) {
+    sources.changed();
+    if (state == State.READY) {
+      state = State.UNAVAILABLE;
       PatternProductionService.invalidate(owner);
-    }
-  }
-
-  private void prepareParts() {
-    var current = owner.structureRegistration();
-    if (registration != current) {
-      registration = current;
-      parts = current == null ? new UpgradeBusParts(List.of(), Set.of()) : UpgradeBusParts.compile(current);
-      discoveryTick = Long.MIN_VALUE;
-      applied = null;
-      ready = false;
+      owner.wakeRecipeSearch();
     }
   }
 
   public boolean contains(BlockPos position) {
     server();
-    if (!owner.canCommitStructure()) {
-      return false;
-    }
-    prepareParts();
 
-    return parts.membership().contains(position);
+    return owner.canCommitStructure() && sources.parts().membership().contains(position);
   }
 
   public List<UpgradeBusBlockEntity> buses() {
-    var server = server();
-    if (!owner.canCommitStructure()) {
-      return List.of();
-    }
-    prepareParts();
-    var buses = new ArrayList<UpgradeBusBlockEntity>();
-    for (var position : parts.positions()) {
-      if (server.hasChunkAt(position)
-          && server.getBlockState(position).getBlock() instanceof UpgradeBusBlock
-          && server.getBlockEntity(position) instanceof UpgradeBusBlockEntity bus
-          && bus.hasOwnerBinding(owner)) {
-        buses.add(bus);
-      }
-    }
-
-    return List.copyOf(buses);
+    return sources.boundBuses(server());
   }
 
   public List<BlockPos> positions() {
     server();
-    prepareParts();
 
-    return parts.positions();
+    return sources.parts().positions();
   }
 
   public void refresh() {
@@ -126,124 +116,38 @@ public final class ControllerUpgrades {
     if (UpgradeLifecyclePublisher.isDispatching(owner)) {
       return;
     }
-    var previousSnapshot = snapshot;
-    boolean wasReady = ready;
-    try {
-      refreshSources(server);
-    } finally {
-      if (wasReady != ready || previousSnapshot != snapshot) {
-        PatternProductionService.invalidate(owner);
+    if (!sources.refreshBindings(server)) {
+      if (state == State.READY) {
+        withdraw();
       }
-    }
-  }
-
-  private void refreshSources(ServerLevel server) {
-    if (!owner.canCommitStructure()) {
-      invalidate();
       return;
     }
-    prepareParts();
-    long now = server.getGameTime();
-    boolean discover = discoveryTick == Long.MIN_VALUE || now < discoveryTick || now - discoveryTick >= 20;
-    if (discover) {
-      discoveryTick = now;
-    }
-    for (var position : parts.positions()) {
-      if (server.hasChunkAt(position)
-          && server.getBlockState(position).getBlock() instanceof UpgradeBusBlock
-          && server.getBlockEntity(position) instanceof UpgradeBusBlockEntity bus) {
-        if (discover) {
-          bus.bindOwner(owner);
-        }
-        bus.refreshUpgradeDefinitions();
-      }
-    }
-    long nextEpoch = UpgradeCatalogService.snapshot().epoch();
-    var sources = capture();
-    if (epoch == nextEpoch && sources.equals(applied)) {
+    if (sources.cached()) {
       return;
     }
-    applied = sources;
-    epoch = nextEpoch;
-    ready = false;
-    restrictions = UpgradeRestrictions.evaluate(List.of());
-    try {
-      if (sources.stream().anyMatch(source -> !source.bound() || !source.rulesValid())) {
-        return;
-      }
-      restrictions = UpgradeRestrictions.evaluate(sources.stream().flatMap(source -> source.rules().stream()).toList());
-      if (!restrictions.valid() || sources.stream().anyMatch(source -> !source.valid()) || revision == Long.MAX_VALUE) {
-        return;
-      }
-      var effects = sources.stream().filter(source -> source.catalog() != null)
-          .map(source -> source.catalog().snapshot()).toList();
-      var composed = effects.isEmpty() ? UpgradeSnapshot.identity(0) : UpgradeSnapshot.compose(effects);
-      snapshot = composed.withRevision(++revision);
-      ready = true;
-    } catch (IllegalArgumentException | ArithmeticException invalid) {
-      ready = false;
+    var previous = state;
+    var previousRestrictions = restrictions;
+    state = State.UNKNOWN;
+    var result = sources.evaluate(server);
+    restrictions = result.restrictions();
+    if (result.effects() != null && snapshot.revision() < Long.MAX_VALUE) {
+      snapshot = result.effects().withRevision(snapshot.revision() + 1);
+      state = State.READY;
+    } else {
+      state = restrictions.valid() ? State.UNAVAILABLE : State.CONFLICT;
     }
-  }
-
-  private List<Source> capture() {
-    var server = server();
-    var sources = new ArrayList<Source>();
-    for (var position : parts.positions()) {
-      if (!server.hasChunkAt(position)) {
-        sources.add(new Source(position, null, null, 0, null, false, false, false, List.of()));
-        continue;
-      }
-      var state = server.getBlockState(position);
-      if (!(state.getBlock() instanceof UpgradeBusBlock)) {
-        sources.add(new Source(position, state, null, 0, null, true, true, true, List.of()));
-        continue;
-      }
-      if (!(server.getBlockEntity(position) instanceof UpgradeBusBlockEntity bus)) {
-        sources.add(new Source(position, state, null, 0, null, false, false, false, List.of()));
-        continue;
-      }
-      boolean bound = bus.hasOwnerBinding(owner);
-      boolean rulesValid = bus.upgradeRestrictionSourcesValid(owner);
-      sources.add(
-          new Source(
-              position,
-              state,
-              bus,
-              bus.upgradeRevision(),
-              bus.upgradeCatalog(owner),
-              bound,
-              bus.upgradeCatalogValid(owner),
-              rulesValid,
-              rulesValid ? bus.upgradeRestrictions(owner) : List.of()));
+    if (previous == State.READY || state == State.READY) {
+      PatternProductionService.invalidate(owner);
     }
-
-    return List.copyOf(sources);
+    if (state == State.READY || state != previous || !restrictions.equals(previousRestrictions)) {
+      owner.wakeRecipeSearch();
+    }
   }
 
   public boolean current() {
     var server = server();
-    if (!ready
-        || !owner.canCommitStructure()
-        || registration != owner.structureRegistration()
-        || epoch != UpgradeCatalogService.snapshot().epoch()) {
-      return false;
-    }
-    for (var source : applied) {
-      if (!server.hasChunkAt(source.position()) || server.getBlockState(source.position()) != source.state()) {
-        return false;
-      }
-      var bus = source.bus();
-      if (bus != null
-          && (server.getBlockEntity(source.position()) != bus
-              || bus.upgradeRevision() != source.revision()
-              || bus.upgradeCatalog(owner) != source.catalog()
-              || !bus.upgradeCatalogValid(owner)
-              || !bus.upgradeRestrictionSourcesValid(owner))) {
-        return false;
-      }
-    }
 
-    return true;
+    return state == State.READY && sources.current(server);
   }
 
   public boolean current(UpgradeSnapshot expected) {

@@ -624,6 +624,15 @@ public final class MachineRecipeService {
         .of(definition) : Optional.empty();
   }
 
+  /**
+   * Internal successful publication watermark. Failed candidates leave it
+   * untouched.
+   */
+  public static long publicationRevision(MinecraftServer server) {
+    var published = ACTIVE.get(server);
+    return published == null ? 0 : published.revision;
+  }
+
   private static Published current(MinecraftServer server) {
     ServerThreadGuard.require(server, "Machine recipe catalog accessed");
     var manager = server.getRecipeManager();
@@ -696,6 +705,7 @@ public final class MachineRecipeService {
 
   private static final class Published {
     static final int MAX_MODIFIED_CATALOGS = 16;
+    final long revision;
     final MinecraftServer server;
     final RecipeManager manager;
     final Prepared prepared;
@@ -710,6 +720,7 @@ public final class MachineRecipeService {
         true);
 
     Published(MinecraftServer server, RecipeManager manager, Prepared prepared, Collection<RecipeHolder<?>> recipeView, boolean durationMultiplier, MachineRecipeCompiler.Defaults defaults) {
+      revision = Math.incrementExact(publicationRevision(server));
       this.server = server;
       this.manager = manager;
       this.prepared = prepared;

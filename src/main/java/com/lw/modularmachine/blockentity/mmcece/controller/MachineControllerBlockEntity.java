@@ -1,6 +1,7 @@
 package com.lw.modularmachine.blockentity.mmcece.controller;
 
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
+import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.controller.ControllerEnergyTransfer;
 import com.lw.modularmachine.machine.controller.ControllerExecutionCoordinator;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
@@ -15,19 +16,17 @@ import com.lw.modularmachine.machine.controller.ControllerRecipeSearch;
 import com.lw.modularmachine.machine.controller.ControllerRunState;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.controller.script.ControllerScriptState;
-import com.lw.modularmachine.machine.controller.script.ControllerScriptStateOwner;
+import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
+import com.lw.modularmachine.machine.controller.lifecycle.MachineComponentManager;
 import com.lw.modularmachine.machine.controller.script.ControllerVisualData;
 import com.lw.modularmachine.machine.controller.script.ControllerVisualDataSync;
 import com.lw.modularmachine.machine.controller.ownership.ControllerOwnershipState;
 import com.lw.modularmachine.machine.recipe.command.ControllerCommandState;
-import com.lw.modularmachine.machine.recipe.command.ControllerCommandSubject;
-import com.lw.modularmachine.machine.recipe.command.RecipeCommandService;
 import com.lw.modularmachine.machine.controller.ownership.ControllerOwnershipService;
 import com.lw.modularmachine.machine.upgrade.ControllerUpgrades;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
 import com.lw.modularmachine.machine.upgrade.UpgradeRuntimeWork;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
 import com.lw.modularmachine.machine.upgrade.UpgradeStartState;
 import com.lw.modularmachine.machine.orientation.ControllerPlacementData;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
@@ -80,7 +79,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-public final class MachineControllerBlockEntity extends BlockEntity implements MenuProvider, UpgradeBusOwner, ControllerScriptStateOwner, ControllerCommandSubject {
+public final class MachineControllerBlockEntity extends BlockEntity implements MenuProvider, ControllerServices.Host {
   private final GenericControllerDiscovery genericDiscovery = new GenericControllerDiscovery();
   private ResourceLocation machineId = ControllerPlacementData.UNBOUND_MACHINE;
   private StructureService.Registration registration;
@@ -116,6 +115,15 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
       energyTransfer,
       metrics,
       new ExecutionHost());
+  private final ControllerServices services = new ControllerServices(this, this::prepareMachineLoad);
+  private final MachineComponentManager components = new MachineComponentManager(
+      services,
+      genericDiscovery,
+      upgrades,
+      runtimeUpgrades,
+      recipeSearch,
+      execution);
+
   private VerificationState detachedState = VerificationState.PENDING;
   private VerificationFailure detachedFailure = VerificationFailure.UNVERIFIED;
 
@@ -139,6 +147,11 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
   }
 
   private final class ExecutionHost implements ControllerExecutionCoordinator.Host {
+    @Override
+    public void appearanceChanged() {
+      services.appearanceChanged();
+    }
+
     @Override
     public RecipeRunStatus advanceRun(RecipeRunEngine engine, ServerLevel server) {
       return engine.tick(MachineControllerBlockEntity.this, server);
@@ -165,7 +178,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
     @Override
     public boolean current() {
       return schemaSupported()
-          && !isRemoved()
+          && !structureRemoved()
           && level.hasChunkAt(worldPosition)
           && level.getBlockEntity(worldPosition) == MachineControllerBlockEntity.this;
     }
@@ -226,19 +239,31 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
   }
 
   public void patternResourcesChanged() {
-    if (level instanceof ServerLevel server) {
+    if (components.loaded() && level instanceof ServerLevel server) {
       if (!server.getServer().isSameThread()) {
         throw new IllegalStateException("Pattern resource notification outside server thread");
       }
-      recipeSearch.wakeRetry(server.getGameTime());
+      wakeRecipeSearch();
       setChanged();
     }
   }
 
   @Override
   public void wakeRecipeSearch() {
-    if (level instanceof ServerLevel server) {
+    if (components.loaded() && level instanceof ServerLevel server) {
       recipeSearch.wakeIdleRetry(server.getGameTime());
+      execution.wakeOutput();
+      services.appearanceChanged();
+    }
+  }
+
+  @Override
+  public void wakeRecipeSearch(MachinePortBlockEntity port) {
+    if (components.loaded() && level instanceof ServerLevel server) {
+      recipeSearch.wakeIdleRetry(server.getGameTime(), port.kind());
+      if (!port.kind().isInput()) {
+        execution.wakeOutput();
+      }
     }
   }
 
@@ -271,13 +296,17 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
   @Override
   public void onLoad() {
     super.onLoad();
-    if (level instanceof ServerLevel && runState.current() == null && blueprintMachineId() != null) {
+    if (!(level instanceof ServerLevel) || components.loaded() || isRemoved()) {
+      return;
+    }
+    components.load();
+    refreshAppearanceState();
+  }
+
+  private void prepareMachineLoad() {
+    if (runState.current() == null && blueprintMachineId() != null) {
       machineId = blueprintMachineId();
     }
-    StructureService.register(this);
-    refreshAppearanceState();
-    RecipeCommandService.schedule(this);
-    ControllerVisualDataSync.schedule(this);
   }
 
   @Override
@@ -318,33 +347,29 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
     super.onChunkUnloaded();
   }
 
+  @Override
+  public void retireMachine() {
+    detachRuntime();
+  }
+
+  @Override
+  public void destroyMachine() {
+    services.retire(components, true);
+  }
+
   private void detachRuntime() {
-    TickOutputWork.forget(this);
-    ControllerVisualDataSync.remove(this);
     clientVisualData = null;
-    PatternProductionService.invalidate(this);
-    RecipeCommandService.unschedule(this);
-    genericDiscovery.clear();
-    runtimeUpgrades.clear();
-    upgrades.invalidate();
-    execution.invalidate();
+    services.retire(components, false);
     observerRecipients.clear();
     lastObserverStatus = null;
-    StructureService.unregister(this);
-
   }
 
   public void attach(StructureService.Registration registration) {
-    PatternProductionService.invalidate(this);
-    runtimeUpgrades.clear();
-    upgrades.invalidate();
-    execution.invalidate();
-    recipeSearch.structureAttached();
+    components.invalidateContext();
     this.registration = registration;
     conservativeRegistration = null;
     conservativeRevision = Long.MIN_VALUE;
     conservativeValidated = false;
-    energyTransfer.detach();
     detachedState = VerificationState.PENDING;
     detachedFailure = VerificationFailure.UNVERIFIED;
     refreshAppearanceState();
@@ -362,7 +387,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
       return;
     }
     ServerThreadGuard.require(server, "Controller appearance refreshed");
-    if (isRemoved() || !server.hasChunkAt(worldPosition) || server.getBlockEntity(worldPosition) != this) {
+    if (structureRemoved() || !server.hasChunkAt(worldPosition) || server.getBlockEntity(worldPosition) != this) {
       return;
     }
     var definition = StructureService.definition(machineId);
@@ -451,7 +476,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
 
   @Override
   public boolean structureRemoved() {
-    return isRemoved();
+    return isRemoved() || services.retired();
   }
 
   @Override
@@ -490,7 +515,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
     ServerThreadGuard.require(server, "Controller script state edited");
 
     return schemaSupported()
-        && !isRemoved()
+        && !structureRemoved()
         && server.hasChunkAt(worldPosition)
         && server.getBlockEntity(worldPosition) == this
         && matchesStructureBlock(server.getBlockState(worldPosition))
@@ -510,6 +535,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
       return false;
     }
     PatternProductionService.invalidate(this);
+    services.appearanceChanged();
     controllerScriptState = replacement;
     if (!expected.snapshot().customData().equals(replacement.snapshot().customData())) {
       ControllerVisualDataSync.schedule(this);
@@ -548,7 +574,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
       return registration.verifier.state();
     }
     return schemaSupported()
-        && !isRemoved()
+        && !structureRemoved()
         && StructureService.definition(machineId) != null
         && orientationAllowed() ? detachedState : VerificationState.INVALID;
   }
@@ -586,7 +612,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
     return level instanceof ServerLevel server
         && registration != null
         && schemaSupported()
-        && !isRemoved()
+        && !structureRemoved()
         && registration.canCommit(server);
   }
 
@@ -622,7 +648,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
 
   @Override
   public boolean publishUpgradeBus(UpgradeBusBlockEntity bus) {
-    return bus.hasOwnerBinding(this) && upgrades.contains(bus.getBlockPos());
+    return upgrades.publishUpgradeBus(bus);
   }
 
   @Override
@@ -769,18 +795,22 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
       throw new IllegalStateException("Controller tick outside server thread");
     }
     TickOutputWork.beginTick(this, server.getGameTime(), () -> runningRecipe().stream().map(FrozenRecipeRun::runId));
-    RecipeCommandService.schedule(this);
     if (recipeStartInProgress()
+        || SmartInterfaceEventPublisher.isDispatching()
         || RecipeLifecyclePublisher.isDispatching()
         || UpgradeLifecyclePublisher.isDispatchingAny()) {
       return;
     }
+    if (!services.beginTick(components, server)) {
+      return;
+    }
     try {
       MachineEventPublisher.tick(this, MachineEvents.Type.MACHINE_PRE_TICK);
-      energyTransfer.beginTick();
-      tickController(server);
+      if (components.loaded()) {
+        tickController(server);
+      }
     } finally {
-      refreshAppearanceState();
+      services.finishTick(server.getGameTime());
       RecipeLifecyclePublisher.machineTick(this);
       MachineEventPublisher.tick(this, MachineEvents.Type.MACHINE_POST_TICK);
       MachineEventPublisher.tick(this, MachineEvents.Type.MACHINE_TICK);
@@ -788,6 +818,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
   }
 
   private void tickController(ServerLevel server) {
+    execution.beginTick();
     if (getBlockState().getBlock() instanceof MachineControllerBlock block
         && schemaSupported()
         && runState.current() == null
@@ -807,8 +838,9 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
     // O(1) metadata refresh also catches an untracked change to the controller
     // state itself.
     StructureService.register(this);
+    services.observeStructure(components, server);
     refreshUpgradeSources();
-    execution.advance(server);
+    execution.advance(server, server.getDirectSignalTo(worldPosition) != 0);
   }
 
   private void broadcastObserverStatus(ServerLevel server) {
@@ -959,10 +991,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
             && (SmartInterfaceEventPublisher.isDispatching() || UpgradeLifecyclePublisher.isDispatchingAny())) {
       throw new IllegalStateException("Cannot reload a recipe transaction");
     }
-    runtimeUpgrades.clear();
-    upgrades.invalidate();
-    execution.invalidate();
-    PatternProductionService.invalidate(this);
+    components.invalidateContext();
     super.loadAdditional(tag, registries);
     ownership = ControllerOwnershipState.load(tag);
     commandState = ControllerCommandState.load(tag.get(ControllerCommandState.NBT_KEY));
@@ -974,10 +1003,8 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
     } catch (RuntimeException invalidScriptData) {
       unsupportedScriptData = tag.get(ControllerScriptState.NBT_KEY).copy();
     }
-    ControllerVisualDataSync.schedule(this);
     genericDiscovery.clear();
     blueprintInventory.load(registries, tag.get("controller_blueprint"));
-    recipeSearch.invalidate();
     CompoundTag data = tag.getCompound("mmcece");
     var parsed = ControllerPlacementData.fromTag(tag);
     if (parsed.opaque()) {
@@ -994,9 +1021,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
         runState.load(null, registries);
       }
     }
-    if (level instanceof ServerLevel) {
-      StructureService.register(this);
-    }
+    components.restored();
   }
 
   /**

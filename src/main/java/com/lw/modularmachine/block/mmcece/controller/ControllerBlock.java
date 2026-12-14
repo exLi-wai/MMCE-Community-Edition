@@ -1,6 +1,7 @@
 package com.lw.modularmachine.block.mmcece.controller;
 
 import com.lw.modularmachine.machine.appearance.ControllerAppearance;
+import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
 import com.lw.modularmachine.machine.appearance.ControllerAppearanceState;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog.Entry;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
@@ -41,9 +42,11 @@ abstract class ControllerBlock extends BaseEntityBlock {
   ControllerBlock(Properties properties, Entry dedicated) {
     super(properties);
     this.dedicated = dedicated;
-    registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH)
-                .setValue(rollProperty(), 0).setValue(FORMED, false)
-                .setValue(HIDDEN, false).setValue(APPEARANCE, ControllerAppearanceState.UNFORMED));
+    registerDefaultState(stateDefinition.any()
+            .setValue(FACING, Direction.NORTH)
+            .setValue(rollProperty(), 0).setValue(FORMED, false)
+            .setValue(HIDDEN, false)
+            .setValue(APPEARANCE, ControllerAppearanceState.UNFORMED));
   }
 
   /**
@@ -78,6 +81,13 @@ abstract class ControllerBlock extends BaseEntityBlock {
 
   @Override
   protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
+    if (level instanceof ServerLevel
+        && !isMoving
+        && !state.is(newState.getBlock())
+        && level.getBlockEntity(pos) instanceof ControllerServices.Host controller
+        && controller.matchesStructureBlock(state)) {
+      controller.destroyMachine();
+    }
     super.onRemove(state, level, pos, newState, isMoving);
     if (!level.isClientSide && !state.is(newState.getBlock())) {
       level.updateNeighbourForOutputSignal(pos, this);
