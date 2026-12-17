@@ -33,6 +33,7 @@ public final class ControllerRecipeSearch implements MachineComponent {
   private final ControllerMetrics metrics;
   private ControllerAppearanceState idleAppearance = ControllerAppearanceState.FORMED;
   private RecipeSearch recipeSearch;
+  private RecipeSearch.IndexContinuation nextIndex;
   private RecipeStartPlan preparedRecipe;
   private TickSubscription searchTick;
   private long wakeRevision;
@@ -126,6 +127,7 @@ public final class ControllerRecipeSearch implements MachineComponent {
 
   public void invalidate() {
     closeSearch();
+    nextIndex = null;
     preparedRecipe = null;
     interfaceFailure = "";
     allocationFailureDiagnostics.reset();
@@ -179,8 +181,19 @@ public final class ControllerRecipeSearch implements MachineComponent {
         backoffRecipeRetry(now);
         return;
       }
-      invalidate();
-      if (failure instanceof RecipeSearchInvalidation || failure instanceof UpgradeRecipeCheckHandlers.StaleException) {
+      boolean stale = failure instanceof RecipeSearchInvalidation
+          || failure instanceof UpgradeRecipeCheckHandlers.StaleException;
+      var interrupted = stale && recipeSearch != null ? recipeSearch.interruptedIndex() : null;
+      if (interrupted != null) {
+        nextIndex = interrupted;
+        closeSearch();
+        preparedRecipe = null;
+        interfaceFailure = "";
+        allocationFailureDiagnostics.reset();
+      } else {
+        invalidate();
+      }
+      if (stale) {
         idleAppearance = ControllerAppearanceState.PAUSED;
         wakeRetry(now);
         if (!failure.toString().equals(lastRecipeFailure)) {
@@ -225,6 +238,7 @@ public final class ControllerRecipeSearch implements MachineComponent {
         return;
       }
       recordSearchInvalidation(recipeSearch.invalidation());
+      nextIndex = recipeSearch.interruptedIndex();
       closeSearch();
       preparedRecipe = null;
       wakeRetry(now);
@@ -235,6 +249,7 @@ public final class ControllerRecipeSearch implements MachineComponent {
       var catalog = host.catalog();
       if (searchCatalog != catalog) {
         allocationFailureDiagnostics.reset();
+        nextIndex = null;
         searchCatalog = catalog;
       }
       if (catalog == null) {
@@ -249,7 +264,9 @@ public final class ControllerRecipeSearch implements MachineComponent {
         return;
       }
       try {
-        recipeSearch = host.beginSearch(catalog);
+        var saved = nextIndex;
+        nextIndex = null;
+        recipeSearch = saved == null ? host.beginSearch(catalog) : host.beginSearch(catalog, saved);
       } catch (RuntimeException failure) {
         metrics.recordSearch(System.nanoTime() - started, serverTick);
         throw failure;
@@ -282,13 +299,9 @@ public final class ControllerRecipeSearch implements MachineComponent {
         idleRecipeStatus = recipeSearch.missingResource().map(RecipeResourceRequirements::ordinaryResult)
             .orElse(RecipeRunStatus.IDLE);
         boolean changed = recipeSearch.resourcesChangedAtCompletion();
-        var continuation = changed ? recipeSearch.indexContinuation() : null;
+        nextIndex = recipeSearch.indexContinuation();
         closeSearch();
-        if (continuation != null) {
-          searchRevision = wakeRevision;
-          recipeSearch = host.beginSearch(host.catalog(), continuation);
-          wakeRetry(now);
-        } else if (changed) {
+        if (changed) {
           wakeRetry(now);
         } else {
           backoffRecipeRetry(now);
@@ -298,15 +311,22 @@ public final class ControllerRecipeSearch implements MachineComponent {
       preparedRecipe = result.plan().orElseThrow();
       startBudget -= result.workUsed();
     }
+    var startingSearch = recipeSearch;
     var result = preparedRecipe.start(startBudget);
     interfaceFailure = "";
     idleRecipeStatus = RecipeRunStatus.IDLE;
     idleAppearance = result == Result.FAILED ? ControllerAppearanceState.ERROR : ControllerAppearanceState.PAUSED;
     if (result.committed()) {
-      closeSearch();
-      preparedRecipe = null;
+      if (recipeSearch == startingSearch) {
+        nextIndex = startingSearch.afterStart();
+        closeSearch();
+        preparedRecipe = null;
+      }
       host.started();
       wakeRetry(now);
+      return;
+    }
+    if (recipeSearch != startingSearch) {
       return;
     }
     if (result == Result.CHECK_REJECTED && recipeSearch.rejectSelected(preparedRecipe)) {
@@ -322,6 +342,9 @@ public final class ControllerRecipeSearch implements MachineComponent {
     if (result != Result.BUSY) {
       allocationFailureDiagnostics.reset();
       if (result == Result.STALE) {
+        if (preparedRecipe.selectionSuperseded()) {
+          nextIndex = recipeSearch.indexContinuation();
+        }
         var failure = "start result stale: " + preparedRecipe.sourceInvalidation().orElse(null);
         if (!failure.equals(lastRecipeFailure)) {
           lastRecipeFailure = failure;

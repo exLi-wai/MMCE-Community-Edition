@@ -45,17 +45,16 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
   public static final String CONNECTION_TAG = "pattern_connection";
   private PatternProviderState state = new PatternProviderState(this::checkThread, this::beforeWrite);
 
-  private final TransactionalItemStackHandler independentItems = new TransactionalItemStackHandler(2,
+  private final TransactionalItemStackHandler independentItems = new TransactionalItemStackHandler(
+      2,
       this::checkThread,
       this::beforeWrite,
-      this::publishResourceChange
-  );
+      () -> publishResourceChange(true, false));
   private final TransactionalFluidTank independentFluid = new TransactionalFluidTank(
       Integer.MAX_VALUE,
       this::checkThread,
       this::beforeWrite,
-      this::publishResourceChange
-  );
+      () -> publishResourceChange(false, true));
 
   private final PatternNetworkPlatform.Connection connection = PatternNetworkPlatform.create(this);
   private final NonNullList<ItemStack> clientPatterns = NonNullList.withSize(36, ItemStack.EMPTY);
@@ -64,6 +63,17 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
   private boolean loading;
   private Tag opaque;
   private long resourceRevision;
+  private long publishedLedgerRevision;
+  private long independentItemRevision;
+  private long independentFluidRevision;
+
+  public long independentItemRevision() {
+    return independentItemRevision;
+  }
+
+  public long independentFluidRevision() {
+    return independentFluidRevision;
+  }
 
   public PatternProviderBlockEntity(BlockPos position, BlockState blockState) {
     super(MachineRegistries.PATTERN_PROVIDER_ENTITY.get(), position, blockState);
@@ -148,15 +158,34 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
    * Publish only after all storage leases participating in an operation resolve.
    */
   public void publishResourceChange() {
+    // Legacy callers without a ledger delta may have changed either physical store.
+    boolean unknown = state.revision() == publishedLedgerRevision;
+    publishResourceChange(unknown, unknown);
+  }
+
+  public void publishResourceChange(boolean items, boolean fluid) {
     checkThread();
-    if (!loading) {
-      if (resourceRevision < Long.MAX_VALUE) {
-        resourceRevision++;
-      }
-      setChanged();
-      if (level instanceof ServerLevel) {
-        PatternProductionService.resourcesChanged(this);
-      }
+    if (loading) {
+      return;
+    }
+    var changes = state.changesSince(publishedLedgerRevision);
+    boolean gap = publishedLedgerRevision != state.revision() && changes == null;
+    if (changes == null && !gap && !items && !fluid) {
+      return;
+    }
+    publishedLedgerRevision = state.revision();
+    if (resourceRevision < Long.MAX_VALUE) {
+      resourceRevision++;
+    }
+    if (items || gap) {
+      independentItemRevision = resourceRevision;
+    }
+    if (fluid || gap) {
+      independentFluidRevision = resourceRevision;
+    }
+    setChanged();
+    if (level instanceof ServerLevel) {
+      PatternProductionService.resourcesChanged(this, changes, items, fluid, gap);
     }
   }
 
@@ -171,7 +200,7 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
       }
       lease.resolve(true);
     }
-    publishResourceChange();
+    publishResourceChange(false, false);
   }
 
   public boolean interactIndependentFluid(ServerPlayer player) {
@@ -202,7 +231,7 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
       menu.setCarried(result.getResult().copy());
       lease.resolve(true);
     }
-    publishResourceChange();
+    publishResourceChange(false, true);
     menu.broadcastChanges();
     return true;
   }
@@ -232,18 +261,23 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
   }
   @Override
   public void setRemoved() {
-    PatternProductionService.invalidateProvider(this);
     connection.destroy();
-    notifyStructure();
+    disconnect();
     super.setRemoved();
   }
   @Override
   public void onChunkUnloaded() {
-    PatternProductionService.invalidateProvider(this);
     connection.onChunkUnloaded();
-    notifyStructure();
+    disconnect();
     super.onChunkUnloaded();
   }
+  private void disconnect() {
+    if (level instanceof ServerLevel server) {
+      StructureChangeRouter.blockChanged(server, worldPosition);
+      PatternProductionService.invalidateProvider(this);
+    }
+  }
+
   private void notifyStructure() {
     if (level instanceof ServerLevel server) {
       StructureChangeRouter.blockChanged(server, worldPosition);
@@ -290,11 +324,10 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
       return false;
     }
     try {
-      var inventory = new TransactionalItemStackHandler(2,
-              () -> {},
-              () -> {},
-              () -> {}
-      );
+      var inventory = new TransactionalItemStackHandler(2, () -> {
+      }, () -> {
+      }, () -> {
+      });
       inventory.deserializeNBT(registries, items);
       if (!inventory.serializeNBT(registries).equals(items)) {
         return false;
@@ -308,7 +341,9 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
       var fluid = new FluidTank(Integer.MAX_VALUE);
       fluid.readFromNBT(registries, data.getCompound("fluid"));
       return fluid.writeToNBT(registries, new CompoundTag()).equals(data.getCompound("fluid"))
-              && PatternProviderState.load(data.get("state"), registries, () -> {}, () -> {}).valid();
+          && PatternProviderState.load(data.get("state"), registries, () -> {
+          }, () -> {
+          }).valid();
     } catch (RuntimeException invalid) {
       return false;
     }
@@ -318,7 +353,9 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
   protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     checkThread();
     if (level instanceof ServerLevel
-        && (UpgradeLifecyclePublisher.isDispatchingAny() || RecipeLifecyclePublisher.isDispatching() || SmartInterfaceEventPublisher.isDispatching())) {
+        && (UpgradeLifecyclePublisher.isDispatchingAny()
+            || RecipeLifecyclePublisher.isDispatching()
+            || SmartInterfaceEventPublisher.isDispatching())) {
       throw new IllegalStateException("Cannot reload provider during a read-only callback");
     }
     super.loadAdditional(tag, registries);
@@ -350,6 +387,9 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
           independentFluid.readFromNBT(registries, data.getCompound("fluid"));
         }
       }
+      publishedLedgerRevision = state.revision();
+      independentItemRevision = resourceRevision;
+      independentFluidRevision = resourceRevision;
       connection.load(tag.getCompound(CONNECTION_TAG), registries);
     } finally {
       loading = false;
@@ -404,7 +444,8 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
       if (level == null || level.isClientSide) {
         return clientPatterns.get(slot).copy();
       }
-      return state.current(slot).map(view -> view.pattern().stack(level.registryAccess())).orElse(ItemStack.EMPTY);
+      return state.currentMetadata(slot).map(view -> view.pattern().stack(level.registryAccess()))
+          .orElse(ItemStack.EMPTY);
     }
 
     @Override
@@ -438,7 +479,7 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
         }
         lease.resolve(true);
       }
-      publishResourceChange();
+      publishResourceChange(false, false);
       connection.patternsChanged();
     }
 

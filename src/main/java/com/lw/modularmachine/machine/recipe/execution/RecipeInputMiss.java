@@ -61,7 +61,7 @@ public final class RecipeInputMiss {
   static Capture begin(RecipeTicketProof proof, String threadId, RecipeCatalog catalog) {
     if (!(proof.owner instanceof FactoryControllerBlockEntity factory)
         || threadId == null
-        || !proof.patternSources.isEmpty()
+        || proof.patternSources != null && proof.patternSources.hasGateways()
         || !PatternProductionService.hasObservedNoGateways(factory)) {
       return null;
     }

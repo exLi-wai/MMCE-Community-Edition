@@ -16,6 +16,8 @@ import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -69,10 +71,7 @@ final class RecipeResourceCapture {
     return capture(owner, mode, false);
   }
 
-  static Optional<RecipeExecutionTicket> capture(
-      StructureService.StructureSubject owner,
-      CaptureMode mode,
-      RecipeTicketProof.PortImageFence portImageFence) {
+  static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode, RecipeTicketProof.PortImageFence portImageFence) {
     return capture(owner, mode, false, null, portImageFence);
   }
 
@@ -88,12 +87,7 @@ final class RecipeResourceCapture {
     return capture(owner, mode, factorySearch, required, null);
   }
 
-  private static Optional<RecipeExecutionTicket> capture(
-      StructureService.StructureSubject owner,
-      CaptureMode mode,
-      boolean factorySearch,
-      Set<RequiredPort> required,
-      RecipeTicketProof.PortImageFence portImageFence) {
+  private static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode, boolean factorySearch, Set<RequiredPort> required, RecipeTicketProof.PortImageFence portImageFence) {
     if (portImageFence != null) {
       portImageFence.beginValidation();
     }
@@ -114,13 +108,13 @@ final class RecipeResourceCapture {
       return Optional.empty();
     }
     var cache = owner instanceof FactoryControllerBlockEntity factory ? factory.tickResourceTickets() : null;
-    List<PatternInputSource> sources = null;
+    PatternSearchSources sources = factorySearch && mode == CaptureMode.ALL ? PatternProductionService
+        .discover(owner, level) : null;
     if (cache != null && (mode != CaptureMode.ALL || factorySearch)) {
       cache.beginTick(level.getGameTime());
       if (mode == CaptureMode.ALL) {
         var previous = cache.searchCapture(registration);
         if (previous != null) {
-          sources = PatternProductionService.sources(owner);
           var next = previous.renewSearch(sources);
           if (next.structureRevision() == previous.structureRevision() && next.matchesLive()) {
             return Optional.of(next);
@@ -205,18 +199,64 @@ final class RecipeResourceCapture {
   }
 
   static List<RecipePortSnapshot> patternPorts(ServerLevel level, CaptureMode mode, PatternInputSource source) {
-    var result = new ArrayList<RecipePortSnapshot>();
-    var itemStacks = new ArrayList<ItemStack>();
-    var amounts = new ArrayList<Long>();
-    var itemKeys = new ArrayList<PatternResourceKey>();
-    int fluidIndex = 0;
-    int chemicalIndex = 0;
-    for (var entry : source.resources().entrySet()) {
+    var capture = new PatternPorts(level, mode, source);
+    while (!capture.complete()) {
+      capture.advance(Integer.MAX_VALUE);
+    }
+    return capture.ports;
+  }
+
+  /**
+   * Search pays for each distinct resource once, irrespective of its actual long
+   * amount.
+   */
+  static final class PatternPorts {
+    private final ServerLevel level;
+    private final CaptureMode mode;
+    private final PatternInputSource source;
+    private final Iterator<Map.Entry<PatternResourceKey, Long>> rows;
+    private final List<RecipePortSnapshot> result = new ArrayList<>();
+    private final List<ItemStack> itemStacks = new ArrayList<>();
+    private final List<Long> amounts = new ArrayList<>();
+    private final List<PatternResourceKey> itemKeys = new ArrayList<>();
+    private int fluidIndex;
+    private int chemicalIndex;
+    private List<RecipePortSnapshot> ports;
+
+    PatternPorts(ServerLevel level, CaptureMode mode, PatternInputSource source) {
+      this.level = level;
+      this.mode = mode;
+      this.source = source;
+      rows = source.resources().entrySet().iterator();
+    }
+
+    boolean complete() {
+      return ports != null;
+    }
+
+    List<RecipePortSnapshot> result() {
+      return ports;
+    }
+
+    int advance(int budget) {
+      int used = 0;
+      while (used < budget && !complete()) {
+        used++;
+        if (rows.hasNext()) {
+          add(rows.next());
+        } else {
+          finish();
+        }
+      }
+      return used;
+    }
+
+    private void add(Map.Entry<PatternResourceKey, Long> entry) {
       var kind = entry.getKey().kind();
       if (!(mode.includes(PortKind.ITEM_INPUT) && kind == PortKind.ITEM_INPUT.resource()
           || mode.includes(PortKind.FLUID_INPUT) && kind == PortKind.FLUID_INPUT.resource()
           || mode.includes(PortKind.CHEMICAL_INPUT) && kind == PortKind.CHEMICAL_INPUT.resource())) {
-        continue;
+        return;
       }
       var resource = entry.getKey().resource(level.registryAccess());
       switch (resource) {
@@ -250,34 +290,35 @@ final class RecipeResourceCapture {
         default -> throw new IllegalArgumentException("No pattern input adapter for resource: " + resource.kind().id());
       }
     }
-    if (mode.includes(PortKind.ITEM_INPUT)) {
-      result.add(
-          new RecipePortSnapshot(
-              source,
-              PortKind.ITEM_INPUT,
-              0,
-              false,
-              itemStacks,
-              amounts,
-              itemKeys,
-              FluidStack.EMPTY,
-              ChemicalStackData.EMPTY));
-      result.add(source.independentItemPort());
+    private void finish() {
+      if (mode.includes(PortKind.ITEM_INPUT)) {
+        result.add(
+            new RecipePortSnapshot(
+                source,
+                PortKind.ITEM_INPUT,
+                0,
+                false,
+                itemStacks,
+                amounts,
+                itemKeys,
+                FluidStack.EMPTY,
+                ChemicalStackData.EMPTY));
+        result.add(source.independentItemPort());
+      }
+      if (mode.includes(PortKind.FLUID_INPUT)) {
+        result.add(
+            new RecipePortSnapshot(
+                source,
+                PortKind.FLUID_INPUT,
+                0,
+                true,
+                List.of(),
+                List.of(),
+                List.of(),
+                source.capturedIndependentFluid(),
+                ChemicalStackData.EMPTY));
+      }
+      ports = List.copyOf(result);
     }
-    if (mode.includes(PortKind.FLUID_INPUT)) {
-      result.add(
-          new RecipePortSnapshot(
-              source,
-              PortKind.FLUID_INPUT,
-              0,
-              true,
-              List.of(),
-              List.of(),
-              List.of(),
-              source.capturedIndependentFluid(),
-              ChemicalStackData.EMPTY));
-    }
-    return List.copyOf(result);
   }
-
 }

@@ -14,14 +14,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -99,20 +96,6 @@ public final class DedicatedControllerCatalog {
   }
   public static Path path() {
     return FMLPaths.CONFIGDIR.get().resolve("modularmachinery/controllers.json");
-  }
-
-  /**
-   * Includes the generator revision so stale generated files cannot join a new
-   * manifest.
-   */
-  public static String resourceFingerprint() {
-    try {
-      byte[] bytes = ("registered-machines-v10\n" + FACTORIES_BY_DEFAULT + "\n" + MACHINES + ENTRIES)
-          .getBytes(StandardCharsets.UTF_8);
-      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
   }
 
   public static boolean restartRequired() {

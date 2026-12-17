@@ -214,7 +214,8 @@ public final class FactoryRecipeStarter {
       additionalResources.addPatterns(patterns);
       if (!additionalResources.current()
           || !plan.startOutputsCurrent(nativeRecipe.orElseThrow(), 1, false)
-          || !RecipeCommitGuard.validate(ticket)) {
+          || !RecipeCommitGuard.validate(ticket)
+          || !plan.selectionCurrentForPayment()) {
         return Result.STALE;
       }
       patterns.acquire();

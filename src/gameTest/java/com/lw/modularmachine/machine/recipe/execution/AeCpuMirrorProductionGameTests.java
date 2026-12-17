@@ -36,6 +36,7 @@ import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.machine.network.pattern.PatternJobs;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceLedger.JobStatus;
+import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
@@ -419,6 +420,25 @@ public final class AeCpuMirrorProductionGameTests {
       helper.assertTrue(
           !link.getCraftingID().equals(completedJob),
           "A second submitted CPU job must have independent authority");
+      allowProduction();
+      try (var search = RecipeSearch.begin(controller).orElseThrow()) {
+        var plan = search.advance(65_536).plan().orElseThrow();
+        helper.assertValueEqual(
+            plan.source().patternSource().job(),
+            link.getCraftingID(),
+            "The second live CPU link must own the selected payment");
+        helper.assertTrue(plan.selectionCurrentForPayment(), "A verified live order must be payable");
+        link.cancel();
+        helper.assertFalse(
+            plan.selectionCurrentForPayment(),
+            "Requester cancellation must invalidate payment immediately");
+        helper.assertValueEqual(
+            AtomicRecipeStarter.start(plan, 65_536),
+            AtomicRecipeStarter.Result.STALE,
+            "The canceled delivery must not be consumed before the CPU's next tick");
+      } finally {
+        pauseProduction();
+      }
       cpu.getCluster().cancelJob();
     }
 

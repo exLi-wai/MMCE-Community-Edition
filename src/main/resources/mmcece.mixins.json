@@ -7,6 +7,7 @@
     "kubejs.KubeJSRecipesEventMixin",
     "ae2.Ae2CraftingCpuMixin",
     "ae2.Ae2CraftingClusterMixin",
+    "ae2.Ae2CraftingLinkMixin",
     "minecraft.LevelChunkMixin",
     "minecraft.EnvironmentBiomeSectionMixin",
     "minecraft.LevelBlockEntityChangeMixin",

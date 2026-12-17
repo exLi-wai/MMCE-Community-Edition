@@ -254,7 +254,7 @@ public final class FactoryParallelStarter {
       if (!plans.getFirst().startOutputsCurrent(nativeRecipe.orElseThrow(), plans.size(), true)) {
         return stale("start-outputs-before-acquire");
       }
-      if (!RecipeCommitGuard.validate(ticket)) {
+      if (!RecipeCommitGuard.validate(ticket) || !first.selectionCurrentForPayment()) {
         return stale("current-contents-before-acquire");
       }
       patterns.acquire();

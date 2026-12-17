@@ -4,6 +4,8 @@ import it.unimi.dsi.fastutil.ints.IntList;
 import it.unimi.dsi.fastutil.ints.IntLists;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
+import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
+import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
 import com.lw.modularmachine.machine.recipe.execution.RecipeItemPreparation;
 import com.lw.modularmachine.machine.recipe.search.index.item.ItemRecipeIndex;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
@@ -14,6 +16,7 @@ import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RecipeSelectors;
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
+import net.minecraft.core.HolderLookup;
 import java.util.Collection;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -29,6 +32,7 @@ import java.util.function.Function;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.fluids.FluidStack;
 import com.lw.modularmachine.api.component.ResourceType;
+import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.search.index.item.ItemMatcherBinding;
 import java.util.stream.Collectors;
 import net.minecraft.world.item.Item;
@@ -52,6 +56,11 @@ public final class RecipeCatalog {
   private final Map<String, List<List<RecipeSearchBinding.ChemicalGroup>>> chemicalSearchBindings;
   private final Map<String, List<List<RecipeSearchBinding.EnergyPort>>> energySearchBindings;
   private final ItemRecipeIndex itemIndex;
+  private final StartupItemIndex.Compilation startupItems;
+  private final PatternOutputIndex patternOutputs;
+  private final BitSet eagerPreparation = new BitSet();
+  private final Map<RequiredPort, BitSet> tankRanks = new HashMap<>();
+  private final BitSet unknownPorts = new BitSet();
   private final RecipeBooleanNecessaryConditions booleanConditions;
   private final RecipeSearchResourceRegistry.Suite resourceSearches;
   private final RecipeSearchExtensionRegistry.Suite searchExtensions;
@@ -67,6 +76,10 @@ public final class RecipeCatalog {
    * for their candidates.
    */
   public static RecipeCatalog fromDefinitions(ResourceLocation machineId, Collection<RecipeCandidate<ItemResourceKey>> candidates, Map<String, MachineRecipe> definitions, BooleanSupplier authority, RecipeCatalog root, List<RecipeModifier> contextRules) {
+    return fromDefinitions(machineId, candidates, definitions, authority, root, contextRules, null);
+  }
+
+  public static RecipeCatalog fromDefinitions(ResourceLocation machineId, Collection<RecipeCandidate<ItemResourceKey>> candidates, Map<String, MachineRecipe> definitions, BooleanSupplier authority, RecipeCatalog root, List<RecipeModifier> contextRules, HolderLookup.Provider registries) {
     return new RecipeCatalog(
         machineId,
         new CompiledRecipeSet<>(candidates),
@@ -75,7 +88,9 @@ public final class RecipeCatalog {
         authority,
         root,
         definitions,
-        contextRules);
+        contextRules,
+        Map.of(),
+        registries);
   }
 
   public RecipeCatalog(ResourceLocation machineId, Collection<RecipeCandidate<ItemResourceKey>> candidates) {
@@ -99,6 +114,10 @@ public final class RecipeCatalog {
   }
 
   public RecipeCatalog(ResourceLocation machineId, CompiledRecipeSet<ItemResourceKey> recipes, Map<String, List<FluidStack>> fluidInputs, Map<String, List<FluidStack>> fluidOutputs, BooleanSupplier authority, RecipeCatalog root, Map<String, MachineRecipe> definitions, List<RecipeModifier> contextRules, Map<String, RecipeSelectors> selectors) {
+    this(machineId, recipes, fluidInputs, fluidOutputs, authority, root, definitions, contextRules, selectors, null);
+  }
+
+  private RecipeCatalog(ResourceLocation machineId, CompiledRecipeSet<ItemResourceKey> recipes, Map<String, List<FluidStack>> fluidInputs, Map<String, List<FluidStack>> fluidOutputs, BooleanSupplier authority, RecipeCatalog root, Map<String, MachineRecipe> definitions, List<RecipeModifier> contextRules, Map<String, RecipeSelectors> selectors, HolderLookup.Provider registries) {
     this.machineId = Objects.requireNonNull(machineId, "machineId");
     this.recipes = Objects.requireNonNull(recipes, "recipes");
     var inputRows = fluidRows(fluidInputs);
@@ -132,6 +151,10 @@ public final class RecipeCatalog {
     for (int rank = 0; rank < recipes.candidates().size(); rank++) {
       var entry = recipes.entries().get(rank);
       var definition = this.definitions.get(entry.recipe.id());
+      indexTanks(rank, definition);
+      for (var port : extensionPortRequirements.getOrDefault(entry.recipe.id(), Set.of())) {
+        indexTank(rank, port);
+      }
       if (definition != null) {
         ports.addAll(definition.requiredPorts());
       }
@@ -148,6 +171,20 @@ public final class RecipeCatalog {
     extensionPortRequirements.values().forEach(ports::addAll);
     requiredPorts = Set.copyOf(ports);
     resourceSearches = RecipeSearchResourceRegistry.compile(this);
+    patternOutputs = registries == null
+        || hasExternalSearchStrategies() ? null : new PatternOutputIndex(recipes, this.definitions, registries);
+    startupItems = hasExternalSearchStrategies() ? null : StartupItemIndex
+        .compile(recipes, this.definitions, itemIndex);
+    for (var entry : recipes.entries()) {
+      var definition = this.definitions.get(entry.recipe.id());
+      if (definition == null
+          || StartupItemIndex.hasItemCallbacks(definition)
+          || !resourceSearches.byRecipe().get(entry.recipe.id()).isEmpty()
+          || !definition.ingredientArrays().randomOutputs().isEmpty()
+          || definition.ingredientArrays().inputs().stream().anyMatch(group -> group.optional())) {
+        eagerPreparation.set(entry.rank);
+      }
+    }
   }
 
   private RecipeCatalog(RecipeCatalog prepared, BooleanSupplier authority) {
@@ -164,6 +201,11 @@ public final class RecipeCatalog {
     chemicalSearchBindings = prepared.chemicalSearchBindings;
     energySearchBindings = prepared.energySearchBindings;
     itemIndex = prepared.itemIndex;
+    startupItems = prepared.startupItems;
+    patternOutputs = prepared.patternOutputs;
+    eagerPreparation.or(prepared.eagerPreparation);
+    tankRanks.putAll(prepared.tankRanks);
+    unknownPorts.or(prepared.unknownPorts);
     booleanConditions = prepared.booleanConditions;
     resourceSearches = prepared.resourceSearches;
     searchExtensions = prepared.searchExtensions;
@@ -253,6 +295,66 @@ public final class RecipeCatalog {
     return searchExtensions.hasTransformedInputs();
   }
 
+  private void indexTank(int rank, RequiredPort port) {
+    if (port.kind().resource() == ResourceType.FLUID || port.kind().resource() == ResourceType.CHEMICAL) {
+      tankRanks.computeIfAbsent(port, ignored -> new BitSet()).set(rank);
+    }
+  }
+
+  private void indexTanks(int rank, MachineRecipe definition) {
+    if (definition == null) {
+      unknownPorts.set(rank);
+      return;
+    }
+    for (var port : definition.requiredPorts()) {
+      indexTank(rank, port);
+    }
+    // Optional catalysts can change the prepared recipe without requiring a port.
+    for (var group : definition.ingredientArrays().inputs()) {
+      if (group.optional() && ("fluid".equals(group.resource()) || "chemical".equals(group.resource()))) {
+        var kind = "fluid".equals(group.resource()) ? PortKind.FLUID_INPUT : PortKind.CHEMICAL_INPUT;
+        tankRanks.computeIfAbsent(new RequiredPort(kind, group.selector()), ignored -> new BitSet()).set(rank);
+      }
+    }
+  }
+
+  boolean usesTank(BitSet candidates, PortKind kind, String selector) {
+    var ranks = tankRanks.get(new RequiredPort(kind, selector));
+    return unknownPorts.intersects(candidates) || ranks != null && ranks.intersects(candidates);
+  }
+
+  int firstFluidInput(BitSet candidates, String selector) {
+    var ranks = tankRanks.get(new RequiredPort(PortKind.FLUID_INPUT, selector));
+    if (ranks == null && unknownPorts.isEmpty()) {
+      return Integer.MAX_VALUE;
+    }
+    var eligible = (BitSet) unknownPorts.clone();
+    if (ranks != null) {
+      eligible.or(ranks);
+    }
+    if (candidates != null) {
+      eligible.and(candidates);
+    }
+    int first = eligible.nextSetBit(0);
+    return first < 0 ? Integer.MAX_VALUE : first;
+  }
+
+  StartupItemIndex startupItems() {
+    return startupItems == null || RecipePreparationHandlers.hasPreChecks(machineId) ? null : startupItems.index();
+  }
+
+  String startupFallback() {
+    return startupItems == null ? "EXTERNAL_STRATEGY" : startupItems.fallback();
+  }
+
+  PatternOutputIndex patternOutputs() {
+    return RecipePreparationHandlers.hasPreChecks(machineId) ? null : patternOutputs;
+  }
+
+  boolean canDeferPreparation(String id) {
+    return !eagerPreparation.get(recipes.rankOf(id));
+  }
+
   boolean supportsLockedRestart() {
     return !hasExternalSearchStrategies();
   }
@@ -286,20 +388,24 @@ public final class RecipeCatalog {
   static final class CandidateFilter {
     final Set<String> allowedIds;
     final int firstRank;
+    final BitSet allowedRanks;
     private final BitSet transformedRanks;
 
     CandidateFilter(CompiledRecipeSet<?> recipes, RecipeSearchExtensionRegistry.Suite extensions, Set<String> allowed) {
       allowedIds = allowed == null ? null : Set.copyOf(allowed);
       var transformed = extensions.transformedRanks();
       if (allowedIds == null) {
+        allowedRanks = null;
         firstRank = 0;
         transformedRanks = transformed;
       } else {
+        allowedRanks = new BitSet();
         int first = recipes.size();
         transformedRanks = new BitSet();
         for (var id : allowedIds) {
           int rank = recipes.rankOf(id);
           if (rank >= 0) {
+            allowedRanks.set(rank);
             first = Math.min(first, rank);
             if (transformed.get(rank)) {
               transformedRanks.set(rank);
@@ -473,7 +579,9 @@ public final class RecipeCatalog {
   }
 
   BitSet itemCandidatesAffectedBy(Set<ItemResourceKey> newlyAvailableKeys) {
-    return itemIndex.potentiallyAffectedRanks(newlyAvailableKeys);
+    var affected = itemIndex.potentiallyAffectedRanks(newlyAvailableKeys);
+    affected.or(itemIndex.fallbackRanks());
+    return affected;
   }
 
   BitSet booleanItemConditionRanks() {
@@ -528,6 +636,9 @@ public final class RecipeCatalog {
       if (this.rankLimit == 0) {
         complete = true;
       } else if (this.seedRanks != null) {
+        if (filter.allowedRanks != null) {
+          this.seedRanks.and(filter.allowedRanks);
+        }
         this.seedRanks.clear(this.rankLimit, Math.max(this.rankLimit, this.seedRanks.length()));
         sourceSelectionComplete = true;
         sourceRankInitialized = true;
@@ -683,6 +794,7 @@ public final class RecipeCatalog {
       }
       return (BitSet) itemSelected.clone();
     }
+
   }
 
   public RecipeSelectors selectors(String recipeId) {

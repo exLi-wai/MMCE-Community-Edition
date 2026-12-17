@@ -72,9 +72,8 @@ public final class RecipeItemInputAllocation {
 
   public static boolean required(MachineRecipe recipe) {
     return recipe != null
-        && (recipe.inputs().stream().anyMatch(
-            input -> input.matcher().isPresent()
-                || input.allocation() == ItemAllocationMode.SINGLE_KEY)
+        && (recipe.inputs().stream()
+            .anyMatch(input -> input.matcher().isPresent() || input.allocation() == ItemAllocationMode.SINGLE_KEY)
             || recipe.inputs().size() - recipe.itemPayments().tools().size() > 1
             || RecipeItemPreparation.hasInputChecker(recipe));
   }
@@ -87,14 +86,20 @@ public final class RecipeItemInputAllocation {
     return new Cursor(null, candidate, ticket, instances, aggregate, null);
   }
 
-  /**
-   * Physical matches for a locked search and its batch reservations on the same
-   * port snapshots.
-   */
+  /** Occupied slots of this exact group and capture, in physical slot order. */
+  public static Cursor begin(MachineRecipe recipe, RecipeExecutionTicket ticket, int instances, boolean aggregate, MatchingSlots matches) {
+    return new Cursor(recipe, null, ticket, instances, aggregate, matches);
+  }
+
+  /** Physical matches are valid only on the port snapshots that supplied them. */
   public static final class MatchingSlots {
     private record Match(int index, ItemResourceKey key) {
     }
     private final Map<RecipePortSnapshot, List<Match>> byPort = new IdentityHashMap<>();
+
+    public void include(RecipePortSnapshot port) {
+      byPort.computeIfAbsent(port, ignored -> new ArrayList<>());
+    }
 
     public void add(RecipePortSnapshot port, int index, ItemResourceKey key) {
       byPort.computeIfAbsent(port, ignored -> new ArrayList<>()).add(new Match(index, key));
@@ -468,7 +473,9 @@ public final class RecipeItemInputAllocation {
         return;
       }
       var port = ticket.ports().get(portIndex);
-      var matches = matchingSlots == null ? null : matchingSlots.byPort.getOrDefault(port, List.of());
+      // A newly bound ticket has different snapshot identities. It must scan
+      // its fresh inventory even when a previous witness supplied an index.
+      var matches = matchingSlots == null ? null : matchingSlots.byPort.get(port);
       if (port.kind() != PortKind.ITEM_INPUT
           || slotIndex == (matches == null ? port.itemSlotCount() : matches.size())) {
         portIndex++;

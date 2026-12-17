@@ -25,14 +25,14 @@ import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
 import com.lw.modularmachine.machine.structure.StructureService;
-import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import com.lw.modularmachine.machine.recipe.execution.PatternInputSource;
+import java.lang.ref.WeakReference;
+import java.util.LinkedHashMap;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.util.ArrayList;
 import java.util.BitSet;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -40,11 +40,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
+import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 
 /**
  * Server-owned multi-resource search with resumable candidate and output
@@ -55,6 +57,7 @@ public final class RecipeSearch implements AutoCloseable {
   private final RecipeCatalog catalog;
   private final RecipeSearchResources resources;
   private final long itemCallbackEpoch = RecipeItemCallbackService.epoch();
+  private final long preparationHandlerEpoch = RecipePreparationHandlers.epoch();
   private final RecipeSearchResources.GroupItems groupItems;
   private RecipePlanner.Session<ItemResourceKey> session;
   private ResourceSnapshot<ItemResourceKey> preparationSnapshot;
@@ -64,7 +67,9 @@ public final class RecipeSearch implements AutoCloseable {
   private List<RecipeSearchResource.Captured> screeningResources;
   private int screeningResourceCursor;
   private boolean screeningNeedsPreparation;
-  private final List<RecipeCandidate<ItemResourceKey>> inputPreparationCandidates = new ArrayList<>();
+  private List<RecipeCandidate<ItemResourceKey>> inputPreparationCandidates = new ArrayList<>();
+  private final List<RecipeCandidate<ItemResourceKey>> acceptedCandidates = new ArrayList<>();
+  private final BitSet admittedRanks = new BitSet();
   private final Map<String, CompiledRecipeSet.Entry<ItemResourceKey>> preparedCandidates = new Object2ObjectOpenHashMap<>();
   private final List<CompiledRecipeSet.Entry<ItemResourceKey>> orderedEntries = new ArrayList<>();
   private List<RecipeCandidate<ItemResourceKey>> screeningOrder;
@@ -95,9 +100,22 @@ public final class RecipeSearch implements AutoCloseable {
   private final UpgradeRecipeCheckHandlers.Scope factoryScope;
   private final UpgradeBusOwner factory;
   private final String factoryThread;
+  private final UpgradeSnapshot upgrades;
+
+  private static UpgradeSnapshot upgrades(RecipeExecutionTicket ticket, String thread) {
+    if (ticket.owner() instanceof MachineControllerBlockEntity controller) {
+      return controller.upgradeSnapshot();
+    }
+    if (ticket.owner() instanceof FactoryControllerBlockEntity factory && thread != null) {
+      var channel = factory.scheduler().channel(thread);
+      return channel == null ? null : channel.upgradeSnapshot();
+    }
+    return null;
+  }
   private RecipeStartPlan pendingFactoryPlan;
   private SelectedInputs selectedInputs;
   private final PendingInputsQueue pendingInputs;
+  private final boolean ownsPendingInputs;
   private PendingCheck pendingCheck;
   private PatternCompatibilityProof screeningPatternProof;
   private boolean screeningPatternAccepted;
@@ -111,17 +129,25 @@ public final class RecipeSearch implements AutoCloseable {
   private final IndexGroupState continuationGroup;
   private final int groupSlotIndex;
   private BitSet indexedItemCandidates;
-  private Set<ItemResourceKey> indexedItemKeys = Set.of();
   private int rankLimit = Integer.MAX_VALUE;
   private BitSet rejectedRanks;
   private int groupCursor;
   private RecipeSearch groupSearch;
   private final List<RecipeSearch> groupSearches = new ArrayList<>();
   private final List<RecipeStartPlan> groupPlans = new ArrayList<>();
+  private final List<CompletedGroup> completedGroups = new ArrayList<>();
   private final BitSet finishedGroups = new BitSet();
   private RecipeStartPlan groupBest;
   private int groupBestIndex = -1;
-  private final Int2ObjectMap<IndexGroupState> groupIndexStates = new Int2ObjectOpenHashMap<>();
+  private final RetainedGroups retained = new RetainedGroups();
+  private PatternOutputIndex.Query outputQuery;
+  private boolean excludedByItems;
+  private int choiceCursor;
+  private RecipeSelectionProof pendingChoice;
+  private int bestCursor;
+  private int bestRank = Integer.MAX_VALUE;
+  private int fluidCursor;
+  private Set<UUID> independentFluids;
   private GroupIndexContinuation pendingGroupIndexContinuation;
   private IndexGroupState retryContinuationGroup;
   private IndexContinuation continuation;
@@ -149,12 +175,45 @@ public final class RecipeSearch implements AutoCloseable {
   private long completedRetryWork;
   private long retainedInputChanceSeed = -1;
   private boolean resourcesChangedAtCompletion;
-  private final RecipeSearchFailureLedger failureLedger;
-  private RecipeSearchFailureLedger.Observation failureObservation;
-  private record IndexGroupState(int inputGroup, BitSet itemCandidates, Set<ItemResourceKey> itemKeys) {
+  private RecipeSearchFailureLedger.Update quantityUpdate;
+  private RecipeSearchFailureLedger quantities;
+  private List<RecipeCandidate<ItemResourceKey>> deferredCandidates;
+  private int deferredCursor;
+  private long finishedPlannerWork;
+  private boolean eagerPreparation;
+  private RecipeStartPlan choiceBound;
+  private String wakeScope = "DISCOVERY";
+  private String retention = "PENDING";
+  private int candidateCount;
+  private int preparedCount;
+  private record GroupKey(int inputGroup, PatternInputSource.Identity source) {
+    static GroupKey of(RecipeExecutionTicket ticket) {
+      var source = ticket.patternSource();
+      return new GroupKey(ticket.inputGroup(), source == null ? null : source.identity());
+    }
+  }
+
+  private record IndexGroupState(
+      GroupKey key,
+      long sequence,
+      BitSet itemCandidates,
+      Map<ItemResourceKey, Long> inputs,
+      RecipeSearchResources.InputImage inputImage,
+      RecipeSearchFailureLedger quantities) {
     private IndexGroupState {
-      itemCandidates = (BitSet) itemCandidates.clone();
-      itemKeys = Set.copyOf(itemKeys);
+      itemCandidates = quantities == null ? (BitSet) itemCandidates.clone() : null;
+    }
+
+    private int entries() {
+      return inputs.size() + (inputImage == null ? 0 : inputImage.size());
+    }
+
+    private long bytes() {
+      return quantities == null ? itemCandidates.size() / 8L : quantities.maximumBytes();
+    }
+
+    private Set<ItemResourceKey> itemKeys() {
+      return inputs.keySet();
     }
 
     @Override
@@ -164,47 +223,156 @@ public final class RecipeSearch implements AutoCloseable {
 
   }
 
+  /**
+   * A completed miss has no remaining planner cursor. Keep only its choice
+   * evidence.
+   */
+  private record CompletedGroup(
+      RecipeExecutionTicket ticket,
+      RecipeSearchFailureLedger quantities,
+      BitSet itemCandidates,
+      int firstIndependentFluid,
+      BitSet admitted,
+      GroupDiagnostic diagnostic) {
+    private void include(RecipeSelectionProof proof, int limit, boolean parallel, int firstRank) {
+      if (parallel || limit > firstRank) {
+        proof.include(ticket, quantities, itemCandidates, admitted, parallel, limit);
+      }
+    }
+  }
+
   private record GroupIndexContinuation(RecipeExecutionTicket ticket, IndexGroupState state) {
   }
 
   /**
-   * Item-index results retained for a bounded continuation after resource
-   * changes.
+   * Completed groups only. Exceeding a retention limit never truncates this
+   * visit.
+   */
+  private static final class RetainedGroups {
+    private static final int MAX_GROUPS = 128;
+    private static final int MAX_ENTRIES = 8192;
+    private static final long MAX_BYTES = 4L * 1024 * 1024;
+    private final Map<GroupKey, IndexGroupState> states = new LinkedHashMap<>();
+    private int entries;
+    private long bytes;
+
+    private void release(PatternInputSource source) {
+      if (source == null || source.container() == null) {
+        return;
+      }
+      var iterator = states.values().iterator();
+      while (iterator.hasNext()) {
+        var state = iterator.next();
+        var identity = state.key().source();
+        if (identity != null
+            && source.instance().equals(identity.instance())
+            && source.container().equals(identity.container())
+            && Objects.equals(source.job(), identity.job())) {
+          iterator.remove();
+          entries -= state.entries();
+          bytes -= state.bytes();
+        }
+      }
+    }
+
+    private String add(IndexGroupState state) {
+      if (state == null) {
+        return "NO_INDEX";
+      }
+      var previous = states.remove(state.key());
+      if (previous != null) {
+        entries -= previous.entries();
+        bytes -= previous.bytes();
+      }
+      if (states.size() >= MAX_GROUPS) {
+        return "GROUP_LIMIT";
+      }
+      if (entries + state.entries() > MAX_ENTRIES) {
+        return "ENTRY_LIMIT";
+      }
+      if (bytes + state.bytes() > MAX_BYTES) {
+        return "LEDGER_LIMIT";
+      }
+      entries += state.entries();
+      bytes += state.bytes();
+      states.put(state.key(), state);
+      return "RETAINED";
+    }
+  }
+
+  /**
+   * Detached completed observations. Identity is independent of this visit's
+   * rotation.
    */
   public static final class IndexContinuation {
-    private final RecipeCatalog catalog;
+    private final WeakReference<RecipeCatalog> catalog;
     private final Set<String> allowedIds;
     private final long generation;
     private final long definitionEpoch;
     private final long structureRevision;
-    private final List<IndexGroupState> groups;
-    private final RecipeSearchFailureLedger ledger;
+    private final WeakReference<StructureService.Registration> registration;
+    private final Map<GroupKey, IndexGroupState> groups;
+    private final WeakReference<StructureService.StructureSubject> owner;
+    private final String thread;
+    private final long preparationEpoch;
+    private final long itemEpoch;
+    private final long configurationRevision;
+    private final UpgradeSnapshot upgrades;
+    private final int entries;
+    private final long bytes;
 
-    private IndexContinuation(RecipeSearch search, List<IndexGroupState> groups) {
-      catalog = search.catalog;
+    private IndexContinuation(RecipeSearch search) {
+      catalog = new WeakReference<>(search.catalog);
       allowedIds = search.filter.allowedIds;
       generation = search.ticket.generation();
       definitionEpoch = search.ticket.definitionEpoch();
       structureRevision = search.ticket.structureRevision();
-      this.groups = List.copyOf(groups);
-      ledger = search.failureLedger.copy();
+      registration = new WeakReference<>(search.ticket.owner().structureRegistration());
+      groups = Map.copyOf(search.retained.states);
+      owner = new WeakReference<>(search.ticket.owner());
+      thread = search.factoryThread;
+      preparationEpoch = search.preparationHandlerEpoch;
+      itemEpoch = search.itemCallbackEpoch;
+      configurationRevision = configurationRevision(search.ticket);
+      upgrades = search.upgrades;
+      entries = search.retained.entries;
+      bytes = search.retained.bytes;
     }
 
-    private boolean matches(RecipeCatalog currentCatalog, RecipeExecutionTicket currentTicket, RecipeCatalog.CandidateFilter currentFilter, List<RecipeExecutionTicket> currentGroups) {
-      if (catalog != currentCatalog
-          || !Objects.equals(allowedIds, currentFilter.allowedIds)
-          || generation != currentTicket.generation()
-          || definitionEpoch != currentTicket.definitionEpoch()
-          || structureRevision != currentTicket.structureRevision()
-          || groups.size() != currentGroups.size()) {
-        return false;
-      }
-      for (int index = 0; index < groups.size(); index++) {
-        if (groups.get(index).inputGroup() != currentGroups.get(index).inputGroup()) {
-          return false;
-        }
-      }
-      return true;
+    private static long configurationRevision(RecipeExecutionTicket ticket) {
+      return ticket.owner() instanceof FactoryControllerBlockEntity factory ? factory.threadConfiguration()
+          .revision() : -1;
+    }
+
+    private boolean matches(RecipeCatalog currentCatalog, RecipeExecutionTicket currentTicket, RecipeCatalog.CandidateFilter currentFilter, String currentThread) {
+      return catalog.get() == currentCatalog
+          && owner.get() == currentTicket.owner()
+          && registration.get() == currentTicket.owner().structureRegistration()
+          && Objects.equals(thread, startThread(currentTicket, currentThread))
+          && preparationEpoch == RecipePreparationHandlers.epoch()
+          && RecipeItemCallbackService.isCurrent(itemEpoch)
+          && configurationRevision == configurationRevision(currentTicket)
+          && Objects.equals(upgrades, upgrades(currentTicket, thread))
+          && Objects.equals(allowedIds, currentFilter.allowedIds)
+          && generation == currentTicket.generation()
+          && definitionEpoch == currentTicket.definitionEpoch()
+          && structureRevision == currentTicket.structureRevision();
+    }
+
+    private IndexGroupState find(RecipeExecutionTicket ticket) {
+      return groups.get(GroupKey.of(ticket));
+    }
+
+    public int retainedEntries() {
+      return entries;
+    }
+
+    public int retainedGroups() {
+      return groups.size();
+    }
+
+    public long retainedLedgerBytes() {
+      return bytes;
     }
   }
 
@@ -319,12 +487,12 @@ public final class RecipeSearch implements AutoCloseable {
     continuationGroup = null;
     groupSlotIndex = -1;
     this.factoryThread = startThread(ticket, factoryThread);
+    upgrades = upgrades(ticket, this.factoryThread);
     this.groups = groups;
-    failureLedger = continuation == null ? new RecipeSearchFailureLedger() : continuation.ledger.copy();
     this.continuation = continuation;
-    groupSearches.addAll(Collections.nCopies(groups.size(), null));
-    groupPlans.addAll(Collections.nCopies(groups.size(), null));
+
     pendingInputs = new PendingInputsQueue();
+    ownsPendingInputs = true;
     factory = this.factoryThread != null
         && ticket.owner() instanceof FactoryControllerBlockEntity factoryOwner ? factoryOwner : null;
     factoryScope = factory == null ? null : UpgradeRecipeCheckHandlers.capture(factory, this.factoryThread);
@@ -337,16 +505,23 @@ public final class RecipeSearch implements AutoCloseable {
     this.ticket = ticket;
     this.catalog = catalog;
     this.resources = resources;
-    this.pendingInputs = pendingInputs;
+    ownsPendingInputs = pendingInputs == null;
+    this.pendingInputs = ownsPendingInputs ? new PendingInputsQueue() : pendingInputs;
     this.filter = filter;
     this.continuationGroup = continuationGroup;
     this.groupSlotIndex = groupSlotIndex;
     this.factoryThread = startThread(ticket, factoryThread);
-    failureLedger = new RecipeSearchFailureLedger();
+    upgrades = upgrades(ticket, this.factoryThread);
     factory = this.factoryThread != null
         && ticket.owner() instanceof FactoryControllerBlockEntity factoryOwner ? factoryOwner : null;
     factoryScope = factory == null ? null : UpgradeRecipeCheckHandlers.capture(factory, this.factoryThread);
-    groupItems = resources.new GroupItems(ticket);
+    if (continuationGroup != null) {
+      wakeScope = ticket.patternChangeScope(continuationGroup.sequence());
+    }
+    boolean compareForReuse = continuationGroup != null
+        && ("UNCHANGED".equals(wakeScope) || "ORDINARY".equals(wakeScope));
+    groupItems = resources.new GroupItems(ticket, continuationGroup == null ? null : continuationGroup.inputImage(),
+        compareForReuse ? continuationGroup.inputs() : null);
     resourceSearches = catalog.new CapturedResources(resources.restart == null ? null : resources.restart.recipeId);
   }
 
@@ -357,6 +532,34 @@ public final class RecipeSearch implements AutoCloseable {
       screeningRequirements = RecipeResourceRequirements.capture(ticket);
       used++;
     }
+    if (preparationSnapshot != null && resources.startupItems != null && quantities == null && used < budget) {
+      if (quantityUpdate == null) {
+        quantityUpdate = resources.startupItems.update(
+            continuationGroup == null ? null : continuationGroup.quantities(),
+            preparationSnapshot.inputs(),
+            groupItems.changedKeys());
+      }
+      used += quantityUpdate.advance(budget - used);
+      quantities = quantityUpdate.result();
+      if (quantities == null) {
+        resourceWork += used;
+        return used;
+      }
+      quantityUpdate = null;
+      if (quantities.excludesAll(filter.allowedRanks)) {
+        // No resource query, output posting or preparation can restore a
+        // missing mandatory row in this exact group and capture.
+        physicalInputsMissing = factoryThread != null
+            && ticket.owner() instanceof FactoryControllerBlockEntity
+            && rankLimit == Integer.MAX_VALUE
+            && rejectedRanks == null;
+        indexedItemCandidates = new BitSet();
+        excludedByItems = true;
+        bootstrapComplete = true;
+        resourceWork += used;
+        return used;
+      }
+    }
     while (preparationSnapshot != null && !resourceSearches.complete() && used < budget) {
       resourceSearches.captureNext(ticket, resources);
       used++;
@@ -364,7 +567,7 @@ public final class RecipeSearch implements AutoCloseable {
     if (preparationSnapshot != null && resourceSearches.complete() && used < budget) {
       if (resources.restart != null && !resources.restart.requiresConditionProof()) {
         screeningCandidates = resources.restart.candidates(preparationSnapshot, resourceSearches.all());
-        indexedItemKeys = Set.copyOf(preparationSnapshot.inputs().keySet());
+        candidateCount = screeningCandidates.size();
         indexedItemCandidates = new BitSet(catalog.recipes().size());
         int rank = catalog.recipes().rankOf(resources.restart.recipeId);
         if (rank >= 0) {
@@ -373,6 +576,22 @@ public final class RecipeSearch implements AutoCloseable {
         bootstrapComplete = true;
         used++;
       } else {
+        var pattern = ticket.patternSource();
+        if (candidateQuery == null
+            && outputQuery == null
+            && pattern != null
+            && pattern.definition() != null
+            && catalog.patternOutputs() != null) {
+          outputQuery = catalog.patternOutputs().new Query(pattern.definition(), continuationSeedRanks(),
+              filter.allowedRanks);
+        }
+        if (candidateQuery == null && outputQuery != null) {
+          used += outputQuery.advance(budget - used);
+          if (!outputQuery.complete() || used == budget) {
+            resourceWork += used;
+            return used;
+          }
+        }
         if (candidateQuery == null) {
           candidateQuery = catalog.candidateQuery(
               preparationSnapshot.inputs(),
@@ -380,13 +599,13 @@ public final class RecipeSearch implements AutoCloseable {
               filter,
               rankLimit,
               rejectedRanks,
-              continuationSeedRanks());
+              outputQuery == null ? continuationSeedRanks() : outputQuery.candidates());
         }
         used += candidateQuery.advance(budget - used);
         if (candidateQuery.complete()) {
           indexedItemCandidates = candidateQuery.itemCandidateRanks();
-          indexedItemKeys = Set.copyOf(preparationSnapshot.inputs().keySet());
           screeningCandidates = candidateQuery.candidates();
+          candidateCount = screeningCandidates.size();
           physicalInputsMissing = factoryThread != null
               && ticket.owner() instanceof FactoryControllerBlockEntity
               && screeningCandidates.isEmpty()
@@ -402,7 +621,12 @@ public final class RecipeSearch implements AutoCloseable {
   }
 
   private BitSet continuationSeedRanks() {
-    if (continuationGroup == null) {
+    if (quantities != null) {
+      // The complete eligible set includes unchanged successes and every rank
+      // for which this index has no exclusion. Other queries are always fresh.
+      return quantities.candidates();
+    }
+    if (continuationGroup == null || continuationGroup.quantities() != null) {
       return null;
     }
     var seed = continuationGroup.itemCandidates();
@@ -480,6 +704,11 @@ public final class RecipeSearch implements AutoCloseable {
       if (!interfacesMatch) {
         screeningCursor++;
       } else {
+        // Keep potentially payable ranks even if their resource-specific
+        // checks fail. An increase can also restore e.g. a tool or fuel row.
+        if (quantities != null) {
+          admittedRanks.set(catalog.recipes().rankOf(candidate.id()));
+        }
         screeningResources = transformsInput ? List.of() : resourceSearches.forRecipe(candidate.id());
         screeningResourceCursor = 0;
         if (screeningResources.isEmpty()) {
@@ -488,8 +717,15 @@ public final class RecipeSearch implements AutoCloseable {
       }
     }
     if (screeningCursor == screeningCandidates.size()) {
-      screeningOrder = screeningCandidates;
+      screeningOrder = acceptedCandidates;
       screeningCandidates = null;
+      if (quantities != null
+          && !eagerPreparation
+          && !inputPreparationCandidates.isEmpty()
+          && acceptedCandidates.size() > 1) {
+        deferredCandidates = acceptedCandidates;
+        prepareNextRank();
+      }
       if (resources.restart != null && session == null && inputPreparationCandidates.isEmpty()) {
         session = RecipePlanner.prepareEntries(preparationSnapshot, List.of());
       }
@@ -499,6 +735,8 @@ public final class RecipeSearch implements AutoCloseable {
 
   private void acceptScreened(RecipeCandidate<ItemResourceKey> candidate) {
     screeningPatternAccepted = false;
+    acceptedCandidates.add(candidate);
+    eagerPreparation |= quantities != null && !catalog.canDeferPreparation(candidate.id());
     if (screeningNeedsPreparation) {
       inputPreparationCandidates.add(candidate);
       inputPreparationEpoch = itemCallbackEpoch;
@@ -509,6 +747,20 @@ public final class RecipeSearch implements AutoCloseable {
     }
     screeningCursor++;
     screeningResources = null;
+  }
+
+  /** One planner at a time for callback-free ranks, in catalog order. */
+  private void prepareNextRank() {
+    if (session != null) {
+      finishedPlannerWork += session.totalWork();
+      session = null;
+    }
+    inputPreparationCursor = 0;
+    orderedEntries.clear();
+    entryCursor = 0;
+    var candidate = deferredCandidates.get(deferredCursor++);
+    screeningOrder = List.of(candidate);
+    inputPreparationCandidates = preparedCandidates.containsKey(candidate.id()) ? List.of() : screeningOrder;
   }
 
   private boolean needsInputPreparation(RecipeCatalog.SearchEntry entry) {
@@ -549,6 +801,7 @@ public final class RecipeSearch implements AutoCloseable {
       var definition = catalog.definition(original.id());
       if (!preChecked) {
         if (preChecks == null) {
+          preparedCount++;
           preChecks = RecipePreparationHandlers.begin(
               ticket.owner(),
               catalog.searchEntry(original.id()).id(),
@@ -598,6 +851,7 @@ public final class RecipeSearch implements AutoCloseable {
               definition,
               original,
               preparationSnapshot,
+              groupItems.completeMatchingSlots(),
               resourceSearches.forRecipe(original.id()),
               factoryThread,
               catalog,
@@ -750,7 +1004,7 @@ public final class RecipeSearch implements AutoCloseable {
       return Optional.empty();
     }
     var ticket = captured.orElseThrow();
-    var groups = ticket.searchContexts();
+    var groups = ticket.discoveryComplete() ? ticket.searchContexts() : List.<RecipeExecutionTicket>of();
     if (restart != null
         && (groups.size() != 1
             || !(owner instanceof FactoryControllerBlockEntity controller)
@@ -758,7 +1012,7 @@ public final class RecipeSearch implements AutoCloseable {
       restart = null;
     }
     var filter = restart == null ? catalog.candidateFilter(allowedIds) : restart.filter;
-    if (restart != null || continuation == null || !continuation.matches(catalog, ticket, filter, groups)) {
+    if (restart != null || continuation == null || !continuation.matches(catalog, ticket, filter, factoryThread)) {
       continuation = null;
     }
     var search = groups.size() == 1 ? new RecipeSearch(
@@ -767,8 +1021,8 @@ public final class RecipeSearch implements AutoCloseable {
         filter,
         factoryThread,
         new RecipeSearchResources(catalog, filter, restart),
-        new PendingInputsQueue(),
-        continuation == null ? null : continuation.groups.getFirst(),
+        null,
+        continuation == null ? null : continuation.find(ticket),
         -1) : new RecipeSearch(ticket, catalog, filter, factoryThread, groups, continuation);
     return catalog.isCurrent() ? Optional.of(search) : Optional.empty();
   }
@@ -796,13 +1050,14 @@ public final class RecipeSearch implements AutoCloseable {
   public static Optional<RecipeSearch> beginFactory(FactoryControllerBlockEntity factory, String threadId, RecipeCatalog catalog, Set<String> allowedIds, LockedRestart restart, IndexContinuation continuation) {
     Objects.requireNonNull(threadId, "threadId");
     var thread = factory.scheduler().channel(threadId);
-    if (thread == null)
+    if (thread == null) {
       return Optional.empty();
+    }
     var coreAllowed = FactoryThreadPreset.allowedRecipes(factory.structureMachineId(), threadId, thread.lockedRecipe());
     if (coreAllowed != null) {
-      if (allowedIds == null)
+      if (allowedIds == null) {
         allowedIds = coreAllowed;
-      else {
+      } else {
         var intersection = new HashSet<>(allowedIds);
         intersection.retainAll(coreAllowed);
         allowedIds = Set.copyOf(intersection);
@@ -862,7 +1117,7 @@ public final class RecipeSearch implements AutoCloseable {
       throw new IllegalArgumentException("Negative planning budget");
     }
     if (retryRecipeId != null) {
-      return advanceResourceRetry(budget, deadline);
+      return bindChoice(advanceResourceRetry(budget, deadline), budget, deadline);
     }
     if (allocationFailure != null) {
       if (!dependenciesCurrent()) {
@@ -886,7 +1141,7 @@ public final class RecipeSearch implements AutoCloseable {
       var result = advanceCurrent(budget, deadline);
       // A finite snapshot pass may finish while resources move. Its obsolete
       // negative proof cannot be cached, but enumeration has not lost context.
-      if (result.status() == RecipePlanner.Status.NO_MATCH) {
+      if (ownsPendingInputs && result.status() == RecipePlanner.Status.NO_MATCH) {
         boolean current = catalog.hasExternalSearchStrategies() ? ticket.dependenciesCurrent() : ticket
             .builtinSearchMissCurrent();
         resourcesChangedAtCompletion = !current;
@@ -894,7 +1149,7 @@ public final class RecipeSearch implements AutoCloseable {
           inputMiss = null;
         }
       }
-      return result;
+      return bindChoice(result, budget, deadline);
     } catch (RecipeSearchInvalidation | UpgradeRecipeCheckHandlers.StaleException stale) {
       if (activeCandidateRecipeId != null && beginCandidateResourceRetry(activeCandidateRecipeId)) {
         // The failed slice's precise work is unavailable after the exception;
@@ -908,6 +1163,57 @@ public final class RecipeSearch implements AutoCloseable {
     }
   }
 
+  /** Only the outer search knows which other groups could beat a local result. */
+  private Result bindChoice(Result result, int budget, long deadline) {
+    if (!ownsPendingInputs
+        || result.status() != RecipePlanner.Status.SELECTED
+        || choiceBound == selected
+        || resources.startupItems == null && !ticket.hasPatternGateways()) {
+      return result;
+    }
+    int rank = catalog.recipes().rankOf(selected.recipe().id());
+    if (pendingChoice == null) {
+      pendingChoice = new RecipeSelectionProof(
+          catalog,
+          resources.startupItems,
+          ticket,
+          selected.selectionParallelLimit(factoryThread));
+      choiceCursor = 0;
+    }
+    boolean parallel = pendingChoice.parallel();
+    int used = result.workUsed();
+    int count = groups == null ? 1 : groupSearches.size();
+    while (choiceCursor < count && used < budget && (used == 0 || !deadlineReached(deadline))) {
+      int index = choiceCursor++;
+      if (groups == null) {
+        if (parallel || rank > filter.firstRank) {
+          pendingChoice.include(ticket, quantities, indexedItemCandidates, admittedRanks, parallel, rank);
+        }
+      } else {
+        completedGroups.get(index).include(
+            pendingChoice,
+            index < groupBestIndex ? rank + 1 : rank,
+            parallel && index == groupBestIndex,
+            filter.firstRank);
+      }
+      addResourceWork(1);
+      used++;
+    }
+    if (choiceCursor < count) {
+      return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
+    }
+    var inputs = pendingChoice.prepareParallelInputs(selected, pendingBudget(budget, used, deadline));
+    used += inputs.workUsed();
+    addResourceWork(inputs.workUsed());
+    if (!inputs.complete()) {
+      return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
+    }
+    selected.bindSelection(pendingChoice);
+    pendingChoice = null;
+    choiceBound = selected;
+    return new Result(result.status(), result.plan(), used);
+  }
+
   /** Retry only this unpaid candidate, retaining the enclosing catalog cursor. */
   public boolean retrySelectedResources() {
     return selected != null && retrySelectedResources(selected);
@@ -917,11 +1223,12 @@ public final class RecipeSearch implements AutoCloseable {
   public boolean retrySelectedResources(RecipeStartPlan plan) {
     ticket.requireServerThread();
     // A resource witness may be stale precisely because the inventory changed.
-    // Keep the search cursor in that case; only identity/context changes are
-    // allowed to reject the local rebind request.
-    if (closed || selected != plan || !searchContextDependenciesCurrent()) {
+    // Local rebinding requires both the original payment scope and a current
+    // proof that no earlier group or better rank has become eligible.
+    if (closed || selected != plan || !searchContextDependenciesCurrent() || !plan.selectionCurrent()) {
       return false;
     }
+    pendingChoice = null;
     if (groups != null) {
       if (groupBestIndex < 0 || groupBest != plan) {
         return false;
@@ -936,6 +1243,10 @@ public final class RecipeSearch implements AutoCloseable {
       selected = null;
       groupBest = null;
       groupBestIndex = -1;
+      bestCursor = 0;
+      fluidCursor = 0;
+      independentFluids = null;
+      bestRank = Integer.MAX_VALUE;
       return true;
     }
     var original = retryOriginal == null ? plan : retryOriginal;
@@ -1022,7 +1333,7 @@ public final class RecipeSearch implements AutoCloseable {
     }
     used += result.workUsed();
     if (result.status() == RecipePlanner.Status.SELECTED) {
-      var changedKeys = changedItemKeysDuringRetry();
+      var changedKeys = changedItemKeysDuringRetry(false);
       if (changedKeys != null) {
         continueForChangedItemKeys(changedKeys);
         if (retryOriginal != null) {
@@ -1051,7 +1362,7 @@ public final class RecipeSearch implements AutoCloseable {
       return new Result(result.status(), result.plan(), used);
     }
     if (result.status() == RecipePlanner.Status.NO_MATCH) {
-      var changedKeys = changedItemKeysDuringRetry();
+      var changedKeys = changedItemKeysDuringRetry(true);
       if (changedKeys != null) {
         continueForChangedItemKeys(changedKeys);
         if (retryOriginal != null) {
@@ -1095,45 +1406,18 @@ public final class RecipeSearch implements AutoCloseable {
     return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
   }
 
-  private GroupIndexContinuation changedItemKeysDuringRetry() {
-    if (resourceRetry == null) {
+  private GroupIndexContinuation changedItemKeysDuringRetry(boolean rejected) {
+    if (resourceRetry == null || indexedItemCandidates == null || resourceRetry.preparationSnapshot == null) {
       return null;
     }
-    RecipeExecutionTicket currentTicket;
-    IndexGroupState currentState;
-    if (resourceRetry.groups == null) {
-      currentTicket = resourceRetry.ticket;
-      currentState = resourceRetry.indexGroupState();
-    } else {
-      int index = groupSlotIndex;
-      if (index < 0) {
-        index = -1;
-        for (int candidate = 0; candidate < resourceRetry.groups.size(); candidate++) {
-          var context = resourceRetry.groups.get(candidate);
-          if (context.inputGroup() == ticket.inputGroup() && context.patternSource() == ticket.patternSource()) {
-            index = candidate;
-            break;
-          }
-        }
-      }
-      if (index < 0 || index >= resourceRetry.groups.size()) {
-        return null;
-      }
-      currentTicket = resourceRetry.groups.get(index);
-      currentState = resourceRetry.groupIndexStates.get(index);
-    }
-    if (currentState == null || indexedItemCandidates == null || currentState.itemKeys().equals(indexedItemKeys)) {
-      return null;
-    }
-    var candidates = (BitSet) indexedItemCandidates.clone();
-    var addedKeys = new HashSet<>(currentState.itemKeys());
-    addedKeys.removeAll(indexedItemKeys);
-    if (!addedKeys.isEmpty()) {
-      candidates.or(catalog.itemCandidatesAffectedBy(addedKeys));
-      candidates.or(catalog.booleanItemConditionRanks());
-    }
-    var continued = new IndexGroupState(currentTicket.inputGroup(), candidates, currentState.itemKeys());
-    return new GroupIndexContinuation(currentTicket, continued);
+    var current = resourceRetry.preparationSnapshot.inputs();
+    var previous = preparationSnapshot.inputs();
+    // A single-ID retry is never a complete seed. When its candidate failed,
+    // new supply may also have restored a lower fallback skipped by the parent.
+    // A pure loss cannot restore any of the static exclusions.
+    boolean changed = quantities == null ? !current.keySet().equals(previous.keySet()) : rejected
+        && current.entrySet().stream().anyMatch(entry -> entry.getValue() > previous.getOrDefault(entry.getKey(), 0L));
+    return changed ? new GroupIndexContinuation(resourceRetry.ticket, indexGroupState()) : null;
   }
 
   private void continueForChangedItemKeys(GroupIndexContinuation changedKeys) {
@@ -1146,11 +1430,7 @@ public final class RecipeSearch implements AutoCloseable {
   }
 
   private RecipeExecutionTicket captureRetryContext() {
-    var captured = RecipeExecutionTicket.captureForSearch(ticket.owner()).orElse(null);
-    if (captured == null) {
-      return null;
-    }
-    return captured.searchContexts().stream().filter(ticket::sameSearchContext).findFirst().orElse(null);
+    return ticket.retryContext().orElse(null);
   }
 
   private RecipeSearch beginResourceRetry() {
@@ -1165,7 +1445,7 @@ public final class RecipeSearch implements AutoCloseable {
         retryFilter,
         factoryThread,
         new RecipeSearchResources(catalog, retryFilter, null),
-        new PendingInputsQueue(),
+        pendingInputs,
         indexGroupState(),
         groupSlotIndex);
   }
@@ -1204,40 +1484,62 @@ public final class RecipeSearch implements AutoCloseable {
     return resourcesChangedAtCompletion;
   }
 
-  public IndexContinuation indexContinuation() {
+  /**
+   * Called after successful commit. The selected share is now occupied in every
+   * selector view.
+   */
+  public IndexContinuation afterStart() {
+    if (groups != null && groupBestIndex >= 0) {
+      retained.release(groupSearches.get(groupBestIndex).ticket.patternSource());
+    }
+    return indexContinuation();
+  }
+
+  /**
+   * Keep only completed counts when a competing source invalidates an unfinished
+   * visit.
+   */
+  public IndexContinuation interruptedIndex() {
     ticket.requireServerThread();
-    if (!resourcesChangedAtCompletion || !searchContextDependenciesCurrent() || !catalog.isCurrent()) {
+    if (closed || groups == null || !ticket.hasPatternGateways() || !searchContextDependenciesCurrent()) {
       return null;
     }
-    List<IndexGroupState> states;
-    if (groups == null) {
-      var state = retryContinuationGroup == null ? indexGroupState() : retryContinuationGroup;
-      if (state == null) {
-        return null;
-      }
-      states = List.of(state);
-    } else {
-      if (groupIndexStates.size() != groups.size()) {
-        return null;
-      }
-      var ordered = new ArrayList<IndexGroupState>(groups.size());
-      for (int index = 0; index < groups.size(); index++) {
-        var state = groupIndexStates.get(index);
-        if (state == null) {
-          return null;
+    if (continuation != null && groupCursor < groups.size()) {
+      for (var previous : continuation.groups.values()) {
+        if (!retained.states.containsKey(previous.key())) {
+          retained.add(previous);
         }
-        ordered.add(state);
       }
-      states = List.copyOf(ordered);
     }
-    return new IndexContinuation(this, states);
+    return retained.states.isEmpty() ? continuation : indexContinuation();
+  }
+
+  public IndexContinuation indexContinuation() {
+    ticket.requireServerThread();
+    if (closed
+        || preparationHandlerEpoch != RecipePreparationHandlers.epoch()
+        || !RecipeItemCallbackService.isCurrent(itemCallbackEpoch)
+        || resources.restart != null
+        || !resourcesChangedAtCompletion && resources.startupItems == null) {
+      return null;
+    }
+    if (groups == null) {
+      retention = retained.add(indexGroupState());
+    }
+    return retained.states.isEmpty() ? null : new IndexContinuation(this);
   }
 
   private IndexGroupState indexGroupState() {
-    return indexedItemCandidates == null ? null : new IndexGroupState(
-        ticket.inputGroup(),
+    if (retryContinuationGroup != null) {
+      return retryContinuationGroup;
+    }
+    return indexedItemCandidates == null || preparationSnapshot == null ? null : new IndexGroupState(
+        GroupKey.of(ticket),
+        ticket.patternSequence(),
         indexedItemCandidates,
-        indexedItemKeys);
+        preparationSnapshot.inputs(),
+        groupItems.inputImage(),
+        quantities);
   }
 
   /** Retain a terminal proof; a later visit only rechecks its inputs. */
@@ -1307,6 +1609,11 @@ public final class RecipeSearch implements AutoCloseable {
           || deadlineReached(deadline)) {
         return new Result(result.status(), result.plan(), used);
       }
+    }
+    // Only the parent can exhaust all immediately payable candidates across
+    // groups and local retries before using their shared replenishment queue.
+    if (!ownsPendingInputs) {
+      return new Result(RecipePlanner.Status.NO_MATCH, Optional.empty(), used);
     }
     while (pendingCheck != null || !pendingInputs.queue.isEmpty()) {
       if (used >= budget || used > 0 && deadlineReached(deadline)) {
@@ -1518,6 +1825,13 @@ public final class RecipeSearch implements AutoCloseable {
       }
     }
     groupSearch = null;
+    continuation = null;
+    pendingChoice = null;
+    if (ownsPendingInputs) {
+      pendingInputs.queue.clear();
+      pendingInputs.seen.clear();
+    }
+    resources.release(ticket);
   }
 
   private static boolean deadlineReached(long deadline) {
@@ -1599,6 +1913,12 @@ public final class RecipeSearch implements AutoCloseable {
           RecipeSearchInvalidation.Cause.FACTORY_SCOPE,
           ticket);
     }
+    if (preparationHandlerEpoch != RecipePreparationHandlers.epoch()) {
+      throw new RecipeSearchInvalidation(
+          RecipeSearchInvalidation.Stage.SEARCH_CONTEXT,
+          RecipeSearchInvalidation.Cause.PREPARATION_EPOCH,
+          ticket);
+    }
     if (inputPreparationEpoch >= 0 && !RecipeItemCallbackService.isCurrent(inputPreparationEpoch)) {
       throw new RecipeSearchInvalidation(
           RecipeSearchInvalidation.Stage.SEARCH_CONTEXT,
@@ -1624,23 +1944,32 @@ public final class RecipeSearch implements AutoCloseable {
         return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
       }
     }
+    if (excludedByItems) {
+      return new Result(RecipePlanner.Status.NO_MATCH, Optional.empty(), used);
+    }
     if (screeningCandidates != null) {
       used += advanceCandidateScreening(budget - used);
       if (screeningCandidates != null) {
         return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
       }
     }
-    if (session == null) {
-      used += advanceInputPreparations(budget - used);
-      if (session == null) {
-        return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
-      }
-    }
     while (true) {
+      if (session == null) {
+        used += advanceInputPreparations(budget - used);
+        if (session == null) {
+          return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
+        }
+      }
       var result = session.advance(budget - used);
       used += result.workUsed();
       if (result.status() != RecipePlanner.Status.SELECTED) {
         activeCandidateRecipeId = null;
+        if (result.status() == RecipePlanner.Status.NO_MATCH
+            && deferredCandidates != null
+            && deferredCursor < deferredCandidates.size()) {
+          prepareNextRank();
+          continue;
+        }
         return new Result(result.status(), Optional.empty(), used);
       }
       var generic = result.plan().orElseThrow();
@@ -1697,7 +2026,7 @@ public final class RecipeSearch implements AutoCloseable {
               catalog.ticketForRecipe(ticket, candidate, definition),
               candidate,
               definition,
-              resources.matchingSlots,
+              groupItems.matchingSlots,
               retainedInputChanceSeed);
           used++;
           inputPreparationWork++;
@@ -1825,6 +2154,105 @@ public final class RecipeSearch implements AutoCloseable {
     }
   }
 
+  /**
+   * Internal on-demand diagnostics. No logging, callbacks, world lookup or
+   * inventory capture.
+   */
+  public record GroupDiagnostic(
+      String thread,
+      int order,
+      int inputGroup,
+      String type,
+      PatternInputSource.Identity source,
+      long sequence,
+      String scope,
+      boolean quantityIndex,
+      boolean outputIndex,
+      String cache,
+      int candidates,
+      int prepared,
+      boolean excludedByItems,
+      String retention,
+      String fallback) {
+  }
+
+  public Optional<RecipeExecutionTicket.PatternDiagnostic> patternDiagnostic() {
+    return ticket.patternDiagnostic();
+  }
+
+  public List<GroupDiagnostic> diagnostics() {
+    ticket.requireServerThread();
+    if (groups == null) {
+      return List.of(diagnostic(0));
+    }
+    var result = new ArrayList<GroupDiagnostic>();
+    for (int order = 0; order < groupSearches.size(); order++) {
+      var child = groupSearches.get(order);
+      if (child != null) {
+        result.add(child.diagnostic(order));
+      } else if (completedGroups.get(order) != null) {
+        result.add(completedGroups.get(order).diagnostic());
+      }
+    }
+    return List.copyOf(result);
+  }
+
+  private GroupDiagnostic diagnostic(int order) {
+    var source = ticket.patternSource();
+    String type = "ORDINARY";
+    if (source != null) {
+      type = source.container() == null ? "INDEPENDENT" : source.job() == null ? "UNOWNED" : "CPU";
+    }
+    String cache = "NEW";
+    if (resources.startupItems == null) {
+      cache = "DISABLED";
+    } else if (continuationGroup != null) {
+      cache = groupItems.reusedCounts() ? "COUNTS" : quantities != null
+          && quantities == continuationGroup.quantities() ? "LEDGER" : "DIFF";
+    }
+    return new GroupDiagnostic(
+        factoryThread,
+        order,
+        ticket.inputGroup(),
+        type,
+        source == null ? null : source.identity(),
+        ticket.patternSequence(),
+        wakeScope,
+        resources.startupItems != null,
+        outputQuery != null,
+        cache,
+        candidateCount,
+        preparedCount,
+        excludedByItems,
+        retention,
+        fallbackReason());
+  }
+
+  private String fallbackReason() {
+    if (resources.restart != null) {
+      return "LOCKED_RESTART";
+    }
+    if (catalog.hasExternalSearchStrategies()) {
+      return "EXTERNAL_STRATEGY";
+    }
+    if (RecipePreparationHandlers.hasPreChecks(catalog.machineId())) {
+      return "PRE_CHECK";
+    }
+    if (filter.allowedIds != null && filter.allowedIds.size() == 1) {
+      return "SINGLE_TARGET";
+    }
+    if (resources.startupItems == null) {
+      return catalog.startupFallback();
+    }
+    if (groupItems.inputImage() == null) {
+      return "SLOT_LIMIT";
+    }
+    if (outputQuery != null && catalog.patternOutputs() != null && catalog.patternOutputs().full()) {
+      return "OUTPUT_LIMIT";
+    }
+    return "NONE";
+  }
+
   public long totalWork() {
     long retried = completedRetryWork + (resourceRetry == null ? 0 : resourceRetry.totalWork());
     if (groups != null) {
@@ -1836,7 +2264,8 @@ public final class RecipeSearch implements AutoCloseable {
       }
       return retried + completedGroupWork + groupWork;
     }
-    return retried + (session == null ? 0 : session.totalWork()) + inputPreparationWork + resourceWork + checkWork;
+    return retried + finishedPlannerWork + (session == null ? 0 : session
+        .totalWork()) + inputPreparationWork + resourceWork + checkWork;
   }
 
   /**
@@ -1907,57 +2336,120 @@ public final class RecipeSearch implements AutoCloseable {
       groupSearch = null;
     }
     groupBestIndex = -1;
+    bestCursor = 0;
+    fluidCursor = 0;
+    independentFluids = null;
+    bestRank = Integer.MAX_VALUE;
+    pendingChoice = null;
     groupBest = null;
   }
 
-  private void selectGroupBest() {
-    RecipeStartPlan best = null;
-    int bestIndex = -1;
-    int bestRank = Integer.MAX_VALUE;
-    for (int index = 0; index < groupPlans.size(); index++) {
+  private int selectGroupBest(int budget) {
+    int used = 0;
+    while (bestCursor < groupPlans.size() && used < budget) {
+      int index = bestCursor++;
+      used++;
       var plan = groupPlans.get(index);
-      if (plan == null) {
-        continue;
-      }
-      int rank = catalog.recipes().rankOf(plan.recipe().id());
-      if (rank >= 0 && rank < bestRank) {
-        best = plan;
-        bestIndex = index;
-        bestRank = rank;
+      if (plan != null) {
+        int rank = catalog.recipes().rankOf(plan.recipe().id());
+        if (rank >= 0 && rank < bestRank) {
+          groupBest = plan;
+          groupBestIndex = index;
+          bestRank = rank;
+        }
       }
     }
-    groupBest = best;
-    groupBestIndex = bestIndex;
-    selected = best;
+    completedGroupWork += used;
+    return used;
+  }
+
+  private int firstIndependentFluid() {
+    var source = ticket.patternSource();
+    if (source == null) {
+      return Integer.MAX_VALUE;
+    }
+    // Record before the group's quantity proof can be evicted. Without
+    // a complete item seed another resource may have pruned the query first.
+    return catalog.firstFluidInput(quantities == null ? filter.allowedRanks : indexedItemCandidates, source.selector());
+  }
+
+  private int collectIndependentFluids(int budget) {
+    if (independentFluids == null) {
+      independentFluids = new HashSet<>();
+    }
+    int used = 0;
+    while (fluidCursor < completedGroups.size() && used < budget) {
+      int index = fluidCursor++;
+      used++;
+      var group = completedGroups.get(index);
+      var source = group.ticket().patternSource();
+      if (source == null || independentFluids.contains(source.instance())) {
+        continue;
+      }
+      // A tie matters only for an earlier group or the winner itself. A
+      // missing fluid may have rejected the rank before final admission.
+      int limit = index <= groupBestIndex ? bestRank + 1 : bestRank;
+      if (group.firstIndependentFluid() < limit) {
+        independentFluids.add(source.instance());
+      }
+    }
+    completedGroupWork += used;
+    return used;
   }
 
   private Result advanceGroups(int budget, long deadline) {
+    // A mirror can unbind or its target can unload between two port rows.
+    // Check the owner token before touching any old provider cursor.
+    requirePatternDiscovery();
     if (selected != null) {
       return new Result(RecipePlanner.Status.SELECTED, Optional.of(selected), 0);
     }
     int used = 0;
+    if (groups.isEmpty()) {
+      used = ticket.advancePatternDiscovery(budget);
+      completedGroupWork += used;
+      if (!ticket.discoveryComplete() || used == budget) {
+        return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
+      }
+      requirePatternDiscovery();
+      groups = ticket.searchContexts();
+    }
     while (groupCursor < groups.size()) {
       if (finishedGroups.get(groupCursor)) {
-        groupCursor++;
+        groupCursor = finishedGroups.nextClearBit(groupCursor);
         continue;
       }
       if (used >= budget) {
         return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
       }
       if (groupSearch == null) {
+        if (groupCursor == groupSearches.size()) {
+          groupSearches.add(null);
+          groupPlans.add(null);
+          completedGroups.add(null);
+        }
         groupSearch = groupSearches.get(groupCursor);
         if (groupSearch == null) {
+          if (groups instanceof RecipeExecutionTicket.SearchContexts contexts) {
+            int captured = contexts.advancePorts(groupCursor, budget - used);
+            used += captured;
+            completedGroupWork += captured;
+            if (used == budget) {
+              return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
+            }
+          }
           // Charge even an empty group, so a long list cannot bypass the tick budget.
           used++;
           completedGroupWork++;
+          var context = groups.get(groupCursor);
           groupSearch = new RecipeSearch(
-              groups.get(groupCursor),
+              context,
               catalog,
               filter,
               factoryThread,
               resources,
               pendingInputs,
-              continuation == null ? null : continuation.groups.get(groupCursor),
+              continuation == null ? null : continuation.find(context),
               groupCursor);
           groupSearches.set(groupCursor, groupSearch);
         }
@@ -1988,10 +2480,7 @@ public final class RecipeSearch implements AutoCloseable {
       if (result.plan().isPresent()) {
         groupPlans.set(groupCursor, result.plan().orElseThrow());
       }
-      var state = groupSearch.indexGroupState();
-      if (state != null) {
-        groupIndexStates.put(groupCursor, state);
-      }
+      groupSearch.retention = retained.add(groupSearch.indexGroupState());
       if (interfaceFailure.isEmpty()) {
         interfaceFailure = groupSearch.interfaceFailure();
       }
@@ -2003,16 +2492,69 @@ public final class RecipeSearch implements AutoCloseable {
       if (!allDiagnosticRolesPresent) {
         allDiagnosticRolesPresent = catalog.allDiagnosticRolesPresent(groupSearch.screeningRequirements, filter);
       }
+      boolean retainedIndex = "RETAINED".equals(groupSearch.retention);
+      completedGroups.set(
+          groupCursor,
+          new CompletedGroup(
+              groupSearch.ticket,
+              retainedIndex ? groupSearch.quantities : null,
+              retainedIndex && groupSearch.quantities != null ? groupSearch.indexedItemCandidates : null,
+              groupSearch.firstIndependentFluid(),
+              retainedIndex ? groupSearch.admittedRanks : new BitSet(),
+              groupSearch.diagnostic(groupCursor)));
+      if (result.plan().isEmpty()) {
+        completedGroupWork += groupSearch.totalWork();
+        groupSearch.close();
+        groupSearches.set(groupCursor, null);
+      }
       finishedGroups.set(groupCursor);
       groupSearch = null;
       groupCursor++;
     }
-    selectGroupBest();
-
+    used += selectGroupBest(budget - used);
+    if (bestCursor < groupPlans.size()) {
+      return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
+    }
+    if (ticket.hasPatternGateways()) {
+      boolean strict = groupBest == null || catalog.hasExternalSearchStrategies();
+      if (!strict) {
+        used += collectIndependentFluids(budget - used);
+        if (fluidCursor < completedGroups.size()) {
+          return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
+        }
+      }
+      int checked = ticket.advancePatternVerification(
+          budget - used,
+          groupBest,
+          strict ? null : independentFluids,
+          factoryThread,
+          !strict);
+      used += checked;
+      completedGroupWork += checked;
+      requirePatternDiscovery();
+      if (!ticket.patternVerificationComplete()) {
+        return new Result(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
+      }
+    }
+    selected = groupBest;
     return new Result(
         selected == null ? RecipePlanner.Status.NO_MATCH : RecipePlanner.Status.SELECTED,
         Optional.ofNullable(selected),
         used);
+  }
+
+  private void requirePatternDiscovery() {
+    if (!ticket.patternDiscoveryValid()) {
+      throw new RecipeSearchInvalidation(
+          RecipeSearchInvalidation.Stage.SEARCH_CONTEXT,
+          RecipeSearchInvalidation.Cause.RESOURCE_PROOF,
+          ticket,
+          new RecipeExecutionTicket.Invalidation(
+              RecipeExecutionTicket.Fence.PATTERN_SOURCE,
+              "",
+              ticket.patternSequence(),
+              -1));
+    }
   }
 
   public boolean dependenciesCurrent() {
@@ -2029,6 +2571,7 @@ public final class RecipeSearch implements AutoCloseable {
     }
     return current
         && catalog.isCurrent()
+        && preparationHandlerEpoch == RecipePreparationHandlers.epoch()
         && RecipeItemCallbackService.isCurrent(itemCallbackEpoch)
         && (factoryScope == null || factoryScope.current())
         && (inputPreparationEpoch < 0 || RecipeItemCallbackService.isCurrent(inputPreparationEpoch))
@@ -2046,6 +2589,7 @@ public final class RecipeSearch implements AutoCloseable {
     return !closed
         && ticket.searchContextCurrent()
         && catalog.isCurrent()
+        && preparationHandlerEpoch == RecipePreparationHandlers.epoch()
         && RecipeItemCallbackService.isCurrent(itemCallbackEpoch)
         && (factoryScope == null || factoryScope.current())
         && (inputPreparationEpoch < 0 || RecipeItemCallbackService.isCurrent(inputPreparationEpoch));
@@ -2056,6 +2600,13 @@ public final class RecipeSearch implements AutoCloseable {
    */
   public RecipeSearchInvalidation invalidation() {
     ticket.requireServerThread();
+    if (preparationHandlerEpoch != RecipePreparationHandlers.epoch()) {
+      return new RecipeSearchInvalidation(
+          RecipeSearchInvalidation.Stage.SEARCH_CONTEXT,
+          RecipeSearchInvalidation.Cause.PREPARATION_EPOCH,
+          ticket,
+          null);
+    }
     var cause = RecipeSearchInvalidation.Cause.TICKET_SEARCH_CONTEXT;
     if (selected != null && allocationFailure == null) {
       var source = selected.sourceInvalidation();

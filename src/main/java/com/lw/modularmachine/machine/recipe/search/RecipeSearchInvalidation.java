@@ -20,7 +20,8 @@ public final class RecipeSearchInvalidation extends IllegalStateException {
     CATALOG_PUBLICATION,
     FACTORY_SCOPE,
     INPUT_CALLBACK_EPOCH,
-    CALLBACK_EPOCH
+    CALLBACK_EPOCH,
+    PREPARATION_EPOCH
   }
 
   private final Stage stage;
@@ -35,22 +36,13 @@ public final class RecipeSearchInvalidation extends IllegalStateException {
     this(stage, cause, ticket.preparationInvalidation().orElse(null), ticket.generation(), ticket.structureRevision());
   }
 
-  public RecipeSearchInvalidation(
-      Stage stage,
-      Cause cause,
-      RecipeExecutionTicket ticket,
-      RecipeExecutionTicket.Invalidation firstFence) {
+  public RecipeSearchInvalidation(Stage stage, Cause cause, RecipeExecutionTicket ticket, RecipeExecutionTicket.Invalidation firstFence) {
     this(stage, cause, firstFence, ticket.generation(), ticket.structureRevision());
   }
 
-  private RecipeSearchInvalidation(
-      Stage stage,
-      Cause cause,
-      RecipeExecutionTicket.Invalidation firstFence,
-      long generation,
-      long structureRevision) {
-    super("Recipe search invalidated: stage=" + stage + ", generation=" + generation
-        + ", structureRevision=" + structureRevision + ", cause=" + cause + ", firstFence=" + firstFence);
+  private RecipeSearchInvalidation(Stage stage, Cause cause, RecipeExecutionTicket.Invalidation firstFence, long generation, long structureRevision) {
+    super(
+        "Recipe search invalidated: stage=" + stage + ", generation=" + generation + ", structureRevision=" + structureRevision + ", cause=" + cause + ", firstFence=" + firstFence);
     this.stage = stage;
     this.cause = cause;
     this.firstFence = firstFence;

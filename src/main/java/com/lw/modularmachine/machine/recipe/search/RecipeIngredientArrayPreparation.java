@@ -53,6 +53,7 @@ final class RecipeIngredientArrayPreparation {
   private final MachineRecipe source;
   private final RecipeCandidate<ItemResourceKey> original;
   private final ResourceSnapshot<ItemResourceKey> snapshot;
+  private final RecipeItemInputAllocation.MatchingSlots matchingSlots;
   private final List<RecipeSearchResource.Captured> resources;
   private final String thread;
   private final RecipeCatalog catalog;
@@ -80,11 +81,12 @@ final class RecipeIngredientArrayPreparation {
   private int bestParallelLimit = Integer.MAX_VALUE;
   private int workUsed;
 
-  RecipeIngredientArrayPreparation(RecipeExecutionTicket ticket, MachineRecipe source, RecipeCandidate<ItemResourceKey> original, ResourceSnapshot<ItemResourceKey> snapshot, List<RecipeSearchResource.Captured> resources, String thread, RecipeCatalog catalog, int preparationLimit) {
+  RecipeIngredientArrayPreparation(RecipeExecutionTicket ticket, MachineRecipe source, RecipeCandidate<ItemResourceKey> original, ResourceSnapshot<ItemResourceKey> snapshot, RecipeItemInputAllocation.MatchingSlots matchingSlots, List<RecipeSearchResource.Captured> resources, String thread, RecipeCatalog catalog, int preparationLimit) {
     this.ticket = ticket;
     this.source = source;
     this.original = original;
     this.snapshot = snapshot;
+    this.matchingSlots = matchingSlots;
     this.resources = resources;
     this.thread = thread;
     this.catalog = catalog;
@@ -433,8 +435,12 @@ final class RecipeIngredientArrayPreparation {
       return null;
     }
     if (inputAllocation == null) {
-      inputAllocation = RecipeItemInputAllocation
-          .begin(definition, branchTicket, instances, ticket.owner() instanceof MachineControllerBlockEntity);
+      inputAllocation = RecipeItemInputAllocation.begin(
+          definition,
+          branchTicket,
+          instances,
+          ticket.owner() instanceof MachineControllerBlockEntity,
+          matchingSlots);
     }
     workUsed += inputAllocation.advance(budget - workUsed);
     if (!inputAllocation.complete() || workUsed >= budget) {

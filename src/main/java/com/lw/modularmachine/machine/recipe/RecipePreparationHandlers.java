@@ -50,6 +50,7 @@ public final class RecipePreparationHandlers {
   }
 
   private static Map<Key, List<Handler>> installed = Map.of();
+  private static Set<ResourceLocation> preCheckMachines = Set.of();
   private static final Set<ResourceLocation> REPORTED = new HashSet<>();
   private static long epoch;
   private static boolean dispatching;
@@ -66,6 +67,8 @@ public final class RecipePreparationHandlers {
     var next = new HashMap<Key, List<Handler>>();
     grouped.forEach((key, values) -> next.put(key, List.copyOf(values)));
     installed = Map.copyOf(next);
+    preCheckMachines = next.keySet().stream().filter(key -> key.type() == Type.PRE_CHECK).map(Key::machine)
+        .collect(java.util.stream.Collectors.toUnmodifiableSet());
     epoch = Math.incrementExact(epoch);
     REPORTED.clear();
   }
@@ -80,6 +83,14 @@ public final class RecipePreparationHandlers {
 
   public static boolean has(ResourceLocation machine, ResourceLocation recipe, Type type) {
     return !installed.isEmpty() && installed.containsKey(new Key(machine, recipe, type));
+  }
+
+  /**
+   * A pre-check observes the original presence-screened sequence, including
+   * shortages.
+   */
+  public static boolean hasPreChecks(ResourceLocation machine) {
+    return preCheckMachines.contains(machine);
   }
 
   public static int parallelLimit(RecipeExecutionTicket ticket, String threadId) {

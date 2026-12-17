@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.function.ObjLongConsumer;
 
 /**
  * Frozen, catalog-scoped recipe-search extension registry.
@@ -187,8 +188,7 @@ public final class RecipeSearchExtensionRegistry {
         if (applies && hasSoundBinding) {
           bindings.get(rank).add(binding);
           if (extension instanceof PublicRecipeSearchExtension<?>) {
-            providerPorts.computeIfAbsent(candidate.id(), ignored -> new HashSet<>())
-                .addAll(requiredPorts(binding));
+            providerPorts.computeIfAbsent(candidate.id(), ignored -> new HashSet<>()).addAll(requiredPorts(binding));
           }
         } else if (applies) {
           fallback.set(rank);
@@ -207,20 +207,11 @@ public final class RecipeSearchExtensionRegistry {
   private static Set<RecipeResourceRequirements.RequiredPort> requiredPorts(RecipeSearchBinding binding) {
     var ports = new HashSet<RecipeResourceRequirements.RequiredPort>();
     binding.requiredItems().forEach(
-        group -> ports.add(
-            new RecipeResourceRequirements.RequiredPort(
-                PortKind.ITEM_INPUT,
-                group.selector())));
+        group -> ports.add(new RecipeResourceRequirements.RequiredPort(PortKind.ITEM_INPUT, group.selector())));
     binding.requiredFluids().forEach(
-        group -> ports.add(
-            new RecipeResourceRequirements.RequiredPort(
-                PortKind.FLUID_INPUT,
-                group.selector())));
+        group -> ports.add(new RecipeResourceRequirements.RequiredPort(PortKind.FLUID_INPUT, group.selector())));
     binding.requiredChemicals().forEach(
-        group -> ports.add(
-            new RecipeResourceRequirements.RequiredPort(
-                PortKind.CHEMICAL_INPUT,
-                group.selector())));
+        group -> ports.add(new RecipeResourceRequirements.RequiredPort(PortKind.CHEMICAL_INPUT, group.selector())));
     binding.requiredEnergyPorts().forEach(
         port -> ports.add(
             new RecipeResourceRequirements.RequiredPort(
@@ -366,6 +357,32 @@ public final class RecipeSearchExtensionRegistry {
 
   }
 
+  /** Native presence and startup quantity indexes share row and OR semantics. */
+  static void requiredItemRows(RecipeCandidate<ItemResourceKey> candidate, MachineRecipe definition, ObjLongConsumer<RecipeSearchBinding.ItemGroup> rows) {
+    if (hasConditionalRule(definition, RecipeModifier.Target.ITEM, RecipeModifier.Io.INPUT)) {
+      return;
+    }
+    IngredientInputsExtension.bindOrdinaryItems(candidate, definition, rows);
+    if (definition == null) {
+      return;
+    }
+    for (var group : definition.ingredientArrays().inputs()) {
+      if (group.optional()
+          || group.chance() != 1.0D
+          || !group.resource().equals("item")
+          || group.alternatives().stream()
+              .anyMatch(choice -> choice.chance() != 1.0D || !choice.modifiers().isEmpty())) {
+        continue;
+      }
+      var alternatives = group.alternatives().stream().map(IngredientArrayData.Choice::itemMatcher).distinct().toList();
+      var matcher = alternatives.size() == 1 ? alternatives.getFirst() : new ItemInputMatcher.AnyOf(alternatives);
+      // A union can only prove a shortage below the cheapest alternative. The
+      // allocator still chooses one declaration and proves shared capacity.
+      long minimum = group.alternatives().stream().mapToLong(IngredientArrayData.Choice::minAmount).min().orElseThrow();
+      rows.accept(new RecipeSearchBinding.ItemGroup(group.selector(), matcher), minimum);
+    }
+  }
+
   private static final class IngredientInputsExtension implements RecipeSearchExtension {
     IngredientInputsExtension() {
     }
@@ -376,29 +393,22 @@ public final class RecipeSearchExtensionRegistry {
       var fluids = new ArrayList<RecipeSearchBinding.FluidGroup>();
       var chemicals = new ArrayList<RecipeSearchBinding.ChemicalGroup>();
       var energyPorts = new ArrayList<RecipeSearchBinding.EnergyPort>();
-      boolean stableItems = !hasConditionalRule(definition, RecipeModifier.Target.ITEM, RecipeModifier.Io.INPUT);
       boolean stableFluids = !hasConditionalRule(definition, RecipeModifier.Target.FLUID, RecipeModifier.Io.INPUT);
       boolean stableChemicals = !hasConditionalRule(
           definition,
           RecipeModifier.Target.CHEMICAL,
           RecipeModifier.Io.INPUT);
-      if (stableItems) {
-        bindOrdinaryItems(candidate, definition, groups);
-      }
+      requiredItemRows(candidate, definition, (group, amount) -> groups.add(group));
       if (definition != null) {
         if (definition.energyPerTick() > 0
             && !hasConditionalRule(definition, RecipeModifier.Target.ENERGY, RecipeModifier.Io.INPUT)) {
-          energyPorts.add(
-              new RecipeSearchBinding.EnergyPort(
-                  RecipeModifier.Io.INPUT,
-                  definition.selectors().energyInput()));
+          energyPorts
+              .add(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, definition.selectors().energyInput()));
         }
         if (definition.energyOutputPerTick() > 0
             && !hasConditionalRule(definition, RecipeModifier.Target.ENERGY, RecipeModifier.Io.OUTPUT)) {
-          energyPorts.add(
-              new RecipeSearchBinding.EnergyPort(
-                  RecipeModifier.Io.OUTPUT,
-                  definition.selectors().energyOutput()));
+          energyPorts
+              .add(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.OUTPUT, definition.selectors().energyOutput()));
         }
         for (var group : definition.ingredientArrays().inputs()) {
           if (!group.optional()
@@ -423,21 +433,7 @@ public final class RecipeSearchExtensionRegistry {
                 .map(choice -> BuiltInRegistries.FLUID.getKey(choice.fluid().orElseThrow().getFluid())).distinct()
                 .toList();
             fluids.add(new RecipeSearchBinding.FluidGroup(group.selector(), alternatives));
-            continue;
           }
-          if (group.optional()
-              || group.chance() != 1.0D
-              || group.alternatives().stream().anyMatch(choice -> choice.chance() != 1.0D)
-              || !group.resource().equals("item")
-              || !stableItems
-              || group.alternatives().stream().anyMatch(choice -> !choice.modifiers().isEmpty())) {
-            continue;
-          }
-          var alternatives = group.alternatives().stream()
-              .map(IngredientArrayData.Choice::itemMatcher).distinct().toList();
-          var matcher = alternatives.size() == 1 ? alternatives
-              .getFirst() : new ItemInputMatcher.AnyOf(alternatives);
-          groups.add(new RecipeSearchBinding.ItemGroup(group.selector(), matcher));
         }
       }
       // Native rows plus alternative groups and other resource domains can
@@ -452,17 +448,18 @@ public final class RecipeSearchExtensionRegistry {
           RecipeSearchCondition.all(conditions.stream().limit(RecipeSearchBinding.MAX_GROUPS).toList()));
     }
 
-    private static void bindOrdinaryItems(RecipeCandidate<ItemResourceKey> candidate, MachineRecipe definition, List<RecipeSearchBinding.ItemGroup> groups) {
+    private static void bindOrdinaryItems(RecipeCandidate<ItemResourceKey> candidate, MachineRecipe definition, ObjLongConsumer<RecipeSearchBinding.ItemGroup> groups) {
       if (candidate == null) {
         return;
       }
       if (definition == null) {
         candidate.inputs().forEach(
-            input -> groups.add(
+            input -> groups.accept(
                 new RecipeSearchBinding.ItemGroup(
                     input.key().selector(),
                     input.key().inputMatcher(),
-                    input.key().ignoresComponents())));
+                    input.key().ignoresComponents()),
+                input.minimumCount()));
         return;
       }
       // Candidate rows omit tools. Keep the source-row address used by callbacks;
@@ -474,8 +471,7 @@ public final class RecipeSearchExtensionRegistry {
       }
       var modifiedRows = definition.scriptOptions().itemCallbacks().stream()
           .filter(binding -> binding.io() == RecipeModifier.Io.INPUT && !binding.modifiers().isEmpty())
-          .map(RecipeScriptOptions.ItemCallbacks::row)
-          .collect(Collectors.toSet());
+          .map(RecipeScriptOptions.ItemCallbacks::row).collect(Collectors.toSet());
       int candidateRow = 0;
       for (int row = 0; row < definition.inputs().size(); row++) {
         if (definition.itemPayments().isTool(row)) {
@@ -483,11 +479,12 @@ public final class RecipeSearchExtensionRegistry {
         }
         var input = candidate.inputs().get(candidateRow++);
         if (!modifiedRows.contains(row)) {
-          groups.add(
+          groups.accept(
               new RecipeSearchBinding.ItemGroup(
                   input.key().selector(),
                   input.key().inputMatcher(),
-                  input.key().ignoresComponents()));
+                  input.key().ignoresComponents()),
+              input.minimumCount());
         }
       }
     }
@@ -517,9 +514,8 @@ public final class RecipeSearchExtensionRegistry {
       return definition != null
           && (!definition.ingredientArrays().inputs().isEmpty()
               || definition.inputs().stream().anyMatch(input -> input.matcher().isPresent())
-              || definition.scriptOptions().itemCallbacks().stream().anyMatch(
-                  binding -> binding.io() == RecipeModifier.Io.INPUT
-                      && !binding.modifiers().isEmpty()));
+              || definition.scriptOptions().itemCallbacks().stream()
+                  .anyMatch(binding -> binding.io() == RecipeModifier.Io.INPUT && !binding.modifiers().isEmpty()));
     }
 
     @Override

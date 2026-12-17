@@ -10,7 +10,10 @@ import java.util.Map;
 import java.util.Objects;
 import net.minecraft.core.HolderLookup;
 
-/** Detached native fixed-input/output declaration; every row shares its caller's work. */
+/**
+ * Detached native fixed-input/output declaration; every row shares its caller's
+ * work.
+ */
 final class PatternNativeDeclarationProof {
   private enum Stage {
     SUPPORT,
@@ -26,6 +29,7 @@ final class PatternNativeDeclarationProof {
     COMPLETE
   }
 
+  private final boolean outputsOnly;
   private final MachineRecipe recipe;
   private final UpgradeSnapshot upgrades;
   private final HolderLookup.Provider registries;
@@ -37,9 +41,33 @@ final class PatternNativeDeclarationProof {
   private boolean supported = true;
 
   PatternNativeDeclarationProof(MachineRecipe recipe, UpgradeSnapshot upgrades, HolderLookup.Provider registries) {
+    outputsOnly = false;
     this.recipe = Objects.requireNonNull(recipe, "recipe");
     this.upgrades = Objects.requireNonNull(upgrades, "upgrades");
     this.registries = Objects.requireNonNull(registries, "registries");
+  }
+
+  private PatternNativeDeclarationProof(MachineRecipe recipe, HolderLookup.Provider registries) {
+    outputsOnly = true;
+    this.recipe = recipe;
+    this.registries = registries;
+    upgrades = null;
+  }
+
+  /**
+   * The catalog uses exactly the same output rows and overflow rules as
+   * production.
+   */
+  static Map<PatternResourceKey, Long> fixedOutputs(MachineRecipe recipe, HolderLookup.Provider registries) {
+    var declaration = new PatternNativeDeclarationProof(recipe, registries);
+    try {
+      declaration.advance(Integer.MAX_VALUE);
+      return declaration.supported() ? declaration.outputs() : null;
+    } catch (RuntimeException unavailable) {
+      // A component codec may not support the pattern representation. Leave
+      // this rank to the original matcher, without rejecting the native catalog.
+      return null;
+    }
   }
 
   int advance(int budget) {
@@ -95,13 +123,15 @@ final class PatternNativeDeclarationProof {
             || !recipe.chemicals().perTickOutputs().isEmpty()) {
           reject();
         } else {
-          duration = upgrades.durationFor(recipe.duration());
+          if (!outputsOnly) {
+            duration = upgrades.durationFor(recipe.duration());
+          }
           next(Stage.CALLBACKS);
         }
       }
       case CALLBACKS -> {
         if (row == recipe.scriptOptions().itemCallbacks().size()) {
-          next(Stage.ITEM_INPUTS);
+          next(outputsOnly ? Stage.ITEM_OUTPUTS : Stage.ITEM_INPUTS);
         } else if (!recipe.scriptOptions().itemCallbacks().get(row++).modifiers().isEmpty()) {
           reject();
         }
@@ -120,12 +150,15 @@ final class PatternNativeDeclarationProof {
       }
       case ITEM_OUTPUTS -> {
         if (row == recipe.outputs().size()) {
-          next(Stage.FLUID_INPUTS);
+          next(outputsOnly ? Stage.FLUID_OUTPUTS : Stage.FLUID_INPUTS);
           return;
         }
         var item = recipe.outputs().get(row++);
-        if (item.chance() != 1 || item.minimumAmount() != item.amount()
-            || item.matcher().isPresent() || item.ignoreOutputCheck() || item.ignoresComponents()) {
+        if (item.chance() != 1
+            || item.minimumAmount() != item.amount()
+            || item.matcher().isPresent()
+            || item.ignoreOutputCheck()
+            || item.ignoresComponents()) {
           reject();
         } else {
           add(outputs, new NetworkPortResource.Item(item.prototype(registries)), item.amount());
@@ -141,13 +174,15 @@ final class PatternNativeDeclarationProof {
           reject();
         } else {
           var fluid = requirement.stack();
-          add(input(requirement.selector(recipe.selectors().fluidInput())),
-              new NetworkPortResource.Fluid(fluid), fluid.getAmount());
+          add(
+              input(requirement.selector(recipe.selectors().fluidInput())),
+              new NetworkPortResource.Fluid(fluid),
+              fluid.getAmount());
         }
       }
       case FLUID_OUTPUTS -> {
         if (row == recipe.fluidOutputRequirements().size()) {
-          next(Stage.FLUID_TICK_INPUTS);
+          next(outputsOnly ? Stage.CHEMICAL_OUTPUTS : Stage.FLUID_TICK_INPUTS);
           return;
         }
         var requirement = recipe.fluidOutputRequirements().get(row++);
@@ -169,8 +204,10 @@ final class PatternNativeDeclarationProof {
         } else {
           var fluid = requirement.stack();
           int perTick = Math.toIntExact(upgrades.fluidPerTick(fluid.getAmount()));
-          add(input(requirement.selector(recipe.selectors().fluidPerTick())),
-              new NetworkPortResource.Fluid(fluid), Math.multiplyExact((long) perTick, duration));
+          add(
+              input(requirement.selector(recipe.selectors().fluidPerTick())),
+              new NetworkPortResource.Fluid(fluid),
+              Math.multiplyExact((long) perTick, duration));
         }
       }
       case CHEMICAL_INPUTS -> {
@@ -187,7 +224,7 @@ final class PatternNativeDeclarationProof {
       }
       case CHEMICAL_OUTPUTS -> {
         if (row == recipe.chemicals().outputs().size()) {
-          next(Stage.CHEMICAL_TICK_INPUTS);
+          next(outputsOnly ? Stage.COMPLETE : Stage.CHEMICAL_TICK_INPUTS);
           return;
         }
         var chemical = recipe.chemicals().outputs().get(row++);
@@ -206,7 +243,9 @@ final class PatternNativeDeclarationProof {
         if (chemical.chance() != 1) {
           reject();
         } else {
-          add(input(chemical.selector()), new NetworkPortResource.Chemical(chemical.chemical()),
+          add(
+              input(chemical.selector()),
+              new NetworkPortResource.Chemical(chemical.chemical()),
               Math.multiplyExact(chemical.amount(), duration));
         }
       }

@@ -11,9 +11,14 @@ import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
-import com.lw.modularmachine.machine.network.pattern.*;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.item.ItemStack;
@@ -39,71 +44,174 @@ public final class PatternInputSource {
   private final PatternRecipeDefinition definition;
   private final Map<PatternResourceKey, Long> resources;
   private final int startLimit;
-  private final PatternProviderState.ContainerView capturedContainer;
-  private final List<ItemStack> independentItems;
-  private final FluidStack independentFluid;
+  private final PatternProviderState.Share share;
+  private final PatternJobs searchJobs;
+  private final Independent independent;
+  private final Identity identity;
+
+  /**
+   * Detached identity for one controller's matcher cache. No physical inventory
+   * or CPU link.
+   */
+  public record Identity(
+      ResourceLocation dimension,
+      BlockPos providerPosition,
+      UUID providerId,
+      UUID instance,
+      BlockPos gatewayPosition,
+      UUID gatewayInstance,
+      long bindingRevision,
+      String selector,
+      PatternContainerRef container,
+      UUID job,
+      PatternRecipeDefinition definition) {
+  }
+
+  static final class Independent {
+    private final List<ItemStack> items;
+    private final FluidStack fluid;
+    private final long stateRevision;
+    private final long itemRevision;
+    private final long fluidRevision;
+
+    Independent(PatternProviderBlockEntity provider) {
+      stateRevision = provider.state().revision();
+      itemRevision = provider.independentItemRevision();
+      fluidRevision = provider.independentFluidRevision();
+      var copy = new ArrayList<ItemStack>();
+      for (int slot = 0; slot < provider.independentItems().getSlots(); slot++) {
+        copy.add(
+            ItemStackSnapshots
+                .detached(provider.independentItems().getStackInSlot(slot), provider.getLevel().registryAccess()));
+      }
+      items = List.copyOf(copy);
+      fluid = provider.independentFluid().getFluid().copy();
+    }
+
+    boolean current(PatternProviderBlockEntity provider) {
+      return current(provider, true);
+    }
+
+    boolean current(PatternProviderBlockEntity provider, boolean checkFluid) {
+      if (itemRevision != provider.independentItemRevision()) {
+        for (int slot = 0; slot < items.size(); slot++) {
+          if (!ItemStack.matches(items.get(slot), provider.independentItems().getStackInSlot(slot))) {
+            return false;
+          }
+        }
+      }
+      if (!checkFluid || fluidRevision == provider.independentFluidRevision()) {
+        return true;
+      }
+      var live = provider.independentFluid().getFluid();
+      return fluid.getAmount() == live.getAmount() && FluidStack.isSameFluidSameComponents(fluid, live);
+    }
+  }
 
   PatternInputSource(PatternProviderBlockEntity provider, BlockEntity gateway, String selector, PatternContainerRef container, UUID job, UUID run) {
-    this(provider, gateway, selector, container, job, run,
-        container == null ? null : provider.state().container(container).orElseThrow(), null);
+    this(provider, gateway, selector,
+        container == null ? null : Objects.requireNonNull(provider.state().share(container, job)), run, null,
+        new Independent(provider), -1, null);
   }
 
   PatternInputSource(PatternProviderBlockEntity provider, BlockEntity gateway, String selector, PatternContainerRef container, UUID job, UUID run, PatternProviderState.ContainerView view, PatternRecipeDefinition decoded) {
+    this(provider, gateway, selector, container == null ? null : fromView(container, job, view), run, decoded,
+        new Independent(provider), -1, null);
+  }
+
+  private static PatternProviderState.Share fromView(PatternContainerRef container, UUID job, PatternProviderState.ContainerView view) {
+    if (view == null || !view.address().equals(container)) {
+      throw new IllegalArgumentException("Mismatched pattern source snapshot");
+    }
+    var ledger = view.resources();
+    var receipt = job == null ? null : Objects.requireNonNull(ledger.receipts().get(job));
+    var metadata = new PatternProviderState.ContainerMetadata(
+        container,
+        view.pattern(),
+        view.resourceRevision(),
+        view.retired());
+    var context = new PatternResourceLedger.SourceContext(
+        ledger.returnRequested(),
+        receipt == null ? null : receipt.status(),
+        receipt == null ? ledger.unownedRuns() : receipt.runs());
+    return new PatternProviderState.Share(
+        metadata,
+        job,
+        context,
+        receipt == null ? ledger.unowned() : receipt.remaining());
+  }
+
+  PatternInputSource(PatternProviderBlockEntity provider, BlockEntity gateway, String selector, PatternProviderState.Share share, UUID run, PatternRecipeDefinition decoded, Independent independent, int checkedLimit, PatternJobs searchJobs) {
     this.provider = provider;
     this.gateway = gateway;
+    this.independent = independent;
+    this.share = share;
+    this.searchJobs = searchJobs;
     level = (ServerLevel) provider.getLevel();
     providerPosition = provider.getBlockPos().immutable();
     gatewayPosition = gateway == null ? null : gateway.getBlockPos().immutable();
     this.selector = selector;
-    this.container = container;
-    this.job = job;
+    container = share == null ? null : share.metadata().address();
+    job = share == null ? null : share.job();
     this.run = run;
     bindingRevision = gateway instanceof PatternMirrorBlockEntity mirror ? mirror.bindingRevision() : 0;
     resourceRevision = provider.resourceRevision();
-    stateRevision = provider.state().revision();
+    // A later job may be visited several ticks after the provider's ledger
+    // snapshot. Never give a share from that snapshot a newer version stamp.
+    stateRevision = independent.stateRevision;
     instance = provider.instanceId();
     providerId = provider.providerId();
-    capturedContainer = view;
-    var items = new ArrayList<ItemStack>();
-    for (int slot = 0; slot < provider.independentItems().getSlots(); slot++) {
-      items.add(
-          ItemStackSnapshots
-              .detached(provider.independentItems().getStackInSlot(slot), provider.getLevel().registryAccess()));
-    }
-    independentItems = List.copyOf(items);
-    independentFluid = provider.independentFluid().getFluid().copy();
-    if (container == null) {
+    if (share == null) {
       definition = null;
       resources = Map.of();
       startLimit = Integer.MAX_VALUE;
     } else {
-      if (view == null || !view.address().equals(container)) {
-        throw new IllegalArgumentException("Mismatched pattern source snapshot");
-      }
       definition = decoded != null ? decoded : provider.connection()
-          .pattern(view.pattern().stack(provider.getLevel().registryAccess())).orElse(null);
-      var ledger = view.resources();
-      var receipt = job == null ? null : ledger.receipts().get(job);
-      if (run != null) {
-        if (job == null ? !ledger.unownedRuns().contains(run) : receipt == null || !receipt.runs().contains(run)) {
-          throw new IllegalStateException("Pattern paid run has no matching receipt");
-        }
-        resources = job == null ? ledger.unowned() : receipt.remaining();
-        startLimit = 0;
-      } else {
-        resources = ledger.returnRequested()
-            || job != null && (receipt == null || receipt.status() != PatternResourceLedger.JobStatus.ACTIVE) ? Map
-                .of() : job == null ? ledger.unowned() : receipt.remaining();
-        boolean running = job == null ? !ledger.unownedRuns().isEmpty() : receipt != null && !receipt.runs().isEmpty();
-        long limit = running || definition == null ? 0 : Integer.MAX_VALUE;
-        if (limit > 0) {
-          for (var input : definition.inputs().entrySet()) {
-            limit = Math.min(limit, resources.getOrDefault(input.getKey(), 0L) / input.getValue());
-          }
-        }
-        startLimit = (int) limit;
+          .pattern(share.metadata().pattern().stack(level.registryAccess())).orElse(null);
+      if (run != null && !share.context().runs().contains(run)) {
+        throw new IllegalStateException("Pattern paid run has no matching receipt");
       }
+      resources = run != null || share.canSearch() ? share.remaining() : Map.of();
+      startLimit = run == null
+          && definition != null
+          && share.canSearch() ? (checkedLimit < 0 ? startLimit(share, definition) : checkedLimit) : 0;
     }
+    var gatewayId = gateway instanceof PatternMirrorBlockEntity mirror ? mirror.instanceId() : instance;
+    identity = new Identity(
+        level.dimension().location(),
+        providerPosition,
+        providerId,
+        instance,
+        gatewayPosition,
+        gatewayId,
+        bindingRevision,
+        selector,
+        container,
+        job,
+        definition);
+  }
+
+  private static int startLimit(PatternProviderState.Share share, PatternRecipeDefinition definition) {
+    int limit = Integer.MAX_VALUE;
+    for (var input : definition.inputs().entrySet()) {
+      limit = limitFor(share, input, limit);
+    }
+    return limit;
+  }
+
+  static int limitFor(PatternProviderState.Share share, Map.Entry<PatternResourceKey, Long> input, int limit) {
+    return (int) Math.min(limit, share.remaining().getOrDefault(input.getKey(), 0L) / input.getValue());
+  }
+
+  public Identity identity() {
+    return identity;
+  }
+
+  long portRevision(PortKind kind, boolean separate) {
+    if (separate) {
+      return kind == PortKind.ITEM_INPUT ? independent.itemRevision : independent.fluidRevision;
+    }
+    return share == null ? 0 : share.metadata().resourceRevision();
   }
 
   public PatternProviderBlockEntity provider() {
@@ -111,13 +219,13 @@ public final class PatternInputSource {
   }
 
   RecipePortSnapshot independentItemPort() {
-    var amounts = independentItems.stream().map(stack -> (long) stack.getCount()).toList();
+    var amounts = independent.items.stream().map(stack -> (long) stack.getCount()).toList();
     return new RecipePortSnapshot(
         this,
         PortKind.ITEM_INPUT,
         0,
         true,
-        independentItems,
+        independent.items,
         amounts,
         List.of(),
         FluidStack.EMPTY,
@@ -125,7 +233,7 @@ public final class PatternInputSource {
   }
 
   FluidStack capturedIndependentFluid() {
-    return independentFluid.copy();
+    return independent.fluid.copy();
   }
   public String selector() {
     return selector;
@@ -191,22 +299,24 @@ public final class PatternInputSource {
    */
   public boolean contextCurrent() {
     ServerThreadGuard.require(level, "Pattern source context");
-    if (!contextStampCurrent()) {
-      return false;
-    }
-    if (run == null && !PatternJobs.canStart(level, job)) {
-      return false;
+    // Search sources already paid for CPU discovery and verify all competing
+    // jobs under the owner budget. Detached inspection has no such proof.
+    if (run != null || job == null || searchJobs != null) {
+      return contextStampCurrent();
     }
     // The external job authority may reenter. Finish with the callback-free
     // provider, slot generation and receipt fences rather than trusting the
     // snapshot checked before that call.
-    return contextStampCurrent();
+    return contextStampCurrent() && PatternJobs.canStart(level, job) && contextStampCurrent();
   }
 
   /** Callback-free local source fences after external job/owner predicates. */
   boolean contextStampCurrent() {
     ServerThreadGuard.require(level, "Pattern source context");
-    return contextIdentityCurrent() && contextScopeCurrent() && contextGatewayCurrent();
+    return contextIdentityCurrent()
+        && contextScopeCurrent()
+        && contextGatewayCurrent()
+        && (job == null || searchJobs == null || searchJobs.observedAvailable(job));
   }
 
   private boolean contextIdentityCurrent() {
@@ -219,7 +329,7 @@ public final class PatternInputSource {
         && provider.canMutate()
         && provider.instanceId().equals(instance)
         && provider.providerId().equals(providerId)
-        && provider.independentItems().getSlots() == independentItems.size();
+        && provider.independentItems().getSlots() == independent.items.size();
   }
 
   private boolean contextScopeCurrent() {
@@ -228,9 +338,9 @@ public final class PatternInputSource {
     }
     var context = provider.state().sourceContext(container, job).orElse(null);
     if (context == null
-        || capturedContainer == null
-        || context.retired() != capturedContainer.retired()
-        || !context.pattern().equals(capturedContainer.pattern())) {
+        || share == null
+        || context.retired() != share.metadata().retired()
+        || !context.pattern().equals(share.metadata().pattern())) {
       return false;
     }
     var resources = context.resources();
@@ -242,15 +352,7 @@ public final class PatternInputSource {
     if (metadata == null || !metadata.address().equals(container)) {
       return false;
     }
-    var captured = capturedContainer.resources();
-    if (resources.returnRequested() != captured.returnRequested()) {
-      return false;
-    }
-    if (job == null) {
-      return resources.runs().equals(captured.unownedRuns());
-    }
-    var expected = captured.receipts().get(job);
-    return expected != null && resources.status() == expected.status() && resources.runs().equals(expected.runs());
+    return resources.equals(share.context());
   }
 
   private boolean contextGatewayCurrent() {
@@ -276,64 +378,46 @@ public final class PatternInputSource {
     if (!contextCurrent()) {
       return Optional.empty();
     }
-    var view = container == null ? null : provider.state().container(container).orElse(null);
+    var view = container == null ? null : provider.state().share(container, job);
     if (container != null && view == null) {
       return Optional.empty();
     }
-    var fresh = new PatternInputSource(provider, gateway, selector, container, job, run, view, definition);
+    var fresh = new PatternInputSource(
+        provider,
+        gateway,
+        selector,
+        view,
+        run,
+        definition,
+        new Independent(provider),
+        -1,
+        searchJobs);
     return contextCurrent() && samePaymentScope(fresh) && fresh.current() ? Optional.of(fresh) : Optional.empty();
   }
 
   public boolean current() {
-    if (!(provider.getLevel() instanceof ServerLevel level)
-        || provider.isRemoved()
-        || !level.hasChunkAt(provider.getBlockPos())
-        || level.getBlockEntity(provider.getBlockPos()) != provider
-        || !provider.schemaSupported()
-        || !provider.canMutate()
-        || !provider.instanceId().equals(instance)) {
+    if (!contextCurrent()) {
       return false;
     }
     long currentResources = provider.resourceRevision();
     long currentState = provider.state().revision();
-    if (currentResources != resourceRevision || currentState != stateRevision) {
-      if (capturedContainer != null && !provider.state().matchesSource(capturedContainer, job)
-          || provider.independentItems().getSlots() != independentItems.size()) {
-        return false;
-      }
-      for (int slot = 0; slot < independentItems.size(); slot++) {
-        if (!ItemStack.matches(independentItems.get(slot), provider.independentItems().getStackInSlot(slot))) {
-          return false;
-        }
-      }
-      var fluid = provider.independentFluid().getFluid();
-      if (independentFluid.getAmount() != fluid.getAmount()
-          || !FluidStack.isSameFluidSameComponents(independentFluid, fluid)) {
-        return false;
-      }
-      // Component comparisons may reenter; the checked contents must still be
-      // the current generation before handing authority to a transaction.
-      if (!provider.canMutate()
-          || !provider.instanceId().equals(instance)
-          || provider.resourceRevision() != currentResources
-          || provider.state().revision() != currentState) {
+    if (share != null
+        && (currentState != stateRevision
+            || run == null
+                && provider.state().currentMetadata(container.slot())
+                    .map(value -> value.resourceRevision() != share.metadata().resourceRevision()).orElse(true))) {
+      var live = provider.state().share(container, job);
+      if (live == null || !live.remaining().equals(share.remaining())) {
         return false;
       }
     }
-    if (run != null) {
-      return true;
-    }
-    if (gateway == null
-        || gateway.isRemoved()
-        || gateway.getLevel() != level
-        || !level.hasChunkAt(gateway.getBlockPos())
-        || level.getBlockEntity(gateway.getBlockPos()) != gateway) {
+    if (!independent.current(provider)) {
       return false;
     }
-    if (gateway instanceof PatternMirrorBlockEntity mirror
-        && (mirror.bindingRevision() != bindingRevision || mirror.resolveProvider().orElse(null) != provider)) {
-      return false;
-    }
-    return PatternJobs.canStart(level, job);
+    // Compare local stamps again after both external CPU authority and component
+    // predicates.
+    return contextStampCurrent()
+        && provider.resourceRevision() == currentResources
+        && provider.state().revision() == currentState;
   }
 }

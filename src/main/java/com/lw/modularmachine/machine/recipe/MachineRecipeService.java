@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
 import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources;
 import com.lw.modularmachine.machine.recipe.execution.TickOutputWork;
@@ -214,7 +215,7 @@ public final class MachineRecipeService {
     }
     // A validated machine with no recipes still has a published catalog.
     machines.keySet().forEach(machine -> candidates.putIfAbsent(machine, List.of()));
-    var catalogs = prepareCatalogs(candidates, effective, previousCatalogs);
+    var catalogs = prepareCatalogs(candidates, effective, previousCatalogs, registries);
     boolean changed = recipeCandidates != originalRecipes
         || !imports.recipes().isEmpty()
         || recipeCandidates.stream().anyMatch(holder -> {
@@ -362,7 +363,7 @@ public final class MachineRecipeService {
    * be installed. Candidate identity proves that the same validated data and
    * recipe ID were reused without changing the machine's ranking inputs.
    */
-  private static Map<ResourceLocation, RecipeCatalog> prepareCatalogs(Map<ResourceLocation, List<RecipeCandidate<ItemResourceKey>>> candidates, Map<ResourceLocation, MachineRecipe> effective, Map<ResourceLocation, RecipeCatalog> previousCatalogs) {
+  private static Map<ResourceLocation, RecipeCatalog> prepareCatalogs(Map<ResourceLocation, List<RecipeCandidate<ItemResourceKey>>> candidates, Map<ResourceLocation, MachineRecipe> effective, Map<ResourceLocation, RecipeCatalog> previousCatalogs, HolderLookup.Provider registries) {
     var grouped = new HashMap<ResourceLocation, Map<String, MachineRecipe>>();
     effective.forEach(
         (id, recipe) -> grouped.computeIfAbsent(recipe.machineId(), ignored -> new HashMap<>())
@@ -377,7 +378,9 @@ public final class MachineRecipeService {
         return;
       }
       var definitions = grouped.getOrDefault(machine, Map.of());
-      result.put(machine, RecipeCatalog.fromDefinitions(machine, values, definitions, () -> false, null, List.of()));
+      result.put(
+          machine,
+          RecipeCatalog.fromDefinitions(machine, values, definitions, () -> false, null, List.of(), registries));
     });
     return Map.copyOf(result);
   }
@@ -677,6 +680,7 @@ public final class MachineRecipeService {
       RecipeScriptCallbacks.install(prepared.itemCallbacks());
     }
     ACTIVE.put(server, next);
+    PatternProductionService.recipesPublished();
     return next;
   }
 

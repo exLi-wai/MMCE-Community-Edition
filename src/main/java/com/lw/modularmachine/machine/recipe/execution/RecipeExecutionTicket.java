@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
@@ -87,6 +88,13 @@ public final class RecipeExecutionTicket {
 
     void remember(CaptureMode mode, Set<RequiredPort> required, RecipeExecutionTicket ticket) {
       if (required == null) {
+        // A factory may be idle for many ticks. Its physical cache must never
+        // keep a finished discovery, CPU qualifications or delivery tickets alive.
+        if (ticket.proof.patternSources != null) {
+          var base = ticket.proof;
+          var physical = new RecipeTicketProof(base, base.ports, base.capturedTick, null, null);
+          ticket = new RecipeExecutionTicket(physical, ticket.selectedPorts, null);
+        }
         tickets.put(mode, ticket);
       } else {
         outputTickets.put(required, ticket);
@@ -145,7 +153,7 @@ public final class RecipeExecutionTicket {
     this.selectedPorts = selectedPorts;
   }
 
-  RecipeExecutionTicket renewSearch(List<PatternInputSource> sources) {
+  RecipeExecutionTicket renewSearch(PatternSearchSources sources) {
     var next = new RecipeTicketProof(
         proof.owner,
         proof.level,
@@ -269,39 +277,181 @@ public final class RecipeExecutionTicket {
     return PatternRunSources.forRun(this, run);
   }
 
+  /**
+   * Internal diagnostics. Reading this record never advances discovery or queries
+   * a CPU.
+   */
+  public record PatternDiagnostic(
+      long sequence,
+      long turn,
+      int gateways,
+      int providers,
+      int stockedSlots,
+      int checkedJobs,
+      int unavailableJobs,
+      int undecodableSlots,
+      int delivered,
+      int independent,
+      boolean discovered,
+      boolean verified,
+      boolean stale,
+      boolean jobLimit,
+      boolean watchLimit) {
+  }
+
+  public Optional<PatternDiagnostic> patternDiagnostic() {
+    requireServerThread();
+    return proof.patternSources == null ? Optional.empty() : Optional.of(proof.patternSources.diagnostic());
+  }
+
+  public boolean hasPatternGateways() {
+    return proof.patternSources != null && proof.patternSources.hasGateways();
+  }
+
+  public int advancePatternDiscovery(int budget) {
+    requireServerThread();
+    return proof.patternSources == null ? 0 : proof.patternSources.advance(budget);
+  }
+
+  public boolean discoveryComplete() {
+    return proof.patternSources == null || proof.patternSources.complete();
+  }
+
+  public boolean patternDiscoveryValid() {
+    return !hasPatternGateways() || proof.patternSources.valid();
+  }
+
+  public int advancePatternVerification(int budget, RecipeStartPlan winner, Set<UUID> fluidProviders, String thread, boolean allowGrowth) {
+    requireServerThread();
+    if (!hasPatternGateways()) {
+      return 0;
+    }
+    // A local retry may already have recaptured more stock than the original
+    // group. Its newer limit cannot prove saturation of the old snapshot.
+    boolean original = winner != null && sharesCapture(winner.source());
+    return proof.patternSources.advanceVerification(budget, winner, fluidProviders, thread, allowGrowth && original);
+  }
+
+  public boolean patternVerificationComplete() {
+    return !hasPatternGateways() || proof.patternSources.verified();
+  }
+
+  /** A new winner from the same discovery must never authorize an older plan. */
+  public Object verifiedPatternChoice() {
+    requireServerThread();
+    return hasPatternGateways() ? proof.patternSources.verifiedChoice() : null;
+  }
+
+  public boolean patternSelectionCurrent() {
+    requireServerThread();
+    return !hasPatternGateways() || proof.patternSources.current();
+  }
+
+  public long patternSequence() {
+    return proof.patternSources == null ? -1 : proof.patternSources.sequence;
+  }
+
+  public String patternChangeScope(long after) {
+    return patternSource == null ? "ORDINARY" : PatternProductionService.scope(owner(), patternSource, after);
+  }
+
+  /**
+   * Refresh a local retry without advancing the global rotation or expanding
+   * other sources.
+   */
+  public Optional<RecipeExecutionTicket> retryContext() {
+    requireServerThread();
+    var fresh = patternSource == null ? null : patternSource.refreshContext().orElse(null);
+    if (patternSource != null && (fresh == null || fresh.startLimit() <= 0)) {
+      return Optional.empty();
+    }
+    return capture(owner()).map(base -> base.withInputGroup(inputGroup).withPatternSource(fresh))
+        .filter(this::sameSearchContext).filter(RecipeExecutionTicket::matchesLive);
+  }
+
   public List<RecipeExecutionTicket> searchContexts() {
+    requireServerThread();
     var groups = inputGroups();
-    if (groups.size() == 1 && proof.patternSources.isEmpty()) {
+    if (proof.patternSources != null && !discoveryComplete()) {
+      // Explicit diagnostic enumeration. Production calls this only after
+      // advancing the discovery cursor with its own remaining budget.
+      while (!discoveryComplete()) {
+        advancePatternDiscovery(Integer.MAX_VALUE);
+      }
+    }
+    var sources = proof.patternSources == null ? List.<PatternInputSource>of() : proof.patternSources.sources();
+    if (groups.size() == 1 && sources.isEmpty()) {
       return List.of(this);
     }
-    return new AbstractList<>() {
-      private final int size = Math.multiplyExact(groups.size(), proof.patternSources.size() + 1);
-      private final Map<Integer, RecipeExecutionTicket> visits = new HashMap<>();
-      private final Map<Integer, List<RecipePortSnapshot>> physical = new HashMap<>();
-      private final Map<PatternInputSource, List<RecipePortSnapshot>> virtual = new HashMap<>();
+    return new SearchContexts(groups, sources);
+  }
 
-      @Override
-      public RecipeExecutionTicket get(int index) {
-        requireServerThread();
-        Objects.checkIndex(index, size);
-        return visits.computeIfAbsent(index, this::create);
-      }
+  /**
+   * Internal ordered views. Materialization is lazy and shared across a source's
+   * numeric groups.
+   */
+  public final class SearchContexts extends AbstractList<RecipeExecutionTicket> {
+    private final List<Integer> groups;
+    private final List<PatternInputSource> sources;
+    private final int size;
+    private final Map<Integer, RecipeExecutionTicket> visits = new HashMap<>();
+    private final Map<Integer, List<RecipePortSnapshot>> physical = new HashMap<>();
+    private final Map<PatternInputSource, List<RecipePortSnapshot>> virtual = new HashMap<>();
+    private RecipeResourceCapture.PatternPorts capture;
+    private int capturing = -1;
 
-      private RecipeExecutionTicket create(int index) {
-        int group = groups.get(index % groups.size());
-        int sourceIndex = index / groups.size();
-        var source = sourceIndex == proof.patternSources.size() ? null : proof.patternSources.get(sourceIndex);
-        var ports = physical.computeIfAbsent(group, key -> selectPorts(proof.ports, key));
-        var patternPorts = source == null ? List.<RecipePortSnapshot>of() : virtual
-            .computeIfAbsent(source, key -> RecipeResourceCapture.patternPorts(proof.level, proof.mode, key));
-        return new RecipeExecutionTicket(RecipeExecutionTicket.this, group, source, ports, patternPorts);
-      }
+    private SearchContexts(List<Integer> groups, List<PatternInputSource> sources) {
+      this.groups = groups;
+      this.sources = sources;
+      size = Math.multiplyExact(groups.size(), sources.size() + 1);
+    }
 
-      @Override
-      public int size() {
-        return size;
+    public int advancePorts(int index, int budget) {
+      requireServerThread();
+      int sourceIndex = Objects.checkIndex(index, size) / groups.size();
+      if (sourceIndex == sources.size()) {
+        return 0;
       }
-    };
+      var source = sources.get(sourceIndex);
+      if (virtual.containsKey(source)) {
+        return 0;
+      }
+      if (capture == null) {
+        capturing = sourceIndex;
+        capture = new RecipeResourceCapture.PatternPorts(proof.level, proof.mode, source);
+      } else if (capturing != sourceIndex) {
+        throw new IllegalStateException("Unfinished pattern port capture");
+      }
+      int used = capture.advance(budget);
+      if (capture.complete()) {
+        virtual.put(source, capture.result());
+        capture = null;
+      }
+      return used;
+    }
+
+    @Override
+    public RecipeExecutionTicket get(int index) {
+      requireServerThread();
+      Objects.checkIndex(index, size);
+      return visits.computeIfAbsent(index, this::create);
+    }
+
+    private RecipeExecutionTicket create(int index) {
+      int group = groups.get(index % groups.size());
+      int sourceIndex = index / groups.size();
+      var source = sourceIndex == sources.size() ? null : sources.get(sourceIndex);
+      var ports = physical.computeIfAbsent(group, key -> selectPorts(proof.ports, key));
+      // Direct diagnostic callers may enumerate without a search budget.
+      var patternPorts = source == null ? List.<RecipePortSnapshot>of() : virtual
+          .computeIfAbsent(source, key -> RecipeResourceCapture.patternPorts(proof.level, proof.mode, key));
+      return new RecipeExecutionTicket(RecipeExecutionTicket.this, group, source, ports, patternPorts);
+    }
+
+    @Override
+    public int size() {
+      return size;
+    }
   }
 
   public int inputGroup() {
@@ -737,7 +887,11 @@ public final class RecipeExecutionTicket {
     return (proof.controller == null || revalidateStructure()) && matchesLive();
   }
 
-  boolean sharesCapture(RecipeExecutionTicket other) {
+  /**
+   * Internal identity of the shared physical image. Local retries can have a
+   * different capture.
+   */
+  public boolean sharesCapture(RecipeExecutionTicket other) {
     return proof == other.proof;
   }
 
@@ -947,11 +1101,6 @@ public final class RecipeExecutionTicket {
   /** Diagnostic counterpart of the context-only detached planning check. */
   public Optional<Invalidation> preparationContextInvalidation() {
     requireServerThread();
-    if (recipePorts == null
-        && patternSource == null
-        && proof.patternSources.stream().anyMatch(source -> !source.contextCurrent())) {
-      return Optional.of(new Invalidation(Fence.PATTERN_SOURCE, "", -1, -1));
-    }
     return Optional.ofNullable(
         proof.preparationContextInvalidation(patternSource, recipePorts == null ? proof.ports : selectedPorts));
   }
@@ -965,9 +1114,7 @@ public final class RecipeExecutionTicket {
    */
   public Optional<Invalidation> preparationInvalidation() {
     requireServerThread();
-    if (recipePorts == null
-        && patternSource == null
-        && proof.patternSources.stream().anyMatch(source -> !source.current())) {
+    if (!patternSourcesCurrent()) {
       return Optional.of(new Invalidation(Fence.PATTERN_SOURCE, "", -1, -1));
     }
     boolean preparation = recipePorts != null && proof.mode == CaptureMode.ALL;
@@ -1011,9 +1158,7 @@ public final class RecipeExecutionTicket {
   }
 
   private boolean patternSourcesCurrent() {
-    return recipePorts != null
-        || patternSource != null
-        || proof.patternSources.stream().allMatch(PatternInputSource::current);
+    return recipePorts != null || patternSource != null || !discoveryComplete() || patternSelectionCurrent();
   }
 
   private boolean dependenciesCurrent(boolean compareContents) {

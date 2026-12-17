@@ -44,11 +44,11 @@ final class RecipeTicketProof {
   final List<GroupStamp> groups;
   final CaptureMode mode;
   final List<SmartSnapshot> interfaces;
-  final List<PatternInputSource> patternSources;
+  final PatternSearchSources patternSources;
   final Snapshot parallel;
   final UpgradeSnapshot ordinaryUpgrades;
 
-  RecipeTicketProof(StructureService.StructureSubject owner, ServerLevel level, StructureService.Registration registration, List<RecipePortSnapshot> ports, CaptureMode mode, List<SmartSnapshot> interfaces, List<GroupStamp> groups, List<PatternInputSource> patternSources) {
+  RecipeTicketProof(StructureService.StructureSubject owner, ServerLevel level, StructureService.Registration registration, List<RecipePortSnapshot> ports, CaptureMode mode, List<SmartSnapshot> interfaces, List<GroupStamp> groups, PatternSearchSources patternSources) {
     this.owner = owner;
     controller = owner instanceof MachineControllerBlockEntity ordinary ? ordinary : null;
     this.level = level;
@@ -62,8 +62,7 @@ final class RecipeTicketProof {
     this.groups = List.copyOf(groups);
     ordinaryUpgrades = mode == CaptureMode.ALL && controller != null ? controller.upgradeSnapshot() : null;
     parallel = mode == CaptureMode.ALL ? ParallelCapacity.capture(registration, level) : null;
-    this.patternSources = patternSources != null ? patternSources : mode == CaptureMode.ALL ? PatternProductionService
-        .sources(owner) : List.of();
+    this.patternSources = patternSources;
   }
 
   record SmartSnapshot(BlockPos position, SmartInterfaceBlockEntity identity, SmartInterfaceBinding binding) {
@@ -74,6 +73,10 @@ final class RecipeTicketProof {
   }
 
   RecipeTicketProof(RecipeTicketProof source, List<RecipePortSnapshot> ports, long tick, PortKind groupKind) {
+    this(source, ports, tick, groupKind, source.patternSources);
+  }
+
+  RecipeTicketProof(RecipeTicketProof source, List<RecipePortSnapshot> ports, long tick, PortKind groupKind, PatternSearchSources sources) {
     owner = source.owner;
     controller = source.controller;
     level = source.level;
@@ -88,7 +91,7 @@ final class RecipeTicketProof {
         .filter(group -> group.port().kind() == groupKind).toList();
     parallel = source.parallel;
     ordinaryUpgrades = source.ordinaryUpgrades;
-    patternSources = source.patternSources;
+    patternSources = sources;
   }
 
   record GroupStamp(String part, MachinePortBlockEntity port, int group, long revision) {

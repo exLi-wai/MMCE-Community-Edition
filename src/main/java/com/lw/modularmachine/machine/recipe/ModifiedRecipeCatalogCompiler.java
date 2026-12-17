@@ -81,7 +81,8 @@ final class ModifiedRecipeCatalogCompiler {
         used++;
       }
       if (cursor == ids.size()) {
-        result = RecipeCatalog.fromDefinitions(base.machineId(), candidates, definitions, authority, base, rules);
+        result = RecipeCatalog
+            .fromDefinitions(base.machineId(), candidates, definitions, authority, base, rules, registries);
         candidates.clear();
         definitions.clear();
       }

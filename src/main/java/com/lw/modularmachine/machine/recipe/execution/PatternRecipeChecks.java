@@ -20,6 +20,14 @@ import net.minecraft.resources.ResourceLocation;
  * inventory authority; production separately revalidates its execution ticket.
  */
 public final class PatternRecipeChecks {
+  /**
+   * Internal catalog projection. Unknown or dynamic declarations remain
+   * candidates.
+   */
+  public static Map<PatternResourceKey, Long> fixedOutputs(MachineRecipe recipe, HolderLookup.Provider registries) {
+    return PatternNativeDeclarationProof.fixedOutputs(recipe, registries);
+  }
+
   public static PatternCompatibilityProof prepareMatch(PatternRecipeDefinition pattern, String selector, MachineRecipe recipe, UpgradeSnapshot upgrades, HolderLookup.Provider registries) {
     return new MatchAttempt(pattern, selector, recipe, upgrades, registries);
   }

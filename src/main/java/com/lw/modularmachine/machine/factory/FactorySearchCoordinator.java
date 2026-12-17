@@ -176,7 +176,11 @@ public final class FactorySearchCoordinator {
         return;
       }
       recordSearchInvalidation(thread.threadId(), search);
+      var interrupted = search.interruptedIndex();
       discardThread(threadId);
+      if (interrupted != null) {
+        indexContinuations.put(threadId, interrupted);
+      }
       search = null;
     }
     if (search == null) {
@@ -280,7 +284,7 @@ public final class FactorySearchCoordinator {
           }
           String interfaceFailure = search.interfaceFailure();
           var missing = search.missingResource();
-          var continuation = search.resourcesChangedAtCompletion() ? search.indexContinuation() : null;
+          var continuation = search.indexContinuation();
           if (continuation == null) {
             indexContinuations.remove(threadId);
           } else {
@@ -327,6 +331,14 @@ public final class FactorySearchCoordinator {
             .updateThreadState(threadId, FactoryThreadState.State.WAITING, FactoryThreadState.Reason.SEARCH_BUDGET);
         return;
       }
+      boolean stale = failure instanceof UpgradeRecipeCheckHandlers.StaleException
+          || failure instanceof RecipeSearchInvalidation;
+      if (stale) {
+        var interrupted = search.interruptedIndex();
+        if (interrupted != null) {
+          indexContinuations.put(threadId, interrupted);
+        }
+      }
       boolean retained = failure instanceof RecipeItemPayments.InconclusiveAllocationException inconclusive
           && search.retainAllocationFailure(inconclusive);
       if (!retained) {
@@ -335,7 +347,11 @@ public final class FactorySearchCoordinator {
         // The next bounded recheck consumes this wake on the same proof.
         searches.put(threadId, new Attempt(search, attempt.inputRevision(), wakeRevision));
       }
-      backoffSearch(threadId, now, attempt.wakeRevision());
+      if (stale && indexContinuations.containsKey(threadId)) {
+        retries.reset(threadId);
+      } else {
+        backoffSearch(threadId, now, attempt.wakeRevision());
+      }
       if (!retained && failure instanceof RecipeItemPayments.InconclusiveAllocationException inconclusive) {
         recordAllocationFailure(threadId, inconclusive);
       } else {
@@ -345,8 +361,6 @@ public final class FactorySearchCoordinator {
               .warn("Factory recipe allocation is inconclusive in thread {}: {}", threadId, failure.getMessage());
         }
       }
-      boolean stale = failure instanceof UpgradeRecipeCheckHandlers.StaleException
-          || failure instanceof RecipeSearchInvalidation;
       if (failure instanceof RecipeSearchInvalidation) {
         ModularMachine.LOGGER
             .debug("Factory recipe search lost its first proof in thread {}: {}", threadId, failure.getMessage());
@@ -430,6 +444,11 @@ public final class FactorySearchCoordinator {
           if (restart != null) {
             lockedRestarts.put(thread.threadId(), restart);
           }
+        } else {
+          var continuation = activeSearch.afterStart();
+          if (continuation != null) {
+            indexContinuations.put(thread.threadId(), continuation);
+          }
         }
         activeSearch.close();
         retries.park(thread.threadId());
@@ -463,6 +482,15 @@ public final class FactorySearchCoordinator {
         return;
       }
       if (startResult == FactoryRecipeStarter.Result.STALE && activeSearch.retrySelectedResources(plan)) {
+        retries.reset(thread.threadId());
+        return;
+      }
+      if (startResult == FactoryRecipeStarter.Result.STALE && plan.selectionSuperseded()) {
+        var continuation = activeSearch.indexContinuation();
+        if (continuation != null) {
+          indexContinuations.put(thread.threadId(), continuation);
+        }
+        clearThread(thread.threadId());
         retries.reset(thread.threadId());
         return;
       }

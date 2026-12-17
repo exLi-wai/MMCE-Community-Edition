@@ -11,6 +11,7 @@ import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
+import com.lw.modularmachine.machine.recipe.search.RecipeSelectionProof;
 import com.lw.modularmachine.machine.recipe.search.ResourceSnapshot;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
@@ -69,6 +70,7 @@ public final class RecipeStartPlan {
   private int preparationLimit = Integer.MAX_VALUE;
   private RecipePreparationHandlers.Session postChecks;
   private final long preparationEpoch = RecipePreparationHandlers.epoch();
+  private RecipeSelectionProof selection;
 
   RecipeStartPlan(RecipeExecutionTicket source, RecipeCatalog catalog, RecipeCandidate<ItemResourceKey> recipe, List<Deduction> deductions, List<Placement> placements, long inputChanceSeed, UpgradeRecipeCheckHandlers.Scope factoryScope) {
     this.source = source;
@@ -159,6 +161,23 @@ public final class RecipeStartPlan {
     }
     preparationLimit = Math.min(preparationLimit, limit);
     return this;
+  }
+
+  /**
+   * Internal batch ceiling before any captured stock or output capacity limits.
+   */
+  public int selectionParallelLimit(String factoryThread) {
+    source.requireServerThread();
+    var definition = inputPreparedDefinition == null ? catalog.definition(recipe.id()) : inputPreparedDefinition;
+    if (definition == null || !definition.parallelized()) {
+      return 1;
+    }
+    // Raw factory searches can defer the choice of thread to the starter.
+    int limit = factoryThread == null
+        && source.owner() instanceof FactoryControllerBlockEntity ? Integer.MAX_VALUE : RecipePreparationHandlers
+            .parallelLimit(source, factoryThread);
+
+    return PatternProductionService.parallelLimit(source, definition, Math.min(limit, preparationLimit));
   }
 
   public RecipeStartPlan withOutputPreparationContext(String thread) {
@@ -579,6 +598,7 @@ public final class RecipeStartPlan {
   }
 
   private RecipeStartPlan copyInputPreparationTo(RecipeStartPlan target) {
+    target.selection = selection;
     target.inputPreparedDefinition = inputPreparedDefinition;
     target.originalCandidate = originalCandidate;
     target.inputPreparedEpoch = inputPreparedEpoch;
@@ -1031,12 +1051,42 @@ public final class RecipeStartPlan {
         && source.preparationContextCurrent();
   }
 
+  /** Internal selection fence shared by the single and scaled plans. */
+  public void bindSelection(RecipeSelectionProof proof) {
+    source.requireServerThread();
+    if (selection == null) {
+      selection = Objects.requireNonNull(proof);
+    }
+  }
+
+  public boolean selectionSuperseded() {
+    return selection != null && selection.superseded();
+  }
+
+  /**
+   * Revalidate global competitors before either a local retry or a final debit.
+   */
+  public boolean selectionCurrent() {
+    return selection == null || selection.current();
+  }
+
+  /**
+   * Final competitor check after preparation callbacks, before resource
+   * acquisition.
+   */
+  boolean selectionCurrentForPayment() {
+    return selectionCurrent();
+  }
+
   Optional<RecipeExecutionTicket> checkedTicket() {
     source.requireServerThread();
-    if (!catalog.isCurrent() || !inputPreparationCurrent() || !preparationCurrent()) {
+    if (!catalog.isCurrent() || !inputPreparationCurrent() || !preparationCurrent() || !selectionCurrent()) {
       return Optional.empty();
     }
     var fresh = source.refreshForResourcePreparation();
+    if (fresh.isPresent() && !selectionCurrent()) {
+      return Optional.empty();
+    }
     return catalog.isCurrent() && inputPreparationCurrent() && preparationCurrent() ? fresh : Optional.empty();
   }
 

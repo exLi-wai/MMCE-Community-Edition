@@ -220,9 +220,9 @@ public final class PatternInputTransaction implements RecipeResourceParticipant 
     if (!committed) {
       return;
     }
-    for (var provider : participants.keySet()) {
+    for (var participant : participants.values()) {
       try {
-        provider.publishResourceChange();
+        participant.source.provider().publishResourceChange(participant.items != null, participant.fluid != null);
       } catch (RuntimeException failure) {
         ModularMachine.LOGGER.warn("Pattern resource notification failed", failure);
       }

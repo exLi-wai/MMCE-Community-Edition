@@ -1,181 +1,248 @@
 package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
-import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
-import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.BitSet;
-import java.util.EnumSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 /**
- * Server-owned negative candidate proofs. A proof is only a hint for the next
- * search; it never authorizes payment or suppresses the final transaction
- * recheck.
+ * Internal per-group startup exclusions. A rejected rank watches one sufficient
+ * failure. Eligible ranks remain candidates for every subsequent search, even
+ * when a previous physical allocation, output layout or callback rejected them.
+ * Only a completed update can be handed to another search.
  */
 final class RecipeSearchFailureLedger {
-  enum Dependency {
-    ITEM,
-    FLUID,
-    CHEMICAL,
-    ENERGY,
-    OUTPUT,
-    ENVIRONMENT,
-    CONTEXT
-  }
+  private final Map<ItemResourceKey, Long> inputs;
+  private final BitSet satisfied;
+  private final BitSet eligible;
+  // Intrusive lists of blocked ranks. Zero is the end marker, ranks are stored
+  // as rank + 1. Only a restored condition needs to visit its own list.
+  private final Links firstBlocked;
+  private final Links nextBlocked;
 
-  enum Reason {
-    INPUT,
-    OUTPUT,
-    ENVIRONMENT,
-    CONTEXT
-  }
+  /**
+   * Updates copy only touched 128-entry pages. A published ledger is never edited
+   * again.
+   */
+  private static final class Links {
+    private static final int SHIFT = 7;
+    private static final int PAGE = 1 << SHIFT;
+    private final int[][] pages;
+    private final BitSet privatePages = new BitSet();
 
-  record Observation(
-      Map<Dependency, Long> revisions,
-      Map<ItemResourceKey, Long> items,
-      List<String> outputs,
-      long gameTime,
-      float rain,
-      float thunder,
-      long contextRevision) {
-    Observation {
-      revisions = Map.copyOf(revisions);
-      items = Map.copyOf(items);
-      outputs = List.copyOf(outputs);
+    Links(int length) {
+      pages = new int[(length + PAGE - 1) >>> SHIFT][];
     }
 
-    static Observation capture(RecipeExecutionTicket ticket, ResourceSnapshot<ItemResourceKey> snapshot) {
-      var revisions = new java.util.EnumMap<Dependency, Long>(Dependency.class);
-      for (var port : ticket.ports()) {
-        var dependency = switch (port.kind()) {
-          case ITEM_INPUT, ITEM_OUTPUT -> Dependency.ITEM;
-          case FLUID_INPUT, FLUID_OUTPUT -> Dependency.FLUID;
-          case CHEMICAL_INPUT, CHEMICAL_OUTPUT -> Dependency.CHEMICAL;
-          case ENERGY_INPUT, ENERGY_OUTPUT -> Dependency.ENERGY;
-          default -> null;
-        };
-        if (dependency != null) {
-          revisions.merge(dependency, port.revision(), Math::max);
-        }
+    Links(Links previous) {
+      pages = previous.pages.clone();
+    }
+
+    int get(int index) {
+      var page = pages[index >>> SHIFT];
+      return page == null ? 0 : page[index & (PAGE - 1)];
+    }
+
+    void set(int index, int value) {
+      int number = index >>> SHIFT;
+      if (!privatePages.get(number)) {
+        var old = pages[number];
+        pages[number] = old == null ? new int[PAGE] : old.clone();
+        privatePages.set(number);
       }
-      var outputs = snapshot.outputs().stream()
-          .map(slot -> String.valueOf(slot.key()) + ":" + slot.count() + ":" + slot.capacity())
-          .toList();
-      long context = Objects.hash(ticket.generation(), ticket.definitionEpoch(), ticket.structureRevision());
-      var level = ticket.level();
-      return new Observation(
-          revisions,
-          snapshot.inputs(),
-          outputs,
-          level.getGameTime(),
-          level.getRainLevel(1),
-          level.getThunderLevel(1),
-          context);
+      pages[number][index & (PAGE - 1)] = value;
+    }
+
+    long maximumBytes() {
+      return (long) pages.length * (PAGE * Integer.BYTES + Long.BYTES);
     }
   }
 
-  private record Failure(
-      String recipeId,
-      EnumSet<Reason> reasons,
-      EnumSet<Dependency> dependencies,
-      Set<ItemResourceKey> itemKeys,
-      Observation observation) {
-    private Failure {
-      reasons = reasons.isEmpty() ? EnumSet.of(Reason.CONTEXT) : EnumSet.copyOf(reasons);
-      dependencies = dependencies.isEmpty() ? EnumSet.of(Dependency.CONTEXT) : EnumSet.copyOf(dependencies);
-      itemKeys = Set.copyOf(itemKeys);
+  long maximumBytes() {
+    return firstBlocked.maximumBytes() + nextBlocked.maximumBytes() + (long) (eligible.size() + satisfied.size()) / 8;
+  }
+
+  /** Catalog-owned initial state for an empty inventory. */
+  RecipeSearchFailureLedger(int[][] conditions, int thresholdCount) {
+    inputs = Map.of();
+    satisfied = new BitSet();
+    eligible = new BitSet(conditions.length);
+    firstBlocked = new Links(thresholdCount);
+    nextBlocked = new Links(conditions.length);
+    for (int rank = 0; rank < conditions.length; rank++) {
+      if (conditions[rank].length == 0) {
+        eligible.set(rank);
+      } else {
+        block(rank, conditions[rank][0]);
+      }
+    }
+  }
+
+  private RecipeSearchFailureLedger(RecipeSearchFailureLedger previous, Map<ItemResourceKey, Long> inputs) {
+    this.inputs = inputs;
+    satisfied = (BitSet) previous.satisfied.clone();
+    eligible = (BitSet) previous.eligible.clone();
+    firstBlocked = new Links(previous.firstBlocked);
+    nextBlocked = new Links(previous.nextBlocked);
+  }
+
+  private void block(int rank, int condition) {
+    eligible.clear(rank);
+    nextBlocked.set(rank, firstBlocked.get(condition));
+    firstBlocked.set(condition, rank + 1);
+  }
+
+  BitSet candidates() {
+    return (BitSet) eligible.clone();
+  }
+
+  boolean excludesAll(BitSet allowed) {
+    return allowed == null ? eligible.isEmpty() : !eligible.intersects(allowed);
+  }
+
+  /**
+   * Only for disjoint, exact input keys with scaled quantities. Preserve the
+   * original batch when a gain cannot raise the tightest input limit. Treat
+   * losses separately, using the selected plan's fresh payment proof.
+   */
+  boolean canIncreaseParallel(Object2LongMap<ItemResourceKey> demand, Object2LongMap<ItemResourceKey> gains, int ceiling) {
+    int before = ceiling;
+    int after = ceiling;
+    for (var row : demand.object2LongEntrySet()) {
+      var key = row.getKey();
+      long amount = row.getLongValue();
+      long captured = inputs.getOrDefault(key, 0L);
+      long gain = gains.getLong(key);
+      long increased = captured + Math.min(gain, Long.MAX_VALUE - captured);
+      before = (int) Math.min(before, captured / amount);
+      after = (int) Math.min(after, increased / amount);
     }
 
-    private boolean affected(Observation current) {
-      if (dependencies.contains(Dependency.CONTEXT) && observation.contextRevision() != current.contextRevision()) {
+    return after > before;
+  }
+
+  // Commit-time check only. Never walk a whole posting or update the ledger
+  // here. A restored watch returns control to the budgeted search instead.
+  boolean restoresWatch(StartupItemIndex index, ItemResourceKey key, long gain, int limit) {
+    var thresholds = index.thresholds(key);
+    long before = inputs.getOrDefault(key, 0L);
+    int start = StartupItemIndex.upperBound(thresholds, before);
+    int end = StartupItemIndex.upperBound(thresholds, Math.addExact(before, gain));
+    for (int i = start; i < end; i++) {
+      var threshold = thresholds.get(i);
+      if (firstBlocked.get(threshold.id) != 0 && threshold.neededBefore(limit)) {
         return true;
       }
-      if (dependencies.contains(Dependency.ENVIRONMENT)
-          && (observation.gameTime() != current.gameTime()
-              || Float.compare(observation.rain(), current.rain()) != 0
-              || Float.compare(observation.thunder(), current.thunder()) != 0)) {
-        return true;
-      }
-      if (dependencies.contains(Dependency.OUTPUT) && !observation.outputs().equals(current.outputs())) {
-        return true;
-      }
-      for (var dependency : List.of(Dependency.FLUID, Dependency.CHEMICAL, Dependency.ENERGY)) {
-        if (dependencies.contains(dependency)
-            && !Objects.equals(observation.revisions().get(dependency), current.revisions().get(dependency))) {
-          return true;
-        }
-      }
-      if (dependencies.contains(Dependency.ITEM)) {
-        for (var key : itemKeys) {
-          if (!Objects.equals(observation.items().getOrDefault(key, 0L), current.items().getOrDefault(key, 0L))) {
-            return true;
+    }
+    return false;
+  }
+
+  /**
+   * Uses immutable full group snapshots. No intermediate port delta is visible.
+   */
+  static final class Update {
+    private final StartupItemIndex index;
+    private final RecipeSearchFailureLedger previous;
+    private RecipeSearchFailureLedger next;
+    private final Map<ItemResourceKey, Long> inputs;
+    private final Iterator<ItemResourceKey> oldKeys;
+    private final Iterator<ItemResourceKey> newKeys;
+    private final BitSet dirty = new BitSet();
+    private final BitSet lost = new BitSet();
+    private List<StartupItemIndex.Threshold> thresholds = List.of();
+    private int cursor;
+    private int end;
+    private int waking;
+    private boolean increasing;
+    private int rank = -1;
+    private int condition;
+    private boolean checking;
+    private boolean complete;
+
+    Update(StartupItemIndex index, RecipeSearchFailureLedger previous, Map<ItemResourceKey, Long> inputs, Set<ItemResourceKey> changedKeys) {
+      this.index = index;
+      this.previous = previous;
+      complete = changedKeys != null && changedKeys.isEmpty();
+      this.inputs = inputs;
+      next = previous;
+      oldKeys = changedKeys == null ? previous.inputs.keySet().iterator() : changedKeys.iterator();
+      newKeys = changedKeys == null ? inputs.keySet().iterator() : java.util.Collections.emptyIterator();
+    }
+
+    int advance(int budget) {
+      int used = 0;
+      while (!complete && used < budget) {
+        used++;
+        if (checking) {
+          checkRank();
+        } else if (waking != 0) {
+          dirty.set(waking - 1);
+          waking = next.nextBlocked.get(waking - 1);
+        } else if (cursor < end) {
+          var threshold = thresholds.get(cursor++);
+          next.satisfied.set(threshold.id, increasing);
+          if (increasing) {
+            waking = next.firstBlocked.get(threshold.id);
+            next.firstBlocked.set(threshold.id, 0);
+          } else {
+            threshold.includeRanks(lost);
           }
+        } else if (oldKeys.hasNext()) {
+          var key = oldKeys.next();
+          change(key, previous.inputs.getOrDefault(key, 0L), inputs.getOrDefault(key, 0L));
+        } else if (newKeys.hasNext()) {
+          var key = newKeys.next();
+          if (!previous.inputs.containsKey(key)) {
+            change(key, 0L, inputs.get(key));
+          }
+        } else {
+          // Apply all changes before reassigning any watch. A rank losing one
+          // condition and gaining another in this batch is checked exactly once.
+          lost.and(previous.eligible);
+          dirty.or(lost);
+          checking = true;
+          nextRank();
         }
       }
-      return false;
+      return used;
     }
-  }
 
-  private final Int2ObjectMap<Failure> failures = new Int2ObjectOpenHashMap<>();
-
-  RecipeSearchFailureLedger copy() {
-    var copy = new RecipeSearchFailureLedger();
-    copy.failures.putAll(failures);
-    return copy;
-  }
-
-  void record(int rank, String recipeId, EnumSet<Reason> reasons, EnumSet<Dependency> dependencies, Set<ItemResourceKey> itemKeys, Observation observation) {
-    if (rank < 0 || recipeId == null || observation == null) {
-      return;
-    }
-    var previous = failures.get(rank);
-    if (previous == null || !previous.recipeId().equals(recipeId)) {
-      failures.put(rank, new Failure(recipeId, reasons, dependencies, itemKeys, observation));
-      return;
-    }
-    var mergedReasons = EnumSet.copyOf(previous.reasons());
-    mergedReasons.addAll(reasons);
-    var mergedDependencies = EnumSet.copyOf(previous.dependencies());
-    mergedDependencies.addAll(dependencies);
-    var mergedKeys = new ObjectOpenHashSet<ItemResourceKey>(previous.itemKeys());
-    mergedKeys.addAll(itemKeys);
-    failures.put(rank, new Failure(recipeId, mergedReasons, mergedDependencies, mergedKeys, observation));
-  }
-
-  void recordInput(int rank, RecipeCandidate<ItemResourceKey> candidate, Observation observation) {
-    var keys = new ObjectOpenHashSet<ItemResourceKey>();
-    candidate.inputs().forEach(input -> keys.add(input.key()));
-    record(rank, candidate.id(), EnumSet.of(Reason.INPUT), EnumSet.of(Dependency.ITEM), keys, observation);
-  }
-
-  void recordOutput(int rank, RecipeCandidate<ItemResourceKey> candidate, Observation observation) {
-    record(rank, candidate.id(), EnumSet.of(Reason.OUTPUT), EnumSet.of(Dependency.OUTPUT), Set.of(), observation);
-  }
-
-  void recordContext(int rank, String recipeId, Observation observation) {
-    record(rank, recipeId, EnumSet.of(Reason.CONTEXT), EnumSet.of(Dependency.CONTEXT), Set.of(), observation);
-  }
-
-  void recordEnvironment(int rank, String recipeId, Observation observation) {
-    record(rank, recipeId, EnumSet.of(Reason.ENVIRONMENT), EnumSet.of(Dependency.ENVIRONMENT), Set.of(), observation);
-  }
-
-  BitSet affectedRanks(Observation current) {
-    var affected = new BitSet();
-    failures.int2ObjectEntrySet().forEach(entry -> {
-      if (entry.getValue().affected(current)) {
-        affected.set(entry.getIntKey());
+    private void change(ItemResourceKey key, long before, long now) {
+      if (before == now) {
+        return;
       }
-    });
-    return affected;
-  }
+      if (next == previous) {
+        next = new RecipeSearchFailureLedger(previous, inputs);
+      }
+      thresholds = index.thresholds(key);
+      increasing = now > before;
+      cursor = StartupItemIndex.upperBound(thresholds, Math.min(before, now));
+      end = StartupItemIndex.upperBound(thresholds, Math.max(before, now));
+    }
 
-  boolean isEmpty() {
-    return failures.isEmpty();
+    private void checkRank() {
+      var required = index.conditions(rank);
+      int id = required[condition++];
+      if (!next.satisfied.get(id)) {
+        next.block(rank, id);
+        nextRank();
+      } else if (condition == required.length) {
+        next.eligible.set(rank);
+        nextRank();
+      }
+    }
+
+    private void nextRank() {
+      condition = 0;
+      rank = dirty.nextSetBit(rank + 1);
+      complete = rank < 0;
+    }
+
+    RecipeSearchFailureLedger result() {
+      return complete ? next : null;
+    }
   }
 }

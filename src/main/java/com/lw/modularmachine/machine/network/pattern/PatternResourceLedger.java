@@ -122,6 +122,40 @@ public final class PatternResourceLedger<K> {
     return receipt == null ? null : new SourceContext(returnRequested, receipt.status(), receipt.runs());
   }
 
+  /**
+   * Only called for a published container. Its owner edits a private copy on the
+   * next lease.
+   */
+  Set<UUID> receiptIds() {
+    return Collections.unmodifiableSet(receipts.keySet());
+  }
+
+  Map<K, Long> remainingView(UUID job) {
+    if (job == null) {
+      return Collections.unmodifiableMap(unowned);
+    }
+    var receipt = receipts.get(job);
+    return receipt == null ? Map.of() : receipt.remaining();
+  }
+
+  boolean canSearch(UUID id) {
+    if (returnRequested) {
+      return false;
+    }
+    if (id == null) {
+      return !unowned.isEmpty() && unownedRuns.isEmpty();
+    }
+    var receipt = receipts.get(id);
+    return receipt != null
+        && receipt.status() == JobStatus.ACTIVE
+        && receipt.runs().isEmpty()
+        && !receipt.remaining().isEmpty();
+  }
+
+  boolean searchable() {
+    return !returnRequested && !physical.isEmpty();
+  }
+
   record NetworkShare<K>(UUID job, JobStatus status, Map<K, Long> resources) {
   }
 

@@ -24,17 +24,17 @@ import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import net.minecraft.core.HolderLookup;
 import net.neoforged.neoforge.fluids.FluidStack;
-import java.util.Iterator;
 
 /**
  * Internal server-owned views for one captured search and its input groups.
- * Never reuse this cache for a newly captured ticket or another search attempt.
+ * Only the detached input image may supply matches to a later capture.
  */
 public final class RecipeSearchResources {
   private record PhysicalView(Object storage, int slot, String selector) {
@@ -53,7 +53,7 @@ public final class RecipeSearchResources {
   }
   private final RecipeCatalog catalog;
   final RecipeSearch.LockedRestart restart;
-  final RecipeItemInputAllocation.MatchingSlots matchingSlots;
+  final StartupItemIndex startupItems;
   private final Set<ItemResourceKey> targetInputKeys;
   private Map<RecipePortSnapshot, StoredFluid> fluids;
   private Map<RecipePortSnapshot, ChemicalResourceKey> chemicals;
@@ -72,20 +72,48 @@ public final class RecipeSearchResources {
     this.restart = restart;
     var target = filter != null && filter.allowedIds != null && filter.allowedIds.size() == 1 ? catalog
         .searchEntry(filter.allowedIds.iterator().next()) : null;
-    matchingSlots = target == null ? null : new RecipeItemInputAllocation.MatchingSlots();
+    startupItems = restart == null && target == null ? catalog.startupItems() : null;
     targetInputKeys = target == null || target.transformsInputs() ? null : target.inputs().input.keySet();
   }
 
   /**
-   * Shared physical item inputs are tallied once; each group merges distinct
-   * keys.
+   * Detached, group-local matcher results. No ticket, lease or live BE is
+   * retained.
+   */
+  static final class InputImage {
+    private static final int MAX_ENTRIES = 8192;
+    private record Slot(long revision, ItemResourceKey key, long amount, List<ItemResourceKey> conditions) {
+    }
+    private final Map<PhysicalView, Slot> slots = new Object2ObjectOpenHashMap<>();
+    private int entries;
+
+    int size() {
+      return entries;
+    }
+  }
+
+  /**
+   * Each group owns its counts, including the shared ports visible in that group.
    */
   final class GroupItems {
     private final RecipeExecutionTicket ticket;
+    RecipeItemInputAllocation.MatchingSlots matchingSlots;
+    private Map<ItemResourceKey, Long> reusableCounts;
+    private boolean validating;
+    private boolean reusedCounts;
     private Object2LongMap<ItemResourceKey> counts = new Object2LongOpenHashMap<>();
     private int portIndex;
     private int slotIndex;
     private final Set<PhysicalView> seen = new ObjectOpenHashSet<>();
+    private final InputImage previous;
+    private InputImage image;
+    private Set<ItemResourceKey> changedKeys;
+    private int revisited;
+    private Object address;
+    private PhysicalView matchingSlot;
+    private List<ItemResourceKey> conditions;
+    private Iterator<ItemResourceKey> reusedConditions;
+    private boolean slotChanged;
     private Iterator<ItemMatcherBinding> matcherKeys;
     private ItemResourceKey matchingKey;
     private long matchingCount;
@@ -93,7 +121,64 @@ public final class RecipeSearchResources {
     private final Object2BooleanMap<RecipeSearchBinding.EnergyPort> energyPortKeys = new Object2BooleanOpenHashMap<>();
 
     GroupItems(RecipeExecutionTicket ticket) {
+      this(ticket, null, null);
+    }
+
+    GroupItems(RecipeExecutionTicket ticket, InputImage previous, Map<ItemResourceKey, Long> reusableCounts) {
       this.ticket = ticket;
+      image = startupItems != null ? new InputImage() : null;
+      this.previous = image == null ? null : previous;
+      this.reusableCounts = reusableCounts;
+      validating = this.previous != null && reusableCounts != null;
+      changedKeys = this.previous == null ? null : new ObjectOpenHashSet<>();
+      matchingSlots = (startupItems != null
+          || restart != null
+          || targetInputKeys != null) ? new RecipeItemInputAllocation.MatchingSlots() : null;
+    }
+
+    // Even unchanged notifications are only hints. Check the actual occupied
+    // slots, exact components and long counts before sharing the old map. This
+    // also maps a reordered delivery to this ticket's current virtual indices.
+    private void validateSlot(RecipePortSnapshot port) {
+      if (slotIndex == 0) {
+        address = port.patternInput() ? null : port.detachedPhysicalIdentity();
+        matchingSlots.include(port);
+      }
+      int slot = port.nextInputSlot(slotIndex);
+      if (slot < 0) {
+        portIndex++;
+        slotIndex = 0;
+        return;
+      }
+      slotIndex = slot + 1;
+      var view = physicalView(port, slot);
+      if (!seen.add(view)) {
+        return;
+      }
+      var old = previous.slots.get(view);
+      if (old == null
+          || port.revision() < old.revision()
+          || old.amount() != port.itemAmount(slot)
+          || port.matchingItemKey(slot, old.key()) == null) {
+        restartCapture();
+        return;
+      }
+      matchingSlots.add(port, slot, old.key());
+    }
+
+    private PhysicalView physicalView(RecipePortSnapshot port, int slot) {
+      var key = port.patternInput() ? port.detachedItemStorage(slot) : address;
+      int index = port.patternInput() && !port.independentPatternStorage() ? 0 : slot;
+      return new PhysicalView(key, index, port.selector());
+    }
+
+    private void restartCapture() {
+      validating = false;
+      reusableCounts = null;
+      portIndex = 0;
+      slotIndex = 0;
+      seen.clear();
+      matchingSlots = new RecipeItemInputAllocation.MatchingSlots();
     }
 
     int advance(int budget) {
@@ -101,17 +186,47 @@ public final class RecipeSearchResources {
         return 0;
       }
       int used = 0;
+      while (validating && used < budget) {
+        used++;
+        if (portIndex == ticket.ports().size()) {
+          if (seen.size() != previous.slots.size()) {
+            restartCapture();
+          } else {
+            validating = false;
+            reusedCounts = true;
+            image = previous;
+            revisited = seen.size();
+            portIndex = 0;
+          }
+        } else {
+          var port = ticket.ports().get(portIndex);
+          if (port.kind() == PortKind.ITEM_INPUT) {
+            validateSlot(port);
+          } else {
+            portIndex++;
+          }
+        }
+      }
       while (portIndex < ticket.ports().size() && used < budget) {
         var port = ticket.ports().get(portIndex);
         used++;
+        if (reusedConditions != null) {
+          if (reusedConditions.hasNext()) {
+            addCount(reusedConditions.next(), matchingCount);
+          } else {
+            reusedConditions = null;
+          }
+          continue;
+        }
         if (matcherKeys != null) {
           if (matcherKeys.hasNext()) {
             var matcher = matcherKeys.next();
             if (matcher.matches(matchingKey)) {
-              counts.mergeLong(matcher.condition(), matchingCount, Math::addExact);
+              captureCondition(matcher.condition());
             }
           } else {
             matcherKeys = null;
+            remember(port, null);
           }
           continue;
         }
@@ -122,12 +237,39 @@ public final class RecipeSearchResources {
             captureLockedSlot(port, slotIndex++);
             continue;
           }
-        } else if (port.kind() == PortKind.ITEM_INPUT) {
-          if (slotIndex < port.itemSlotCount()) {
-            int slot = slotIndex++;
-            var key = port.itemKey(slot);
-            if (key != null && seen.add(new PhysicalView(port.physicalIdentity(), slot, port.selector()))) {
+        } else if (port.kind() == PortKind.ITEM_INPUT && !reusedCounts) {
+          if (slotIndex == 0) {
+            address = port.patternInput() ? null : port.detachedPhysicalIdentity();
+            if (matchingSlots != null) {
+              matchingSlots.include(port);
+            }
+          }
+          int slot = port.nextInputSlot(slotIndex);
+          if (slot >= 0) {
+            slotIndex = slot + 1;
+            var view = physicalView(port, slot);
+            var old = previous == null ? null : previous.slots.get(view);
+            // The revision belongs to this exact port. Validate the actual key
+            // as well, so a missed notification cannot resurrect an old member.
+            var same = old == null || port.revision() < old.revision() ? null : port.matchingItemKey(slot, old.key());
+            var key = same == null ? port.itemKey(slot) : same;
+            if (key != null && seen.add(view)) {
               long count = port.itemAmount(slot);
+              matchingCount = count;
+              matchingKey = key;
+              matchingSlot = view;
+              if (same != null) {
+                revisited++;
+                slotChanged = count != old.amount();
+                matchingSlots.add(port, slot, key);
+                addCount(key, count);
+                conditions = old.conditions();
+                reusedConditions = conditions.iterator();
+                remember(port, old);
+                continue;
+              }
+              slotChanged = true;
+              conditions = image == null ? null : new ArrayList<>();
               var alias = inputAlias(key);
               if (matchingSlots != null
                   && (targetInputKeys == null
@@ -135,16 +277,14 @@ public final class RecipeSearchResources {
                       || alias != null && targetInputKeys.contains(alias))) {
                 matchingSlots.add(port, slot, key);
               }
-              counts.mergeLong(key, count, Math::addExact);
+              addCount(key, count);
               if (alias != null) {
-                counts.mergeLong(alias, count, Math::addExact);
+                captureCondition(alias);
               }
               var exact = catalog.exactItemInputMatcher(key);
               if (exact != null) {
-                counts.mergeLong(exact.condition(), count, Math::addExact);
+                captureCondition(exact.condition());
               }
-              matchingKey = key;
-              matchingCount = count;
               matcherKeys = catalog.itemInputMatchers(key.item()).iterator();
             }
             continue;
@@ -182,7 +322,65 @@ public final class RecipeSearchResources {
     }
 
     boolean complete() {
-      return portIndex == ticket.ports().size();
+      return !validating && portIndex == ticket.ports().size();
+    }
+
+    private void addCount(ItemResourceKey key, long amount) {
+      counts.mergeLong(key, amount, Math::addExact);
+      if (slotChanged && changedKeys != null) {
+        changedKeys.add(key);
+      }
+    }
+
+    private void captureCondition(ItemResourceKey key) {
+      addCount(key, matchingCount);
+      if (image != null) {
+        if (image.entries + conditions.size() >= InputImage.MAX_ENTRIES) {
+          image = null;
+          changedKeys = null;
+        } else {
+          conditions.add(key);
+        }
+      }
+    }
+
+    private void remember(RecipePortSnapshot port, InputImage.Slot old) {
+      if (image == null) {
+        return;
+      }
+      image.entries += 1 + conditions.size();
+      if (image.entries > InputImage.MAX_ENTRIES) {
+        image = null;
+        changedKeys = null;
+        return;
+      }
+      image.slots.put(
+          matchingSlot,
+          old != null && old.revision() == port.revision() && !slotChanged ? old : new InputImage.Slot(
+              port.revision(),
+              matchingKey,
+              matchingCount,
+              List.copyOf(conditions)));
+    }
+
+    boolean reusedCounts() {
+      return reusedCounts;
+    }
+
+    InputImage inputImage() {
+      return image;
+    }
+
+    // Only quantities and additions need a sparse diff. A removed/replaced
+    // physical slot can also remove aliases, so compare both complete maps.
+    Set<ItemResourceKey> changedKeys() {
+      return previous != null && revisited == previous.slots.size() ? changedKeys : null;
+    }
+
+    RecipeItemInputAllocation.MatchingSlots completeMatchingSlots() {
+      // A locked or single-ID capture may contain only the original keys.
+      // Alternative declarations must be able to introduce other inputs.
+      return targetInputKeys == null && restart == null ? matchingSlots : null;
     }
 
     private void captureLockedSlot(RecipePortSnapshot port, int slot) {
@@ -231,12 +429,19 @@ public final class RecipeSearchResources {
         throw new IllegalStateException("Item resource snapshot was already transferred");
       }
       snapshotTaken = true;
+      if (reusedCounts) {
+        return new ResourceSnapshot<>(ticket.structureRevision(), reusableCounts, outputSpaces);
+      }
       var ownedCounts = counts;
       counts = Object2LongMaps.emptyMap();
       // Output capacity is a completed immutable view shared by every input
       // group in this search. Only the group-local input map transfers here.
       return ResourceSnapshot.takeOwnership(ticket.structureRevision(), ownedCounts, outputSpaces);
     }
+  }
+
+  void release(RecipeExecutionTicket ticket) {
+    energyPorts.remove(ticket);
   }
 
   ItemSlotRef outputRef(int index) {

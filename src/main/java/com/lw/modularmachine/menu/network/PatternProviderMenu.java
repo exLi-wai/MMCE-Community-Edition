@@ -68,8 +68,10 @@ public final class PatternProviderMenu extends AbstractContainerMenu {
       @Override
       public void setChanged() {
         super.setChanged();
-        if (!viewer.level().isClientSide && provider.canMutate()) {
-          provider.publishResourceChange();
+        if (!viewer.level().isClientSide && handler == provider.independentItems() && provider.canMutate()) {
+          // A bundle click mutates the live stack's components without changing its
+          // count.
+          provider.publishResourceChange(true, false);
         }
       }
     };

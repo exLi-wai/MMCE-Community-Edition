@@ -269,7 +269,8 @@ public final class AtomicRecipeStarter {
       }
       additionalResources.addPatterns(patterns);
       if (!plan.startOutputsCurrent(nativeRecipe.orElseThrow(), instances, false)
-          || !RecipeCommitGuard.validate(checked.orElseThrow())) {
+          || !RecipeCommitGuard.validate(checked.orElseThrow())
+          || !effectivePlan.selectionCurrentForPayment()) {
         return Result.STALE;
       }
       patterns.acquire();

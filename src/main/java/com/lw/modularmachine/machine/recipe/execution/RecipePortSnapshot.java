@@ -13,6 +13,7 @@ import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -41,6 +42,7 @@ public final class RecipePortSnapshot {
   private final long revision;
   private long inputPreparationRevision;
   private final List<ItemStack> items;
+  private final BitSet occupiedInputs;
   private ItemResourceKey[] itemKeys;
   private final List<Long> itemAmounts;
   private final PatternInputSource pattern;
@@ -75,6 +77,7 @@ public final class RecipePortSnapshot {
     identity = port;
     this.level = level;
     kind = port.kind();
+    occupiedInputs = kind == PortKind.ITEM_INPUT ? new BitSet() : null;
     revision = port.resourceRevision();
     inputPreparationRevision = revision;
     var stacks = new ArrayList<ItemStack>();
@@ -97,6 +100,9 @@ public final class RecipePortSnapshot {
           images[slot] = captured;
         }
         stacks.add(captured);
+        if (occupiedInputs != null && !captured.isEmpty()) {
+          occupiedInputs.set(slot);
+        }
         slotLimits.add(port.inventory().getSlotLimit(slot));
       }
     }
@@ -123,7 +129,7 @@ public final class RecipePortSnapshot {
     this.kind = kind;
     selector = source.selector();
     inputGroup = InputGroup.SHARED;
-    revision = source.revision();
+    revision = source.portRevision(kind, independent);
     inputPreparationRevision = revision;
     logicalPartId = "pattern:" + source.provider().providerId();
     String scope = independent ? "independent" : source.container() + ":" + source.job();
@@ -132,6 +138,14 @@ public final class RecipePortSnapshot {
     tankCount = 1;
     bulkItems = true;
     this.items = List.copyOf(items);
+    occupiedInputs = kind == PortKind.ITEM_INPUT ? new BitSet() : null;
+    if (occupiedInputs != null) {
+      for (int slot = 0; slot < items.size(); slot++) {
+        if (!items.get(slot).isEmpty()) {
+          occupiedInputs.set(slot);
+        }
+      }
+    }
     itemAmounts = List.copyOf(amounts);
     limits = items.stream().map(stack -> Integer.MAX_VALUE).toList();
     this.fluid = fluid.copy();
@@ -168,11 +182,11 @@ public final class RecipePortSnapshot {
     }
 
     return new PatternPhysical(
-        pattern.providerId(),
+        pattern.instance(),
         independent ? null : pattern.container(),
         independent ? null : pattern.job(),
         kind,
-        independent ? null : patternKeys.isEmpty() ? null : patternKeys.getFirst());
+        independent || kind == PortKind.ITEM_INPUT || patternKeys.isEmpty() ? null : patternKeys.getFirst());
   }
 
   /**
@@ -180,6 +194,24 @@ public final class RecipePortSnapshot {
    */
   public Object detachedPhysicalIdentity() {
     return patternInput() ? physicalIdentity() : new WeakPhysicalTank(identity, tankIndex);
+  }
+
+  private record StoredItem(UUID instance, PatternContainerRef container, UUID job, PatternResourceKey resource) {
+  }
+
+  /**
+   * Exact detached address. The virtual array index never identifies a delivered
+   * key.
+   */
+  public Object detachedItemStorage(int slot) {
+    if (pattern == null) {
+      return detachedPhysicalIdentity();
+    }
+    return independent ? new StoredItem(pattern.instance(), null, null, null) : new StoredItem(
+        pattern.instance(),
+        pattern.container(),
+        pattern.job(),
+        patternKeys.get(slot));
   }
 
   private static final class WeakPhysicalTank {
@@ -252,7 +284,7 @@ public final class RecipePortSnapshot {
         && selector.equals(other.selector);
   }
   private record PatternPhysical(
-      UUID provider,
+      UUID instance,
       PatternContainerRef container,
       UUID job,
       PortKind kind,
@@ -306,6 +338,57 @@ public final class RecipePortSnapshot {
   public int itemSlotCount() {
     ServerThreadGuard.require(level, "Recipe resource access");
     return items.size();
+  }
+
+  /**
+   * Sparse traversal of the detached image. Virtual sources keep their original
+   * slot order.
+   */
+  public int nextInputSlot(int from) {
+    ServerThreadGuard.require(level, "Recipe resource access");
+    return occupiedInputs == null ? (from < items.size() ? from : -1) : occupiedInputs.nextSetBit(from);
+  }
+
+  /**
+   * Internal, read-only final choice fence. The immutable original revision is
+   * per port. Ignore stock losses here: the selected physical witness is still
+   * validated separately by the starter. New members can change allocation even
+   * if the aggregate amount of a tag did not change.
+   */
+  public boolean selectionCurrent(Set<ItemResourceKey> outputs, java.util.function.ObjLongConsumer<ItemResourceKey> gains) {
+    ServerThreadGuard.require(level, "Recipe resource access");
+    if (pattern != null) {
+      return pattern.current();
+    }
+    if (!preparationContextCurrent(level)) {
+      return false;
+    }
+    if (identity.resourceRevision() == revision) {
+      return true;
+    }
+    long observed = identity.resourceRevision();
+    if (kind == PortKind.ITEM_INPUT) {
+      for (int slot = 0; slot < items.size(); slot++) {
+        var current = identity.inventory().getStackInSlot(slot);
+        if (current.isEmpty()) {
+          continue;
+        }
+        if (!ItemStack.isSameItemSameComponents(items.get(slot), current)) {
+          // Treat a newly occupied slot or a different component variant as a
+          // gain of the entire new stack. Loss of the old key is checked by the
+          // selected physical payment witness.
+          gains.accept(ItemResourceKey.of(current, level.registryAccess()).withSelector(selector), current.getCount());
+          continue;
+        }
+        long gain = current.getCount() - itemAmount(slot);
+        if (gain > 0) {
+          gains.accept(itemKey(slot), gain);
+        }
+      }
+      return sameItemPreparationStamp(level, observed);
+    }
+    return kind == PortKind.ITEM_OUTPUT ? matchesOutputPreparation(level, outputs)
+        && sameItemPreparationStamp(level, observed) : samePreparationStamp(level);
   }
 
   /**

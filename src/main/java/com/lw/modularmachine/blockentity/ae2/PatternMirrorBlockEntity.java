@@ -6,6 +6,7 @@ import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
@@ -140,18 +141,30 @@ public final class PatternMirrorBlockEntity extends BlockEntity implements Machi
 
   @Override
   public void setRemoved() {
-    notifyStructure();
+    disconnect();
     super.setRemoved();
   }
 
   @Override
   public void onChunkUnloaded() {
-    notifyStructure();
+    disconnect();
     super.onChunkUnloaded();
+  }
+
+  private void disconnect() {
+    if (level instanceof ServerLevel server) {
+      var previous = resolveProvider().orElse(null);
+      StructureChangeRouter.blockChanged(server, worldPosition);
+      PatternProductionService.gatewayChanged(this, false);
+      if (previous != null) {
+        previous.connection().patternsChanged();
+      }
+    }
   }
 
   private void notifyStructure() {
     if (level instanceof ServerLevel server) {
+      PatternProductionService.gatewayChanged(this, true);
       StructureChangeRouter.blockChanged(server, worldPosition);
     }
 

@@ -21,4 +21,14 @@ public abstract class Ae2CraftingClusterMixin {
     Ae2PatternJobs.associated(cluster.craftingLogic, cluster);
   }
 
+  @Inject(method = "done", at = @At("RETURN"))
+  private void MMCECE$publishRestoredPatternAvailability(CallbackInfo callback) {
+    Ae2PatternJobs.clusterReady((CraftingCPUCluster) (Object) this);
+  }
+
+  @Inject(method = "destroy", at = @At("HEAD"))
+  private void MMCECE$invalidatePatternAvailability(CallbackInfo callback) {
+    Ae2PatternJobs.clusterUnavailable((CraftingCPUCluster) (Object) this);
+  }
+
 }
