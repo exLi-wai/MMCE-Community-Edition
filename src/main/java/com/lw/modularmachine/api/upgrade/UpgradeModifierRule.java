@@ -22,7 +22,7 @@ public record UpgradeModifierRule(boolean stackAble, String modifierKey, RecipeM
   public UpgradeModifierRule {
     Objects.requireNonNull(modifierKey, "modifierKey");
     Objects.requireNonNull(modifier, "modifier");
-    if (modifierKey.isBlank() || modifierKey.length() > 256 || applications < 1 || !stackAble && applications != 1) {
+    if (modifierKey.isBlank() || applications < 1 || !stackAble && applications != 1) {
       throw new IllegalArgumentException("Invalid keyed upgrade modifier");
     }
   }

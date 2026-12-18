@@ -38,7 +38,8 @@ class UpgradeEventsTest {
   void contextOwnsItsRunListAndControllerPosition() {
     var position = new BlockPos.MutableBlockPos(1, 2, 3);
     var runs = new ArrayList<>(List.of(run()));
-    var context = new UpgradeEvents.Context(UpgradeEvents.Type.STARTED, ID, ID, position, "main", 10, runs);
+    var context = new UpgradeEvents.Context(UpgradeEvents.Type.STARTED, ID, ID, position, "生产线 1", 10, runs);
+    assertEquals("生产线 1", context.threadId());
     runs.clear();
     position.set(7, 8, 9);
 

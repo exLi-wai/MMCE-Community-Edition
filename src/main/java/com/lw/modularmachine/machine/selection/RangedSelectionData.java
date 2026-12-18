@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.selection;
 
+import com.lw.modularmachine.api.DefinitionNames;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import java.util.ArrayList;
@@ -116,7 +117,7 @@ public final class RangedSelectionData {
       origin = Objects.requireNonNull(origin).immutable();
       Objects.requireNonNull(selector);
       Objects.requireNonNull(interfaceType);
-      if (!id.isEmpty() && !id.matches("[a-zA-Z0-9_.-]{1,64}")
+      if (!id.isEmpty() && !DefinitionNames.validLocalId(id)
           || minimum < 0
           || maximum < minimum
           || maximum > 4_194_304
@@ -187,7 +188,7 @@ public final class RangedSelectionData {
         long volume = append ? 0 : volume(main);
         for (int index = 0; index < segments.size(); index++) {
           String key = keys.get(index);
-          if (!key.matches("[a-zA-Z0-9_.-]{1,64}") || !uniqueKeys.add(key)) {
+          if (!DefinitionNames.validLocalId(key) || !uniqueKeys.add(key)) {
             throw new IllegalArgumentException("Invalid or duplicate selection key");
           }
           var segment = segments.get(index);

@@ -3,6 +3,7 @@ package com.lw.modularmachine.block.mmcece.controller;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog.Entry;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
+import com.lw.modularmachine.machine.factory.FactoryPortableData;
 import com.lw.modularmachine.machine.orientation.ControllerOrientationActions;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -66,11 +67,13 @@ public final class FactoryControllerBlock extends ControllerBlock {
       var selected = ControllerOrientationActions.placement(
           context.getNearestLookingDirection(),
           context.getHorizontalDirection(),
-          definition.allowedOrientationMask()
-      );
+          definition.allowedOrientationMask());
       return selected.map(machineOrientation -> withOrientation(defaultBlockState(), machineOrientation)).orElse(null);
     }
-    return withOrientation(defaultBlockState(), ControllerOrientationActions.preferredPlacement(context.getNearestLookingDirection(), context.getHorizontalDirection()));
+    return withOrientation(
+        defaultBlockState(),
+        ControllerOrientationActions
+            .preferredPlacement(context.getNearestLookingDirection(), context.getHorizontalDirection()));
   }
 
   @Override
@@ -80,7 +83,10 @@ public final class FactoryControllerBlock extends ControllerBlock {
 
   @Override
   public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-    return level.isClientSide ? null : createTickerHelper(type, MachineRegistries.FACTORY_CONTROLLER_ENTITY.get(), (world, pos, blockState, factory) -> factory.serverTick());
+    return level.isClientSide ? null : createTickerHelper(
+        type,
+        MachineRegistries.FACTORY_CONTROLLER_ENTITY.get(),
+        (world, pos, blockState, factory) -> factory.serverTick());
   }
 
   @Override
@@ -99,7 +105,10 @@ public final class FactoryControllerBlock extends ControllerBlock {
     if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof FactoryControllerBlockEntity factory) {
       for (var stack : drops) {
         if (stack.is(asItem())) {
-          BlockItem.setBlockEntityData(stack, factory.getType(), factory.portableData(params.getLevel().registryAccess()));
+          BlockItem.setBlockEntityData(
+              stack,
+              factory.getType(),
+              FactoryPortableData.pack(stack, factory.portableData(params.getLevel().registryAccess())));
         }
       }
     }

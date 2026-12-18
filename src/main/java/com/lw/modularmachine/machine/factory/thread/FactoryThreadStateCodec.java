@@ -3,23 +3,33 @@ package com.lw.modularmachine.machine.factory.thread;
 import com.lw.modularmachine.machine.upgrade.UpgradeSnapshotCodec;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 
-/** Bounded NBT codec for persistent factory channel intent. */
+/** NBT codec for persistent factory channel intent. */
 public final class FactoryThreadStateCodec {
-  public static final int MAX_THREADS = 256;
+  private static final String SNAPSHOT = "upgrade_snapshot";
+  public static final String REFERENCE = "upgrade_snapshot_index";
 
   private FactoryThreadStateCodec() {
   }
 
   public static ListTag write(List<FactoryThreadState> threads) {
-    if (threads == null || threads.size() > MAX_THREADS) {
-      throw new IllegalArgumentException("Too many factory threads");
+    if (threads == null) {
+      throw new IllegalArgumentException("Missing factory thread list");
     }
     var result = new ListTag();
+    // Publication shares immutable instances. Avoid splitting large modifier keys
+    // for every channel.
+    var encoded = new IdentityHashMap<UpgradeSnapshot, Integer>();
+    // The first occurrence is the table entry. Compare encoded source factors
+    // as well as the published effects for independently constructed snapshots.
+    var firstRows = new HashMap<CompoundTag, Integer>();
     for (FactoryThreadState thread : threads) {
       if (thread == null) {
         throw new IllegalArgumentException("Null factory thread");
@@ -34,7 +44,19 @@ public final class FactoryThreadStateCodec {
       tag.putInt("priority", thread.priority());
       tag.putInt("parallel_limit", thread.parallelLimit());
       tag.putLong("upgrade_revision", thread.upgradeRevision());
-      tag.put("upgrade_snapshot", UpgradeSnapshotCodec.write(thread.upgradeSnapshot()));
+      Integer index = encoded.get(thread.upgradeSnapshot());
+      if (index == null) {
+        var snapshot = UpgradeSnapshotCodec.write(thread.upgradeSnapshot());
+        index = firstRows.putIfAbsent(snapshot, result.size());
+        if (index == null) {
+          index = result.size();
+          tag.put(SNAPSHOT, snapshot);
+        }
+        encoded.put(thread.upgradeSnapshot(), index);
+      }
+      if (index != result.size()) {
+        tag.putInt(REFERENCE, index);
+      }
       tag.putString("state", thread.state().name());
       tag.putString("reason", thread.reason().name());
       tag.putLong("revision", thread.revision());
@@ -44,10 +66,11 @@ public final class FactoryThreadStateCodec {
   }
 
   public static List<FactoryThreadState> read(ListTag tags) {
-    if (tags == null || tags.size() > MAX_THREADS) {
-      throw new IllegalArgumentException("Too many factory threads");
+    if (tags == null) {
+      throw new IllegalArgumentException("Missing factory thread list");
     }
     var result = new ArrayList<FactoryThreadState>(tags.size());
+    var decoded = new HashMap<CompoundTag, UpgradeSnapshot>();
     for (int i = 0; i < tags.size(); i++) {
       if (!(tags.get(i) instanceof CompoundTag tag)) {
         throw new IllegalArgumentException("Invalid factory thread entry");
@@ -58,7 +81,6 @@ public final class FactoryThreadStateCodec {
           || !tag.contains("priority", Tag.TAG_INT)
           || !tag.contains("parallel_limit", Tag.TAG_INT)
           || !tag.contains("upgrade_revision", Tag.TAG_LONG)
-          || !tag.contains("upgrade_snapshot", Tag.TAG_COMPOUND)
           || !tag.contains("state", Tag.TAG_STRING)
           || !tag.contains("reason", Tag.TAG_STRING)
           || !tag.contains("revision", Tag.TAG_LONG)) {
@@ -66,7 +88,22 @@ public final class FactoryThreadStateCodec {
       }
       var lockedRecipe = tag.contains("locked_recipe", Tag.TAG_STRING) ? ResourceLocation
           .parse(tag.getString("locked_recipe")) : null;
-      var snapshot = UpgradeSnapshotCodec.read(tag.getCompound("upgrade_snapshot"));
+      UpgradeSnapshot snapshot;
+      if (tag.contains(REFERENCE)) {
+        int index = tag.getInt(REFERENCE);
+        if (!tag.contains(REFERENCE, Tag.TAG_INT)
+            || tag.contains(SNAPSHOT)
+            || index < 0
+            || index >= i
+            || !tags.getCompound(index).contains(SNAPSHOT, Tag.TAG_COMPOUND)) {
+          throw new IllegalArgumentException("Invalid factory upgrade reference");
+        }
+        snapshot = result.get(index).upgradeSnapshot();
+      } else if (tag.get(SNAPSHOT) instanceof CompoundTag body) {
+        snapshot = decoded.computeIfAbsent(body, UpgradeSnapshotCodec::read);
+      } else {
+        throw new IllegalArgumentException("Missing factory upgrade snapshot");
+      }
       var state = new FactoryThreadState(
           tag.getString("id"),
           ResourceLocation.parse(tag.getString("machine")),

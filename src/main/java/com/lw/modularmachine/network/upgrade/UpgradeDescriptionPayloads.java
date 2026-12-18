@@ -1,8 +1,7 @@
 package com.lw.modularmachine.network.upgrade;
 
-import com.lw.modularmachine.api.upgrade.UpgradeDescriptions;
 import com.lw.modularmachine.machine.upgrade.UpgradeDescriptionService;
-import java.util.ArrayList;
+import com.lw.modularmachine.network.SnapshotPages;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -31,6 +30,11 @@ public final class UpgradeDescriptionPayloads {
   public static final CustomPacketPayload.Type<Response> RESPONSE = new CustomPacketPayload.Type<>(
       ResourceLocation.parse("mmcece:upgrade_tooltip_response"));
   private static final Map<ServerPlayer, Long> LAST_REQUEST = new WeakHashMap<>();
+  public static final StreamCodec<RegistryFriendlyByteBuf, List<String>> LINES = StreamCodec
+      .of(UpgradeTextCodec::write, UpgradeTextCodec::read);
+  static final StreamCodec<RegistryFriendlyByteBuf, Response> PAGE = StreamCodec.of(
+      (buffer, response) -> SnapshotPages.write(buffer, response.part()),
+      buffer -> new Response(SnapshotPages.read(buffer)));
   private static volatile Consumer<Response> receiver = ignored -> {
   };
 
@@ -48,10 +52,7 @@ public final class UpgradeDescriptionPayloads {
     }
   }
 
-  public record Response(long sequence, List<String> lines) implements CustomPacketPayload {
-    public Response {
-      lines = UpgradeDescriptions.validate(lines);
-    }
+  public record Response(SnapshotPages.Part part) implements CustomPacketPayload {
     @Override
     public Type<Response> type() {
       return RESPONSE;
@@ -71,7 +72,9 @@ public final class UpgradeDescriptionPayloads {
       ItemStack.OPTIONAL_STREAM_CODEC.encode(buffer, request.stack());
     }, buffer -> new Request(buffer.readVarLong(), ItemStack.OPTIONAL_STREAM_CODEC.decode(buffer))),
         (request, context) -> context.enqueueWork(() -> {
-          if (!(context.player() instanceof ServerPlayer player) || request.stack().isEmpty()) {
+          if (!(context.player() instanceof ServerPlayer player)
+              || request.sequence() <= 0
+              || request.stack().isEmpty()) {
             return;
           }
           long now = player.serverLevel().getGameTime();
@@ -86,33 +89,15 @@ public final class UpgradeDescriptionPayloads {
           } catch (RuntimeException invalid) {
             lines = List.of();
           }
-          PacketDistributor.sendToPlayer(player, new Response(request.sequence(), lines));
+          SnapshotPages.send(
+              lines,
+              LINES,
+              request.sequence(),
+              player.registryAccess(),
+              part -> PacketDistributor.sendToPlayer(player, new Response(part)));
         }));
-    event.registrar("1").playToClient(
-        RESPONSE,
-        StreamCodec.of(UpgradeDescriptionPayloads::write, UpgradeDescriptionPayloads::read),
-        (response, context) -> context.enqueueWork(() -> receiver.accept(response)));
-  }
-
-  private static void write(RegistryFriendlyByteBuf buffer, Response response) {
-    buffer.writeVarLong(response.sequence());
-    buffer.writeVarInt(response.lines().size());
-    for (var line : response.lines()) {
-      buffer.writeUtf(line, UpgradeDescriptions.MAX_LINE_LENGTH);
-    }
-  }
-
-  private static Response read(RegistryFriendlyByteBuf buffer) {
-    long sequence = buffer.readVarLong();
-    int size = buffer.readVarInt();
-    if (size < 0 || size > UpgradeDescriptions.MAX_LINES) {
-      throw new IllegalArgumentException("Too many upgrade tooltip lines");
-    }
-    var lines = new ArrayList<String>();
-    for (int i = 0; i < size; i++) {
-      lines.add(buffer.readUtf(UpgradeDescriptions.MAX_LINE_LENGTH));
-    }
-    return new Response(sequence, lines);
+    event.registrar("2")
+        .playToClient(RESPONSE, PAGE, (response, context) -> context.enqueueWork(() -> receiver.accept(response)));
   }
 
   @SubscribeEvent

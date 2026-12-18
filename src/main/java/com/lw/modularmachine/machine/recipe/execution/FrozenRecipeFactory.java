@@ -399,6 +399,8 @@ final class FrozenRecipeFactory {
           .parse(registries.createSerializationContext(NbtOps.INSTANCE), definition).getOrThrow();
       var fluidRows = definition.getList("fluid_inputs", Tag.TAG_COMPOUND);
       definition.put("inputs", new ListTag());
+      // Keep display-only text in the recipe catalog.
+      definition.remove("recipe_tooltips");
       definition.remove("ingredient_arrays");
       definition.remove("item_payments");
       definition.remove("item_callbacks");

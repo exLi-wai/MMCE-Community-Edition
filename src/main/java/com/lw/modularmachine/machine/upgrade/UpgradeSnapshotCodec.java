@@ -5,6 +5,7 @@ import com.lw.modularmachine.machine.recipe.ModifierSequence;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.api.upgrade.UpgradeModifierRule;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
+import com.lw.modularmachine.util.NbtText;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -34,7 +35,7 @@ public final class UpgradeSnapshotCodec {
     for (var rule : snapshot.fixedModifiers()) {
       var saved = new CompoundTag();
       saved.putBoolean("stack_able", rule.stackAble());
-      saved.putString("modifier_key", rule.modifierKey());
+      saved.put("modifier_key", NbtText.encode(rule.modifierKey()));
       saved.putInt("applications", rule.applications());
       saved.put("modifier", writeRule(rule.modifier()));
       keyed.add(saved);
@@ -116,12 +117,12 @@ public final class UpgradeSnapshotCodec {
     var keys = new java.util.HashSet<String>();
     for (var element : savedKeyed) {
       var rule = (CompoundTag) element;
+      String key = NbtText.decode(rule.get("modifier_key"));
       if (!rule.getAllKeys().equals(Set.of("stack_able", "modifier_key", "applications", "modifier"))
           || !rule.contains("stack_able", Tag.TAG_BYTE)
           || rule.getByte("stack_able") < 0
           || rule.getByte("stack_able") > 1
-          || !rule.contains("modifier_key", Tag.TAG_STRING)
-          || !keys.add(rule.getString("modifier_key"))
+          || !keys.add(key)
           || !rule.contains("applications", Tag.TAG_INT)
           || !rule.contains("modifier", Tag.TAG_COMPOUND)) {
         throw new IllegalArgumentException("Invalid saved keyed upgrade modifier");
@@ -129,7 +130,7 @@ public final class UpgradeSnapshotCodec {
       keyed.add(
           new UpgradeModifierRule(
               rule.getBoolean("stack_able"),
-              rule.getString("modifier_key"),
+              key,
               readRule(rule.getCompound("modifier")),
               rule.getInt("applications")));
     }

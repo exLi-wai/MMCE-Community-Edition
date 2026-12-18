@@ -63,7 +63,7 @@ class RangedSelectionExportPayloadsTest {
     var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
     try {
       for (int length : new int[]{96, 104, 105, 116}) {
-        String name = "a".repeat(length);
+        String name = "生产线 " + "a".repeat(length - 4);
         assertEquals(name, RangedSelectionExportFile.targetName(name + ".json"));
         var request = begin(name, length > 96);
         RangedSelectionExportPayloads.BEGIN_CODEC.encode(buffer, request);

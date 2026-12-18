@@ -15,6 +15,14 @@ import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
 import com.mojang.serialization.JsonOps;
+import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
+import com.lw.modularmachine.util.NbtText;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.StringTag;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -31,6 +39,37 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  */
 class RecipeDeclarationBoundsTest {
   private static final ResourceLocation TAG = ResourceLocation.parse("mmcece_test:bounds");
+
+  @Test
+  void longRecipeAndCatalystTooltipsKeepTheirLogicalLinesAcrossBinaryNbt() {
+    var lines = new java.util.ArrayList<>(Collections.nCopies(65, "x".repeat(513)));
+    lines.add("长".repeat(21844) + "🚀" + "说明".repeat(20000));
+    var options = new RecipeScriptOptions(lines, List.of());
+    var tag = (CompoundTag) RecipeScriptOptions.CODEC.codec().encodeStart(NbtOps.INSTANCE, options).getOrThrow();
+    var groups = new ListTag();
+    var group = new CompoundTag();
+    var descriptions = new ListTag();
+    descriptions.add(StringTag.valueOf(lines.getLast()));
+    group.put("tooltips", descriptions);
+    groups.add(group);
+    tag.put("ingredient_arrays", groups);
+    var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+    try {
+      MachineRecipeJson.transformTooltipLines(tag, NbtText::encodeLines);
+      buffer.writeNbt(tag);
+      var restored = buffer.readNbt();
+      MachineRecipeJson.transformTooltipLines(restored, NbtText::decodeLines);
+      assertEquals(options, RecipeScriptOptions.CODEC.codec().parse(NbtOps.INSTANCE, restored).getOrThrow());
+      assertEquals(
+          descriptions,
+          restored.getList("ingredient_arrays", Tag.TAG_COMPOUND).getCompound(0).get("tooltips"));
+    } finally {
+      buffer.release();
+    }
+    assertThrows(IllegalArgumentException.class, () -> new RecipeScriptOptions(List.of("a\nb"), List.of()));
+    assertEquals(513, new RecipeExecutionOptions("", 513).maxThreads());
+    assertThrows(IllegalArgumentException.class, () -> new RecipeExecutionOptions("", -1));
+  }
 
   @Test
   void javaAndJsonAcceptAdditionalGroups() {

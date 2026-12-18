@@ -1,5 +1,6 @@
 package com.lw.modularmachine.client.selection;
 
+import com.lw.modularmachine.api.DefinitionNames;
 import com.lw.modularmachine.client.preview.screen.StructurePreviewPanel;
 import com.lw.modularmachine.client.selection.RangedSelectionClient.Target;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;
@@ -635,7 +636,7 @@ final class RangedSelectionDesignPanel {
       return false;
     }
     String id = value("id").strip();
-    if (!id.isEmpty() && !id.matches("[a-zA-Z0-9_.-]{1,64}")) {
+    if (!id.isEmpty() && !DefinitionNames.validLocalId(id)) {
       form.invalid.add("id");
       throw new IllegalArgumentException("Invalid segment id");
     }

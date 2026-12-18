@@ -1,5 +1,10 @@
 package com.lw.modularmachine.item.controller;
 
+import com.lw.modularmachine.machine.factory.FactoryPortableData;
+import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.registries.BuiltInRegistries;
+import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.machine.controller.ownership.ControllerOwnershipService;
 import com.lw.modularmachine.machine.recipe.command.ControllerCommandState;
 import com.lw.modularmachine.machine.recipe.execution.PatternRunSources;
@@ -23,10 +28,23 @@ public class ControllerBlockItem extends BlockItem {
   @Override
   protected BlockState getPlacementState(BlockPlaceContext context) {
     var data = context.getItemInHand().get(DataComponents.BLOCK_ENTITY_DATA);
-    if (data != null
-        && data.copyTag().contains(PatternRunSources.NBT_KEY)
-        && !PatternRunSources.load(data.copyTag().get(PatternRunSources.NBT_KEY)).valid()) {
-      return null;
+    if (data != null) {
+      var root = data.copyTag();
+      if (FactoryPortableData.packed(root) && context.getLevel() instanceof ServerLevel server) {
+        if (!(getBlock() instanceof FactoryControllerBlock)
+            || !BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(MachineRegistries.FACTORY_CONTROLLER_ENTITY.get()).toString()
+                .equals(root.getString("id"))) {
+          return null;
+        }
+        root = FactoryPortableData.resolve(server, context.getItemInHand(), root);
+        if (root == null) {
+          return null;
+        }
+      }
+      if (root.contains(PatternRunSources.NBT_KEY)
+          && !PatternRunSources.load(root.get(PatternRunSources.NBT_KEY)).valid()) {
+        return null;
+      }
     }
     return ControllerOwnershipService.validatePlacement(context) ? super.getPlacementState(context) : null;
   }
@@ -34,14 +52,24 @@ public class ControllerBlockItem extends BlockItem {
   @Override
   protected boolean updateCustomBlockEntityTag(BlockPos pos, Level level, Player player, ItemStack stack, BlockState state) {
     var component = stack.get(DataComponents.BLOCK_ENTITY_DATA);
-    if (component == null || !component.copyTag().contains(ControllerCommandState.NBT_KEY)) {
+    if (component == null || !(level instanceof ServerLevel server)) {
       return super.updateCustomBlockEntityTag(pos, level, player, stack, state);
     }
-    var root = component.copyTag();
-    ControllerCommandState.sanitizeItemData(root);
+    var envelope = component.copyTag();
+    var root = FactoryPortableData.resolve(server, stack, envelope);
+    if (root == null) {
+      return false;
+    }
+    if (root.contains(ControllerCommandState.NBT_KEY)) {
+      ControllerCommandState.sanitizeItemData(root);
+    }
     var sanitized = stack.copy();
     sanitized.set(DataComponents.BLOCK_ENTITY_DATA, CustomData.of(root));
 
-    return super.updateCustomBlockEntityTag(pos, level, player, sanitized, state);
+    boolean restored = super.updateCustomBlockEntityTag(pos, level, player, sanitized, state);
+    if (restored) {
+      FactoryPortableData.placed(server, pos, envelope);
+    }
+    return restored;
   }
 }

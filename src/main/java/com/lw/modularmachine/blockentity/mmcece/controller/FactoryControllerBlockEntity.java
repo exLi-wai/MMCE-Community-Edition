@@ -1,6 +1,7 @@
 package com.lw.modularmachine.blockentity.mmcece.controller;
 
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.registry.MachineDataComponents;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.FactoryRunResourceResult;
 import com.lw.modularmachine.ModularMachine;
@@ -1184,6 +1185,14 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   @Override
   public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
     return player.isSpectator() ? null : new FactoryControllerMenu(id, inventory, this);
+  }
+
+  @Override
+  protected void applyImplicitComponents(BlockEntity.DataComponentInput input) {
+    super.applyImplicitComponents(input);
+    // The drop payload was restored by ControllerBlockItem. Never retain a second
+    // copy on the BE.
+    input.get(MachineDataComponents.FACTORY_DROP.get());
   }
 
   @Override

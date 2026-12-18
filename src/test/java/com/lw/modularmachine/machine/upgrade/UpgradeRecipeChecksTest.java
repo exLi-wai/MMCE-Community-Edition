@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.upgrade;
 
+import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks;
 import java.util.List;
@@ -25,7 +26,7 @@ class UpgradeRecipeChecksTest {
         ID,
         ID,
         position,
-        "main",
+        "铁矿熔炼 1",
         Long.MAX_VALUE,
         UpgradeSnapshot.identity(0),
         recipe);
@@ -33,6 +34,7 @@ class UpgradeRecipeChecksTest {
     nested.putInt("value", 99);
     context.recipeData().getCompound("nested").putInt("value", 9);
 
+    assertEquals("铁矿熔炼 1", context.threadId());
     assertEquals(new BlockPos(1, 2, 3), context.controllerPosition());
     assertEquals(7, context.recipeData().getCompound("nested").getInt("value"));
     assertEquals(Long.MAX_VALUE, context.epoch());
@@ -40,7 +42,7 @@ class UpgradeRecipeChecksTest {
 
   @Test
   void rejectsInvalidThreadNamesAndNegativeEpochs() {
-    for (String thread : List.of("", "bad thread", "a".repeat(65))) {
+    for (String thread : List.of("", "   ", "bad\tthread", "a".repeat(65))) {
       assertThrows(
           IllegalArgumentException.class,
           () -> new UpgradeRecipeChecks.Context(
@@ -64,6 +66,29 @@ class UpgradeRecipeChecksTest {
             -1,
             UpgradeSnapshot.identity(0),
             new CompoundTag()));
+  }
+
+  @Test
+  void bothRuntimePhasesAcceptFactoryThreadNames() {
+    for (var phase : UpgradeRuntimeData.Phase.values()) {
+      var run = new UpgradeRuntimeData.Run(java.util.UUID.randomUUID(), ID, 1, 1, 1, 0);
+      for (String thread : List.of("smelting_1", "铁矿熔炼", "生产线 1")) {
+        var context = new UpgradeRuntimeData.Context(
+            phase,
+            ID,
+            ID,
+            BlockPos.ZERO,
+            thread,
+            1,
+            0,
+            1,
+            List.of(run),
+            ID,
+            BlockPos.ZERO,
+            List.of());
+        assertEquals(thread, context.threadId());
+      }
+    }
   }
 
   @Test

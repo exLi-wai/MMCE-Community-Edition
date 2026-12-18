@@ -72,15 +72,16 @@ class UpgradeItemDataTest {
         ID,
         ID,
         position,
-        "main",
+        "铁矿熔炼 1",
         Integer.MAX_VALUE,
         Long.MAX_VALUE,
         UpgradeSnapshot.identity(0));
     position.set(7, 8, 9);
 
+    assertEquals("铁矿熔炼 1", context.threadId());
     assertEquals(new BlockPos(1, 2, 3), context.controllerPosition());
     assertEquals(Integer.MAX_VALUE, context.instances());
-    for (String thread : List.of("", "bad thread", "a".repeat(65))) {
+    for (String thread : List.of("", "   ", "bad\tthread", "a".repeat(65))) {
       assertThrows(
           IllegalArgumentException.class,
           () -> new UpgradeItemData.Context(ID, ID, ID, BlockPos.ZERO, thread, 1, 0, UpgradeSnapshot.identity(0)));

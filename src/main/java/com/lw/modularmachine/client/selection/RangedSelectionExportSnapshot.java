@@ -5,6 +5,9 @@ import com.google.gson.JsonObject;
 import com.lw.modularmachine.machine.selection.DynamicDefinitionEditor;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Design;
 import com.lw.modularmachine.machine.structure.definition.DynamicPatternDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionConfig;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -46,7 +49,8 @@ public final class RangedSelectionExportSnapshot {
    */
   public JsonObject root(Design current, String exportName) {
     var root = new JsonObject();
-    root.addProperty("translation_key", "machine.mmcece." + exportName.replace('/', '.'));
+    var machine = MachineDefinitionConfig.id(Path.of(exportName + ".json"));
+    root.addProperty("translation_key", MachineDefinition.defaultTranslationKey(machine));
     root.addProperty("requires_blueprint", current.requiresBlueprint());
     root.addProperty("has_factory", current.hasFactory());
     root.addProperty("factory_only", current.factoryOnly());
@@ -77,6 +81,9 @@ public final class RangedSelectionExportSnapshot {
    */
   public JsonObject submission(Design current, String exportName) {
     var root = root(current, exportName);
+    // The server may add a numeric suffix. Let the loader derive the default from
+    // the published filename.
+    root.remove("translation_key");
     var dynamic = root.getAsJsonArray("dynamic_patterns");
     if (dynamic != null) {
       for (int index = 0; index < patterns.size(); index++) {

@@ -1,7 +1,6 @@
 package com.lw.modularmachine.machine.structure.definition;
 
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.factory.thread.FactoryThreadStateCodec;
 
 /**
  * Internal immutable default values captured once for an entire definition
@@ -13,10 +12,7 @@ public record MachineDefinitionDefaults(
     int maximumParallelism,
     int maximumFactoryThreads) {
   public MachineDefinitionDefaults {
-    if ((casingColor & ~0xFFFFFF) != 0
-        || maximumParallelism < 1
-        || maximumFactoryThreads < 1
-        || maximumFactoryThreads > FactoryThreadStateCodec.MAX_THREADS) {
+    if ((casingColor & ~0xFFFFFF) != 0 || maximumParallelism < 1 || maximumFactoryThreads < 1) {
       throw new IllegalArgumentException("Invalid machine definition defaults");
     }
   }

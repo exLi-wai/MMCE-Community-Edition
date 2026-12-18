@@ -1,5 +1,6 @@
 package com.lw.modularmachine.network.catalog;
 
+import com.lw.modularmachine.api.DefinitionNames;
 import com.lw.modularmachine.network.smart.SmartInterfacePayloads;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
@@ -63,7 +64,7 @@ public final class MachineJeiPayloads {
     public Segment {
       origin = origin.immutable();
       step = step.immutable();
-      if (!id.matches("[a-zA-Z0-9_.-]{1,64}")
+      if (!DefinitionNames.validLocalId(id)
           || minimum < 0
           || maximum < minimum
           || step.equals(BlockPos.ZERO)

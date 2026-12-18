@@ -1,5 +1,6 @@
 package com.lw.modularmachine.api.recipe.search;
 
+import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import java.util.List;
@@ -117,14 +118,10 @@ public record RecipeSearchBinding(
    * payment proof.
    */
   public record EnergyPort(RecipeModifier.Io io, String selector) {
-    private static final int MAX_SELECTOR_LENGTH = 64;
-
     public EnergyPort {
       Objects.requireNonNull(io, "io");
       Objects.requireNonNull(selector, "selector");
-      if (selector.length() > MAX_SELECTOR_LENGTH || !selector.isEmpty() && !selector.matches("[a-zA-Z0-9_.:-]+")) {
-        throw new IllegalArgumentException("Invalid resource selector");
-      }
+      ResourceSelector.require(selector);
     }
   }
 
@@ -133,13 +130,9 @@ public record RecipeSearchBinding(
    * authoritative later.
    */
   public record ChemicalGroup(String selector, List<ResourceLocation> alternatives) {
-    private static final int MAX_SELECTOR_LENGTH = 64;
-
     public ChemicalGroup {
       Objects.requireNonNull(selector, "selector");
-      if (selector.length() > MAX_SELECTOR_LENGTH || !selector.isEmpty() && !selector.matches("[a-zA-Z0-9_.:-]+")) {
-        throw new IllegalArgumentException("Invalid resource selector");
-      }
+      ResourceSelector.require(selector);
       alternatives = List.copyOf(Objects.requireNonNull(alternatives, "alternatives").stream().distinct().toList());
       if (alternatives.isEmpty()) {
         throw new IllegalArgumentException("Chemical alternatives must be nonempty and bounded");
@@ -152,13 +145,9 @@ public record RecipeSearchBinding(
    * authoritative later.
    */
   public record FluidGroup(String selector, List<ResourceLocation> alternatives) {
-    private static final int MAX_SELECTOR_LENGTH = 64;
-
     public FluidGroup {
       Objects.requireNonNull(selector, "selector");
-      if (selector.length() > MAX_SELECTOR_LENGTH || !selector.isEmpty() && !selector.matches("[a-zA-Z0-9_.:-]+")) {
-        throw new IllegalArgumentException("Invalid resource selector");
-      }
+      ResourceSelector.require(selector);
       alternatives = List.copyOf(Objects.requireNonNull(alternatives, "alternatives").stream().distinct().toList());
       if (alternatives.isEmpty()) {
         throw new IllegalArgumentException("Fluid alternatives must be nonempty and bounded");
@@ -167,17 +156,13 @@ public record RecipeSearchBinding(
   }
 
   public record ItemGroup(String selector, ItemInputMatcher matcher, boolean captureItemAlias) {
-    private static final int MAX_SELECTOR_LENGTH = 64;
-
     public ItemGroup(String selector, ItemInputMatcher matcher) {
       this(selector, matcher, false);
     }
 
     public ItemGroup {
       Objects.requireNonNull(selector, "selector");
-      if (selector.length() > MAX_SELECTOR_LENGTH || !selector.isEmpty() && !selector.matches("[a-zA-Z0-9_.:-]+")) {
-        throw new IllegalArgumentException("Invalid resource selector");
-      }
+      ResourceSelector.require(selector);
       Objects.requireNonNull(matcher, "matcher");
       if (captureItemAlias && !(matcher instanceof ItemInputMatcher.ItemId)) {
         throw new IllegalArgumentException("Only an item-id input can request an item alias");

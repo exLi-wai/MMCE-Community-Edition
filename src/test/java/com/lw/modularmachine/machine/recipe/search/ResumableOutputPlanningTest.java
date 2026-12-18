@@ -136,7 +136,8 @@ class ResumableOutputPlanningTest {
     var frozen = claims.freeze();
     var batch = new RecipePlanner.PaidOutputs<>("paid", frozen);
     var flat = RecipeCandidate.outputOnly("all", List.copyOf(frozen));
-    assertThrows(IllegalArgumentException.class, () -> new CompiledRecipeSet<>(List.of(flat)));
+    var compiled = new CompiledRecipeSet<>(List.of(flat));
+    assertEquals(257, compiled.outputKeys().size());
     var complete = new ResourceSnapshot<>(3, Map.<String, Long>of(), slots);
     assertEquals(
         257,

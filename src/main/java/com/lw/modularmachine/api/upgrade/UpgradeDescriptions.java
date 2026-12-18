@@ -7,13 +7,10 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Pure bounded tooltip callbacks. Mutating returned item data does not write
- * the source stack.
+ * Pure tooltip callbacks. Mutating returned item data does not write the source
+ * stack.
  */
 public final class UpgradeDescriptions {
-  public static final int MAX_LINES = 32;
-  public static final int MAX_LINE_LENGTH = 512;
-
   @FunctionalInterface
   public interface Handler {
     List<String> describe(Context context);
@@ -53,8 +50,8 @@ public final class UpgradeDescriptions {
 
   public static List<String> validate(List<String> lines) {
     Objects.requireNonNull(lines, "descriptions");
-    if (lines.size() > MAX_LINES || lines.stream().anyMatch(line -> line == null || line.length() > MAX_LINE_LENGTH)) {
-      throw new IllegalArgumentException("Upgrade descriptions exceed text limits");
+    if (lines.stream().anyMatch(Objects::isNull)) {
+      throw new IllegalArgumentException("Null upgrade description");
     }
     return List.copyOf(lines);
   }

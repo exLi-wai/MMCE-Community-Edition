@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.structure.definition;
 
+import com.lw.modularmachine.api.DefinitionNames;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -56,8 +57,7 @@ public record DynamicPatternDefinition(
     start = List.copyOf(start);
     body = List.copyOf(body);
     end = List.copyOf(end);
-    if (id == null
-        || !id.matches("[a-zA-Z0-9_.-]{1,64}")
+    if (!DefinitionNames.validLocalId(id)
         || minimum < 0
         || maximum < minimum
         || step.equals(BlockPos.ZERO)
@@ -134,8 +134,10 @@ public record DynamicPatternDefinition(
         throw error(path + ".id", "Expected pattern ID");
       }
       String id = identifier.getAsString();
-      if (!id.matches("[a-zA-Z0-9_.-]{1,64}") || !ids.add(id)) {
-        throw error(path + ".id", "Expected unique pattern ID of 1..64 letters, digits, _, - or .");
+      if (!DefinitionNames.validLocalId(id) || !ids.add(id)) {
+        throw error(
+            path + ".id",
+            "Expected unique pattern ID of 1..64 letters, digits, _, - or . with optional internal spaces");
       }
       int minimum = integer(alias(source, "minimum", "minSize", path), 0, path + ".minimum");
       int maximum = integer(alias(source, "maximum", "maxSize", path), -1, path + ".maximum");

@@ -1,5 +1,6 @@
 package com.lw.modularmachine.api.upgrade;
 
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -36,7 +37,7 @@ public final class UpgradeItemData {
       Objects.requireNonNull(controllerPosition, "controllerPosition");
       Objects.requireNonNull(threadId, "threadId");
       Objects.requireNonNull(upgrades, "upgrades");
-      if (!threadId.matches("[a-zA-Z0-9_.-]{1,64}") || instances < 1 || epoch < 0) {
+      if (!RecipeExecutionOptions.validThreadName(threadId) || instances < 1 || epoch < 0) {
         throw new IllegalArgumentException("Invalid upgrade data preparation context");
       }
       controllerPosition = controllerPosition.immutable();

@@ -9,11 +9,13 @@
     "ae2.Ae2CraftingClusterMixin",
     "ae2.Ae2CraftingLinkMixin",
     "minecraft.LevelChunkMixin",
+    "minecraft.CreativeFactorySlotMixin",
     "minecraft.EnvironmentBiomeSectionMixin",
     "minecraft.LevelBlockEntityChangeMixin",
     "minecraft.MinecraftServerReloadMixin"
   ],
   "client": [
+    "minecraft.CreativeFactoryTrashMixin",
     "emi.EmiGhostPickerInputMixin",
     "minecraft.PreviewLevelRendererMixin"
   ],

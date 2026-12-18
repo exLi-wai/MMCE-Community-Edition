@@ -20,7 +20,6 @@ public record UpgradeRestrictions(
     Set<ResourceLocation> incompatible,
     Optional<ResourceLocation> exclusiveGroup,
     int maximumCount) {
-  public static final int MAX_DIAGNOSTICS = 64;
   public static final UpgradeRestrictions NONE = new UpgradeRestrictions(Set.of(), Optional.empty(), Integer.MAX_VALUE);
 
   public UpgradeRestrictions {
@@ -64,7 +63,7 @@ public record UpgradeRestrictions(
       Objects.requireNonNull(reason, "reason");
       Objects.requireNonNull(group, "group");
       upgrades = List.copyOf(upgrades);
-      if (upgrades.isEmpty() || upgrades.size() > MAX_DIAGNOSTICS || allowed < 1 || actual <= allowed) {
+      if (upgrades.isEmpty() || allowed < 1 || actual <= allowed) {
         throw new IllegalArgumentException("Invalid upgrade conflict diagnostic");
       }
     }
@@ -74,7 +73,6 @@ public record UpgradeRestrictions(
     public Result {
       violations = List.copyOf(violations);
       if (totalViolations < 0
-          || violations.size() > MAX_DIAGNOSTICS
           || violations.size() > totalViolations
           || (totalViolations == 0) != violations.isEmpty()) {
         throw new IllegalArgumentException("Invalid upgrade restriction result");
@@ -86,8 +84,7 @@ public record UpgradeRestrictions(
     }
 
     public List<ResourceLocation> upgradeIds() {
-      return violations.stream().flatMap(violation -> violation.upgrades().stream()).distinct().sorted()
-          .limit(MAX_DIAGNOSTICS).toList();
+      return violations.stream().flatMap(violation -> violation.upgrades().stream()).distinct().sorted().toList();
     }
   }
 
@@ -141,7 +138,6 @@ public record UpgradeRestrictions(
         throw new IllegalArgumentException("Inconsistent restrictions for the same upgrade definition");
       }
     }
-    int total = 0;
     var diagnostics = new ArrayList<Violation>();
     var groups = new TreeMap<ResourceLocation, Set<ResourceLocation>>();
     var seenPairs = new HashSet<Pair>();
@@ -149,11 +145,8 @@ public record UpgradeRestrictions(
       var id = entry.getKey();
       var policy = entry.getValue();
       if (counts.get(id) > policy.maximumCount()) {
-        total++;
-        if (diagnostics.size() < MAX_DIAGNOSTICS) {
-          diagnostics.add(
-              new Violation(Reason.COUNT_LIMIT, List.of(id), Optional.empty(), counts.get(id), policy.maximumCount()));
-        }
+        diagnostics.add(
+            new Violation(Reason.COUNT_LIMIT, List.of(id), Optional.empty(), counts.get(id), policy.maximumCount()));
       }
       if (policy.exclusiveGroup().isPresent()) {
         groups.computeIfAbsent(policy.exclusiveGroup().orElseThrow(), ignored -> new TreeSet<>()).add(id);
@@ -164,29 +157,23 @@ public record UpgradeRestrictions(
         }
         var pair = id.compareTo(other) < 0 ? new Pair(id, other) : new Pair(other, id);
         if (seenPairs.add(pair)) {
-          total++;
-          if (diagnostics.size() < MAX_DIAGNOSTICS) {
-            diagnostics
-                .add(new Violation(Reason.INCOMPATIBLE, List.of(pair.first(), pair.second()), Optional.empty(), 2, 1));
-          }
+          diagnostics
+              .add(new Violation(Reason.INCOMPATIBLE, List.of(pair.first(), pair.second()), Optional.empty(), 2, 1));
         }
       }
     }
     for (var group : groups.entrySet()) {
       if (group.getValue().size() > 1) {
-        total++;
-        if (diagnostics.size() < MAX_DIAGNOSTICS) {
-          diagnostics.add(
-              new Violation(
-                  Reason.EXCLUSIVE_GROUP,
-                  group.getValue().stream().limit(MAX_DIAGNOSTICS).toList(),
-                  Optional.of(group.getKey()),
-                  group.getValue().size(),
-                  1));
-        }
+        diagnostics.add(
+            new Violation(
+                Reason.EXCLUSIVE_GROUP,
+                List.copyOf(group.getValue()),
+                Optional.of(group.getKey()),
+                group.getValue().size(),
+                1));
       }
     }
 
-    return new Result(total, diagnostics);
+    return new Result(diagnostics.size(), diagnostics);
   }
 }

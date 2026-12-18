@@ -31,10 +31,11 @@ class KubeJSAdapterPreparationTest {
           .addCheckHandler(e => e.setParallelism(1))
           .addPreTickHandler(e => e.preventProgressing('pause'))
           .addFactoryPreTickHandler(e => e.preventProgressing('factory pause'))
-          .setImportId('final_name').build()
+          .setImportId('熔炼 导入').build()
         """, "adapter-preparation", 1, null);
     owner.seal();
     var settings = owner.snapshot().get(ResourceLocation.parse("test:machine")).getFirst();
+    assertEquals("熔炼 导入", settings.id());
     var bindings = settings.customization().preparationHandlers();
     assertEquals(
         List.of(

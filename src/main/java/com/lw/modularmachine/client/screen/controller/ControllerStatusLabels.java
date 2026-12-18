@@ -83,17 +83,17 @@ final class ControllerStatusLabels {
     return ControllerStatusFormat.menuRecipeStatus(status.recipeStatus(), !status.recipeId().isEmpty());
   }
 
-  static Component factoryState(MachinePayloads.FactoryStatusPayload status) {
+  static Component factoryState(MachinePayloads.FactoryStatusPayload status, java.util.List<MachinePayloads.FactoryStatusThread> threads) {
     if (!"CONFIRMED".equals(status.structureState())) {
       return unconfirmedStructure(status.structureState());
     }
     if (!status.persistentStateValid()) {
       return tr(STATE + "opaque");
     }
-    if (status.threads().stream().anyMatch(thread -> "RUNNING".equals(thread.state()))) {
+    if (threads.stream().anyMatch(thread -> "RUNNING".equals(thread.state()))) {
       return tr(STATE + "crafting");
     }
-    for (var thread : status.threads()) {
+    for (var thread : threads) {
       if (!thread.recipeFailureMessage().isEmpty()) {
         return Component.translatable(thread.recipeFailureMessage());
       }
@@ -101,7 +101,7 @@ final class ControllerStatusLabels {
         return ControllerStatusFormat.factoryThreadReason(thread.reason());
       }
     }
-    if (status.threads().stream().anyMatch(thread -> !"IDLE".equals(thread.state()))) {
+    if (threads.stream().anyMatch(thread -> !"IDLE".equals(thread.state()))) {
       return tr(STATE + "waiting");
     }
     return tr(STATE + "idle");

@@ -14,8 +14,6 @@ import net.minecraft.resources.ResourceLocation;
  * never recipe data.
  */
 public record RecipeScriptOptions(List<String> tooltips, List<ItemCallbacks> itemCallbacks, boolean loadJei) {
-  public static final int MAX_TOOLTIP_LINES = 64;
-  public static final int MAX_TOOLTIP_LENGTH = 512;
   public static final RecipeScriptOptions NONE = new RecipeScriptOptions(List.of(), List.of());
   public static final MapCodec<RecipeScriptOptions> CODEC = RecordCodecBuilder.mapCodec(
       instance -> instance.group(
@@ -32,16 +30,9 @@ public record RecipeScriptOptions(List<String> tooltips, List<ItemCallbacks> ite
   public RecipeScriptOptions {
     tooltips = List.copyOf(tooltips);
     itemCallbacks = List.copyOf(itemCallbacks);
-    if (tooltips.size() > MAX_TOOLTIP_LINES) {
-      throw new IllegalArgumentException("Too many recipe tooltip lines");
-    }
     for (String line : tooltips) {
-      if (line.isBlank()
-          || line.length() > MAX_TOOLTIP_LENGTH
-          || line.indexOf('\n') >= 0
-          || line.indexOf('\r') >= 0
-          || line.indexOf('\0') >= 0) {
-        throw new IllegalArgumentException("Recipe tooltips require nonempty bounded single lines");
+      if (line.isBlank() || line.indexOf('\n') >= 0 || line.indexOf('\r') >= 0 || line.indexOf('\0') >= 0) {
+        throw new IllegalArgumentException("Recipe tooltips require nonempty single lines");
       }
     }
 

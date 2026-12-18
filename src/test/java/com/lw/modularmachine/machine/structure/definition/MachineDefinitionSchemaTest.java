@@ -175,6 +175,21 @@ class MachineDefinitionSchemaTest {
   }
 
   @Test
+  void largeThreadLimitsStillRespectCoreCountsAndIntRange() {
+    var root = json(PORTS);
+    root.add("factory", json("""
+        {"maximum_extra_threads":512,"threads":[{"id":"core","core":true}]}
+        """));
+    assertEquals(513, parse(root).maximumFactoryThreads());
+    root.getAsJsonObject("factory").addProperty("maximum_extra_threads", Integer.MAX_VALUE);
+    assertPath(root, "$.factory.maximum_threads");
+    root.add("factory", json("""
+        {"maximum_threads":257,"threads":[]}
+        """));
+    assertEquals(257, parse(root).maximumFactoryThreads());
+  }
+
+  @Test
   void explicitNonCoreThreadDoesNotAddACoreSlotToTheExtraQuota() {
     var root = json(PORTS);
     root.add("factory", json("""

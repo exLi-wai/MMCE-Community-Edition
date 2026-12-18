@@ -11,7 +11,6 @@ import java.util.UUID;
 import net.neoforged.neoforge.fluids.FluidStack;
 import static com.lw.modularmachine.network.machine.MachinePayloads.FactoryStatusPayload;
 import static com.lw.modularmachine.network.machine.MachinePayloads.FactoryStatusThread;
-import static com.lw.modularmachine.network.machine.MachinePayloads.MAX_FACTORY_THREADS;
 import static com.lw.modularmachine.network.machine.MachinePayloads.PROTOCOL_VERSION;
 import static com.lw.modularmachine.network.machine.MachinePayloads.RESOURCE_PROTOCOL_VERSION;
 import static com.lw.modularmachine.network.machine.MachinePayloads.ResourcePortStatusPayload;
@@ -21,14 +20,7 @@ final class MachineStatusSnapshots {
   private MachineStatusSnapshots() {
   }
 
-  static FactoryStatusPayload factoryStatus(FactoryControllerBlockEntity factory) {
-    var threads = factory.scheduler().channels().stream().limit(MAX_FACTORY_THREADS)
-        .map(
-            thread -> threadStatus(
-                thread,
-                factory.run(thread.threadId()).orElse(null),
-                factory.recipeInterfaceFailure(thread.threadId())))
-        .toList();
+  static FactoryStatusPayload factoryStatus(FactoryControllerBlockEntity factory, int initialSize, java.util.List<FactoryStatusThread> threads) {
     var performance = factory.performance();
     return new FactoryStatusPayload(
         PROTOCOL_VERSION,
@@ -40,10 +32,11 @@ final class MachineStatusSnapshots {
         factory.verificationFailure().name(),
         performance.tickMicros(),
         performance.searchMicros(),
+        initialSize,
         threads);
   }
 
-  private static FactoryStatusThread threadStatus(FactoryThreadState state, FrozenRecipeRun run, String recipeFailureMessage) {
+  static FactoryStatusThread threadStatus(FactoryThreadState state, FrozenRecipeRun run, String recipeFailureMessage) {
     return new FactoryStatusThread(
         state.threadId(),
         state.machineId(),

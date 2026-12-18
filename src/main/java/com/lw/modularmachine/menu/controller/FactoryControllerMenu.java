@@ -4,6 +4,8 @@ import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.network.machine.MachinePayloads;
+import com.lw.modularmachine.network.machine.FactoryStatusSync;
+import java.util.List;
 import com.lw.modularmachine.network.machine.ControllerGuiDataPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 import net.minecraft.network.FriendlyByteBuf;
@@ -16,8 +18,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public final class FactoryControllerMenu extends ControllerBlueprintMenu {
   private final FactoryControllerBlockEntity factory;
   private final Player viewer;
-  private MachinePayloads.FactoryStatusPayload status;
-  private MachinePayloads.FactoryStatusPayload lastSentStatus;
+  private final FactoryStatusSync.Sender sender = new FactoryStatusSync.Sender();
+  private final FactoryStatusSync.Receiver receiver = new FactoryStatusSync.Receiver();
   private String guiCustomData = "{}";
   private String lastSentGuiData;
 
@@ -50,14 +52,26 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu {
     return factory;
   }
 
-  public void acceptStatus(MachinePayloads.FactoryStatusPayload status) {
-    if (status.position().equals(factory.getBlockPos())) {
-      this.status = status;
+  public void acceptPage(MachinePayloads.FactoryStatusPage page) {
+    if (page.containerId() != containerId || !page.position().equals(factory.getBlockPos())) {
+      return;
     }
+    receiver.accept(page.part(), page.position(), viewer.registryAccess());
+  }
+
+  @Override
+  public void removed(Player player) {
+    sender.clear();
+    receiver.clear();
+    super.removed(player);
   }
 
   public MachinePayloads.FactoryStatusPayload status() {
-    return status;
+    return receiver.status();
+  }
+
+  public List<MachinePayloads.FactoryStatusThread> threads() {
+    return receiver.threads();
   }
 
   public void sendLockAction(String threadId, ResourceLocation recipeId) {
@@ -87,11 +101,10 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu {
   }
 
   private MachinePayloads.FactoryStatusThread actionThread(String threadId) {
-    if (viewer.level() == null || !viewer.level().isClientSide || status == null || threadId == null) {
+    if (viewer.level() == null || !viewer.level().isClientSide || status() == null || threadId == null) {
       return null;
     }
-    return status.threads().stream().filter(candidate -> candidate.threadId().equals(threadId)).findFirst()
-        .orElse(null);
+    return receiver.thread(threadId);
   }
 
   private void sendThreadAction(String threadId, MachinePayloads.FactoryAction action, ResourceLocation recipeId, boolean enabled) {
@@ -120,13 +133,13 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu {
   @Override
   public void broadcastChanges() {
     super.broadcastChanges();
-    if (!(viewer instanceof ServerPlayer serverPlayer) || !stillValid(viewer)) {
+    if (!(viewer instanceof ServerPlayer serverPlayer) || serverPlayer.containerMenu != this || !stillValid(viewer)) {
       return;
     }
-    var current = MachinePayloads.factoryStatus(factory);
-    if (!current.equals(lastSentStatus)) {
-      lastSentStatus = current;
-      PacketDistributor.sendToPlayer(serverPlayer, current);
+    var page = sender.poll(factory, serverPlayer.serverLevel().getGameTime(), serverPlayer.registryAccess());
+    if (page != null) {
+      PacketDistributor
+          .sendToPlayer(serverPlayer, new MachinePayloads.FactoryStatusPage(containerId, factory.getBlockPos(), page));
     }
     String data = factory.scriptStateAvailable() ? factory.scriptState().snapshot().customData() : "{}";
     if (!data.equals(lastSentGuiData)) {

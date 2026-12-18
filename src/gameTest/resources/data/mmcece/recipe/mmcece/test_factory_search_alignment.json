@@ -1,0 +1,8 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_factory_search_alignment",
+  "duration": 20,
+  "parallelized": false,
+  "inputs": [{"stack": {"id": "minecraft:iron_ingot"}, "amount": 1}],
+  "outputs": [{"stack": {"id": "minecraft:diamond"}, "amount": 1}]
+}

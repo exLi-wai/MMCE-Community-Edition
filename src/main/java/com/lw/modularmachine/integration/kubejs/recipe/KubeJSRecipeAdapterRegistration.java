@@ -1,5 +1,6 @@
 package com.lw.modularmachine.integration.kubejs.recipe;
 
+import com.lw.modularmachine.api.DefinitionNames;
 import dev.latvian.mods.rhino.util.HideFromJS;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
 import com.lw.modularmachine.util.math.ExactIntegers;
@@ -40,7 +41,7 @@ public final class KubeJSRecipeAdapterRegistration implements KubeEvent {
   private static String defaultImportId(ResourceLocation adapter) {
     String path = adapter.getPath().replace('/', '_');
     String name = adapter.getNamespace().equals("minecraft") ? path : adapter.getNamespace() + "_" + path;
-    if (name.matches("[a-zA-Z0-9_.-]{1,64}")) {
+    if (DefinitionNames.validLocalId(name)) {
       return name;
     }
     try {

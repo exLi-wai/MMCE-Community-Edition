@@ -1,6 +1,7 @@
 package com.lw.modularmachine.client.upgrade;
 
 import com.lw.modularmachine.network.upgrade.UpgradeDescriptionPayloads;
+import com.lw.modularmachine.network.SnapshotPages;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -18,9 +19,11 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 @EventBusSubscriber(modid = "mmcece", value = Dist.CLIENT)
 public final class UpgradeItemTooltips {
+  private static final SnapshotPages.Receiver<List<String>> pages = new SnapshotPages.Receiver<>(
+      UpgradeDescriptionPayloads.LINES);
   private static ItemStack inspected = ItemStack.EMPTY;
   private static List<String> lines = List.of();
-  private static long sequence, sentAt = Long.MIN_VALUE;
+  private static final TooltipRequest request = new TooltipRequest();
   static {
     UpgradeDescriptionPayloads.setReceiver(UpgradeItemTooltips::accept);
   }
@@ -29,8 +32,13 @@ public final class UpgradeItemTooltips {
   }
 
   private static void accept(UpgradeDescriptionPayloads.Response response) {
-    if (response.sequence() == sequence) {
-      lines = response.lines();
+    var level = Minecraft.getInstance().level;
+    if (request.accepts(response.part().sequence()) && level != null) {
+      var next = pages.accept(response.part(), level.registryAccess());
+      request.received(level.getGameTime(), next != null);
+      if (next != null) {
+        lines = next;
+      }
     }
   }
 
@@ -41,14 +49,16 @@ public final class UpgradeItemTooltips {
       return;
     }
     long now = client.level.getGameTime();
-    if (!ItemStack.isSameItemSameComponents(inspected, event.getItemStack()) || inspected.getCount() != event.getItemStack().getCount()) {
+    if (!ItemStack.isSameItemSameComponents(inspected, event.getItemStack())
+        || inspected.getCount() != event.getItemStack().getCount()) {
       inspected = event.getItemStack().copy();
       lines = List.of();
-      sequence++;
+      pages.clear();
+      request.invalidate();
     }
-    if (sentAt == Long.MIN_VALUE || now < sentAt || now - sentAt >= 20) {
-      sentAt = now;
-      sequence++;
+    long sequence = request.begin(now);
+    if (sequence != 0) {
+      pages.clear();
       PacketDistributor.sendToServer(new UpgradeDescriptionPayloads.Request(sequence, inspected));
     }
     for (var line : lines) {
@@ -60,7 +70,7 @@ public final class UpgradeItemTooltips {
   public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
     inspected = ItemStack.EMPTY;
     lines = List.of();
-    sentAt = Long.MIN_VALUE;
-    sequence++;
+    pages.clear();
+    request.logout();
   }
 }

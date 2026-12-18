@@ -1,5 +1,6 @@
 package com.lw.modularmachine.api.upgrade;
 
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.util.math.ExactIntegers;
 import dev.latvian.mods.rhino.util.HideFromJS;
 import java.util.List;
@@ -90,7 +91,7 @@ public final class UpgradeRuntimeData {
       Objects.requireNonNull(threadId, "threadId");
       Objects.requireNonNull(definition, "definition");
       Objects.requireNonNull(bus, "bus");
-      if (!threadId.matches("[a-zA-Z0-9_.-]{1,64}") || epoch < 0 || instances < 1 || runs.isEmpty()) {
+      if (!RecipeExecutionOptions.validThreadName(threadId) || epoch < 0 || instances < 1 || runs.isEmpty()) {
         throw new IllegalArgumentException("Invalid runtime upgrade context");
       }
       controller = controller.immutable();

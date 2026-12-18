@@ -1,5 +1,6 @@
 package com.lw.modularmachine.integration.kubejs.recipe;
 
+import com.lw.modularmachine.api.DefinitionNames;
 import com.lw.modularmachine.integration.kubejs.KubeJSNumbers;
 import com.lw.modularmachine.machine.recipe.RecipeScriptCallbacks;
 import com.lw.modularmachine.util.math.ExactIntegers;
@@ -1196,7 +1197,7 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
 
   public KubeJSRecipeAdapterBuilder setMaxThreads(Number limit) {
     requireMutable();
-    int value = (int) owner.integer(limit, "maximum recipe threads", 0, RecipeExecutionOptions.MAX_THREADS);
+    int value = (int) owner.integer(limit, "maximum recipe threads", 0, Integer.MAX_VALUE);
     maxThreads = Optional.of(value);
 
     return this;
@@ -1513,8 +1514,9 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
   /** Extension: distinguishes multiple imports from the same adapter. */
   public KubeJSRecipeAdapterBuilder setImportId(String id) {
     requireMutable();
-    if (id == null || !id.matches("[a-zA-Z0-9_.-]{1,64}")) {
-      throw owner.reject("Recipe adapter import ID must use 1..64 letters, digits, underscores, dots or hyphens");
+    if (!DefinitionNames.validLocalId(id)) {
+      throw owner.reject(
+          "Recipe adapter import ID must use 1..64 letters, digits, underscores, dots or hyphens with optional internal spaces");
     }
     this.id = id;
 

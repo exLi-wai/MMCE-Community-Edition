@@ -1,17 +1,15 @@
 package com.lw.modularmachine.network.machine;
 
-import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
 import com.lw.modularmachine.api.component.ResourceType;
 import static com.lw.modularmachine.network.machine.MachinePayloadText.requireText;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.controller.MachineControllerApi;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
-import com.lw.modularmachine.machine.factory.thread.FactoryThreadStateCodec;
+import com.lw.modularmachine.network.SnapshotPages;
 import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
 import java.util.ArrayList;
 import java.util.List;
@@ -53,7 +51,7 @@ public final class MachinePayloads {
       .of(ResourcePortPayloadCodec::writeResourceAction, ResourcePortPayloadCodec::readResourceAction);
   public static final ResourceLocation FACTORY_STATUS_ID = ResourceLocation
       .fromNamespaceAndPath(ModularMachine.MODID, "factory_status");
-  public static final CustomPacketPayload.Type<FactoryStatusPayload> FACTORY_STATUS_TYPE = new CustomPacketPayload.Type<>(
+  public static final CustomPacketPayload.Type<FactoryStatusPage> FACTORY_STATUS_TYPE = new CustomPacketPayload.Type<>(
       FACTORY_STATUS_ID);
   public static final StreamCodec<RegistryFriendlyByteBuf, FactoryStatusPayload> FACTORY_STATUS_CODEC = StreamCodec
       .of(FactoryPayloadCodec::writeFactoryStatus, FactoryPayloadCodec::readFactoryStatus);
@@ -63,18 +61,32 @@ public final class MachinePayloads {
       FACTORY_ACTION_ID);
   public static final StreamCodec<RegistryFriendlyByteBuf, FactoryThreadActionPayload> FACTORY_ACTION_CODEC = StreamCodec
       .of(FactoryPayloadCodec::writeFactoryAction, FactoryPayloadCodec::readFactoryAction);
-  public static final int MAX_FACTORY_THREADS = FactoryThreadStateCodec.MAX_THREADS;
+  static final StreamCodec<RegistryFriendlyByteBuf, FactoryStatusPage> FACTORY_PAGE_CODEC = StreamCodec
+      .of((buffer, page) -> {
+        buffer.writeVarInt(page.containerId());
+        buffer.writeBlockPos(page.position());
+        SnapshotPages.write(buffer, page.part());
+      },
+          buffer -> new FactoryStatusPage(
+              buffer.readVarInt(),
+              buffer.readBlockPos(),
+              SnapshotPages.read(buffer, FactoryStatusSync.PAGE_BYTES)));
   private static volatile Consumer<ControllerStatusPayload> clientReceiver = ignored -> {
   };
   private static volatile Consumer<ResourcePortStatusPayload> resourceClientReceiver = ignored -> {
   };
-  private static volatile Consumer<FactoryStatusPayload> factoryClientReceiver = ignored -> {
+  private static volatile Consumer<FactoryStatusPage> factoryClientReceiver = ignored -> {
   };
 
   private MachinePayloads() {
   }
 
   public static void register(RegisterPayloadHandlersEvent event) {
+    event.registrar("1").playToServer(CreativeFactoryDestroy.TYPE, CreativeFactoryDestroy.CODEC, (payload, context) -> {
+      if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) {
+        payload.handle(player);
+      }
+    });
     event.registrar(String.valueOf(PROTOCOL_VERSION)).playToClient(STATUS_TYPE, STATUS_CODEC, (payload, context) -> {
       context.enqueueWork(() -> clientReceiver.accept(payload));
     });
@@ -86,9 +98,9 @@ public final class MachinePayloads {
         RESOURCE_ACTION_TYPE,
         RESOURCE_ACTION_CODEC,
         (payload, context) -> context.enqueueWork(() -> MachinePayloadActions.handleResourceAction(payload, context)));
-    event.registrar(String.valueOf(PROTOCOL_VERSION)).playToClient(
+    event.registrar("7").playToClient(
         FACTORY_STATUS_TYPE,
-        FACTORY_STATUS_CODEC,
+        FACTORY_PAGE_CODEC,
         (payload, context) -> context.enqueueWork(() -> factoryClientReceiver.accept(payload)));
     event.registrar(String.valueOf(PROTOCOL_VERSION)).playToServer(
         FACTORY_ACTION_TYPE,
@@ -106,13 +118,9 @@ public final class MachinePayloads {
     } : receiver;
   }
 
-  public static void setFactoryClientReceiver(Consumer<FactoryStatusPayload> receiver) {
+  public static void setFactoryClientReceiver(Consumer<FactoryStatusPage> receiver) {
     factoryClientReceiver = receiver == null ? ignored -> {
     } : receiver;
-  }
-
-  public static FactoryStatusPayload factoryStatus(FactoryControllerBlockEntity factory) {
-    return MachineStatusSnapshots.factoryStatus(factory);
   }
 
   public static ResourcePortStatusPayload resourceStatus(MachinePortBlockEntity port) {
@@ -189,7 +197,8 @@ public final class MachinePayloads {
       String structureFailure,
       int averageTickMicros,
       int averageSearchMicros,
-      List<FactoryStatusThread> threads) implements CustomPacketPayload {
+      int initialSize,
+      List<FactoryStatusThread> threads) {
     public FactoryStatusPayload {
       if (version != PROTOCOL_VERSION
           || machineId == null
@@ -198,8 +207,9 @@ public final class MachinePayloads {
           || structureFailure == null
           || averageTickMicros < 0
           || averageSearchMicros < 0
+          || initialSize < -1
           || threads == null
-          || threads.size() > MAX_FACTORY_THREADS) {
+          || initialSize >= 0 && threads.size() > initialSize) {
         throw new IllegalArgumentException("Invalid factory status payload");
       }
       position = position.immutable();
@@ -207,9 +217,19 @@ public final class MachinePayloads {
       requireText(structureFailure);
       threads = List.copyOf(threads);
     }
+  }
+
+  public record FactoryStatusPage(int containerId, BlockPos position, SnapshotPages.Part part)
+      implements
+        CustomPacketPayload {
+    public FactoryStatusPage {
+      if (containerId < 0) {
+        throw new IllegalArgumentException("Invalid factory menu");
+      }
+    }
 
     @Override
-    public CustomPacketPayload.Type<FactoryStatusPayload> type() {
+    public CustomPacketPayload.Type<FactoryStatusPage> type() {
       return FACTORY_STATUS_TYPE;
     }
   }
@@ -279,7 +299,6 @@ public final class MachinePayloads {
           || priority > FactoryThreadState.MAX_PRIORITY
           || parallelLimit < 1
           || speed == null
-          || speed.exceeds(UpgradeSnapshot.MAX_SPEED_STEPS_PER_TICK)
           || energy == null
           || fluid == null
           || upgradeRevision < 0

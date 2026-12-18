@@ -1,5 +1,6 @@
 package com.lw.modularmachine.api.recipe.adapter;
 
+import com.lw.modularmachine.api.DefinitionNames;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -28,7 +29,7 @@ public record RecipeAdapterImport(
     Objects.requireNonNull(adapter, "adapter");
     Objects.requireNonNull(customization, "customization");
     recipes = List.copyOf(new LinkedHashSet<>(Objects.requireNonNull(recipes, "recipes")));
-    if (id == null || !id.matches("[a-zA-Z0-9_.-]{1,64}") || duration < 0 || energyPerTick < 0) {
+    if (!DefinitionNames.validLocalId(id) || duration < 0 || energyPerTick < 0) {
       throw new IllegalArgumentException("Invalid recipe adapter import");
     }
     if (allRecipes && !recipes.isEmpty()) {

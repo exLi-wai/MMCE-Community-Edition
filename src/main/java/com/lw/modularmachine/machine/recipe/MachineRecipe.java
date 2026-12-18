@@ -7,6 +7,7 @@ import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import net.minecraft.nbt.NbtOps;
+import com.lw.modularmachine.util.NbtText;
 import com.lw.modularmachine.api.recipe.RecipeSelectors;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
@@ -58,7 +59,7 @@ import net.minecraft.network.FriendlyByteBuf;
  * or bypass machine admission.
  */
 public final class MachineRecipe implements Recipe<RecipeInput> {
-  private static final int WIRE_VERSION = 25;
+  private static final int WIRE_VERSION = 26;
 
   private record Extras(
       RecipeExecutionOptions executionOptions,
@@ -431,6 +432,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
     if (!(encoded instanceof CompoundTag tag)) {
       throw new IllegalArgumentException("Machine recipe codec did not produce a compound");
     }
+    MachineRecipeJson.transformTooltipLines(tag, NbtText::encodeLines);
     buffer.writeVarInt(WIRE_VERSION);
     // NeoForge splits the enclosing recipe packet. Frame each declaration so
     // its decoder cannot consume the following recipe or use its byte budget.
@@ -475,6 +477,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
       }
       var ops = buffer.registryAccess().createSerializationContext(NbtOps.INSTANCE);
 
+      MachineRecipeJson.transformTooltipLines(encoded, NbtText::decodeLines);
       return CODEC.codec().parse(ops, encoded).getOrThrow();
     } catch (RuntimeException invalid) {
       throw new DecoderException("Invalid machine recipe packet", invalid);

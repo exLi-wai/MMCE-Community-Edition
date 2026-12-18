@@ -53,7 +53,7 @@ final class MachinePayloadActions {
     boolean changed = menu.factory().threadConfiguration()
         .update(payload.threadId(), payload.expectedRevision(), change);
     if (changed) {
-      PacketDistributor.sendToPlayer(player, MachinePayloads.factoryStatus(menu.factory()));
+      menu.broadcastChanges();
     }
   }
 

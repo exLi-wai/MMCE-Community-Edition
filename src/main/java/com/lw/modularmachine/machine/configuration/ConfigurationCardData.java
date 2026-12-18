@@ -2,7 +2,6 @@ package com.lw.modularmachine.machine.configuration;
 
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
-import com.lw.modularmachine.machine.factory.thread.FactoryThreadStateCodec;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.mojang.serialization.Codec;
@@ -59,7 +58,8 @@ public record ConfigurationCardData(
       int parallelLimit) {
     static final Codec<Channel> CODEC = RecordCodecBuilder
         .create(
-            instance -> instance.group(
+            instance -> instance
+                .group(
                     Codec.STRING.fieldOf("id").forGetter(Channel::id),
                     ResourceLocation.CODEC.optionalFieldOf("locked_recipe").forGetter(Channel::lockedRecipe),
                     Codec.BOOL.fieldOf("enabled").forGetter(Channel::enabled),
@@ -111,8 +111,7 @@ public record ConfigurationCardData(
         || kind == Kind.PORT_FACES && number != 0) {
       throw new IllegalArgumentException("Invalid configuration card version or port faces");
     }
-    if (channels.size() > FactoryThreadStateCodec.MAX_THREADS
-        || interfaceType.length() > ResourceSelector.MAX_LENGTH
+    if (interfaceType.length() > ResourceSelector.MAX_LENGTH
         || !Double.isFinite(interfaceValue)
         || compatibilityMachine.filter(id -> id.toString().length() > 256).isPresent()) {
       throw new IllegalArgumentException("Invalid configuration card data");
@@ -145,7 +144,8 @@ public record ConfigurationCardData(
   }
 
   public static ConfigurationCardData factory(ResourceLocation machine, FactoryThreadPreset preset) {
-    var channels = preset.threads().stream().map(
+    var channels = preset.threads().stream()
+        .map(
             thread -> new Channel(
                 thread.id(),
                 Optional.ofNullable(thread.lockedRecipe()),
@@ -234,7 +234,9 @@ public record ConfigurationCardData(
     Optional<ResourceLocation> machine = buffer.readBoolean() ? Optional.of(buffer.readResourceLocation()) : Optional
         .empty();
     int count = buffer.readVarInt();
-    if (count < 0 || count > FactoryThreadStateCodec.MAX_THREADS) {
+    // At least the ID length, two flags, priority and parallel limit per channel.
+    int minimumChannelBytes = 1 + 2 + Integer.BYTES + 1;
+    if (count < 0 || count > buffer.readableBytes() / minimumChannelBytes) {
       throw new IllegalArgumentException("Too many copied channels");
     }
     var channels = new ArrayList<Channel>();

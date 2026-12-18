@@ -200,6 +200,7 @@ public final class RangedSelectionExportService {
         } else {
           var saved = (RangedSelectionExportFile.Saved) session.work.join();
           String path = saved.file().toString();
+          var machine = MachineDefinitionConfig.id(session.directory.relativize(saved.file()));
           String key = session.request.append() ? "append_saved" : "export_saved";
           RangedSelectionExportPayloads.reply(
               session.player,
@@ -209,7 +210,7 @@ public final class RangedSelectionExportService {
                   0,
                   saved.name(),
                   path,
-                  Component.translatable("gui.mmcece.selection." + key, path)));
+                  Component.translatable("gui.mmcece.selection." + key, path, machine.toString())));
           iterator.remove();
         }
       } catch (RuntimeException failure) {

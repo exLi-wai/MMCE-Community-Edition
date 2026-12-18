@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.Set;
 import net.minecraft.world.item.ItemStack;
 
-/** One whole-slot cost charged once for every run in a newly started batch. */
+/** A per-run slot cost for either startup or a paid tick. */
 public record UpgradeStartCost(int durability, int consume) {
   /** Accept the original script values before integer coercion. */
   public UpgradeStartCost(ScriptArgument durability, Object consume) {
@@ -16,11 +16,7 @@ public record UpgradeStartCost(int durability, int consume) {
 
   @HideFromJS
   public UpgradeStartCost {
-    if (durability < 0
-        || consume < 0
-        || durability > 1_000_000
-        || consume > 1_000_000
-        || durability > 0 && consume > 0) {
+    if (durability < 0 || consume < 0 || durability > 0 && consume > 0) {
       throw new IllegalArgumentException("Invalid upgrade start cost");
     }
   }

@@ -157,6 +157,26 @@ class UpgradeModifierRulesTest {
   }
 
   @Test
+  void longKeysSurviveBinaryNbtAndStillDeduplicateByTheEntireKey() {
+    String prefix = "升".repeat(21844) + "🚀" + "级".repeat(16000);
+    var snapshot = keyed("large", true, prefix, ADD).withFixedModifiers(
+        List.of(
+            new UpgradeModifierRule(true, prefix + "a", ADD),
+            new UpgradeModifierRule(true, prefix + "b", MULTIPLY),
+            new UpgradeModifierRule(true, prefix + "a", MULTIPLY)))
+        .snapshot(7);
+    var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+    try {
+      buffer.writeNbt(UpgradeSnapshotCodec.write(snapshot));
+      var restored = UpgradeSnapshotCodec.read(buffer.readNbt());
+      assertEquals(List.of(ADD, MULTIPLY), restored.recipeModifiers());
+      assertEquals(snapshot, restored);
+    } finally {
+      buffer.release();
+    }
+  }
+
+  @Test
   void invalidKeysRejectButStackedRulesSurviveRoundTrip() {
     assertThrows(IllegalArgumentException.class, () -> new UpgradeModifierRule(false, " ", ADD));
     var entry = keyed("too_many", true, "one", ADD).withFixedModifiers(

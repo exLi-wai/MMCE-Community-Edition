@@ -66,9 +66,7 @@ public record FactoryThreadPreset(List<Thread> threads, int maximumExtraThreads)
 
   public FactoryThreadPreset {
     threads = List.copyOf(Objects.requireNonNull(threads, "threads"));
-    if (threads.size() > FactoryThreadStateCodec.MAX_THREADS
-        || maximumExtraThreads < -1
-        || maximumExtraThreads > FactoryThreadStateCodec.MAX_THREADS
+    if (maximumExtraThreads < -1
         || maximumExtraThreads >= 0
             && threads.stream().filter(thread -> !thread.core()).count() > maximumExtraThreads) {
       throw new IllegalArgumentException("Too many factory thread presets");
@@ -106,7 +104,7 @@ public record FactoryThreadPreset(List<Thread> threads, int maximumExtraThreads)
         throw new IllegalArgumentException("factory accepts a threads array and maximum_threads");
       }
       int maximumThreads = integer(root, "maximum_threads", defaultMaximumThreads);
-      if (maximumThreads < 0 || maximumThreads > FactoryThreadStateCodec.MAX_THREADS) {
+      if (maximumThreads < 0) {
         throw new IllegalArgumentException("Factory business thread limit is outside the supported range");
       }
       if (!root.has("threads")) {

@@ -2,6 +2,13 @@ package com.lw.modularmachine.network.machine;
 
 import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
 import java.util.List;
+import com.lw.modularmachine.network.SnapshotPages;
+import com.lw.modularmachine.machine.configuration.ConfigurationCardData;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
+import java.util.ArrayList;
+import java.util.stream.IntStream;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -18,7 +25,8 @@ class FactoryStatusPayloadTest {
   @Test
   void acceptsEmptyAndRunningRunSummaries() {
     var idle = thread("idle", new UUID(0, 0), "", 0, 0);
-    var running = thread("running", UUID.randomUUID(), "RUNNING", 3, 10);
+    var running = thread("running", UUID.randomUUID(), "RUNNING", 3, 10, new Display(276, 80, 0));
+    var huge = thread("huge", new UUID(0, 0), "", 0, 0, new Display(1, 7, 301));
     var payload = new MachinePayloads.FactoryStatusPayload(
         MachinePayloads.PROTOCOL_VERSION,
         new BlockPos(4, 5, 6),
@@ -29,7 +37,8 @@ class FactoryStatusPayloadTest {
         "NONE",
         0,
         0,
-        List.of(idle, running));
+        3,
+        List.of(idle, running, huge));
 
     var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
     try {
@@ -39,8 +48,57 @@ class FactoryStatusPayloadTest {
     } finally {
       buffer.release();
     }
-    assertEquals(2, payload.threads().size());
+    assertEquals(3, payload.threads().size());
     assertEquals(3, payload.threads().get(1).progress());
+  }
+
+  @Test
+  void copiedFactoryAndMultiPageMenuKeepTheLastThread() {
+    var channels = IntStream.range(0, 513)
+        .mapToObj(i -> new FactoryThreadPreset.Thread("channel_" + i, null, true, 0, 7)).toList();
+    var card = ConfigurationCardData.factory(MACHINE, new FactoryThreadPreset(channels));
+    var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+    try {
+      ConfigurationCardData.STREAM_CODEC.encode(buffer, card);
+      assertEquals(card, ConfigurationCardData.STREAM_CODEC.decode(buffer));
+      var rows = IntStream.range(0, 18000).mapToObj(i -> thread("t_" + i, new UUID(0, 0), "", 0, 0)).toList();
+      var status = new MachinePayloads.FactoryStatusPayload(
+          MachinePayloads.PROTOCOL_VERSION,
+          BlockPos.ZERO,
+          MACHINE,
+          rows.size() - 1,
+          true,
+          "CONFIRMED",
+          "NONE",
+          0,
+          0,
+          rows.size(),
+          rows);
+      var pages = new ArrayList<SnapshotPages.Part>();
+      SnapshotPages.send(
+          status,
+          MachinePayloads.FACTORY_STATUS_CODEC,
+          1,
+          RegistryAccess.EMPTY,
+          FactoryStatusSync.PAGE_BYTES,
+          pages::add);
+      assertTrue(pages.size() > 2);
+      var receiver = new SnapshotPages.Receiver<>(MachinePayloads.FACTORY_STATUS_CODEC);
+      for (int i = 0; i < pages.size(); i++) {
+        buffer.clear();
+        MachinePayloads.FACTORY_PAGE_CODEC
+            .encode(buffer, new MachinePayloads.FactoryStatusPage(4, BlockPos.ZERO, pages.get(i)));
+        var page = MachinePayloads.FACTORY_PAGE_CODEC.decode(buffer);
+        var result = receiver.accept(page.part(), RegistryAccess.EMPTY);
+        if (i == pages.size() - 1) {
+          assertEquals(status, result);
+        } else {
+          assertNull(result);
+        }
+      }
+    } finally {
+      buffer.release();
+    }
   }
 
   @Test
@@ -74,6 +132,10 @@ class FactoryStatusPayloadTest {
   }
 
   private static MachinePayloads.FactoryStatusThread thread(String id, UUID runId, String runState, int progress, int duration) {
+    return thread(id, runId, runState, progress, duration, new Display(1, 0, 0));
+  }
+
+  private static MachinePayloads.FactoryStatusThread thread(String id, UUID runId, String runState, int progress, int duration, Display speed) {
     return new MachinePayloads.FactoryStatusThread(
         id,
         MACHINE,
@@ -82,7 +144,7 @@ class FactoryStatusPayloadTest {
         0,
         1,
         0,
-        new Display(1, 0, 0),
+        speed,
         new Display(21474836, 49, 0),
         new Display(1, 7, 301),
         "RUNNING",

@@ -1,9 +1,11 @@
 package com.lw.modularmachine.machine.structure.definition;
 
+import com.lw.modularmachine.api.DefinitionNames;
 import com.google.gson.JsonParseException;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.config.MachineVariableDefaults;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -37,9 +39,16 @@ public final class MachineDefinitionConfig {
   }
 
   public static ResourceLocation id(Path relative) {
+    if (relative.isAbsolute()) {
+      throw new JsonParseException("Expected a relative machine definition path");
+    }
     var segments = new ArrayList<String>();
     for (Path segment : relative) {
-      segments.add(segment.toString().toLowerCase(Locale.ROOT));
+      String label = segment.toString().toLowerCase(Locale.ROOT);
+      if (label.equals(".") || label.equals("..")) {
+        throw new JsonParseException(relative + ": Invalid machine definition path");
+      }
+      segments.add(label);
     }
     String fileName = segments.remove(segments.size() - 1);
     if (!fileName.endsWith(".json") || fileName.length() == ".json".length()) {
@@ -50,12 +59,24 @@ public final class MachineDefinitionConfig {
     if (segments.size() > 1 && ResourceLocation.isValidNamespace(segments.get(0))) {
       namespace = segments.remove(0);
     }
-    var id = ResourceLocation.tryBuild(namespace, String.join("/", segments));
-    if (id == null) {
-      throw new JsonParseException(
-          relative + ": Invalid machine definition path; file and directory names become the machine ID and may only " + "use a-z, 0-9, '_', '-' or '.' (names are lowercased automatically)");
+    segments.replaceAll(MachineDefinitionConfig::resourceSegment);
+    return ResourceLocation.fromNamespaceAndPath(namespace, String.join("/", segments));
+  }
+
+  /**
+   * Preserve existing IDs. Encode only labels that cannot be used verbatim by
+   * Minecraft.
+   */
+  private static String resourceSegment(String label) {
+    if (ResourceLocation.isValidPath(label)) {
+      return label;
     }
-    return id;
+    if (!DefinitionNames.validLabel(label)) {
+      throw new JsonParseException("Invalid machine file or directory name: " + label);
+    }
+    // Hash the lowercased segment, independent of the root, path separator and file
+    // contents.
+    return "named_" + MachineDefinitionFiles.hash(label.getBytes(StandardCharsets.UTF_8)).substring(0, 32);
   }
 
 }

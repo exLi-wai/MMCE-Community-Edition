@@ -23,7 +23,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
-import com.lw.modularmachine.machine.factory.thread.FactoryThreadStateCodec;
 import com.lw.modularmachine.machine.structure.definition.StructureModifierDefinition;
 import java.util.ArrayList;
 import java.util.List;
@@ -134,7 +133,7 @@ public final class KubeJSMachineBuilder {
   }
 
   public KubeJSMachineBuilder setMaxThreads(int value) {
-    if (value < 0 || value > FactoryThreadStateCodec.MAX_THREADS) {
+    if (value < 0) {
       throw new IllegalArgumentException("Maximum threads outside supported range");
     }
     object("factory").addProperty("maximum_extra_threads", value);

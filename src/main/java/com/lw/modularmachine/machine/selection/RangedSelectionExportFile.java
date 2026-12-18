@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.selection;
 
+import com.lw.modularmachine.api.DefinitionNames;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -266,7 +267,7 @@ public final class RangedSelectionExportFile {
         throw new IllegalArgumentException("Expected a dynamic segment ID string");
       }
       String id = identifier.getAsString();
-      if (!id.matches("[a-zA-Z0-9_.-]{1,64}") || !usedIds.add(id)) {
+      if (!DefinitionNames.validLocalId(id) || !usedIds.add(id)) {
         throw new IllegalArgumentException("Invalid or duplicate dynamic segment ID: " + id);
       }
     }
@@ -302,13 +303,15 @@ public final class RangedSelectionExportFile {
 
   private static void validateName(String name, int maxLength) {
     if (name.length() > maxLength
-        || !name.matches("[a-z0-9][a-z0-9_.-]*")
+        || !DefinitionNames.validLabel(name)
+        || !Character.isLetterOrDigit(name.codePointAt(0))
+        || !name.equals(name.toLowerCase(Locale.ROOT))
         || name.contains("..")
         || name.endsWith(".")
         || name.endsWith(".var")
-        || name.split("\\.", 2)[0].matches("con|prn|aux|nul|com[0-9]|lpt[0-9]")) {
+        || name.split("\\.", 2)[0].stripTrailing().matches("con|prn|aux|nul|com[0-9]|lpt[0-9]")) {
       throw new IllegalArgumentException(
-          "Use a filename of 1.." + maxLength + " letters, numbers, dots, underscores or hyphens; paths and reserved names are not allowed");
+          "Use a filename of 1.." + maxLength + " letters, numbers, dots, underscores, hyphens or internal spaces. Paths and reserved names are not allowed");
     }
   }
 

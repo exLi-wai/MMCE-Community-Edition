@@ -15,7 +15,6 @@ public record UpgradeSnapshot(
     UpgradeRatio fluid,
     List<RecipeModifier> recipeModifiers,
     List<UpgradeModifierRule> fixedModifiers) {
-  public static final int MAX_SPEED_STEPS_PER_TICK = 256;
 
   public UpgradeSnapshot(long revision, int parallelLimit, int speedNumerator, int speedDenominator, int energyNumerator, int energyDenominator, int fluidNumerator, int fluidDenominator, List<RecipeModifier> recipeModifiers, List<UpgradeModifierRule> fixedModifiers) {
     this(revision, parallelLimit, UpgradeRatio.of(speedNumerator, speedDenominator),
@@ -46,7 +45,6 @@ public record UpgradeSnapshot(
         || energy == null
         || fluid == null
         || speed == null
-        || speed.exceeds(MAX_SPEED_STEPS_PER_TICK)
         || speed.hasSource() != energy.hasSource()
         || speed.hasSource() != fluid.hasSource()) {
       throw new IllegalArgumentException("Invalid factory upgrade snapshot");
@@ -160,10 +158,7 @@ public record UpgradeSnapshot(
     return product.finish(revision);
   }
 
-  /**
-   * Internal composition across live slots. Apply the speed limit only on
-   * publication.
-   */
+  /** Combine all live slot contributions before truncating the final ratios. */
   public static UpgradeSnapshot fromEntries(Iterable<UpgradeEntry> entries, long revision) {
     var product = new Composition();
     for (var entry : entries) {
@@ -215,8 +210,12 @@ public record UpgradeSnapshot(
     return Math.toIntExact(speed.divideCeil(baseDuration));
   }
 
+  /**
+   * Integer view of the speed, saturated at the longest representable recipe
+   * duration.
+   */
   public int stepsPerTick() {
-    return Math.toIntExact(speed.multiplyCeil(1));
+    return speed.exceeds(Integer.MAX_VALUE) ? Integer.MAX_VALUE : Math.toIntExact(speed.multiplyCeil(1));
   }
 
   public long energyPerTick(long base) {

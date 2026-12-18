@@ -9,7 +9,6 @@ import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.appearance.MachineComponentType;
 import com.lw.modularmachine.machine.controller.registration.MachineControllerRegistrationFlags;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
-import com.lw.modularmachine.machine.factory.thread.FactoryThreadStateCodec;
 import com.lw.modularmachine.machine.orientation.OrientationCompilation;
 import com.lw.modularmachine.machine.orientation.OrientationPolicy;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
@@ -313,7 +312,7 @@ public final class MachineDefinitionParser {
         throw error(path + ".factory", "Use either maximum_extra_threads or total maximum_threads");
       }
       maximum = integer(factory.get("maximum_extra_threads"), path + ".factory.maximum_extra_threads");
-      if (maximum < 0 || maximum > FactoryThreadStateCodec.MAX_THREADS) {
+      if (maximum < 0 || maximum > Integer.MAX_VALUE) {
         throw error(path + ".factory.maximum_extra_threads", "Invalid extra thread limit");
       }
       if (factory.has("threads")) {
@@ -327,8 +326,8 @@ public final class MachineDefinitionParser {
         }
       }
     }
-    if (maximum < 0 || maximum > FactoryThreadStateCodec.MAX_THREADS) {
-      throw error(path + ".factory.maximum_threads", "Factory thread limit is outside the supported bounded range");
+    if (maximum < 0 || maximum > Integer.MAX_VALUE) {
+      throw error(path + ".factory.maximum_threads", "Factory thread limit must fit a non-negative int");
     }
 
     return (int) maximum;

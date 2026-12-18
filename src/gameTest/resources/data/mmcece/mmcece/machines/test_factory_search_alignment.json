@@ -1,0 +1,8 @@
+{
+  "orientation": {"policy": "all_24"},
+  "factory": {"maximum_threads": 1024},
+  "parts": [
+    {"part_id": "item_in", "offset": [-1, 0, 1], "block": "item_input_bus"},
+    {"part_id": "item_out", "offset": [1, 0, 1], "block": "item_output_bus"}
+  ]
+}

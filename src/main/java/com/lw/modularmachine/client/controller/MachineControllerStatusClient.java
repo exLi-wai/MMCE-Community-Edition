@@ -1,6 +1,6 @@
 package com.lw.modularmachine.client.controller;
 
-import com.lw.modularmachine.client.screen.controller.FactoryControllerScreen;
+import com.lw.modularmachine.menu.controller.FactoryControllerMenu;
 import com.lw.modularmachine.client.screen.controller.MachineControllerScreen;
 import com.lw.modularmachine.client.screen.port.MachineResourceScreen;
 import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
@@ -11,7 +11,6 @@ import net.minecraft.client.Minecraft;
 public final class MachineControllerStatusClient {
   private static MachinePayloads.ControllerStatusPayload pendingController;
   private static MachinePayloads.ResourcePortStatusPayload pendingResource;
-  private static MachinePayloads.FactoryStatusPayload pendingFactory;
 
   private MachineControllerStatusClient() {
   }
@@ -34,12 +33,10 @@ public final class MachineControllerStatusClient {
     }
   }
 
-  public static void receiveFactory(MachinePayloads.FactoryStatusPayload payload) {
-    pendingFactory = payload;
-    var screen = Minecraft.getInstance().screen;
-    if (screen instanceof FactoryControllerScreen factoryScreen) {
-      factoryScreen.getMenu().acceptStatus(payload);
-      pendingFactory = null;
+  public static void receiveFactory(MachinePayloads.FactoryStatusPage page) {
+    var player = Minecraft.getInstance().player;
+    if (player != null && player.containerMenu instanceof FactoryControllerMenu menu) {
+      menu.acceptPage(page);
     }
   }
 
@@ -61,13 +58,6 @@ public final class MachineControllerStatusClient {
     if (pendingResource != null && pendingResource.position().equals(screen.getMenu().port().getBlockPos())) {
       screen.getMenu().acceptStatus(pendingResource);
       pendingResource = null;
-    }
-  }
-
-  public static void attach(FactoryControllerScreen screen) {
-    if (pendingFactory != null && pendingFactory.position().equals(screen.getMenu().factory().getBlockPos())) {
-      screen.getMenu().acceptStatus(pendingFactory);
-      pendingFactory = null;
     }
   }
 }

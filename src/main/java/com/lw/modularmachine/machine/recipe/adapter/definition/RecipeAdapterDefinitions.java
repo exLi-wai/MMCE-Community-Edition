@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.adapter.definition;
 
+import com.lw.modularmachine.api.DefinitionNames;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -41,8 +42,10 @@ public final class RecipeAdapterDefinitions {
         throw error(importPath, "Unknown recipe adapter import field");
       }
       String id = string(row.get("id"), importPath + ".id");
-      if (!id.matches("[a-zA-Z0-9_.-]{1,64}")) {
-        throw error(importPath + ".id", "Expected 1..64 letters, digits, underscores, dots or hyphens");
+      if (!DefinitionNames.validLocalId(id)) {
+        throw error(
+            importPath + ".id",
+            "Expected 1..64 letters, digits, underscores, dots or hyphens with optional internal spaces");
       }
       if (!importIds.add(id)) {
         throw error(importPath + ".id", "Duplicate recipe adapter import ID " + id);

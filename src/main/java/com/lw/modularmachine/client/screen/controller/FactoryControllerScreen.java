@@ -1,6 +1,5 @@
 package com.lw.modularmachine.client.screen.controller;
 
-import com.lw.modularmachine.client.controller.MachineControllerStatusClient;
 import com.lw.modularmachine.client.resource.ChemicalDisplay;
 import com.lw.modularmachine.client.screen.IntegerFields;
 import com.lw.modularmachine.client.screen.LegacyGuiScrollbar;
@@ -163,7 +162,6 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
   @Override
   protected void init() {
     super.init();
-    MachineControllerStatusClient.attach(this);
     if (editor != null) {
       var thread = editedThread();
       if (thread == null || !thread.machineId().equals(editor.machine)) {
@@ -593,7 +591,7 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
         infoY,
         status.structureState(),
         status.machineId(),
-        ControllerStatusLabels.factoryState(status));
+        ControllerStatusLabels.factoryState(status, threads));
     infoY = ControllerStatusLabels.drawParagraph(
         graphics,
         font,
@@ -667,8 +665,7 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
   }
 
   private List<MachinePayloads.FactoryStatusThread> threads() {
-    var status = menu.status();
-    return status == null ? List.of() : status.threads();
+    return menu.threads();
   }
 
   public FactoryControllerMenu getMenu() {

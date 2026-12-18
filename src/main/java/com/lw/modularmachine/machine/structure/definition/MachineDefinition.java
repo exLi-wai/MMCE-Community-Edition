@@ -9,7 +9,6 @@ import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.appearance.MachineComponentType;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
-import com.lw.modularmachine.machine.factory.thread.FactoryThreadStateCodec;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.OrientationCompilation;
@@ -190,9 +189,7 @@ public record MachineDefinition(
     Objects.requireNonNull(orientationPolicy, "orientationPolicy");
     Objects.requireNonNull(orientationCompilation, "orientationCompilation");
     Objects.requireNonNull(factoryPreset, "factoryPreset");
-    if (maximumFactoryThreads < 0
-        || maximumFactoryThreads > FactoryThreadStateCodec.MAX_THREADS
-        || factoryPreset.threads().size() > maximumFactoryThreads) {
+    if (maximumFactoryThreads < 0 || factoryPreset.threads().size() > maximumFactoryThreads) {
       throw new IllegalArgumentException("Factory thread preset exceeds the machine business thread limit");
     }
     recipeModifiers = List.copyOf(recipeModifiers);

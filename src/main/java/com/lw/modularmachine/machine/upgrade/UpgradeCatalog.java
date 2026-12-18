@@ -33,8 +33,7 @@ public record UpgradeCatalog(List<UpgradeEntry> entries, long revision, List<Upg
     return UpgradeSnapshot.fromEntries(entries, revision);
   }
 
-  // Called on source changes only. A bus may contribute a speed above 256
-  // if another bus compensates it; the final owner snapshot enforces the cap.
+  // Combine exact sources across buses before publishing the owner's ratios.
   static UpgradeSnapshot compose(List<UpgradeCatalog> buses) {
     long revision = 0;
     for (var bus : buses) {

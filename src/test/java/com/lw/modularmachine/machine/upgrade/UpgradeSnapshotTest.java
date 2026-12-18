@@ -30,9 +30,7 @@ class UpgradeSnapshotTest {
     assertThrows(IllegalArgumentException.class, () -> UpgradeSnapshot.identity(-1));
     assertThrows(IllegalArgumentException.class, () -> new UpgradeSnapshot(0, 0, 1, 1, 1, 1, 1, 1));
     assertThrows(IllegalArgumentException.class, () -> UpgradeSnapshot.identity(0).durationFor(0));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new UpgradeSnapshot(0, 1, UpgradeSnapshot.MAX_SPEED_STEPS_PER_TICK + 1, 1, 1, 1, 1, 1));
+    assertThrows(IllegalArgumentException.class, () -> new UpgradeSnapshot(0, 1, 0, 1, 1, 1, 1, 1));
   }
 
   @Test
@@ -84,7 +82,10 @@ class UpgradeSnapshotTest {
   @Test
   void truncatesBeforeTestingTheSpeedAndLongBoundaries() {
     assertEquals(256, new UpgradeSnapshot(1, 1, 256009, 1000, 1, 1, 1, 1).stepsPerTick());
-    assertThrows(IllegalArgumentException.class, () -> new UpgradeSnapshot(1, 1, 25601, 100, 1, 1, 1, 1));
+    var fast = new UpgradeSnapshot(1, 1, 25601, 100, 1, 1, 1, 1);
+    assertEquals(257, fast.stepsPerTick());
+    assertEquals(100, fast.durationFor(25601));
+    assertEquals(101, fast.durationFor(25602));
     var maximum = energyProduct(1, 7, 7, 73, 127, 337, 92737, 649657);
     // Exact products of positive int factors give MAX + 0.00942 and MAX + 0.0107.
     var below = energyProduct(100000, 2, 11, 151, 311, 2153, 7829, 26263, 2016671);
@@ -96,6 +97,29 @@ class UpgradeSnapshotTest {
     assertThrows(ArithmeticException.class, () -> above.energyPerTick(1));
     assertThrows(IllegalArgumentException.class, () -> above.energyPerTick(-1));
     assertEquals(0, above.energyPerTick(0));
+  }
+
+  @Test
+  void highSpeedPreservesTheExactSourceAndOneTickMinimum() {
+    var id = ResourceLocation.parse("test:speed");
+    var boost = new UpgradeEntry(id, 0, 11, 10, 1, 1, 1, 1).multipliedBy(59).snapshot(0);
+    assertEquals("276.80", boost.speed().toString());
+    assertEquals(5, boost.durationFor(1384));
+    assertEquals(6, boost.durationFor(1385));
+    assertEquals(1, boost.durationFor(100));
+
+    var two = new UpgradeEntry(id, 0, 2, 1, 1, 1, 1, 1);
+    var half = new UpgradeEntry(id, 0, 1, 2, 1, 1, 1, 1);
+    for (int power : new int[]{31, 60, 63, 1000}) {
+      var fast = two.multipliedBy(power).snapshot(0);
+      var restored = UpgradeSnapshotCodec.read(UpgradeSnapshotCodec.write(fast));
+      assertEquals(fast, restored);
+      assertEquals(1, restored.durationFor(Integer.MAX_VALUE));
+      assertEquals(Integer.MAX_VALUE, restored.stepsPerTick());
+      assertEquals(
+          UpgradeSnapshot.identity(0),
+          UpgradeSnapshot.compose(List.of(restored, half.multipliedBy(power).snapshot(0))));
+    }
   }
 
   @Test

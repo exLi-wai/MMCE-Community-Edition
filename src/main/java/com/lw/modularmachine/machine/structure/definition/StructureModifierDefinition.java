@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.structure.definition;
 
+import com.lw.modularmachine.api.DefinitionNames;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -54,8 +55,7 @@ public record StructureModifierDefinition(
     partIndices = List.copyOf(partIndices);
     conditions = List.copyOf(conditions);
     modifiers = List.copyOf(modifiers);
-    if (id == null
-        || !id.matches("[a-zA-Z0-9_.-]{1,64}")
+    if (!DefinitionNames.validLocalId(id)
         || partIndices.isEmpty()
         || partIndices.stream().anyMatch(index -> index < 0)
         || new HashSet<>(partIndices).size() != partIndices.size()
@@ -151,7 +151,7 @@ public record StructureModifierDefinition(
       var group = groups.get(index).getAsJsonObject();
       String name = text(group, "id", groupPath);
       if (!FIELDS.containsAll(group.keySet())
-          || !name.matches("[a-zA-Z0-9_.-]{1,64}")
+          || !DefinitionNames.validLocalId(name)
           || !names.add(name)
           || !group.has("parts")
           || !group.get("parts").isJsonArray()

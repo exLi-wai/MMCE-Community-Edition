@@ -29,7 +29,10 @@ public final class UpgradeRatio {
     }
   }
 
-  /** A nonzero exponent denotes only the leading digits of an unpayable ratio. */
+  /**
+   * A nonzero exponent denotes only the leading digits of a ratio beyond the long
+   * range.
+   */
   public record Display(long whole, int cents, long exponent) {
     public Display {
       if (whole < 0
@@ -230,8 +233,14 @@ public final class UpgradeRatio {
     return Math.addExact(integral, Math.addExact(partial, tail));
   }
 
-  // The published speed ceiling bounds this divisor to 25600.
   long divideCeil(int duration) {
+    // A speed at least as large as the positive duration always finishes in one
+    // tick.
+    // Otherwise both scaled operands fit in a long, even at the largest int
+    // duration.
+    if (value == null || value.whole >= duration) {
+      return 1;
+    }
     return Math.ceilDiv(100L * duration, 100L * value.whole + value.cents);
   }
 

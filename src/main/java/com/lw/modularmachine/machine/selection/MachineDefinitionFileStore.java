@@ -245,11 +245,9 @@ public final class MachineDefinitionFileStore {
         player = player.substring(0, 24);
       }
       name = "exported_" + (player.isEmpty() ? "player" : player) + "_" + STAMP.format(Instant.now());
-    } else if (name.endsWith(".json")) {
-      name = name.substring(0, name.length() - 5);
     }
     try {
-      RangedSelectionExportFile.validateStem(name, false);
+      name = RangedSelectionExportFile.baseName(name);
     } catch (IllegalArgumentException invalid) {
       throw new IOException(invalid.getMessage(), invalid);
     }

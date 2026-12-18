@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -133,6 +134,9 @@ public final class DedicatedControllerCatalog {
         var bytes = MachineDefinitionFiles.readMachine(file, remainingBytes);
         remainingBytes -= bytes.length;
         var id = MachineDefinitionConfig.id(relative);
+        if (!ResourceLocation.isValidPath(relative.toString().replace('\\', '/').toLowerCase(Locale.ROOT))) {
+          ModularMachine.LOGGER.info("Machine definition {} uses ID {}", relative, id);
+        }
         var root = MachineDefinitionFiles.parse(bytes, relative.toString());
         String translation = MachineDefinitionParser.translationKey(id, root);
         int color = color(root);

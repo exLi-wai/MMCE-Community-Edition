@@ -56,8 +56,7 @@ final class FactoryThreadConfigurationCodec {
     var loaded = FactoryThreadStateCodec.read(threadsTag);
     int cursor = tag.getInt("scheduler_cursor");
     var roundTag = (ListTag) tag.get("scheduler_round");
-    if (roundTag.size() > FactoryThreadStateCodec.MAX_THREADS
-        || !roundTag.isEmpty() && roundTag.getElementType() != Tag.TAG_STRING) {
+    if (roundTag.size() != loaded.size() || !roundTag.isEmpty() && roundTag.getElementType() != Tag.TAG_STRING) {
       throw new IllegalArgumentException("Invalid factory round order");
     }
     var round = new ArrayList<String>(roundTag.size());
@@ -65,7 +64,7 @@ final class FactoryThreadConfigurationCodec {
       round.add(roundTag.getString(i));
     }
     var waitingTag = tag.getCompound("scheduler_waiting");
-    if (waitingTag.size() > FactoryThreadStateCodec.MAX_THREADS) {
+    if (waitingTag.size() > loaded.size()) {
       throw new IllegalArgumentException("Too many factory waiting entries");
     }
     var waiting = new HashMap<String, Integer>();

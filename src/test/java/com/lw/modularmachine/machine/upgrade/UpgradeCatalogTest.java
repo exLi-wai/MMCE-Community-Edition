@@ -111,10 +111,10 @@ class UpgradeCatalogTest {
     assertThrows(IllegalArgumentException.class, () -> entry("bad", 0, 1, 1, 1, 1, 0, 1));
     var fast = entry("speed", 0, 2, 1, 1, 1, 1, 1);
     assertEquals(256, fast.multipliedBy(8).snapshot(1).stepsPerTick());
-    assertThrows(IllegalArgumentException.class, () -> fast.multipliedBy(9).snapshot(1));
+    assertEquals(512, fast.multipliedBy(9).snapshot(1).stepsPerTick());
     var fastBus = UpgradeCatalog.compile(List.of(fast.multipliedBy(9)), 1);
     var slowBus = UpgradeCatalog.compile(List.of(entry("slow", 0, 1, 2, 1, 1, 1, 1)), 2);
-    assertThrows(IllegalArgumentException.class, () -> UpgradeCatalog.compose(List.of(fastBus)));
+    assertEquals(512, UpgradeCatalog.compose(List.of(fastBus)).speedNumerator());
     assertEquals(256, UpgradeCatalog.compose(List.of(fastBus, slowBus)).speedNumerator());
     assertEquals(256, UpgradeCatalog.compose(List.of(slowBus, fastBus)).speedNumerator());
     var discount = entry("discount", 0, 1, 1, 99, 100, 1, 1).snapshot(1);
@@ -128,7 +128,7 @@ class UpgradeCatalogTest {
     for (int count : new int[]{32, 64, Integer.MAX_VALUE}) {
       var large = boost.multipliedBy(count);
       var small = discount.multipliedBy(count);
-      assertThrows(IllegalArgumentException.class, () -> large.snapshot(1));
+      assertEquals(1, large.snapshot(1).durationFor(Integer.MAX_VALUE));
       assertEquals(UpgradeSnapshot.identity(1), UpgradeCatalog.compile(List.of(large, small), 1).snapshot());
       assertEquals(
           UpgradeSnapshot.identity(1),

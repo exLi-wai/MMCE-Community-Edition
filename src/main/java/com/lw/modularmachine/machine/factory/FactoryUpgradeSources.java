@@ -18,9 +18,11 @@ import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions.Result;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
@@ -41,6 +43,7 @@ public final class FactoryUpgradeSources implements MachineComponent {
     void invalidateSearch(String threadId, long tick);
   }
 
+  private static final int MAX_THREAD_WORK = 512;
   private final UpgradeBusOwner owner;
   private final FactoryThreadConfiguration configuration;
   private final Host host;
@@ -49,6 +52,14 @@ public final class FactoryUpgradeSources implements MachineComponent {
   private UpgradeSnapshot pendingUpgradeSnapshot;
   private FactoryScheduler diagnosedScheduler;
   private long diagnosedOccupancy = -1;
+  private long workTick = Long.MIN_VALUE;
+  private int workLeft;
+  private int cursor;
+  private int remaining;
+  private long passOccupancy;
+  private long passConfiguration;
+  private boolean busy;
+  private boolean retry;
   private long waitingOccupancy = -1;
   private long upgradeSourceEpoch;
   private boolean upgradeSourcesManaged;
@@ -110,11 +121,15 @@ public final class FactoryUpgradeSources implements MachineComponent {
     installed.changed();
     pendingUpgradeSnapshot = null;
     waitingOccupancy = -1;
+    // A bus can withdraw and republish every tick. Discard the proof of
+    // coverage for the old epoch, but resume at the next unvisited row.
+    remaining = 0;
     diagnosedScheduler = null;
     upgradeSourcesValid = false;
   }
 
   public void configurationInstalled() {
+    cursor = 0;
     clearPublished();
   }
 
@@ -125,6 +140,7 @@ public final class FactoryUpgradeSources implements MachineComponent {
 
   /** Called while reading the factory NBT, after context invalidation. */
   public void resetState() {
+    cursor = 0;
     upgradeSourceEpoch = 0;
     upgradeSourcesManaged = false;
   }
@@ -154,6 +170,9 @@ public final class FactoryUpgradeSources implements MachineComponent {
       return true;
     }
     configuration.replaceRuntime(configuration.scheduler().replace(next));
+    if (pendingUpgradeSnapshot != null && !snapshot.equals(pendingUpgradeSnapshot)) {
+      clearPublished();
+    }
     PatternProductionService.invalidate(owner);
     host.invalidateSearch(threadId, server.getGameTime());
     host.markChanged();
@@ -317,10 +336,8 @@ public final class FactoryUpgradeSources implements MachineComponent {
       }
       refreshStaticSources(server);
     }
-    if (!upgradeSourcesValid) {
-      diagnoseIdleThreads();
-    } else if (pendingUpgradeSnapshot != null) {
-      publishIdleThreads();
+    if (!upgradeSourcesValid || pendingUpgradeSnapshot != null) {
+      advanceIdleThreads(requireUpgradeThread());
     }
   }
 
@@ -340,8 +357,7 @@ public final class FactoryUpgradeSources implements MachineComponent {
     }
     if (result.effects() != null) {
       try {
-        long maximumRevision = configuration.scheduler().channels().stream()
-            .mapToLong(FactoryThreadState::upgradeRevision).max().orElse(0L);
+        long maximumRevision = configuration.scheduler().maximumUpgradeRevision();
         long nextEpoch = Math.incrementExact(Math.max(upgradeSourceEpoch, maximumRevision));
         pendingUpgradeSnapshot = result.effects().withRevision(nextEpoch);
         upgradeSourceEpoch = nextEpoch;
@@ -357,51 +373,106 @@ public final class FactoryUpgradeSources implements MachineComponent {
     PatternProductionService.invalidate(owner);
   }
 
-  private void diagnoseIdleThreads() {
-    var scheduler = configuration.scheduler();
-    long occupancy = host.occupancyRevision();
-    if (scheduler == diagnosedScheduler && diagnosedOccupancy == occupancy) {
-      return;
-    }
-    var reason = upgradeRestrictionStatus
-        .valid() ? FactoryThreadState.Reason.CHECK_ERROR : FactoryThreadState.Reason.UPGRADE_CONFLICT;
-    for (var thread : scheduler.channels()) {
-      if (host.idle(thread.threadId())) {
-        configuration.updateThreadState(thread.threadId(), FactoryThreadState.State.WAITING, reason);
-      }
-    }
-    diagnosedScheduler = configuration.scheduler();
-    diagnosedOccupancy = occupancy;
+  static int threadWorkLimit() {
+    return Math.min(MAX_THREAD_WORK, MachineConfig.FACTORY_SEARCH_WORK.get());
   }
 
-  private void publishIdleThreads() {
+  /**
+   * A direct admission probe and the normal BE visit spend the same per-owner
+   * allowance.
+   */
+  private void advanceIdleThreads(ServerLevel server) {
+    var scheduler = configuration.scheduler();
+    var target = pendingUpgradeSnapshot;
     long occupancy = host.occupancyRevision();
-    if (occupancy >= 0 && waitingOccupancy == occupancy) {
+    if (target == null && scheduler == diagnosedScheduler && diagnosedOccupancy == occupancy
+        || target != null && waitingOccupancy >= 0 && waitingOccupancy == occupancy) {
       return;
     }
-    var target = pendingUpgradeSnapshot;
-    boolean complete = true;
-    boolean retry = false;
-    for (var thread : configuration.scheduler().channels()) {
-      if (thread.upgradeSnapshot().equals(target)) {
-        continue;
-      }
-      if (!host.idle(thread.threadId())) {
-        complete = false;
-        continue;
-      }
-      if (!updateUpgradeSnapshot(thread.threadId(), thread.revision(), target)) {
-        complete = false;
-        retry = true;
-      }
-      if (target != pendingUpgradeSnapshot || !valid()) {
-        return;
+    long now = server.getGameTime();
+    if (workTick != now) {
+      workTick = now;
+      workLeft = threadWorkLimit();
+    }
+    if (workLeft == 0 || !host.persistentStateValid() || !installed.cached()) {
+      return;
+    }
+    int size = scheduler.channels().size();
+    if (remaining == 0 || passConfiguration != configuration.revision()) {
+      cursor %= size;
+      remaining = size;
+      passOccupancy = occupancy;
+      passConfiguration = configuration.revision();
+      busy = false;
+      retry = false;
+    }
+    // An epoch may last only one tick. Cover the upcoming search window
+    // before spending the rest on the continuous sweep. Only the contiguous
+    // portion proves pass coverage, and overlaps cost one visit.
+    var indices = new LinkedHashSet<Integer>();
+    if (target != null && remaining > workLeft) {
+      for (int index : scheduler.upcomingIndices(Math.min(workLeft, MachineConfig.FACTORY_THREADS_PER_TICK.get()))) {
+        var thread = scheduler.channels().get(index);
+        if (thread.enabled() && thread.upgradeRevision() < target.revision() && host.idle(thread.threadId())) {
+          indices.add(index);
+        }
       }
     }
-    // Only a busy thread can wait for occupancy. A rejected write needs a retry.
-    waitingOccupancy = complete || retry ? -1 : occupancy;
-    if (complete) {
-      pendingUpgradeSnapshot = null;
+    int count = 0;
+    while (count < remaining) {
+      int index = (int) (((long) cursor + count) % size);
+      if (indices.size() == workLeft && !indices.contains(index)) {
+        break;
+      }
+      indices.add(index);
+      count++;
+    }
+    workLeft -= indices.size();
+    var changed = new ArrayList<String>();
+    var reason = upgradeRestrictionStatus
+        .valid() ? FactoryThreadState.Reason.CHECK_ERROR : FactoryThreadState.Reason.UPGRADE_CONFLICT;
+    var next = scheduler.updateStates(List.copyOf(indices), thread -> {
+      if (target != null && thread.upgradeSnapshot().equals(target)) {
+        return thread;
+      }
+      if (!host.idle(thread.threadId())) {
+        busy = true;
+        return thread;
+      }
+      if (target == null) {
+        return thread.withState(FactoryThreadState.State.WAITING, reason);
+      }
+      if (thread.upgradeRevision() >= target.revision()) {
+        retry = true;
+        return thread;
+      }
+      changed.add(thread.threadId());
+      return thread.withUpgradeSnapshot(target);
+    });
+    if (scheduler != configuration.scheduler() || pendingUpgradeSnapshot != target || !installed.cached()) {
+      return;
+    }
+    cursor = (int) (((long) cursor + count) % size);
+    remaining -= count;
+    if (remaining == 0) {
+      // Do not restart a partial pass on occupancy churn: finish the tail first.
+      if (retry || passConfiguration != configuration.revision()) {
+        clearPublished();
+      } else if (target == null) {
+        diagnosedScheduler = next;
+        diagnosedOccupancy = passOccupancy;
+      } else if (busy) {
+        waitingOccupancy = passOccupancy;
+      } else {
+        pendingUpgradeSnapshot = null;
+      }
+    }
+    configuration.publishRuntimeStates(next);
+    if (!changed.isEmpty()) {
+      for (var id : changed) {
+        host.invalidateSearch(id, now);
+      }
+      PatternProductionService.invalidate(owner);
     }
   }
 

@@ -3,6 +3,12 @@ package com.lw.modularmachine.network.upgrade;
 import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads.EntryView;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
+import com.lw.modularmachine.api.upgrade.UpgradeDescriptions;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
+import com.lw.modularmachine.network.SnapshotPages;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.IntStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -19,6 +25,81 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class UpgradeBusStatusPayloadTest {
+  @Test
+  void descriptionsAndConflictsReachEveryOwnerWithoutTruncation() {
+    var policy = new UpgradeRestrictions(Set.of(), Optional.of(ResourceLocation.parse("test:group")), 1);
+    var installed = IntStream.range(0, 80)
+        .mapToObj(i -> new UpgradeRestrictions.Installed(ResourceLocation.parse("test:type_" + i), 2, policy)).toList();
+    var result = UpgradeRestrictions.evaluate(installed);
+    assertEquals(81, result.totalViolations());
+    assertEquals(81, result.violations().size());
+    assertEquals(80, result.violations().getLast().upgrades().size());
+    assertEquals(80, result.upgradeIds().size());
+    var owners = IntStream.range(1, 3)
+        .mapToObj(
+            i -> new UpgradeBusPayloads.BindingView(
+                new BlockPos(i, 0, 0),
+                effect().id(),
+                true,
+                true,
+                List.of(),
+                List.of(),
+                result.totalViolations(),
+                result.upgradeIds()))
+        .toList();
+    var lines = UpgradeDescriptions.validate(Collections.nCopies(129, "提示".repeat(300)));
+    var status = new UpgradeBusPayloads.Status(
+        2,
+        BlockPos.ZERO,
+        1,
+        true,
+        List.of(),
+        null,
+        List.of(),
+        result.totalViolations(),
+        result.upgradeIds(),
+        1,
+        owners,
+        lines);
+    var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+    try {
+      UpgradeBusPayloads.CODEC.encode(buffer, status);
+      assertEquals(status, UpgradeBusPayloads.CODEC.decode(buffer));
+    } finally {
+      buffer.release();
+    }
+  }
+
+  @Test
+  void itemTooltipReassemblesAcrossUtf8BoundariesAndRejectsStalePages() {
+    var lines = List.of("升级🚀".repeat(140000), "最后一条");
+    var pages = new ArrayList<SnapshotPages.Part>();
+    SnapshotPages.send(lines, UpgradeDescriptionPayloads.LINES, 2, RegistryAccess.EMPTY, pages::add);
+    assertTrue(pages.size() > 2);
+    var receiver = new SnapshotPages.Receiver<>(UpgradeDescriptionPayloads.LINES);
+    var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+    try {
+      for (int i = 0; i < pages.size(); i++) {
+        buffer.clear();
+        UpgradeDescriptionPayloads.PAGE.encode(buffer, new UpgradeDescriptionPayloads.Response(pages.get(i)));
+        var response = UpgradeDescriptionPayloads.PAGE.decode(buffer);
+        var result = receiver.accept(response.part(), RegistryAccess.EMPTY);
+        if (i == pages.size() - 1) {
+          assertEquals(lines, result);
+        } else {
+          assertNull(result);
+        }
+      }
+      assertNull(receiver.accept(pages.getFirst(), RegistryAccess.EMPTY));
+      buffer.clear();
+      buffer.writeVarInt(1);
+      buffer.writeVarInt(Integer.MAX_VALUE);
+      assertThrows(IllegalArgumentException.class, () -> UpgradeDescriptionPayloads.LINES.decode(buffer));
+    } finally {
+      buffer.release();
+    }
+  }
+
   private static EntryView effect() {
     return EntryView
         .of(new UpgradeEntry(ResourceLocation.fromNamespaceAndPath("test", "upgrade"), 2, 3, 2, 1, 2, 1, 1));

@@ -50,7 +50,7 @@ class UpgradeDefinitionTest {
   }
 
   @Test
-  void validatesSpeedOnlyAfterAllFixedDefinitionsHaveContributed() {
+  void largeFixedSpeedCanBePublishedAndCancelledByAnotherDefinition() {
     var boost = UpgradeDefinition.parse(ID, JsonParser.parseString("""
         {"schema_version":1,"item":"minecraft:stone","speed_numerator":257,
         "energy_numerator":2147483647,"energy_denominator":3}
@@ -59,7 +59,7 @@ class UpgradeDefinitionTest {
         {"schema_version":1,"item":"minecraft:dirt","speed_denominator":257,
         "energy_numerator":3,"energy_denominator":2147483647}
         """)).effect();
-    assertThrows(IllegalArgumentException.class, () -> boost.snapshot(0));
+    assertEquals(257, boost.snapshot(0).speedNumerator());
     assertEquals(UpgradeSnapshot.identity(0), UpgradeSnapshot.fromEntries(List.of(boost, inverse), 0));
     assertEquals(UpgradeSnapshot.identity(0), UpgradeSnapshot.fromEntries(List.of(inverse, boost), 0));
   }
@@ -187,6 +187,29 @@ class UpgradeDefinitionTest {
     for (String value : List.of("BAD ID", "pack:" + "a".repeat(256))) {
       root.addProperty("recipe_check_handler", value);
       assertThrows(JsonParseException.class, () -> UpgradeDefinition.parse(ID, root));
+    }
+  }
+
+  @Test
+  void startAndTickCostsAcceptTheFullNonNegativeIntRange() {
+    for (String field : List.of("start_cost", "tick_cost")) {
+      for (String kind : List.of("consume", "durability")) {
+        var root = new JsonObject();
+        root.addProperty("schema_version", 1);
+        root.addProperty("item", "minecraft:stone");
+        var cost = new JsonObject();
+        root.add(field, cost);
+        for (int amount : new int[]{1_000_000, 1_000_001, Integer.MAX_VALUE}) {
+          cost.addProperty(kind, amount);
+          var parsed = UpgradeDefinition.parse(ID, root);
+          var actual = field.equals("start_cost") ? parsed.startCost() : parsed.tickCost();
+          assertEquals(amount, kind.equals("consume") ? actual.consume() : actual.durability());
+        }
+        for (String invalid : List.of("-1", "1.5", "2147483648")) {
+          cost.add(kind, JsonParser.parseString(invalid));
+          assertThrows(JsonParseException.class, () -> UpgradeDefinition.parse(ID, root));
+        }
+      }
     }
   }
 

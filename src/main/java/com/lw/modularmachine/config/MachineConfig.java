@@ -7,7 +7,6 @@ import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.component.StarlightInputTier;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
-import com.lw.modularmachine.machine.factory.thread.FactoryThreadStateCodec;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -125,7 +124,7 @@ public final class MachineConfig {
         .comment(
             "Default maximum number of recipe threads per factory, separate from the per-tick work budget.",
             "Machine factory.maximum_threads overrides this default; reload machine definitions to apply changes.")
-        .defineInRange("default-factory-max-thread", 10, 1, FactoryThreadStateCodec.MAX_THREADS);
+        .defineInRange("default-factory-max-thread", 10, 1, Integer.MAX_VALUE);
     FACTORY_THREADS_PER_TICK = builder.translation("mmcece.config.factory_controller.threadsPerTick")
         .comment("Maximum number of factory recipe threads visited per controller tick.")
         .defineInRange("threadsPerTick", 4, 1, 256);

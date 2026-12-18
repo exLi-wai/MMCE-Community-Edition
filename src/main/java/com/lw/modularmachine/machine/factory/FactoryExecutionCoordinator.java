@@ -206,13 +206,28 @@ public final class FactoryExecutionCoordinator implements MachineComponent {
     if (gatesRemaining == 0) {
       return;
     }
-    int count = empty ? Math.min(gatesRemaining, MachineConfig.FACTORY_THREADS_PER_TICK.get()) : gatesRemaining;
+    // A batch of published upgrades must not trigger an unbounded lock review on
+    // the same tick.
+    int count = Math.min(
+        gatesRemaining,
+        empty ? MachineConfig.FACTORY_THREADS_PER_TICK.get() : FactoryUpgradeSources.threadWorkLimit());
     var next = scheduler
         .updateStates(gateCursor, count, thread -> refreshGate(server, thread, state, valid, catalog, empty));
+    threadConfiguration.publishRuntimeStates(next);
     if (next != scheduler) {
+      // A search may have parked this row before its deferred gate was reviewed.
+      if (!empty && state == VerificationState.CONFIRMED) {
+        for (int offset = 0; offset < count; offset++) {
+          int index = (int) (((long) gateCursor + offset) % size);
+          var before = scheduler.channels().get(index);
+          var after = next.channels().get(index);
+          if (before.state() == FactoryThreadState.State.INVALID && after.state() != FactoryThreadState.State.INVALID) {
+            searchCoordinator.invalidateThread(after.threadId(), server.getGameTime());
+          }
+        }
+      }
       host.appearanceChanged();
     }
-    threadConfiguration.publishRuntimeStates(next);
     checkedScheduler = next;
     gatesRemaining -= count;
     gateCursor = (gateCursor + count) % size;

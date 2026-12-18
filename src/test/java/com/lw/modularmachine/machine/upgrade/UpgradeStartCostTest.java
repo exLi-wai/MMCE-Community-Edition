@@ -15,8 +15,15 @@ class UpgradeStartCostTest {
   }
 
   @Test
-  void rejectsConflictingNegativeAndOversizedPaymentKinds() {
-    for (int[] values : new int[][]{{-1, 0}, {0, -1}, {1, 1}, {1_000_001, 0}, {0, 1_000_001}, {Integer.MAX_VALUE, 0}}) {
+  void combinedCostsCannotWrapToAFreePayment() {
+    var total = new UpgradeStartCost.Total(Integer.MAX_VALUE, Integer.MAX_VALUE);
+    assertThrows(ArithmeticException.class, () -> total.plus(new UpgradeStartCost(1, 0)));
+    assertThrows(ArithmeticException.class, () -> total.plus(new UpgradeStartCost(0, 1)));
+  }
+
+  @Test
+  void rejectsConflictingAndNegativePaymentKinds() {
+    for (int[] values : new int[][]{{-1, 0}, {0, -1}, {1, 1}, {Integer.MAX_VALUE, 1}}) {
       assertThrows(IllegalArgumentException.class, () -> new UpgradeStartCost(values[0], values[1]));
     }
   }

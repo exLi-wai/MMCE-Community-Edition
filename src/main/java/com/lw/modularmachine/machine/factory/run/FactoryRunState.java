@@ -2,7 +2,6 @@ package com.lw.modularmachine.machine.factory.run;
 
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
-import com.lw.modularmachine.machine.factory.thread.FactoryThreadStateCodec;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
@@ -232,7 +231,7 @@ public final class FactoryRunState {
       throw new IllegalArgumentException("Invalid factory run list type");
     }
     ListTag savedRuns = runsTag;
-    if (savedRuns.size() > FactoryThreadStateCodec.MAX_THREADS) {
+    if (savedRuns.size() > loaded.size()) {
       throw new IllegalArgumentException("Too many factory thread run entries");
     }
     if (!threadConfiguration.initialized() && (!loaded.isEmpty() || !savedRuns.isEmpty())) {
@@ -271,7 +270,8 @@ public final class FactoryRunState {
     occupancyRevision++;
     for (var entry : recovered.entrySet()) {
       if (entry.getValue().runs().isEmpty()) {
-        threadConfiguration.updateThreadState(entry.getKey(), FactoryThreadState.State.INVALID, FactoryThreadState.Reason.CHECK_ERROR);
+        threadConfiguration
+            .updateThreadState(entry.getKey(), FactoryThreadState.State.INVALID, FactoryThreadState.Reason.CHECK_ERROR);
       } else {
         threadConfiguration.restoreRunningThread(entry.getKey());
       }

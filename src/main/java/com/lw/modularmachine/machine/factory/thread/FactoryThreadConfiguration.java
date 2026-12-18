@@ -22,6 +22,15 @@ public final class FactoryThreadConfiguration {
   private FactoryScheduler scheduler = new FactoryScheduler(List.of());
   private boolean threadsInitialized;
   private long configurationRevision;
+  private long directoryGeneration;
+
+  /**
+   * Menu row identities change on wholesale installation or reload, never on
+   * progress updates.
+   */
+  public long directoryGeneration() {
+    return directoryGeneration;
+  }
 
   public FactoryThreadConfiguration(Host host) {
     this.host = Objects.requireNonNull(host, "host");
@@ -155,6 +164,7 @@ public final class FactoryThreadConfiguration {
   }
 
   public void resetState() {
+    directoryGeneration++;
     scheduler = new FactoryScheduler(List.of());
     threadsInitialized = false;
     configurationRevision = 0;
@@ -166,6 +176,7 @@ public final class FactoryThreadConfiguration {
 
   public void load(CompoundTag tag) {
     var loaded = FactoryThreadConfigurationCodec.read(tag);
+    directoryGeneration++;
     scheduler = loaded.scheduler();
     threadsInitialized = loaded.initialized();
     configurationRevision = loaded.revision();
@@ -346,6 +357,7 @@ public final class FactoryThreadConfiguration {
     }
     var next = new FactoryScheduler(installed);
     host.beforeInstall();
+    directoryGeneration++;
     scheduler = next;
     threadsInitialized = true;
     configurationRevision = nextRevision;

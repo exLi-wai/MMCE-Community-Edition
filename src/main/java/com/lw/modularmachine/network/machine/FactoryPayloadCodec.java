@@ -7,19 +7,19 @@ import static com.lw.modularmachine.network.machine.MachinePayloads.FactoryActio
 import static com.lw.modularmachine.network.machine.MachinePayloads.FactoryStatusPayload;
 import static com.lw.modularmachine.network.machine.MachinePayloads.FactoryStatusThread;
 import static com.lw.modularmachine.network.machine.MachinePayloads.FactoryThreadActionPayload;
-import static com.lw.modularmachine.network.machine.MachinePayloads.MAX_FACTORY_THREADS;
 import static com.lw.modularmachine.network.machine.MachinePayloadText.readText;
 import static com.lw.modularmachine.network.machine.MachinePayloadText.writeText;
 
 /** Factory status and thread action wire layout and bounds. */
 final class FactoryPayloadCodec {
-  private static final int MAX_STATUS_BYTES = 1_048_576;
+  // Minimum encoded sizes: id + machine, flags, scalars, ratios, status strings
+  // and run UUID.
+  private static final int MIN_THREAD_BYTES = 2 + 2 + 4 + 9 + 4 + 2 + 16;
 
   private FactoryPayloadCodec() {
   }
 
   static void writeFactoryStatus(RegistryFriendlyByteBuf buffer, FactoryStatusPayload payload) {
-    int start = buffer.writerIndex();
     buffer.writeVarInt(payload.version());
     buffer.writeBlockPos(payload.position());
     buffer.writeResourceLocation(payload.machineId());
@@ -29,6 +29,7 @@ final class FactoryPayloadCodec {
     writeText(buffer, payload.structureFailure());
     buffer.writeVarInt(payload.averageTickMicros());
     buffer.writeVarInt(payload.averageSearchMicros());
+    buffer.writeVarInt(payload.initialSize());
     buffer.writeVarInt(payload.threads().size());
     for (var thread : payload.threads()) {
       writeText(buffer, thread.threadId());
@@ -52,16 +53,10 @@ final class FactoryPayloadCodec {
       buffer.writeVarInt(thread.progress());
       buffer.writeVarInt(thread.duration());
       writeText(buffer, thread.recipeFailureMessage());
-      if (buffer.writerIndex() - start > MAX_STATUS_BYTES) {
-        throw new IllegalArgumentException("Factory status exceeds payload budget");
-      }
     }
   }
 
   static FactoryStatusPayload readFactoryStatus(RegistryFriendlyByteBuf buffer) {
-    if (buffer.readableBytes() > MAX_STATUS_BYTES) {
-      throw new IllegalArgumentException("Factory status exceeds payload budget");
-    }
     int version = buffer.readVarInt();
     if (version != MachinePayloads.PROTOCOL_VERSION) {
       throw new IllegalArgumentException("Unsupported factory status protocol");
@@ -74,11 +69,12 @@ final class FactoryPayloadCodec {
     String structureFailure = readText(buffer);
     int averageTickMicros = buffer.readVarInt();
     int averageSearchMicros = buffer.readVarInt();
+    int initialSize = buffer.readVarInt();
     int size = buffer.readVarInt();
-    if (size < 0 || size > MAX_FACTORY_THREADS) {
+    if (size < 0 || size > buffer.readableBytes() / MIN_THREAD_BYTES) {
       throw new IllegalArgumentException("Too many factory status threads");
     }
-    var threads = new ArrayList<FactoryStatusThread>(size);
+    var threads = new ArrayList<FactoryStatusThread>();
     for (int i = 0; i < size; i++) {
       var id = readText(buffer);
       var machine = buffer.readResourceLocation();
@@ -114,6 +110,7 @@ final class FactoryPayloadCodec {
         structureFailure,
         averageTickMicros,
         averageSearchMicros,
+        initialSize,
         threads);
   }
 

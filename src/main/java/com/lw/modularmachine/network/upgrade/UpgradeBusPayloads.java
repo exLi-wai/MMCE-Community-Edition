@@ -4,7 +4,6 @@ import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
-import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
 import com.lw.modularmachine.machine.upgrade.UpgradeDescriptionService;
 import com.lw.modularmachine.api.upgrade.UpgradeDescriptions;
 import java.util.ArrayList;
@@ -63,7 +62,7 @@ public final class UpgradeBusPayloads {
       incompatible = List.copyOf(incompatible);
       conflicts = List.copyOf(conflicts);
       validateIdentifiers(incompatible, conflicts);
-      if (conflictCount == 0 && !conflicts.isEmpty() || conflicts.size() > UpgradeRestrictions.MAX_DIAGNOSTICS) {
+      if ((conflictCount == 0) != conflicts.isEmpty()) {
         throw new IllegalArgumentException("Invalid bound upgrade conflicts");
       }
     }
@@ -112,18 +111,10 @@ public final class UpgradeBusPayloads {
       incompatible = List.copyOf(incompatible);
       conflicts = List.copyOf(conflicts);
       bindings = List.copyOf(bindings);
-      descriptions = List.copyOf(descriptions);
-      if (descriptions.size() > UpgradeDescriptionService.MAX_BUS_LINES
-          || descriptions.stream()
-              .anyMatch(line -> line == null || line.length() > UpgradeDescriptions.MAX_LINE_LENGTH)) {
-        throw new IllegalArgumentException("Upgrade bus descriptions exceed their text budget");
-      }
+      descriptions = UpgradeDescriptions.validate(descriptions);
       validateIdentifiers(incompatible, conflicts);
-      if (conflictCount < 0
-          || (conflictCount == 0) != conflicts.isEmpty()
-          || conflicts.size() > UpgradeRestrictions.MAX_DIAGNOSTICS
-          || bindings.stream().mapToLong(view -> view.conflicts().size()).sum() > UpgradeRestrictions.MAX_DIAGNOSTICS) {
-        throw new IllegalArgumentException("Upgrade status description budget exceeded");
+      if (conflictCount < 0 || (conflictCount == 0) != conflicts.isEmpty()) {
+        throw new IllegalArgumentException("Invalid upgrade conflicts");
       }
       var owners = new HashSet<BlockPos>();
       if (bindings.stream().anyMatch(view -> !owners.add(view.controller()))) {
@@ -164,7 +155,7 @@ public final class UpgradeBusPayloads {
   }
 
   public static void register(RegisterPayloadHandlersEvent event) {
-    event.registrar("11").playToClient(
+    event.registrar("12").playToClient(
         TYPE,
         UpgradeBusPages.CODEC,
         (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)));
@@ -181,13 +172,11 @@ public final class UpgradeBusPayloads {
     boolean valid = bus.schemaSupported() && bus.upgradeCatalogValid();
     var restrictions = bus.upgradeRestrictionStatus();
     var bindings = new ArrayList<BindingView>();
-    int remainingIds = UpgradeRestrictions.MAX_DIAGNOSTICS;
     for (var binding : bus.bindings()) {
       var description = bus.description(binding);
       boolean readable = bus.descriptionValid(binding);
       var conflicts = bus.upgradeRestrictionStatus(binding);
-      var ids = conflicts.upgradeIds().stream().limit(remainingIds).toList();
-      remainingIds -= ids.size();
+      var ids = conflicts.upgradeIds();
       bindings.add(
           new BindingView(
               binding.controller(),
@@ -347,10 +336,7 @@ public final class UpgradeBusPayloads {
       buffer.writeVarInt(binding.conflictCount());
       writeIds(buffer, binding.conflicts());
     }
-    buffer.writeVarInt(status.descriptions().size());
-    for (var line : status.descriptions()) {
-      buffer.writeUtf(line, UpgradeDescriptions.MAX_LINE_LENGTH);
-    }
+    UpgradeTextCodec.write(buffer, status.descriptions());
   }
 
   private static Status read(RegistryFriendlyByteBuf buffer) {
@@ -365,11 +351,10 @@ public final class UpgradeBusPayloads {
     var machine = buffer.readBoolean() ? ResourceLocation.parse(buffer.readUtf(256)) : null;
     var incompatible = readReferences(buffer, ids, rejected);
     int conflictCount = buffer.readVarInt();
-    var conflicts = readIds(buffer, UpgradeRestrictions.MAX_DIAGNOSTICS);
+    var conflicts = readIds(buffer, buffer.readableBytes());
     long bindingRevision = buffer.readVarLong();
     int count = readSize(buffer, buffer.readableBytes() / 15);
     var bindings = new ArrayList<BindingView>();
-    int remainingIds = UpgradeRestrictions.MAX_DIAGNOSTICS;
     for (int index = 0; index < count; index++) {
       var owner = buffer.readBlockPos();
       var ownerMachine = ResourceLocation.parse(buffer.readUtf(256));
@@ -378,8 +363,7 @@ public final class UpgradeBusPayloads {
       var ownerEntries = readEntries(buffer, ids, effects);
       var ownerIncompatible = readReferences(buffer, ids, rejected);
       int ownerConflictCount = buffer.readVarInt();
-      var ownerConflicts = readIds(buffer, remainingIds);
-      remainingIds -= ownerConflicts.size();
+      var ownerConflicts = readIds(buffer, buffer.readableBytes());
       bindings.add(
           new BindingView(
               owner,
@@ -391,11 +375,7 @@ public final class UpgradeBusPayloads {
               ownerConflictCount,
               ownerConflicts));
     }
-    int descriptionCount = readSize(buffer, UpgradeDescriptionService.MAX_BUS_LINES);
-    var descriptions = new ArrayList<String>();
-    for (int i = 0; i < descriptionCount; i++) {
-      descriptions.add(buffer.readUtf(UpgradeDescriptions.MAX_LINE_LENGTH));
-    }
+    var descriptions = UpgradeTextCodec.read(buffer);
     if (buffer.isReadable()) {
       throw new IllegalArgumentException("Trailing upgrade status bytes");
     }

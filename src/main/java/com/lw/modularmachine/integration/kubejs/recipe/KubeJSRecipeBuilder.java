@@ -959,8 +959,7 @@ public final class KubeJSRecipeBuilder {
 
     public RecipeBuilder setMaxThreads(Number maximum) {
       requireMutable();
-      maxThreads = (int) KubeJSRecipeArguments
-          .integer(maximum, "maximum recipe threads", 0, RecipeExecutionOptions.MAX_THREADS);
+      maxThreads = (int) KubeJSRecipeArguments.integer(maximum, "maximum recipe threads", 0, Integer.MAX_VALUE);
       return this;
     }
 

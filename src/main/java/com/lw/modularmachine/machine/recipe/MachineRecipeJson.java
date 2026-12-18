@@ -22,6 +22,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import java.util.function.UnaryOperator;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import com.lw.modularmachine.api.smart.SmartNumberRequirement;
@@ -76,6 +78,21 @@ public final class MachineRecipeJson {
       "inputs",
       "outputs",
       "neoforge:conditions");
+
+  // Only the wire form needs segments. JSON and the declaration codec keep one
+  // string per logical line.
+  static void transformTooltipLines(CompoundTag tag, UnaryOperator<ListTag> transform) {
+    if (tag.get("recipe_tooltips") instanceof ListTag lines) {
+      tag.put("recipe_tooltips", transform.apply(lines));
+    }
+    if (tag.get("ingredient_arrays") instanceof ListTag groups) {
+      for (var value : groups) {
+        if (value instanceof CompoundTag group && group.get("tooltips") instanceof ListTag lines) {
+          group.put("tooltips", transform.apply(lines));
+        }
+      }
+    }
+  }
 
   private MachineRecipeJson() {
   }
@@ -305,7 +322,7 @@ public final class MachineRecipeJson {
     RecipeExecutionOptions.CODEC.parse(JsonOps.INSTANCE, object).getOrThrow();
     if (object.has("max_threads")) {
       long maximumThreads = integer(object.get("max_threads"), "$.max_threads");
-      if (maximumThreads < 0 || maximumThreads > RecipeExecutionOptions.MAX_THREADS) {
+      if (maximumThreads < 0 || maximumThreads > Integer.MAX_VALUE) {
         throw error("$.max_threads", "Outside the factory thread range");
       }
     }
