@@ -10,14 +10,12 @@ import net.minecraft.resources.ResourceLocation;
 public record UpgradeCompatibility(
     Set<ResourceLocation> compatibleMachines,
     Set<ResourceLocation> incompatibleMachines) {
-  public static final int MAX_MACHINE_IDS = 256;
 
   public UpgradeCompatibility {
     compatibleMachines = Set.copyOf(compatibleMachines);
     incompatibleMachines = Set.copyOf(incompatibleMachines);
-    if ((long) compatibleMachines.size() + incompatibleMachines.size() > MAX_MACHINE_IDS
-        || !Collections.disjoint(compatibleMachines, incompatibleMachines)) {
-      throw new IllegalArgumentException("Upgrade machine lists overlap or exceed their supported size");
+    if (!Collections.disjoint(compatibleMachines, incompatibleMachines)) {
+      throw new IllegalArgumentException("Upgrade machine lists overlap");
     }
   }
 

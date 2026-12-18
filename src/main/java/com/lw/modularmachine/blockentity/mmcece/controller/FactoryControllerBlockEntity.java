@@ -1083,7 +1083,9 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
 
     StructureService.register(this);
     services.observeStructure(components, server);
-    execution.advance(server);
+    if (!commandExecutionAllowed() || !commandState.deferProduction(server.getGameTime())) {
+      execution.advance(server);
+    }
 
   }
 

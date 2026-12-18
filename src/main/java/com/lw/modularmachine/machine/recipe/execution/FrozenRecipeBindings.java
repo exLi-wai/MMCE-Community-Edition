@@ -44,9 +44,6 @@ final class FrozenRecipeBindings {
     }
     var selectorTag = source.getCompound("component_selectors");
     var componentMap = new LinkedHashMap<String, String>();
-    if (selectorTag.size() > 4096) {
-      throw new IllegalArgumentException("Too many frozen component selectors");
-    }
     for (var id : selectorTag.getAllKeys()) {
       if (id.isBlank()
           || id.length() > 128
@@ -62,9 +59,6 @@ final class FrozenRecipeBindings {
     }
     var frozenLengths = source.getCompound("dynamic_lengths");
     var lengths = new LinkedHashMap<String, Integer>();
-    if (frozenLengths.size() > 64) {
-      throw new IllegalArgumentException("Too many frozen dynamic segments");
-    }
     for (String id : frozenLengths.getAllKeys()) {
       if (id.isBlank()
           || id.length() > 128
@@ -112,9 +106,6 @@ final class FrozenRecipeBindings {
     var mappedGroups = new LinkedHashMap<String, Integer>();
     // External resources use their own typed witnesses. An explicit empty native
     // map is valid; validateResources still requires every declared native role.
-    if (ports.size() > 4096) {
-      throw new IllegalArgumentException("Invalid run port map");
-    }
     for (int i = 0; i < ports.size(); i++) {
       var port = ports.getCompound(i);
       String id = port.getString("id");

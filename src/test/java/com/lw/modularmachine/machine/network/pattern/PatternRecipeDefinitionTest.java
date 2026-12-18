@@ -79,12 +79,13 @@ class PatternRecipeDefinitionTest {
   @Test
   void appliesUpgradeDurationAndRoundedFluidFeeBeforeMatching() {
     var upgrades = new UpgradeSnapshot(0, 1, 2, 1, 1, 1, 3, 2);
-    var costs = PatternRecipeDefinition.executionCosts(7, 3, upgrades);
+    var costs = PatternRecipeDefinition.executionCosts(7, upgrades);
     assertEquals(4, costs.duration());
-    assertEquals(5, costs.fluidPerTick());
+    assertEquals(20, costs.totalFluidInput(3));
+    assertEquals(8, costs.totalFluidInput(1));
     var fluid = new Resource("test:fluid", Map.of());
     var chemical = new Resource("test:chemical", Map.of());
-    var nativeTotal = Map.of(fluid, 2 + costs.totalPerTick(costs.fluidPerTick()), chemical, costs.totalPerTick(7));
+    var nativeTotal = Map.of(fluid, 2 + costs.totalFluidInput(3), chemical, costs.totalPerTick(7));
     assertTrue(matches(Map.of(fluid, 22L, chemical, 28L), nativeTotal));
     assertFalse(matches(Map.of(fluid, 23L, chemical, 49L), nativeTotal));
   }
@@ -93,11 +94,11 @@ class PatternRecipeDefinitionTest {
   void rejectsUpgradeCostsThatCannotBeFrozenOrSummedExactly() {
     var slower = new UpgradeSnapshot(0, 1, 1, 2, 1, 1, 1, 1);
     var costlyFluid = new UpgradeSnapshot(0, 1, 1, 1, 1, 1, 2, 1);
-    assertThrows(ArithmeticException.class, () -> PatternRecipeDefinition.executionCosts(Integer.MAX_VALUE, 0, slower));
+    assertThrows(ArithmeticException.class, () -> PatternRecipeDefinition.executionCosts(Integer.MAX_VALUE, slower));
     assertThrows(
         ArithmeticException.class,
-        () -> PatternRecipeDefinition.executionCosts(1, Integer.MAX_VALUE, costlyFluid));
-    var costs = PatternRecipeDefinition.executionCosts(2, 0, UpgradeSnapshot.identity(0));
+        () -> PatternRecipeDefinition.executionCosts(1, costlyFluid).totalFluidInput(Integer.MAX_VALUE));
+    var costs = PatternRecipeDefinition.executionCosts(2, UpgradeSnapshot.identity(0));
     assertThrows(ArithmeticException.class, () -> costs.totalPerTick(Long.MAX_VALUE));
   }
 

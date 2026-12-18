@@ -34,6 +34,10 @@ class RecipeSearchExtensionRegistrationTest {
     book.register(id, "first", factory);
     assertThrows(IllegalArgumentException.class, () -> book.register(id, "second", factory));
 
+    for (int index = 1; index <= 256; index++) {
+      book.register(type("example_" + index, ResourceType.ITEM), "extra", factory);
+    }
+    assertEquals(257, book.freeze().size());
   }
 
   @Test
@@ -48,40 +52,52 @@ class RecipeSearchExtensionRegistrationTest {
     assertSame(firstGeneration, nextGeneration);
     assertEquals(1, nextGeneration.size());
     assertThrows(UnsupportedOperationException.class, () -> nextGeneration.clear());
-    assertThrows(IllegalStateException.class,
-        () -> book.register(type("late", ResourceType.ITEM), "late", (type, declaration, recipes, definitions) -> null));
-    assertTrue(((RecipeSearchExtensionRegistry.Registration<?>) firstGeneration.getFirst()).type().id()
-        .equals(ResourceLocation.parse("test:example")));
+    assertThrows(
+        IllegalStateException.class,
+        () -> book
+            .register(type("late", ResourceType.ITEM), "late", (type, declaration, recipes, definitions) -> null));
+    assertTrue(
+        ((RecipeSearchExtensionRegistry.Registration<?>) firstGeneration.getFirst()).type().id()
+            .equals(ResourceLocation.parse("test:example")));
   }
 
   @Test
   void publicProviderCompilesOnlyItsDeclaredRecipeAndKeepsFrozenDeclaration() {
     var book = new RecipeSearchExtensionRegistry.RegistrationBook();
-    var type = new RecipeSearchExtensionId<>(ResourceLocation.parse("test:public_provider"),
-        Codec.STRING.listOf(), Set.of(ResourceType.ITEM), new RecipeSearchExtensionContract(
+    var type = new RecipeSearchExtensionId<>(
+        ResourceLocation.parse("test:public_provider"),
+        Codec.STRING.listOf(),
+        Set.of(ResourceType.ITEM),
+        new RecipeSearchExtensionContract(
             RecipeSearchExtensionContract.MatcherSemantics.AND,
             RecipeSearchExtensionContract.Proof.SOUND,
             Set.of(ResourceType.ITEM),
-            List.of(new RecipeSearchExtensionContract.ResourcePresence(ResourceType.ITEM),
-                new RecipeSearchExtensionContract.ItemMatcherLanguage(Set.of(
-                    RecipeSearchExtensionContract.MatcherKind.ITEM)))));
+            List.of(
+                new RecipeSearchExtensionContract.ResourcePresence(ResourceType.ITEM),
+                new RecipeSearchExtensionContract.ItemMatcherLanguage(
+                    Set.of(RecipeSearchExtensionContract.MatcherKind.ITEM)))));
     var declaration = new ArrayList<>(List.of("test:target"));
-    RecipeSearchBindingProvider<List<String>> provider = (recipeId, decoded) -> decoded.contains(recipeId.toString())
-        ? Optional.of(new RecipeSearchBinding(List.of(new RecipeSearchBinding.ItemGroup("feed",
-            new ItemInputMatcher.ItemId(ResourceLocation.parse("minecraft:brick"))))))
-        : Optional.empty();
+    RecipeSearchBindingProvider<List<String>> provider = (recipeId, decoded) -> decoded
+        .contains(recipeId.toString()) ? Optional.of(
+            new RecipeSearchBinding(
+                List.of(
+                    new RecipeSearchBinding.ItemGroup(
+                        "feed",
+                        new ItemInputMatcher.ItemId(ResourceLocation.parse("minecraft:brick")))))) : Optional.empty();
     book.register(type, declaration, RecipeSearchExtensionRegistry.publicFactory(provider));
     declaration.clear();
-    var recipes = new CompiledRecipeSet<ItemResourceKey>(List.of(
-        new RecipeCandidate<>("test:target", 0, List.of(), List.of()),
-        new RecipeCandidate<>("test:other", 0, List.of(), List.of())));
+    var recipes = new CompiledRecipeSet<ItemResourceKey>(
+        List.of(
+            new RecipeCandidate<>("test:target", 0, List.of(), List.of()),
+            new RecipeCandidate<>("test:other", 0, List.of(), List.of())));
     var extension = book.freeze().getFirst().compile(recipes, Map.of());
 
     assertTrue(extension.applies("test:target", null));
     assertTrue(!extension.applies("test:other", null));
     assertTrue(!extension.external());
     assertTrue(!extension.transformsInputs("test:target", null));
-    var target = recipes.candidates().stream().filter(recipe -> recipe.id().equals("test:target")).findFirst().orElseThrow();
+    var target = recipes.candidates().stream().filter(recipe -> recipe.id().equals("test:target")).findFirst()
+        .orElseThrow();
     assertTrue(extension.contract().canExclude(extension.bind("test:target", target, null), true));
     assertEquals("feed", extension.bind("test:target", target, null).requiredItems().getFirst().selector());
   }
@@ -93,7 +109,12 @@ class RecipeSearchExtensionRegistrationTest {
     var byRecipe = new HashMap<String, Set<RecipeResourceRequirements.RequiredPort>>();
     byRecipe.put("test:target", roles);
     var compilation = new RecipeSearchExtensionRegistry.Compilation(
-        List.of(), List.of(), new BitSet(), new BitSet(), byRecipe, false);
+        List.of(),
+        List.of(),
+        new BitSet(),
+        new BitSet(),
+        byRecipe,
+        false);
 
     roles.clear();
     byRecipe.clear();

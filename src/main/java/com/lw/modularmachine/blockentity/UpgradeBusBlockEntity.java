@@ -571,7 +571,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     var next = new UpgradeBusBinding(factory.getBlockPos(), factory.machineId());
     var previous = bindings.get(next.controller());
     if (!next.equals(previous)) {
-      if (bindingRevision == Long.MAX_VALUE || previous == null && bindings.size() >= UpgradeBusBinding.MAX_BINDINGS) {
+      if (bindingRevision == Long.MAX_VALUE) {
         return false;
       }
       withdraw(next.controller());

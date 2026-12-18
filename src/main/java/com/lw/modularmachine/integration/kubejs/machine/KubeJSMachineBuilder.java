@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.structure.StructureBlockCheck;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionConfig;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionFiles;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionScripts;
@@ -74,11 +75,10 @@ public final class KubeJSMachineBuilder {
   }
 
   public static KubeJSMachineBuilder registerMachine(String registryName, String localizedName) {
-    var builder = active().builder(registryName);
+    var session = active();
+    MachineDefinition.requireTranslationKey(identifier(registryName), localizedName);
+    var builder = session.builder(registryName);
     builder.mutable();
-    if (localizedName == null || localizedName.length() > 512) {
-      throw new IllegalArgumentException("Machine display name exceeds 512 characters");
-    }
     builder.source.addProperty("translation_key", localizedName);
     return builder;
   }
@@ -88,11 +88,13 @@ public final class KubeJSMachineBuilder {
   }
 
   public static KubeJSMachineBuilder registerMachine(String registryName, String localizedName, boolean requiresBlueprint, String failureAction, int color) {
-    return registerMachine(registryName, localizedName).setRequiresBlueprint(requiresBlueprint).setFailureAction(failureAction).setColor(color);
+    return registerMachine(registryName, localizedName).setRequiresBlueprint(requiresBlueprint)
+        .setFailureAction(failureAction).setColor(color);
   }
 
   public static KubeJSMachineBuilder registerMachine(String registryName, String localizedName, boolean requiresBlueprint, String failureAction, int color, boolean hasFactory, boolean factoryOnly) {
-    return registerMachine(registryName, localizedName, requiresBlueprint, failureAction, color).setHasFactory(hasFactory).setFactoryOnly(factoryOnly);
+    return registerMachine(registryName, localizedName, requiresBlueprint, failureAction, color)
+        .setHasFactory(hasFactory).setFactoryOnly(factoryOnly);
   }
 
   public static KubeJSMachineBuilder getBuilder(String registryName) {
@@ -170,7 +172,9 @@ public final class KubeJSMachineBuilder {
 
   public KubeJSMachineBuilder addSingleBlockModifier(int x, int y, int z, Object block, String description, RecipeModifier... rules) {
     mutable();
-    var group = KubeJSMultiBlockModifierBuilder.newBuilder().setBlockArray(KubeJSBlockArrayBuilder.newBuilder().addBlock(x, y, z, block)).addModifier(rules).description(description);
+    var group = KubeJSMultiBlockModifierBuilder.newBuilder()
+        .setBlockArray(KubeJSBlockArrayBuilder.newBuilder().addBlock(x, y, z, block)).addModifier(rules)
+        .description(description);
     addMultiBlockModifier(group);
     lastModifier = group.blocks();
     return this;
@@ -248,7 +252,8 @@ public final class KubeJSMachineBuilder {
   }
 
   private DedicatedControllerCatalog.Machine registration() {
-    return DedicatedControllerCatalog.machines().stream().filter(machine -> machine.id().equals(id)).findFirst().orElseThrow();
+    return DedicatedControllerCatalog.machines().stream().filter(machine -> machine.id().equals(id)).findFirst()
+        .orElseThrow();
   }
 
   public KubeJSMachineBuilder setControllerBoundingBox(AABB value) {

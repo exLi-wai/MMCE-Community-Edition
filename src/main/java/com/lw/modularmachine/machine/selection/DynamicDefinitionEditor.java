@@ -66,9 +66,7 @@ public final class DynamicDefinitionEditor {
       var frozen = new LinkedHashMap<BlockPos, PartEdit>();
       edits.forEach((position, edit) -> frozen.put(position.immutable(), edit));
       edits = Map.copyOf(frozen);
-      if (segments.size() > RangedSelectionData.MAX_SEGMENTS
-          || captured.size() > RangedSelectionData.MAX_CAPTURE
-          || edits.size() > RangedSelectionData.MAX_PART_EDITS) {
+      if (captured.size() > RangedSelectionData.MAX_CAPTURE) {
         throw new IllegalArgumentException("Selection exceeds the editor capture budget");
       }
     }
@@ -245,9 +243,6 @@ public final class DynamicDefinitionEditor {
     }
     if (input.original() != null && selectedSegments == 0) {
       throw new IllegalArgumentException("Select a dynamic repeating body before appending to a machine");
-    }
-    if (patterns.size() > RangedSelectionData.MAX_SEGMENTS) {
-      throw new IllegalArgumentException("At most 64 dynamic segments are supported");
     }
     if (!patterns.isEmpty()) {
       root.add(dynamicKey, patterns);

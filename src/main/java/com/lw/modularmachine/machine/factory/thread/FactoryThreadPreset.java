@@ -43,7 +43,6 @@ public record FactoryThreadPreset(List<Thread> threads, int maximumExtraThreads)
           || priority < FactoryThreadState.MIN_PRIORITY
           || priority > FactoryThreadState.MAX_PRIORITY
           || parallelLimit < 1
-          || allowedRecipes.size() > 1024
           || lockedRecipe != null && core && !allowedRecipes.contains(lockedRecipe)) {
         throw new IllegalArgumentException("Invalid factory thread preset");
       }
@@ -132,8 +131,8 @@ public record FactoryThreadPreset(List<Thread> threads, int maximumExtraThreads)
         var recipe = thread.get("locked_recipe");
         var allowed = new HashSet<ResourceLocation>();
         if (thread.has("allowed_recipes")) {
-          if (!thread.get("allowed_recipes").isJsonArray() || thread.getAsJsonArray("allowed_recipes").size() > 1024) {
-            throw new IllegalArgumentException("Invalid core recipe allowlist");
+          if (!thread.get("allowed_recipes").isJsonArray()) {
+            throw new IllegalArgumentException("Expected an allowed_recipes array");
           }
           for (var value : thread.getAsJsonArray("allowed_recipes")) {
             allowed.add(ResourceLocation.parse(string(value)));

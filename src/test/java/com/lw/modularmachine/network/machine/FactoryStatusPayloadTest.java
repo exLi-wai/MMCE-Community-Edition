@@ -1,6 +1,10 @@
 package com.lw.modularmachine.network.machine;
 
+import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
 import java.util.List;
+import io.netty.buffer.Unpooled;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -27,6 +31,14 @@ class FactoryStatusPayloadTest {
         0,
         List.of(idle, running));
 
+    var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+    try {
+      FactoryPayloadCodec.writeFactoryStatus(buffer, payload);
+      assertEquals(payload, FactoryPayloadCodec.readFactoryStatus(buffer));
+      assertEquals(0, buffer.readableBytes());
+    } finally {
+      buffer.release();
+    }
     assertEquals(2, payload.threads().size());
     assertEquals(3, payload.threads().get(1).progress());
   }
@@ -46,19 +58,17 @@ class FactoryStatusPayloadTest {
         0,
         Integer.MAX_VALUE,
         Long.MAX_VALUE,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
+        new Display(1, 0, 0),
+        new Display(1, 0, 0),
+        new Display(1, 0, 0),
         "IDLE",
         "NONE",
         0,
         new UUID(0, 0),
         "",
         0,
-        0);
+        0,
+        "");
     assertEquals(Integer.MAX_VALUE, thread.parallelLimit());
     assertEquals(Long.MAX_VALUE, thread.upgradeRevision());
   }
@@ -72,18 +82,16 @@ class FactoryStatusPayloadTest {
         0,
         1,
         0,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
+        new Display(1, 0, 0),
+        new Display(21474836, 49, 0),
+        new Display(1, 7, 301),
         "RUNNING",
         "NONE",
         0,
         runId,
         runState,
         progress,
-        duration);
+        duration,
+        "");
   }
 }

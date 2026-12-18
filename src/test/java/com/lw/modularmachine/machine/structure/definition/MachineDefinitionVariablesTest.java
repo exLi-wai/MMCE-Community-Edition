@@ -41,6 +41,19 @@ class MachineDefinitionVariablesTest {
         variables.expandParts(root, "literal.json").getAsJsonArray("parts").get(0).getAsJsonObject()
             .getAsJsonArray("block"));
   }
+  @Test
+  void expandsLastVariableOfLargeFile() {
+    var source = new JsonObject();
+    for (int index = 0; index < 4097; index++) {
+      source.addProperty("v" + index, "example:block_" + index);
+    }
+    var variables = MachineDefinitionVariables.parse(source, "large.var.json");
+    var root = JsonParser.parseString("""
+        {"parts":[{"offset":[1,0,0],"block":"v4096"}]}
+        """).getAsJsonObject();
+    var part = variables.expandParts(root, "machine.json").getAsJsonArray("parts").get(0).getAsJsonObject();
+    assertEquals("example:block_4096", part.getAsJsonArray("block").get(0).getAsString());
+  }
 
   @Test
   void stringAndArrayVariablesExpandBlockCandidates() {

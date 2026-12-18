@@ -62,7 +62,7 @@ final class RecipeSearchFailureLedger {
   }
 
   long maximumBytes() {
-    return firstBlocked.maximumBytes() + nextBlocked.maximumBytes() + (long) (eligible.size() + satisfied.size()) / 8;
+    return firstBlocked.maximumBytes() + nextBlocked.maximumBytes() + ((long) eligible.size() + satisfied.size()) / 8;
   }
 
   /** Catalog-owned initial state for an empty inventory. */
@@ -152,6 +152,7 @@ final class RecipeSearchFailureLedger {
     private final Iterator<ItemResourceKey> newKeys;
     private final BitSet dirty = new BitSet();
     private final BitSet lost = new BitSet();
+    private it.unimi.dsi.fastutil.ints.IntIterator losing;
     private List<StartupItemIndex.Threshold> thresholds = List.of();
     private int cursor;
     private int end;
@@ -181,6 +182,8 @@ final class RecipeSearchFailureLedger {
         } else if (waking != 0) {
           dirty.set(waking - 1);
           waking = next.nextBlocked.get(waking - 1);
+        } else if (losing != null && losing.hasNext()) {
+          lost.set(losing.nextInt());
         } else if (cursor < end) {
           var threshold = thresholds.get(cursor++);
           next.satisfied.set(threshold.id, increasing);
@@ -188,7 +191,7 @@ final class RecipeSearchFailureLedger {
             waking = next.firstBlocked.get(threshold.id);
             next.firstBlocked.set(threshold.id, 0);
           } else {
-            threshold.includeRanks(lost);
+            losing = threshold.ranks();
           }
         } else if (oldKeys.hasNext()) {
           var key = oldKeys.next();

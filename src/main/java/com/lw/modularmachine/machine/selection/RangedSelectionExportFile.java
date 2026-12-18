@@ -20,7 +20,6 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -47,10 +46,28 @@ import net.minecraft.resources.ResourceLocation;
 public final class RangedSelectionExportFile {
   private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
   private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT);
-  private static final int MAX_COLLISIONS = 10_000;
-  private static final int MAX_BASE_NAME_LENGTH = 96;
-  private static final int MAX_TARGET_NAME_LENGTH = MAX_BASE_NAME_LENGTH + 1 + Integer.toString(MAX_COLLISIONS)
-      .length();
+  public static final int MAX_BASE_NAME_LENGTH = 96;
+  public static final int MAX_TARGET_NAME_LENGTH = MAX_BASE_NAME_LENGTH + 1 + Long.toString(Long.MAX_VALUE).length();
+
+  public static final int MAX_BASE_INPUT_LENGTH = MAX_BASE_NAME_LENGTH + ".json".length();
+  public static final int MAX_TARGET_INPUT_LENGTH = MAX_TARGET_NAME_LENGTH + ".json".length();
+
+  /**
+   * Validate a normalized wire or filesystem stem without stripping a second
+   * extension.
+   */
+  public static void validateStem(String name, boolean append) {
+    validateName(name, append ? MAX_TARGET_NAME_LENGTH : MAX_BASE_NAME_LENGTH);
+  }
+
+  static String numberedName(String base, long suffix) {
+    validateStem(base, false);
+    if (suffix < 0) {
+      throw new IllegalArgumentException("Invalid filename suffix");
+    }
+
+    return suffix == 0 ? base : base + "_" + suffix;
+  }
 
   public record Saved(Path file, String name) {
   }
@@ -123,21 +140,11 @@ public final class RangedSelectionExportFile {
         }
         output.force(true);
       }
-      for (int collision = 0; collision <= MAX_COLLISIONS; collision++) {
-        String candidate = collision == 0 ? baseName : baseName + "_" + collision;
-        Path file = directory.resolve(candidate + ".json");
-        try {
-          // Publish only complete JSON to the reload directory, without replacing a file.
-          checkActive(active);
-          Files.createLink(file, temporary);
-        } catch (FileAlreadyExistsException occupied) {
-          continue;
-        }
-        published = true;
+      Path file = MachineDefinitionFileStore.publishNewExport(directory, temporary, baseName, active);
+      published = true;
+      String filename = file.getFileName().toString();
 
-        return new Saved(file, candidate);
-      }
-      throw new IOException("Too many exported previews already use this filename");
+      return new Saved(file, filename.substring(0, filename.length() - ".json".length()));
     } finally {
       try {
         Files.deleteIfExists(temporary);

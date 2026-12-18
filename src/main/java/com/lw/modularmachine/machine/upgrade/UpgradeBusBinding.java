@@ -17,7 +17,6 @@ import net.minecraft.resources.ResourceLocation;
  * server-owned.
  */
 public record UpgradeBusBinding(BlockPos controller, ResourceLocation machine) {
-  public static final int MAX_BINDINGS = 64;
 
   public UpgradeBusBinding {
     controller = controller.immutable();
@@ -31,9 +30,6 @@ public record UpgradeBusBinding(BlockPos controller, ResourceLocation machine) {
   }
 
   public static ListTag write(Collection<UpgradeBusBinding> bindings) {
-    if (bindings.size() > MAX_BINDINGS) {
-      throw new IllegalArgumentException("Upgrade bus binding limit exceeded");
-    }
     var result = new ListTag();
     for (var binding : ordered(bindings)) {
       var tag = new CompoundTag();
@@ -46,7 +42,7 @@ public record UpgradeBusBinding(BlockPos controller, ResourceLocation machine) {
   }
 
   public static Map<BlockPos, UpgradeBusBinding> read(ListTag values) {
-    if (values.size() > MAX_BINDINGS || !values.isEmpty() && values.getElementType() != Tag.TAG_COMPOUND) {
+    if (!values.isEmpty() && values.getElementType() != Tag.TAG_COMPOUND) {
       throw new IllegalArgumentException("Invalid upgrade bus binding list");
     }
     var result = new LinkedHashMap<BlockPos, UpgradeBusBinding>();

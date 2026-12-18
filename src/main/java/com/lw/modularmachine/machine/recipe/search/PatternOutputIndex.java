@@ -18,25 +18,21 @@ import net.minecraft.core.HolderLookup;
  * declaration.
  */
 final class PatternOutputIndex {
-  private static final int MAX_KEYS = 8192;
-  private static final int MAX_REFERENCES = 65_536;
 
   private record Output(PatternResourceKey key, long amount) {
   }
 
   private final Map<Output, IntArrayList> postings = new HashMap<>();
   private final BitSet fallback = new BitSet();
-  private int references;
-  private boolean full;
 
   PatternOutputIndex(CompiledRecipeSet<ItemResourceKey> recipes, Map<String, MachineRecipe> definitions, HolderLookup.Provider registries) {
     for (var entry : recipes.entries()) {
       var recipe = definitions.get(entry.recipe.id());
-      if (full
-          || recipe == null
+      if (recipe == null
           || StartupItemIndex.hasItemCallbacks(recipe)
           || !entry.recipe.interfaceInputs().isEmpty()
-          || recipe.ingredientArrays().inputs().stream().anyMatch(group -> group.optional() || !group.recipeModifiers().isEmpty())) {
+          || recipe.ingredientArrays().inputs().stream()
+              .anyMatch(group -> group.optional() || !group.recipeModifiers().isEmpty())) {
         fallback.set(entry.rank);
         continue;
       }
@@ -47,20 +43,9 @@ final class PatternOutputIndex {
       }
       for (var row : outputs.entrySet()) {
         var key = new Output(row.getKey(), row.getValue());
-        if (references == MAX_REFERENCES || postings.size() == MAX_KEYS && !postings.containsKey(key)) {
-          // Even a partially indexed rank is always included on overflow.
-          full = true;
-          fallback.set(entry.rank);
-          break;
-        }
         postings.computeIfAbsent(key, ignored -> new IntArrayList()).add(entry.rank);
-        references++;
       }
     }
-  }
-
-  boolean full() {
-    return full;
   }
 
   /**

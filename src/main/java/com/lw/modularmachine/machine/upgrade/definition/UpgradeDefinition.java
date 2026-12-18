@@ -37,7 +37,6 @@ public record UpgradeDefinition(
     ResourceLocation tickDataHandler,
     ResourceLocation finishDataHandler,
     ResourceLocation notificationHandler) {
-  public static final int MAX_COMPONENTS = 64;
   private static final Set<String> FIELDS = Set.of(
       "schema_version",
       "item",
@@ -136,9 +135,6 @@ public record UpgradeDefinition(
       throw new IllegalArgumentException("Completion upgrade data handler identifier is too long");
     }
     if (components != null) {
-      if (components.size() > MAX_COMPONENTS) {
-        throw new IllegalArgumentException("Too many upgrade item components");
-      }
       components = components.deepCopy();
     }
     if (effect.id().toString().length() > 256) {
@@ -153,7 +149,8 @@ public record UpgradeDefinition(
     if (notificationHandler != null && notificationHandler.toString().length() > 256) {
       throw new IllegalArgumentException("Upgrade notification handler identifier is too long");
     }
-    effect.snapshot(0);
+    // Only parallel additions cannot be compensated by another slot.
+    Math.addExact(1, effect.parallelAdd());
     if (recipeCheckHandler != null && recipeCheckHandler.toString().length() > 256) {
       throw new IllegalArgumentException("Recipe check upgrade handler identifier is too long");
     }
@@ -298,8 +295,8 @@ public record UpgradeDefinition(
       return List.of();
     }
     var value = root.get("fixed_modifiers");
-    if (!value.isJsonArray() || value.getAsJsonArray().size() > RecipeModifiers.MAX_RULES) {
-      throw new IllegalArgumentException("fixed_modifiers must be a bounded list");
+    if (!value.isJsonArray()) {
+      throw new IllegalArgumentException("fixed_modifiers must be a list");
     }
     var rules = new ArrayList<UpgradeModifierRule>();
     for (var element : value.getAsJsonArray()) {
@@ -330,8 +327,8 @@ public record UpgradeDefinition(
       return Set.of();
     }
     var value = root.get(field);
-    if (!value.isJsonArray() || value.getAsJsonArray().size() > UpgradeCompatibility.MAX_MACHINE_IDS) {
-      throw new IllegalArgumentException(field + " must be a bounded list of machine identifiers");
+    if (!value.isJsonArray()) {
+      throw new IllegalArgumentException(field + " must be a list of machine identifiers");
     }
     var machines = new LinkedHashSet<ResourceLocation>();
     for (var entry : value.getAsJsonArray()) {

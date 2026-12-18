@@ -46,7 +46,7 @@ public final class RecipeDeclarationBoundaryGameTests {
     // Only this isolated namespace needs enough distinct registered items for
     // the native byNameCodec; synthetic IDs alone would not test that path.
     event.register(Registries.ITEM, registry -> {
-      for (int index = 0; index <= IngredientArrayData.MAX_UNIFORM_ITEMS; index++) {
+      for (int index = 0; index <= 16_385; index++) {
         var item = new Item(new Item.Properties());
         registry.register(ResourceLocation.fromNamespaceAndPath("mmcece", "test_declaration_member_" + index), item);
         BOUNDARY_ITEMS.add(item);
@@ -86,56 +86,36 @@ public final class RecipeDeclarationBoundaryGameTests {
   @GameTest(template = "empty16")
   public static void kubejs_business_choice_boundary_is_distinct_from_large_matcher_members(GameTestHelper helper) {
     var primer = KubeJSIngredientArrayBuilder.newBuilder();
-    for (int index = 0; index < IngredientArrayData.MAX_ALTERNATIVES; index++) {
-      primer.addIngredient(new ItemStack(Items.IRON_INGOT));
+    for (int index = 0; index < 257; index++) {
+      primer.addIngredient(new ItemStack(Items.IRON_INGOT, index % 64 + 1));
     }
     var registries = helper.getLevel().registryAccess();
     var group = primer.snapshot(registries);
     helper.assertValueEqual(
         group.alternatives().size(),
-        256,
-        "KubeJS must preserve every one of the 256 business choices");
+        257,
+        "KubeJS must preserve every one of the 257 business choices");
     var ops = registries.createSerializationContext(JsonOps.INSTANCE);
     var encoded = IngredientArrayData.Group.CODEC.encodeStart(ops, group).getOrThrow();
     var restored = IngredientArrayData.Group.CODEC.parse(ops, encoded).getOrThrow();
     helper.assertValueEqual(
         restored.alternatives().size(),
-        256,
+        257,
         "Native codec must preserve the full legal business-choice boundary");
-    boolean rejected = false;
-    try {
-      primer.addIngredient(new ItemStack(Items.IRON_INGOT));
-    } catch (IllegalArgumentException expected) {
-      rejected = true;
-    }
-    helper.assertTrue(
-        rejected && primer.snapshot(registries).alternatives().size() == 256,
-        "KubeJS rejects the 257th business choice without truncating or replacing the accepted group");
-    encoded.getAsJsonObject().getAsJsonArray("alternatives")
-        .add(encoded.getAsJsonObject().getAsJsonArray("alternatives").get(0).deepCopy());
-    boolean codecRejected = false;
-    try {
-      IngredientArrayData.Group.CODEC.parse(ops, encoded).getOrThrow();
-    } catch (RuntimeException expected) {
-      codecRejected = true;
-    }
-    helper.assertTrue(codecRejected, "Native list-form codec cannot accept 257 distinct business rows");
+    helper.assertTrue(encoded.getAsJsonObject().get("alternatives").isJsonArray(), "Distinct amounts use list form");
+    helper.assertValueEqual(restored, group, "All candidate rules retain their order");
     var singleChoice = new IngredientArrayData.Group(List.of(uniformChoice(Items.IRON_INGOT)), 1, false, "");
-    var arrays = new IngredientArrayData(Collections.nCopies(IngredientArrayData.MAX_GROUPS, singleChoice));
+    var arrays = new IngredientArrayData(Collections.nCopies(65, singleChoice));
     var encodedGroups = IngredientArrayData.CODEC.encodeStart(ops, arrays).getOrThrow();
     helper.assertValueEqual(
         IngredientArrayData.CODEC.parse(ops, encodedGroups).getOrThrow().inputs().size(),
-        IngredientArrayData.MAX_GROUPS,
-        "The native registry-backed codec preserves all 64 input groups");
+        65,
+        "The native registry-backed codec preserves all 65 input groups");
     encodedGroups.getAsJsonArray().add(encodedGroups.getAsJsonArray().get(0).deepCopy());
-    requireRejected(
-        helper,
-        () -> IngredientArrayData.CODEC.parse(ops, encodedGroups).getOrThrow(),
-        "The native codec rejects a 65th input group without changing the accepted declaration");
     helper.assertValueEqual(
-        arrays.inputs().size(),
-        IngredientArrayData.MAX_GROUPS,
-        "A rejected decode cannot partially replace the accepted immutable groups");
+        IngredientArrayData.CODEC.parse(ops, encodedGroups).getOrThrow().inputs().size(),
+        66,
+        "All appended input groups survive decoding");
     helper.succeed();
   }
 
@@ -177,10 +157,10 @@ public final class RecipeDeclarationBoundaryGameTests {
   public static void compressed_registered_items_round_trip_at_both_large_boundaries(GameTestHelper helper) {
     helper.assertValueEqual(
         BOUNDARY_ITEMS.size(),
-        IngredientArrayData.MAX_UNIFORM_ITEMS + 1,
+        16_386,
         "The isolated test namespace must register distinct native codec candidates");
     var ops = helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE);
-    for (int size : List.of(257, IngredientArrayData.MAX_UNIFORM_ITEMS)) {
+    for (int size : List.of(257, 16_385)) {
       var choices = BOUNDARY_ITEMS.subList(0, size).stream().map(RecipeDeclarationBoundaryGameTests::uniformChoice)
           .toList();
       var source = new IngredientArrayData.Group(choices, 1, false, "");
@@ -195,44 +175,34 @@ public final class RecipeDeclarationBoundaryGameTests {
           source.equals(restored),
           "Every distinct registered item and its input rule must survive, members=" + size);
       var rejected = encoded.deepCopy().getAsJsonObject();
-      if (size == IngredientArrayData.MAX_UNIFORM_ITEMS) {
-        rejected.getAsJsonObject("alternatives").getAsJsonArray("remaining_items")
-            .add(BuiltInRegistries.ITEM.getKey(BOUNDARY_ITEMS.get(size)).toString());
-        requireRejected(
-            helper,
-            () -> IngredientArrayData.Group.CODEC.parse(ops, rejected).getOrThrow(),
-            "The compressed native codec rejects a 16385th distinct registered item");
-      }
+      rejected.getAsJsonObject("alternatives").getAsJsonArray("remaining_items")
+          .add(BuiltInRegistries.ITEM.getKey(BOUNDARY_ITEMS.getFirst()).toString());
+      requireRejected(
+          helper,
+          () -> IngredientArrayData.Group.CODEC.parse(ops, rejected).getOrThrow(),
+          "Compressed input cannot repeat an item");
     }
-    requireRejected(
-        helper,
-        () -> new IngredientArrayData.Group(
-            BOUNDARY_ITEMS.stream().map(RecipeDeclarationBoundaryGameTests::uniformChoice).toList(),
-            1,
-            false,
-            ""),
-        "The Java declaration rejects a 16385th distinct registered item");
     helper.succeed();
   }
 
   @GameTest(template = "empty16")
-  public static void registered_tag_and_native_union_keep_the_full_matcher_member_limit(GameTestHelper helper) {
+  public static void registered_tag_and_native_union_retain_large_snapshots(GameTestHelper helper) {
     helper.assertValueEqual(
         BOUNDARY_ITEMS.size(),
-        ItemInputMatcher.MAX_MEMBERS + 1,
+        16_386,
         "The isolated test namespace must include the legal boundary and its next registered member");
     var ops = helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE);
-    var items = BOUNDARY_ITEMS.subList(0, ItemInputMatcher.MAX_MEMBERS);
+    var items = BOUNDARY_ITEMS.subList(0, 16_385);
     var ingredient = Ingredient.of(items.stream().map(ItemStack::new).toArray(ItemStack[]::new));
     var captured = RecipeItemIngredients.capture(ingredient);
     helper.assertTrue(
-        captured instanceof ItemInputMatcher.AnyOf union && union.values().size() == ItemInputMatcher.MAX_MEMBERS,
-        "The native Ingredient must contain 16384 actual authoritative leaves, not 16384 recipe declarations");
+        captured instanceof ItemInputMatcher.AnyOf union && union.values().size() == 16_385,
+        "The native Ingredient must contain 16385 actual authoritative leaves, not 16385 recipe declarations");
     var group = KubeJSIngredientArrayBuilder.newBuilder().addIngredient(ingredient, (Number) 3)
         .snapshot(helper.getLevel().registryAccess());
     helper.assertTrue(
         group.alternatives().size() == 1 && group.alternatives().getFirst().itemMatcher().equals(captured),
-        "A 16384-member native Ingredient remains one KubeJS business choice");
+        "A 16385-member native Ingredient remains one KubeJS business choice");
     var ids = items.stream().map(BuiltInRegistries.ITEM::getKey).toList();
     var tag = new ItemInputMatcher.Tag(ResourceLocation.parse("mmcece:test_declaration_snapshot"), ids);
     for (var matcher : List.of(captured, tag)) {
@@ -244,35 +214,9 @@ public final class RecipeDeclarationBoundaryGameTests {
       helper.assertTrue(
           restored.matches(new ItemStack(items.getFirst()))
               && restored.matches(new ItemStack(items.getLast()))
-              && !restored.matches(new ItemStack(BOUNDARY_ITEMS.get(ItemInputMatcher.MAX_MEMBERS))),
-          "Both ends of the legal snapshot match while the registered overflow member remains excluded");
-      var oversized = encoded.deepCopy().getAsJsonObject();
-      if (matcher instanceof ItemInputMatcher.Tag) {
-        oversized.getAsJsonArray("members")
-            .add(BuiltInRegistries.ITEM.getKey(BOUNDARY_ITEMS.get(ItemInputMatcher.MAX_MEMBERS)).toString());
-      } else {
-        var extra = ItemInputMatcher.CODEC.encodeStart(
-            ops,
-            new ItemInputMatcher.ItemId(
-                BuiltInRegistries.ITEM.getKey(BOUNDARY_ITEMS.get(ItemInputMatcher.MAX_MEMBERS))))
-            .getOrThrow();
-        oversized.getAsJsonArray("values").add(extra);
-      }
-      requireRejected(
-          helper,
-          () -> ItemInputMatcher.CODEC.parse(ops, oversized).getOrThrow(),
-          "Native matcher codec rejects the 16385th registered tag/OR member");
+              && !restored.matches(new ItemStack(BOUNDARY_ITEMS.get(16_385))),
+          "Both ends of the legal snapshot match while the registered unrelated member remains excluded");
     }
-    var oversizedIngredient = Ingredient.of(BOUNDARY_ITEMS.stream().map(ItemStack::new).toArray(ItemStack[]::new));
-    requireRejected(
-        helper,
-        () -> RecipeItemIngredients.capture(oversizedIngredient),
-        "Native Ingredient capture rejects 16385 members");
-    requireRejected(
-        helper,
-        () -> KubeJSIngredientArrayBuilder.newBuilder().addIngredient(oversizedIngredient, (Number) 1)
-            .snapshot(helper.getLevel().registryAccess()),
-        "KubeJS snapshot cannot bypass the native matcher member limit");
     helper.succeed();
   }
 

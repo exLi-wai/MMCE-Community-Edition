@@ -9,7 +9,6 @@ import net.minecraft.server.MinecraftServer;
  * contract.
  */
 final class UpgradeHandlerRegistry<T> {
-  static final int MAX_HANDLERS = ServerCallbackRegistry.MAX_HANDLERS;
 
   private final ServerCallbackRegistry<T> handlers = new ServerCallbackRegistry<>(
       UpgradeCatalogService::invalidateDynamicEffects);

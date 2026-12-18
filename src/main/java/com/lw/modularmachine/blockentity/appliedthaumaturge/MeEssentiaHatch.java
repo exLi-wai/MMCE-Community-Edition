@@ -33,6 +33,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import java.util.List;
 
 public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGridNodeHost, IActionHost {
+  private static final int POLL_INTERVAL = 20;
   private static final IGridNodeListener<MeEssentiaHatch> NODE_LISTENER = new IGridNodeListener<>() {
     @Override
     public void onSaveChanges(MeEssentiaHatch hatch, IGridNode node) {
@@ -60,7 +61,7 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
 
   public MeEssentiaHatch(BlockPos position, BlockState state) {
     super(MachineRegistries.ME_ESSENTIA_ENTITY.get(), position, state,
-        !state.is(MachineRegistries.ME_ESSENTIA_OUTPUT.get()));
+        !state.is(MachineRegistries.ME_ESSENTIA_OUTPUT.get()), CAPACITY, POLL_INTERVAL);
     direct = state.is(MachineRegistries.ME_ESSENTIA_STOCK.get());
   }
 
@@ -286,7 +287,7 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
   public void tickHatch() {
     if (!mutable()
         || compensationReserved != 0
-        || Math.floorMod(level.getGameTime() + worldPosition.asLong(), 20) != 0) {
+        || Math.floorMod(level.getGameTime() + worldPosition.asLong(), POLL_INTERVAL) != 0) {
       return;
     }
     var inventory = inventory();
@@ -294,8 +295,7 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
       return;
     }
     boolean extracting = input && !direct;
-    var keys = stock.keys();
-    var id = extracting ? requested() : nextOutputKey(keys);
+    var id = extracting ? requested() : nextOutputKey(stock.keys());
     if (id == null) {
       return;
     }

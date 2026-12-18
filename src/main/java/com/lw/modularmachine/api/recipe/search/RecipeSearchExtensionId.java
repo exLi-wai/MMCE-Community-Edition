@@ -24,8 +24,8 @@ public record RecipeSearchExtensionId<D>(
     if (!resources.equals(contract.resources())) {
       throw new IllegalArgumentException("Search extension contract resources must match its type");
     }
-    if (resources.isEmpty() || resources.size() > 256) {
-      throw new IllegalArgumentException("A search extension needs bounded resource types");
+    if (resources.isEmpty()) {
+      throw new IllegalArgumentException("A search extension needs nonempty resource types");
     }
   }
 }

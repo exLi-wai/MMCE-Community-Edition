@@ -49,9 +49,6 @@ public final class ProjectionPayloads {
       position = position.immutable();
       states = List.copyOf(states);
       properties = List.copyOf(properties);
-      if (properties.size() > 64) {
-        throw new IllegalArgumentException("Too many preview constraints");
-      }
     }
 
     public boolean matches(BlockState actual) {
@@ -198,7 +195,7 @@ public final class ProjectionPayloads {
     var entries = new ArrayList<Entry>();
     for (int i = 0; i < size; i++) {
       int constraints = b.readVarInt();
-      if (constraints < 0 || constraints > 64) {
+      if (constraints < 0 || constraints > b.readableBytes()) {
         throw new IllegalArgumentException("Invalid preview constraints");
       }
       var properties = new ArrayList<String>();

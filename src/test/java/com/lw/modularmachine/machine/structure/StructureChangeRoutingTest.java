@@ -60,7 +60,7 @@ class StructureChangeRoutingTest {
         (position, part, rule, inverse) -> position.equals(origin.west()) ? CheckResult.MATCH : CheckResult.MISMATCH);
     assertTrue(matcher.matched());
     assertEquals(
-        0L,
+        java.util.Set.of(),
         watches.affected(origin, false),
         "The reserved owner anchor is not a repeated-component dependency");
     if (StructureChangeRouter.observesDynamicChange(origin, origin)) {

@@ -30,7 +30,7 @@ public record EmberRecipeData(java.util.List<BufferedAmountRecipeData.Amount> in
   };
 
   public static final MapCodec<EmberRecipeData> CODEC = Codec
-      .either(AMOUNT, BufferedAmountRecipeData.Amount.CODEC.listOf(0, BufferedAmountRecipeData.MAX_ROWS))
+      .either(AMOUNT, BufferedAmountRecipeData.Amount.CODEC.listOf())
       .xmap(
           value -> value.map(data -> data, EmberRecipeData::new),
           data -> com.mojang.datafixers.util.Either.right(data.inputs()))
@@ -52,8 +52,7 @@ public record EmberRecipeData(java.util.List<BufferedAmountRecipeData.Amount> in
 
   public EmberRecipeData {
     inputs = java.util.List.copyOf(inputs);
-    if (inputs.size() > BufferedAmountRecipeData.MAX_ROWS
-        || inputs.stream().anyMatch(row -> !supportsMicros(row.amount()))) {
+    if (inputs.stream().anyMatch(row -> !supportsMicros(row.amount()))) {
       throw new IllegalArgumentException("Ember input exceeds the supported range");
     }
   }

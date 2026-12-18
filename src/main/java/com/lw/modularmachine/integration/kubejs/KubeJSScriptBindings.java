@@ -1,5 +1,6 @@
 package com.lw.modularmachine.integration.kubejs;
 
+import com.lw.modularmachine.api.upgrade.UpgradeRatio;
 import com.lw.modularmachine.integration.kubejs.lifecycle.KubeJSRecipeLifecycleRegistration;
 import com.lw.modularmachine.integration.kubejs.machine.KubeJSBlockArrayBuilder;
 import com.lw.modularmachine.integration.kubejs.machine.KubeJSFactoryRecipeThread;
@@ -204,6 +205,8 @@ final class KubeJSScriptBindings {
     filter.allow(DynamicUpgrades.Context.class);
     filter.allow(DynamicUpgrades.Evaluator.class);
     filter.allow(UpgradeEntry.class);
+    filter.allow(UpgradeRatio.class);
+    filter.allow(UpgradeRatio.Display.class);
     filter.allow(UpgradeRecipeChecks.Context.class);
     filter.allow(UpgradeRecipeChecks.Checker.class);
     filter.allow(UpgradeRecipeChecks.Decision.class);

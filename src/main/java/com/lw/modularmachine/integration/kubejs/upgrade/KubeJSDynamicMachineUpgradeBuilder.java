@@ -8,7 +8,7 @@ public final class KubeJSDynamicMachineUpgradeBuilder {
   private KubeJSDynamicMachineUpgradeBuilder() {
   }
 
-  public static KubeJSUpgradeDeclarations.FixedUpgradeBuilder newBuilder(String name, String localizedName, float level, int maxStack) {
+  public static KubeJSUpgradeDeclarations.FixedUpgradeBuilder newBuilder(String name, String localizedName, float level, Object maxStack) {
     return KubeJSUpgradeDeclarations.active().newType(name, localizedName, level, maxStack, true);
   }
 }

@@ -2,6 +2,7 @@ package com.lw.modularmachine.machine.structure.definition;
 
 import static com.lw.modularmachine.machine.structure.definition.MachineDefinitionJson.*;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.machine.component.PortKind;
@@ -37,6 +38,20 @@ public final class MachineDefinitionParser {
   private MachineDefinitionParser() {
   }
 
+  /** Internal shared startup and reload validation, including generated keys. */
+  public static String translationKey(ResourceLocation id, JsonObject root) {
+    try {
+      if (!root.has("translation_key")) {
+        return MachineDefinition.defaultTranslationKey(id);
+      }
+      String key = string(root.get("translation_key"), id + ": $.translation_key");
+
+      return MachineDefinition.requireTranslationKey(id, key);
+    } catch (IllegalArgumentException invalid) {
+      throw new JsonParseException(invalid.getMessage(), invalid);
+    }
+  }
+
   /**
    * Server-thread convenience entry point; resource reload uses an explicit
    * snapshot.
@@ -58,6 +73,7 @@ public final class MachineDefinitionParser {
     Objects.requireNonNull(defaults, "defaults");
     String path = id + ": $";
     header(root, path);
+    String translation = translationKey(id, root);
     MachinePartParser.checkAlternativeBudget(Map.of(id, root));
     OrientationPolicy policy = orientationPolicy(root, path);
     List<Part> parts = MachinePartParser.parse(id, parts(root, path), path + ".parts", snapshot, false);
@@ -73,9 +89,6 @@ public final class MachineDefinitionParser {
       throw error(path + ".dynamic_patterns", "No common representable orientation for all dynamic templates");
     }
     compilation = compilation.restrict(allowedMask);
-    String translation = root.has("translation_key") ? string(
-        root.get("translation_key"),
-        path + ".translation_key") : "machine." + id.getNamespace() + "." + id.getPath();
     int maximumFactoryThreads = maximumFactoryThreads(root, path, defaults.maximumFactoryThreads());
     var factory = root.has("factory") ? FactoryThreadPreset
         .parse(root.get("factory"), path + ".factory", maximumFactoryThreads) : FactoryThreadPreset.defaults();

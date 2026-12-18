@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.search;
 
+import com.lw.modularmachine.machine.recipe.execution.RecipeOutputClaims;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
 import com.lw.modularmachine.machine.component.PortKind;
@@ -69,11 +70,12 @@ public final class ChemicalOutputLayout {
           var tank = tanks.get(index++);
           String selector = tank.selector();
           ids.add(tank.part());
-          spaces.add(new ResourceSnapshot.OutputSlot<>(
-              tank.chemical(),
-              tank.amount(),
-              Math.max(tank.amount(), tank.capacity()),
-              (key, limit) -> selector.equals(key.selector()) ? limit : 0L));
+          spaces.add(
+              new ResourceSnapshot.OutputSlot<>(
+                  tank.chemical(),
+                  tank.amount(),
+                  Math.max(tank.amount(), tank.capacity()),
+                  (key, limit) -> selector.equals(key.selector()) ? limit : 0L));
         }
       }
       if (complete()) {
@@ -101,7 +103,7 @@ public final class ChemicalOutputLayout {
     return new Planning(new ArrayList<>(), List.copyOf(requirements));
   }
   public Planning planClaims(List<RecipeCandidate.Output<ChemicalResourceKey>> claims) {
-    return new Planning(List.copyOf(claims), null);
+    return new Planning(claims instanceof RecipeOutputClaims.FrozenRows<?> ? claims : List.copyOf(claims), null);
   }
 
   public final class Planning {
@@ -142,8 +144,12 @@ public final class ChemicalOutputLayout {
         while (requirementIndex < requirements.size() && used < budget) {
           used++;
           var value = requirements.get(requirementIndex++);
-          claims.add(new RecipeCandidate.Output<>(
-              new ChemicalResourceKey(value.chemical(), value.selector()), value.amount(), false, value.ignoreOutputCheck()));
+          claims.add(
+              new RecipeCandidate.Output<>(
+                  new ChemicalResourceKey(value.chemical(), value.selector()),
+                  value.amount(),
+                  false,
+                  value.ignoreOutputCheck()));
         }
         if (requirementIndex < requirements.size() || used == budget) {
           return new RecipePlanner.SearchResult<>(status, Optional.empty(), used);
@@ -194,8 +200,11 @@ public final class ChemicalOutputLayout {
         }
       }
 
-      return new RecipePlanner.SearchResult<>(status,
-          status == RecipePlanner.Status.SELECTED ? Optional.of(selected) : Optional.empty(), used);
+      return new RecipePlanner.SearchResult<>(
+          status,
+          status == RecipePlanner.Status.SELECTED ? Optional.of(selected) : Optional.empty(),
+          used
+      );
     }
 
     public Map<String, ChemicalStackData> additions() {

@@ -26,8 +26,6 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
  * Internal backpack-only fluid placement. Live item handlers are never drained.
  */
 final class AssemblyFluidPlacement {
-  private static final int MAX_TANKS = 64;
-  private static final int MAX_IDENTITIES = 64;
 
   private record Debit(int slot, ItemStack expected, int units, List<ItemStack> containers) {
   }
@@ -46,83 +44,43 @@ final class AssemblyFluidPlacement {
       return PlacementOutcome.BUSY;
     }
     var fluids = PlacementMaterials.sourceFluids(part.states());
-    if (fluids.isEmpty()) {
+    if (preferred.isEmpty() || !fluids.contains(preferred.getFluid())) {
       return PlacementOutcome.MISSING;
     }
     var inventory = player.getInventory();
     var sources = new ArrayList<ItemStack>();
-    var identities = new ArrayList<FluidStack>();
-    boolean unsupported = false;
     for (var original : inventory.items) {
       boolean reserved = original.getComponentsPatch().isEmpty()
           && reservedBlocks.contains(original.getItem())
           && PlacementMaterials.automaticItem(original.getItem());
       sources.add(reserved ? ItemStack.EMPTY : original.copy());
-      if (reserved) {
-        continue;
-      }
-      if (original.isEmpty()) {
-        continue;
-      }
-      var copy = original.copyWithCount(1);
-      var handler = copy.getCapability(Capabilities.FluidHandler.ITEM);
-      if (handler == null) {
-        continue;
-      }
-      int tanks = handler.getTanks();
-      if (tanks < 0 || tanks > MAX_TANKS) {
-        unsupported = true;
-        continue;
-      }
-      for (int tank = 0; tank < tanks; tank++) {
-        var stored = handler.getFluidInTank(tank).copy();
-        if (stored.isEmpty()
-            || !fluids.contains(stored.getFluid())
-            || !FluidStack.isSameFluidSameComponents(preferred, stored)) {
-          continue;
-        }
-        if (identities.stream().anyMatch(identity -> FluidStack.isSameFluidSameComponents(identity, stored))) {
-          continue;
-        }
-        if (identities.size() >= MAX_IDENTITIES) {
-          unsupported = true;
-          continue;
-        }
-        identities.add(stored.copyWithAmount(FluidType.BUCKET_VOLUME));
-      }
     }
-    var outcome = unsupported ? PlacementOutcome.FLUID_CONTAINER : PlacementOutcome.MISSING;
-    for (var resource : identities) {
-      if (!current.getAsBoolean()
-          || !level.hasChunkAt(part.position())
-          || !PlacementMaterials.canReplace(part.states(), level.getBlockState(part.position()))) {
-        return PlacementOutcome.CHANGED;
-      }
-      var type = resource.getFluidType();
-      if (type.isVaporizedOnPlacement(level, part.position(), resource)) {
-        outcome = PlacementOutcome.FLUID_VAPORIZES;
-        continue;
-      }
-      var fluidState = type.getStateForPlacement(level, part.position(), resource);
-      var desired = type.getBlockForFluidState(level, part.position(), fluidState);
-      if (!fluidState.isSource() || desired.isAir() || desired.hasBlockEntity() || !part.matches(desired)) {
-        outcome = PlacementOutcome.INVALID_STATE;
-        continue;
-      }
-      if (!desired.canSurvive(level, part.position())) {
-        outcome = PlacementOutcome.SUPPORT;
-        continue;
-      }
-      if (!level.isUnobstructed(desired, part.position(), CollisionContext.of(player))) {
-        outcome = PlacementOutcome.COLLISION;
-        continue;
-      }
-      var plan = prepare(sources, resource);
-      if (plan != null) {
-        return commit(player, part, desired, plan, current);
-      }
+    var resource = preferred.copyWithAmount(FluidType.BUCKET_VOLUME);
+    if (!current.getAsBoolean()
+        || !level.hasChunkAt(part.position())
+        || !PlacementMaterials.canReplace(part.states(), level.getBlockState(part.position()))) {
+      return PlacementOutcome.CHANGED;
     }
-    return outcome;
+    var type = resource.getFluidType();
+    if (type.isVaporizedOnPlacement(level, part.position(), resource)) {
+      return PlacementOutcome.FLUID_VAPORIZES;
+    }
+    var fluidState = type.getStateForPlacement(level, part.position(), resource);
+    var desired = type.getBlockForFluidState(level, part.position(), fluidState);
+    if (!fluidState.isSource() || desired.isAir() || desired.hasBlockEntity() || !part.matches(desired)) {
+      return PlacementOutcome.INVALID_STATE;
+    }
+    if (!desired.canSurvive(level, part.position())) {
+      return PlacementOutcome.SUPPORT;
+    }
+    if (!level.isUnobstructed(desired, part.position(), CollisionContext.of(player))) {
+      return PlacementOutcome.COLLISION;
+    }
+    var plan = prepare(sources, resource);
+    if (plan != null) {
+      return commit(player, part, desired, plan, current);
+    }
+    return PlacementOutcome.MISSING;
   }
 
   /**
@@ -146,7 +104,7 @@ final class AssemblyFluidPlacement {
           break;
         }
         int tanks = handler.getTanks();
-        if (tanks < 0 || tanks > MAX_TANKS) {
+        if (tanks < 0) {
           break;
         }
         int before = remaining;
@@ -243,8 +201,7 @@ final class AssemblyFluidPlacement {
           original.getState(),
           desired,
           Block.UPDATE_ALL,
-          512
-      );
+          512);
       return PlacementOutcome.PLACED;
     } finally {
       try {

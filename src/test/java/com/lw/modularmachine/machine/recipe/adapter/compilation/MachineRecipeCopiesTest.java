@@ -126,13 +126,23 @@ class MachineRecipeCopiesTest {
   }
 
   @Test
-  void nestedCopyAllBoundsRetainedOmissionsAcrossTheGeneration() {
+  void nestedCopyAllRetainsOmissionsAcrossTheGeneration() {
+    assertTrue(nestedOmissions(15).recipes().isEmpty());
+  }
+
+  @Test
+  void repeatedDoublingStopsBeforeMaterializingMillionsOfDerivedIds() {
+    var failure = assertThrows(IllegalArgumentException.class, () -> nestedOmissions(20));
+    assertTrue(failure.getMessage().contains("expansion budget exceeded"));
+  }
+
+  private static RecipeAdapterImports.Generated nestedOmissions(int depth) {
     var machines = new LinkedHashMap<ResourceLocation, MachineDefinition>();
     machines.put(A, machine(A, "[]"));
     var skipped = ResourceLocation.parse("test:disabled");
     var source = A;
     var selected = skipped;
-    for (int level = 1; level <= 15; level++) {
+    for (int level = 1; level <= depth; level++) {
       var target = ResourceLocation.parse("test:level_" + level);
       machines.put(target, machine(target, """
           [{"id":"left","adapter":"%1$s"},{"id":"right","adapter":"%1$s"}]
@@ -145,17 +155,14 @@ class MachineRecipeCopiesTest {
         [{"id":"leaf","adapter":"%s","recipes":["%s"]}]
         """.formatted(source, selected)));
 
-    var failure = assertThrows(
-        IllegalArgumentException.class,
-        () -> RecipeAdapterImports.generate(
-            List.of(),
-            machines,
-            RegistryAccess.EMPTY,
-            NO_TAGS,
-            Map.of(),
-            Set.of(skipped),
-            Map.of(skipped, Set.of(A))));
-    assertTrue(failure.getMessage().contains("Too many retained omitted machine recipe copies"));
+    return RecipeAdapterImports.generate(
+        List.of(),
+        machines,
+        RegistryAccess.EMPTY,
+        NO_TAGS,
+        Map.of(),
+        Set.of(skipped),
+        Map.of(skipped, Set.of(A)));
   }
 
   @Test

@@ -84,9 +84,6 @@ public final class ControllerScriptState {
       throw new IllegalArgumentException("Invalid controller script state");
     }
     var values = data.getCompound("custom_modifiers");
-    if (values.size() > ControllerScriptDataValues.MAX_MODIFIERS) {
-      throw new IllegalArgumentException("Too many controller script modifiers");
-    }
     var modifiers = new LinkedHashMap<ResourceLocation, RecipeModifier>();
     for (String key : values.getAllKeys()) {
       var id = ResourceLocation.parse(key);

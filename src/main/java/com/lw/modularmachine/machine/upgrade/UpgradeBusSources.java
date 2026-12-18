@@ -241,7 +241,7 @@ public final class UpgradeBusSources {
   private Evaluation capture(ServerLevel server, long definitions, ResourceLocation machineId) {
     var captured = new ArrayList<Part>(parts.positions().size());
     var installed = new ArrayList<UpgradeRestrictions.Installed>();
-    var effects = new ArrayList<UpgradeSnapshot>();
+    var catalogs = new ArrayList<UpgradeCatalog>();
     boolean complete = true;
     boolean hasBus = false;
     boolean rulesValid = true;
@@ -264,7 +264,7 @@ public final class UpgradeBusSources {
       } else {
         installed.addAll(context.restrictions());
         if (context.valid()) {
-          effects.add(context.catalog().snapshot());
+          catalogs.add(context.catalog());
         } else {
           complete = false;
         }
@@ -276,7 +276,7 @@ public final class UpgradeBusSources {
       if (rulesValid) {
         restrictions = UpgradeRestrictions.evaluate(installed);
         if (complete && restrictions.valid()) {
-          var composed = effects.isEmpty() ? UpgradeSnapshot.identity(0) : UpgradeSnapshot.compose(effects);
+          var composed = UpgradeCatalog.compose(catalogs);
           return new Evaluation(hasBus, restrictions, composed);
         }
       }

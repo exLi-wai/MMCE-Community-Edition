@@ -46,9 +46,6 @@ public final class ResourceTypeRegistry {
     if (frozen != null) {
       throw new IllegalStateException("Resource type registration is closed");
     }
-    if (TYPES.size() >= 256) {
-      throw new IllegalArgumentException("Too many registered resource types");
-    }
     if (TYPES.putIfAbsent(type.id(), type) != null) {
       throw new IllegalArgumentException("Duplicate resource type: " + type.id());
     }

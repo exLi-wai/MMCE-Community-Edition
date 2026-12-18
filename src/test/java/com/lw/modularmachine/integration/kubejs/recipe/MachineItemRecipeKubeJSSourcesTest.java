@@ -250,7 +250,7 @@ class MachineItemRecipeKubeJSSourcesTest {
   }
 
   @Test
-  void recordsEveryOverflowIdInIdOrderWithoutCountingUnchangedOrOtherRecipes() {
+  void keepsAllChangedIdsWithoutCountingUnchangedOrOtherRecipes() {
     Map<ResourceLocation, JsonElement> live = new LinkedHashMap<>();
     var source = JsonParser.parseString(RECIPE);
     var unchanged = ResourceLocation.fromNamespaceAndPath("kubejs", "z_native");
@@ -271,8 +271,26 @@ class MachineItemRecipeKubeJSSourcesTest {
 
     var snapshot = RecipeScriptSources.snapshot(manager);
 
-    assertEquals(16_384, snapshot.declarations().size());
+    assertEquals(16_386, snapshot.declarations().size());
     assertTrue(snapshot.declarations().containsKey(ResourceLocation.fromNamespaceAndPath("kubejs", "recipe_0")));
-    assertEquals(Set.of(changed, overflow), snapshot.skippedIds());
+    assertTrue(snapshot.declarations().keySet().containsAll(Set.of(changed, overflow)));
+    assertTrue(snapshot.skippedIds().isEmpty());
+  }
+
+  @Test
+  void removedPaymentSurvivesTheScriptSnapshotForConditionalValidation() {
+    Map<ResourceLocation, JsonElement> live = new LinkedHashMap<>();
+    MachineItemRecipeKubeJSSources.capture(manager, live, ignored -> null);
+    live.put(ResourceLocation.parse("kubejs:accepted"), JsonParser.parseString(RECIPE));
+    var retired = JsonParser.parseString(RECIPE).getAsJsonObject();
+    retired.add("item_payments", JsonParser.parseString("""
+        {"fuels":[]}
+        """));
+    live.put(ResourceLocation.parse("kubejs:retired"), retired);
+    var snapshot = RecipeScriptSources.snapshot(manager);
+    assertEquals(2, snapshot.declarations().size());
+    assertTrue(
+        snapshot.declarations().get(ResourceLocation.parse("kubejs:retired")).getAsJsonObject()
+            .getAsJsonObject("item_payments").has("fuels"));
   }
 }

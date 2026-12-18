@@ -297,10 +297,6 @@ public final class MachineRecipeDisplay {
               recipe.inputs().get(tool.row()).displayStack().getHoverName(),
               tool.durability()));
     }
-    for (var fuel : recipe.itemPayments().fuels()) {
-      result.add(Component.translatable("jei.mmcece.machine_item.fuel", fuel.burnTime()));
-      result.add(selector(fuel.selector()));
-    }
     for (var row : recipe.triggeredResources().rows()) {
       Component name = switch (row.resource()) {
         case "item" -> row.item().orElseThrow().getHoverName();

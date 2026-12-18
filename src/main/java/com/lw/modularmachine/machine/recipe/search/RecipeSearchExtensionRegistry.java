@@ -236,9 +236,6 @@ public final class RecipeSearchExtensionRegistry {
       if (frozen != null) {
         throw new IllegalStateException("Recipe search extension registration is closed");
       }
-      if (registrations.size() >= 256) {
-        throw new IllegalArgumentException("Too many recipe search extensions");
-      }
       var encoded = type.codec().encodeStart(JsonOps.INSTANCE, Objects.requireNonNull(declaration, "declaration"))
           .getOrThrow();
       if (encoded.toString().length() > 65_536) {
@@ -436,16 +433,12 @@ public final class RecipeSearchExtensionRegistry {
           }
         }
       }
-      // Native rows plus alternative groups and other resource domains can
-      // exceed the public proof's leaf bound. A subset of necessary conditions
-      // remains sound; authoritative preparation still checks every source row.
       var conditions = new ArrayList<RecipeSearchCondition>();
       groups.forEach(row -> conditions.add(new RecipeSearchCondition.Item(row)));
       fluids.forEach(row -> conditions.add(new RecipeSearchCondition.Fluid(row)));
       chemicals.forEach(row -> conditions.add(new RecipeSearchCondition.Chemical(row)));
       energyPorts.forEach(row -> conditions.add(new RecipeSearchCondition.EnergyPort(row)));
-      return new RecipeSearchBinding(
-          RecipeSearchCondition.all(conditions.stream().limit(RecipeSearchBinding.MAX_GROUPS).toList()));
+      return new RecipeSearchBinding(RecipeSearchCondition.all(conditions));
     }
 
     private static void bindOrdinaryItems(RecipeCandidate<ItemResourceKey> candidate, MachineRecipe definition, ObjLongConsumer<RecipeSearchBinding.ItemGroup> groups) {

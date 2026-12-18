@@ -147,12 +147,12 @@ public final class PatternMatcherVectorGameTests {
   }
 
   @GameTest(template = "empty16")
-  public static void longPatternBalanceAndPhysicalFuelReuseTheirJointWitnessWithoutWriting(GameTestHelper helper) {
+  public static void longPatternBalanceAndPhysicalToolReuseTheirJointWitnessWithoutWriting(GameTestHelper helper) {
     var initial = RecipeResourceRegressionGameTests.build(helper, false);
     var level = helper.getLevel();
     var registries = level.registryAccess();
     var ordinary = (MachinePortBlockEntity) level.getBlockEntity(initial.owner().structurePosition().offset(-1, 0, 1));
-    ordinary.inventory().setStackInSlot(0, new ItemStack(Items.COAL, 2));
+    ordinary.inventory().setStackInSlot(0, new ItemStack(Items.IRON_PICKAXE));
     var providerPosition = initial.owner().structurePosition().offset(5, 0, 0);
     level.setBlockAndUpdate(providerPosition, MachineRegistries.ME_PATTERN_PROVIDER.get().defaultBlockState());
     var provider = (PatternProviderBlockEntity) level.getBlockEntity(providerPosition);
@@ -174,8 +174,9 @@ public final class PatternMatcherVectorGameTests {
     provider.publishResourceChange();
     var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":5,
-         "inputs":[{"ingredient":{"kind":"item","id":"minecraft:iron_ingot"},"amount":2}],
-         "item_payments":{"fuels":[{"burn_time":100}]},
+         "inputs":[{"ingredient":{"kind":"item","id":"minecraft:iron_ingot"},"amount":2},
+           {"stack":{"id":"minecraft:iron_pickaxe"},"amount":1}],
+         "item_payments":{"tools":[{"row":1,"durability":1}]},
          "outputs":[{"stack":{"id":"minecraft:diamond"},"amount":1}]}
         """).getAsJsonObject(), registries));
     var original = patternTicket(RecipeExecutionTicket.capture(initial.owner()).orElseThrow(), provider, declaration);
@@ -184,9 +185,9 @@ public final class PatternMatcherVectorGameTests {
     try {
       helper.assertValueEqual(cursor.advance(0), 0, "A joint pattern proof still observes the empty budget");
       cursor.advance(8192);
-      helper.assertTrue(cursor.complete(), "Joint long pattern and physical fuel proof completes");
+      helper.assertTrue(cursor.complete(), "Joint long pattern and physical tool proof completes");
       allocation = cursor.allocation().orElseThrow();
-      helper.assertTrue(allocation.paymentWitness() != null, "The joint allocation carries its fuel witness");
+      helper.assertTrue(allocation.paymentWitness() != null, "The joint allocation carries its tool witness");
       var selected = allocation.reservedSlices();
       helper.assertTrue(
           selected.size() == 1 && selected.getFirst().port().patternInput() && selected.getFirst().count() == 2,
@@ -202,15 +203,15 @@ public final class PatternMatcherVectorGameTests {
     var changes = new HashMap<String, NonNullList<ItemStack>>();
     helper.assertTrue(
         RecipeItemPayments.apply(fresh, recipe, 1, true, 42, changes, allocation),
-        "A fresh equivalent pattern scope and physical fuel accept the complete selected witness");
+        "A fresh equivalent pattern scope and physical tool accept the complete selected witness");
     helper.assertValueEqual(
-        changes.values().iterator().next().getFirst().getCount(),
+        changes.values().iterator().next().getFirst().getDamageValue(),
         1,
-        "Only a detached one-coal fuel payment is prepared");
+        "Only a detached one-durability tool payment is prepared");
     helper.assertValueEqual(
-        ordinary.inventory().getStackInSlot(0).getCount(),
-        2,
-        "Joint preparation does not mutate physical fuel inventory");
+        ordinary.inventory().getStackInSlot(0).getDamageValue(),
+        0,
+        "Joint preparation does not mutate physical tool inventory");
     helper.assertValueEqual(
         provider.state().current(0).orElseThrow().resources().unowned().get(iron),
         supplied,
@@ -234,7 +235,7 @@ public final class PatternMatcherVectorGameTests {
     helper.assertFalse(
         RecipeItemPayments.apply(otherScope, recipe, 1, true, 42, changes, allocation),
         "An equally funded identical declaration in another provider slot cannot reuse selected addresses");
-    helper.assertTrue(changes.isEmpty(), "A different receipt container prepares no physical fuel payment");
+    helper.assertTrue(changes.isEmpty(), "A different receipt container prepares no physical tool payment");
     var unchangedScope = patternTicket(
         RecipeExecutionTicket.capture(initial.owner()).orElseThrow(),
         provider,
@@ -253,7 +254,7 @@ public final class PatternMatcherVectorGameTests {
     helper.assertFalse(
         RecipeItemPayments.apply(reduced, recipe, 1, true, 42, changes, allocation),
         "A fresh share below the reserved two-item quantity rejects the old witness");
-    helper.assertTrue(changes.isEmpty(), "Rejected reduced stock prepares no physical fuel replacement");
+    helper.assertTrue(changes.isEmpty(), "Rejected reduced stock prepares no physical tool replacement");
     helper.assertValueEqual(
         provider.state().current(0).orElseThrow().resources().unowned().get(iron),
         1L,
@@ -269,11 +270,11 @@ public final class PatternMatcherVectorGameTests {
     helper.assertFalse(
         RecipeItemPayments.apply(changed, recipe, 1, true, 42, changes, allocation),
         "A different fresh exact pattern key cannot pay the selected ordinary row");
-    helper.assertTrue(changes.isEmpty(), "Rejected exact key prepares no physical fuel replacement");
+    helper.assertTrue(changes.isEmpty(), "Rejected exact key prepares no physical tool replacement");
     helper.assertValueEqual(
-        ordinary.inventory().getStackInSlot(0).getCount(),
-        2,
-        "All rejected preparations preserve the original physical fuel");
+        ordinary.inventory().getStackInSlot(0).getDamageValue(),
+        0,
+        "All rejected preparations preserve the original physical tool");
     helper.assertValueEqual(
         provider.state().current(0).orElseThrow().resources().unowned().get(gold),
         supplied,

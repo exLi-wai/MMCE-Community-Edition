@@ -42,7 +42,7 @@ public final class UpgradeEvents {
       Objects.requireNonNull(busPosition, "busPosition");
       Objects.requireNonNull(effect, "effect");
       Objects.requireNonNull(itemData, "itemData");
-      if (slot < 0 || slot >= UpgradeCatalog.MAX_SLOTS || count < 1 || count > 256) {
+      if (slot < 0 || slot >= UpgradeCatalog.MAX_SLOTS || count < 1) {
         throw new IllegalArgumentException("Invalid upgrade event source");
       }
       busPosition = busPosition.immutable();

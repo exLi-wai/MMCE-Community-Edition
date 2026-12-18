@@ -69,6 +69,7 @@ public final class MachineConfig {
   public static final Map<String, ModConfigSpec.IntValue> UPGRADE_BUS_SLOTS;
   private static final Map<EmberHatchTier, ModConfigSpec.IntValue> EMBER_CAPACITIES;
   private static final Map<StarlightInputTier, ModConfigSpec.IntValue> STARLIGHT_CAPACITIES;
+  private static final ModConfigSpec.IntValue ESSENTIA_INPUT_SUCTION;
   private static final ModConfigSpec.IntValue ESSENTIA_OUTPUT_CAPACITY;
   private static final ModConfigSpec.ConfigValue<String> ESSENTIA_OUTPUT_FULL_ACTION;
   private static final ModConfigSpec.IntValue SPARK_MANA_CAPACITY;
@@ -208,6 +209,9 @@ public final class MachineConfig {
     builder.pop();
 
     builder.translation("mmcece.config.addon_hatch").push("addon_hatch");
+    ESSENTIA_INPUT_SUCTION = builder.translation("mmcece.config.addon_hatch.essentia_input_suction").comment(
+        "Suction strength advertised by the ordinary essentia input hatch and used to check adjacent pipe thresholds.")
+        .worldRestart().defineInRange("essentia_input_suction", 64, 1, Integer.MAX_VALUE);
     ESSENTIA_OUTPUT_CAPACITY = addonCapacity(
         builder,
         "essentia_output",
@@ -343,6 +347,10 @@ public final class MachineConfig {
 
   public static long energyHatchTransfer(HatchTier tier) {
     return energyValue(ENERGY_HATCH_TRANSFER, tier, tier.transferLimit());
+  }
+
+  public static int essentiaInputSuction() {
+    return SPEC.isLoaded() ? ESSENTIA_INPUT_SUCTION.get() : ESSENTIA_INPUT_SUCTION.getDefault();
   }
 
   public static int essentiaOutputCapacity() {

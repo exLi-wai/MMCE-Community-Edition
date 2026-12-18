@@ -62,11 +62,6 @@ public final class SmeltingRecipeAdapter implements MachineRecipeAdapter {
         builder = context.builder(source.id(), only.getKey().toString(), recipe.getCookingTime())
             .itemInputIgnoringComponents(only.getValue(), 1);
       } else {
-        if (candidates.size() > IngredientArrayData.MAX_UNIFORM_ITEMS) {
-          throw new IllegalArgumentException(
-              source.id() + ": Smelting input has " + candidates
-                  .size() + " distinct items; maximum is " + IngredientArrayData.MAX_UNIFORM_ITEMS);
-        }
         var matcher = RecipeItemIngredients.capture(ingredient).resolveTags(context.tags());
         var alternatives = List.of(itemChoice(candidates.firstEntry().getValue()).withMatcher(matcher));
         builder = context.builder(source.id(), "", recipe.getCookingTime())
@@ -98,8 +93,7 @@ public final class SmeltingRecipeAdapter implements MachineRecipeAdapter {
         List.of(),
         1,
         1,
-        "item"
-    );
+        "item");
   }
 
   private static void collect(Ingredient ingredient, RecipeAdapterContext context, ResourceLocation source, TreeMap<ResourceLocation, ItemStack> candidates, Set<Ingredient> active, int depth) {

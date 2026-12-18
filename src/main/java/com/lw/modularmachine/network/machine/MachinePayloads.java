@@ -1,5 +1,7 @@
 package com.lw.modularmachine.network.machine;
 
+import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
+import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
 import com.lw.modularmachine.api.component.ResourceType;
 import static com.lw.modularmachine.network.machine.MachinePayloadText.requireText;
 import com.lw.modularmachine.ModularMachine;
@@ -27,7 +29,7 @@ import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 
 /** Versioned, bounded controller state payloads for menus and observers. */
 public final class MachinePayloads {
-  public static final int PROTOCOL_VERSION = 4;
+  public static final int PROTOCOL_VERSION = 5;
   public static final int RESOURCE_PROTOCOL_VERSION = 4;
   public static final int MAX_SHORTAGES = 8;
   public static final int MAX_TEXT_LENGTH = 512;
@@ -257,12 +259,9 @@ public final class MachinePayloads {
       int priority,
       int parallelLimit,
       long upgradeRevision,
-      int speedNumerator,
-      int speedDenominator,
-      int energyNumerator,
-      int energyDenominator,
-      int fluidNumerator,
-      int fluidDenominator,
+      Display speed,
+      Display energy,
+      Display fluid,
       String state,
       String reason,
       long revision,
@@ -271,11 +270,6 @@ public final class MachinePayloads {
       int progress,
       int duration,
       String recipeFailureMessage) {
-    public FactoryStatusThread(String threadId, ResourceLocation machineId, ResourceLocation lockedRecipe, boolean enabled, int priority, int parallelLimit, long upgradeRevision, int speedNumerator, int speedDenominator, int energyNumerator, int energyDenominator, int fluidNumerator, int fluidDenominator, String state, String reason, long revision, UUID runId, String runState, int progress, int duration) {
-      this(threadId, machineId, lockedRecipe, enabled, priority, parallelLimit, upgradeRevision, speedNumerator,
-          speedDenominator, energyNumerator, energyDenominator, fluidNumerator, fluidDenominator, state, reason,
-          revision, runId, runState, progress, duration, "");
-    }
     public FactoryStatusThread {
       requireText(recipeFailureMessage);
       if (threadId == null
@@ -284,12 +278,10 @@ public final class MachinePayloads {
           || priority < FactoryThreadState.MIN_PRIORITY
           || priority > FactoryThreadState.MAX_PRIORITY
           || parallelLimit < 1
-          || speedNumerator < 1
-          || speedDenominator < 1
-          || energyNumerator < 1
-          || energyDenominator < 1
-          || fluidNumerator < 1
-          || fluidDenominator < 1
+          || speed == null
+          || speed.exceeds(UpgradeSnapshot.MAX_SPEED_STEPS_PER_TICK)
+          || energy == null
+          || fluid == null
           || upgradeRevision < 0
           || state == null
           || reason == null

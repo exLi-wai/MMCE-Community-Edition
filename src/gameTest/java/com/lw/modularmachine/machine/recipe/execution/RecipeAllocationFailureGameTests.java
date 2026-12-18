@@ -75,7 +75,7 @@ public final class RecipeAllocationFailureGameTests {
           "A proved lower count needed another nested admission budget");
       helper.assertTrue(
           fixture.input().inventory().getStackInSlot(0).getCount() == 8,
-          "Read-only input admission consumed physical fuel");
+          "Read-only input admission consumed physical coal");
       helper.succeed();
     });
   }
@@ -83,7 +83,7 @@ public final class RecipeAllocationFailureGameTests {
   @GameTest(templateNamespace = "mmcece_chemical_search_binding", template = "empty16", batch = "allocation_failure", timeoutTicks = 100)
   public static void ordinaryParallelAdmissionResumesOnLaterGameTicks(GameTestHelper helper) {
     withFixture(helper, false, fixture -> {
-      var fixed = fixedInputFuelFixture(helper, fixture);
+      var fixed = fixedInputFixture(helper, fixture);
       var plan = inputPlan(fixed);
       int first = plan.prepareParallel(fixed.definition(), 8, 1);
       helper.assertTrue(
@@ -103,7 +103,7 @@ public final class RecipeAllocationFailureGameTests {
   @GameTest(templateNamespace = "mmcece_chemical_search_binding", template = "empty16", batch = "allocation_failure", timeoutTicks = 100)
   public static void factoryInputAdmissionResumesOnLaterGameTicks(GameTestHelper helper) {
     withFixture(helper, true, fixture -> {
-      var fixed = fixedInputFuelFixture(helper, fixture);
+      var fixed = fixedInputFixture(helper, fixture);
       var plan = inputPlan(fixed);
       helper.assertTrue(
           !plan.prepareInputLimit(8, 1).complete(),
@@ -157,12 +157,10 @@ public final class RecipeAllocationFailureGameTests {
   }
 
   @GameTest(templateNamespace = "mmcece_chemical_search_binding", template = "empty16", batch = "allocation_failure", timeoutTicks = 100)
-  public static void ordinaryAdmissionKeepsFixedInputAndAggregatedFuelCosts(GameTestHelper helper) {
+  public static void ordinaryAdmissionKeepsFixedInput(GameTestHelper helper) {
     withFixture(helper, false, fixture -> {
-      var fixed = fixedInputFuelFixture(helper, fixture);
-      helper.assertTrue(
-          inputLimit(helper, inputPlan(fixed), 8) == 8,
-          "Ordinary aggregate multiplied its fixed input or per-run fuel packing");
+      var fixed = fixedInputFixture(helper, fixture);
+      helper.assertTrue(inputLimit(helper, inputPlan(fixed), 8) == 8, "Ordinary aggregate multiplied its fixed input");
       helper.assertTrue(
           fixture.input().inventory().getStackInSlot(0).getCount() == 8,
           "Ordinary input capacity probe paid resources");
@@ -171,13 +169,11 @@ public final class RecipeAllocationFailureGameTests {
   }
 
   @GameTest(templateNamespace = "mmcece_chemical_search_binding", template = "empty16", batch = "allocation_failure", timeoutTicks = 100)
-  public static void factoryAdmissionKeepsIndependentInputAndFuelCosts(GameTestHelper helper) {
+  public static void factoryAdmissionKeepsIndependentInput(GameTestHelper helper) {
     withFixture(helper, true, fixture -> {
-      var fixed = fixedInputFuelFixture(helper, fixture);
+      var fixed = fixedInputFixture(helper, fixture);
       var plan = inputPlan(fixed);
-      helper.assertTrue(
-          inputLimit(helper, plan, 8) == 4,
-          "Factory independent runs shared fixed inputs or discarded fuel excess across runs");
+      helper.assertTrue(inputLimit(helper, plan, 8) == 4, "Factory independent runs shared fixed inputs");
       var smaller = plan.prepareInputLimit(3, 0);
       helper.assertTrue(
           smaller.complete() && smaller.maximum() == 3 && smaller.workUsed() == 0,
@@ -192,8 +188,7 @@ public final class RecipeAllocationFailureGameTests {
   @GameTest(templateNamespace = "mmcece_chemical_search_binding", template = "empty16", batch = "allocation_failure", timeoutTicks = 100)
   public static void ordinaryInputShortageWithoutSpecialPaymentsHasAFiniteCapacity(GameTestHelper helper) {
     withFixture(helper, false, fixture -> {
-      var source = fixedFuelRecipeSource();
-      source.remove("item_payments");
+      var source = coalRecipeSource();
       source.add("inputs", JsonParser.parseString("""
           [{"stack":{"id":"minecraft:coal"},"amount":2}]
           """));
@@ -218,31 +213,6 @@ public final class RecipeAllocationFailureGameTests {
           ((MachineControllerBlockEntity) fixture.ticket().owner()).runningRecipe().isEmpty(),
           "Ordinary-only capacity proof installed a paid run");
       helper.succeed();
-    });
-  }
-
-  @GameTest(templateNamespace = "mmcece_chemical_search_binding", template = "empty16", batch = "allocation_failure", timeoutTicks = 100)
-  public static void inputAdmissionDoesNotTurnTheFuelProofLimitIntoZeroCapacity(GameTestHelper helper) {
-    withFixture(helper, true, fixture -> {
-      var plan = inputPlan(fixture);
-      try {
-        for (int visit = 0; visit < 128; visit++) {
-          var progress = plan.prepareInputLimit(2049, 32);
-          helper.assertTrue(
-              progress.workUsed() <= 32 && !progress.complete(),
-              "An inconclusive fuel probe became a completed input capacity");
-        }
-      } catch (RecipeItemPayments.InconclusiveAllocationException failure) {
-        helper.assertTrue(
-            failure.kind() == RecipeItemPayments.InconclusiveAllocationException.Kind.FUEL,
-            "Input admission lost its typed fuel proof error");
-        helper.assertTrue(
-            fixture.input().inventory().getStackInSlot(0).getCount() == 8,
-            "Failed input capacity proof consumed physical fuel");
-        helper.succeed();
-        return;
-      }
-      helper.fail("Input admission did not surface the bounded fuel proof error");
     });
   }
 
@@ -310,7 +280,7 @@ public final class RecipeAllocationFailureGameTests {
       var search = fixture.search();
       helper.assertTrue(
           search.retainAllocationFailure(failure) && search.allocationInconclusive(),
-          "Search did not retain the terminal fuel proof");
+          "Search did not retain the terminal tool proof");
       var zero = search.advance(0);
       helper.assertTrue(
           zero.status() == RecipePlanner.Status.BUDGET_EXHAUSTED && zero.workUsed() == 0 && zero.plan().isEmpty(),
@@ -361,13 +331,13 @@ public final class RecipeAllocationFailureGameTests {
     withToolFixture(helper, false, fixture -> {
       var search = retain(helper, fixture);
       long revision = fixture.input().resourceRevision();
-      fixture.input().inventory().getStackInSlot(0).set(DataComponents.CUSTOM_NAME, Component.literal("changed fuel"));
+      fixture.input().inventory().getStackInSlot(0).set(DataComponents.CUSTOM_NAME, Component.literal("changed tool"));
       helper.assertTrue(
           fixture.input().resourceRevision() == revision,
           "Fixture did not exercise a component edit without a resource notification");
       expectChangedInputs(helper, search);
       helper.assertTrue(
-          Component.literal("changed fuel")
+          Component.literal("changed tool")
               .equals(fixture.input().inventory().getStackInSlot(0).get(DataComponents.CUSTOM_NAME)),
           "Retained failure recheck rewrote live item components");
       helper.succeed();
@@ -376,35 +346,36 @@ public final class RecipeAllocationFailureGameTests {
 
   @GameTest(templateNamespace = "mmcece_chemical_search_binding", template = "empty16", batch = "allocation_failure", timeoutTicks = 100)
   public static void inputModifierFailureDoesNotAcquireAStaticRetentionProof(GameTestHelper helper) {
-    withFixture(helper, false, fixture -> {
-      var source = JsonParser.parseString("""
-          {"machine":"mmcece:test_recipe_resources","duration":20,
-           "inputs":[{"stack":{"id":"minecraft:coal"},"amount":1}],
-           "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}],
-           "item_payments":{"fuels":[{"burn_time":100}]},
-           "item_callbacks":[{"io":"input","row":0,"modifiers":["test:dynamic_input"]}]}
-          """);
+    withToolFixture(helper, false, fixture -> {
+      var source = boundedStaticToolRecipeSource(true);
+      source.add("item_callbacks", JsonParser.parseString("""
+          [{"io":"input","row":0,"modifiers":["test:dynamic_input"]}]
+          """));
       var definition = MachineRecipe.CODEC.codec()
           .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), source).getOrThrow();
-      var failure = failCursor(helper, RecipeItemPayments.beginAllocation(fixture.ticket(), definition, 1025, false));
+      var failure = failCursor(
+          helper,
+          RecipeItemPayments.beginSelectedAllocation(
+              fixture.ticket(),
+              definition.compile(RECIPE, helper.getLevel().registryAccess()),
+              definition,
+              null));
       helper.assertTrue(!failure.retainable(), "Dynamic INPUT modifier received a static item proof");
       var search = fixture.search();
       helper.assertTrue(
           !search.retainAllocationFailure(failure) && !search.allocationInconclusive(),
           "Search retained an input-modifier proof without its dynamic context");
-      helper.assertTrue(
-          fixture.input().inventory().getStackInSlot(0).getCount() == 8,
-          "Dynamic proof retention check modified actual item inputs");
+      assertToolsUnchanged(helper, fixture);
       helper.succeed();
     });
   }
 
   @GameTest(templateNamespace = "mmcece_chemical_search_binding", template = "empty16", batch = "allocation_failure", timeoutTicks = 100)
   public static void dynamicBatchQuantityDoesNotAcquireAFixedDemandProof(GameTestHelper helper) {
-    withFixture(helper, false, fixture -> {
+    withToolFixture(helper, false, fixture -> {
       var candidate = fixture.definition().compile(RECIPE, helper.getLevel().registryAccess());
       var cursor = RecipeItemPayments
-          .beginBatchAllocation(fixture.ticket(), candidate, fixture.definition(), 1025, false, null);
+          .beginBatchAllocation(fixture.ticket(), candidate, fixture.definition(), 1, false, null);
       var failure = failCursor(helper, cursor);
       helper.assertTrue(
           !failure.retainable() && !fixture.search().retainAllocationFailure(failure),
@@ -412,7 +383,7 @@ public final class RecipeAllocationFailureGameTests {
       helper.assertTrue(failCursor(helper, cursor) == failure, "Terminal batch cursor reran the failed proof");
       var direct = failCursor(
           helper,
-          RecipeItemPayments.beginAllocation(fixture.ticket(), fixture.definition(), 1025, false));
+          RecipeItemPayments.beginAllocation(fixture.ticket(), fixture.definition(), 1, false));
       helper.assertTrue(
           !direct.retainable(),
           "An arbitrary-count allocation cursor was marked as a fixed selected-search proof");
@@ -647,10 +618,10 @@ public final class RecipeAllocationFailureGameTests {
     }
   }
 
-  private static Fixture fixedInputFuelFixture(GameTestHelper helper, Fixture fixture) {
-    var source = fixedFuelRecipeSource();
+  private static Fixture fixedInputFixture(GameTestHelper helper, Fixture fixture) {
+    var source = coalRecipeSource();
     source.add("inputs", JsonParser.parseString("""
-        [{"stack":{"id":"minecraft:coal"},"amount":1,"parallel_unaffected":true}]
+        [{"stack":{"id":"minecraft:coal"},"amount":2,"parallel_unaffected":true}]
         """));
     var definition = MachineRecipe.CODEC.codec()
         .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), source).getOrThrow();
@@ -673,7 +644,7 @@ public final class RecipeAllocationFailureGameTests {
     helper.runAfterDelay(2, () -> {
       settle(helper, original.owner());
       var ticket = RecipeExecutionTicket.captureForSearch(original.owner()).orElseThrow();
-      var source = fixedFuelRecipeSource();
+      var source = coalRecipeSource();
       var definition = MachineRecipe.CODEC.codec()
           .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), source).getOrThrow();
       var candidate = definition.compile(RECIPE, helper.getLevel().registryAccess());
@@ -733,11 +704,11 @@ public final class RecipeAllocationFailureGameTests {
     return search;
   }
 
-  private static JsonObject fixedFuelRecipeSource() {
+  private static JsonObject coalRecipeSource() {
     var source = JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":20,
-         "inputs":[],"outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}],
-         "item_payments":{"fuels":[{"burn_time":100}]}}
+         "inputs":[{"stack":{"id":"minecraft:coal"},"amount":1}],
+         "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}]}
         """).getAsJsonObject();
     return source;
   }
@@ -746,7 +717,7 @@ public final class RecipeAllocationFailureGameTests {
     var source = JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":20,
          "inputs":[],"outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}],
-         "item_payments":{"tools":[],"fuels":[]}}
+         "item_payments":{"tools":[]}}
         """).getAsJsonObject();
     var inputs = source.getAsJsonArray("inputs");
     var tools = source.getAsJsonObject("item_payments").getAsJsonArray("tools");
@@ -801,7 +772,7 @@ public final class RecipeAllocationFailureGameTests {
     } catch (RecipeItemPayments.InconclusiveAllocationException failure) {
       return failure;
     }
-    helper.fail("Bounded tool/fuel proof did not reach its explicit limit");
+    helper.fail("Bounded tool proof did not reach its explicit limit");
     throw new AssertionError("Missing bounded allocation failure");
   }
 

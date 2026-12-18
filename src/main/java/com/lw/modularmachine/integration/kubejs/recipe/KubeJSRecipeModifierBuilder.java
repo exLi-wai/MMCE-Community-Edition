@@ -1,11 +1,11 @@
 package com.lw.modularmachine.integration.kubejs.recipe;
 
+import com.lw.modularmachine.integration.kubejs.KubeJSNumbers;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import dev.latvian.mods.kubejs.script.KubeJSContext;
 import dev.latvian.mods.kubejs.script.ScriptType;
 import dev.latvian.mods.rhino.Context;
-import java.math.BigDecimal;
 import java.util.Objects;
 import net.minecraft.resources.ResourceLocation;
 
@@ -19,8 +19,9 @@ public final class KubeJSRecipeModifierBuilder {
     return new Builder();
   }
 
-  public static Builder create(Context context, String type, String io, Number value, Number operation, boolean affectChance) {
-    return newBuilder(context).setRequirementType(type).setIOType(io).setValue(value).setOperation(operation).isAffectChance(affectChance);
+  public static Builder create(Context context, String type, String io, Object value, Object operation, boolean affectChance) {
+    return newBuilder(context).setRequirementType(type).setIOType(io).setValue(value).setOperation(operation)
+        .isAffectChance(affectChance);
   }
 
   private static void requireServerScript(Context context) {
@@ -67,16 +68,9 @@ public final class KubeJSRecipeModifierBuilder {
       return this;
     }
 
-    public Builder setOperation(Number operation) {
+    public Builder setOperation(Object operation) {
       requireMutable();
-      Objects.requireNonNull(operation, "operation");
-      final int code;
-      try {
-        code = new BigDecimal(operation.toString()).intValueExact();
-      } catch (ArithmeticException | NumberFormatException invalid) {
-        throw new IllegalArgumentException("Recipe modifier operation requires 0 (add) or 1 (multiply)", invalid);
-      }
-      this.operation = switch (code) {
+      this.operation = switch (KubeJSNumbers.integer(operation, "operation", 0)) {
         case 0 -> RecipeModifier.Operation.ADD;
         case 1 -> RecipeModifier.Operation.MULTIPLY;
         default -> throw new IllegalArgumentException("Recipe modifier operation requires 0 (add) or 1 (multiply)");
@@ -84,14 +78,9 @@ public final class KubeJSRecipeModifierBuilder {
       return this;
     }
 
-    public Builder setValue(Number value) {
+    public Builder setValue(Object value) {
       requireMutable();
-      Objects.requireNonNull(value, "value");
-      double number = value.doubleValue();
-      if (!Double.isFinite(number)) {
-        throw new IllegalArgumentException("Recipe modifier value must be finite");
-      }
-      this.value = number;
+      this.value = KubeJSNumbers.coefficient(value);
       return this;
     }
 

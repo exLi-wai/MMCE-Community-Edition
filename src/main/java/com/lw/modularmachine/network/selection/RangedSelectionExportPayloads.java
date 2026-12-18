@@ -1,6 +1,8 @@
 package com.lw.modularmachine.network.selection;
 
 import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.machine.selection.RangedSelectionExportFile;
+import static com.lw.modularmachine.machine.selection.RangedSelectionExportFile.MAX_TARGET_NAME_LENGTH;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.selection.RangedSelectionExportService;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionFiles;
@@ -25,7 +27,6 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 public final class RangedSelectionExportPayloads {
   public static final int CHUNK_BYTES = 24 * 1024;
   public static final int MAX_BYTES = (int) MachineDefinitionFiles.MAX_FILE_BYTES;
-  private static final int MAX_NAME = 104;
   private static final int MAX_PATH = 4096;
   private static final CustomPacketPayload.Type<Begin> BEGIN = new CustomPacketPayload.Type<>(
       ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "ranged_selection_export_begin"));
@@ -53,7 +54,8 @@ public final class RangedSelectionExportPayloads {
       Objects.requireNonNull(dimension, "dimension");
       Objects.requireNonNull(name, "name");
       Objects.requireNonNull(orientation, "orientation");
-      if (name.length() > MAX_NAME || totalBytes <= 0 || totalBytes > MAX_BYTES) {
+      RangedSelectionExportFile.validateStem(name, append);
+      if (totalBytes <= 0 || totalBytes > MAX_BYTES) {
         throw new IllegalArgumentException("Invalid ranged selection export header");
       }
     }
@@ -115,9 +117,11 @@ public final class RangedSelectionExportPayloads {
       Objects.requireNonNull(name, "name");
       Objects.requireNonNull(path, "path");
       Objects.requireNonNull(message, "message");
+      if (state == State.SAVED || !name.isEmpty()) {
+        RangedSelectionExportFile.validateStem(name, true);
+      }
       if (nextOffset < 0
           || nextOffset > MAX_BYTES
-          || name.length() > MAX_NAME
           || path.length() > MAX_PATH
           || message.getString().length() > MAX_PATH) {
         throw new IllegalArgumentException("Invalid ranged selection export reply");
@@ -130,16 +134,18 @@ public final class RangedSelectionExportPayloads {
     }
   }
 
+  static final StreamCodec<RegistryFriendlyByteBuf, Begin> BEGIN_CODEC = StreamCodec
+      .of(RangedSelectionExportPayloads::writeBegin, RangedSelectionExportPayloads::readBegin);
+  static final StreamCodec<RegistryFriendlyByteBuf, Reply> REPLY_CODEC = StreamCodec
+      .of(RangedSelectionExportPayloads::writeReply, RangedSelectionExportPayloads::readReply);
+
   public static void register(RegisterPayloadHandlersEvent event) {
-    var registrar = event.registrar("1");
-    registrar.playToServer(
-        BEGIN,
-        StreamCodec.of(RangedSelectionExportPayloads::writeBegin, RangedSelectionExportPayloads::readBegin),
-        (payload, context) -> context.enqueueWork(() -> {
-          if (context.player() instanceof ServerPlayer player) {
-            RangedSelectionExportService.begin(player, payload);
-          }
-        }));
+    var registrar = event.registrar("2");
+    registrar.playToServer(BEGIN, BEGIN_CODEC, (payload, context) -> context.enqueueWork(() -> {
+      if (context.player() instanceof ServerPlayer player) {
+        RangedSelectionExportService.begin(player, payload);
+      }
+    }));
     registrar.playToServer(
         CHUNK,
         StreamCodec.of(RangedSelectionExportPayloads::writeChunk, RangedSelectionExportPayloads::readChunk),
@@ -157,10 +163,8 @@ public final class RangedSelectionExportPayloads {
             RangedSelectionExportService.cancel(player, payload.request());
           }
         }));
-    registrar.playToClient(
-        REPLY,
-        StreamCodec.of(RangedSelectionExportPayloads::writeReply, RangedSelectionExportPayloads::readReply),
-        (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)));
+    registrar
+        .playToClient(REPLY, REPLY_CODEC, (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)));
   }
 
   public static void setReceiver(Consumer<Reply> value) {
@@ -186,7 +190,7 @@ public final class RangedSelectionExportPayloads {
   private static void writeBegin(RegistryFriendlyByteBuf buffer, Begin value) {
     buffer.writeUUID(value.request());
     buffer.writeResourceLocation(value.dimension());
-    buffer.writeUtf(value.name(), MAX_NAME);
+    buffer.writeUtf(value.name(), MAX_TARGET_NAME_LENGTH);
     buffer.writeBoolean(value.append());
     buffer.writeEnum(value.orientation().front());
     buffer.writeByte(value.orientation().roll());
@@ -197,7 +201,7 @@ public final class RangedSelectionExportPayloads {
     return new Begin(
         buffer.readUUID(),
         buffer.readResourceLocation(),
-        buffer.readUtf(MAX_NAME),
+        buffer.readUtf(MAX_TARGET_NAME_LENGTH),
         buffer.readBoolean(),
         MachineOrientation.of(buffer.readEnum(Direction.class), buffer.readUnsignedByte()),
         buffer.readVarInt());
@@ -217,7 +221,7 @@ public final class RangedSelectionExportPayloads {
     buffer.writeUUID(value.request());
     buffer.writeEnum(value.state());
     buffer.writeVarInt(value.nextOffset());
-    buffer.writeUtf(value.name(), MAX_NAME);
+    buffer.writeUtf(value.name(), MAX_TARGET_NAME_LENGTH);
     buffer.writeUtf(value.path(), MAX_PATH);
     ComponentSerialization.STREAM_CODEC.encode(buffer, value.message());
   }
@@ -227,7 +231,7 @@ public final class RangedSelectionExportPayloads {
         buffer.readUUID(),
         buffer.readEnum(State.class),
         buffer.readVarInt(),
-        buffer.readUtf(MAX_NAME),
+        buffer.readUtf(MAX_TARGET_NAME_LENGTH),
         buffer.readUtf(MAX_PATH),
         ComponentSerialization.STREAM_CODEC.decode(buffer));
   }

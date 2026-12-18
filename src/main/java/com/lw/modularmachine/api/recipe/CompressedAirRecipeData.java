@@ -11,8 +11,7 @@ import java.util.Optional;
  */
 public record CompressedAirRecipeData(java.util.List<Amount> inputs, java.util.List<Amount> outputs) {
   public static final CompressedAirRecipeData NONE = new CompressedAirRecipeData(Optional.empty(), Optional.empty());
-  private static final Codec<java.util.List<Amount>> ROWS = Codec
-      .either(Amount.CODEC, Amount.CODEC.listOf(0, BufferedAmountRecipeData.MAX_ROWS))
+  private static final Codec<java.util.List<Amount>> ROWS = Codec.either(Amount.CODEC, Amount.CODEC.listOf())
       .xmap(value -> value.map(java.util.List::of, rows -> rows), com.mojang.datafixers.util.Either::right);
   public static final MapCodec<CompressedAirRecipeData> CODEC = RecordCodecBuilder.mapCodec(
       instance -> instance.group(
@@ -27,9 +26,6 @@ public record CompressedAirRecipeData(java.util.List<Amount> inputs, java.util.L
   public CompressedAirRecipeData {
     inputs = java.util.List.copyOf(inputs);
     outputs = java.util.List.copyOf(outputs);
-    if (inputs.size() > BufferedAmountRecipeData.MAX_ROWS || outputs.size() > BufferedAmountRecipeData.MAX_ROWS) {
-      throw new IllegalArgumentException("Too many air rows");
-    }
   }
   public Optional<Amount> input() {
     return aggregate(inputs);

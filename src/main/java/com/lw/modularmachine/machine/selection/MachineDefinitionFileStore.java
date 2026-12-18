@@ -3,8 +3,9 @@ package com.lw.modularmachine.machine.selection;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.FileOption;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionConfig;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionFiles;
 import java.io.IOException;
@@ -38,7 +39,6 @@ import net.minecraft.resources.ResourceLocation;
  */
 public final class MachineDefinitionFileStore {
   private static final int PAGE_SIZE = 4;
-  private static final int MAX_FILES = 1024;
   private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
   private static final Object WRITES = new Object();
   private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT)
@@ -105,6 +105,33 @@ public final class MachineDefinitionFileStore {
   private MachineDefinitionFileStore() {
   }
 
+  /**
+   * Publish a complete new selection under the same lock as edits and appends.
+   */
+  public static Path publishNewExport(Path directory, Path temporary, String name, BooleanSupplier active)
+      throws IOException {
+    synchronized (WRITES) {
+      for (long suffix = 0;; suffix = Math.incrementExact(suffix)) {
+        checkActive(active);
+        String candidate = RangedSelectionExportFile.numberedName(name, suffix);
+        Path file = directory.resolve(candidate + ".json");
+        if (!directory.equals(file.getParent())) {
+          throw new IOException("Invalid export name");
+        }
+        if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+          continue;
+        }
+        MachineDefinitionFiles.verifyPublicationSize(directory.getParent(), file, Files.size(temporary));
+        checkActive(active);
+        try {
+          return Files.createLink(file, temporary);
+        } catch (java.nio.file.FileAlreadyExistsException occupied) {
+          // Another process published this name after verification.
+        }
+      }
+    }
+  }
+
   /** Reads an existing export without creating directories or following links. */
   public static byte[] readExistingExport(Path directory, Path file) throws IOException {
     verifyPath(directory, file, true);
@@ -127,6 +154,7 @@ public final class MachineDefinitionFileStore {
       publish(file, bytes, true, () -> {
         check.verify();
         verifyExportVersion(directory, file, expectedHash);
+        MachineDefinitionFiles.verifyPublicationSize(directory.getParent(), file, bytes.length);
       });
     }
   }
@@ -152,10 +180,7 @@ public final class MachineDefinitionFileStore {
       checkActive(() -> true);
       verifyPath(root, file, true);
       byte[] bytes = MachineDefinitionFiles.read(file);
-      total = Math.addExact(total, bytes.length);
-      if (total > MachineDefinitionFiles.MAX_TOTAL_BYTES) {
-        throw new IOException("Machine directory exceeds its size budget");
-      }
+
       String hash = MachineDefinitionFiles.hash(bytes);
       update(directoryDigest, relative(root, file));
       update(directoryDigest, hash);
@@ -168,24 +193,19 @@ public final class MachineDefinitionFileStore {
         variableDigest.update((byte) 0);
         continue;
       }
-      if (entries.size() >= MAX_FILES) {
-        throw new IOException("At most 1024 machine definitions may be edited");
+      // Variables already have their own directory budget in readVariables.
+      total = Math.addExact(total, bytes.length);
+      if (total > MachineDefinitionFiles.MAX_TOTAL_BYTES) {
+        throw new IOException("Machine directory exceeds its size budget");
       }
       var id = MachineDefinitionConfig.id(root.relativize(file));
       if (!ids.add(id)) {
         throw new IOException("Duplicate machine definition ID: " + id);
       }
       var json = MachineDefinitionFiles.parse(bytes, file.toString());
-      String label = id.toString();
-      if (json.has("translation_key")) {
-        var value = json.get("translation_key");
-        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
-          throw new JsonParseException(file + ": translation_key must be a string");
-        }
-        label = value.getAsString();
-      }
+      String label = json.has("translation_key") ? MachineDefinitionParser.translationKey(id, json) : id.toString();
       String relative = relative(root, file);
-      if (relative.length() > 1024 || label.length() > 512) {
+      if (relative.length() > 1024 || label.length() > MachineDefinition.MAX_TRANSLATION_KEY_LENGTH) {
         throw new IOException("Machine file metadata exceeds the editor message budget: " + file);
       }
       entries.add(new Entry(UUID.randomUUID().toString(), file, id, label, hash));
@@ -217,9 +237,6 @@ public final class MachineDefinitionFileStore {
   }
 
   public static Source create(Catalog catalog, String requestedName, String playerName) throws IOException {
-    if (catalog.entries().size() >= MAX_FILES) {
-      throw new IOException("At most 1024 machine definitions may be edited");
-    }
     String name = Objects.requireNonNull(requestedName).strip();
     boolean automatic = name.isEmpty();
     if (automatic) {
@@ -231,8 +248,10 @@ public final class MachineDefinitionFileStore {
     } else if (name.endsWith(".json")) {
       name = name.substring(0, name.length() - 5);
     }
-    if (!name.matches("[a-z0-9][a-z0-9_.-]{0,95}") || name.endsWith(".var") || name.endsWith(".")) {
-      throw new IOException("Use a filename of 1..96 lowercase letters, numbers, dots, underscores or hyphens");
+    try {
+      RangedSelectionExportFile.validateStem(name, false);
+    } catch (IllegalArgumentException invalid) {
+      throw new IOException(invalid.getMessage(), invalid);
     }
     Path parent = catalog.root().resolve("mmcece");
     verifyPath(catalog.root(), parent, false);
@@ -240,9 +259,10 @@ public final class MachineDefinitionFileStore {
     verifyPath(catalog.root(), parent, true);
     Path file = parent.resolve(name + ".json");
     if (automatic) {
-      int number = 1;
-      while (Files.exists(file, LinkOption.NOFOLLOW_LINKS) && number <= MAX_FILES) {
-        file = parent.resolve(name + "_" + number++ + ".json");
+      long number = 1;
+      while (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+        file = parent.resolve(RangedSelectionExportFile.numberedName(name, number) + ".json");
+        number = Math.incrementExact(number);
       }
     }
     if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
@@ -277,6 +297,7 @@ public final class MachineDefinitionFileStore {
       publish(source.file(), output, source.existing(), () -> {
         checkActive(active);
         verifySource(source);
+        MachineDefinitionFiles.verifyPublicationSize(MachineDefinitionConfig.directory(), source.file(), output.length);
         checkActive(active);
       });
       return new SaveResult(

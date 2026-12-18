@@ -124,7 +124,7 @@ public final class RecipeIngredientArrayResolution {
         throw new IllegalArgumentException("Ingredient selection refers to a missing alternative");
       }
       var choice = group.alternatives().get(choiceIndex);
-      double chance = group.chance() * choice.chance();
+      double chance = RecipeModifiers.selectedChance(group.chance(), choice.chance());
       switch (choice.resource()) {
         case "item" -> appendItemInput(result, group, choice, selection, chance, ops).ifPresent(callbacks::add);
         case "fluid" -> appendFluidInput(result, group, choice, chance, ops);
@@ -148,7 +148,9 @@ public final class RecipeIngredientArrayResolution {
       row.add("stack", ItemStack.SINGLE_ITEM_CODEC.encodeStart(ops, itemPrototype(choice, selection)).getOrThrow());
     } else {
       row.add("ingredient", ItemInputMatcher.CODEC.encodeStart(ops, choice.itemMatcher()).getOrThrow());
-      row.addProperty("allocation", choice.allocation().effective(choice.checker().isPresent() || !choice.modifiers().isEmpty()).serialized());
+      row.addProperty(
+          "allocation",
+          choice.allocation().effective(choice.checker().isPresent() || !choice.modifiers().isEmpty()).serialized());
     }
     row.addProperty("amount", choice.amount());
     if (choice.minAmount() != choice.maxAmount()) {
@@ -241,20 +243,24 @@ public final class RecipeIngredientArrayResolution {
 
   /** Structural checks do not need item/fluid registry codecs. */
   public static void validate(JsonElement declaration) {
-    if (declaration == null
-        || !declaration.isJsonArray()
-        || declaration.getAsJsonArray().size() > IngredientArrayData.MAX_GROUPS) {
-      throw new IllegalArgumentException("Ingredient arrays require a bounded group array");
+    validate(declaration, "$.ingredient_arrays");
+  }
+
+  private static void validate(JsonElement declaration, String field) {
+    if (declaration == null || !declaration.isJsonArray()) {
+      throw new IllegalArgumentException("Ingredient arrays require a group array");
     }
+    int groupIndex = 0;
     for (var element : declaration.getAsJsonArray()) {
+      String path = field + "[" + groupIndex++ + "]";
       var group = requireGroup(element);
       String selector = group.has("selector") ? group.get("selector").getAsString() : "";
       ResourceSelector.require(selector);
-      probability(group, "chance");
+      RecipeModifiers.probability(group, path);
       boolean optional = group.has("optional") && group.get("optional").getAsBoolean();
       validateGroupFlags(group);
-      validateCatalystRules(group, optional);
-      String kind = validateAlternatives(group.get("alternatives"));
+      validateCatalystRules(group, optional, path);
+      String kind = validateAlternatives(group.get("alternatives"), path + ".alternatives");
       validateFixedParallel(group, kind);
     }
   }
@@ -265,7 +271,7 @@ public final class RecipeIngredientArrayResolution {
     }
     var group = element.getAsJsonObject();
     if (!GROUP_FIELDS.containsAll(group.keySet()) || !group.has("alternatives")) {
-      throw new IllegalArgumentException("An ingredient group needs bounded alternatives");
+      throw new IllegalArgumentException("An ingredient group needs alternatives");
     }
 
     return group;
@@ -281,27 +287,26 @@ public final class RecipeIngredientArrayResolution {
     }
   }
 
-  private static void validateCatalystRules(JsonObject group, boolean optional) {
+  private static void validateCatalystRules(JsonObject group, boolean optional, String path) {
     var rules = group.has("recipe_modifiers") ? RecipeModifiers
-        .parse(group.get("recipe_modifiers"), "$.ingredient_arrays.recipe_modifiers") : List.<RecipeModifier>of();
+        .parse(group.get("recipe_modifiers"), path + ".recipe_modifiers") : List.<RecipeModifier>of();
     var tooltips = group.has("tooltips") ? Codec.STRING.listOf().parse(JsonOps.INSTANCE, group.get("tooltips"))
         .getOrThrow() : List.<String>of();
     new RecipeScriptOptions(tooltips, List.of());
-    if (rules.size() > 256 || !optional && (!rules.isEmpty() || !tooltips.isEmpty())) {
+    if (!optional && (!rules.isEmpty() || !tooltips.isEmpty())) {
       throw new IllegalArgumentException("Conditional rules and tooltips require an optional catalyst group");
     }
   }
 
-  private static String validateAlternatives(JsonElement alternatives) {
+  private static String validateAlternatives(JsonElement alternatives, String path) {
     if (alternatives.isJsonObject()) {
-      return validateUniformItems(alternatives.getAsJsonObject());
+      return validateUniformItems(alternatives.getAsJsonObject(), path);
     }
-    if (!alternatives.isJsonArray()
-        || alternatives.getAsJsonArray().isEmpty()
-        || alternatives.getAsJsonArray().size() > IngredientArrayData.MAX_ALTERNATIVES) {
-      throw new IllegalArgumentException("An ingredient group needs bounded alternatives");
+    if (!alternatives.isJsonArray() || alternatives.getAsJsonArray().isEmpty()) {
+      throw new IllegalArgumentException("An ingredient group needs at least one alternative");
     }
     String kind = null;
+    int index = 0;
     for (var element : alternatives.getAsJsonArray()) {
       var candidate = requireAlternative(element);
       String resource = candidate.get("resource").getAsString();
@@ -311,13 +316,13 @@ public final class RecipeIngredientArrayResolution {
       kind = resource;
       validatePrototype(candidate, resource);
       validateAmount(candidate, resource);
-      probability(candidate, "chance");
+      RecipeModifiers.probability(candidate, path + "[" + index++ + "]");
     }
 
     return kind;
   }
 
-  private static String validateUniformItems(JsonObject uniform) {
+  private static String validateUniformItems(JsonObject uniform, String path) {
     if (!uniform.keySet().equals(Set.of("first", "remaining_items")) || !uniform.get("remaining_items").isJsonArray()) {
       throw new IllegalArgumentException("Large item groups need one input rule and the remaining item ids");
     }
@@ -329,11 +334,10 @@ public final class RecipeIngredientArrayResolution {
     }
     validatePrototype(first, "item");
     validateAmount(first, "item");
-    probability(first, "chance");
+    RecipeModifiers.probability(first, path + ".first");
     var remaining = uniform.getAsJsonArray("remaining_items");
-    if (remaining.size() < IngredientArrayData.MAX_ALTERNATIVES
-        || remaining.size() >= IngredientArrayData.MAX_UNIFORM_ITEMS) {
-      throw new IllegalArgumentException("Large item groups need a bounded list of remaining item ids");
+    if (remaining.isEmpty()) {
+      throw new IllegalArgumentException("Compressed alternatives need remaining item ids");
     }
     for (var id : remaining) {
       if (!id.isJsonPrimitive()
@@ -359,7 +363,7 @@ public final class RecipeIngredientArrayResolution {
 
   private static void validatePrototype(JsonObject candidate, String resource) {
     // Item ingredient matchers (including native Ingredient/#tag snapshots)
-    // deliberately omit the concrete item prototype from the wire form.  The
+    // deliberately omit the concrete item prototype from the wire form. The
     // matcher is the authoritative predicate; fluid and chemical choices still
     // require their concrete prototype fields.
     boolean itemMatcher = resource.equals("item") && candidate.has("ingredient");
@@ -402,7 +406,7 @@ public final class RecipeIngredientArrayResolution {
   }
 
   public static void validateRandomOutputs(JsonElement declaration) {
-    validate(declaration);
+    validate(declaration, "$.random_item_outputs");
     for (var element : declaration.getAsJsonArray()) {
       var group = element.getAsJsonObject();
       if (group.get("alternatives").isJsonObject()
@@ -423,15 +427,6 @@ public final class RecipeIngredientArrayResolution {
       }
       if (weights <= 0) {
         throw new IllegalArgumentException("Random item outputs need a positive total weight");
-      }
-    }
-  }
-
-  private static void probability(JsonObject object, String field) {
-    if (object.has(field)) {
-      double value = object.get(field).getAsDouble();
-      if (!Double.isFinite(value) || value < 0 || value > 1) {
-        throw new IllegalArgumentException("Ingredient probabilities must be within 0..1");
       }
     }
   }

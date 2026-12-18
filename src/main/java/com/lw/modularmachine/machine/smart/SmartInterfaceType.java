@@ -24,7 +24,6 @@ public record SmartInterfaceType(
     String notEqualMessage,
     String jeiTooltip,
     int jeiTooltipArgsCount) {
-  public static final int MAX_TYPES = 64;
   private static final Set<String> FIELDS = Set.of(
       "id",
       "default",
@@ -76,8 +75,8 @@ public record SmartInterfaceType(
   }
 
   public static Map<String, SmartInterfaceType> parse(JsonElement source, String path) {
-    if (source == null || !source.isJsonArray() || source.getAsJsonArray().size() > MAX_TYPES) {
-      throw new JsonParseException(path + ": Expected at most " + MAX_TYPES + " interface types");
+    if (source == null || !source.isJsonArray()) {
+      throw new JsonParseException(path + ": Expected an array of interface types");
     }
     var result = new LinkedHashMap<String, SmartInterfaceType>();
     for (var element : source.getAsJsonArray()) {

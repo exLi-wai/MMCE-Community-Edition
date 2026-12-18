@@ -42,7 +42,6 @@ import net.minecraft.world.level.block.state.BlockState;
  * mutate a binding.
  */
 public final class SmartInterfaceBlockEntity extends BlockEntity implements MenuProvider, MachineColorable {
-  public static final int MAX_BINDINGS = 64;
   public record Entry(
       SmartInterfaceBinding binding,
       String machineName,
@@ -147,9 +146,7 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
     }
     int index = registration.interfacePart(worldPosition);
     if (index >= 0 && registration.interfaceType(index).equals(type)) {
-      if (memberships.size() < MAX_BINDINGS || memberships.containsKey(key)) {
-        memberships.put(key, new Membership(new WeakReference<>(registration), index));
-      }
+      memberships.put(key, new Membership(new WeakReference<>(registration), index));
       return definition.interfaceTypes().get(type);
     }
 
@@ -172,9 +169,7 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
       throw new IllegalStateException("Smart interface role does not match the supplied structure position");
     }
     var membershipKey = new Key(controller.structurePosition(), type.id());
-    if (memberships.size() < MAX_BINDINGS || memberships.containsKey(membershipKey)) {
-      memberships.put(membershipKey, new Membership(new WeakReference<>(registration), partIndex));
-    }
+    memberships.put(membershipKey, new Membership(new WeakReference<>(registration), partIndex));
     if (controller.structureLevel() != server
         || specification(controller.structurePosition(), controller.structureMachineId(), type.id(), false) == null) {
       throw new IllegalStateException("Smart interface is not a confirmed member of this controller");
@@ -185,15 +180,11 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
       return;
     }
     if (revision == Long.MAX_VALUE) {
-      throw new IllegalStateException("Smart interface binding capacity/revision exhausted");
+      throw new IllegalStateException("Smart interface revision exhausted");
     }
     var obsolete = bindings.keySet().stream()
         .filter(candidate -> candidate.controller().equals(controller.structurePosition()) && !candidate.equals(key))
         .toList();
-    int remaining = bindings.size() - obsolete.size();
-    if (previous == null && remaining >= MAX_BINDINGS) {
-      throw new IllegalStateException("Smart interface binding capacity/revision exhausted");
-    }
     var previousBinding = bindings.values().stream()
         .filter(binding -> binding.controller().equals(controller.structurePosition())).findFirst().orElse(null);
     for (var stale : obsolete) {
@@ -469,7 +460,6 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
           || !tag.contains("smart_revision", Tag.TAG_LONG)
           || tag.getLong("smart_revision") < 0
           || !(tag.get("smart_bindings") instanceof ListTag saved)
-          || saved.size() > MAX_BINDINGS
           || !saved.isEmpty() && saved.getElementType() != Tag.TAG_COMPOUND) {
         throw new IllegalArgumentException("Invalid smart interface header");
       }

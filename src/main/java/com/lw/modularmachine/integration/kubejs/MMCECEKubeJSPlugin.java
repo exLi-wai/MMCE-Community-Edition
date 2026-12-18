@@ -17,6 +17,7 @@ import dev.latvian.mods.kubejs.recipe.RecipesKubeEvent;
 import dev.latvian.mods.kubejs.recipe.schema.RecipeSchemaRegistry;
 import dev.latvian.mods.kubejs.script.ScriptManager;
 import dev.latvian.mods.kubejs.script.BindingRegistry;
+import dev.latvian.mods.kubejs.script.TypeWrapperRegistry;
 import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeManager;
@@ -31,19 +32,23 @@ public final class MMCECEKubeJSPlugin implements KubeJSPlugin {
   public static final EventGroup RECIPE_LIFECYCLE_EVENTS = EventGroup.of("MMCECERecipeEvents");
   public static final EventGroup RECIPE_ADAPTER_EVENTS = EventGroup.of("MMCECERecipeAdapterEvents");
   public static final EventGroup MACHINE_EVENTS = EventGroup.of("MMEvents");
-  private static final EventHandler REGISTER_MACHINE_HANDLERS = MACHINE_EVENTS.common("register", () -> KubeJSMachineRegistration.class);
-  private static final EventHandler REGISTER_HANDLERS = EVENTS.server("register", () -> KubeJSUpgradeHandlerRegistration.class);
-  private static final EventHandler REGISTER_SMART_INTERFACE_HANDLERS = SMART_INTERFACE_EVENTS.server("register", () -> KubeJSSmartInterfaceRegistration.class);
-  private static final EventHandler REGISTER_RECIPE_LIFECYCLE_HANDLERS = RECIPE_LIFECYCLE_EVENTS.server("register", () -> KubeJSRecipeLifecycleRegistration.class);
-  private static final EventHandler REGISTER_RECIPE_ADAPTERS = RECIPE_ADAPTER_EVENTS.server("register", () -> KubeJSRecipeAdapterRegistration.class);
+  private static final EventHandler REGISTER_MACHINE_HANDLERS = MACHINE_EVENTS
+      .common("register", () -> KubeJSMachineRegistration.class);
+  private static final EventHandler REGISTER_HANDLERS = EVENTS
+      .server("register", () -> KubeJSUpgradeHandlerRegistration.class);
+  private static final EventHandler REGISTER_SMART_INTERFACE_HANDLERS = SMART_INTERFACE_EVENTS
+      .server("register", () -> KubeJSSmartInterfaceRegistration.class);
+  private static final EventHandler REGISTER_RECIPE_LIFECYCLE_HANDLERS = RECIPE_LIFECYCLE_EVENTS
+      .server("register", () -> KubeJSRecipeLifecycleRegistration.class);
+  private static final EventHandler REGISTER_RECIPE_ADAPTERS = RECIPE_ADAPTER_EVENTS
+      .server("register", () -> KubeJSRecipeAdapterRegistration.class);
 
   private static final KubeJSScriptRegistration SCRIPT_REGISTRATION = new KubeJSScriptRegistration(
       REGISTER_MACHINE_HANDLERS,
       REGISTER_HANDLERS,
       REGISTER_SMART_INTERFACE_HANDLERS,
       REGISTER_RECIPE_LIFECYCLE_HANDLERS,
-      REGISTER_RECIPE_ADAPTERS
-  );
+      REGISTER_RECIPE_ADAPTERS);
 
   @Override
   public void init() {
@@ -72,6 +77,11 @@ public final class MMCECEKubeJSPlugin implements KubeJSPlugin {
     registry.register(RECIPE_LIFECYCLE_EVENTS);
     registry.register(RECIPE_ADAPTER_EVENTS);
     registry.register(MACHINE_EVENTS);
+  }
+
+  @Override
+  public void registerTypeWrappers(TypeWrapperRegistry registry) {
+    KubeJSNumericRecords.register(registry);
   }
 
   @Override

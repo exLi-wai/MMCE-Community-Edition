@@ -18,7 +18,6 @@ import net.minecraft.world.phys.Vec3;
  * are committed together.
  */
 final class MekanismChemicalContainers {
-  private static final int MAX_CONTAINER_TANKS = 64;
 
   private MekanismChemicalContainers() {
   }
@@ -55,12 +54,13 @@ final class MekanismChemicalContainers {
     var before = original.copy();
     var prepared = before.copy();
     var handler = Capabilities.CHEMICAL.getCapability(prepared);
-    if (handler == null || handler.getChemicalTanks() < 1 || handler.getChemicalTanks() > MAX_CONTAINER_TANKS) {
+    int tanks = handler == null ? 0 : handler.getChemicalTanks();
+    if (tanks < 1) {
       return false;
     }
     var transfer = ChemicalStackData.EMPTY;
     boolean intoPort = false;
-    for (int tank = 0; tank < handler.getChemicalTanks(); tank++) {
+    for (int tank = 0; tank < tanks; tank++) {
       var contained = handler.getChemicalInTank(tank).copy();
       if (contained.isEmpty()) {
         continue;

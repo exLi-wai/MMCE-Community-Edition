@@ -13,9 +13,6 @@ public final class KubeJSRegistrationIds {
   /** Internal integration bridge; unavailable to scripts. */
   @HideFromJS
   public static final int MAX_ID_LENGTH = 256;
-  /** Internal integration bridge; unavailable to scripts. */
-  @HideFromJS
-  public static final int MAX_HANDLERS = 256;
 
   private KubeJSRegistrationIds() {
   }
@@ -37,7 +34,7 @@ public final class KubeJSRegistrationIds {
 
   /** Internal integration bridge; unavailable to scripts. */
   @HideFromJS
-  public static boolean claim(Set<ResourceLocation> identifiers, ResourceLocation id, int maximum) {
-    return maximum > 0 && identifiers.size() < maximum && identifiers.add(id);
+  public static boolean claim(Set<ResourceLocation> identifiers, ResourceLocation id) {
+    return identifiers.add(id);
   }
 }

@@ -4,7 +4,6 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.PropertySpace;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
-import com.lw.modularmachine.machine.structure.definition.StructureModifierDefinition;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -84,9 +83,6 @@ public final class ProjectionRules {
 
   /** Canonical declaration order makes equivalent selections share one cache. */
   public static List<String> normalizeSelection(MachineDefinition definition, List<String> selectedGroups) {
-    if (selectedGroups.size() > StructureModifierDefinition.MAX_GROUPS) {
-      throw failure(Failure.WORK_LIMIT, "", "");
-    }
     var selected = new HashSet<String>();
     for (String group : selectedGroups) {
       if (group == null) {

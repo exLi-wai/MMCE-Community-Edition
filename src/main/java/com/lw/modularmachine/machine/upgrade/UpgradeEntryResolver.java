@@ -44,9 +44,6 @@ public final class UpgradeEntryResolver {
     } else {
       values = tag.getList(TYPE_MARKER, Tag.TAG_STRING);
     }
-    if (values.size() > UpgradeCatalog.MAX_SLOTS) {
-      return List.of();
-    }
     var ids = new LinkedHashSet<ResourceLocation>();
     for (var value : values) {
       var id = ResourceLocation.tryParse(value.getAsString());
@@ -69,9 +66,6 @@ public final class UpgradeEntryResolver {
     }
     var sorted = new TreeSet<>(ids);
     sorted.add(type);
-    if (sorted.size() > UpgradeCatalog.MAX_SLOTS) {
-      throw new IllegalArgumentException("Too many upgrade types on one stack");
-    }
     var values = new ListTag();
     sorted.forEach(id -> values.add(StringTag.valueOf(id.toString())));
     if (data.contains(TYPE_MARKER, Tag.TAG_COMPOUND) || data.isEmpty() && stack.has(DataComponents.CUSTOM_DATA)) {

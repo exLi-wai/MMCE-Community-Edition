@@ -38,7 +38,7 @@ class ProjectionTransferTest {
 
   @Test
   void complexEntriesReducePacketCountByByteBudgetAndAlwaysMakeProgress() {
-    var names = IntStream.range(0, 64).mapToObj(index -> "property_" + index + "_".repeat(48)).toList();
+    var names = IntStream.range(0, 65).mapToObj(index -> "property_" + index + "_".repeat(48)).toList();
     var entry = new ProjectionPayloads.Entry(BlockPos.ZERO, List.of(), names);
     var entries = Collections.nCopies(256, entry);
     int end = ProjectionPayloads.chunkEnd(entries, 0);

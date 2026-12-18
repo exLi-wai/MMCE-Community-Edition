@@ -58,11 +58,7 @@ public final class RecipeResourceRequirements {
     return forCandidate(catalog, candidate, definition, Set.of());
   }
 
-  static Set<RequiredPort> forCandidate(
-      RecipeCatalog catalog,
-      RecipeCandidate<ItemResourceKey> candidate,
-      MachineRecipe definition,
-      Collection<RequiredPort> extensionPorts) {
+  static Set<RequiredPort> forCandidate(RecipeCatalog catalog, RecipeCandidate<ItemResourceKey> candidate, MachineRecipe definition, Collection<RequiredPort> extensionPorts) {
     var ports = new HashSet<RequiredPort>();
     if (definition != null) {
       ports.addAll(definition.requiredPorts());
@@ -91,9 +87,6 @@ public final class RecipeResourceRequirements {
     var ports = new LinkedHashSet<RequiredPort>();
     for (var group : recipe.ingredientArrays().randomOutputs()) {
       ports.add(new RequiredPort(PortKind.ITEM_OUTPUT, group.selector()));
-    }
-    for (var fuel : recipe.itemPayments().fuels()) {
-      ports.add(new RequiredPort(PortKind.ITEM_INPUT, fuel.selector()));
     }
     for (var row : recipe.triggeredResources().rows()) {
       var kind = RecipeTriggeredResources.kind(row);

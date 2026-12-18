@@ -15,29 +15,33 @@ class DynamicStructureWatchesTest {
     var shared = new BlockPos(1, 40, 1);
     var boundary = new BlockPos(32, 40, 1);
     watches.add(0, shared, false);
-    watches.add(63, shared, true);
+    watches.add(64, shared, true);
     watches.add(0, boundary, false);
-    assertEquals(1L | Long.MIN_VALUE, watches.affected(shared, false));
-    assertEquals(Long.MIN_VALUE, watches.affected(shared, true));
-    assertEquals(0, watches.affected(boundary, true));
+    assertEquals(Set.of(0, 64), watches.affected(shared, false));
+    assertEquals(Set.of(64), watches.affected(shared, true));
+    assertEquals(Set.of(), watches.affected(boundary, true));
     var removedSections = new HashSet<Long>();
     var removedChunks = new HashSet<Long>();
-    watches.invalidate(1L);
+    var dirty = new java.util.BitSet();
+    dirty.set(0);
+    watches.invalidate(dirty);
     while (!watches.ready()) {
       assertEquals(1, watches.advanceCleanup(1, removedSections::add, removedChunks::add));
     }
-    assertEquals(Long.MIN_VALUE, watches.affected(shared, false));
-    assertEquals(Long.MIN_VALUE, watches.affected(shared, true));
-    assertEquals(Long.MIN_VALUE, watches.affectedChunk(ChunkPos.asLong(0, 0)));
-    assertEquals(0, watches.affected(boundary, false));
+    assertEquals(Set.of(64), watches.affected(shared, false));
+    assertEquals(Set.of(64), watches.affected(shared, true));
+    assertEquals(Set.of(64), watches.affectedChunk(ChunkPos.asLong(0, 0)));
+    assertEquals(Set.of(), watches.affected(boundary, false));
     assertEquals(Set.of(SectionPos.asLong(boundary)), removedSections);
     assertEquals(Set.of(ChunkPos.asLong(2, 0)), removedChunks);
-    watches.invalidate(Long.MIN_VALUE);
+    dirty.clear();
+    dirty.set(64);
+    watches.invalidate(dirty);
     while (!watches.ready()) {
       watches.advanceCleanup(1, removedSections::add, removedChunks::add);
     }
     assertTrue(watches.sections().isEmpty());
     assertTrue(watches.chunks().isEmpty());
-    assertEquals(0, watches.affected(shared, true));
+    assertEquals(Set.of(), watches.affected(shared, true));
   }
 }

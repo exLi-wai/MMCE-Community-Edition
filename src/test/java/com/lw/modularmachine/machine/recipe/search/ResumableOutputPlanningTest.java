@@ -122,4 +122,36 @@ class ResumableOutputPlanningTest {
     assertEquals(2, second.totalWork());
     assertEquals(RecipeResourcePlanning.Status.READY, sequence.advance(100).status());
   }
+
+  @Test
+  void paidBatchRetriesAllDistinctKeysAfterSpaceIsFreed() {
+    var claims = new RecipeOutputClaims<String>();
+    var slots = new ArrayList<ResourceSnapshot.OutputSlot<String>>();
+    for (int i = 0; i < 257; i++) {
+      String key = "component_" + i;
+      claims.add(key, 1, false);
+      claims.add(key, 1, false);
+      slots.add(new ResourceSnapshot.OutputSlot<>(key, 1, 3));
+    }
+    var frozen = claims.freeze();
+    var batch = new RecipePlanner.PaidOutputs<>("paid", frozen);
+    var flat = RecipeCandidate.outputOnly("all", List.copyOf(frozen));
+    assertThrows(IllegalArgumentException.class, () -> new CompiledRecipeSet<>(List.of(flat)));
+    var complete = new ResourceSnapshot<>(3, Map.<String, Long>of(), slots);
+    assertEquals(
+        257,
+        RecipePlanner.prepareOutputs(complete, flat).advance(1_000_000).plan().orElseThrow().insertions().size());
+    assertEquals(
+        257,
+        RecipePlanner.prepareOutputs(complete, RecipeCandidate.outputOnly("all", frozen)).advance(1_000_000).plan()
+            .orElseThrow().insertions().size());
+    var blocked = batch.prepare(new ResourceSnapshot<>(1, Map.of(), slots.subList(0, 256)));
+    assertEquals(RecipePlanner.Status.NO_MATCH, blocked.advance(1_000_000).status());
+    var retry = batch.prepare(new ResourceSnapshot<>(2, Map.of(), slots));
+    var plan = retry.advance(1_000_000).plan().orElseThrow();
+    assertSame(frozen, plan.candidate().outputs());
+    assertEquals(257, plan.insertions().size());
+    assertEquals(257, plan.insertions().stream().map(row -> row.key()).distinct().count());
+    assertTrue(plan.insertions().stream().allMatch(row -> row.count() == 2));
+  }
 }

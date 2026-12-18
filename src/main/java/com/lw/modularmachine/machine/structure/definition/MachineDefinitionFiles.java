@@ -31,7 +31,6 @@ import org.jetbrains.annotations.Nullable;
  * reload and editing.
  */
 public final class MachineDefinitionFiles {
-  public static final int MAX_MACHINE_FILES = 1024;
   public static final long MAX_FILE_BYTES = 67_108_864L;
   public static final long MAX_TOTAL_BYTES = 1_073_741_824L;
 
@@ -141,7 +140,6 @@ public final class MachineDefinitionFiles {
       public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
         if (attributes.isRegularFile() && isMachineFile(file)) {
           sizes.put(file, attributes.size());
-          checkMachineFileCount(sizes.size());
         }
         return FileVisitResult.CONTINUE;
       }
@@ -183,14 +181,7 @@ public final class MachineDefinitionFiles {
     return file.getFileName().toString().endsWith(".json") && !variable(file);
   }
 
-  private static void checkMachineFileCount(int count) {
-    if (count > MAX_MACHINE_FILES) {
-      throw new JsonParseException("At most " + MAX_MACHINE_FILES + " machine definitions per directory");
-    }
-  }
-
   private static void validateMachineFiles(List<Path> machines, @Nullable Replacement replacement) throws IOException {
-    checkMachineFileCount(machines.size());
     if (replacement != null && !machines.contains(replacement.file())) {
       throw new IOException("The selected machine file no longer exists: " + replacement.file());
     }
@@ -213,6 +204,25 @@ public final class MachineDefinitionFiles {
     }
 
     return remainingBytes - bytes;
+  }
+
+  /**
+   * Recheck the prospective directory under the editor/export publication lock.
+   */
+  public static void verifyPublicationSize(Path root, Path target, long bytes) throws IOException {
+    if (bytes < 0 || bytes > MAX_FILE_BYTES) {
+      throw new IOException("Invalid machine export size");
+    }
+    long remaining = MAX_TOTAL_BYTES - bytes;
+    for (var file : jsonFiles(root)) {
+      if (!file.equals(target) && !variable(file)) {
+        long size = Files.size(file);
+        if (size > MAX_FILE_BYTES || size > remaining) {
+          throw new IOException(file + ": Machine directory exceeds its size budget");
+        }
+        remaining -= size;
+      }
+    }
   }
 
   public static List<Path> jsonFiles(Path root) throws IOException {

@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeModifiers;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
@@ -51,9 +51,6 @@ public final class RecipeTriggeredResources {
   private RecipeTriggeredResources() {
   }
 
-  private record Position(String resource, RecipeModifier.Io io, int tick) {
-  }
-
   private sealed interface ResourceIdentity {
   }
 
@@ -96,37 +93,17 @@ public final class RecipeTriggeredResources {
       return;
     }
     var rows = root.getAsJsonArray("triggered_resources");
-    if (rows.size() > TriggeredResourceData.MAX_ROWS) {
-      throw new IllegalArgumentException("Too many triggered resource rows");
-    }
-    var combinedCounts = new HashMap<Position, Integer>();
+    int index = 0;
     for (var value : rows) {
-      var position = validateRow(value.getAsJsonObject(), duration);
-      int combined = combinedCounts
-          .merge(position, 1, Integer::sum) + normalRows(root, position.resource(), position.io());
-      if (combined > MachineRecipeJson.MAX_DEMANDS) {
-        throw new IllegalArgumentException("Too many combined trigger and per-tick rows at one progress position");
-      }
+      validateRow(value.getAsJsonObject(), duration, index++);
     }
   }
 
   /** Internal cross-package access for recipe orchestration. */
-  public static void validate(TriggeredResourceData data, int duration, FluidRecipeData fluids, ChemicalRecipeData chemicals) {
-    var counts = new HashMap<Position, Integer>();
+  public static void validate(TriggeredResourceData data, int duration) {
     for (var row : data.rows()) {
       if (row.tick() > duration) {
         throw new IllegalArgumentException("Trigger position outside recipe duration");
-      }
-      int ordinary = switch (row.resource()) {
-        case "fluid" ->
-          row.io() == RecipeModifier.Io.INPUT ? fluids.perTickInputs().size() : fluids.perTickOutputs().size();
-        case "chemical" ->
-          row.io() == RecipeModifier.Io.INPUT ? chemicals.perTick().size() : chemicals.perTickOutputs().size();
-        default -> 0;
-      };
-      int count = counts.merge(new Position(row.resource(), row.io(), row.tick()), 1, Integer::sum);
-      if (ordinary + count > MachineRecipeJson.MAX_DEMANDS) {
-        throw new IllegalArgumentException("Too many combined trigger and per-tick rows at one progress position");
       }
     }
   }
@@ -134,7 +111,7 @@ public final class RecipeTriggeredResources {
   /**
    * Structural validation also serves NBT reads before registry-backed codecs.
    */
-  private static Position validateRow(JsonObject row, int duration) {
+  private static void validateRow(JsonObject row, int duration, int index) {
     if (!ROW_FIELDS.containsAll(row.keySet())
         || !row.keySet().containsAll(Set.of("resource", "io", "tick", "amount"))) {
       throw new IllegalArgumentException("Missing or unsupported trigger declaration fields");
@@ -146,11 +123,8 @@ public final class RecipeTriggeredResources {
     if (tick < 1 || tick > duration || amount < 1 || !List.of("item", "fluid", "chemical").contains(resource)) {
       throw new IllegalArgumentException("Invalid trigger declaration or position outside duration");
     }
-    double chance = row.has("chance") ? row.get("chance").getAsDouble() : 1;
-    if (!Double.isFinite(chance)
-        || chance < 0
-        || chance > 1
-        || row.has("repeatable") && !row.get("repeatable").getAsJsonPrimitive().isBoolean()
+    RecipeModifiers.probability(row, "$.triggered_resources[" + index + "]");
+    if (row.has("repeatable") && !row.get("repeatable").getAsJsonPrimitive().isBoolean()
         || row.has("parallel_unaffected") && !row.get("parallel_unaffected").getAsJsonPrimitive().isBoolean()) {
       throw new IllegalArgumentException("Invalid trigger probability or flags");
     }
@@ -165,22 +139,6 @@ public final class RecipeTriggeredResources {
       throw new IllegalArgumentException("Invalid trigger resource prototype, quantity or match rule");
     }
     ResourceSelector.require(row.has("selector") ? row.get("selector").getAsString() : "");
-
-    return new Position(resource, io, tick);
-  }
-
-  private static int normalRows(JsonObject root, String resource, RecipeModifier.Io io) {
-    if (resource.equals("fluid")) {
-      String field = io == RecipeModifier.Io.INPUT ? "fluid_per_tick_inputs" : "fluid_per_tick_outputs";
-      return (root.has(field) ? root.getAsJsonArray(field).size() : 0) + (io == RecipeModifier.Io.INPUT
-          && root.has("fluid_per_tick") ? 1 : 0);
-    }
-    if (resource.equals("chemical") && root.has("chemicals")) {
-      var chemicals = root.getAsJsonObject("chemicals");
-      String field = io == RecipeModifier.Io.INPUT ? "per_tick" : "per_tick_outputs";
-      return chemicals.has(field) ? chemicals.getAsJsonArray(field).size() : 0;
-    }
-    return 0;
   }
 
   /** Internal cross-package access for recipe orchestration. */
@@ -200,8 +158,39 @@ public final class RecipeTriggeredResources {
             .anyMatch(value -> value.getAsJsonObject().get("io").getAsString().equals(io.serialized()));
   }
 
-  static void upgradeRow(CompoundTag row, int originalDuration, int duration) {
-    row.putInt("tick", scaledTick(row.getInt("tick"), originalDuration, duration));
+  /**
+   * Server-side source positions for a duration-modified recipe. Its encoded
+   * preview stays valid independently. Only final ticks enter a paid run.
+   */
+  public static final class Timing {
+    public static final Timing DIRECT = new Timing(0, new int[0]);
+    private final int duration;
+    private final int[] ticks;
+
+    private Timing(int duration, int[] ticks) {
+      this.duration = duration;
+      this.ticks = ticks;
+    }
+
+    public static Timing capture(TriggeredResourceData source, int before, int after) {
+      if (source.isEmpty() || before == after) {
+        return DIRECT;
+      }
+      return new Timing(before, source.rows().stream().mapToInt(TriggeredResourceData.Row::tick).toArray());
+    }
+
+    public void checkSize(int size) {
+      if (this != DIRECT && ticks.length != size) {
+        throw new IllegalArgumentException("Trigger rows changed during input preparation");
+      }
+    }
+
+    int finalTick(int index, int previewTick, int previewDuration, int finalDuration) {
+      return this == DIRECT ? scaledTick(previewTick, previewDuration, finalDuration) : scaledTick(
+          ticks[index],
+          duration,
+          finalDuration);
+    }
   }
 
   static void scaleRow(CompoundTag row, int instances) {
@@ -247,6 +236,7 @@ public final class RecipeTriggeredResources {
       DONE
     }
 
+    private Timing timing;
     private TriggeredResourceData triggers;
     private ChemicalRecipeData chemicals;
     private List<FluidRequirement> fluidInputs;
@@ -269,10 +259,17 @@ public final class RecipeTriggeredResources {
 
     ArithmeticCursor(MachineRecipe recipe, int limit, boolean aggregate, UpgradeSnapshot upgrades) {
       this(recipe.triggeredResources(), recipe.chemicals(), recipe.fluidPerTickInputs(), recipe.fluidPerTickOutputs(),
-          recipe.selectors().fluidPerTick(), recipe.duration(), limit, aggregate, upgrades);
+          recipe.selectors().fluidPerTick(), recipe.duration(), limit, aggregate, upgrades, recipe.triggerTiming());
     }
 
     ArithmeticCursor(TriggeredResourceData triggers, ChemicalRecipeData chemicals, List<FluidRequirement> fluidInputs, List<FluidRequirement> fluidOutputs, String fluidInputSelector, int originalDuration, int limit, boolean aggregate, UpgradeSnapshot upgrades) {
+      this(triggers, chemicals, fluidInputs, fluidOutputs, fluidInputSelector, originalDuration, limit, aggregate,
+          upgrades, Timing.DIRECT);
+    }
+
+    ArithmeticCursor(TriggeredResourceData triggers, ChemicalRecipeData chemicals, List<FluidRequirement> fluidInputs, List<FluidRequirement> fluidOutputs, String fluidInputSelector, int originalDuration, int limit, boolean aggregate, UpgradeSnapshot upgrades, Timing timing) {
+      this.timing = timing;
+      timing.checkSize(triggers.rows().size());
       this.triggers = triggers;
       this.chemicals = chemicals;
       this.fluidInputs = fluidInputs;
@@ -315,12 +312,14 @@ public final class RecipeTriggeredResources {
             case FLUID_OUTPUTS -> fluid(fluidOutputs, RecipeModifier.Io.OUTPUT, "", Stage.TRIGGERS);
             case TRIGGERS -> {
               if (rowIndex < triggers.rows().size()) {
-                var row = triggers.rows().get(rowIndex++);
+                int index = rowIndex++;
+                var row = triggers.rows().get(index);
                 long maximum = row.resource().equals("fluid") ? Integer.MAX_VALUE : Long.MAX_VALUE;
                 boolean fixed = aggregate && row.parallelUnaffected();
                 limit = Bound.ZERO.plus(row.amount(), fixed).limit(limit, maximum);
-                var at = events
-                    .computeIfAbsent(scaledTick(row.tick(), originalDuration, duration), ignored -> new HashMap<>());
+                var at = events.computeIfAbsent(
+                    timing.finalTick(index, row.tick(), originalDuration, duration),
+                    ignored -> new HashMap<>());
                 var key = new QuantityKey(row.io(), row.selector(), identity(row));
                 at.put(key, at.getOrDefault(key, Bound.ZERO).plus(row.amount(), fixed));
               } else {
@@ -400,6 +399,7 @@ public final class RecipeTriggeredResources {
     @Override
     public void close() {
       closed = true;
+      timing = null;
       triggers = null;
       chemicals = null;
       fluidInputs = null;
@@ -447,8 +447,7 @@ public final class RecipeTriggeredResources {
   }
 
   static List<TriggeredResourceData.Row> dueRows(FrozenRecipeRun run, String resource) {
-    return run.triggeredResources().rows().stream().filter(row -> row.resource().equals(resource) && due(run, row))
-        .toList();
+    return run.scheduledTriggers().stream().filter(row -> row.resource().equals(resource) && due(run, row)).toList();
   }
 
   /**

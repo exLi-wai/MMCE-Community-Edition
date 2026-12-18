@@ -64,7 +64,9 @@ public final class DynamicUpgradeHandlers {
     if (!result.id().equals(baseEffect.id()) || UpgradeCatalogService.snapshot().epoch() != epoch) {
       throw new IllegalStateException("Dynamic result changed identity or its catalog epoch");
     }
-    result.snapshot(0);
+    // The evaluator returns a stack contribution. Only the complete installation
+    // must satisfy the final speed ceiling.
+    Math.addExact(1, result.parallelAdd());
 
     return result;
   }

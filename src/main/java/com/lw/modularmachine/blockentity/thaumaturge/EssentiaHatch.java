@@ -14,8 +14,6 @@ import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedResourcePort;
 import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedStock;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.ReplenishmentProof;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.function.ObjLongConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -39,17 +37,14 @@ public abstract class EssentiaHatch extends MachineCasingBlockEntity implements 
   protected final boolean input;
   protected boolean transferring;
   private int reservations;
-  private final Map<ResourceLocation, Demand> demands = new LinkedHashMap<>();
+  private final EssentiaRequests demands;
   private final KeyedRequestObservers requestObservers = new KeyedRequestObservers();
 
-  protected EssentiaHatch(BlockEntityType<?> type, BlockPos position, BlockState state, boolean input) {
-    this(type, position, state, input, CAPACITY);
-  }
-
-  protected EssentiaHatch(BlockEntityType<?> type, BlockPos position, BlockState state, boolean input, int capacity) {
+  protected EssentiaHatch(BlockEntityType<?> type, BlockPos position, BlockState state, boolean input, int capacity, int pollInterval) {
     super(type, position, state);
     this.input = input;
     stock = new KeyedStock(capacity);
+    demands = new EssentiaRequests(pollInterval);
   }
 
   @Override
@@ -95,14 +90,14 @@ public abstract class EssentiaHatch extends MachineCasingBlockEntity implements 
   @Override
   public void setRemoved() {
     stock.invalidateProofs();
-    requestObservers.invalidate();
+    clearDemands();
     super.setRemoved();
   }
 
   @Override
   public void onChunkUnloaded() {
     stock.invalidateProofs();
-    requestObservers.invalidate();
+    clearDemands();
     super.onChunkUnloaded();
   }
 
@@ -143,7 +138,7 @@ public abstract class EssentiaHatch extends MachineCasingBlockEntity implements 
       return 0;
     }
     if (proof != null) {
-      proof.observeExpiry(demands.get(key).expires(), level::getGameTime);
+      proof.observeExpiry(demands.expiry(key), level::getGameTime);
     }
     long offerExpiry = externalOfferExpiry(key);
     if (offerExpiry >= level.getGameTime()) {
@@ -161,38 +156,22 @@ public abstract class EssentiaHatch extends MachineCasingBlockEntity implements 
     if (!input || !mutable() || additional <= 0 || stock.space() == 0) {
       return 0;
     }
-    pruneDemands();
-    if (demands.size() >= 64 && !demands.containsKey(key)) {
-      return 0;
-    }
-    long accepted = Math.min(additional, unpromisedSpace());
-    if (accepted <= 0) {
-      return 0;
-    }
-    demands.put(key, new Demand(deficit(key) + accepted, level.getGameTime() + 60));
-    requestObservers.changed(key, publisher);
+    long accepted = demands.request(key, additional, stock.space(), level.getGameTime());
+    if (accepted > 0)
+      requestObservers.changed(key, publisher);
     return accepted;
   }
 
   private long unpromisedSpace() {
-    long free = stock.space();
-    for (var key : demands.keySet()) {
-      free -= deficit(key);
-    }
-    return Math.max(0, free);
+    return demands.space(stock.space(), level.getGameTime());
   }
 
   protected final ResourceLocation requested() {
-    pruneDemands();
-    return demands.keySet().stream().filter(key -> deficit(key) > 0).findFirst().orElse(null);
+    return stock.space() > 0 ? demands.first(level.getGameTime()) : null;
   }
 
   protected final int deficit(ResourceLocation key) {
-    var demand = demands.get(key);
-    if (demand == null || demand.expires() < level.getGameTime()) {
-      return 0;
-    }
-    return (int) Math.min(demand.remaining(), stock.space());
+    return Math.toIntExact(Math.min(demands.deficit(key, level.getGameTime()), stock.space()));
   }
 
   /**
@@ -201,30 +180,14 @@ public abstract class EssentiaHatch extends MachineCasingBlockEntity implements 
    */
   protected final long moveLocalStock(ResourceLocation key, long delta, boolean simulate) {
     long moved = stock.move(key, delta, simulate);
-    if (!simulate && moved > 0 && input) {
-      var demand = demands.get(key);
-      if (demand != null) {
-        long remaining = demand.remaining() - moved;
-        if (remaining <= 0 || demand.expires() < level.getGameTime()) {
-          demands.remove(key);
-        } else {
-          demands.put(key, new Demand(remaining, demand.expires()));
-        }
-        requestObservers.changed(key, null);
-      }
+    if (!simulate && moved > 0 && input && demands.delivered(key, moved, level.getGameTime())) {
+      requestObservers.changed(key, null);
     }
     return moved;
   }
 
   protected final void rotateDemand(ResourceLocation key) {
-    var demand = demands.remove(key);
-    if (demand != null) {
-      demands.put(key, demand);
-    }
-  }
-
-  private void pruneDemands() {
-    demands.values().removeIf(demand -> demand.expires() < level.getGameTime());
+    demands.rotate(key);
   }
 
   @Override
@@ -439,6 +402,4 @@ public abstract class EssentiaHatch extends MachineCasingBlockEntity implements 
     return tag;
   }
 
-  private record Demand(long remaining, long expires) {
-  }
 }

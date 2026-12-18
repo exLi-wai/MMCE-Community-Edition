@@ -7,12 +7,15 @@ import net.minecraft.resources.ResourceLocation;
 import com.lw.modularmachine.machine.upgrade.DynamicUpgradeHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalog;
 import com.lw.modularmachine.machine.upgrade.UpgradeDataSnapshots;
-import com.lw.modularmachine.util.callback.ServerCallbackRegistry;
 
 /** Dynamic upgrade registration and immutable callback data. */
 public final class DynamicUpgrades {
-  public static final int MAX_HANDLERS = ServerCallbackRegistry.MAX_HANDLERS;
 
+  /**
+   * Return the contribution of the entire stack. Retain the ratios from
+   * baseEffect when unchanged. The int fraction accessors are only usable when
+   * fitsFraction() is true and lose untruncated source information.
+   */
   @FunctionalInterface
   public interface Evaluator {
     UpgradeEntry evaluate(Context context);
@@ -39,7 +42,7 @@ public final class DynamicUpgrades {
       Objects.requireNonNull(busPosition, "busPosition");
       Objects.requireNonNull(baseEffect, "baseEffect");
       Objects.requireNonNull(itemData, "itemData");
-      if (slot < 0 || slot >= UpgradeCatalog.MAX_SLOTS || count < 1 || count > 256 || epoch < 0) {
+      if (slot < 0 || slot >= UpgradeCatalog.MAX_SLOTS || count < 1 || epoch < 0) {
         throw new IllegalArgumentException("Invalid dynamic upgrade context");
       }
       busPosition = busPosition.immutable();

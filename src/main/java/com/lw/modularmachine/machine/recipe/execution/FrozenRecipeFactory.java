@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources.Timing;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
@@ -253,7 +254,7 @@ final class FrozenRecipeFactory {
       seed = header.getLong("random_seed");
       preparationCallbackEpoch = RecipeItemCallbackService.epoch();
       arithmetic = new RecipeTriggeredResources.ArithmeticCursor(recipe, instances, true, upgrades);
-      upgrading = new UpgradeCursor(definition, upgrades);
+      upgrading = new UpgradeCursor(definition, upgrades, recipe.triggerTiming());
     }
 
     UUID runId() {
@@ -472,26 +473,19 @@ final class FrozenRecipeFactory {
     }
   }
 
-  /** Ordinary batches multiply the already rounded, upgraded per-run fees. */
-  static int aggregateTickLimit(int limit, long energyInput, long energyOutput, int fluidInput, UpgradeSnapshot upgrades) {
-    limit = factoryTickLimit(limit, energyInput, energyOutput, upgrades);
+  /** Ordinary batches multiply each rounded input row by the instance count. */
+  static int aggregateFluidTickLimit(int limit, int fluidInput, UpgradeSnapshot upgrades) {
     try {
-      int fluid = Math.toIntExact(upgrades.fluidPerTick(fluidInput));
-      if (fluid > 0) {
-        limit = Math.min(limit, Integer.MAX_VALUE / fluid);
-      }
+      long fluid = upgrades.fluidPerTick(fluidInput);
+      return fluid == 0 ? limit : (int) Math.min(limit, Integer.MAX_VALUE / fluid);
     } catch (ArithmeticException overflow) {
       // Even one upgraded run cannot be represented by the frozen definition.
       return 0;
     }
-
-    return limit;
   }
 
-  /**
-   * Factory ticks sum the separately frozen run fees for each energy selector.
-   */
-  static int factoryTickLimit(int limit, long energyInput, long energyOutput, UpgradeSnapshot upgrades) {
+  /** Both ordinary batches and factory runs sum the same per-run energy fees. */
+  static int energyTickLimit(int limit, long energyInput, long energyOutput, UpgradeSnapshot upgrades) {
     try {
       long energy = upgrades.energyPerTick(energyInput);
       if (energy > 0) {
@@ -542,12 +536,18 @@ final class FrozenRecipeFactory {
     private UpgradeSnapshot upgrades;
     private ListTag rows;
     private Stage stage = Stage.DURATION;
+    private Timing timing;
     private int originalDuration;
     private int duration;
     private int rowIndex;
     private boolean closed;
 
     UpgradeCursor(CompoundTag definition, UpgradeSnapshot upgrades) {
+      this(definition, upgrades, Timing.DIRECT);
+    }
+
+    UpgradeCursor(CompoundTag definition, UpgradeSnapshot upgrades, Timing timing) {
+      this.timing = timing;
       this.definition = definition;
       this.upgrades = upgrades;
     }
@@ -578,12 +578,14 @@ final class FrozenRecipeFactory {
             originalDuration = definition.getInt("duration");
             duration = upgrades.durationFor(originalDuration);
             rows = definition.getList("triggered_resources", Tag.TAG_COMPOUND);
+            timing.checkSize(rows.size());
             rowIndex = 0;
             stage = Stage.TRIGGERS;
           }
           case TRIGGERS -> {
-            var row = rows.getCompound(rowIndex++);
-            RecipeTriggeredResources.upgradeRow(row, originalDuration, duration);
+            var row = rows.getCompound(rowIndex);
+            row.putInt("tick", timing.finalTick(rowIndex, row.getInt("tick"), originalDuration, duration));
+            rowIndex++;
           }
           case SCALARS -> {
             definition.putInt("duration", duration);
@@ -591,16 +593,14 @@ final class FrozenRecipeFactory {
               definition.putLong("energy_per_tick", upgrades.energyPerTick(definition.getLong("energy_per_tick")));
             }
             if (definition.contains("fluid_per_tick", Tag.TAG_COMPOUND)) {
-              var fee = definition.getCompound("fluid_per_tick");
-              fee.putInt("amount", Math.toIntExact(upgrades.fluidPerTick(fee.getInt("amount"))));
+              upgradeFluidInput(definition.getCompound("fluid_per_tick"));
             }
             rows = definition.getList("fluid_per_tick_inputs", Tag.TAG_COMPOUND);
             rowIndex = 0;
             stage = rows.isEmpty() ? Stage.DONE : Stage.FLUID_INPUTS;
           }
           case FLUID_INPUTS -> {
-            var row = rows.getCompound(rowIndex++);
-            row.putInt("amount", Math.toIntExact(upgrades.fluidPerTick(row.getInt("amount"))));
+            upgradeFluidInput(rows.getCompound(rowIndex++));
             if (rowIndex == rows.size()) {
               stage = Stage.DONE;
             }
@@ -612,11 +612,16 @@ final class FrozenRecipeFactory {
       return used;
     }
 
+    private void upgradeFluidInput(CompoundTag row) {
+      row.putInt("amount", Math.toIntExact(upgrades.fluidPerTick(row.getInt("amount"))));
+    }
+
     @Override
     public void close() {
       closed = true;
       definition = null;
       upgrades = null;
+      timing = null;
       rows = null;
     }
   }

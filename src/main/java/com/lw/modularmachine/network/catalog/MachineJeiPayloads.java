@@ -8,6 +8,7 @@ import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.minecraft.state.BlockStateValues;
 import com.lw.modularmachine.util.minecraft.network.BlockPosCodecs;
 import com.lw.modularmachine.util.minecraft.registry.RegisteredMachineItems;
+import io.netty.handler.codec.DecoderException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -119,29 +120,26 @@ public final class MachineJeiPayloads {
     }
 
     public Snapshot {
+      MachineDefinition.requireTranslationKey(machine, translation);
       parts = List.copyOf(parts);
       segments = List.copyOf(segments);
       interfaces = List.copyOf(interfaces);
       modifiers = List.copyOf(modifiers);
       if (epoch < 0
           || machines < 0
-          || machines > 1024
-          || translation.length() > 512
           || prefix.length() > 512
-          || interfaces.size() > SmartInterfaceType.MAX_TYPES
-          || modifiers.size() > StructureModifierDefinition.MAX_GROUPS
-          || start != 0 && !modifiers.isEmpty()
+          || start != 0 && (!modifiers.isEmpty() || !interfaces.isEmpty())
           || color < 0
           || color > 0xFFFFFF
           || start < -2
+          || start < 0 && (total != 0 || !parts.isEmpty())
           || total < 0
           || total > MAX_PARTS
           || fixed < 0
           || fixed > total
-          || segments.size() > 64
           || start != 0 && !segments.isEmpty()
           || parts.size() > CHUNK_PARTS
-          || start >= 0 && start + parts.size() > total) {
+          || start >= 0 && (long) start + parts.size() > total) {
         throw new IllegalArgumentException("Invalid JEI snapshot");
       }
     }
@@ -163,17 +161,18 @@ public final class MachineJeiPayloads {
   public static void setReceiver(Consumer<Snapshot> value) {
     receiver = Objects.requireNonNull(value);
   }
+  static final StreamCodec<RegistryFriendlyByteBuf, Snapshot> CODEC = StreamCodec
+      .of(MachineJeiPayloads::write, MachineJeiPayloads::read);
+
   public static void register(RegisterPayloadHandlersEvent event) {
-    event.registrar("5").playToClient(
-        TYPE,
-        StreamCodec.of(MachineJeiPayloads::write, MachineJeiPayloads::read),
-        (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)));
+    event.registrar("6")
+        .playToClient(TYPE, CODEC, (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)));
   }
   private static void write(RegistryFriendlyByteBuf buffer, Snapshot value) {
     buffer.writeVarLong(value.epoch());
     buffer.writeVarInt(value.machines());
     buffer.writeResourceLocation(value.machine());
-    buffer.writeUtf(value.translation(), 512);
+    buffer.writeUtf(value.translation(), MachineDefinition.MAX_TRANSLATION_KEY_LENGTH);
     buffer.writeUtf(value.prefix(), 512);
     buffer.writeVarInt(value.interfaces().size());
     for (var type : value.interfaces()) {
@@ -216,10 +215,18 @@ public final class MachineJeiPayloads {
     long epoch = buffer.readVarLong();
     int machines = buffer.readVarInt();
     var machine = buffer.readResourceLocation();
-    String translation = buffer.readUtf(512);
+    String translation;
+    try {
+      translation = buffer.readUtf(MachineDefinition.MAX_TRANSLATION_KEY_LENGTH);
+    } catch (DecoderException invalid) {
+      throw new DecoderException(
+          machine + ": $.translation_key: maximum " + MachineDefinition.MAX_TRANSLATION_KEY_LENGTH + " characters, " + invalid
+              .getMessage(),
+          invalid);
+    }
     String prefix = buffer.readUtf(512);
     int interfaceCount = buffer.readVarInt();
-    if (interfaceCount < 0 || interfaceCount > SmartInterfaceType.MAX_TYPES) {
+    if (interfaceCount < 0 || interfaceCount > buffer.readableBytes()) {
       throw new IllegalArgumentException("Too many preview smart interface types");
     }
     var interfaces = new ArrayList<SmartInterfaceType>();
@@ -227,8 +234,8 @@ public final class MachineJeiPayloads {
       interfaces.add(SmartInterfacePayloads.readType(buffer));
     }
     int modifierCount = buffer.readVarInt();
-    if (modifierCount < 0 || modifierCount > StructureModifierDefinition.MAX_GROUPS) {
-      throw new IllegalArgumentException("Too many structure modifier presentations");
+    if (modifierCount < 0 || modifierCount > buffer.readableBytes()) {
+      throw new IllegalArgumentException("Invalid count of structure modifier presentations");
     }
     var modifiers = new ArrayList<ModifierDisplay>();
     for (int index = 0; index < modifierCount; index++) {
@@ -245,8 +252,8 @@ public final class MachineJeiPayloads {
     int total = buffer.readVarInt();
     int fixed = buffer.readVarInt();
     int segmentCount = buffer.readVarInt();
-    if (segmentCount < 0 || segmentCount > 64) {
-      throw new IllegalArgumentException("Too many display segments");
+    if (segmentCount < 0 || segmentCount > buffer.readableBytes() / 10) {
+      throw new IllegalArgumentException("Invalid count of display segments");
     }
     var segments = new ArrayList<Segment>();
     for (int i = 0; i < segmentCount; i++) {
@@ -350,8 +357,8 @@ public final class MachineJeiPayloads {
                 definition.id(),
                 definition.translationKey(),
                 definition.prefix(),
-                definition.interfaceTypes().values().stream().sorted(Comparator.comparing(SmartInterfaceType::id))
-                    .toList(),
+                start == 0 ? definition.interfaceTypes().values().stream()
+                    .sorted(Comparator.comparing(SmartInterfaceType::id)).toList() : List.of(),
                 start == 0 ? definition.structureModifiers().stream()
                     .map(group -> new ModifierDisplay(group.id(), group.display())).toList() : List.of(),
                 definition.color(),

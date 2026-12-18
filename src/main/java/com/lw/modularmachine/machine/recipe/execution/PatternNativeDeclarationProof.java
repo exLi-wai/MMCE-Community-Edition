@@ -3,6 +3,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.pattern.PatternRecipeDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import java.util.Collections;
 import java.util.HashMap;
@@ -37,7 +38,7 @@ final class PatternNativeDeclarationProof {
   private final Map<PatternResourceKey, Long> outputs = new HashMap<>();
   private Stage stage = Stage.SUPPORT;
   private int row;
-  private int duration;
+  private PatternRecipeDefinition.ExecutionCosts costs;
   private boolean supported = true;
 
   PatternNativeDeclarationProof(MachineRecipe recipe, UpgradeSnapshot upgrades, HolderLookup.Provider registries) {
@@ -124,7 +125,7 @@ final class PatternNativeDeclarationProof {
           reject();
         } else {
           if (!outputsOnly) {
-            duration = upgrades.durationFor(recipe.duration());
+            costs = PatternRecipeDefinition.executionCosts(recipe.duration(), upgrades);
           }
           next(Stage.CALLBACKS);
         }
@@ -203,11 +204,10 @@ final class PatternNativeDeclarationProof {
           reject();
         } else {
           var fluid = requirement.stack();
-          int perTick = Math.toIntExact(upgrades.fluidPerTick(fluid.getAmount()));
           add(
               input(requirement.selector(recipe.selectors().fluidPerTick())),
               new NetworkPortResource.Fluid(fluid),
-              Math.multiplyExact((long) perTick, duration));
+              costs.totalFluidInput(fluid.getAmount()));
         }
       }
       case CHEMICAL_INPUTS -> {
@@ -246,7 +246,7 @@ final class PatternNativeDeclarationProof {
           add(
               input(chemical.selector()),
               new NetworkPortResource.Chemical(chemical.chemical()),
-              Math.multiplyExact(chemical.amount(), duration));
+              costs.totalPerTick(chemical.amount()));
         }
       }
       case COMPLETE -> {

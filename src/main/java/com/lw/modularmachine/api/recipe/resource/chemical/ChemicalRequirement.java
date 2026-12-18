@@ -1,5 +1,6 @@
 package com.lw.modularmachine.api.recipe.resource.chemical;
 
+import com.lw.modularmachine.api.recipe.RecipeDecimals;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -21,7 +22,7 @@ public record ChemicalRequirement(
           ResourceLocation.CODEC.fieldOf("chemical").forGetter(ChemicalRequirement::chemical),
           Codec.LONG.fieldOf("amount").forGetter(ChemicalRequirement::amount),
           Codec.STRING.optionalFieldOf("selector", "").forGetter(ChemicalRequirement::selector),
-          Codec.doubleRange(0, 1).optionalFieldOf("chance", 1.0).forGetter(ChemicalRequirement::chance),
+          RecipeDecimals.PROBABILITY.optionalFieldOf("chance", 1.0).forGetter(ChemicalRequirement::chance),
           Codec.BOOL.optionalFieldOf("ignore_output_check", false).forGetter(ChemicalRequirement::ignoreOutputCheck))
           .apply(instance, ChemicalRequirement::new));
 

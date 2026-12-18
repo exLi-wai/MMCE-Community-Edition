@@ -29,7 +29,6 @@ import net.minecraft.world.item.crafting.RecipeManager;
  * is taken after the recipe manager has applied its changes.
  */
 public final class MachineItemRecipeKubeJSSources {
-  private static final int MAX_RECIPES = 16_384;
 
   /** A winning script addition and the surviving recipe it shadowed, if any. */
   public record Replacement(JsonElement added, JsonElement surviving) {
@@ -130,7 +129,6 @@ public final class MachineItemRecipeKubeJSSources {
     var ordinaryFallbacks = new LinkedHashMap<ResourceLocation, JsonElement>();
     var removedNativeIds = new LinkedHashSet<>(originals.keySet());
     var correctedStackPrototypes = new LinkedHashSet<ResourceLocation>();
-    int overflow = 0;
     var machineRecipes = recipes.entrySet().stream().filter(entry -> isMachineRecipe(entry.getValue()))
         .sorted(Map.Entry.comparingByKey()).toList();
     for (var entry : machineRecipes) {
@@ -158,15 +156,14 @@ public final class MachineItemRecipeKubeJSSources {
         if (replacement != null && replacement.surviving() != null && !isMachineRecipe(replacement.surviving())) {
           ordinaryFallbacks.put(id, replacement.surviving().deepCopy());
         }
-        if (result.size() >= MAX_RECIPES) {
-          skipped.add(id);
-          overflow++;
-          continue;
-        }
         var normalized = root.deepCopy();
         normalized.remove(MachineRecipeJson.KUBEJS_CHANGED_MARKER);
         boolean corrected = normalizeStackPrototypes(normalized);
-        MachineRecipeJson.validate(normalized);
+        // The listener must evaluate NeoForge conditions before rejecting a removed
+        // cost.
+        if (!MachineRecipeJson.hasRemovedPayments(normalized)) {
+          MachineRecipeJson.validate(normalized);
+        }
         result.put(id, normalized);
         if (corrected) {
           correctedStackPrototypes.add(id);
@@ -175,9 +172,6 @@ public final class MachineItemRecipeKubeJSSources {
         skipped.add(id);
         ModularMachine.LOGGER.warn("Skipping invalid KubeJS machine recipe {}", id, invalid);
       }
-    }
-    if (overflow > 0) {
-      ModularMachine.LOGGER.warn("Skipped {} KubeJS machine recipes above the limit of {}", overflow, MAX_RECIPES);
     }
 
     for (var id : skipped) {
@@ -198,8 +192,7 @@ public final class MachineItemRecipeKubeJSSources {
         skippedMachines,
         ordinaryFallbacks,
         recipeOrder,
-        callbackGeneration
-    );
+        callbackGeneration);
   }
 
   private static boolean isMachineRecipe(JsonElement root) {

@@ -1,5 +1,7 @@
 package com.lw.modularmachine.api.upgrade;
 
+import dev.latvian.mods.rhino.util.HideFromJS;
+import com.lw.modularmachine.util.math.ExactIntegers;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import java.util.Objects;
 
@@ -12,22 +14,21 @@ public record UpgradeModifierRule(boolean stackAble, String modifierKey, RecipeM
     this(stackAble, modifierKey, modifier, 1);
   }
 
+  public UpgradeModifierRule(boolean stackAble, String modifierKey, RecipeModifier modifier, Object applications) {
+    this(stackAble, modifierKey, modifier, ExactIntegers.intValueExact(applications, "applications", 1));
+  }
+
+  @HideFromJS
   public UpgradeModifierRule {
     Objects.requireNonNull(modifierKey, "modifierKey");
     Objects.requireNonNull(modifier, "modifier");
-    if (modifierKey.isBlank()
-        || modifierKey.length() > 256
-        || applications < 1
-        || applications > 256
-        || !stackAble && applications != 1) {
+    if (modifierKey.isBlank() || modifierKey.length() > 256 || applications < 1 || !stackAble && applications != 1) {
       throw new IllegalArgumentException("Invalid keyed upgrade modifier");
     }
   }
 
-  public UpgradeModifierRule multipliedBy(int count) {
-    if (count < 1 || count > 256) {
-      throw new IllegalArgumentException("Upgrade stack count outside supported bound");
-    }
+  public UpgradeModifierRule multipliedBy(Object countValue) {
+    int count = ExactIntegers.intValueExact(countValue, "Upgrade stack count", 1);
     return new UpgradeModifierRule(
         stackAble,
         modifierKey,

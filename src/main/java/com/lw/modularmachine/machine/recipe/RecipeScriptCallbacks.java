@@ -5,9 +5,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
-import com.lw.modularmachine.util.callback.ServerCallbackRegistry;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -20,7 +20,6 @@ import net.minecraft.resources.ResourceLocation;
  * successfully staged catalog.
  */
 public final class RecipeScriptCallbacks {
-  private static final int MAX_CALLBACKS = ServerCallbackRegistry.MAX_HANDLERS;
   private record Declaration(ResourceLocation id, JsonObject source, Bindings bindings) {
   }
 
@@ -29,7 +28,6 @@ public final class RecipeScriptCallbacks {
   private static final Map<ResourceLocation, RecipeItemCallbacks.Modifier> ADAPTER_MODIFIERS = new LinkedHashMap<>();
   private static final Map<ResourceLocation, RecipeItemCallbacks.InputModifier> ADAPTER_INPUT_MODIFIERS = new LinkedHashMap<>();
   private static final Map<ResourceLocation, RecipePreparationEvents.Handler> ADAPTER_PREPARATION = new LinkedHashMap<>();
-  private static int inlineCount;
   private static long generation;
   private static Function<ResourceLocation, JsonElement> selectedDeclaration;
   private static boolean initialized;
@@ -49,9 +47,6 @@ public final class RecipeScriptCallbacks {
       preparation = List.copyOf(preparation);
     }
 
-    private int size() {
-      return checkers.size() + modifiers.size() + inputModifiers.size() + lifecycle.size() + preparation.size();
-    }
   }
 
   public record Snapshot(
@@ -68,10 +63,6 @@ public final class RecipeScriptCallbacks {
       inputModifiers = Map.copyOf(inputModifiers);
       lifecycle = List.copyOf(lifecycle);
       preparation = List.copyOf(preparation);
-      if (checkers.size() + modifiers.size() + inputModifiers.size() + lifecycle.size() + preparation
-          .size() > MAX_CALLBACKS) {
-        throw new IllegalArgumentException("Too many KubeJS recipe item callbacks");
-      }
       checkers.keySet().forEach(RecipeScriptCallbacks::requireScriptId);
       modifiers.keySet().forEach(RecipeScriptCallbacks::requireScriptId);
       inputModifiers.keySet().forEach(RecipeScriptCallbacks::requireScriptId);
@@ -92,16 +83,17 @@ public final class RecipeScriptCallbacks {
   }
 
   public static synchronized void capture(ResourceLocation recipe, JsonObject source, Bindings bindings) {
-    int size = bindings.size();
-    if (size == 0) {
+    if (bindings.checkers().isEmpty()
+        && bindings.modifiers().isEmpty()
+        && bindings.inputModifiers().isEmpty()
+        && bindings.lifecycle().isEmpty()
+        && bindings.preparation().isEmpty()) {
       return;
     }
     if (selectedDeclaration == null) {
       throw new IllegalStateException("Recipe item callbacks require an active recipe reload");
     }
-    requireCapacity(size);
     INLINE.add(new Declaration(recipe, source, bindings));
-    inlineCount += size;
   }
 
   public static synchronized void beginAdapters() {
@@ -112,35 +104,20 @@ public final class RecipeScriptCallbacks {
   }
 
   public static synchronized void adapterChecker(ResourceLocation id, RecipeItemCallbacks.Checker checker) {
-    requireCapacity(ADAPTER_CHECKERS, id);
     ADAPTER_CHECKERS.put(id, checker);
   }
 
   public static synchronized void adapterModifier(ResourceLocation id, RecipeItemCallbacks.Modifier modifier) {
-    requireCapacity(ADAPTER_MODIFIERS, id);
     ADAPTER_MODIFIERS.put(id, modifier);
   }
 
   public static synchronized void adapterInputModifier(ResourceLocation id, RecipeItemCallbacks.InputModifier modifier) {
-    requireCapacity(ADAPTER_INPUT_MODIFIERS, id);
     ADAPTER_INPUT_MODIFIERS.put(id, modifier);
   }
 
   public static synchronized void adapterPreparation(ResourceLocation id, RecipePreparationEvents.Handler handler) {
     requireScriptId(id);
-    requireCapacity(ADAPTER_PREPARATION, id);
     ADAPTER_PREPARATION.put(id, Objects.requireNonNull(handler));
-  }
-
-  private static <K> void requireCapacity(Map<K, ?> callbacks, K key) {
-    requireCapacity(callbacks.containsKey(key) ? 0 : 1);
-  }
-
-  private static void requireCapacity(int additional) {
-    if (inlineCount + ADAPTER_CHECKERS.size() + ADAPTER_MODIFIERS.size() + ADAPTER_INPUT_MODIFIERS
-        .size() + ADAPTER_PREPARATION.size() + additional > MAX_CALLBACKS) {
-      throw new IllegalStateException("Too many KubeJS recipe callback bindings");
-    }
   }
 
   private static void requireScriptId(ResourceLocation id) {
@@ -196,7 +173,7 @@ public final class RecipeScriptCallbacks {
     }
     for (var derived : derivedRecipes) {
       var target = derived.target();
-      var additions = new ArrayList<RecipePreparationHandlers.Handler>();
+      var additions = new LinkedHashSet<RecipePreparationHandlers.Handler>();
       for (var inherited : derived.source().map(source -> byRecipe.getOrDefault(source, List.of())).orElse(List.of())) {
         additions.add(
             new RecipePreparationHandlers.Handler(
@@ -221,11 +198,8 @@ public final class RecipeScriptCallbacks {
                 binding.factoryOnly(),
                 callback));
       }
-      if (handlers.size() + additions.size() > MAX_CALLBACKS) {
-        throw new IllegalArgumentException("Too many derived recipe preparation callbacks");
-      }
       handlers.addAll(additions);
-      byRecipe.put(target, additions);
+      byRecipe.put(target, List.copyOf(additions));
     }
   }
 
@@ -268,7 +242,6 @@ public final class RecipeScriptCallbacks {
 
   private static void clearInlineCallbacks() {
     INLINE.clear();
-    inlineCount = 0;
     selectedDeclaration = null;
   }
 

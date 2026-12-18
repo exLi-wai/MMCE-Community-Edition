@@ -107,8 +107,8 @@ public final class RecipeSelectionProof {
     group.checkOutputs |= parallel || !earlierRanks.isEmpty();
   }
 
-  // Use the plan's resumable allocation, not summed matcher counts: tags,
-  // tools and fuel can compete for the same physical slots. A full allocation
+  // Use the plan's resumable allocation, not summed matcher counts: tags
+  // and tools can compete for the same physical slots. A full allocation
   // exempts only this winner, never earlier groups or higher priorities.
   RecipeStartPlan.InputLimit prepareParallelInputs(RecipeStartPlan plan, int budget) {
     if (pendingParallel == null || strictRoot) {

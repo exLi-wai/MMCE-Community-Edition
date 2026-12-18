@@ -2,7 +2,6 @@ package com.lw.modularmachine.integration.kubejs.recipe;
 
 import dev.latvian.mods.rhino.util.HideFromJS;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
-import com.lw.modularmachine.machine.recipe.adapter.definition.RecipeAdapterDefinitions;
 import com.lw.modularmachine.util.math.ExactIntegers;
 import dev.latvian.mods.kubejs.event.KubeEvent;
 import java.nio.charset.StandardCharsets;
@@ -57,9 +56,6 @@ public final class KubeJSRecipeAdapterRegistration implements KubeEvent {
     var imports = declarations.computeIfAbsent(machine, ignored -> new LinkedHashMap<>());
     if (imports.containsKey(declaration.id())) {
       throw reject("Duplicate recipe adapter import " + machine + "/" + declaration.id());
-    }
-    if (imports.size() >= RecipeAdapterDefinitions.MAX_IMPORTS) {
-      throw reject("Too many recipe adapter imports");
     }
     imports.put(declaration.id(), declaration);
   }

@@ -6,14 +6,16 @@ import java.util.List;
 
 /**
  * Detached, budgeted allocation of durable tool operations to physical item
- * stacks. A search branch is kept live until all rows are proved, so a
- * locally attractive stack choice cannot turn a later ordinary input into a
- * false negative.
+ * stacks. A search branch is kept live until all rows are proved, so a locally
+ * attractive stack choice cannot turn a later ordinary input into a false
+ * negative.
  */
 public final class ToolCapacityAllocation implements AutoCloseable {
   private static final long MAX_PROOF_STEPS = 1_000_000L;
 
-  /** Stable matching over detached inputs for this allocation's entire lifetime. */
+  /**
+   * Stable matching over detached inputs for this allocation's entire lifetime.
+   */
   @FunctionalInterface
   public interface Matches {
     boolean test(int row, int supply);
@@ -119,7 +121,9 @@ public final class ToolCapacityAllocation implements AutoCloseable {
     }
   }
 
-  /** Arrays are copied; callers may safely reuse their input after construction. */
+  /**
+   * Arrays are copied; callers may safely reuse their input after construction.
+   */
   public ToolCapacityAllocation(Supply[] supplies, Demand[] demands, Matches matches) {
     this(supplies, demands, matches, MAX_PROOF_STEPS);
   }
@@ -210,7 +214,9 @@ public final class ToolCapacityAllocation implements AutoCloseable {
     return supplies[supply].count() - reservedItems(supply);
   }
 
-  /** Rejects the current witness and resumes the search for another assignment. */
+  /**
+   * Rejects the current witness and resumes the search for another assignment.
+   */
   public void rejectSolution() {
     if (!complete() || !feasible) {
       throw new IllegalStateException("There is no feasible tool allocation to reject");
@@ -219,7 +225,10 @@ public final class ToolCapacityAllocation implements AutoCloseable {
     stage = Stage.SEARCH;
   }
 
-  /** Visits one bound entry, candidate branch, stack, or durability transition per work unit. */
+  /**
+   * Visits one bound entry, candidate branch, stack, or durability transition per
+   * work unit.
+   */
   public int advance(int budget) {
     if (closed) {
       throw new IllegalStateException("Tool capacity allocation is closed");
@@ -244,7 +253,7 @@ public final class ToolCapacityAllocation implements AutoCloseable {
         if (sharedCapacity.complete()) {
           if (sharedCapacity.feasible()) {
             // This is only an optimistic operation-count proof. Ordered damage,
-            // touched items and ordinary/fuel sharing still use the exact search.
+            // touched items and ordinary sharing still use the exact search.
             stage = Stage.SEARCH;
           } else {
             feasible = false;
@@ -429,8 +438,13 @@ public final class ToolCapacityAllocation implements AutoCloseable {
     if (counts[supply] == 0) {
       return 0;
     }
-    return operationsUntilBreak(supplies[supply].maximumDamage(), damages[supply], durability)
-        + (long) (counts[supply] - 1) * operationsUntilBreak(supplies[supply].maximumDamage(), 0, durability);
+    return operationsUntilBreak(
+        supplies[supply].maximumDamage(),
+        damages[supply],
+        durability) + (long) (counts[supply] - 1) * operationsUntilBreak(
+            supplies[supply].maximumDamage(),
+            0,
+            durability);
   }
 
   private void apply(int supply, long amount, int durability) {

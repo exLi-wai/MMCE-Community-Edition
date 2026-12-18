@@ -17,11 +17,13 @@ import net.minecraft.resources.ResourceLocation;
  * Bounded, data-only description of the proof an extension gives to the
  * recipe-search compiler.
  *
- * <p>The description never grants access to inventories or to an index
+ * <p>
+ * The description never grants access to inventories or to an index
  * implementation. It tells the core which matcher shape is being described,
  * which resource domains are read, and whether the necessary conditions are a
- * sound exclusion proof. A conservative declaration is always allowed to
- * fall back to the authoritative matcher.</p>
+ * sound exclusion proof. A conservative declaration is always allowed to fall
+ * back to the authoritative matcher.
+ * </p>
  */
 public record RecipeSearchExtensionContract(
     MatcherSemantics matcher,
@@ -29,16 +31,27 @@ public record RecipeSearchExtensionContract(
     Set<ResourceType> resources,
     List<RequiredCondition> necessaryConditions,
     Set<MatcherSemantics> groupings) {
-  public static final Codec<RecipeSearchExtensionContract> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-      Codec.STRING.xmap(MatcherSemantics::valueOf, MatcherSemantics::name).fieldOf("matcher").forGetter(RecipeSearchExtensionContract::matcher),
-      Codec.STRING.xmap(Proof::valueOf, Proof::name).fieldOf("proof").forGetter(RecipeSearchExtensionContract::proof),
-      ResourceTypeCodec.CODEC.listOf(1, 256).xmap(Set::copyOf, List::copyOf).fieldOf("resources").forGetter(RecipeSearchExtensionContract::resources),
-      RequiredCondition.CODEC.listOf(0, 256).fieldOf("necessary_conditions").forGetter(RecipeSearchExtensionContract::necessaryConditions),
-      Codec.STRING.xmap(MatcherSemantics::valueOf, MatcherSemantics::name).listOf(0, 2)
-          .xmap(Set::copyOf, List::copyOf).optionalFieldOf("groupings")
-          .forGetter(contract -> Optional.of(contract.groupings())))
-      .apply(instance, (matcher, proof, resources, conditions, groupings) -> new RecipeSearchExtensionContract(
-          matcher, proof, resources, conditions, groupings.orElseGet(() -> defaultGroupings(matcher)))));
+  public static final Codec<RecipeSearchExtensionContract> CODEC = RecordCodecBuilder.create(
+      instance -> instance.group(
+          Codec.STRING.xmap(MatcherSemantics::valueOf, MatcherSemantics::name).fieldOf("matcher")
+              .forGetter(RecipeSearchExtensionContract::matcher),
+          Codec.STRING.xmap(Proof::valueOf, Proof::name).fieldOf("proof")
+              .forGetter(RecipeSearchExtensionContract::proof),
+          net.minecraft.util.ExtraCodecs.nonEmptyList(ResourceTypeCodec.CODEC.listOf()).xmap(Set::copyOf, List::copyOf)
+              .fieldOf("resources").forGetter(RecipeSearchExtensionContract::resources),
+          RequiredCondition.CODEC.listOf().fieldOf("necessary_conditions")
+              .forGetter(RecipeSearchExtensionContract::necessaryConditions),
+          Codec.STRING.xmap(MatcherSemantics::valueOf, MatcherSemantics::name).listOf(0, 2)
+              .xmap(Set::copyOf, List::copyOf).optionalFieldOf("groupings")
+              .forGetter(contract -> Optional.of(contract.groupings())))
+          .apply(
+              instance,
+              (matcher, proof, resources, conditions, groupings) -> new RecipeSearchExtensionContract(
+                  matcher,
+                  proof,
+                  resources,
+                  conditions,
+                  groupings.orElseGet(() -> defaultGroupings(matcher)))));
 
   /** Shorthand for a contract with one declared row relation. */
   public RecipeSearchExtensionContract(MatcherSemantics matcher, Proof proof, Set<ResourceType> resources, List<RequiredCondition> necessaryConditions) {
@@ -51,13 +64,11 @@ public record RecipeSearchExtensionContract(
     resources = Set.copyOf(Objects.requireNonNull(resources, "resources"));
     necessaryConditions = List.copyOf(Objects.requireNonNull(necessaryConditions, "necessaryConditions"));
     groupings = Set.copyOf(Objects.requireNonNull(groupings, "groupings"));
-    if (resources.isEmpty() || resources.size() > 256) {
-      throw new IllegalArgumentException("A search extension needs bounded resource domains");
+    if (resources.isEmpty()) {
+      throw new IllegalArgumentException("A search extension needs nonempty resource domains");
     }
-    if (necessaryConditions.size() > 256) {
-      throw new IllegalArgumentException("A search extension needs bounded necessary conditions");
-    }
-    if (groupings.size() > 2 || groupings.stream().anyMatch(value -> value != MatcherSemantics.AND && value != MatcherSemantics.OR)) {
+    if (groupings.size() > 2
+        || groupings.stream().anyMatch(value -> value != MatcherSemantics.AND && value != MatcherSemantics.OR)) {
       throw new IllegalArgumentException("Search extension groupings must be bounded AND/OR operations");
     }
     for (var condition : necessaryConditions) {
@@ -69,7 +80,12 @@ public record RecipeSearchExtensionContract(
 
   /** A contract whose conditions may only be used for authoritative fallback. */
   public static RecipeSearchExtensionContract conservative(Set<ResourceType> resources) {
-    return new RecipeSearchExtensionContract(MatcherSemantics.CUSTOM, Proof.CONSERVATIVE, resources, List.of(), Set.of());
+    return new RecipeSearchExtensionContract(
+        MatcherSemantics.CUSTOM,
+        Proof.CONSERVATIVE,
+        resources,
+        List.of(),
+        Set.of());
   }
 
   private static Set<MatcherSemantics> defaultGroupings(MatcherSemantics matcher) {
@@ -86,52 +102,80 @@ public record RecipeSearchExtensionContract(
   }
 
   /**
-   * Checks that a recipe binding uses only condition forms declared by this contract.
-   * A sound empty conjunction is neutral and leaves other independent indexes intact.
+   * Checks that a recipe binding uses only condition forms declared by this
+   * contract. A sound empty conjunction is neutral and leaves other independent
+   * indexes intact.
    */
   public boolean supports(RecipeSearchBinding binding) {
-    if (proof != Proof.SOUND || matcher == MatcherSemantics.CUSTOM
-        || resources.isEmpty() || !Set.of(ResourceType.ITEM, ResourceType.FLUID, ResourceType.CHEMICAL, ResourceType.ENERGY).containsAll(resources)) {
+    if (proof != Proof.SOUND
+        || matcher == MatcherSemantics.CUSTOM
+        || resources.isEmpty()
+        || !Set.of(ResourceType.ITEM, ResourceType.FLUID, ResourceType.CHEMICAL, ResourceType.ENERGY)
+            .containsAll(resources)) {
       return false;
     }
-    if (necessaryConditions.stream().anyMatch(condition ->
-        !(condition instanceof ResourcePresence itemPresence && itemPresence.resource() == ResourceType.ITEM)
+    if (necessaryConditions.stream().anyMatch(
+        condition -> !(condition instanceof ResourcePresence itemPresence
+            && itemPresence.resource() == ResourceType.ITEM)
             && !(condition instanceof ResourcePresence fluidPresence && fluidPresence.resource() == ResourceType.FLUID)
-            && !(condition instanceof ResourcePresence chemicalPresence && chemicalPresence.resource() == ResourceType.CHEMICAL)
+            && !(condition instanceof ResourcePresence chemicalPresence
+                && chemicalPresence.resource() == ResourceType.CHEMICAL)
             && !(condition instanceof ItemMatcherLanguage)
             && !(condition instanceof FluidIdentityLanguage)
             && !(condition instanceof ChemicalIdentityLanguage)
             && !(condition instanceof EnergyPortLanguage))) {
       return false;
     }
-    var language = necessaryConditions.stream()
-        .filter(ItemMatcherLanguage.class::isInstance)
-        .map(ItemMatcherLanguage.class::cast)
-        .findFirst()
-        .orElse(null);
+    var language = necessaryConditions.stream().filter(ItemMatcherLanguage.class::isInstance)
+        .map(ItemMatcherLanguage.class::cast).findFirst().orElse(null);
     boolean hasFluidLanguage = necessaryConditions.stream().anyMatch(FluidIdentityLanguage.class::isInstance);
     boolean hasChemicalLanguage = necessaryConditions.stream().anyMatch(ChemicalIdentityLanguage.class::isInstance);
     boolean hasEnergyLanguage = necessaryConditions.stream().anyMatch(EnergyPortLanguage.class::isInstance);
     boolean itemPresence = declaresPresence(ResourceType.ITEM);
     boolean fluidPresence = declaresPresence(ResourceType.FLUID);
     boolean chemicalPresence = declaresPresence(ResourceType.CHEMICAL);
-    return supports(binding.condition(), language, hasFluidLanguage, hasChemicalLanguage, hasEnergyLanguage,
-        itemPresence, fluidPresence, chemicalPresence);
+    return supports(
+        binding.condition(),
+        language,
+        hasFluidLanguage,
+        hasChemicalLanguage,
+        hasEnergyLanguage,
+        itemPresence,
+        fluidPresence,
+        chemicalPresence);
   }
 
   private boolean supports(RecipeSearchCondition condition, ItemMatcherLanguage itemLanguage, boolean fluidLanguage, boolean chemicalLanguage, boolean energyLanguage, boolean itemPresence, boolean fluidPresence, boolean chemicalPresence) {
     if (condition instanceof RecipeSearchCondition.All all) {
       return groupings.contains(MatcherSemantics.AND)
-          && all.conditions().stream().allMatch(child -> supports(child, itemLanguage, fluidLanguage,
-              chemicalLanguage, energyLanguage, itemPresence, fluidPresence, chemicalPresence));
+          && all.conditions().stream().allMatch(
+              child -> supports(
+                  child,
+                  itemLanguage,
+                  fluidLanguage,
+                  chemicalLanguage,
+                  energyLanguage,
+                  itemPresence,
+                  fluidPresence,
+                  chemicalPresence));
     }
     if (condition instanceof RecipeSearchCondition.Any any) {
       return groupings.contains(MatcherSemantics.OR)
-          && any.conditions().stream().allMatch(child -> supports(child, itemLanguage, fluidLanguage,
-              chemicalLanguage, energyLanguage, itemPresence, fluidPresence, chemicalPresence));
+          && any.conditions().stream().allMatch(
+              child -> supports(
+                  child,
+                  itemLanguage,
+                  fluidLanguage,
+                  chemicalLanguage,
+                  energyLanguage,
+                  itemPresence,
+                  fluidPresence,
+                  chemicalPresence));
     }
     if (condition instanceof RecipeSearchCondition.Item item) {
-      return resources.contains(ResourceType.ITEM) && itemPresence && itemLanguage != null
+      return resources.contains(ResourceType.ITEM)
+          && itemPresence
+          && itemLanguage != null
           && itemLanguage.supports(item.requirement().matcher());
     }
     if (condition instanceof RecipeSearchCondition.Fluid) {
@@ -147,8 +191,8 @@ public record RecipeSearchExtensionContract(
   }
 
   private boolean declaresPresence(ResourceType resource) {
-    return necessaryConditions.stream().anyMatch(condition -> condition instanceof ResourcePresence presence
-        && presence.resource() == resource);
+    return necessaryConditions.stream()
+        .anyMatch(condition -> condition instanceof ResourcePresence presence && presence.resource() == resource);
   }
 
   public enum MatcherSemantics {
@@ -165,7 +209,8 @@ public record RecipeSearchExtensionContract(
   }
 
   /** A data-only necessary condition understood by the core compiler. */
-  public sealed interface RequiredCondition permits ResourcePresence, ItemMatcher, ItemMatcherLanguage, FluidIdentityLanguage, ChemicalIdentityLanguage, EnergyPortLanguage {
+  public sealed interface RequiredCondition permits ResourcePresence, ItemMatcher, ItemMatcherLanguage,
+      FluidIdentityLanguage, ChemicalIdentityLanguage, EnergyPortLanguage {
     Codec<RequiredCondition> CODEC = Codec.STRING.dispatch("kind", RequiredCondition::kind, RequiredCondition::codec);
 
     ResourceType resource();
@@ -200,7 +245,10 @@ public record RecipeSearchExtensionContract(
     }
   }
 
-  /** Declares a bounded item matcher without exposing an internal posting index. */
+  /**
+   * Declares an immutable item matcher without exposing an internal posting
+   * index.
+   */
   public record ItemMatcher(ItemInputMatcher matcher) implements RequiredCondition {
     private static final MapCodec<ItemMatcher> CODEC = ItemInputMatcher.CODEC
         .xmap(ItemMatcher::new, ItemMatcher::matcher).fieldOf("matcher");
@@ -248,8 +296,8 @@ public record RecipeSearchExtensionContract(
         case ItemInputMatcher.Exact ignored -> kinds.contains(MatcherKind.EXACT);
         case ItemInputMatcher.ItemId ignored -> kinds.contains(MatcherKind.ITEM);
         case ItemInputMatcher.Tag ignored -> kinds.contains(MatcherKind.TAG);
-        case ItemInputMatcher.AnyOf union -> kinds.contains(MatcherKind.ANY_OF)
-            && union.values().stream().allMatch(this::supports);
+        case ItemInputMatcher.AnyOf union ->
+          kinds.contains(MatcherKind.ANY_OF) && union.values().stream().allMatch(this::supports);
       };
     }
   }
@@ -270,7 +318,10 @@ public record RecipeSearchExtensionContract(
     }
   }
 
-  /** Declares the chemical identities allowed in bound alternatives, without an integration registry. */
+  /**
+   * Declares the chemical identities allowed in bound alternatives, without an
+   * integration registry.
+   */
   public record ChemicalIdentityLanguage() implements RequiredCondition {
     private static final MapCodec<ChemicalIdentityLanguage> CODEC = Codec.unit(ChemicalIdentityLanguage::new)
         .fieldOf("chemical");
@@ -286,7 +337,10 @@ public record RecipeSearchExtensionContract(
     }
   }
 
-  /** Declares only input/output energy port identities, independent of all FE quantities. */
+  /**
+   * Declares only input/output energy port identities, independent of all FE
+   * quantities.
+   */
   public record EnergyPortLanguage() implements RequiredCondition {
     private static final MapCodec<EnergyPortLanguage> CODEC = Codec.unit(EnergyPortLanguage::new)
         .fieldOf("energy_port");
@@ -315,6 +369,7 @@ public record RecipeSearchExtensionContract(
     private static final Codec<ResourceType> CODEC = ResourceLocation.CODEC.flatXmap(
         id -> Arrays.stream(ResourceType.values()).filter(type -> type.id().equals(id)).findFirst()
             .map(DataResult::success)
-            .orElseGet(() -> DataResult.error(() -> "Unknown recipe search resource type: " + id)), type -> DataResult.success(type.id()));
+            .orElseGet(() -> DataResult.error(() -> "Unknown recipe search resource type: " + id)),
+        type -> DataResult.success(type.id()));
   }
 }

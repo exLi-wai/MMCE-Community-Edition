@@ -54,12 +54,48 @@ public final class RecipeSearchResourceRegistry {
     register(RecipeResourceDefinitions.ESSENTIA, KeyedRecipeResources.ESSENTIA::search);
     register(RecipeResourceDefinitions.STARLIGHT, KeyedRecipeResources.STARLIGHT::search);
     register(RecipeResourceDefinitions.CONSTELLATION, ConstellationExecution::search);
-    register(RecipeResourceDefinitions.LIFE_ESSENCE, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.LIFE_ESSENCE, BufferedRecipeResources.LIFE_ESSENCE, BufferedAmountRecipeData::input));
-    register(RecipeResourceDefinitions.LASER, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.LASER, BufferedRecipeResources.LASER, LaserRecipeData::input));
-    register(RecipeResourceDefinitions.EMBER, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.EMBER, BufferedRecipeResources.EMBER, EmberRecipeData::micros));
-    register(RecipeResourceDefinitions.MANA, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.MANA, BufferedRecipeResources.MANA, BufferedAmountRecipeData::input));
-    register(RecipeResourceDefinitions.AURA, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.AURA, BufferedRecipeResources.AURA, BufferedAmountRecipeData::input));
-    register(RecipeResourceDefinitions.HEAT, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.HEAT, BufferedRecipeResources.HEAT, BufferedAmountRecipeData::input));
+    register(
+        RecipeResourceDefinitions.LIFE_ESSENCE,
+        catalog -> new BufferedInputRecipeSearchResource<>(
+            catalog,
+            RecipeResourceDefinitions.LIFE_ESSENCE,
+            BufferedRecipeResources.LIFE_ESSENCE,
+            BufferedAmountRecipeData::input));
+    register(
+        RecipeResourceDefinitions.LASER,
+        catalog -> new BufferedInputRecipeSearchResource<>(
+            catalog,
+            RecipeResourceDefinitions.LASER,
+            BufferedRecipeResources.LASER,
+            LaserRecipeData::input));
+    register(
+        RecipeResourceDefinitions.EMBER,
+        catalog -> new BufferedInputRecipeSearchResource<>(
+            catalog,
+            RecipeResourceDefinitions.EMBER,
+            BufferedRecipeResources.EMBER,
+            EmberRecipeData::micros));
+    register(
+        RecipeResourceDefinitions.MANA,
+        catalog -> new BufferedInputRecipeSearchResource<>(
+            catalog,
+            RecipeResourceDefinitions.MANA,
+            BufferedRecipeResources.MANA,
+            BufferedAmountRecipeData::input));
+    register(
+        RecipeResourceDefinitions.AURA,
+        catalog -> new BufferedInputRecipeSearchResource<>(
+            catalog,
+            RecipeResourceDefinitions.AURA,
+            BufferedRecipeResources.AURA,
+            BufferedAmountRecipeData::input));
+    register(
+        RecipeResourceDefinitions.HEAT,
+        catalog -> new BufferedInputRecipeSearchResource<>(
+            catalog,
+            RecipeResourceDefinitions.HEAT,
+            BufferedRecipeResources.HEAT,
+            BufferedAmountRecipeData::input));
     register(RecipeResourceDefinitions.COMPRESSED_AIR, CompressedAirRecipeSearchResource::new);
     BUILT_INS = Set.copyOf(FACTORIES.keySet());
   }
@@ -90,9 +126,6 @@ public final class RecipeSearchResourceRegistry {
     Objects.requireNonNull(factory, "factory");
     if (frozen != null) {
       throw new IllegalStateException("Recipe search resource registration is closed");
-    }
-    if (FACTORIES.size() >= 256) {
-      throw new IllegalArgumentException("Too many recipe search resource strategies");
     }
     if (FACTORIES.putIfAbsent(id, factory) != null) {
       throw new IllegalArgumentException("Duplicate recipe search resource: " + id);

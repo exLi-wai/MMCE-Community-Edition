@@ -26,9 +26,6 @@ public final class KubeJSFactoryRecipeThread {
   public KubeJSFactoryRecipeThread addRecipe(String recipeName) {
     mutable();
     var id = KubeJSMachineBuilder.identifier(recipeName);
-    if (recipes.size() >= 1024 && !recipes.contains(id)) {
-      throw new IllegalArgumentException("Core thread recipe allowlist exceeds 1024 entries");
-    }
     recipes.add(id);
     return this;
   }

@@ -15,7 +15,7 @@ import java.util.Set;
 /**
  * Internal built-in recipe search implementation.
  *
- * Internal tool/fuel proof; ordinary exact item indexing retains its anchors.
+ * Internal tool proof; ordinary exact item indexing retains its anchors.
  */
 public final class ItemPaymentSearchResource implements RecipeSearchResource {
   private final RequiredInputQuery<String> query;

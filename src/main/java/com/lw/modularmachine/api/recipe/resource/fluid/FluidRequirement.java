@@ -1,5 +1,6 @@
 package com.lw.modularmachine.api.recipe.resource.fluid;
 
+import com.lw.modularmachine.api.recipe.RecipeDecimals;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.DataResult;
@@ -30,21 +31,25 @@ public final class FluidRequirement {
 
     @Override
     public <T> DataResult<FluidRequirement> decode(DynamicOps<T> ops, MapLike<T> input) {
-      return FluidStack.CODEC.parse(ops, ops.createMap(input.entries())).flatMap(stack -> Codec.DOUBLE.optionalFieldOf("chance", 1.0D)
-                      .decode(ops, input).flatMap(chance -> Codec.BOOL.optionalFieldOf("parallel_unaffected", false)
-                      .decode(ops, input).flatMap(fixed -> Codec.BOOL.optionalFieldOf("ignore_output_check", false)
-                      .decode(ops, input).flatMap(ignored -> Codec.STRING.optionalFieldOf("selector")
-                      .decode(ops, input).map(selector -> selector.map(value -> new FluidRequirement(stack, chance, fixed, value)).orElseGet(() ->
-                                              new FluidRequirement(stack, chance, fixed)).withIgnoreOutputCheck(ignored).capture(ops))))));
+      return FluidStack.CODEC.parse(ops, ops.createMap(input.entries())).flatMap(
+          stack -> RecipeDecimals.PROBABILITY.optionalFieldOf("chance", 1.0D).decode(ops, input).flatMap(
+              chance -> Codec.BOOL.optionalFieldOf("parallel_unaffected", false).decode(ops, input).flatMap(
+                  fixed -> Codec.BOOL.optionalFieldOf("ignore_output_check", false).decode(ops, input).flatMap(
+                      ignored -> Codec.STRING.optionalFieldOf("selector").decode(ops, input).map(
+                          selector -> selector.map(value -> new FluidRequirement(stack, chance, fixed, value))
+                              .orElseGet(() -> new FluidRequirement(stack, chance, fixed))
+                              .withIgnoreOutputCheck(ignored).capture(ops))))));
     }
 
     @Override
     public <T> RecordBuilder<T> encode(FluidRequirement value, DynamicOps<T> ops, RecordBuilder<T> prefix) {
       var encoded = FluidStack.CODEC.encodeStart(ops, value.stack);
       prefix.withErrorsFrom(encoded);
-      encoded.result().ifPresent(json -> ops.getMapValues(json).result().ifPresent(entries -> entries.forEach(entry -> prefix.add(entry.getFirst(), entry.getSecond()))));
+      encoded.result().ifPresent(
+          json -> ops.getMapValues(json).result()
+              .ifPresent(entries -> entries.forEach(entry -> prefix.add(entry.getFirst(), entry.getSecond()))));
       if (value.chance != 1) {
-        prefix.add("chance", Codec.DOUBLE.encodeStart(ops, value.chance));
+        prefix.add("chance", RecipeDecimals.PROBABILITY.encodeStart(ops, value.chance));
       }
       if (value.parallelUnaffected) {
         prefix.add("parallel_unaffected", Codec.BOOL.encodeStart(ops, true));
@@ -110,7 +115,8 @@ public final class FluidRequirement {
     if (!needsCapture()) {
       return this;
     }
-    DynamicOps<Tag> ops = sourceOps instanceof RegistryOps<?> registryOps ? registryOps.withParent(NbtOps.INSTANCE) : NbtOps.INSTANCE;
+    DynamicOps<Tag> ops = sourceOps instanceof RegistryOps<?> registryOps ? registryOps
+        .withParent(NbtOps.INSTANCE) : NbtOps.INSTANCE;
     var encoded = DataComponentPatch.CODEC.encodeStart(ops, stack.getComponentsPatch()).getOrThrow();
     var captured = new Components(ops, encoded.copy());
     var detached = captured.copy(stack);

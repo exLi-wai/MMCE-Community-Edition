@@ -1,7 +1,6 @@
 package com.lw.modularmachine.api.smart;
 
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
-import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;
@@ -49,7 +48,7 @@ public final class SmartInterfaceApi {
       controller = Objects.requireNonNull(controller, "controller").immutable();
       Objects.requireNonNull(machine, "machine");
       values = List.copyOf(values);
-      if (definitionEpoch < 0 || values.size() > MachineDefinition.MAX_PARTS) {
+      if (definitionEpoch < 0) {
         throw new IllegalArgumentException("Invalid smart interface query snapshot");
       }
 
@@ -86,7 +85,7 @@ public final class SmartInterfaceApi {
     if (registration == null || registration.controller != controller || !registration.canCommit(level)) {
       return Optional.empty();
     }
-    MachineDefinition definition = registration.pattern.definition;
+    var definition = registration.pattern.definition;
     if (definition.sourceDefinition() != StructureService.definition(controller.structureMachineId())) {
       return Optional.empty();
     }
@@ -106,9 +105,15 @@ public final class SmartInterfaceApi {
         return Optional.empty();
       }
 
-      values.add(new Value(position, definition.parts().get(index).id(), type,
-              binding.orElseThrow().value(), specification.minimum(), specification.maximum(), binding.orElseThrow().revision())
-      );
+      values.add(
+          new Value(
+              position,
+              definition.parts().get(index).id(),
+              type,
+              binding.orElseThrow().value(),
+              specification.minimum(),
+              specification.maximum(),
+              binding.orElseThrow().revision()));
 
     }
 

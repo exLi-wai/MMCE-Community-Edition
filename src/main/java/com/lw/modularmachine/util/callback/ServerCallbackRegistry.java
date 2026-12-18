@@ -11,13 +11,13 @@ import net.minecraft.server.MinecraftServer;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 /**
- * Copy-on-write callbacks; a domain-owned hook runs before each changed
- * publication.
+ * Server-thread callbacks with lazy immutable snapshots. A domain hook precedes
+ * each changed publication.
  */
 public final class ServerCallbackRegistry<T> {
-  public static final int MAX_HANDLERS = 1024;
   private final Runnable beforePublish;
-  private Map<ResourceLocation, T> handlers = Map.of();
+  private final Map<ResourceLocation, T> handlers = new LinkedHashMap<>();
+  private Map<ResourceLocation, T> snapshot = Map.of();
   private List<Map.Entry<ResourceLocation, T>> orderedHandlers = List.of();
 
   public ServerCallbackRegistry(Runnable beforePublish) {
@@ -28,15 +28,14 @@ public final class ServerCallbackRegistry<T> {
     requireServer();
     Objects.requireNonNull(id, "id");
     Objects.requireNonNull(handler, "handler");
-    if (id.toString().length() > 256 || !handlers.containsKey(id) && handlers.size() >= MAX_HANDLERS) {
-      throw new IllegalArgumentException("Server callback handler limit exceeded");
+    if (id.toString().length() > 256) {
+      throw new IllegalArgumentException("Server callback identifier is too long");
     }
     if (handlers.get(id) == handler) {
       return false;
     }
-    var updated = new LinkedHashMap<>(handlers);
-    updated.put(id, handler);
-    publish(updated);
+    changing();
+    handlers.put(id, handler);
 
     return true;
   }
@@ -46,9 +45,8 @@ public final class ServerCallbackRegistry<T> {
     if (!handlers.containsKey(id)) {
       return false;
     }
-    var updated = new LinkedHashMap<>(handlers);
-    updated.remove(id);
-    publish(updated);
+    changing();
+    handlers.remove(id);
 
     return true;
   }
@@ -61,12 +59,10 @@ public final class ServerCallbackRegistry<T> {
     beforePublish.run();
   }
 
-  private void publish(Map<ResourceLocation, T> updated) {
-    var next = Map.copyOf(updated);
-    var ordered = next.entrySet().stream().sorted(Comparator.comparing(entry -> entry.getKey().toString())).toList();
+  private void changing() {
     beforePublish.run();
-    handlers = next;
-    orderedHandlers = ordered;
+    snapshot = null;
+    orderedHandlers = null;
   }
 
   public T find(ResourceLocation id) {
@@ -74,10 +70,17 @@ public final class ServerCallbackRegistry<T> {
   }
 
   public Map<ResourceLocation, T> snapshot() {
-    return handlers;
+    if (snapshot == null) {
+      snapshot = Map.copyOf(handlers);
+    }
+    return snapshot;
   }
 
   public List<Map.Entry<ResourceLocation, T>> orderedSnapshot() {
+    if (orderedHandlers == null) {
+      orderedHandlers = snapshot().entrySet().stream().sorted(Comparator.comparing(entry -> entry.getKey().toString()))
+          .toList();
+    }
     return orderedHandlers;
   }
 
@@ -86,7 +89,8 @@ public final class ServerCallbackRegistry<T> {
   }
 
   public void clear() {
-    handlers = Map.of();
+    handlers.clear();
+    snapshot = Map.of();
     orderedHandlers = List.of();
   }
 

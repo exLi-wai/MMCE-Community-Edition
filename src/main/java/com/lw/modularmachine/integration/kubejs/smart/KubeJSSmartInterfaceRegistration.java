@@ -24,9 +24,7 @@ public final class KubeJSSmartInterfaceRegistration implements KubeEvent {
   public void onSmartInterfaceUpdate(String text, SmartInterfaceEvents.Listener listener) {
     requireOpen();
     ResourceLocation id = KubeJSRegistrationIds.parse(text);
-    if (id == null
-        || listener == null
-        || !KubeJSRegistrationIds.claim(identifiers, id, KubeJSRegistrationIds.MAX_HANDLERS)) {
+    if (id == null || listener == null || !KubeJSRegistrationIds.claim(identifiers, id)) {
       valid = false;
       return;
     }
@@ -69,7 +67,8 @@ public final class KubeJSSmartInterfaceRegistration implements KubeEvent {
       throw new IllegalArgumentException("Invalid filtered smart interface observer");
     }
     onSmartInterfaceUpdate(id, context -> {
-      if (machine != null && !context.machine().equals(machine) || reason != null && context.change().reason() != reason) {
+      if (machine != null && !context.machine().equals(machine)
+          || reason != null && context.change().reason() != reason) {
         return;
       }
       listener.onUpdate(context);

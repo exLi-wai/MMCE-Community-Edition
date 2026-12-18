@@ -2,6 +2,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.recipe.ItemPaymentData;
 import com.mojang.serialization.JsonOps;
+import net.minecraft.nbt.NbtOps;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -31,81 +32,31 @@ class RecipeItemPaymentsTest {
 
   @Test
   void jointOrdinaryCapacityLeavesEnoughItemsForOrderedToolDamage() {
-    assertEquals(
-        1,
-        RecipeItemPayments.minimumToolItems(3, 10, 0, new long[] {1}, new int[] {1}));
-    assertEquals(
-        2,
-        RecipeItemPayments.minimumToolItems(3, 10, 0, new long[] {11}, new int[] {1}));
-    assertEquals(
-        2,
-        RecipeItemPayments.minimumToolItems(3, 10, 0, new long[] {2, 1}, new int[] {6, 1}));
-    assertEquals(1, RecipeItemPayments.ordinaryCapacity(3, 2, 0, false));
-    assertEquals(0, RecipeItemPayments.ordinaryCapacity(3, 2, 1, false));
-    assertEquals(0, RecipeItemPayments.ordinaryCapacity(1, 0, 1, true));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> RecipeItemPayments.ordinaryCapacity(1, 1, 1, false));
+    assertEquals(1, RecipeItemPayments.minimumToolItems(3, 10, 0, new long[]{1}, new int[]{1}));
+    assertEquals(2, RecipeItemPayments.minimumToolItems(3, 10, 0, new long[]{11}, new int[]{1}));
+    assertEquals(2, RecipeItemPayments.minimumToolItems(3, 10, 0, new long[]{2, 1}, new int[]{6, 1}));
+    assertEquals(1, RecipeItemPayments.ordinaryCapacity(3, 2));
+    assertEquals(0, RecipeItemPayments.ordinaryCapacity(1, 1));
+    assertThrows(IllegalArgumentException.class, () -> RecipeItemPayments.ordinaryCapacity(1, 2));
   }
 
   @Test
-  void independentFuelPaymentsDiscardEachRunsExcessHeat() {
-    var independent = new RecipeItemPayments.FuelDemand(1000, 3);
-    assertEquals(1, independent.consume(1, 1600));
-    assertFalse(independent.paid());
-    assertEquals(2, independent.consume(8, 1600));
-    assertTrue(independent.paid());
-
-    var aggregate = new RecipeItemPayments.FuelDemand(3000, 1);
-    assertEquals(2, aggregate.consume(8, 1600));
-    assertTrue(aggregate.paid());
-  }
-
-  @Test
-  void independentFuelPaymentsCarryOnlyUnpaidDemandAcrossMixedSlots() {
-    var demand = new RecipeItemPayments.FuelDemand(1000, 3);
-    assertEquals(1, demand.consume(1, 600));
-    assertEquals(2, demand.consume(2, 1600));
-    assertFalse(demand.paid());
-    assertEquals(2, demand.consume(8, 600));
-    assertTrue(demand.paid());
-    assertEquals(0, demand.consume(1, 1600));
-  }
-
-  @Test
-  void hugeIndependentFuelBatchDoesNotShareHeatOrOverflow() {
-    var demand = new RecipeItemPayments.FuelDemand(1, Integer.MAX_VALUE);
-    assertEquals(Integer.MAX_VALUE, demand.consume(Integer.MAX_VALUE, Integer.MAX_VALUE));
-    assertTrue(demand.paid());
-
-    var exactLong = new RecipeItemPayments.FuelDemand(Long.MAX_VALUE, 1);
-    assertEquals(Integer.MAX_VALUE, exactLong.consume(Integer.MAX_VALUE, Integer.MAX_VALUE));
-    assertFalse(exactLong.paid());
-    assertEquals(Integer.MAX_VALUE, exactLong.consume(Integer.MAX_VALUE, Integer.MAX_VALUE));
-    assertFalse(exactLong.paid());
-    assertEquals(5, exactLong.consume(5, Integer.MAX_VALUE));
-    assertTrue(exactLong.paid());
-  }
-
-  @Test
-  void fuelMetadataRoundTripsLongBurnTimeAndIndependentRules() {
-    var data = new ItemPaymentData(
-        List.of(new ItemPaymentData.Tool(2, 9)),
-        List.of(new ItemPaymentData.Fuel(9007199254740993L, 0.5, true, "fuel")));
+  void toolMetadataRoundTrips() {
+    var data = new ItemPaymentData(List.of(new ItemPaymentData.Tool(2, 9)));
     var encoded = ItemPaymentData.CODEC.encodeStart(JsonOps.INSTANCE, data).getOrThrow();
     assertEquals(data, ItemPaymentData.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow());
+    var nbt = ItemPaymentData.CODEC.encodeStart(NbtOps.INSTANCE, data).getOrThrow();
+    assertEquals(data, ItemPaymentData.CODEC.parse(NbtOps.INSTANCE, nbt).getOrThrow());
     assertTrue(data.isTool(2));
     assertFalse(data.isTool(1));
   }
 
   @Test
-  void malformedPaymentStateCannotCreateFreeToolsOrFuel() {
+  void malformedPaymentStateCannotCreateFreeTools() {
     assertThrows(IllegalArgumentException.class, () -> new ItemPaymentData.Tool(0, 0));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new ItemPaymentData(List.of(new ItemPaymentData.Tool(0, 1), new ItemPaymentData.Tool(0, 2)), List.of()));
-    assertThrows(IllegalArgumentException.class, () -> new ItemPaymentData.Fuel(0, 1, false, ""));
-    assertThrows(IllegalArgumentException.class, () -> new ItemPaymentData.Fuel(1, Double.NaN, false, ""));
+        () -> new ItemPaymentData(List.of(new ItemPaymentData.Tool(0, 1), new ItemPaymentData.Tool(0, 2))));
     assertThrows(IllegalArgumentException.class, () -> RecipeItemPayments.toolCapacity(1, 100, 100, 1));
   }
 }

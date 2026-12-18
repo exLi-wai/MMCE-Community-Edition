@@ -428,9 +428,6 @@ public final class RangedSelectionService {
   }
 
   private static void addSegment(Session session) {
-    if (session.segments.size() >= RangedSelectionData.MAX_SEGMENTS) {
-      throw RangedSelectionMessages.invalid("segment_limit", RangedSelectionData.MAX_SEGMENTS);
-    }
     session.segments.add(new Segment(Settings.defaults(), null, null, null));
     session.selected = session.segments.size() - 1;
     session.changed();
@@ -504,11 +501,6 @@ public final class RangedSelectionService {
     var editor = requirePart(player, session);
     var edit = Objects.requireNonNull(requestedEdit, "Missing part edit");
     PartOverrides.apply(new JsonObject(), edit);
-    if (!edit.empty()
-        && !session.partEdits.containsKey(editor.position())
-        && session.partEdits.size() >= RangedSelectionData.MAX_PART_EDITS) {
-      throw RangedSelectionMessages.invalid("part_edit_limit", RangedSelectionData.MAX_PART_EDITS);
-    }
     if (edit.empty()) {
       session.partEdits.remove(editor.position());
       session.editedStates.remove(editor.position());

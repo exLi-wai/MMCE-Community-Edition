@@ -17,9 +17,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Catalog-owned positive boolean proofs; captures only supply detached leaf observations. */
+/**
+ * Catalog-owned positive boolean proofs; captures only supply detached leaf
+ * observations.
+ */
 final class RecipeBooleanNecessaryConditions {
-  private static final int MAX_CATALOG_NODES = 262_144;
   private final List<List<RecipeSearchCondition>> roots;
   private final Map<ResourceType, List<RecipeSearchCondition>> leaves;
   private final List<Set<ResourceType>> resourcesByRank;
@@ -30,7 +32,6 @@ final class RecipeBooleanNecessaryConditions {
     var collected = new HashMap<ResourceType, List<RecipeSearchCondition>>();
     var rankResources = new ArrayList<Set<ResourceType>>(bindings.size());
     var seen = Collections.newSetFromMap(new IdentityHashMap<RecipeSearchCondition, Boolean>());
-    int remaining = MAX_CATALOG_NODES;
     boolean any = false;
     for (var recipe : bindings) {
       var retained = new ArrayList<RecipeSearchCondition>();
@@ -40,7 +41,7 @@ final class RecipeBooleanNecessaryConditions {
         var visited = new ArrayList<RecipeSearchCondition>();
         boolean disjunction = false;
         pending.push(binding.condition());
-        while (!pending.isEmpty() && visited.size() <= remaining) {
+        while (!pending.isEmpty()) {
           var condition = pending.pop();
           visited.add(condition);
           if (condition instanceof RecipeSearchCondition.All all) {
@@ -50,16 +51,11 @@ final class RecipeBooleanNecessaryConditions {
             group.conditions().forEach(pending::push);
           }
         }
-        if (!pending.isEmpty() || visited.size() > remaining) {
-          // Dropping one independent conjunct only weakens its exclusion proof.
-          continue;
-        }
         if (!disjunction) {
           // Pure conjunctions are already exact in the existing resource
           // projections; avoid repeating every native input proof per rank.
           continue;
         }
-        remaining -= visited.size();
         retained.add(binding.condition());
         for (var condition : visited) {
           var resource = resource(condition);
@@ -169,8 +165,8 @@ final class RecipeBooleanNecessaryConditions {
     Frame(RecipeSearchCondition condition) {
       this.condition = condition;
       conjunction = condition instanceof RecipeSearchCondition.All;
-      children = condition instanceof RecipeSearchCondition.All all ? all.conditions()
-          : condition instanceof RecipeSearchCondition.Any any ? any.conditions() : null;
+      children = condition instanceof RecipeSearchCondition.All all ? all
+          .conditions() : condition instanceof RecipeSearchCondition.Any any ? any.conditions() : null;
       value = conjunction ? Presence.PRESENT : Presence.ABSENT;
     }
 

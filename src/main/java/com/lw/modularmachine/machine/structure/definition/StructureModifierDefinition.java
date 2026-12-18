@@ -45,8 +45,6 @@ public record StructureModifierDefinition(
   public StructureModifierDefinition(String id, List<Integer> partIndices, List<MachineDefinition.Part> conditions, OrientationCompilation compilation, boolean allowReplacement, List<RecipeModifier> modifiers) {
     this(id, partIndices, conditions, compilation, allowReplacement, modifiers, new Display("", "", ItemStack.EMPTY));
   }
-  public static final int MAX_GROUPS = 256;
-  public static final int MAX_CONDITIONS = 4096;
   private static final Set<String> FIELDS = Set.of("id", "parts", "modifiers", "allow_replacement", "script_display");
   private static final Set<String> PART_FIELDS = Set
       .of("part_id", "block", "properties", "properties_space", "script_condition");
@@ -59,7 +57,6 @@ public record StructureModifierDefinition(
     if (id == null
         || !id.matches("[a-zA-Z0-9_.-]{1,64}")
         || partIndices.isEmpty()
-        || partIndices.size() > 256
         || partIndices.stream().anyMatch(index -> index < 0)
         || new HashSet<>(partIndices).size() != partIndices.size()
         || partIndices.size() != conditions.size()
@@ -137,9 +134,6 @@ public record StructureModifierDefinition(
       throw new JsonParseException(at + ": Expected an array");
     }
     var groups = root.getAsJsonArray("structure_modifiers");
-    if (groups.size() > MAX_GROUPS) {
-      throw new JsonParseException(at + ": Too many structure modifier groups");
-    }
     var original = new HashMap<String, JsonObject>();
     for (var part : root.getAsJsonArray("parts")) {
       if (part.isJsonObject() && part.getAsJsonObject().has("part_id")) {
@@ -149,7 +143,6 @@ public record StructureModifierDefinition(
     }
     var names = new HashSet<String>();
     var result = new ArrayList<Source>();
-    int total = 0;
     for (int index = 0; index < groups.size(); index++) {
       String groupPath = at + "[" + index + "]";
       if (!groups.get(index).isJsonObject()) {
@@ -175,9 +168,8 @@ public record StructureModifierDefinition(
         replace = value.getAsBoolean();
       }
       var conditions = group.getAsJsonArray("parts");
-      total += conditions.size();
-      if (conditions.isEmpty() || conditions.size() > 256 || total > MAX_CONDITIONS) {
-        throw new JsonParseException(groupPath + ".parts: Structure condition limit exceeded");
+      if (conditions.isEmpty()) {
+        throw new JsonParseException(groupPath + ".parts: Expected at least one structure condition");
       }
       var normalized = new JsonArray();
       var seen = new HashSet<String>();

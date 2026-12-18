@@ -51,7 +51,6 @@ public final class RangedSelectionExportService {
     final ServerPlayer player;
     final Begin request;
     final Path directory;
-    final String name;
     final AtomicBoolean active = new AtomicBoolean(true);
     Stage stage = Stage.PREPARING;
     CompletableFuture<?> work;
@@ -59,11 +58,10 @@ public final class RangedSelectionExportService {
     int offset;
     long lastUsed = System.nanoTime();
 
-    Session(ServerPlayer player, Begin request, Path directory, String name) {
+    Session(ServerPlayer player, Begin request, Path directory) {
       this.player = player;
       this.request = request;
       this.directory = directory;
-      this.name = name;
     }
 
     void requireActive() {
@@ -89,11 +87,7 @@ public final class RangedSelectionExportService {
       return;
     }
     try {
-      // The header already contains a normalized stem. Preserve a literal .json
-      // suffix in that stem while reusing the full filename validation.
-      String name = request.append() ? RangedSelectionExportFile
-          .targetName(request.name() + ".json") : RangedSelectionExportFile.baseName(request.name() + ".json");
-      var session = new Session(player, request, MachineDefinitionConfig.directory(), name);
+      var session = new Session(player, request, MachineDefinitionConfig.directory());
       session.work = CompletableFuture.supplyAsync(() -> prepareUpload(session), Util.ioPool());
       SESSIONS.put(player.getUUID(), session);
     } catch (RuntimeException failure) {
@@ -104,7 +98,8 @@ public final class RangedSelectionExportService {
   private static Upload prepareUpload(Session session) {
     session.requireActive();
     try {
-      var target = session.request.append() ? RangedSelectionExportFile.capture(session.directory, session.name) : null;
+      var target = session.request.append() ? RangedSelectionExportFile
+          .capture(session.directory, session.request.name()) : null;
       var bytes = new byte[session.request.totalBytes()];
       session.requireActive();
       return new Upload(bytes, target);
@@ -153,7 +148,7 @@ public final class RangedSelectionExportService {
         session.requireActive();
         try {
           return RangedSelectionExportFile
-              .save(session.directory.resolve("mmcece"), session.name, root, session.active::get);
+              .save(session.directory.resolve("mmcece"), session.request.name(), root, session.active::get);
         } catch (IOException failure) {
           throw new CompletionException(failure);
         }

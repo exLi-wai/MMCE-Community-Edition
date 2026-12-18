@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources.Timing;
 import com.lw.modularmachine.machine.recipe.execution.RecipeIngredientArrayResolution;
 import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
@@ -44,7 +45,6 @@ public final class MachineRecipeJson {
    * tracking.
    */
   public static final String KUBEJS_CHANGED_MARKER = "_kubejs_changed_marker";
-  public static final int MAX_DEMANDS = 256;
   public static final Set<String> FIELDS = Set.of(
       "type",
       "machine",
@@ -97,7 +97,7 @@ public final class MachineRecipeJson {
 
   static <T> MachineRecipeDeclaration decode(DynamicOps<T> ops, MapLike<T> input) {
     var mapped = ops.createMap(input.entries());
-    var source = ops.convertTo(JsonOps.INSTANCE, mapped).getAsJsonObject();
+    var source = mapped instanceof JsonObject json ? json : ops.convertTo(JsonOps.INSTANCE, mapped).getAsJsonObject();
     if (mapped instanceof CompoundTag tag) {
       restoreRowBooleans(source, tag);
       if (input.get("parallelized") instanceof ByteTag flag && flag.getAsByte() >= 0 && flag.getAsByte() <= 1) {
@@ -119,9 +119,13 @@ public final class MachineRecipeJson {
    * Group selections append exact rows after an already validated direct input.
    */
   public static MachineRecipe compileResolved(JsonObject source, DynamicOps<JsonElement> ops) {
+    return compileResolved(source, ops, Timing.DIRECT);
+  }
+
+  public static MachineRecipe compileResolved(JsonObject source, DynamicOps<JsonElement> ops, Timing timing) {
     var declaration = decode(source, ops, ops.getMap(source).getOrThrow(), true);
     return MachineRecipeCompiler
-        .compileResolved(declaration, List.of(), false, MachineRecipeCompiler.currentDefaults());
+        .compileResolved(declaration, List.of(), false, MachineRecipeCompiler.currentDefaults(), timing);
   }
 
   private static <T> MachineRecipeDeclaration decode(JsonObject source, DynamicOps<T> ops, MapLike<T> input, boolean resolved) {
@@ -242,6 +246,19 @@ public final class MachineRecipeJson {
     }
   }
 
+  /** Retain these declarations until reload conditions and removals are known. */
+  public static boolean hasRemovedPayments(JsonElement root) {
+    return root instanceof JsonObject recipe
+        && recipe.get("item_payments") instanceof JsonObject payments
+        && payments.has("fuels");
+  }
+
+  public static void requireSupportedPayments(JsonElement root, String source) {
+    if (hasRemovedPayments(root)) {
+      throw new JsonParseException(source + ": unsupported item_payments.fuels. Declare explicit item inputs.");
+    }
+  }
+
   private enum ValidationPurpose {
     SOURCE,
     RESOLVED,
@@ -250,13 +267,14 @@ public final class MachineRecipeJson {
 
   private static Header validate(JsonElement root, ValidationPurpose purpose) {
     var object = object(root, "$");
+    requireSupportedPayments(root, "$");
     fields(object, fields(), "$");
     if (purpose == ValidationPurpose.PAID) {
-      if (!object.has("inputs") || !object.get("inputs").isJsonArray()
-          || !object.getAsJsonArray("inputs").isEmpty()) {
+      if (!object.has("inputs") || !object.get("inputs").isJsonArray() || !object.getAsJsonArray("inputs").isEmpty()) {
         throw error("$.inputs", "Paid definitions require an empty item startup input array");
       }
-      for (var field : List.of("ingredient_arrays", "item_payments", "item_callbacks", "modifiers", "random_item_outputs")) {
+      for (var field : List
+          .of("ingredient_arrays", "item_payments", "item_callbacks", "modifiers", "random_item_outputs")) {
         if (object.has(field)) {
           throw error("$." + field, "Paid definitions cannot retain unresolved or served startup declarations");
         }
@@ -352,7 +370,8 @@ public final class MachineRecipeJson {
     // Energy modifiers can supply an otherwise missing side. Compilation checks the
     // effective resources.
     if (!RecipeResourceDefinitions.Fields.hasExtensions(object.keySet())
-        && (purpose != ValidationPurpose.PAID && object.getAsJsonArray("inputs").isEmpty()
+        && (purpose != ValidationPurpose.PAID
+            && object.getAsJsonArray("inputs").isEmpty()
             && (!object.has("ingredient_arrays")
                 || object.getAsJsonArray("ingredient_arrays").asList().stream().allMatch(element -> {
                   var group = element.getAsJsonObject();
@@ -413,8 +432,8 @@ public final class MachineRecipeJson {
       throw error("$." + field, schemaError);
     }
     var values = root.getAsJsonArray(field);
-    if (values.isEmpty() || values.size() > MAX_DEMANDS) {
-      throw error("$." + field, "Expected 1.." + MAX_DEMANDS + " requirements");
+    if (values.isEmpty()) {
+      throw error("$." + field, "Expected nonempty requirements");
     }
     for (int i = 0; i < values.size(); i++) {
       String path = "$." + field + "[" + i + "]";
@@ -456,8 +475,8 @@ public final class MachineRecipeJson {
         continue;
       }
       String path = "$.chemicals." + field;
-      if (!chemicals.get(field).isJsonArray() || chemicals.getAsJsonArray(field).size() > MAX_DEMANDS) {
-        throw error(path, "Expected an array with at most " + MAX_DEMANDS + " requirements");
+      if (!chemicals.get(field).isJsonArray()) {
+        throw error(path, "Expected an array of requirements");
       }
       var values = chemicals.getAsJsonArray(field);
       for (int index = 0; index < values.size(); index++) {
@@ -487,9 +506,6 @@ public final class MachineRecipeJson {
       throw error(path, "Expected array");
     }
     var array = element.getAsJsonArray();
-    if (array.size() > MAX_DEMANDS) {
-      throw error(path, "Expected at most " + MAX_DEMANDS + " requirements");
-    }
     for (int i = 0; i < array.size(); i++) {
       String at = path + "[" + i + "]";
       var demand = object(array.get(i), at);
@@ -547,12 +563,7 @@ public final class MachineRecipeJson {
           throw error(at, "Item quantity range requires 0 <= minimum <= maximum = amount");
         }
       }
-      if (demand.has("chance")) {
-        double chance = decimal(demand.get("chance"), at + ".chance");
-        if (chance < 0 || chance > 1) {
-          throw error(at + ".chance", "Expected a number from 0 to 1");
-        }
-      }
+      probability(demand, at);
       if (!demand.has("ingredient")) {
         var stack = object(demand.get("stack"), at + ".stack");
         fields(stack, Set.of("id", "components"), at + ".stack");
@@ -583,41 +594,23 @@ public final class MachineRecipeJson {
     }
   }
 
-  private static double decimal(JsonElement value, String path) {
-    if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
-      throw error(path, "Expected JSON number");
-    }
-    try {
-      double result = value.getAsDouble();
-      if (!Double.isFinite(result)) {
-        throw new NumberFormatException();
-      }
-      return result;
-    } catch (NumberFormatException invalid) {
-      throw error(path, "Expected finite JSON number");
-    }
-  }
-
   private static void probability(JsonObject row, String path) {
-    if (row.has("chance")) {
-      double chance = decimal(row.get("chance"), path + ".chance");
-      if (chance < 0 || chance > 1) {
-        throw error(path + ".chance", "Expected a probability within 0..1");
-      }
-    }
+    RecipeModifiers.probability(row, path);
   }
 
   private static void validateScriptOptions(JsonObject source) {
     if (source.has("item_callbacks")) {
       var callbacks = source.get("item_callbacks");
       if (!callbacks.isJsonArray()) {
-        throw error("$.item_callbacks", "Expected a bounded callback array");
+        throw error("$.item_callbacks", "Expected a callback array");
       }
       for (var entry : callbacks.getAsJsonArray()) {
         var binding = object(entry, "$.item_callbacks[]");
         fields(binding, Set.of("io", "row", "checker", "modifiers"), "$.item_callbacks[]");
         long row = integer(binding.get("row"), "$.item_callbacks[].row");
-        if (row < 0 || row >= MachineRecipeJson.MAX_DEMANDS) {
+        var io = RecipeModifier.Io.parse(string(binding.get("io"), "$.item_callbacks[].io"));
+        String field = io == RecipeModifier.Io.INPUT ? "inputs" : "outputs";
+        if (row < 0 || row >= source.getAsJsonArray(field).size()) {
           throw error("$.item_callbacks[].row", "Outside the item row range");
         }
       }
@@ -707,22 +700,6 @@ public final class MachineRecipeJson {
         throw new IllegalArgumentException("Invalid recipe display visibility flag");
       }
       json.addProperty("load_jei", source.getBoolean("load_jei"));
-    }
-    if (json.has("item_payments") && json.getAsJsonObject("item_payments").has("fuels")) {
-      var fuels = source.getCompound("item_payments").getList("fuels", Tag.TAG_COMPOUND);
-      var encoded = json.getAsJsonObject("item_payments").getAsJsonArray("fuels");
-      for (int index = 0; index < fuels.size() && index < encoded.size(); index++) {
-        var fuel = fuels.getCompound(index);
-        if (fuel.contains("parallel_unaffected")) {
-          if (!fuel.contains("parallel_unaffected", Tag.TAG_BYTE)
-              || fuel.getByte("parallel_unaffected") < 0
-              || fuel.getByte("parallel_unaffected") > 1) {
-            throw new IllegalArgumentException("Invalid fuel parallel-unaffected flag");
-          }
-          encoded.get(index).getAsJsonObject()
-              .addProperty("parallel_unaffected", fuel.getBoolean("parallel_unaffected"));
-        }
-      }
     }
     for (String field : List.of(
         "inputs",

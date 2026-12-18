@@ -14,7 +14,6 @@ import net.minecraft.resources.ResourceLocation;
 /** Exact registry-keyed claims, retaining each physical port selector. */
 public record KeyedAmountRecipeData(List<Amount> inputRows, List<Amount> outputRows) {
   public static final KeyedAmountRecipeData NONE = new KeyedAmountRecipeData(Map.of(), Map.of());
-  public static final int MAX_KEYS = 64;
   public static final ResourceLocation ANY_STARLIGHT = ResourceLocation.fromNamespaceAndPath("mmcece", "any");
   public record Amount(ResourceLocation key, long amount, String selector) {
     public static final Codec<Amount> CODEC = RecordCodecBuilder
@@ -41,7 +40,7 @@ public record KeyedAmountRecipeData(List<Amount> inputRows, List<Amount> outputR
   private static final Codec<List<Amount>> ROWS = Codec
       .either(
           Codec.unboundedMap(ResourceLocation.CODEC, BufferedAmountRecipeData.AMOUNT),
-          Amount.CODEC.listOf(0, MAX_KEYS))
+          Codec.lazyInitialized(() -> Amount.CODEC).listOf())
       .xmap(value -> value.map(KeyedAmountRecipeData::rows, rows -> rows), Either::right);
   public KeyedAmountRecipeData(Map<ResourceLocation, Long> input, Map<ResourceLocation, Long> output) {
     this(rows(input), rows(output));
@@ -76,9 +75,6 @@ public record KeyedAmountRecipeData(List<Amount> inputRows, List<Amount> outputR
         outputRows.stream().map(row -> row.withAmount(values.applyAsLong(row.amount()))).toList());
   }
   private static List<Amount> checked(List<Amount> rows) {
-    if (rows.size() > MAX_KEYS) {
-      throw new IllegalArgumentException("Too many keyed claims");
-    }
     return List.copyOf(rows);
   }
   private static List<Amount> rows(Map<ResourceLocation, Long> values) {

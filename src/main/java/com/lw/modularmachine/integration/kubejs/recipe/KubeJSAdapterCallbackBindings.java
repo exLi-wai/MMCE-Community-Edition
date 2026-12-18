@@ -46,12 +46,8 @@ final class KubeJSAdapterCallbackBindings {
       Map<ResourceLocation, RecipeItemCallbacks.InputModifier> inputModifiers) {
   }
 
-  CallbackRow row(KubeJSRecipeAdapterRegistration owner, RecipeModifier.Io io, int index, boolean addedOutput) {
+  CallbackRow row(RecipeModifier.Io io, int index, boolean addedOutput) {
     String key = io.serialized() + ":" + addedOutput + ":" + index;
-    if (!callbackRows.containsKey(key) && callbackRows.size() >= RecipeScriptOptions.MAX_ITEM_CALLBACKS) {
-      throw owner.reject("Too many adapter item callback rows");
-    }
-
     return callbackRows.computeIfAbsent(key, ignored -> new CallbackRow(io, index, addedOutput));
   }
   CompiledCallbacks compile(ResourceLocation machine, ResourceLocation adapter, String id, int[] retainedOutputRows) {

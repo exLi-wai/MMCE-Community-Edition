@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources.Timing;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
@@ -50,6 +51,7 @@ public final class RecipeItemCallbackService {
 
   /** Owner-budgeted input transformation over one frozen declaration. */
   public static final class InputPreparation {
+    private final Timing timing;
     private final JsonObject result;
     private final RecipeItemCallbacks.Context base;
     private final HolderLookup.Provider registries;
@@ -62,6 +64,7 @@ public final class RecipeItemCallbackService {
     private MachineRecipe definition;
 
     private InputPreparation(Supplier<JsonObject> declaration, MachineRecipe validated, RecipeScriptOptions options, RecipeItemCallbacks.Context base, HolderLookup.Provider registries) {
+      timing = validated == null ? Timing.DIRECT : validated.triggerTiming();
       this.base = base;
       this.registries = registries;
       capturedEpoch = epoch;
@@ -116,7 +119,8 @@ public final class RecipeItemCallbackService {
           var row = result.getAsJsonArray("inputs").get(binding.row()).getAsJsonObject();
           if (item == null) {
             amount = row.get("amount").getAsBigDecimal().longValueExact();
-            ItemAllocationMode.parse(row.has("allocation") ? row.get("allocation").getAsString() : "auto").effective(true);
+            ItemAllocationMode.parse(row.has("allocation") ? row.get("allocation").getAsString() : "auto")
+                .effective(true);
             if (row.has("ingredient")) {
               var matcher = ItemInputMatcher.CODEC.parse(ops, row.get("ingredient")).getOrThrow();
               if (!(matcher instanceof ItemInputMatcher.Exact exact)) {
@@ -195,7 +199,7 @@ public final class RecipeItemCallbackService {
               result.add("item_callbacks", retained);
             }
           }
-          definition = MachineRecipeJson.compileResolved(result, ops);
+          definition = MachineRecipeJson.compileResolved(result, ops, timing);
           complete = capturedEpoch == epoch;
           rejected = !complete;
         }
@@ -233,7 +237,7 @@ public final class RecipeItemCallbackService {
   public record InputItem(int row, ItemStack item, long amount) {
     public InputItem {
       Objects.requireNonNull(item, "item");
-      if (row < 0 || row >= 256 || item.isEmpty() || amount < 1) {
+      if (row < 0 || item.isEmpty() || amount < 1) {
         throw new IllegalArgumentException("Invalid item callback input slice");
       }
     }
@@ -314,9 +318,6 @@ public final class RecipeItemCallbackService {
     var nextCheckers = Map.copyOf(checkers);
     var nextModifiers = Map.copyOf(modifiers);
     var nextInputModifiers = Map.copyOf(inputModifiers);
-    if (nextCheckers.size() + nextModifiers.size() + nextInputModifiers.size() > ServerCallbackRegistry.MAX_HANDLERS) {
-      throw new IllegalArgumentException("Too many KubeJS recipe item callbacks");
-    }
     for (var id : nextCheckers.keySet()) {
       requireScriptId(id);
     }

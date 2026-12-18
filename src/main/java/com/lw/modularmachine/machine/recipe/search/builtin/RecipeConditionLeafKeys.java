@@ -17,7 +17,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
  * bounded typed alternatives, without consulting live resources.
  */
 public final class RecipeConditionLeafKeys {
-  private static final int MAX_KEYS = 262_144;
 
   private RecipeConditionLeafKeys() {
   }
@@ -40,23 +39,23 @@ public final class RecipeConditionLeafKeys {
   }
 
   public static Map<RecipeSearchCondition, List<ChemicalResourceKey>> chemicals(List<RecipeSearchCondition> conditions) {
-    return compile(conditions, condition -> condition instanceof RecipeSearchCondition.Chemical leaf
-        ? leaf.requirement().alternatives().stream()
-            .map(id -> new ChemicalResourceKey(id, leaf.requirement().selector())).toList() : null);
+    return compile(
+        conditions,
+        condition -> condition instanceof RecipeSearchCondition.Chemical leaf ? leaf.requirement().alternatives()
+            .stream().map(id -> new ChemicalResourceKey(id, leaf.requirement().selector())).toList() : null);
   }
 
   public static Map<RecipeSearchCondition, List<RecipeSearchBinding.EnergyPort>> energy(List<RecipeSearchCondition> conditions) {
-    return compile(conditions, condition -> condition instanceof RecipeSearchCondition.EnergyPort leaf
-        ? List.of(leaf.requirement()) : null);
+    return compile(
+        conditions,
+        condition -> condition instanceof RecipeSearchCondition.EnergyPort leaf ? List.of(leaf.requirement()) : null);
   }
 
   private static <K> Map<RecipeSearchCondition, List<K>> compile(List<RecipeSearchCondition> conditions, Function<RecipeSearchCondition, List<K>> resolve) {
     var result = new IdentityHashMap<RecipeSearchCondition, List<K>>();
-    int remaining = MAX_KEYS;
     for (var condition : conditions) {
       var keys = resolve.apply(condition);
-      if (keys != null && keys.size() <= remaining) {
-        remaining -= keys.size();
+      if (keys != null) {
         result.put(condition, List.copyOf(keys));
       }
     }

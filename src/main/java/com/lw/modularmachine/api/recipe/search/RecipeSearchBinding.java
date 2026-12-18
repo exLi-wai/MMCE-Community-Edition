@@ -11,10 +11,12 @@ import java.util.ArrayList;
 /**
  * Bounded, immutable necessary-input binding for one compiled recipe.
  *
- * <p>Each resource group is required (AND); alternatives inside a group are
+ * <p>
+ * Each resource group is required (AND); alternatives inside a group are
  * accepted as one group (OR). This is only a candidate exclusion proof. The
  * recipe's authoritative matcher and resource preparation still run after the
- * candidate query.</p>
+ * candidate query.
+ * </p>
  */
 public record RecipeSearchBinding(
     List<ItemGroup> requiredItems,
@@ -22,8 +24,6 @@ public record RecipeSearchBinding(
     List<ChemicalGroup> requiredChemicals,
     List<EnergyPort> requiredEnergyPorts,
     RecipeSearchCondition condition) {
-  public static final int MAX_GROUPS = 256;
-  public static final int MAX_CONDITION_NODES = 4096;
   public static final int MAX_CONDITION_DEPTH = 32;
 
   public RecipeSearchBinding(List<ItemGroup> requiredItems) {
@@ -72,10 +72,6 @@ public record RecipeSearchBinding(
       requiredChemicals = List.copyOf(chemicals);
       requiredEnergyPorts = List.copyOf(energies);
     }
-    if (requiredItems.size() > MAX_GROUPS || requiredFluids.size() > MAX_GROUPS
-        || requiredChemicals.size() > MAX_GROUPS || requiredEnergyPorts.size() > MAX_GROUPS) {
-      throw new IllegalArgumentException("Recipe search binding exceeds the group limit");
-    }
     validateCondition(condition);
   }
 
@@ -95,9 +91,6 @@ public record RecipeSearchBinding(
           // Unsupported leaves have no typed requirement to expose.
         }
       }
-      if (items.size() + fluids.size() + chemicals.size() + energyPorts.size() > MAX_GROUPS) {
-        throw new IllegalArgumentException("Recipe search binding exceeds the group limit");
-      }
     }
   }
 
@@ -106,10 +99,9 @@ public record RecipeSearchBinding(
     }
     var pending = new ArrayDeque<Visit>();
     pending.push(new Visit(root, 1));
-    int visited = 0;
     while (!pending.isEmpty()) {
       var visit = pending.pop();
-      if (++visited > MAX_CONDITION_NODES || visit.depth() > MAX_CONDITION_DEPTH) {
+      if (visit.depth() > MAX_CONDITION_DEPTH) {
         throw new IllegalArgumentException("Recipe search condition expression exceeds its bound");
       }
       if (visit.condition() instanceof RecipeSearchCondition.All all) {
@@ -120,7 +112,10 @@ public record RecipeSearchBinding(
     }
   }
 
-  /** Stable port presence only; this carries no FE stock, capacity, throughput or payment proof. */
+  /**
+   * Stable port presence only; this carries no FE stock, capacity, throughput or
+   * payment proof.
+   */
   public record EnergyPort(RecipeModifier.Io io, String selector) {
     private static final int MAX_SELECTOR_LENGTH = 64;
 
@@ -133,7 +128,10 @@ public record RecipeSearchBinding(
     }
   }
 
-  /** Chemical identity alternatives are coarse anchors; exact amounts remain authoritative later. */
+  /**
+   * Chemical identity alternatives are coarse anchors; exact amounts remain
+   * authoritative later.
+   */
   public record ChemicalGroup(String selector, List<ResourceLocation> alternatives) {
     private static final int MAX_SELECTOR_LENGTH = 64;
 
@@ -143,13 +141,16 @@ public record RecipeSearchBinding(
         throw new IllegalArgumentException("Invalid resource selector");
       }
       alternatives = List.copyOf(Objects.requireNonNull(alternatives, "alternatives").stream().distinct().toList());
-      if (alternatives.isEmpty() || alternatives.size() > ItemInputMatcher.MAX_MEMBERS) {
+      if (alternatives.isEmpty()) {
         throw new IllegalArgumentException("Chemical alternatives must be nonempty and bounded");
       }
     }
   }
 
-  /** Fluid identity alternatives are coarse anchors; components and amount remain authoritative later. */
+  /**
+   * Fluid identity alternatives are coarse anchors; components and amount remain
+   * authoritative later.
+   */
   public record FluidGroup(String selector, List<ResourceLocation> alternatives) {
     private static final int MAX_SELECTOR_LENGTH = 64;
 
@@ -159,7 +160,7 @@ public record RecipeSearchBinding(
         throw new IllegalArgumentException("Invalid resource selector");
       }
       alternatives = List.copyOf(Objects.requireNonNull(alternatives, "alternatives").stream().distinct().toList());
-      if (alternatives.isEmpty() || alternatives.size() > ItemInputMatcher.MAX_MEMBERS) {
+      if (alternatives.isEmpty()) {
         throw new IllegalArgumentException("Fluid alternatives must be nonempty and bounded");
       }
     }

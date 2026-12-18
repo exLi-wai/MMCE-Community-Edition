@@ -116,10 +116,7 @@ final class RecipeAdapterCustomizations {
         && tools.stream().noneMatch(tool -> tool.row() == 0)) {
       convertItemOnlyInput(inputs, inputGroups, callbacks, tools);
     }
-    var items = new ItemRecipeData(
-        inputs,
-        outputs,
-        new ItemPaymentData(tools, append(sourceItems.payments().fuels(), extra.payments().fuels())));
+    var items = new ItemRecipeData(inputs, outputs, new ItemPaymentData(tools));
     var ingredients = new IngredientArrayData(
         inputGroups,
         append(source.ingredientArrays().randomOutputs(), extra.groups().randomOutputs()));

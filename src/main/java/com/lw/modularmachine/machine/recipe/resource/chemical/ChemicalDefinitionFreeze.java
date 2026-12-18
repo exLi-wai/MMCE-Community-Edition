@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.recipe.resource.chemical;
 
-import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.machine.recipe.search.ChemicalResourceKey;
@@ -20,11 +19,16 @@ import net.minecraft.nbt.Tag;
 /**
  * Borrows the caller's private definition until completion. Native rows are
  * decoded, scaled, checked and encoded with the owner's remaining work; no
- * partially frozen fields are published or written into the borrowed definition.
+ * partially frozen fields are published or written into the borrowed
+ * definition.
  */
 final class ChemicalDefinitionFreeze implements RecipeResourceExecution.DefinitionFreeze {
   private enum Stage {
-    ROOT, CATEGORY, ROW, PUBLISH, COMPLETE
+    ROOT,
+    CATEGORY,
+    ROW,
+    PUBLISH,
+    COMPLETE
   }
 
   private CompoundTag definition;
@@ -106,9 +110,6 @@ final class ChemicalDefinitionFreeze implements RecipeResourceExecution.Definiti
     }
     if (!(value instanceof CollectionTag<?> list)) {
       throw new IllegalArgumentException("Chemical " + field + " must be a list");
-    }
-    if (list.size() > ChemicalRecipeData.MAX_REQUIREMENTS) {
-      throw new IllegalArgumentException("Too many chemical requirements");
     }
     // NbtOps also accepts primitive array tags and unwraps heterogeneous-list
     // compound wrappers. Keep its lazy row view rather than narrowing listOf.

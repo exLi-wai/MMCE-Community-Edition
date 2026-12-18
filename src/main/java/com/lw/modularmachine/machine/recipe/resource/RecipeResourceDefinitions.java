@@ -68,7 +68,7 @@ public final class RecipeResourceDefinitions {
       ItemRecipeData.class,
       ItemRecipeData.CODEC,
       ItemRecipeData.NONE,
-      data -> !data.inputs().isEmpty() || !data.payments().fuels().isEmpty(),
+      data -> !data.inputs().isEmpty(),
       data -> !data.outputs().isEmpty());
   public static final RecipeResourceType<FluidRecipeData> FLUID = new RecipeResourceType<>(
       id("fluid"),
@@ -327,9 +327,6 @@ public final class RecipeResourceDefinitions {
     }
     if (REGISTERED.containsKey(type.id())) {
       throw new IllegalArgumentException("Duplicate recipe resource definition: " + type.id());
-    }
-    if (REGISTERED.size() >= 256) {
-      throw new IllegalArgumentException("Too many recipe resource definitions");
     }
     // MapCodec keys describe possible fields; composed encoder/decoder codecs
     // can enumerate the same field more than once.

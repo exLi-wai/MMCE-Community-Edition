@@ -26,8 +26,6 @@ import java.util.Set;
  * registry/world reads.
  */
 public final class CompiledRecipeSet<K> {
-  public static final int MAX_CANDIDATES = 4096;
-  public static final int MAX_DISTINCT_OUTPUTS = 256;
   private final List<Entry<K>> entries;
   private final List<RecipeCandidate<K>> candidates;
   private final Set<K> outputKeys;
@@ -35,9 +33,6 @@ public final class CompiledRecipeSet<K> {
   private final RequiredInputIndex<K> inputIndex;
 
   public CompiledRecipeSet(Collection<RecipeCandidate<K>> candidates) {
-    if (candidates.size() > MAX_CANDIDATES) {
-      throw new IllegalArgumentException("Too many recipe candidates");
-    }
     var ids = new ObjectOpenHashSet<String>();
     var pending = new ArrayList<Pending<K>>();
     var keys = new ObjectOpenHashSet<K>();
@@ -166,9 +161,24 @@ public final class CompiledRecipeSet<K> {
     final K anchorKey;
     final long anchorAmount;
     private final long[] amounts;
+    private final RecipeOutputClaims.FrozenRows<K> frozen;
+
+    Entry(RecipeCandidate<K> recipe, RecipeOutputClaims.FrozenRows<K> rows) {
+      rank = 0;
+      this.recipe = recipe;
+      input = Object2LongMaps.emptyMap();
+      anchorKey = null;
+      anchorAmount = 0;
+      outputKeys = rows.requiredKeys();
+      outputIndices = rows.indices();
+      overflowOutputs = rows.overflow();
+      frozen = rows;
+      amounts = null;
+    }
 
     Entry(int rank, RecipeCandidate<K> recipe, Object2LongMap<K> input, Map<K, Long> output, K anchor) {
       this.rank = rank;
+      frozen = null;
       this.recipe = recipe;
       overflowOutputs = recipe.outputs() instanceof RecipeOutputClaims.FrozenRows<K> rows ? rows.overflow() : recipe
           .outputs().stream().filter(RecipeCandidate.Output::ignoreOutputCheck).toList();
@@ -187,7 +197,7 @@ public final class CompiledRecipeSet<K> {
     }
 
     long[] outputAmounts() {
-      return amounts.clone();
+      return frozen == null ? amounts.clone() : frozen.copyAmounts();
     }
   }
 
@@ -202,6 +212,19 @@ public final class CompiledRecipeSet<K> {
     var counts = demands(recipe);
 
     return new Entry<>(0, recipe, Object2LongMaps.emptyMap(), counts.output(), null);
+  }
+
+  static <K> Entry<K> paidOutputs(RecipeCandidate<K> recipe) {
+    if (recipe.outputs() instanceof RecipeOutputClaims.FrozenRows<K> rows) {
+      return new Entry<>(recipe, rows);
+    }
+    var totals = new Object2LongLinkedOpenHashMap<K>();
+    for (var row : recipe.outputs()) {
+      if (!row.ignoreOutputCheck()) {
+        totals.mergeLong(row.key(), row.count(), Math::addExact);
+      }
+    }
+    return new Entry<>(0, recipe, Object2LongMaps.emptyMap(), totals, null);
   }
 
   private static <K> Pending<K> demands(RecipeCandidate<K> recipe) {
@@ -220,9 +243,6 @@ public final class CompiledRecipeSet<K> {
       }
     } catch (ArithmeticException overflow) {
       throw new IllegalArgumentException("Demand overflow in recipe " + recipe.id(), overflow);
-    }
-    if (keys.size() > MAX_DISTINCT_OUTPUTS) {
-      throw new IllegalArgumentException("Too many distinct output keys");
     }
     return new Pending<>(recipe, input, output, keys);
   }

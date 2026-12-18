@@ -8,14 +8,15 @@ import java.util.Set;
 /**
  * Bounded, immutable boolean expression describing necessary recipe inputs.
  *
- * <p>AND/OR nodes combine per-row conditions. Typed resource leaves remain
- * coarse presence/identity proofs; exact amounts, callbacks and payment are
- * checked by the authoritative preparation path.</p>
+ * <p>
+ * AND/OR nodes combine per-row conditions. Typed resource leaves remain coarse
+ * presence/identity proofs; exact amounts, callbacks and payment are checked by
+ * the authoritative preparation path.
+ * </p>
  */
 public sealed interface RecipeSearchCondition permits RecipeSearchCondition.All, RecipeSearchCondition.Any,
     RecipeSearchCondition.Item, RecipeSearchCondition.Fluid, RecipeSearchCondition.Chemical,
     RecipeSearchCondition.EnergyPort, RecipeSearchCondition.Unsupported {
-  int MAX_CHILDREN = 256;
 
   static RecipeSearchCondition all(List<RecipeSearchCondition> conditions) {
     return new All(conditions);
@@ -32,7 +33,9 @@ public sealed interface RecipeSearchCondition permits RecipeSearchCondition.All,
     }
   }
 
-  /** At least one child condition is necessary. Empty disjunctions are rejected. */
+  /**
+   * At least one child condition is necessary. Empty disjunctions are rejected.
+   */
   record Any(List<RecipeSearchCondition> conditions) implements RecipeSearchCondition {
     public Any {
       conditions = bounded(conditions, false);
@@ -73,16 +76,16 @@ public sealed interface RecipeSearchCondition permits RecipeSearchCondition.All,
   record Unsupported(Set<ResourceType> resources) implements RecipeSearchCondition {
     public Unsupported {
       resources = Set.copyOf(Objects.requireNonNull(resources, "resources"));
-      if (resources.isEmpty() || resources.size() > 256) {
-        throw new IllegalArgumentException("Unsupported recipe condition needs bounded resource domains");
+      if (resources.isEmpty()) {
+        throw new IllegalArgumentException("Unsupported recipe condition needs nonempty resource domains");
       }
     }
   }
 
   private static List<RecipeSearchCondition> bounded(List<RecipeSearchCondition> conditions, boolean allowEmpty) {
     var copy = List.copyOf(Objects.requireNonNull(conditions, "conditions"));
-    if (copy.size() > MAX_CHILDREN || !allowEmpty && copy.isEmpty()) {
-      throw new IllegalArgumentException("Recipe search boolean group exceeds its bound");
+    if (!allowEmpty && copy.isEmpty()) {
+      throw new IllegalArgumentException("Recipe search disjunction requires alternatives");
     }
     return copy;
   }

@@ -1,6 +1,5 @@
 package com.lw.modularmachine.util.minecraft.placement;
 
-
 /** Internal placement results shared by execution and diagnostics. */
 public enum PlacementOutcome {
   PLACED,
@@ -16,6 +15,5 @@ public enum PlacementOutcome {
   CHANGED,
   BUSY,
   FLUID_VAPORIZES,
-  FLUID_CONTAINER,
   ERROR
 }

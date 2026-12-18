@@ -39,10 +39,7 @@ public final class SmartInterfacePayloads {
       List<SmartInterfaceBlockEntity.Entry> entries) implements CustomPacketPayload {
     public Status {
       Objects.requireNonNull(instance, "instance");
-      if (containerId < 0
-          || revision < 0
-          || entries.size() > SmartInterfaceBlockEntity.MAX_BINDINGS
-          || !valid && !entries.isEmpty()) {
+      if (containerId < 0 || revision < 0 || !valid && !entries.isEmpty()) {
         throw new IllegalArgumentException("Invalid smart interface status");
       }
       position = position.immutable();
@@ -84,7 +81,7 @@ public final class SmartInterfacePayloads {
   }
 
   public static void register(RegisterPayloadHandlersEvent event) {
-    event.registrar("3")
+    event.registrar("4")
         .playToClient(
             STATUS,
             StreamCodec.of(SmartInterfacePayloads::write, SmartInterfacePayloads::read),
@@ -134,8 +131,8 @@ public final class SmartInterfacePayloads {
     long revision = buffer.readVarLong();
     boolean valid = buffer.readBoolean();
     int size = buffer.readVarInt();
-    if (size < 0 || size > SmartInterfaceBlockEntity.MAX_BINDINGS) {
-      throw new IllegalArgumentException("Smart interface status exceeds binding limit");
+    if (size < 0 || size > buffer.readableBytes() / 18) {
+      throw new IllegalArgumentException("Invalid smart interface entry count");
     }
     var entries = new ArrayList<SmartInterfaceBlockEntity.Entry>();
     for (int index = 0; index < size; index++) {

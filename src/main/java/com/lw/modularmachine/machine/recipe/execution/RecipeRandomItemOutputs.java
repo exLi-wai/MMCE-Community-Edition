@@ -1,7 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.ingredient.StackIdentity;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
@@ -48,7 +47,9 @@ final class RecipeRandomItemOutputs {
     boolean parallelUnaffected();
   }
 
-  record Group<K>(List<Choice<K>> alternatives, double chance, boolean parallelUnaffected) implements ArithmeticGroupView<K> {
+  record Group<K>(List<Choice<K>> alternatives, double chance, boolean parallelUnaffected)
+      implements
+        ArithmeticGroupView<K> {
     Group {
       alternatives = List.copyOf(alternatives);
       if (alternatives.isEmpty()
@@ -83,7 +84,9 @@ final class RecipeRandomItemOutputs {
     }
   }
 
-  /** Captures source rows and choices before applying the shared arithmetic rules. */
+  /**
+   * Captures source rows and choices before applying the shared arithmetic rules.
+   */
   static final class ArithmeticCursor implements AutoCloseable {
     private MachineRecipe definition;
     private List<RecipeCandidate.Output<StackIdentity>> outputs = new ArrayList<>();
@@ -127,8 +130,12 @@ final class RecipeRandomItemOutputs {
           } else if (outputIndex < definition.outputs().size()) {
             used++;
             var output = definition.outputs().get(outputIndex++);
-            outputs.add(new RecipeCandidate.Output<>(new StackIdentity(output.ingredientStack(), output.selector()),
-                output.amount(), output.parallelUnaffected(), output.ignoreOutputCheck()));
+            outputs.add(
+                new RecipeCandidate.Output<>(
+                    new StackIdentity(output.ingredientStack(), output.selector()),
+                    output.amount(),
+                    output.parallelUnaffected(),
+                    output.ignoreOutputCheck()));
           } else if (groupIndex < definition.ingredientArrays().randomOutputs().size()) {
             used++;
             var group = definition.ingredientArrays().randomOutputs().get(groupIndex);
@@ -138,17 +145,27 @@ final class RecipeRandomItemOutputs {
               positiveWeight = false;
             } else if (choiceIndex < group.alternatives().size()) {
               var choice = group.alternatives().get(choiceIndex++);
-              alternatives.add(new Choice<>(new StackIdentity(choice.item().orElseThrow(), group.selector()),
-                  choice.minAmount(), choice.maxAmount(), choice.chance()));
+              alternatives.add(
+                  new Choice<>(
+                      new StackIdentity(choice.item().orElseThrow(), group.selector()),
+                      choice.minAmount(),
+                      choice.maxAmount(),
+                      choice.chance()));
               positiveWeight |= choice.chance() > 0;
             } else {
-              if (alternatives.isEmpty() || !Double.isFinite(group.chance())
-                  || group.chance() < 0 || group.chance() > 1 || !positiveWeight) {
+              if (alternatives.isEmpty()
+                  || !Double.isFinite(group.chance())
+                  || group.chance() < 0
+                  || group.chance() > 1
+                  || !positiveWeight) {
                 throw new IllegalArgumentException(
                     "Random item outputs need candidates, a probability and positive total weight");
               }
-              groups.add(new CapturedArithmeticGroup<>(Collections.unmodifiableList(alternatives),
-                  group.chance(), group.parallelUnaffected()));
+              groups.add(
+                  new CapturedArithmeticGroup<>(
+                      Collections.unmodifiableList(alternatives),
+                      group.chance(),
+                      group.parallelUnaffected()));
               alternatives = null;
               groupIndex++;
             }
@@ -181,14 +198,23 @@ final class RecipeRandomItemOutputs {
     }
   }
 
-  private record CapturedArithmeticGroup<K>(List<Choice<K>> alternatives, double chance,
-      boolean parallelUnaffected) implements ArithmeticGroupView<K> {
+  private record CapturedArithmeticGroup<K>(List<Choice<K>> alternatives, double chance, boolean parallelUnaffected)
+      implements
+        ArithmeticGroupView<K> {
   }
 
-  /** No draws or callbacks: each source row, choice, merge and bound uses owner work. */
+  /**
+   * No draws or callbacks: each source row, choice, merge and bound uses owner
+   * work.
+   */
   static final class ArithmeticPlanning<K> implements AutoCloseable {
     private enum Phase {
-      OUTPUTS, GROUPS, CHOICES, MERGE, BOUNDS, DONE
+      OUTPUTS,
+      GROUPS,
+      CHOICES,
+      MERGE,
+      BOUNDS,
+      DONE
     }
 
     private List<RecipeCandidate.Output<K>> outputs;
@@ -205,8 +231,7 @@ final class RecipeRandomItemOutputs {
     private Phase phase = Phase.OUTPUTS;
     private boolean closed;
 
-    ArithmeticPlanning(List<RecipeCandidate.Output<K>> outputs, List<? extends ArithmeticGroupView<K>> groups,
-        int limit, boolean aggregate) {
+    ArithmeticPlanning(List<RecipeCandidate.Output<K>> outputs, List<? extends ArithmeticGroupView<K>> groups, int limit, boolean aggregate) {
       this.outputs = List.copyOf(outputs);
       this.groups = List.copyOf(groups);
       this.limit = limit;
@@ -288,8 +313,8 @@ final class RecipeRandomItemOutputs {
             case BOUNDS -> {
               if (entries.hasNext()) {
                 var entry = entries.next();
-                limit = (int) Math.min(limit,
-                    (Long.MAX_VALUE - fixed.getOrDefault(entry.getKey(), 0L)) / entry.getValue());
+                limit = (int) Math
+                    .min(limit, (Long.MAX_VALUE - fixed.getOrDefault(entry.getKey(), 0L)) / entry.getValue());
               } else {
                 phase = Phase.DONE;
                 release();
@@ -623,8 +648,9 @@ final class RecipeRandomItemOutputs {
               phase = callbacks.isEmpty() ? Phase.PUBLISH : Phase.CALLBACKS;
             }
             case CALLBACKS -> {
-              encodedCallbacks.add(RecipeScriptOptions.ItemCallbacks.CODEC
-                  .encodeStart(NbtOps.INSTANCE, callbacks.get(callbackIndex++)).getOrThrow());
+              encodedCallbacks.add(
+                  RecipeScriptOptions.ItemCallbacks.CODEC.encodeStart(NbtOps.INSTANCE, callbacks.get(callbackIndex++))
+                      .getOrThrow());
               if (callbackIndex == callbacks.size()) {
                 phase = Phase.PUBLISH;
               }
@@ -655,13 +681,14 @@ final class RecipeRandomItemOutputs {
         var choice = group.alternatives().get(choiceIndex);
         var row = frozenRow(choice, quantity, group.selector(), registries);
         if (!choice.modifiers().isEmpty()) {
-          callbacks.add(new RecipeScriptOptions.ItemCallbacks(
-              RecipeModifier.Io.OUTPUT, outputs.size(), Optional.empty(), choice.modifiers()));
+          callbacks.add(
+              new RecipeScriptOptions.ItemCallbacks(
+                  RecipeModifier.Io.OUTPUT,
+                  outputs.size(),
+                  Optional.empty(),
+                  choice.modifiers()));
         }
         outputs.add(row);
-        if (outputs.size() > MachineRecipeJson.MAX_DEMANDS) {
-          throw new IllegalArgumentException("Random item outputs exceed the frozen output row budget");
-        }
       }
       if (++choiceIndex == amounts.length) {
         amounts = null;

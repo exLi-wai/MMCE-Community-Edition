@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources.Timing;
 import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources;
 import com.lw.modularmachine.api.recipe.ItemAmount;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
@@ -9,7 +10,6 @@ import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
-import com.lw.modularmachine.api.recipe.ItemPaymentData;
 import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
@@ -54,20 +54,19 @@ public final class MachineRecipeCompiler {
   }
 
   static MachineRecipe compile(MachineRecipeDeclaration source, List<RecipeModifier> inherited, boolean durationMultiplier, Defaults defaults) {
-    return compileResolved(source, inherited, durationMultiplier, defaults);
+    return compileResolved(source, inherited, durationMultiplier, defaults, Timing.DIRECT);
   }
 
-  static MachineRecipe compileResolved(MachineRecipeDeclaration source, List<RecipeModifier> inherited, boolean durationMultiplier, Defaults defaults) {
+  static MachineRecipe compileResolved(MachineRecipeDeclaration source, List<RecipeModifier> inherited, boolean durationMultiplier, Defaults defaults, Timing timing) {
     var resources = canonicalResources(source.resources());
     var groups = source.ingredientArrays();
     var triggers = source.triggeredResources();
     int duration = source.duration();
     var fluid = resources.get(RecipeResourceDefinitions.FLUID);
     var chemical = resources.get(RecipeResourceDefinitions.CHEMICAL);
-    validateSource(source, fluid, chemical);
+    validateSource(source, fluid);
     if (!source.modifiers().isEmpty() || !inherited.isEmpty()) {
-      var all = new ArrayList<>(source.modifiers());
-      all.addAll(inherited);
+      var all = ModifierSequence.concat(source.modifiers(), inherited);
       var modifiers = new RecipeModifiers(all);
       duration = modifiers.duration(source.duration());
       var energy = resources.get(RecipeResourceDefinitions.ENERGY);
@@ -94,18 +93,10 @@ public final class MachineRecipeCompiler {
           chemicals(chemical.perTick(), Io.INPUT, modifiers),
           chemicals(chemical.perTickOutputs(), Io.OUTPUT, modifiers));
       var item = resources.get(RecipeResourceDefinitions.ITEM);
-      var fuels = item.payments().fuels().stream()
-          .map(
-              row -> new ItemPaymentData.Fuel(
-                  modifiers.amount(Target.ITEM, Io.INPUT, row.burnTime(), 1, Long.MAX_VALUE),
-                  modifiers.chance(Target.ITEM, Io.INPUT, row.chance()),
-                  row.parallelUnaffected(),
-                  row.selector()))
-          .toList();
       var scaledItem = new ItemRecipeData(
           items(item.inputs(), Io.INPUT, modifiers),
           items(item.outputs(), Io.OUTPUT, modifiers),
-          new ItemPaymentData(item.payments().tools(), fuels));
+          item.payments());
       var entries = new ArrayList<RecipeResources.Entry<?>>();
       for (var entry : resources.entries()) {
         if (entry.type() == RecipeResourceDefinitions.ITEM) {
@@ -154,8 +145,11 @@ public final class MachineRecipeCompiler {
       groups = new IngredientArrayData(
           groups(groups.inputs(), Io.INPUT, modifiers),
           groups(groups.randomOutputs(), Io.OUTPUT, modifiers));
+      if (timing == Timing.DIRECT) {
+        timing = Timing.capture(triggers, source.duration(), duration);
+      }
       triggers = triggers(triggers, modifiers, source.duration(), duration);
-      RecipeTriggeredResources.validate(triggers, duration, scaledFluid, scaledChemical);
+      RecipeTriggeredResources.validate(triggers, duration);
     }
     return MachineRecipe.effective(
         source,
@@ -164,10 +158,11 @@ public final class MachineRecipeCompiler {
         source.failureAction().orElse(defaults.failureAction()),
         source.parallelized().orElse(defaults.parallelized()),
         groups,
-        triggers);
+        triggers,
+        timing);
   }
 
-  private static void validateSource(MachineRecipeDeclaration source, FluidRecipeData fluid, ChemicalRecipeData chemical) {
+  private static void validateSource(MachineRecipeDeclaration source, FluidRecipeData fluid) {
     if (fluid.perTickInputs().stream().anyMatch(FluidRequirement::parallelUnaffected)
         || fluid.perTickOutputs().stream().anyMatch(FluidRequirement::parallelUnaffected)) {
       throw new IllegalArgumentException("Per-tick fluids scale with every parallel instance");
@@ -188,7 +183,7 @@ public final class MachineRecipeCompiler {
         new RecipeModifiers(group.recipeModifiers());
       }
     }
-    RecipeTriggeredResources.validate(source.triggeredResources(), source.duration(), fluid, chemical);
+    RecipeTriggeredResources.validate(source.triggeredResources(), source.duration());
   }
 
   /**
@@ -298,7 +293,7 @@ public final class MachineRecipeCompiler {
         long amount = modifiers.amount(target, io, choice.amount(), 1, limit);
         long minimum = choice.minAmount() == choice.amount() ? amount : modifiers
             .amount(target, io, choice.minAmount(), 0, limit);
-        double chance = io == Io.INPUT ? modifiers.chance(target, io, group.chance() * choice.chance()) : choice
+        double chance = io == Io.INPUT ? modifiers.groupChance(target, group.chance(), choice.chance()) : choice
             .chance();
         return new IngredientArrayData.Choice(
             choice.resource(),

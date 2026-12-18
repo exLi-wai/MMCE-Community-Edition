@@ -13,7 +13,6 @@ import java.util.Set;
 
 /** Machine variable files expanded into the canonical block field. */
 final class MachineDefinitionVariables {
-  private static final int MAX_VARIABLES = 4096;
   private final Map<String, List<String>> values;
 
   private MachineDefinitionVariables(Map<String, List<String>> values) {
@@ -29,9 +28,6 @@ final class MachineDefinitionVariables {
   }
 
   static MachineDefinitionVariables parse(JsonObject root, String source) {
-    if (root.size() > MAX_VARIABLES) {
-      throw new JsonParseException(source + ": too many variables");
-    }
     var result = new LinkedHashMap<String, List<String>>();
     long totalValues = 0;
     for (var entry : root.entrySet()) {

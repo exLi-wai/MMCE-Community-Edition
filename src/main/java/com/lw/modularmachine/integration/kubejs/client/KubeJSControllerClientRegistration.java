@@ -62,8 +62,8 @@ public final class KubeJSControllerClientRegistration {
   public void registerGeoMachineModel(String name, String geo, String texture, String animations) {
     mutable();
     ControllerClientEvents.requireName(name);
-    if (models.size() >= 256 || models.containsKey(name)) {
-      throw reject("Duplicate or excessive controller models");
+    if (models.containsKey(name)) {
+      throw reject("Duplicate controller models");
     }
     models.put(name, new Model(name, resource(geo), resource(texture), resource(animations)));
   }
@@ -72,17 +72,15 @@ public final class KubeJSControllerClientRegistration {
     mutable();
     ControllerClientEvents.requireName(name);
     var id = resource(machine);
-    if (assignments.size() >= 256 || assignments.putIfAbsent(id, name) != null) {
-      throw reject("Duplicate or excessive controller model assignments");
+    if (assignments.putIfAbsent(id, name) != null) {
+      throw reject("Duplicate controller model assignments");
     }
   }
 
   private <T> void add(List<Handler<T>> handlers, String text, String machine, T listener) {
     mutable();
     var id = KubeJSRegistrationIds.parse(text);
-    if (id == null
-        || listener == null
-        || !KubeJSRegistrationIds.claim(identifiers, id, KubeJSRegistrationIds.MAX_HANDLERS)) {
+    if (id == null || listener == null || !KubeJSRegistrationIds.claim(identifiers, id)) {
       throw reject("Invalid controller client listener registration");
     }
     handlers.add(new Handler<>(id, resource(machine), listener));

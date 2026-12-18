@@ -34,7 +34,8 @@ public final class MachinePreviewDefinition {
     var parts = new ArrayList<Part>(main.size() + dynamic.size());
     parts.addAll(main);
     parts.addAll(dynamic);
-    var segments = dynamic.isEmpty() ? List.<Segment>of() : List.of(new Segment("selection", 1, 1, BlockPos.ZERO, new BlockPos(0, 0, 1), 0, dynamic.size(), 0));
+    var segments = dynamic.isEmpty() ? List.<Segment>of() : List
+        .of(new Segment("selection", 1, 1, BlockPos.ZERO, new BlockPos(0, 0, 1), 0, dynamic.size(), 0));
 
     return new MachinePreviewDefinition(parts, main.size(), segments, true);
   }
@@ -50,7 +51,7 @@ public final class MachinePreviewDefinition {
     this.declarations = List.copyOf(declarations);
     this.segments = List.copyOf(segments);
     this.fixed = fixed;
-    if (fixed < (captured ? 0 : 1) || fixed > declarations.size() || segments.size() > 64) {
+    if (fixed < (captured ? 0 : 1) || fixed > declarations.size()) {
       throw new IllegalArgumentException("Invalid display template size");
     }
     templateStarts = new int[segments.size()];
@@ -159,8 +160,7 @@ public final class MachinePreviewDefinition {
       return new Part(
           DynamicPatternDefinition.translated(part.offset(), segment.origin(), segment.step(), repetition),
           part.alternatives(),
-          part.previewTags()
-      );
+          part.previewTags());
 
     }
   }

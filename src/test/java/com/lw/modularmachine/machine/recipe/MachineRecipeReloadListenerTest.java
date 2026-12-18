@@ -1,6 +1,8 @@
 package com.lw.modularmachine.machine.recipe;
 
 import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -13,6 +15,10 @@ import java.util.concurrent.CompletionException;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import net.minecraft.core.Registry;
+import net.neoforged.neoforge.common.conditions.FalseCondition;
+import net.neoforged.neoforge.common.conditions.ICondition;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
@@ -116,21 +122,33 @@ class MachineRecipeReloadListenerTest {
   }
 
   @Test
-  void excessRecipeFilesRejectReloadBeforeThePreparationBarrier() {
-    var files = new HashMap<ResourceLocation, Resource>();
-    var unopened = new Resource(null, () -> {
-      throw new AssertionError("The file limit must be checked before opening any recipe");
-    });
-    for (int index = 0; index <= MachineRecipeReloadListener.MAX_FILES; index++) {
-      files.put(ResourceLocation.fromNamespaceAndPath("mmcece", "recipe/mmcece/probe_" + index + ".json"), unopened);
+  void removedCostsAreStrictOnlyForSurvivingEnabledRecipes() {
+    var source = """
+        {"type":"mmcece:machine","machine":"test:mill","duration":1,
+          "inputs":[{"stack":{"id":"minecraft:coal"},"amount":1}],
+          "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}],
+          "item_payments":{"fuels":[{"burn_time":100}]}}
+        """;
+    var root = MachineRecipeReloadListener
+        .parseIfValid(ID, new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)), new HashMap<>());
+    assertNotNull(root);
+    assertNull(MachineRecipeReloadListener.decodeMachineRecipe(ID, root, JsonOps.INSTANCE, Set.of(ID)));
+    var failure = assertThrows(
+        JsonParseException.class,
+        () -> MachineRecipeReloadListener.decodeMachineRecipe(ID, root, JsonOps.INSTANCE, Set.of()));
+    assertTrue(failure.getMessage().contains(ID.toString()));
+    assertTrue(failure.getMessage().contains("item_payments.fuels"));
+    // Plain JUnit does not run NeoForge's condition registration event.
+    var conditions = NeoForgeRegistries.CONDITION_SERIALIZERS;
+    var falseId = ResourceLocation.parse("neoforge:false");
+    if (!conditions.containsKey(falseId)) {
+      Registry.register(conditions, falseId, FalseCondition.CODEC);
     }
-    var barrier = new Barrier();
-    var task = reload(barrier, new MemoryResources(() -> files));
-
-    var failure = assertThrows(CompletionException.class, task::join);
-    assertFalse(barrier.reached);
-    assertInstanceOf(JsonParseException.class, failure.getCause());
-    assertTrue(failure.getCause().getMessage().contains("Too many native MMCE recipe files"));
+    root.getAsJsonObject().add("neoforge:conditions", JsonParser.parseString("""
+        [{"type":"neoforge:false"}]
+        """));
+    assertFalse(ICondition.conditionsMatched(JsonOps.INSTANCE, root));
+    assertNull(MachineRecipeReloadListener.decodeMachineRecipe(ID, root, JsonOps.INSTANCE, Set.of()));
   }
 
   @Test
@@ -148,7 +166,7 @@ class MachineRecipeReloadListenerTest {
 
   private static CompletableFuture<Void> reload(Barrier barrier, ResourceManager resources) {
     // Preparation failures must never need the prospective recipe manager.
-    return new MachineRecipeReloadListener(null, new MachineRecipeReloadListener.SourceCache())
+    return new MachineRecipeReloadListener(null, new MachineRecipeReloadListener.SourceCache(), Set.of())
         .reload(barrier, resources, InactiveProfiler.INSTANCE, InactiveProfiler.INSTANCE, Runnable::run, Runnable::run);
   }
 

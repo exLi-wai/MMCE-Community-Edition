@@ -322,7 +322,7 @@ public final class MachineRecipeDeclarationGameTests {
         ResourceLocation.parse("typed_test:machine"),
         5).itemOutput(new ItemStack(Items.DIRT), 1);
     var water = new FluidStack(Fluids.WATER, 1);
-    for (int row = 0; row <= MachineRecipeJson.MAX_DEMANDS; row++) {
+    for (int row = 0; row <= 256; row++) {
       builder.fluidInput(water);
     }
     var replacement = new FluidRecipeData(

@@ -18,7 +18,6 @@ public record BufferedAmountRecipeData(
     List<Amount> outputs,
     List<Amount> perTickInputs,
     List<Amount> perTickOutputs) {
-  public static final int MAX_ROWS = 64;
   public static final BufferedAmountRecipeData NONE = new BufferedAmountRecipeData(0, 0);
 
   static final Codec<Long> AMOUNT = new PrimitiveCodec<>() {
@@ -64,7 +63,8 @@ public record BufferedAmountRecipeData(
     }
   }
 
-  public static final Codec<List<Amount>> ROWS = Codec.either(AMOUNT, Amount.CODEC.listOf(0, MAX_ROWS))
+  public static final Codec<List<Amount>> ROWS = Codec
+      .either(AMOUNT, Codec.lazyInitialized(() -> Amount.CODEC).listOf())
       .xmap(value -> value.map(amount -> List.of(new Amount(amount, "")), rows -> rows), Either::right);
 
   public BufferedAmountRecipeData(long input, long output) {
@@ -140,9 +140,6 @@ public record BufferedAmountRecipeData(
     return rows.stream().map(row -> row.withAmount(values.applyAsLong(row.amount()))).toList();
   }
   private static List<Amount> checked(List<Amount> rows) {
-    if (rows.size() > MAX_ROWS) {
-      throw new IllegalArgumentException("Too many buffered resource rows");
-    }
     return List.copyOf(rows);
   }
   private static List<Amount> rows(long value) {

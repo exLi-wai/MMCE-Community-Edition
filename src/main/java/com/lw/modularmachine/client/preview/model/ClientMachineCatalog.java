@@ -1,5 +1,6 @@
 package com.lw.modularmachine.client.preview.model;
 
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.network.catalog.MachineJeiPayloads;
 import java.util.ArrayList;
@@ -33,6 +34,7 @@ public final class ClientMachineCatalog {
     }
 
     public Machine {
+      MachineDefinition.requireTranslationKey(id, translation);
       interfaces = Map.copyOf(interfaces);
       modifiers = List.copyOf(modifiers);
     }
@@ -60,8 +62,7 @@ public final class ClientMachineCatalog {
           new MachinePreviewDefinition(parts, header.fixed(), header.segments()),
           header.prefix(),
           header.interfaces().stream().collect(Collectors.toUnmodifiableMap(SmartInterfaceType::id, value -> value)),
-          header.modifiers()
-      );
+          header.modifiers());
 
     }
   }
@@ -70,14 +71,14 @@ public final class ClientMachineCatalog {
   private static boolean receiving, published;
   private static long epoch = -1;
   private static int expected;
-  private static int positions;
+  private static long positions;
 
   private ClientMachineCatalog() {
   }
 
   public static String translation(ResourceLocation machine) {
     var value = active.get(machine);
-    return value == null ? "machine." + machine.getNamespace() + "." + machine.getPath() : value.translation();
+    return value == null ? MachineDefinition.defaultTranslationKey(machine) : value.translation();
   }
 
   public static Map<ResourceLocation, Machine> machines() {
@@ -90,6 +91,15 @@ public final class ClientMachineCatalog {
   }
 
   public static void receive(MachineJeiPayloads.Snapshot packet) {
+    try {
+      receiveChunk(packet);
+    } catch (RuntimeException invalid) {
+      pending.clear();
+      receiving = false;
+      throw invalid;
+    }
+  }
+  private static void receiveChunk(MachineJeiPayloads.Snapshot packet) {
     if (packet.start() == -1) {
       pending.clear();
       receiving = true;
@@ -118,7 +128,7 @@ public final class ClientMachineCatalog {
     }
     var previous = pending.get(packet.machine());
     if (previous == null) {
-      if (packet.start() != 0) {
+      if (packet.start() != 0 || pending.size() >= expected) {
         throw new IllegalArgumentException("Missing preview header");
       }
       previous = new Pending(packet);
@@ -130,12 +140,12 @@ public final class ClientMachineCatalog {
         || previous.header.fixed() != packet.fixed()
         || previous.header.color() != packet.color()
         || !previous.header.prefix().equals(packet.prefix())
-        || !previous.header.interfaces().equals(packet.interfaces())
+        || !packet.interfaces().isEmpty()
         || !previous.header.translation().equals(packet.translation())) {
       throw new IllegalArgumentException("Changed preview metadata");
     }
     if (previous.parts.size() != packet.start()
-        || (positions += packet.parts().size()) > MachineJeiPayloads.MAX_PARTS) {
+        || (positions += packet.parts().size()) > (long) MachineJeiPayloads.MAX_PARTS - 1 + expected) {
       throw new IllegalArgumentException("Invalid preview chunk ordering/size");
     }
     previous.parts.addAll(packet.parts());

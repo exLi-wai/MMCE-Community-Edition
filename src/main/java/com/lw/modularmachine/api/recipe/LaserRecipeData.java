@@ -15,9 +15,6 @@ public record LaserRecipeData(List<BufferedAmountRecipeData.Amount> inputs) {
   }
   public LaserRecipeData {
     inputs = List.copyOf(inputs);
-    if (inputs.size() > BufferedAmountRecipeData.MAX_ROWS) {
-      throw new IllegalArgumentException("Too many laser rows");
-    }
   }
   public long input() {
     long total = 0;

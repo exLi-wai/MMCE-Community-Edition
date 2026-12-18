@@ -31,7 +31,6 @@ public record DynamicPatternDefinition(
     OrientationCompilation startCompilation,
     OrientationCompilation bodyCompilation,
     OrientationCompilation endCompilation) {
-  public static final int MAX_PATTERNS = 64;
   public static final int MAX_EXPANDED_PARTS = 4_194_304;
   private static final Set<String> FIELDS = Set.of(
       "id",
@@ -205,8 +204,8 @@ public record DynamicPatternDefinition(
     if (value == null) {
       return List.of();
     }
-    if (!value.isJsonArray() || value.getAsJsonArray().isEmpty() || value.getAsJsonArray().size() > MAX_PATTERNS) {
-      throw error(path + ".dynamic_patterns", "Expected 1..64 dynamic patterns");
+    if (!value.isJsonArray() || value.getAsJsonArray().isEmpty()) {
+      throw error(path + ".dynamic_patterns", "Expected a nonempty array of dynamic patterns");
     }
     var result = new ArrayList<JsonObject>();
     for (var element : value.getAsJsonArray()) {

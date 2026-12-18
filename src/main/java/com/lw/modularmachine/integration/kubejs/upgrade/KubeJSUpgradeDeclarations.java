@@ -1,8 +1,8 @@
 package com.lw.modularmachine.integration.kubejs.upgrade;
 
+import com.lw.modularmachine.integration.kubejs.KubeJSNumbers;
 import com.lw.modularmachine.integration.kubejs.KubeJSRegistrationIds;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.machine.recipe.RecipeModifiers;
 import com.mojang.serialization.JsonOps;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.lw.modularmachine.api.upgrade.UpgradeBusData;
@@ -27,9 +27,7 @@ import java.util.Objects;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
-import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
 import com.lw.modularmachine.machine.upgrade.UpgradeScriptHandlers;
-import com.lw.modularmachine.util.callback.ServerCallbackRegistry;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -90,28 +88,28 @@ public final class KubeJSUpgradeDeclarations {
       }
     }
 
-    public FixedUpgradeBuilder parallelAdd(int value) {
+    public FixedUpgradeBuilder parallelAdd(Object value) {
       number("parallel_add", value);
       return this;
     }
 
-    public FixedUpgradeBuilder parallel(int value) {
+    public FixedUpgradeBuilder parallel(Object value) {
       return parallelAdd(value);
     }
 
-    public FixedUpgradeBuilder speed(int numerator, int denominator) {
+    public FixedUpgradeBuilder speed(Object numerator, Object denominator) {
       number("speed_numerator", numerator);
       number("speed_denominator", denominator);
       return this;
     }
 
-    public FixedUpgradeBuilder energy(int numerator, int denominator) {
+    public FixedUpgradeBuilder energy(Object numerator, Object denominator) {
       number("energy_numerator", numerator);
       number("energy_denominator", denominator);
       return this;
     }
 
-    public FixedUpgradeBuilder fluid(int numerator, int denominator) {
+    public FixedUpgradeBuilder fluid(Object numerator, Object denominator) {
       number("fluid_numerator", numerator);
       number("fluid_denominator", denominator);
       return this;
@@ -138,7 +136,7 @@ public final class KubeJSUpgradeDeclarations {
       return this;
     }
 
-    public FixedUpgradeBuilder maxCount(int value) {
+    public FixedUpgradeBuilder maxCount(Object value) {
       number("max_count", value);
       return this;
     }
@@ -240,9 +238,6 @@ public final class KubeJSUpgradeDeclarations {
       if (notifications.isEmpty() && source.has("notification_handler")) {
         throw new IllegalStateException("Explicit upgrade notification handler already declared");
       }
-      if (notifications.values().stream().mapToInt(List::size).sum() >= 64) {
-        throw new IllegalArgumentException("Too many inline upgrade notification handlers");
-      }
       notifications.computeIfAbsent(type, ignored -> new ArrayList<>()).add(handler);
       source.addProperty(
           "notification_handler",
@@ -298,12 +293,12 @@ public final class KubeJSUpgradeDeclarations {
       return this;
     }
 
-    public FixedUpgradeBuilder startCost(int consume, int durability) {
+    public FixedUpgradeBuilder startCost(Object consume, Object durability) {
       costs("start_cost", consume, durability);
       return this;
     }
 
-    public FixedUpgradeBuilder tickCost(int consume, int durability) {
+    public FixedUpgradeBuilder tickCost(Object consume, Object durability) {
       costs("tick_cost", consume, durability);
       return this;
     }
@@ -334,11 +329,11 @@ public final class KubeJSUpgradeDeclarations {
       return this;
     }
 
-    public FixedUpgradeBuilder recipeModifier(String target, String io, String operation, double value) {
+    public FixedUpgradeBuilder recipeModifier(String target, String io, String operation, Object value) {
       return recipeModifier(target, io, operation, value, false);
     }
 
-    public FixedUpgradeBuilder recipeModifier(String target, String io, String operation, double value, boolean affectChance) {
+    public FixedUpgradeBuilder recipeModifier(String target, String io, String operation, Object value, boolean affectChance) {
       mutable();
       try {
         return addModifier(
@@ -346,7 +341,7 @@ public final class KubeJSUpgradeDeclarations {
                 RecipeModifier.Target.parse(target),
                 RecipeModifier.Io.parse(io),
                 RecipeModifier.Operation.parse(operation),
-                value,
+                KubeJSNumbers.coefficient(value),
                 affectChance));
       } catch (RuntimeException invalid) {
         valid = false;
@@ -357,9 +352,9 @@ public final class KubeJSUpgradeDeclarations {
     public FixedUpgradeBuilder addModifier(RecipeModifier modifier) {
       mutable();
       var modifiers = source.has("recipe_modifiers") ? source.getAsJsonArray("recipe_modifiers") : new JsonArray();
-      if (modifier == null || modifiers.size() >= RecipeModifiers.MAX_RULES) {
+      if (modifier == null) {
         valid = false;
-        throw new IllegalArgumentException("Missing or excessive fixed upgrade recipe modifiers");
+        throw new IllegalArgumentException("Missing fixed upgrade recipe modifier");
       }
       modifiers.add(
           RecipeModifier.CODEC.encodeStart(JsonOps.INSTANCE, Objects.requireNonNull(modifier, "modifier"))
@@ -373,9 +368,6 @@ public final class KubeJSUpgradeDeclarations {
       try {
         new com.lw.modularmachine.api.upgrade.UpgradeModifierRule(stackAble, modifierKey, modifier);
         var modifiers = source.has("fixed_modifiers") ? source.getAsJsonArray("fixed_modifiers") : new JsonArray();
-        if (modifiers.size() >= RecipeModifiers.MAX_RULES) {
-          throw new IllegalArgumentException("Too many keyed upgrade recipe modifiers");
-        }
         var rule = new JsonObject();
         rule.addProperty("stack_able", stackAble);
         rule.addProperty("modifier_key", modifierKey);
@@ -398,9 +390,18 @@ public final class KubeJSUpgradeDeclarations {
       return this;
     }
 
-    private void number(String field, int value) {
+    private void number(String field, Object value) {
       mutable();
-      source.addProperty(field, value);
+      source.addProperty(field, integer(field, value, field.equals("parallel_add") ? 0 : 1));
+    }
+
+    private int integer(String field, Object value, int minimum) {
+      try {
+        return KubeJSNumbers.integer(value, field, minimum);
+      } catch (IllegalArgumentException invalid) {
+        valid = false;
+        throw invalid;
+      }
     }
 
     private JsonObject components() {
@@ -418,11 +419,11 @@ public final class KubeJSUpgradeDeclarations {
       source.add(field, values);
     }
 
-    private void costs(String field, int consume, int durability) {
+    private void costs(String field, Object consume, Object durability) {
       mutable();
       var cost = new JsonObject();
-      cost.addProperty("consume", consume);
-      cost.addProperty("durability", durability);
+      cost.addProperty("consume", integer(field + ".consume", consume, 0));
+      cost.addProperty("durability", integer(field + ".durability", durability, 0));
       source.add(field, cost);
     }
 
@@ -465,7 +466,6 @@ public final class KubeJSUpgradeDeclarations {
     private final Map<ResourceLocation, UpgradeRuntimeData.Preparer> runtimeData = new HashMap<>();
     private final List<FixedUpgradeBuilder> definitions = new ArrayList<>();
     private final Set<ResourceLocation> definitionIdentifiers = new LinkedHashSet<>();
-    private final Set<ResourceLocation> identifiers = new LinkedHashSet<>();
     private boolean valid = true;
     private final Thread owner = Thread.currentThread();
     private boolean open = true;
@@ -487,14 +487,12 @@ public final class KubeJSUpgradeDeclarations {
       }
     }
 
-    FixedUpgradeBuilder newType(String name, String localizedName, float level, int maxStack, boolean dynamicType) {
+    FixedUpgradeBuilder newType(String name, String localizedName, float level, Object stackLimit, boolean dynamicType) {
       requireOpen();
+      int maxStack = KubeJSNumbers.integer(stackLimit, "maxStack", 1);
       var id = ResourceLocation.parse(name.contains(":") ? name : "kubejs:" + name);
       new UpgradeType(id, localizedName, level, maxStack, dynamicType, List.of());
-      if (!id.getNamespace().equals("kubejs")
-          || types.containsKey(id)
-          || definitionIdentifiers.contains(id)
-          || types.size() >= UpgradeCatalogService.MAX_DEFINITIONS) {
+      if (!id.getNamespace().equals("kubejs") || types.containsKey(id) || definitionIdentifiers.contains(id)) {
         valid = false;
         throw new IllegalArgumentException("Duplicate or invalid upgrade type: " + name);
       }
@@ -511,8 +509,8 @@ public final class KubeJSUpgradeDeclarations {
 
     void bind(ItemStack stack, String type) {
       requireOpen();
-      if (stack == null || stack.isEmpty() || bindings.size() >= UpgradeCatalogService.MAX_DEFINITIONS) {
-        throw new IllegalArgumentException("Missing or excessive upgrade item binding");
+      if (stack == null || stack.isEmpty()) {
+        throw new IllegalArgumentException("Missing upgrade item binding");
       }
       var id = ResourceLocation.parse(type.contains(":") ? type : "kubejs:" + type);
       bindings.add(new Binding(stack.getItem().builtInRegistryHolder().key().location(), null, id));
@@ -520,8 +518,8 @@ public final class KubeJSUpgradeDeclarations {
 
     void support(ItemStack stack) {
       requireOpen();
-      if (stack == null || stack.isEmpty() || supportedItems.size() >= UpgradeCatalogService.MAX_DEFINITIONS) {
-        throw new IllegalArgumentException("Missing or excessive supported upgrade item");
+      if (stack == null || stack.isEmpty()) {
+        throw new IllegalArgumentException("Missing supported upgrade item");
       }
       supportedItems.add(stack.getItem().builtInRegistryHolder().key().location());
     }
@@ -547,8 +545,7 @@ public final class KubeJSUpgradeDeclarations {
           || !identifier.getNamespace().equals("kubejs")
           || !identifier.toString().equals(id)
           || types.containsKey(identifier)
-          || !definitionIdentifiers.add(identifier)
-          || definitions.size() >= UpgradeCatalogService.MAX_DEFINITIONS) {
+          || !definitionIdentifiers.add(identifier)) {
         valid = false;
         var invalid = new FixedUpgradeBuilder(id, item);
         invalid.registration = this;
@@ -592,14 +589,10 @@ public final class KubeJSUpgradeDeclarations {
     private <T> void put(Map<ResourceLocation, T> handlers, String text, T handler) {
       requireOpen();
       ResourceLocation id = KubeJSRegistrationIds.parse(text);
-      if (id == null
-          || handler == null
-          || handlers.containsKey(id)
-          || !identifiers.contains(id) && identifiers.size() >= ServerCallbackRegistry.MAX_HANDLERS) {
+      if (id == null || handler == null || handlers.containsKey(id)) {
         valid = false;
         return;
       }
-      identifiers.add(id);
       handlers.put(id, handler);
     }
 
@@ -625,10 +618,6 @@ public final class KubeJSUpgradeDeclarations {
             }
             compiledTypes.put(entry.getKey(), entry.getValue().compileType());
             entry.getValue().compileNotifications(notifications);
-          }
-          identifiers.addAll(notifications.keySet());
-          if (identifiers.size() > ServerCallbackRegistry.MAX_HANDLERS) {
-            throw new IllegalArgumentException("Too many upgrade callback identifiers");
           }
           for (var binding : bindings) {
             var type = compiledTypes.get(binding.type());

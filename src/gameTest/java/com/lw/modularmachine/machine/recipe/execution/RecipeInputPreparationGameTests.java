@@ -311,7 +311,7 @@ public final class RecipeInputPreparationGameTests {
         var allocation = plan.inputAllocation();
         helper.assertTrue(
             allocation != null && allocation.paymentWitness() != null,
-            "A real selected search must supply the complete ordinary/tool/fuel witness");
+            "A real selected search must supply the complete ordinary/tool witness");
         var definition = MachineRecipeService.definitionForStart(scenario.owner, plan).orElseThrow();
         plan.withPreparedInputs(definition, plan.recipe(), RecipeItemCallbackService.epoch());
         for (int budget : new int[]{0, 1}) {

@@ -26,6 +26,78 @@ class UpgradeModifierRulesTest {
       false);
 
   @Test
+  void repeatedRulesStayCompactAcrossCompilationAndPersistence() {
+    var entry = new UpgradeEntry(id("many"), 0, 1, 1, 1, 1, 1, 1, List.of(ADD));
+    var snapshot = entry.multipliedBy(100_000_000).snapshot(0);
+    var restored = UpgradeSnapshotCodec.read(UpgradeSnapshotCodec.write(snapshot));
+    assertEquals(snapshot, restored);
+    assertEquals(200_000_001, new RecipeModifiers(restored.recipeModifiers()).duration(1));
+    var repeated = entry.multipliedBy(257).recipeModifiers();
+    assertEquals(java.util.Collections.nCopies(257, ADD).hashCode(), repeated.hashCode());
+    var discounted = keyed("discount", true, "duration", MULTIPLY).multipliedBy(257).snapshot(0);
+    assertEquals(1, new RecipeModifiers(discounted.recipeModifiers()).duration(Integer.MAX_VALUE));
+  }
+
+  @Test
+  void appliesLongDecimalProductsAcrossStacksWithoutIntermediateRounding() {
+    var stack = durationFactor("discount", 0.99, 64);
+    var extra = durationFactor("extra", 0.99, 1);
+    assertEquals(28, duration(List.of(stack, stack)));
+    assertEquals(27, duration(List.of(stack, stack, extra)));
+    assertEquals(100, duration(List.of(durationFactor("small", 0.99999, 51))));
+    assertEquals(100, duration(List.of(durationFactor("small", 0.99999, 52))));
+  }
+
+  @Test
+  void cancelsDecimalPowersAcrossBusesInEitherOrderAndAfterPersistence() {
+    var half = UpgradeCatalog.compile(java.util.Collections.nCopies(5, durationFactor("half", 0.5, 64)), 1);
+    var twice = UpgradeCatalog.compile(java.util.Collections.nCopies(5, durationFactor("twice", 2, 64)), 1);
+    for (var buses : List.of(List.of(half, twice), List.of(twice, half))) {
+      var snapshot = UpgradeCatalog.compose(buses);
+      assertEquals(100, new RecipeModifiers(snapshot.recipeModifiers()).duration(100));
+      var restored = UpgradeSnapshotCodec.read(UpgradeSnapshotCodec.write(snapshot));
+      assertEquals(100, new RecipeModifiers(restored.recipeModifiers()).duration(100));
+    }
+  }
+
+  private static UpgradeEntry durationFactor(String name, double value, int count) {
+    var factor = new RecipeModifier(
+        RecipeModifier.Target.DURATION,
+        RecipeModifier.Io.INPUT,
+        RecipeModifier.Operation.MULTIPLY,
+        value,
+        false);
+    return new UpgradeEntry(id(name), 0, 1, 1, 1, 1, 1, 1, List.of(factor)).multipliedBy(count);
+  }
+
+  private static int duration(List<UpgradeEntry> entries) {
+    return new RecipeModifiers(UpgradeCatalog.compile(entries, 1).snapshot().recipeModifiers()).duration(100);
+  }
+
+  @Test
+  void readsLegacyUnkeyedRulesAndRejectsInvalidRepetitions() {
+    var snapshot = new UpgradeEntry(id("saved"), 0, 1, 1, 1, 1, 1, 1, List.of(ADD, MULTIPLY)).snapshot(4);
+    var tag = UpgradeSnapshotCodec.write(snapshot);
+    var block = tag.getList("recipe_modifiers", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0);
+    block.putInt("repeat", 0);
+    assertThrows(IllegalArgumentException.class, () -> UpgradeSnapshotCodec.read(tag));
+    tag.putInt("schema", 2);
+    for (String name : List.of("speed", "energy", "fluid")) {
+      tag.remove(name);
+      tag.putInt(name + "_num", 1);
+      tag.putInt(name + "_den", 1);
+    }
+    tag.put("recipe_modifiers", block.get("rules"));
+    var restored = UpgradeSnapshotCodec.read(tag);
+    assertEquals(snapshot, restored);
+    var resaved = UpgradeSnapshotCodec.write(restored);
+    assertEquals(3, resaved.getInt("schema"));
+    var effectiveOnly = UpgradeSnapshotCodec.read(resaved);
+    assertEquals(100, effectiveOnly.energyPerTick(100));
+    assertThrows(IllegalArgumentException.class, () -> UpgradeSnapshot.compose(List.of(effectiveOnly, snapshot)));
+  }
+
+  @Test
   void legacyRulesContinueRepeatingForEveryItem() {
     var entry = new UpgradeEntry(id("legacy"), 0, 1, 1, 1, 1, 1, 1, List.of(ADD));
     assertEquals(List.of(ADD, ADD, ADD), entry.multipliedBy(3).snapshot(0).recipeModifiers());
@@ -85,11 +157,14 @@ class UpgradeModifierRulesTest {
   }
 
   @Test
-  void invalidKeysAndExcessEffectiveRulesRejectBeforePublication() {
+  void invalidKeysRejectButStackedRulesSurviveRoundTrip() {
     assertThrows(IllegalArgumentException.class, () -> new UpgradeModifierRule(false, " ", ADD));
     var entry = keyed("too_many", true, "one", ADD).withFixedModifiers(
         List.of(new UpgradeModifierRule(true, "one", ADD), new UpgradeModifierRule(true, "two", ADD)));
-    assertThrows(IllegalArgumentException.class, () -> entry.multipliedBy(256).snapshot(0));
+    var snapshot = entry.multipliedBy(257).snapshot(0);
+    assertEquals(514, snapshot.recipeModifiers().size());
+    assertEquals(1029, new RecipeModifiers(snapshot.recipeModifiers()).duration(1));
+    assertEquals(snapshot, UpgradeSnapshotCodec.read(UpgradeSnapshotCodec.write(snapshot)));
   }
 
   private static UpgradeEntry keyed(String name, boolean stackAble, String key, RecipeModifier modifier) {
@@ -108,5 +183,19 @@ class UpgradeModifierRulesTest {
 
   private static ResourceLocation id(String path) {
     return ResourceLocation.fromNamespaceAndPath("test", path);
+  }
+
+  @Test
+  void largeModifierSetKeepsEveryRuleAndIgnoresInsignificantZeros() {
+    var rules = java.util.Collections.nCopies(257, ADD);
+    var entry = new UpgradeEntry(id("large"), 0, 1, 1, 1, 1, 1, 1, rules);
+    assertEquals(515, new RecipeModifiers(entry.snapshot(0).recipeModifiers()).duration(1));
+    var identity = new RecipeModifier(
+        RecipeModifier.Target.DURATION,
+        RecipeModifier.Io.INPUT,
+        RecipeModifier.Operation.MULTIPLY,
+        1.0,
+        false);
+    assertEquals(5, new RecipeModifiers(java.util.Collections.nCopies(257, identity)).duration(5));
   }
 }

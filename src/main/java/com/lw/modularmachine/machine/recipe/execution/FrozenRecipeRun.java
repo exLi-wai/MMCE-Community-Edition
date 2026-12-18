@@ -49,6 +49,20 @@ public final class FrozenRecipeRun {
     RecipeResources replayedTick;
     RecipeResourceExecutionRegistry.TickStrategies tickStrategies;
     TriggeredResourceData triggers;
+    java.util.Map<Integer, List<TriggeredResourceData.Row>> triggerSchedule;
+
+    List<TriggeredResourceData.Row> scheduledAt(int tick) {
+      if (triggers == null || triggers.isEmpty()) {
+        return List.of();
+      }
+      if (triggerSchedule == null) {
+        // Immutable run transitions share this sparse index, including replays.
+        triggerSchedule = triggers.rows().stream().collect(
+            java.util.stream.Collectors
+                .groupingBy(TriggeredResourceData.Row::tick, java.util.stream.Collectors.toUnmodifiableList()));
+      }
+      return triggerSchedule.getOrDefault(tick, List.of());
+    }
     List<ChemicalRequirement> chemicalOutputs;
     ChemicalRecipeSampling.Cursor chemicalOutputSampling;
     ListTag itemOutputs;
@@ -131,7 +145,9 @@ public final class FrozenRecipeRun {
     this(before, progress, state, tick, before.data);
   }
 
-  /** A trusted transition reuses already validated frozen values and owned NBT. */
+  /**
+   * A trusted transition reuses already validated frozen values and owned NBT.
+   */
   private FrozenRecipeRun(FrozenRecipeRun before, int progress, RecipeRunState state, long tick, CompoundTag data) {
     resourceCache = before.resourceCache;
     bindings = before.bindings;
@@ -238,10 +254,15 @@ public final class FrozenRecipeRun {
   public TriggeredResourceData triggeredResources() {
     return resourceCache.triggers == null ? TriggeredResourceData.NONE : resourceCache.triggers;
   }
+  List<TriggeredResourceData.Row> scheduledTriggers() {
+    synchronized (resourceCache) {
+      return progress < duration ? resourceCache.scheduledAt(progress + 1) : List.of();
+    }
+  }
 
   public RecipeResources effectiveTickResources(HolderLookup.Provider registries) {
     var original = resourceData(registries);
-    if (triggeredResources().rows().stream().anyMatch(row -> RecipeTriggeredResources.due(this, row))) {
+    if (scheduledTriggers().stream().anyMatch(row -> RecipeTriggeredResources.due(this, row))) {
       return RecipeTriggeredResources.effective(this, original);
     }
     synchronized (resourceCache) {
@@ -296,7 +317,10 @@ public final class FrozenRecipeRun {
     }
   }
 
-  /** Completion draws belong to this immutable paid identity, not an output ticket. */
+  /**
+   * Completion draws belong to this immutable paid identity, not an output
+   * ticket.
+   */
   public boolean chemicalOutputsReady() {
     if (!pendingOutput()) {
       throw new IllegalStateException("Outputs have not been generated");
@@ -306,7 +330,10 @@ public final class FrozenRecipeRun {
     }
   }
 
-  /** Row visits and every probabilistic draw use the caller's remaining finish work. */
+  /**
+   * Row visits and every probabilistic draw use the caller's remaining finish
+   * work.
+   */
   public int advanceChemicalOutputs(int budget) {
     if (!pendingOutput()) {
       throw new IllegalStateException("Outputs have not been generated");
@@ -320,7 +347,11 @@ public final class FrozenRecipeRun {
       }
       if (resourceCache.chemicalOutputSampling == null) {
         resourceCache.chemicalOutputSampling = new ChemicalRecipeSampling.Cursor(
-            chemicals.outputs(), randomSeed, parallelInstances, RecipeModifier.Io.OUTPUT, -1);
+            chemicals.outputs(),
+            randomSeed,
+            parallelInstances,
+            RecipeModifier.Io.OUTPUT,
+            -1);
       }
       try {
         int used = resourceCache.chemicalOutputSampling.advance(budget);
@@ -395,8 +426,9 @@ public final class FrozenRecipeRun {
   /** Completion draws can be prepared before the last paid tick is committed. */
   public boolean completionOutputsReady() {
     synchronized (resourceCache) {
-      return pendingOutput() || resourceCache.itemOutputs != null
-          && (!data.getCompound("definition").contains("fluid_outputs") || resourceCache.fluidOutputs != null);
+      return pendingOutput()
+          || resourceCache.itemOutputs != null
+              && (!data.getCompound("definition").contains("fluid_outputs") || resourceCache.fluidOutputs != null);
     }
   }
 
@@ -414,7 +446,9 @@ public final class FrozenRecipeRun {
         if (resourceCache.itemOutputs == null) {
           if (resourceCache.itemOutputSampling == null) {
             resourceCache.itemOutputSampling = new FrozenRecipeSampling.ItemCursor(
-                data.getCompound("definition").getList("outputs", Tag.TAG_COMPOUND), randomSeed, parallelInstances);
+                data.getCompound("definition").getList("outputs", Tag.TAG_COMPOUND),
+                randomSeed,
+                parallelInstances);
             used++;
           }
           used += resourceCache.itemOutputSampling.advance(budget - used);
@@ -424,11 +458,16 @@ public final class FrozenRecipeRun {
             resourceCache.itemOutputSampling = null;
           }
         }
-        if (resourceCache.itemOutputs != null && used < budget
-            && data.getCompound("definition").contains("fluid_outputs") && resourceCache.fluidOutputs == null) {
+        if (resourceCache.itemOutputs != null
+            && used < budget
+            && data.getCompound("definition").contains("fluid_outputs")
+            && resourceCache.fluidOutputs == null) {
           if (resourceCache.fluidOutputSampling == null) {
             resourceCache.fluidOutputSampling = new FrozenRecipeSampling.FluidCursor(
-                data.getCompound("definition").getList("fluid_outputs", Tag.TAG_COMPOUND), randomSeed, parallelInstances, false);
+                data.getCompound("definition").getList("fluid_outputs", Tag.TAG_COMPOUND),
+                randomSeed,
+                parallelInstances,
+                false);
             used++;
           }
           used += resourceCache.fluidOutputSampling.advance(budget - used);

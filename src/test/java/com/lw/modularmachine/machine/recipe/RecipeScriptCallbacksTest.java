@@ -5,7 +5,6 @@ import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterCustomization.PreparationBinding;
-import com.lw.modularmachine.util.callback.ServerCallbackRegistry;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -142,17 +141,12 @@ class RecipeScriptCallbacksTest {
   }
 
   @Test
-  void countsEachDeclarationUntilKubeJsHasSelectedTheWinner() {
+  void keepsSharedCallbacksBeyondTheFormerRegistrationLimit() {
     long generation = RecipeScriptCallbacks.begin(selected::get);
-    for (int index = 0; index < ServerCallbackRegistry.MAX_HANDLERS; index++) {
+    for (int index = 0; index < 1025; index++) {
       captureSelected(recipe(index), checkerBindings(CHECKER));
     }
-    var overflow = recipe(ServerCallbackRegistry.MAX_HANDLERS);
-    assertThrows(IllegalStateException.class, () -> captureSelected(overflow, checkerBindings(CHECKER)));
-
-    RecipeItemCallbacks.Checker replacement = (context, item) -> false;
-    assertThrows(IllegalStateException.class, () -> captureSelected(recipe(0), checkerBindings(replacement)));
-    var staged = RecipeScriptCallbacks.snapshot(generation, Set.of(recipe(0), recipe(1), overflow));
+    var staged = RecipeScriptCallbacks.snapshot(generation, Set.of(recipe(1024)));
     assertSame(CHECKER, staged.checkers().get(INLINE));
 
     RecipeScriptCallbacks.end(generation);
@@ -195,7 +189,7 @@ class RecipeScriptCallbacksTest {
   }
 
   @Test
-  void adapterLifecycleAndPreparationCallbacksShareTheInlineBindingLimit() {
+  void adapterLifecycleAndPreparationCallbacksCoexistWithLargeInlineSets() {
     RecipeScriptCallbacks.beginAdapters();
     RecipeScriptCallbacks.adapterChecker(ADAPTER, CHECKER);
     RecipeScriptCallbacks.adapterModifier(ADAPTER, (context, item) -> item);
@@ -209,11 +203,13 @@ class RecipeScriptCallbacksTest {
             Map.of(INLINE, (context, item) -> null),
             List.of(lifecycleHandler(RECIPE)),
             List.of(preparationHandler(RECIPE))));
-    for (int index = 0; index < ServerCallbackRegistry.MAX_HANDLERS - 7; index++) {
+    for (int index = 0; index < 1025; index++) {
       captureSelected(recipe(index), checkerBindings(CHECKER));
     }
-    assertThrows(IllegalStateException.class, () -> captureSelected(SKIPPED, checkerBindings(CHECKER)));
-    assertThrows(IllegalStateException.class, () -> RecipeScriptCallbacks.adapterChecker(INLINE, CHECKER));
+    captureSelected(SKIPPED, checkerBindings(CHECKER));
+    var snapshot = RecipeScriptCallbacks.snapshot(generation, Set.of(RECIPE, SKIPPED));
+    assertEquals(1, snapshot.lifecycle().size());
+    assertEquals(1, snapshot.preparation().size());
 
     RecipeScriptCallbacks.end(generation);
     long nextGeneration = RecipeScriptCallbacks.begin(selected::get);
@@ -224,10 +220,10 @@ class RecipeScriptCallbacksTest {
   }
 
   @Test
-  void failedDeclarationKeepsThePreviousCallbacksAndLeavesRoomForTheNextRecipe() {
+  void winningDeclarationReplacesEarlierCallbacksEvenAfterManyBindings() {
     long generation = RecipeScriptCallbacks.begin(selected::get);
     var original = checkerBindings(CHECKER);
-    for (int index = 0; index < ServerCallbackRegistry.MAX_HANDLERS - 2; index++) {
+    for (int index = 0; index < 1025; index++) {
       captureSelected(recipe(index), original);
     }
     captureSelected(RECIPE, original);
@@ -237,13 +233,13 @@ class RecipeScriptCallbacksTest {
         Map.of(),
         List.of(lifecycleHandler(RECIPE)),
         List.of(preparationHandler(RECIPE)));
-    assertThrows(IllegalStateException.class, () -> captureSelected(RECIPE, rejected));
+    captureSelected(RECIPE, rejected);
     captureSelected(SKIPPED, original);
 
     var staged = RecipeScriptCallbacks.snapshot(generation, Set.of(RECIPE));
-    assertSame(CHECKER, staged.checkers().get(INLINE));
-    assertTrue(staged.lifecycle().isEmpty());
-    assertTrue(staged.preparation().isEmpty());
+    assertSame(rejected.checkers().get(INLINE), staged.checkers().get(INLINE));
+    assertEquals(rejected.lifecycle(), staged.lifecycle());
+    assertEquals(rejected.preparation(), staged.preparation());
     assertSame(CHECKER, RecipeScriptCallbacks.snapshot(generation, Set.of(SKIPPED)).checkers().get(INLINE));
   }
 
@@ -364,5 +360,26 @@ class RecipeScriptCallbacksTest {
         Set.of(),
         List.of(new RecipePreparationHandlers.DerivedRecipe(target, Optional.of(source), List.of())));
     assertTrue(result.preparation().isEmpty());
+  }
+
+  @Test
+  void sharedAdapterCallbackIsBoundOncePerDerivedTarget() {
+    RecipeScriptCallbacks.beginAdapters();
+    RecipePreparationEvents.Handler callback = event -> event.setParallelism(1);
+    RecipeScriptCallbacks.adapterPreparation(ADAPTER, callback);
+    var binding = new PreparationBinding(ADAPTER, RecipePreparationEvents.Type.PRE_CHECK, false);
+    var targets = new java.util.ArrayList<RecipePreparationHandlers.DerivedRecipe>();
+    for (int i = 0; i < 1025; i++) {
+      var target = new RecipePreparationHandlers.Source(MACHINE, recipe(i));
+      targets.add(
+          new RecipePreparationHandlers.DerivedRecipe(
+              target,
+              i == 0 ? Optional.empty() : Optional.of(targets.getFirst().target()),
+              List.of(binding)));
+    }
+    var staged = RecipeScriptCallbacks.snapshot(RecipeScriptSources.NO_CALLBACK_GENERATION, Set.of(), targets);
+    assertEquals(1025, staged.preparation().size());
+    assertEquals(1025, staged.preparation().stream().map(RecipePreparationHandlers.Handler::recipe).distinct().count());
+    assertTrue(staged.preparation().stream().allMatch(handler -> handler.callback() == callback));
   }
 }

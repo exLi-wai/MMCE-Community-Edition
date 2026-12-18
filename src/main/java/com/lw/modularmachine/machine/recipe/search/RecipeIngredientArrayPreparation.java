@@ -406,7 +406,7 @@ final class RecipeIngredientArrayPreparation {
     }
     var declaration = RecipeIngredientArrayResolution
         .resolve(contextual, selectedChoices, expansion.ordinarySelections(choices), registries);
-    var selected = MachineRecipeJson.compileResolved(declaration, ops);
+    var selected = MachineRecipeJson.compileResolved(declaration, ops, contextual.triggerTiming());
     modifiers = RecipeItemCallbackService.beginInputs(selected, () -> declaration, callbackContext(1), registries);
   }
 

@@ -200,9 +200,6 @@ public final class FactoryUpgradeSources implements MachineComponent {
       return false;
     }
     var position = bus.getBlockPos().immutable();
-    if (!upgradeBusSources.containsKey(position) && upgradeBusSources.size() >= UpgradeCatalog.MAX_SLOTS) {
-      return false;
-    }
     if (upgradeBusSources.put(position, bus) != bus || !bus.publishedTo(owner)) {
       sourceChanged();
     }

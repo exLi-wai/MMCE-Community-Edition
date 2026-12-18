@@ -326,7 +326,7 @@ final class SurvivalAssembly {
       }
     }
     boolean retryable = switch (result) {
-      case MISSING, INVALID_STATE, SUPPORT, COLLISION, FLUID_VAPORIZES, FLUID_CONTAINER -> true;
+      case MISSING, INVALID_STATE, SUPPORT, COLLISION, FLUID_VAPORIZES -> true;
       default -> false;
     };
     if (retryable && host.job(player.getUUID()) == job) {

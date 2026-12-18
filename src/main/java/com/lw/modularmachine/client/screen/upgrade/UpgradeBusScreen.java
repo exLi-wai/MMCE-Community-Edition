@@ -2,7 +2,10 @@ package com.lw.modularmachine.client.screen.upgrade;
 
 import com.lw.modularmachine.client.screen.LegacyGuiScrollbar;
 import com.lw.modularmachine.client.screen.MachineContainerScreen;
-import com.lw.modularmachine.api.upgrade.UpgradeEntry;
+import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
+import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads.EntryView;
+import java.util.HashMap;
+import java.util.Map;
 import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
 import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
@@ -29,6 +32,7 @@ public final class UpgradeBusScreen extends MachineContainerScreen<UpgradeBusMen
   private static final ResourceLocation TEXTURE = ResourceLocation
       .fromNamespaceAndPath("mmcece", "textures/gui/guiupgradebus.png");
   private final LegacyGuiScrollbar scrollbar = new LegacyGuiScrollbar();
+  private final Map<Integer, Component> fullEffects = new HashMap<>();
   private UpgradeBusPayloads.Status cachedStatus;
   private Language cachedLanguage;
   private List<FormattedCharSequence> cachedDescription = List.of();
@@ -77,6 +81,7 @@ public final class UpgradeBusScreen extends MachineContainerScreen<UpgradeBusMen
     if (status == cachedStatus && language == cachedLanguage) {
       return cachedDescription;
     }
+    fullEffects.clear();
     var result = new ArrayList<FormattedCharSequence>();
     int textWidth = (int) (DESCRIPTION_WIDTH / .72F);
     Consumer<Component> append = line -> result.addAll(font.split(line, textWidth));
@@ -95,6 +100,7 @@ public final class UpgradeBusScreen extends MachineContainerScreen<UpgradeBusMen
           append.accept(Component.translatable("menu.mmcece.upgrade_bus.inactive"));
         }
         appendDescription(
+            result,
             append,
             binding.valid(),
             binding.machine(),
@@ -105,6 +111,7 @@ public final class UpgradeBusScreen extends MachineContainerScreen<UpgradeBusMen
       }
     } else {
       appendDescription(
+          result,
           append,
           status.valid(),
           status.machine(),
@@ -123,7 +130,7 @@ public final class UpgradeBusScreen extends MachineContainerScreen<UpgradeBusMen
     return cachedDescription;
   }
 
-  private static void appendDescription(Consumer<Component> append, boolean valid, ResourceLocation machine, List<UpgradeEntry> entries, List<ResourceLocation> incompatible, int conflictCount, List<ResourceLocation> conflicts) {
+  private void appendDescription(List<FormattedCharSequence> lines, Consumer<Component> append, boolean valid, ResourceLocation machine, List<EntryView> entries, List<ResourceLocation> incompatible, int conflictCount, List<ResourceLocation> conflicts) {
     if (conflictCount > 0) {
       append.accept(Component.translatable("menu.mmcece.upgrade_bus.conflicts", conflictCount));
       for (var id : conflicts) {
@@ -145,16 +152,48 @@ public final class UpgradeBusScreen extends MachineContainerScreen<UpgradeBusMen
     }
     for (var entry : entries) {
       append.accept(Component.literal(entry.id().toString()));
-      append.accept(
-          Component.translatable(
-              "menu.mmcece.upgrade_bus.entry_effect",
-              entry.parallelAdd(),
-              entry.speedNumerator(),
-              entry.speedDenominator(),
-              entry.energyNumerator(),
-              entry.energyDenominator(),
-              entry.fluidNumerator(),
-              entry.fluidDenominator()));
+      int start = lines.size();
+      var full = effect(entry, false);
+      var shown = effect(entry, true);
+      append.accept(shown);
+      if (!full.equals(shown)) {
+        for (int line = start; line < lines.size(); line++) {
+          fullEffects.put(line, full);
+        }
+      }
+    }
+  }
+
+  private Component effect(EntryView entry, boolean compact) {
+    return Component.translatable(
+        "menu.mmcece.upgrade_bus.entry_effect",
+        entry.parallelAdd(),
+        format(entry.speed(), compact),
+        format(entry.energy(), compact),
+        format(entry.fluid(), compact));
+  }
+
+  private String format(Display ratio, boolean compact) {
+    String value = ratio.toString();
+    return compact && font.width(value + "×") > (int) (DESCRIPTION_WIDTH / .72F) ? ratio.compact() : value;
+  }
+
+  @Override
+  protected void renderTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
+    super.renderTooltip(graphics, mouseX, mouseY);
+    double x = (mouseX - leftPos) / .72 - DESCRIPTION_X;
+    double y = (mouseY - topPos) / .72 - DESCRIPTION_Y;
+    if (menu.status() == null
+        || x < 0
+        || x >= DESCRIPTION_WIDTH / .72
+        || y < 0
+        || y >= MAX_DESCRIPTION_LINES * DESCRIPTION_LINE_HEIGHT) {
+      return;
+    }
+    int scroll = Math.min(scrollbar.current(), Math.max(0, cachedDescription.size() - MAX_DESCRIPTION_LINES));
+    var full = fullEffects.get(scroll + (int) (y / DESCRIPTION_LINE_HEIGHT));
+    if (full != null) {
+      graphics.renderTooltip(font, font.split(full, Math.min(260, width - 16)), mouseX, mouseY);
     }
   }
 

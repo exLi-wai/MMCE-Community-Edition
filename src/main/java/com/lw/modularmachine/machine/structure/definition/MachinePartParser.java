@@ -288,22 +288,17 @@ final class MachinePartParser {
     }
   }
 
-  record DefinitionCost(int definitions, long parts, long alternatives) {
+  record DefinitionCost(long parts, long alternatives) {
     DefinitionCost plus(DefinitionCost other, String path) {
-      checkDefinitionCount(definitions + other.definitions, path);
       checkPartCount(parts + other.parts, path);
       if (alternatives + other.alternatives > ALTERNATIVE_RESOURCE_BUDGET) {
         throw error(path, "Reload exceeds 4194304 block alternatives");
       }
-      return new DefinitionCost(
-          definitions + other.definitions,
-          parts + other.parts,
-          alternatives + other.alternatives);
+      return new DefinitionCost(parts + other.parts, alternatives + other.alternatives);
     }
   }
 
   static DefinitionCost checkAlternativeBudget(Map<ResourceLocation, ? extends JsonElement> roots) {
-    checkDefinitionCount(roots.size(), "$");
     var budget = new AlternativeBudget();
     long totalParts = 0;
     for (var entry : roots.entrySet()) {
@@ -327,13 +322,7 @@ final class MachinePartParser {
         budget.add(blockNames(part, partPath).size(), propertyOptions(properties, partPath + ".properties"), partPath);
       }
     }
-    return new DefinitionCost(roots.size(), totalParts, budget.used);
-  }
-
-  private static void checkDefinitionCount(int count, String path) {
-    if (count > MachineDefinitionFiles.MAX_MACHINE_FILES) {
-      throw error(path, "At most " + MachineDefinitionFiles.MAX_MACHINE_FILES + " machine definitions per reload");
-    }
+    return new DefinitionCost(totalParts, budget.used);
   }
 
   private static void checkPartCount(long count, String path) {

@@ -5,7 +5,7 @@ import com.lw.modularmachine.client.screen.controller.MachineControllerScreen;
 import com.lw.modularmachine.client.screen.port.MachineResourceScreen;
 import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
 import com.lw.modularmachine.network.machine.MachinePayloads;
-import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
+import com.lw.modularmachine.network.upgrade.UpgradeBusPages;
 import net.minecraft.client.Minecraft;
 
 public final class MachineControllerStatusClient {
@@ -43,10 +43,10 @@ public final class MachineControllerStatusClient {
     }
   }
 
-  public static void receiveUpgradeBus(UpgradeBusPayloads.Status payload) {
+  public static void receiveUpgradeBus(UpgradeBusPages.Page payload) {
     var player = Minecraft.getInstance().player;
     if (player != null && player.containerMenu instanceof UpgradeBusMenu menu) {
-      menu.acceptStatus(payload);
+      menu.acceptPage(payload);
     }
   }
 

@@ -20,7 +20,6 @@ public record UpgradeRestrictions(
     Set<ResourceLocation> incompatible,
     Optional<ResourceLocation> exclusiveGroup,
     int maximumCount) {
-  public static final int MAX_REFERENCES = 64;
   public static final int MAX_DIAGNOSTICS = 64;
   public static final UpgradeRestrictions NONE = new UpgradeRestrictions(Set.of(), Optional.empty(), Integer.MAX_VALUE);
 
@@ -28,7 +27,6 @@ public record UpgradeRestrictions(
     incompatible = Set.copyOf(incompatible);
     Objects.requireNonNull(exclusiveGroup, "exclusiveGroup");
     if (maximumCount < 1
-        || incompatible.size() > MAX_REFERENCES
         || incompatible.stream().anyMatch(id -> id.getPath().isEmpty() || id.toString().length() > 256)
         || exclusiveGroup.isPresent()
             && (exclusiveGroup.orElseThrow().getPath().isEmpty()
@@ -100,8 +98,8 @@ public record UpgradeRestrictions(
     var incompatible = new TreeSet<ResourceLocation>();
     if (root.has("incompatible_upgrades")) {
       var values = root.get("incompatible_upgrades");
-      if (!values.isJsonArray() || values.getAsJsonArray().size() > MAX_REFERENCES) {
-        throw new IllegalArgumentException("incompatible_upgrades must be a bounded identifier list");
+      if (!values.isJsonArray()) {
+        throw new IllegalArgumentException("incompatible_upgrades must be an identifier list");
       }
       for (var value : values.getAsJsonArray()) {
         if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {

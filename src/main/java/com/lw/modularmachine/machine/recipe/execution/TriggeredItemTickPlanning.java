@@ -19,7 +19,10 @@ import java.util.Objects;
 import java.util.Set;
 import net.minecraft.core.HolderLookup;
 
-/** Detached trigger capture, due-row draws and exact allocation in one owner allowance. */
+/**
+ * Detached trigger capture, due-row draws and exact allocation in one owner
+ * allowance.
+ */
 final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
   private enum Phase {
     DECLARATIONS,
@@ -57,16 +60,15 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
     }
   }
 
-  private record InputImage(
-      Object address,
-      String part,
-      long revision,
-      int group,
-      String selector,
-      int slots) {
+  private record InputImage(Object address, String part, long revision, int group, String selector, int slots) {
     private static InputImage capture(RecipePortSnapshot port) {
-      return new InputImage(port.detachedPhysicalIdentity(), port.partId(), port.revision(), port.inputGroup(),
-          port.selector(), port.itemSlotCount());
+      return new InputImage(
+          port.detachedPhysicalIdentity(),
+          port.partId(),
+          port.revision(),
+          port.inputGroup(),
+          port.selector(),
+          port.itemSlotCount());
     }
   }
 
@@ -93,9 +95,13 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
 
     private boolean matchesHeader(RecipePortSnapshot port) {
       return port.kind() == PortKind.ITEM_OUTPUT
-          && address.equals(port.detachedPhysicalIdentity()) && part.equals(port.partId())
-          && revision == port.revision() && selector.equals(port.selector())
-          && bulk == port.bulkItems() && keys.length == port.itemSlotCount() && limits.equals(port.slotLimits());
+          && address.equals(port.detachedPhysicalIdentity())
+          && part.equals(port.partId())
+          && revision == port.revision()
+          && selector.equals(port.selector())
+          && bulk == port.bulkItems()
+          && keys.length == port.itemSlotCount()
+          && limits.equals(port.slotLimits());
     }
 
     private boolean matches(RecipePortSnapshot port) {
@@ -184,8 +190,11 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
   }
 
   boolean matches(RecipeExecutionTicket ticket, List<FrozenRecipeRun> currentRuns) {
-    if (closed || status == TickStatus.STALE || ticket.structureRevision() != structureRevision
-        || ticket.definitionEpoch() != definitionEpoch || !runs.equals(currentRuns)) {
+    if (closed
+        || status == TickStatus.STALE
+        || ticket.structureRevision() != structureRevision
+        || ticket.definitionEpoch() != definitionEpoch
+        || !runs.equals(currentRuns)) {
       return false;
     }
     attach(ticket);
@@ -264,8 +273,12 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
         if (demands.isEmpty()) {
           phase = Phase.OUTPUT_LAYOUT;
         } else {
-          inputs = new TriggeredItemInputPlanning(structureRevision, definitionEpoch, runs,
-              sources.stream().map(source -> source.supplies).toList(), demands);
+          inputs = new TriggeredItemInputPlanning(
+              structureRevision,
+              definitionEpoch,
+              runs,
+              sources.stream().map(source -> source.supplies).toList(),
+              demands);
         }
       }
       case OUTPUT_LAYOUT -> {
@@ -291,7 +304,7 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
       return;
     }
     var run = runs.get(runIndex);
-    var rows = run.triggeredResources().rows();
+    var rows = run.scheduledTriggers();
     if (rowIndex == rows.size()) {
       runIndex++;
       rowIndex = 0;
@@ -395,8 +408,16 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
   }
 
   private static TriggeredItemInputPlanning.Supply supply(RecipePortSnapshot port, int inputPort, int slot) {
-    return new TriggeredItemInputPlanning.Supply(port.detachedPhysicalIdentity(), port.partId(), port.revision(),
-        port.inputGroup(), port.selector(), inputPort, slot, port.itemKey(slot), port.itemAmount(slot));
+    return new TriggeredItemInputPlanning.Supply(
+        port.detachedPhysicalIdentity(),
+        port.partId(),
+        port.revision(),
+        port.inputGroup(),
+        port.selector(),
+        inputPort,
+        slot,
+        port.itemKey(slot),
+        port.itemAmount(slot));
   }
 
   private void captureInputSlot() {
@@ -438,8 +459,13 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
       return;
     }
     var run = runs.get(due.run);
-    sampling = new TriggeredItemSampling(row.amount(), row.parallelUnaffected() ? 1 : run.parallelInstances(),
-        row.chance(), run.randomSeed(), row.tick(), rowIndex);
+    sampling = new TriggeredItemSampling(
+        row.amount(),
+        row.parallelUnaffected() ? 1 : run.parallelInstances(),
+        row.chance(),
+        run.randomSeed(),
+        row.tick(),
+        rowIndex);
     phase = Phase.SAMPLE;
   }
 
@@ -450,8 +476,12 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
     sampling = null;
     var key = ItemResourceKey.of(row.item().orElseThrow(), registries).withSelector(row.selector());
     if (row.io() == RecipeModifier.Io.INPUT) {
-      demands.add(new TriggeredItemInputPlanning.Demand(sources.size() - 1,
-          row.match().equals("item") ? key.ignoringComponents() : key, row.amount(), actual));
+      demands.add(
+          new TriggeredItemInputPlanning.Demand(
+              sources.size() - 1,
+              row.match().equals("item") ? key.ignoringComponents() : key,
+              row.amount(),
+              actual));
     } else if (actual > 0) {
       totals.merge(key, actual, Math::addExact);
     }
@@ -505,7 +535,8 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
           return stale();
         }
         for (int slot = 0; slot < port.itemSlotCount(); slot++) {
-          if (supply == captured.supplies.size() || !supply(port, portIndex, slot).equals(captured.supplies.get(supply++))) {
+          if (supply == captured.supplies.size()
+              || !supply(port, portIndex, slot).equals(captured.supplies.get(supply++))) {
             return stale();
           }
         }
@@ -532,7 +563,11 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
       return TickResult.failed(status);
     }
     var debits = inputs == null ? List.<TriggeredItemExecution.Debit>of() : inputs.debits().stream()
-        .map(debit -> new TriggeredItemExecution.Debit(sourcePorts.get(debit.source()).get(debit.port()), debit.slot(), debit.amount()))
+        .map(
+            debit -> new TriggeredItemExecution.Debit(
+                sourcePorts.get(debit.source()).get(debit.port()),
+                debit.slot(),
+                debit.amount()))
         .toList();
     return TickResult.ready(TriggeredItemExecution.bind(ticket, proofs, debits, outputs));
   }

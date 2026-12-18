@@ -198,33 +198,30 @@ public final class ItemOnlyCopyGameTests {
   }
 
   @GameTest(template = "empty16")
-  public static void defaultCopyKeepsAllSixtyFourGroups(GameTestHelper helper) {
+  public static void defaultCopyKeepsAllSixtyFiveGroups(GameTestHelper helper) {
     var json = source();
     var groups = json.getAsJsonArray("ingredient_arrays");
     var water = JsonParser.parseString("""
         {"alternatives":[{"resource":"fluid","fluid":{"id":"minecraft:water","amount":1},"amount":1}]}
         """);
-    while (groups.size() < IngredientArrayData.MAX_GROUPS) {
+    while (groups.size() < 65) {
       groups.add(water.deepCopy());
     }
     var copied = copy(helper, json, RecipeAdapterCustomization.NONE);
-    helper.assertValueEqual(
-        copied.ingredientArrays().inputs().size(),
-        IngredientArrayData.MAX_GROUPS,
-        "Copied group count");
+    helper.assertValueEqual(copied.ingredientArrays().inputs().size(), 65, "Copied group count");
     helper.assertTrue(copied.inputs().getFirst().ignoresComponents(), "Direct item-only input");
     helper.succeed();
   }
 
   @GameTest(template = "empty16")
-  public static void appendedStaticInputKeepsSixtyFourGroupsAndItsAllocation(GameTestHelper helper) {
+  public static void appendedStaticInputKeepsSixtyFiveGroupsAndItsAllocation(GameTestHelper helper) {
     var json = source();
     json.getAsJsonArray("inputs").get(0).getAsJsonObject().addProperty("allocation", "single_key");
     var groups = json.getAsJsonArray("ingredient_arrays");
     var water = JsonParser.parseString("""
         {"alternatives":[{"resource":"fluid","fluid":{"id":"minecraft:water","amount":1},"amount":1}]}
         """);
-    while (groups.size() < IngredientArrayData.MAX_GROUPS) {
+    while (groups.size() < 65) {
       groups.add(water.deepCopy());
     }
     var additions = new RecipeAdapterCustomization.ResourceAdditions(
@@ -262,8 +259,8 @@ public final class ItemOnlyCopyGameTests {
     var copied = copy(helper, json, settings);
     helper.assertValueEqual(
         copied.ingredientArrays().inputs().size(),
-        IngredientArrayData.MAX_GROUPS,
-        "An appended static item does not invent a sixty-fifth material group");
+        65,
+        "An appended static item does not invent another material group");
     helper.assertTrue(
         copied.inputs().size() == 2 && copied.inputs().getFirst().ignoresComponents(),
         "The source item-only row remains an ordinary row");

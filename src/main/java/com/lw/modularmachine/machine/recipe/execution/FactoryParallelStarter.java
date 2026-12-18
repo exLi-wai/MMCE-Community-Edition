@@ -410,7 +410,7 @@ public final class FactoryParallelStarter {
     if (plans.size() > 1 && !definition.parallelized()) {
       return new Admission(Result.LIMIT_REACHED, null);
     }
-    int energyLimit = FrozenRecipeFactory.factoryTickLimit(
+    int energyLimit = FrozenRecipeFactory.energyTickLimit(
         factory.effectiveParallelLimit(threadId),
         definition.energyPerTick(),
         definition.energyOutputPerTick(),

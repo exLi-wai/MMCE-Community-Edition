@@ -28,7 +28,8 @@ final class ModifiedRecipeCatalogCompiler {
   private final boolean durationMultiplier;
   private final MachineRecipeCompiler.Defaults defaults;
   private final BooleanSupplier authority;
-  private final List<String> ids;
+  private long lastAccess;
+  private long estimatedRecipeBytes;
   private final List<RecipeCandidate<ItemResourceKey>> candidates = new ArrayList<>();
   private final Map<String, MachineRecipe> definitions = new HashMap<>();
   private int cursor;
@@ -52,22 +53,33 @@ final class ModifiedRecipeCatalogCompiler {
     this.base = base;
     this.machine = machine;
     this.templates = templates;
-    this.rules = List.copyOf(rules);
+    this.rules = ModifierSequence.freeze(rules);
     this.durationMultiplier = durationMultiplier;
     this.defaults = defaults;
     this.authority = authority;
-    ids = base.recipes().candidates().stream().map(RecipeCandidate::id).toList();
+  }
+
+  long lastAccess() {
+    return lastAccess;
+  }
+
+  // Estimate retained keys, definitions and search indexes incrementally.
+  // Failed entries retain only their key and failure marker.
+  int retainedWeight() {
+    long bytes = 16_384L + 128L * rules.size() + (failed ? 0 : estimatedRecipeBytes);
+    return (int) Math.min(Integer.MAX_VALUE, bytes);
   }
 
   void advance(long tick, HolderLookup.Provider registries) {
+    lastAccess = tick;
     if (failed || result != null || lastTick == tick || !authority.getAsBoolean()) {
       return;
     }
     lastTick = tick;
     try {
       int used = 0;
-      while (cursor < ids.size() && used < RECIPES_PER_TICK) {
-        var id = ResourceLocation.parse(ids.get(cursor));
+      while (cursor < base.recipes().size() && used < RECIPES_PER_TICK) {
+        var id = ResourceLocation.parse(base.recipes().candidates().get(cursor).id());
         var template = templates.get(id);
         if (template == null) {
           throw new IllegalArgumentException("Missing original modifier template: " + id);
@@ -75,12 +87,18 @@ final class ModifiedRecipeCatalogCompiler {
         var recipe = template.resolve(rules, durationMultiplier, defaults);
         MachineRecipeService.validatePorts(id, recipe, machine);
         RecipeResourceExecutionRegistry.validateDefinition(id, recipe.resourceData(), registries);
-        candidates.add(recipe.compile(id, registries));
+        var candidate = recipe.compile(id, registries);
+        candidates.add(candidate);
+        long rows = (long) candidate.inputs().size() + candidate.outputs().size() + candidate.interfaceInputs()
+            .size() + recipe.fluidInputRequirements().size() + recipe.fluidOutputRequirements().size() + recipe
+                .fluidPerTickInputs().size() + recipe.fluidPerTickOutputs()
+                    .size() + recipe.triggeredResources().rows().size() + recipe.requiredPorts().size();
+        estimatedRecipeBytes += 4096L + 512L * rows;
         definitions.put(id.toString(), recipe);
         cursor++;
         used++;
       }
-      if (cursor == ids.size()) {
+      if (cursor == base.recipes().size()) {
         result = RecipeCatalog
             .fromDefinitions(base.machineId(), candidates, definitions, authority, base, rules, registries);
         candidates.clear();

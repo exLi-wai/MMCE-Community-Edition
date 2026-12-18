@@ -7,7 +7,15 @@ import java.util.Objects;
 /** Detached declaration bounds share the admission owner's remaining work. */
 final class ParallelArithmeticPlanning implements AutoCloseable {
   private enum Stage {
-    CHEMICAL, TRIGGER, RANDOM, SCALARS, FLUID_INPUTS, FLUID_OUTPUTS, FLUID_COMPLETION, ITEM_COMPLETION, COMPLETE
+    CHEMICAL,
+    TRIGGER,
+    RANDOM,
+    SCALARS,
+    FLUID_INPUTS,
+    FLUID_OUTPUTS,
+    FLUID_COMPLETION,
+    ITEM_COMPLETION,
+    COMPLETE
   }
 
   private MachineRecipe definition;
@@ -88,26 +96,15 @@ final class ParallelArithmeticPlanning implements AutoCloseable {
           }
           case SCALARS -> {
             used++;
-            if (aggregate) {
-              maximum = FrozenRecipeFactory.aggregateTickLimit(maximum, definition.energyPerTick(),
-                  definition.energyOutputPerTick(), definition.fluidPerTick().getAmount(), upgrades);
-              stage = Stage.FLUID_INPUTS;
-            } else {
-              maximum = FrozenRecipeFactory.factoryTickLimit(maximum, definition.energyPerTick(),
-                  definition.energyOutputPerTick(), upgrades);
-              stage = Stage.COMPLETE;
-            }
+            maximum = FrozenRecipeFactory
+                .energyTickLimit(maximum, definition.energyPerTick(), definition.energyOutputPerTick(), upgrades);
+            stage = aggregate ? Stage.FLUID_INPUTS : Stage.COMPLETE;
           }
           case FLUID_INPUTS -> {
             used++;
             if (rowIndex < definition.fluidPerTickInputs().size()) {
               var row = definition.fluidPerTickInputs().get(rowIndex++);
-              try {
-                long amount = upgrades.fluidPerTick(row.stack().getAmount());
-                maximum = amount == 0 ? maximum : (int) Math.min(maximum, Integer.MAX_VALUE / amount);
-              } catch (ArithmeticException overflow) {
-                maximum = 0;
-              }
+              maximum = FrozenRecipeFactory.aggregateFluidTickLimit(maximum, row.stack().getAmount(), upgrades);
             } else {
               rowIndex = 0;
               stage = Stage.FLUID_OUTPUTS;

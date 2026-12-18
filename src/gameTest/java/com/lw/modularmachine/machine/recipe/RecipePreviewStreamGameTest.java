@@ -95,6 +95,19 @@ public final class RecipePreviewStreamGameTest {
       buffer.release();
     }
   }
+  @GameTest(template = "empty16")
+  public static void large_recipe_frame_retains_every_row_and_next_packet_field(GameTestHelper helper) {
+    var json = root();
+    var rows = json.getAsJsonArray("outputs");
+    while (rows.size() < 16_385) {
+      rows.add(rows.get(0).deepCopy());
+    }
+    rows.get(16_384).getAsJsonObject().addProperty("amount", 27);
+    var copy = roundTrip(helper, json);
+    helper.assertValueEqual(copy.outputs().size(), 16_385, "All output rows");
+    helper.assertValueEqual(copy.outputs().getLast().amount(), 27L, "Last output quantity");
+    helper.succeed();
+  }
 
   @GameTest(template = "empty16", timeoutTicks = 80)
   public static void absent_preview_roundtrips_without_filling_the_optional_value(GameTestHelper helper) {

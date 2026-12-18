@@ -7,6 +7,8 @@ import com.google.gson.JsonParser;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.config.MachineStartupConfig;
 import com.lw.modularmachine.machine.appearance.ControllerAppearanceState;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionConfig;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionFiles;
 import java.io.IOException;
@@ -79,12 +81,18 @@ public final class DedicatedControllerCatalog {
       int color,
       boolean hasFactory,
       boolean factoryOnly) {
+    public Machine {
+      MachineDefinition.requireTranslationKey(id, translationKey);
+    }
+
     public Machine(ResourceLocation id, String translationKey, int color) {
       this(id, translationKey, color, false, false);
     }
   }
   private static final boolean FACTORIES_BY_DEFAULT = MachineStartupConfig.enabledAtStartup();
   private static final List<Machine> MACHINES = scanMachines();
+  private static final Map<ResourceLocation, Machine> BY_MACHINE = MACHINES.stream()
+      .collect(java.util.stream.Collectors.toUnmodifiableMap(Machine::id, machine -> machine));
   private static final List<Entry> ENTRIES = load();
   private DedicatedControllerCatalog() {
   }
@@ -126,7 +134,7 @@ public final class DedicatedControllerCatalog {
         remainingBytes -= bytes.length;
         var id = MachineDefinitionConfig.id(relative);
         var root = MachineDefinitionFiles.parse(bytes, relative.toString());
-        String translation = text(root, "translation_key", "machine." + id.getNamespace() + "." + id.getPath());
+        String translation = MachineDefinitionParser.translationKey(id, root);
         int color = color(root);
         var flags = MachineControllerRegistrationFlags.parse(root, relative.toString());
         if (machines
@@ -191,9 +199,6 @@ public final class DedicatedControllerCatalog {
       throw new IllegalArgumentException("Invalid controller manifest header");
     }
     var values = root.getAsJsonArray("controllers");
-    if (values.size() > 128) {
-      throw new IllegalArgumentException("At most 128 dedicated controllers");
-    }
     var result = new ArrayList<Entry>();
     var ids = new HashSet<String>();
     var skipped = new ArrayList<String>();
@@ -292,8 +297,8 @@ public final class DedicatedControllerCatalog {
   }
 
   private static boolean controllerEnabled(ResourceLocation machine, boolean factory) {
-    return MACHINES.stream().filter(entry -> entry.id().equals(machine))
-        .anyMatch(entry -> controllerEnabled(entry, factory));
+    var entry = BY_MACHINE.get(machine);
+    return entry != null && controllerEnabled(entry, factory);
   }
 
   private static boolean controllerEnabled(Machine machine, boolean factory) {
@@ -351,19 +356,19 @@ public final class DedicatedControllerCatalog {
 
   private static ResourceLocation registeredMachine(String value) {
     var id = location(value);
-    if (MACHINES.stream().noneMatch(machine -> machine.id().equals(id))) {
+    if (!BY_MACHINE.containsKey(id)) {
       throw new IllegalArgumentException("Controller override references unknown startup machine: " + id);
     }
     return id;
   }
   public static String translation(ResourceLocation id) {
-    return MACHINES.stream().filter(machine -> machine.id().equals(id)).findFirst().map(Machine::translationKey)
-        .orElse("machine." + id.getNamespace() + "." + id.getPath());
+    var machine = BY_MACHINE.get(id);
+    return machine == null ? MachineDefinition.defaultTranslationKey(id) : machine.translationKey();
   }
 
   public static int color(ResourceLocation id) {
-    return MACHINES.stream().filter(machine -> machine.id().equals(id)).findFirst().map(Machine::color)
-        .orElse(MachineStartupConfig.defaultCasingColorAtStartup());
+    var machine = BY_MACHINE.get(id);
+    return machine == null ? MachineStartupConfig.defaultCasingColorAtStartup() : machine.color();
   }
 
   /**

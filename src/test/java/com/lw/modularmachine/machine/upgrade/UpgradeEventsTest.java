@@ -54,7 +54,8 @@ class UpgradeEventsTest {
           IllegalArgumentException.class,
           () -> new UpgradeEvents.Upgrade(ID, ID, BlockPos.ZERO, slot, 1, EFFECT, new CompoundTag()));
     }
-    for (int count : List.of(0, 257)) {
+    assertEquals(257, new UpgradeEvents.Upgrade(ID, ID, BlockPos.ZERO, 0, 257, EFFECT, new CompoundTag()).count());
+    for (int count : List.of(0, -1)) {
       assertThrows(
           IllegalArgumentException.class,
           () -> new UpgradeEvents.Upgrade(ID, ID, BlockPos.ZERO, 0, count, EFFECT, new CompoundTag()));

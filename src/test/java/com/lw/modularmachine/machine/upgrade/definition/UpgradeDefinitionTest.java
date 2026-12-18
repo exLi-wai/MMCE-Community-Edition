@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.upgrade.definition;
 
+import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.google.gson.JsonObject;
@@ -37,7 +38,6 @@ class UpgradeDefinitionTest {
         ",\"parallel_add\":2147483647",
         ",\"parallel_add\":-1",
         ",\"speed_denominator\":0",
-        ",\"speed_numerator\":257",
         ",\"fluid_numerator\":true",
         ",\"energy_numerator\":\"2\"")) {
       var json = JsonParser.parseString("{\"schema_version\":1,\"item\":\"minecraft:amethyst_shard\"" + extra + "}");
@@ -47,6 +47,21 @@ class UpgradeDefinitionTest {
         .of("[]", "null", "{}", "{\"item\":\"minecraft:stone\"}", "{\"schema_version\":1,\"item\":\"BAD ITEM\"}")) {
       assertThrows(JsonParseException.class, () -> UpgradeDefinition.parse(ID, JsonParser.parseString(invalid)));
     }
+  }
+
+  @Test
+  void validatesSpeedOnlyAfterAllFixedDefinitionsHaveContributed() {
+    var boost = UpgradeDefinition.parse(ID, JsonParser.parseString("""
+        {"schema_version":1,"item":"minecraft:stone","speed_numerator":257,
+        "energy_numerator":2147483647,"energy_denominator":3}
+        """)).effect();
+    var inverse = UpgradeDefinition.parse(ID, JsonParser.parseString("""
+        {"schema_version":1,"item":"minecraft:dirt","speed_denominator":257,
+        "energy_numerator":3,"energy_denominator":2147483647}
+        """)).effect();
+    assertThrows(IllegalArgumentException.class, () -> boost.snapshot(0));
+    assertEquals(UpgradeSnapshot.identity(0), UpgradeSnapshot.fromEntries(List.of(boost, inverse), 0));
+    assertEquals(UpgradeSnapshot.identity(0), UpgradeSnapshot.fromEntries(List.of(inverse, boost), 0));
   }
 
   @Test
@@ -105,10 +120,10 @@ class UpgradeDefinitionTest {
     }
     var json = JsonParser.parseString("{\"schema_version\":1,\"item\":\"minecraft:paper\",\"components\":{}}")
         .getAsJsonObject();
-    for (int index = 0; index <= UpgradeDefinition.MAX_COMPONENTS; index++) {
+    for (int index = 0; index <= 64; index++) {
       json.getAsJsonObject("components").addProperty("test:component_" + index, index);
     }
-    assertThrows(JsonParseException.class, () -> UpgradeDefinition.parse(ID, json));
+    assertEquals(64, UpgradeDefinition.parse(ID, json).components().get("test:component_64").getAsInt());
   }
 
   @Test

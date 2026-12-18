@@ -56,10 +56,15 @@ public final class ChemicalResourceExecution {
 
   public static RecipeResourceExecution.Admission<ChemicalRecipeData> admission() {
     return input -> new ChemicalAdmissionPlanning(
-        input.data(), input.instances(), new ChemicalOutputLayout(input.ticket()));
+        input.data(),
+        input.instances(),
+        new ChemicalOutputLayout(input.ticket()));
   }
 
-  /** Internal built-in input admission; paid startup retains its separately frozen amounts. */
+  /**
+   * Internal built-in input admission; paid startup retains its separately frozen
+   * amounts.
+   */
   public static RecipeResourcePlanning admissionInputs(Supplier<RecipeExecutionTicket> fresh, ChemicalRecipeData data, int instances) {
     return new ChemicalAdmissionInputPlanning(fresh, data, instances);
   }
@@ -72,7 +77,10 @@ public final class ChemicalResourceExecution {
         ChemicalTransactions.scaled(data.perTickOutputs(), instances));
   }
 
-  /** Internal native freeze; the borrowed definition is private to its unpaid owner. */
+  /**
+   * Internal native freeze; the borrowed definition is private to its unpaid
+   * owner.
+   */
   public static RecipeResourceExecution.DefinitionFreeze beginFreezeDefinition(CompoundTag definition, int instances, HolderLookup.Provider registries) {
     return new ChemicalDefinitionFreeze(definition, instances, registries);
   }
@@ -123,7 +131,7 @@ public final class ChemicalResourceExecution {
   }
 
   /**
-   * Merge frozen runs before applying the planner's distinct requirement limit.
+   * Merge actual chemical and selector keys across paid runs.
    */
   public static List<RecipeCandidate.Output<ChemicalResourceKey>> outputClaims(List<List<ChemicalRequirement>> outputs) {
     var totals = new RecipeOutputClaims<ChemicalResourceKey>();

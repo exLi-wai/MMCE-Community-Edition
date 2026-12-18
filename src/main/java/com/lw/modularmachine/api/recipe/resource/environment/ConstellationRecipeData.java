@@ -15,7 +15,7 @@ public record ConstellationRecipeData(List<Condition> conditions) {
   public static final ConstellationRecipeData NONE = new ConstellationRecipeData(List.<Condition>of());
   private static final Codec<Condition> ROW = Codec.either(ResourceLocation.CODEC, Condition.CODEC)
       .xmap(value -> value.map(id -> new Condition(id, ""), row -> row), Either::right);
-  public static final MapCodec<ConstellationRecipeData> CODEC = ROW.listOf(0, 16)
+  public static final MapCodec<ConstellationRecipeData> CODEC = ROW.listOf()
       .optionalFieldOf("constellations", List.of())
       .xmap(ConstellationRecipeData::new, ConstellationRecipeData::conditions);
 
@@ -29,9 +29,6 @@ public record ConstellationRecipeData(List<Condition> conditions) {
 
   public ConstellationRecipeData {
     conditions = conditions.stream().distinct().toList();
-    if (conditions.size() > 16) {
-      throw new IllegalArgumentException("Too many constellation conditions");
-    }
   }
 
   public record Condition(ResourceLocation constellation, String selector) {

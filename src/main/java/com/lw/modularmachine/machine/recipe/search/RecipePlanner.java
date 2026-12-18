@@ -25,8 +25,6 @@ import java.util.Set;
  */
 public final class RecipePlanner {
   private static final int DEFAULT_SEARCH_BUDGET = 65_536;
-  private static final int MAX_SNAPSHOT_INPUT_KEYS = 65_536;
-  public static final int MAX_OUTPUT_SLOTS = 8192;
 
   private RecipePlanner() {
   }
@@ -81,7 +79,7 @@ public final class RecipePlanner {
   }
 
   public static <K> Session<K> prepareOutputs(ResourceSnapshot<K> snapshot, RecipeCandidate<K> paidOutput) {
-    return new Session<>(snapshot, List.of(CompiledRecipeSet.compileCandidate(paidOutput)), true);
+    return new Session<>(snapshot, List.of(CompiledRecipeSet.paidOutputs(paidOutput)), true);
   }
 
   public static final class PaidOutputs<K> {
@@ -89,7 +87,7 @@ public final class RecipePlanner {
 
     public PaidOutputs(String id, RecipeOutputClaims.FrozenRows<K> rows) {
       var candidate = RecipeCandidate.outputOnly(id, rows);
-      entries = List.of(new CompiledRecipeSet.Entry<>(0, candidate, Object2LongMaps.emptyMap(), rows.required(), null));
+      entries = List.of(new CompiledRecipeSet.Entry<>(candidate, rows));
     }
 
     public Session<K> prepare(ResourceSnapshot<K> snapshot) {
@@ -152,9 +150,6 @@ public final class RecipePlanner {
       this.snapshot = Objects.requireNonNull(snapshot, "snapshot");
       this.outputOnly = outputOnly;
       this.candidates = candidates;
-      if (snapshot.outputs().size() > MAX_OUTPUT_SLOTS || snapshot.inputs().size() > MAX_SNAPSHOT_INPUT_KEYS) {
-        throw new IllegalArgumentException("Snapshot exceeds planner support limits");
-      }
       if (candidates.isEmpty()) {
         terminal = Status.NO_MATCH;
       }
@@ -247,7 +242,7 @@ public final class RecipePlanner {
         for (long amount : remaining) {
           needed = needed.add(BigInteger.valueOf(amount));
         }
-        if (needed.compareTo(emptyCapacity) > 0) {
+        if (missingTypes > emptySlots.size() || needed.compareTo(emptyCapacity) > 0) {
           rejections.put(current.recipe.id(), RejectionReason.OUTPUT);
           phase = Phase.NEXT;
           return;

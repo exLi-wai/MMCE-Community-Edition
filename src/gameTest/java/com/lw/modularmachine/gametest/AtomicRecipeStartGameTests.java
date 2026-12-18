@@ -8,11 +8,9 @@ import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.recipe.execution.AtomicRecipeStarter;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
-import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
-import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -259,17 +257,17 @@ public final class AtomicRecipeStartGameTests {
         "Repair did not restore preserved run identity");
   }
 
-  private static void checkFuelLimits(GameTestHelper helper, MachineControllerBlockEntity controller, MachinePortBlockEntity input) {
+  private static void checkCoalLimits(GameTestHelper helper, MachineControllerBlockEntity controller, MachinePortBlockEntity input) {
     var definition = MachineRecipe.CODEC.codec()
         .parse(
             helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE),
             JsonParser.parseString("""
-                {"machine":"mmcece:test_recipe_resources","duration":1,"inputs":[],
-                 "outputs":[{"stack":{"id":"minecraft:iron_ingot"},"amount":1}],
-                 "item_payments":{"fuels":[{"burn_time":1600}]}}
+                 {"machine":"mmcece:test_recipe_resources","duration":1,
+                 "inputs":[{"stack":{"id":"minecraft:coal"},"amount":1}],
+                 "outputs":[{"stack":{"id":"minecraft:iron_ingot"},"amount":1}]}
                 """))
         .getOrThrow();
-    var candidate = new RecipeCandidate<ItemResourceKey>("mmcece:fuel_limit", 0, List.of(), List.of());
+    var candidate = definition.compile(ResourceLocation.parse("mmcece:coal_limit"), helper.getLevel().registryAccess());
     var catalog = RecipeCatalog.fromDefinitions(
         controller.structureMachineId(),
         List.of(candidate),
@@ -284,19 +282,19 @@ public final class AtomicRecipeStartGameTests {
             && inputLimit(helper, plan, 1) == 1
             && inputLimit(helper, plan, 3) == 2
             && input.inventory().getStackInSlot(0).getCount() == 2,
-        "Fuel admission exceeded its request, ignored physical fuel, or consumed it while probing");
+        "Coal admission exceeded its request, ignored physical coal, or consumed it while probing");
     helper.assertTrue(
         plan.start() == AtomicRecipeStarter.Result.UNMANAGED_RECIPE && controller.runningRecipe().isEmpty(),
-        "A current input plan from an unpublished fuel catalog passed managed-recipe admission");
+        "A current input plan from an unpublished coal catalog passed managed-recipe admission");
   }
 
   private static int inputLimit(GameTestHelper helper, RecipeStartPlan plan, int request) {
     var progress = plan.prepareInputLimit(request, 0);
     for (int visit = 0; !progress.complete() && visit < 4096; visit++) {
       progress = plan.prepareInputLimit(request, 1);
-      helper.assertTrue(progress.workUsed() <= 1, "Fuel input admission exceeded its owner budget");
+      helper.assertTrue(progress.workUsed() <= 1, "Coal input admission exceeded its owner budget");
     }
-    helper.assertTrue(progress.complete(), "Fuel input admission did not finish its bounded slices");
+    helper.assertTrue(progress.complete(), "Coal input admission did not finish its bounded slices");
 
     return progress.maximum();
   }
@@ -322,7 +320,7 @@ public final class AtomicRecipeStartGameTests {
     var controller = standard(helper);
     var input = port(helper, controller, "item_in");
     input.inventory().setStackInSlot(0, new ItemStack(Items.COAL, 2));
-    checkFuelLimits(helper, controller, input);
+    checkCoalLimits(helper, controller, input);
     input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     var measured = RecipeSearch.begin(controller).orElseThrow().advance(10_000);
     int budget = measured.workUsed() + 1;

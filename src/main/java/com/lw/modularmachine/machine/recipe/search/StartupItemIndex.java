@@ -5,6 +5,7 @@ import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.search.index.item.ItemRecipeIndex;
 import java.util.ArrayList;
 import java.util.BitSet;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -18,25 +19,23 @@ import java.util.TreeMap;
  * phases and resource domains retain their own queries and admission policies.
  */
 final class StartupItemIndex {
-  private static final int MAX_THRESHOLDS = 8192;
-  private static final int MAX_REFERENCES = 65_536;
 
   static final class Threshold {
     final int id;
     final long amount;
-    private final BitSet ranks = new BitSet();
+    private final IntArrayList ranks = new IntArrayList(1);
 
     private Threshold(int id, long amount) {
       this.id = id;
       this.amount = amount;
     }
 
-    void includeRanks(BitSet affected) {
-      affected.or(ranks);
+    it.unimi.dsi.fastutil.ints.IntIterator ranks() {
+      return ranks.iterator();
     }
 
     boolean neededBefore(int limit) {
-      return ranks.nextSetBit(0) < limit;
+      return ranks.getInt(0) < limit;
     }
   }
 
@@ -55,8 +54,7 @@ final class StartupItemIndex {
     conditions = new int[rows.size()][];
     // Cheap, selective failures first. A missing common tag should not wake an
     // entire catalog of recipes which are independently short of another item.
-    var order = Comparator.comparingInt((Threshold value) -> value.ranks.cardinality())
-        .thenComparingInt(value -> value.id);
+    var order = Comparator.comparingInt((Threshold value) -> value.ranks.size()).thenComparingInt(value -> value.id);
     for (int rank = 0; rank < rows.size(); rank++) {
       conditions[rank] = rows.get(rank).stream().sorted(order).mapToInt(value -> value.id).toArray();
     }
@@ -74,7 +72,6 @@ final class StartupItemIndex {
     var rows = new ArrayList<List<Threshold>>(recipes.size());
     var untracked = new BitSet();
     var exactParallel = new BitSet();
-    int references = 0;
     int nextId = 0;
     for (var candidate : recipes.candidates()) {
       int rank = rows.size();
@@ -112,16 +109,11 @@ final class StartupItemIndex {
         var amounts = thresholds.computeIfAbsent(entry.getKey(), ignored -> new TreeMap<>());
         var threshold = amounts.get(entry.getValue());
         if (threshold == null) {
-          if (nextId == MAX_THRESHOLDS) {
-            return new Compilation(null, "THRESHOLD_LIMIT");
-          }
-          threshold = new Threshold(nextId++, entry.getValue());
+          threshold = new Threshold(nextId, entry.getValue());
+          nextId = Math.incrementExact(nextId);
           amounts.put(entry.getValue(), threshold);
         }
-        if (++references > MAX_REFERENCES) {
-          return new Compilation(null, "REFERENCE_LIMIT");
-        }
-        threshold.ranks.set(rank);
+        threshold.ranks.add(rank);
         row.add(threshold);
       }
       rows.add(row);

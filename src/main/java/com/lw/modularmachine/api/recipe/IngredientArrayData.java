@@ -20,14 +20,14 @@ import net.neoforged.neoforge.fluids.FluidStack;
 
 /** Immutable alternatives; optional groups add rules only when selected. */
 public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs) {
-  public static final int MAX_GROUPS = 64;
-  public static final int MAX_ALTERNATIVES = 256;
-  public static final int MAX_UNIFORM_ITEMS = 16_384;
   public static final IngredientArrayData NONE = new IngredientArrayData(List.of(), List.of());
-  public static final Codec<IngredientArrayData> CODEC = Group.CODEC.listOf().xmap(IngredientArrayData::new, IngredientArrayData::inputs);
-  public static final MapCodec<IngredientArrayData> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+  public static final Codec<IngredientArrayData> CODEC = Group.CODEC.listOf()
+      .xmap(IngredientArrayData::new, IngredientArrayData::inputs);
+  public static final MapCodec<IngredientArrayData> MAP_CODEC = RecordCodecBuilder.mapCodec(
+      instance -> instance.group(
           Group.CODEC.listOf().optionalFieldOf("ingredient_arrays", List.of()).forGetter(IngredientArrayData::inputs),
-          Group.CODEC.listOf().optionalFieldOf("random_item_outputs", List.of()).forGetter(IngredientArrayData::randomOutputs))
+          Group.CODEC.listOf().optionalFieldOf("random_item_outputs", List.of())
+              .forGetter(IngredientArrayData::randomOutputs))
           .apply(instance, IngredientArrayData::new));
 
   public IngredientArrayData(List<Group> inputs) {
@@ -37,9 +37,6 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
   public IngredientArrayData {
     inputs = List.copyOf(inputs);
     randomOutputs = List.copyOf(randomOutputs);
-    if (inputs.size() > MAX_GROUPS || randomOutputs.size() > MAX_GROUPS) {
-      throw new IllegalArgumentException("Too many ingredient array input groups");
-    }
     randomOutputs.forEach(IngredientArrayData::validateRandomOutput);
   }
 
@@ -48,8 +45,10 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
     if (!group.resource().equals("item")
         || group.optional()
         || group.alternatives().stream().mapToDouble(Choice::chance).sum() <= 0
-        || group.alternatives().stream().anyMatch(choice -> choice.checker().isPresent() || !choice.match().equals("exact"))) {
-      throw new IllegalArgumentException("Random item outputs require item groups without input checkers or catalyst rules");
+        || group.alternatives().stream()
+            .anyMatch(choice -> choice.checker().isPresent() || !choice.match().equals("exact"))) {
+      throw new IllegalArgumentException(
+          "Random item outputs require item groups without input checkers or catalyst rules");
     }
   }
 
@@ -68,12 +67,13 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
     public static final Codec<Group> CODEC = RecordCodecBuilder.create(
         instance -> instance.group(
             UniformItems.ALTERNATIVES.fieldOf("alternatives").forGetter(Group::alternatives),
-            Codec.DOUBLE.optionalFieldOf("chance", 1.0D).forGetter(Group::chance),
+            RecipeDecimals.PROBABILITY.optionalFieldOf("chance", 1.0D).forGetter(Group::chance),
             Codec.BOOL.optionalFieldOf("parallel_unaffected", false).forGetter(Group::parallelUnaffected),
             Codec.STRING.optionalFieldOf("selector", "").forGetter(Group::selector),
             Codec.BOOL.optionalFieldOf("optional", false).forGetter(Group::optional),
             Codec.STRING.listOf().optionalFieldOf("tooltips", List.of()).forGetter(Group::tooltips),
-            RecipeModifier.CODEC.listOf().optionalFieldOf("recipe_modifiers", List.of()).forGetter(Group::recipeModifiers))
+            RecipeModifier.CODEC.listOf().optionalFieldOf("recipe_modifiers", List.of())
+                .forGetter(Group::recipeModifiers))
             .apply(instance, Group::new));
 
     public Group(List<Choice> alternatives, double chance, boolean parallelUnaffected, String selector) {
@@ -84,11 +84,9 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
       alternatives = List.copyOf(alternatives);
       tooltips = new RecipeScriptOptions(tooltips, List.of()).tooltips();
       recipeModifiers = List.copyOf(recipeModifiers);
-      if (alternatives.isEmpty() || alternatives.size() > MAX_UNIFORM_ITEMS || !validChance(chance)) {
-        throw new IllegalArgumentException("Ingredient groups need bounded alternatives and a probability within 0..1");
-      }
-      if (alternatives.size() > MAX_ALTERNATIVES) {
-        UniformItems.validate(alternatives);
+      if (alternatives.isEmpty() || !validChance(chance)) {
+        throw new IllegalArgumentException(
+            "Ingredient groups need nonempty alternatives and a probability within 0..1");
       }
       String resource = alternatives.getFirst().resource();
       if (alternatives.stream().anyMatch(choice -> !choice.resource().equals(resource))) {
@@ -97,7 +95,7 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
       if (parallelUnaffected && resource.equals("chemical")) {
         throw new IllegalArgumentException("Chemical ingredient groups do not support fixed parallel quantities");
       }
-      if (recipeModifiers.size() > 256 || !optional && (!tooltips.isEmpty() || !recipeModifiers.isEmpty())) {
+      if (!optional && (!tooltips.isEmpty() || !recipeModifiers.isEmpty())) {
         throw new IllegalArgumentException("Conditional rules and tooltips require an optional catalyst group");
       }
       selector = ResourceSelector.require(selector);
@@ -113,24 +111,27 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
    * ingredient.
    */
   private record UniformItems(Choice first, List<Item> remaining) {
-    private static final Codec<UniformItems> CODEC = RecordCodecBuilder.create(
-        instance -> instance.group(
-            Choice.CODEC.fieldOf("first").forGetter(UniformItems::first),
-            Codec.lazyInitialized(() -> BuiltInRegistries.ITEM.byNameCodec()).listOf(MAX_ALTERNATIVES, MAX_UNIFORM_ITEMS - 1).fieldOf("remaining_items").forGetter(UniformItems::remaining))
-            .apply(instance, UniformItems::new));
-    private static final Codec<List<Choice>> ALTERNATIVES = Codec
-        .either(Choice.CODEC.listOf(1, MAX_ALTERNATIVES), CODEC).xmap(
-            value -> value.map(list -> list, UniformItems::expand),
-            choices -> choices.size() <= MAX_ALTERNATIVES ? Either.left(choices) : Either.right(pack(choices)));
+    private static final Codec<UniformItems> CODEC = RecordCodecBuilder
+        .create(
+            instance -> instance
+                .group(
+                    Choice.CODEC.fieldOf("first").forGetter(UniformItems::first),
+                    Codec.lazyInitialized(() -> BuiltInRegistries.ITEM.byNameCodec()).listOf()
+                        .fieldOf("remaining_items").forGetter(UniformItems::remaining))
+                .apply(instance, UniformItems::new));
+    private static final Codec<List<Choice>> ALTERNATIVES = Codec.either(Choice.CODEC.listOf(), CODEC).xmap(
+        value -> value.map(list -> list, UniformItems::expand),
+        choices -> choices.size() < 2 || !canPack(choices) ? Either.left(choices) : Either.right(pack(choices)));
 
-    private static void validate(List<Choice> choices) {
+    private static boolean canPack(List<Choice> choices) {
       var first = choices.getFirst();
       var seen = new HashSet<Item>();
       for (var choice : choices) {
-        var item = choice.item().orElseThrow(() -> new IllegalArgumentException("Large ingredient groups require items"));
-        if (!choice.match().equals("item")
-            || !item.isComponentsPatchEmpty()
-            || choice.ingredient().isPresent()
+        if (!choice.resource().equals("item") || !choice.match().equals("item") || choice.ingredient().isPresent()) {
+          return false;
+        }
+        var item = choice.item().orElseThrow();
+        if (!item.isComponentsPatchEmpty()
             || !seen.add(item.getItem())
             || choice.amount() != first.amount()
             || choice.chance() != first.chance()
@@ -139,10 +140,10 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
             || !choice.checker().equals(first.checker())
             || !choice.modifiers().equals(first.modifiers())
             || choice.allocation() != first.allocation()) {
-          throw new IllegalArgumentException(
-              "Large ingredient groups require distinct item identities with the same input rule");
+          return false;
         }
       }
+      return true;
     }
 
     private static UniformItems pack(List<Choice> choices) {
@@ -152,7 +153,7 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
     }
 
     private List<Choice> expand() {
-      var choices = new ArrayList<Choice>(remaining.size() + 1);
+      var choices = new ArrayList<Choice>(Math.addExact(remaining.size(), 1));
       choices.add(first);
       for (var item : remaining) {
         choices.add(
@@ -169,6 +170,9 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
                 first.match(),
                 Optional.empty(),
                 first.allocation()));
+      }
+      if (remaining.isEmpty() || !canPack(choices)) {
+        throw new IllegalArgumentException("Compressed alternatives require distinct plain items with one rule");
       }
       return choices;
     }
@@ -187,44 +191,51 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
       String match,
       Optional<ItemInputMatcher> ingredient,
       ItemAllocationMode allocation) {
-    public static final Codec<Choice> CODEC = RecordCodecBuilder.create(instance -> instance
+    public static final Codec<Choice> CODEC = RecordCodecBuilder.create(
+        instance -> instance
             .group(
                 Codec.STRING.fieldOf("resource").forGetter(Choice::resource),
-                Codec.lazyInitialized(() -> ItemStack.SINGLE_ITEM_CODEC).optionalFieldOf("item").forGetter(choice -> choice.ingredient().isPresent() ? Optional.empty() : choice.item()),
+                Codec.lazyInitialized(() -> ItemStack.SINGLE_ITEM_CODEC).optionalFieldOf("item")
+                    .forGetter(choice -> choice.ingredient().isPresent() ? Optional.empty() : choice.item()),
                 Codec.lazyInitialized(() -> FluidStack.CODEC).optionalFieldOf("fluid").forGetter(Choice::fluid),
                 ResourceLocation.CODEC.optionalFieldOf("chemical").forGetter(Choice::chemical),
                 Codec.LONG.fieldOf("amount").forGetter(Choice::amount),
-                Codec.DOUBLE.optionalFieldOf("chance", 1.0D).forGetter(Choice::chance),
+                RecipeDecimals.PROBABILITY.optionalFieldOf("chance", 1.0D).forGetter(Choice::chance),
                 ResourceLocation.CODEC.optionalFieldOf("checker").forGetter(Choice::checker),
                 ResourceLocation.CODEC.listOf().optionalFieldOf("modifiers", List.of()).forGetter(Choice::modifiers),
                 Codec.LONG.optionalFieldOf("min_amount").forGetter(choice -> Optional.of(choice.minAmount())),
                 Codec.LONG.optionalFieldOf("max_amount").forGetter(choice -> Optional.of(choice.maxAmount())),
-                Codec.STRING.optionalFieldOf("match").forGetter(choice -> choice.ingredient().isPresent() || choice.match().equals("exact")
-                    ? Optional.empty() : Optional.of(choice.match())),
+                Codec.STRING.optionalFieldOf("match").forGetter(
+                    choice -> choice.ingredient().isPresent() || choice.match().equals("exact") ? Optional
+                        .empty() : Optional.of(choice.match())),
                 ItemInputMatcher.CODEC.optionalFieldOf("ingredient").forGetter(Choice::ingredient),
-                ItemAllocationMode.CODEC.optionalFieldOf("allocation", ItemAllocationMode.AUTO).forGetter(Choice::allocation),
+                ItemAllocationMode.CODEC.optionalFieldOf("allocation", ItemAllocationMode.AUTO)
+                    .forGetter(Choice::allocation),
                 RecipeStackPrototype.COMPONENT_OPS.forGetter(ignored -> NbtOps.INSTANCE))
-            .apply(instance, (resource, item, fluid, chemical, amount, chance, checker, modifiers, minimum, maximum, match, ingredient, allocation, ops) -> {
-              if (ingredient.isPresent() && (item.isPresent() || match.isPresent())) {
-                throw new IllegalArgumentException("Item ingredient is mutually exclusive with item and match");
-              }
-              return new Choice(
-                    resource,
-                    RecipeStackPrototype.of(item, fluid).capture(ops),
-                    chemical,
-                    amount,
-                    chance,
-                    checker,
-                    modifiers,
-                    minimum.orElse(0L),
-                    maximum.orElse(0L),
-                    match.orElse("exact"),
-                    ingredient,
-                    allocation);
-            }));
+            .apply(
+                instance,
+                (resource, item, fluid, chemical, amount, chance, checker, modifiers, minimum, maximum, match, ingredient, allocation, ops) -> {
+                  if (ingredient.isPresent() && (item.isPresent() || match.isPresent())) {
+                    throw new IllegalArgumentException("Item ingredient is mutually exclusive with item and match");
+                  }
+                  return new Choice(
+                      resource,
+                      RecipeStackPrototype.of(item, fluid).capture(ops),
+                      chemical,
+                      amount,
+                      chance,
+                      checker,
+                      modifiers,
+                      minimum.orElse(0L),
+                      maximum.orElse(0L),
+                      match.orElse("exact"),
+                      ingredient,
+                      allocation);
+                }));
 
     public Choice(String resource, RecipeStackPrototype prototype, Optional<ResourceLocation> chemical, long amount, double chance, Optional<ResourceLocation> checker, List<ResourceLocation> modifiers, long minAmount, long maxAmount, String match) {
-      this(resource, prototype, chemical, amount, chance, checker, modifiers, minAmount, maxAmount, match, Optional.empty(), ItemAllocationMode.AUTO);
+      this(resource, prototype, chemical, amount, chance, checker, modifiers, minAmount, maxAmount, match,
+          Optional.empty(), ItemAllocationMode.AUTO);
     }
 
     public Choice(String resource, Optional<ItemStack> item, Optional<FluidStack> fluid, Optional<ResourceLocation> chemical, long amount, double chance, Optional<ResourceLocation> checker, List<ResourceLocation> modifiers) {
@@ -236,7 +247,8 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
     }
 
     public Choice(String resource, Optional<ItemStack> item, Optional<FluidStack> fluid, Optional<ResourceLocation> chemical, long amount, double chance, Optional<ResourceLocation> checker, List<ResourceLocation> modifiers, long minAmount, long maxAmount, String match) {
-      this(resource, RecipeStackPrototype.of(item, fluid), chemical, amount, chance, checker, modifiers, minAmount, maxAmount, match);
+      this(resource, RecipeStackPrototype.of(item, fluid), chemical, amount, chance, checker, modifiers, minAmount,
+          maxAmount, match);
     }
 
     public Choice {
@@ -257,7 +269,7 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
         maxAmount = amount;
       }
       if (!(ingredient.isPresent() && resource.equals("item") && !prototype.hasFluid() && chemical.isEmpty()
-              || validPrototype(resource, prototype, chemical, amount))
+          || validPrototype(resource, prototype, chemical, amount))
           || !validAmountRange(resource, amount, minAmount, maxAmount)
           || !(match.equals("exact") || resource.equals("item") && match.equals("item"))
           || !validChance(chance)
@@ -295,8 +307,7 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
     }
 
     private static boolean validCallbacks(String resource, Optional<ResourceLocation> checker, List<ResourceLocation> modifiers) {
-      return modifiers.size() <= RecipeScriptOptions.MAX_ROW_MODIFIERS
-          && modifiers.stream().distinct().count() == modifiers.size()
+      return modifiers.stream().distinct().count() == modifiers.size()
           && (resource.equals("item") || checker.isEmpty() && modifiers.isEmpty());
     }
 
@@ -315,8 +326,7 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
           maxAmount,
           match,
           capturedMatcher,
-          allocation
-      );
+          allocation);
     }
 
     public Optional<ItemStack> item() {
@@ -332,19 +342,41 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
     }
 
     public ItemInputMatcher itemMatcher() {
-      return ingredient.orElseGet(() -> match.equals("item")
-          ? new ItemInputMatcher.ItemId(BuiltInRegistries.ITEM.getKey(item().orElseThrow().getItem()))
-          : new ItemInputMatcher.Exact(prototype));
+      return ingredient.orElseGet(
+          () -> match.equals("item") ? new ItemInputMatcher.ItemId(
+              BuiltInRegistries.ITEM.getKey(item().orElseThrow().getItem())) : new ItemInputMatcher.Exact(prototype));
     }
 
     public Choice withMatcher(ItemInputMatcher matcher) {
-      return new Choice(resource, RecipeStackPrototype.of(Optional.empty(), Optional.empty()), chemical, amount, chance, checker, modifiers, minAmount, maxAmount, match,
-          Optional.of(matcher), allocation);
+      return new Choice(
+          resource,
+          RecipeStackPrototype.of(Optional.empty(), Optional.empty()),
+          chemical,
+          amount,
+          chance,
+          checker,
+          modifiers,
+          minAmount,
+          maxAmount,
+          match,
+          Optional.of(matcher),
+          allocation);
     }
 
     public Choice withAllocation(ItemAllocationMode mode) {
-      return new Choice(resource, prototype, chemical, amount, chance, checker, modifiers, minAmount, maxAmount, match,
-          ingredient, mode);
+      return new Choice(
+          resource,
+          prototype,
+          chemical,
+          amount,
+          chance,
+          checker,
+          modifiers,
+          minAmount,
+          maxAmount,
+          match,
+          ingredient,
+          mode);
     }
 
     @Override
@@ -368,7 +400,19 @@ public record IngredientArrayData(List<Group> inputs, List<Group> randomOutputs)
 
     @Override
     public int hashCode() {
-      return Objects.hash(resource, amount, minAmount, maxAmount, chance, chemical, checker, modifiers, match, prototype, ingredient, allocation);
+      return Objects.hash(
+          resource,
+          amount,
+          minAmount,
+          maxAmount,
+          chance,
+          chemical,
+          checker,
+          modifiers,
+          match,
+          prototype,
+          ingredient,
+          allocation);
     }
   }
 

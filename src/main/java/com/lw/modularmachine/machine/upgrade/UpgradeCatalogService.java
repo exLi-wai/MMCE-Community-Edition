@@ -30,7 +30,6 @@ import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 /** Atomic, immutable fixed-item upgrade catalog owned by the server. */
 public final class UpgradeCatalogService {
-  public static final int MAX_DEFINITIONS = 1024;
 
   private record ItemIndex(List<UpgradeDefinition> fallback, Map<ItemResourceKey, List<UpgradeDefinition>> exact) {
     private ItemIndex {
@@ -222,11 +221,6 @@ public final class UpgradeCatalogService {
     if (server != null && !server.isSameThread()) {
       throw new IllegalStateException("Upgrade definitions published outside server thread");
     }
-    if (definitions.size() > MAX_DEFINITIONS
-        || types.size() > MAX_DEFINITIONS
-        || supportedItems.size() > MAX_DEFINITIONS) {
-      throw new JsonParseException("Too many fixed upgrade definitions");
-    }
     var ordered = definitions.stream().sorted(Comparator.comparing(definition -> definition.effect().id())).toList();
     var grouped = new LinkedHashMap<ResourceLocation, List<UpgradeDefinition>>();
     var identifiers = new HashSet<ResourceLocation>();
@@ -264,6 +258,7 @@ public final class UpgradeCatalogService {
     for (var group : grouped.entrySet()) {
       var fallback = new ArrayList<UpgradeDefinition>();
       var exact = new LinkedHashMap<ItemResourceKey, List<UpgradeDefinition>>();
+      var seen = new java.util.IdentityHashMap<List<UpgradeDefinition>, Set<ResourceLocation>>();
       for (var definition : group.getValue()) {
         List<UpgradeDefinition> matches = fallback;
         if (definition.exactComponents()) {
@@ -274,9 +269,8 @@ public final class UpgradeCatalogService {
             throw new JsonParseException(definition.effect().id() + ": Invalid exact upgrade matcher", invalid);
           }
         }
-        if (matches.size() >= UpgradeCatalog.MAX_SLOTS
-            || matches.stream().anyMatch(previous -> previous.effect().id().equals(definition.effect().id()))) {
-          throw new JsonParseException("Duplicate or excessive upgrade binding: " + definition.effect().id());
+        if (!seen.computeIfAbsent(matches, ignored -> new HashSet<>()).add(definition.effect().id())) {
+          throw new JsonParseException("Duplicate upgrade binding: " + definition.effect().id());
         }
         matches.add(definition);
       }

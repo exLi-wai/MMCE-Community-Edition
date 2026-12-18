@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources.Timing;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.ingredient.StackIdentity;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
@@ -16,7 +17,6 @@ import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.TriggeredResourceData;
-import com.lw.modularmachine.machine.smart.SmartInterfaceType;
 import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
@@ -48,19 +48,28 @@ import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements;
 import java.util.stream.IntStream;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
+import java.util.zip.CRC32C;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.network.FriendlyByteBuf;
 
 /**
  * Native data definition. This recipe cannot assemble through a crafting grid
  * or bypass machine admission.
  */
 public final class MachineRecipe implements Recipe<RecipeInput> {
-  private static final int WIRE_VERSION = 23;
+  private static final int WIRE_VERSION = 25;
 
   private record Extras(
       RecipeExecutionOptions executionOptions,
       RecipeScriptOptions scriptOptions,
       IngredientArrayData ingredientArrays,
-      TriggeredResourceData triggeredResources) {
+      TriggeredResourceData triggeredResources,
+      Timing timing) {
+    private Extras(RecipeExecutionOptions executionOptions, RecipeScriptOptions scriptOptions, IngredientArrayData ingredientArrays, TriggeredResourceData triggeredResources) {
+      this(executionOptions, scriptOptions, ingredientArrays, triggeredResources, Timing.DIRECT);
+    }
+
     private static final MapCodec<Extras> CODEC = RecordCodecBuilder
         .mapCodec(
             instance -> instance
@@ -72,6 +81,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
                 .apply(instance, Extras::new));
 
     private Extras {
+      timing.checkSize(triggeredResources.rows().size());
       Objects.requireNonNull(executionOptions, "executionOptions");
       Objects.requireNonNull(scriptOptions, "scriptOptions");
     }
@@ -122,7 +132,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
   private final RecipeSelectors selectors;
   private final List<RecipeResourceRequirements.RequiredPort> requiredPorts;
 
-  static MachineRecipe effective(MachineRecipeDeclaration declaration, int duration, RecipeResources resources, RecipeFailureAction failureAction, boolean parallelized, IngredientArrayData groups, TriggeredResourceData triggers) {
+  static MachineRecipe effective(MachineRecipeDeclaration declaration, int duration, RecipeResources resources, RecipeFailureAction failureAction, boolean parallelized, IngredientArrayData groups, TriggeredResourceData triggers, Timing timing) {
     return new MachineRecipe(
         declaration.machineId(),
         declaration.priority(),
@@ -133,7 +143,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
         declaration.randomSeed(),
         declaration.interfaceInputs(),
         declaration.selectors(),
-        new Extras(declaration.executionOptions(), declaration.scriptOptions(), groups, triggers));
+        new Extras(declaration.executionOptions(), declaration.scriptOptions(), groups, triggers, timing));
   }
 
   MachineRecipe withResourceData(RecipeResources resources, IngredientArrayData groups, TriggeredResourceData triggers) {
@@ -150,7 +160,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
         randomSeed,
         interfaceInputs,
         selectors,
-        new Extras(extras.executionOptions(), extras.scriptOptions(), groups, triggers));
+        new Extras(extras.executionOptions(), extras.scriptOptions(), groups, triggers, extras.timing()));
   }
 
   private MachineRecipe(ResourceLocation machineId, int priority, int duration, RecipeResources resourceData, String failureAction, boolean parallelized, long randomSeed, List<SmartNumberRequirement> interfaceInputs, RecipeSelectors selectors, Extras extras) {
@@ -171,9 +181,6 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
     this.interfaceInputs = List.copyOf(interfaceInputs);
     this.selectors = Objects.requireNonNull(selectors, "selectors");
     extras.scriptOptions().validateRows(inputs().size(), outputs().size());
-    if (interfaceInputs.size() > SmartInterfaceType.MAX_TYPES) {
-      throw new IllegalArgumentException("Unsupported interface requirements/selectors for recipe schema");
-    }
     validateAmounts(inputs());
     validateAmounts(outputs());
     if (inputs().stream().anyMatch(ItemAmount::ignoreOutputCheck)
@@ -218,9 +225,6 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
   }
 
   private static void validateAmounts(List<ItemAmount> values) {
-    if (values.size() > MachineRecipeJson.MAX_DEMANDS) {
-      throw new IllegalArgumentException("Expected at most 256 item requirements");
-    }
     var totals = new HashMap<StackIdentity, Long>();
     for (var value : values) {
       // Matcher members are alternatives, so their display prototype is not a
@@ -261,6 +265,10 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
 
   public IngredientArrayData ingredientArrays() {
     return extras.ingredientArrays();
+  }
+
+  public Timing triggerTiming() {
+    return extras.timing();
   }
 
   public TriggeredResourceData triggeredResources() {
@@ -424,7 +432,25 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
       throw new IllegalArgumentException("Machine recipe codec did not produce a compound");
     }
     buffer.writeVarInt(WIRE_VERSION);
+    // NeoForge splits the enclosing recipe packet. Frame each declaration so
+    // its decoder cannot consume the following recipe or use its byte budget.
+    int header = buffer.writerIndex();
+    buffer.writeInt(0);
+    buffer.writeInt(0);
+    int start = buffer.writerIndex();
     buffer.writeNbt(tag);
+    int length = buffer.writerIndex() - start;
+    buffer.setInt(header, length);
+    buffer.setInt(header + Integer.BYTES, checksum(buffer, start, length));
+  }
+
+  private static int checksum(ByteBuf buffer, int offset, int length) {
+    var crc = new CRC32C();
+    for (var part : buffer.nioBuffers(offset, length)) {
+      crc.update(part);
+    }
+
+    return (int) crc.getValue();
   }
 
   private static MachineRecipe read(RegistryFriendlyByteBuf buffer) {
@@ -432,9 +458,20 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
       if (buffer.readVarInt() != WIRE_VERSION) {
         throw new DecoderException("Unsupported machine recipe wire schema");
       }
-      var encoded = buffer.readNbt();
-      if (encoded == null) {
-        throw new DecoderException("Missing machine recipe declaration");
+      int length = buffer.readInt();
+      int expected = buffer.readInt();
+      if (length <= 0
+          || length > buffer.readableBytes()
+          || checksum(buffer, buffer.readerIndex(), length) != expected) {
+        throw new DecoderException("Incomplete or corrupt machine recipe frame");
+      }
+      var frame = buffer.readSlice(length);
+      // NBT accounts heap overhead, including list references and map entries.
+      // Keep the depth guard and bound expansion by verified wire bytes.
+      long quota = Math.max(FriendlyByteBuf.DEFAULT_NBT_QUOTA, 32L * length);
+      if (!(FriendlyByteBuf.readNbt(frame, NbtAccounter.create(quota)) instanceof CompoundTag encoded)
+          || frame.isReadable()) {
+        throw new DecoderException("Invalid machine recipe frame");
       }
       var ops = buffer.registryAccess().createSerializationContext(NbtOps.INSTANCE);
 

@@ -29,10 +29,9 @@ class RepeatedAllocationFailureDiagnosticsTest {
   }
 
   @Test
-  void restartsCountWhenKindRecipeOrAnyEpochChanges() {
+  void restartsCountWhenRecipeOrAnyEpochChanges() {
     var original = new FailureScope(Kind.TOOL, "test:recipe", 1, 2, 3);
     var changedScopes = List.of(
-        new FailureScope(Kind.FUEL, "test:recipe", 1, 2, 3),
         new FailureScope(Kind.TOOL, "test:other_recipe", 1, 2, 3),
         new FailureScope(Kind.TOOL, "test:recipe", 2, 2, 3),
         new FailureScope(Kind.TOOL, "test:recipe", 1, 3, 3),
@@ -52,7 +51,7 @@ class RepeatedAllocationFailureDiagnosticsTest {
   @Test
   void resetStartsTheSameScopeAtItsFirstAttempt() {
     var diagnostics = new RepeatedAllocationFailureDiagnostics();
-    var scope = new FailureScope(Kind.FUEL, "test:recipe", 1, 2, 3);
+    var scope = new FailureScope(Kind.TOOL, "test:recipe", 1, 2, 3);
     diagnostics.record(scope);
     assertEquals(2, diagnostics.record(scope).attempts());
     diagnostics.reset();

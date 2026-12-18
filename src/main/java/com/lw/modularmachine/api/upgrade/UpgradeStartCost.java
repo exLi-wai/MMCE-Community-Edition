@@ -1,5 +1,7 @@
 package com.lw.modularmachine.api.upgrade;
 
+import com.lw.modularmachine.util.math.ExactIntegers;
+import dev.latvian.mods.rhino.util.HideFromJS;
 import com.google.gson.JsonElement;
 import java.util.Objects;
 import java.util.Set;
@@ -7,6 +9,12 @@ import net.minecraft.world.item.ItemStack;
 
 /** One whole-slot cost charged once for every run in a newly started batch. */
 public record UpgradeStartCost(int durability, int consume) {
+  /** Accept the original script values before integer coercion. */
+  public UpgradeStartCost(ScriptArgument durability, Object consume) {
+    this(durability.nonNegativeInt("durability"), ExactIntegers.intValueExact(consume, "consume", 0));
+  }
+
+  @HideFromJS
   public UpgradeStartCost {
     if (durability < 0
         || consume < 0
@@ -51,6 +59,11 @@ public record UpgradeStartCost(int durability, int consume) {
     return new Total(durability, consume).maxRuns(stack);
   }
 
+  public ItemStack apply(ItemStack stack, Object runs) {
+    return apply(stack, ExactIntegers.intValueExact(runs, "runs", 1));
+  }
+
+  @HideFromJS
   public ItemStack apply(ItemStack stack, int runs) {
     return new Total(durability, consume).apply(stack, runs);
   }

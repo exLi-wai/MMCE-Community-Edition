@@ -77,7 +77,7 @@ public final class KubeJSMachineEventRegistration implements KubeEvent {
     if (id == null
         || machine == null
         || (listener == null) == (action == null)
-        || !KubeJSRegistrationIds.claim(identifiers, id, KubeJSRegistrationIds.MAX_HANDLERS)) {
+        || !KubeJSRegistrationIds.claim(identifiers, id)) {
       valid = false;
       throw new IllegalArgumentException("Invalid MMEvents server registration");
     }

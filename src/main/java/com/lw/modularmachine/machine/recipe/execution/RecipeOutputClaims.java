@@ -1,28 +1,32 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
-import com.lw.modularmachine.machine.recipe.search.CompiledRecipeSet;
-import com.google.common.collect.Iterators;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import it.unimi.dsi.fastutil.objects.Object2IntMaps;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
 import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.Iterator;
-import java.util.LinkedList;
 import java.util.Set;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Required totals stay exact; explicit overflow output quantities retain
  * lossless long-sized segments.
  */
 public final class RecipeOutputClaims<K> {
-  private final Map<K, Long> required = new LinkedHashMap<>();
-  private final LinkedList<RecipeCandidate.Output<K>> optional = new LinkedList<>();
+  private final Object2IntOpenHashMap<K> indices = new Object2IntOpenHashMap<>();
+  private final List<K> requiredKeys = new ArrayList<>();
+  private final LongArrayList amounts = new LongArrayList();
+  private final List<RecipeCandidate.Output<K>> optional = new ArrayList<>();
   private final Set<K> keys = new HashSet<>();
   private FrozenRows<K> frozen;
+
+  public RecipeOutputClaims() {
+    indices.defaultReturnValue(-1);
+  }
 
   public void add(K key, long amount, boolean ignored) {
     if (frozen != null) {
@@ -33,7 +37,13 @@ public final class RecipeOutputClaims<K> {
     }
     keys.add(key);
     if (!ignored) {
-      required.merge(key, amount, Math::addExact);
+      int index = indices.putIfAbsent(key, requiredKeys.size());
+      if (index < 0) {
+        requiredKeys.add(key);
+        amounts.add(amount);
+      } else {
+        amounts.set(index, Math.addExact(amounts.getLong(index), amount));
+      }
       return;
     }
     if (optional.isEmpty() || !optional.getLast().key().equals(key)) {
@@ -52,7 +62,9 @@ public final class RecipeOutputClaims<K> {
 
   public List<RecipeCandidate.Output<K>> claims() {
     var result = new ArrayList<RecipeCandidate.Output<K>>();
-    required.forEach((key, amount) -> result.add(new RecipeCandidate.Output<>(key, amount)));
+    for (int index = 0; index < requiredKeys.size(); index++) {
+      result.add(new RecipeCandidate.Output<>(requiredKeys.get(index), amounts.getLong(index)));
+    }
     result.addAll(optional);
 
     return List.copyOf(result);
@@ -61,30 +73,34 @@ public final class RecipeOutputClaims<K> {
   /** Transfers the accumulated rows to a reusable paid-output declaration. */
   public FrozenRows<K> freeze() {
     if (frozen == null) {
-      if (keys.size() > CompiledRecipeSet.MAX_DISTINCT_OUTPUTS) {
-        throw new IllegalArgumentException("Too many distinct output keys");
-      }
       frozen = new FrozenRows<>(this);
     }
     return frozen;
   }
 
   public static final class FrozenRows<K> extends AbstractList<RecipeCandidate.Output<K>> {
-    private final List<RecipeCandidate.Output<K>> requiredRows;
-    private final Map<K, Long> required;
+    private final List<K> requiredKeys;
+    private final Object2IntMap<K> indices;
+    private final LongArrayList amounts;
     private final List<RecipeCandidate.Output<K>> overflow;
     private final Set<K> keys;
 
     private FrozenRows(RecipeOutputClaims<K> source) {
-      required = Collections.unmodifiableMap(source.required);
-      requiredRows = required.entrySet().stream().map(row -> new RecipeCandidate.Output<>(row.getKey(), row.getValue()))
-          .toList();
+      requiredKeys = Collections.unmodifiableList(source.requiredKeys);
+      indices = Object2IntMaps.unmodifiable(source.indices);
+      amounts = source.amounts;
       overflow = Collections.unmodifiableList(source.optional);
       keys = Collections.unmodifiableSet(source.keys);
     }
 
-    public Map<K, Long> required() {
-      return required;
+    public List<K> requiredKeys() {
+      return requiredKeys;
+    }
+    public Object2IntMap<K> indices() {
+      return indices;
+    }
+    public long[] copyAmounts() {
+      return amounts.toLongArray();
     }
     public List<RecipeCandidate.Output<K>> overflow() {
       return overflow;
@@ -95,17 +111,15 @@ public final class RecipeOutputClaims<K> {
 
     @Override
     public int size() {
-      return Math.addExact(requiredRows.size(), overflow.size());
+      return Math.addExact(requiredKeys.size(), overflow.size());
     }
 
     @Override
     public RecipeCandidate.Output<K> get(int index) {
-      return index < requiredRows.size() ? requiredRows.get(index) : overflow.get(index - requiredRows.size());
+      return index < requiredKeys.size() ? new RecipeCandidate.Output<>(
+          requiredKeys.get(index),
+          amounts.getLong(index)) : overflow.get(index - requiredKeys.size());
     }
 
-    @Override
-    public Iterator<RecipeCandidate.Output<K>> iterator() {
-      return Iterators.concat(requiredRows.iterator(), overflow.iterator());
-    }
   }
 }

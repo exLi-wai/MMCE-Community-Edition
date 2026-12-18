@@ -512,17 +512,36 @@ class RecipeSearchSessionTest {
   }
 
   @Test
-  void slotCountSupportLimitIsExplicitAndEmptyCatalogIsAProvenNoMatch() {
-    var tooMany = Collections
-        .nCopies(RecipePlanner.MAX_OUTPUT_SLOTS + 1, new ResourceSnapshot.OutputSlot<String>(null, 0, 64));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> RecipePlanner.prepare(
-            new ResourceSnapshot<>(0, Map.of("dirt", 1L), tooMany),
-            new CompiledRecipeSet<>(List.of(recipe("a", 0, "a", 1)))));
+  void largeSnapshotsReachTheLastSlotAndEmptyCatalogIsAProvenNoMatch() {
+    var slots = new java.util.ArrayList<>(Collections.nCopies(8192, new ResourceSnapshot.OutputSlot<>("full", 64, 64)));
+    slots.add(new ResourceSnapshot.OutputSlot<>(null, 0, 64));
+    var inputs = new java.util.HashMap<String, Long>();
+    for (int i = 0; i < 65536; i++) {
+      inputs.put("unrelated" + i, 1L);
+    }
+    inputs.put("dirt", 1L);
+    var session = RecipePlanner
+        .prepare(new ResourceSnapshot<>(0, inputs, slots), new CompiledRecipeSet<>(List.of(recipe("a", 0, "a", 1))));
+    assertEquals(RecipePlanner.Status.BUDGET_EXHAUSTED, session.advance(64).status());
+    assertEquals(RecipePlanner.Status.SELECTED, session.advance(100000).status());
     var empty = new CompiledRecipeSet<String>(List.of());
     assertEquals(
         RecipePlanner.Status.NO_MATCH,
         RecipePlanner.prepare(new ResourceSnapshot<String>(0, Map.of(), List.of()), empty).advance(0).status());
+  }
+
+  @Test
+  void largeCatalogKeepsPriorityIdOrderAndDuplicateValidation() {
+    var recipes = new ArrayList<RecipeCandidate<String>>();
+    for (int i = 4096; i >= 0; i--) {
+      recipes.add(new RecipeCandidate<>("id_" + i, i == 4096 ? 1 : 0, List.of(), List.of()));
+    }
+    var set = new CompiledRecipeSet<>(recipes);
+    assertEquals(4097, set.size());
+    assertEquals("id_4096", set.candidates().getFirst().id());
+    assertEquals("id_0", set.candidates().get(1).id());
+    assertEquals("id_999", set.candidates().getLast().id());
+    recipes.add(recipes.getLast());
+    assertThrows(IllegalArgumentException.class, () -> new CompiledRecipeSet<>(recipes));
   }
 }

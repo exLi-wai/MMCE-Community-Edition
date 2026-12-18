@@ -19,7 +19,8 @@ import net.minecraft.world.item.ItemStack;
 final class MekanismChemicalAdapter implements ChemicalPlatform.Adapter {
   @Override
   public boolean contains(ResourceLocation chemical) {
-    return MekanismAPI.CHEMICAL_REGISTRY.getHolder(chemical).filter(holder -> !holder.is(MekanismAPI.EMPTY_CHEMICAL_KEY)).isPresent();
+    return MekanismAPI.CHEMICAL_REGISTRY.getHolder(chemical)
+        .filter(holder -> !holder.is(MekanismAPI.EMPTY_CHEMICAL_KEY)).isPresent();
   }
 
   @Override
@@ -30,10 +31,10 @@ final class MekanismChemicalAdapter implements ChemicalPlatform.Adapter {
   @Override
   public ChemicalStackData sampleContainer(ItemStack stack) {
     var handler = Capabilities.CHEMICAL.getCapability(stack);
-    if (handler == null || handler.getChemicalTanks() > 64) {
+    if (handler == null) {
       return ChemicalStackData.EMPTY;
     }
-    for (int tank = 0; tank < handler.getChemicalTanks(); tank++) {
+    for (int tank = 0, tanks = handler.getChemicalTanks(); tank < tanks; tank++) {
       var chemical = handler.getChemicalInTank(tank);
       if (!chemical.isEmpty()) {
         return MekanismChemicalStacks.data(chemical).withAmount(1);

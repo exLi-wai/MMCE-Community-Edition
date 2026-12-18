@@ -32,20 +32,24 @@ public final class RecipeBuilderAllocationGameTests {
 
   @GameTest(template = "empty16")
   public static void javaMatcherInputsKeepAllOrdinaryRowsAndTheirAllocation(GameTestHelper helper) {
-    var builder = MachineRecipeBuilder.create(ResourceLocation.parse("test:java_matcher_rows"),
-        ResourceLocation.parse("mmcece:test_recipe_resources"), 5);
-    for (int row = 0; row < MachineRecipeJson.MAX_DEMANDS; row++) {
+    var builder = MachineRecipeBuilder.create(
+        ResourceLocation.parse("test:java_matcher_rows"),
+        ResourceLocation.parse("mmcece:test_recipe_resources"),
+        5);
+    for (int row = 0; row < 257; row++) {
       builder.itemInput(new ItemInputMatcher.ItemId(ResourceLocation.parse("minecraft:iron_ingot")), 1)
           .setInputAllocation(row % 2 == 0 ? ItemAllocationMode.MIXED : ItemAllocationMode.SINGLE_KEY);
     }
     var source = builder.itemOutput(new ItemStack(Items.DIRT), 1).build(helper.getLevel().registryAccess());
     var recipe = MachineRecipeCompiler.compile(source);
-    helper.assertValueEqual(recipe.inputs().size(), MachineRecipeJson.MAX_DEMANDS, "Ordinary matcher input count");
+    helper.assertValueEqual(recipe.inputs().size(), 257, "Ordinary matcher input count");
     helper.assertTrue(recipe.ingredientArrays().isEmpty(), "Ordinary matchers do not consume material-group slots");
     for (int row = 0; row < recipe.inputs().size(); row++) {
       var input = recipe.inputs().get(row);
       helper.assertTrue(input.matcher().orElseThrow() instanceof ItemInputMatcher.ItemId, "Symbolic item identity");
-      helper.assertValueEqual(input.allocation(), row % 2 == 0 ? ItemAllocationMode.MIXED : ItemAllocationMode.SINGLE_KEY,
+      helper.assertValueEqual(
+          input.allocation(),
+          row % 2 == 0 ? ItemAllocationMode.MIXED : ItemAllocationMode.SINGLE_KEY,
           "Allocation of ordinary row " + row);
     }
     helper.succeed();
@@ -54,24 +58,30 @@ public final class RecipeBuilderAllocationGameTests {
   @GameTest(template = "empty16")
   public static void javaTagInputWaitsForStagedMembershipWithoutPlaceholder(GameTestHelper helper) {
     var tag = ResourceLocation.parse("test:staged_java_ingredient");
-    var source = MachineRecipeBuilder.create(ResourceLocation.parse("test:java_staged_tag"),
-        ResourceLocation.parse("mmcece:test_recipe_resources"), 5)
-        .itemInput(new ItemInputMatcher.Tag(tag), 2, 1, "feed")
-        .setInputAllocation(ItemAllocationMode.SINGLE_KEY)
+    var source = MachineRecipeBuilder
+        .create(
+            ResourceLocation.parse("test:java_staged_tag"),
+            ResourceLocation.parse("mmcece:test_recipe_resources"),
+            5)
+        .itemInput(new ItemInputMatcher.Tag(tag), 2, 1, "feed").setInputAllocation(ItemAllocationMode.SINGLE_KEY)
         .itemOutput(new ItemStack(Items.DIRT), 1).build(helper.getLevel().registryAccess());
     var declared = source.resources().get(RecipeResourceDefinitions.ITEM).inputs().getFirst();
     helper.assertTrue(declared.ingredientStack().isEmpty(), "An unresolved tag has no invented item prototype");
-    var first = RecipeItemMatcherCompilation.resolve(source, new RecipeAdapterTags(Map.of(tag, List.of(Items.IRON_INGOT))));
-    var second = RecipeItemMatcherCompilation.resolve(source, new RecipeAdapterTags(Map.of(tag, List.of(Items.GOLD_INGOT))));
+    var first = RecipeItemMatcherCompilation
+        .resolve(source, new RecipeAdapterTags(Map.of(tag, List.of(Items.IRON_INGOT))));
+    var second = RecipeItemMatcherCompilation
+        .resolve(source, new RecipeAdapterTags(Map.of(tag, List.of(Items.GOLD_INGOT))));
     var firstRecipe = MachineRecipeCompiler.compile(first);
     var secondRecipe = MachineRecipeCompiler.compile(second);
-    helper.assertTrue(!firstRecipe.sameDefinition(secondRecipe), "Changed staged membership changes definition identity");
+    helper
+        .assertTrue(!firstRecipe.sameDefinition(secondRecipe), "Changed staged membership changes definition identity");
     for (var input : List.of(firstRecipe.inputs().getFirst(), secondRecipe.inputs().getFirst())) {
       helper.assertValueEqual(input.allocation(), ItemAllocationMode.SINGLE_KEY, "Staging retains allocation");
       helper.assertValueEqual(input.selector(), "feed", "Staging retains the ordinary input selector");
     }
-    helper.assertTrue(firstRecipe.inputs().getFirst().matcher().orElseThrow().matches(new ItemStack(Items.IRON_INGOT))
-        && !firstRecipe.inputs().getFirst().matcher().orElseThrow().matches(new ItemStack(Items.GOLD_INGOT)),
+    helper.assertTrue(
+        firstRecipe.inputs().getFirst().matcher().orElseThrow().matches(new ItemStack(Items.IRON_INGOT))
+            && !firstRecipe.inputs().getFirst().matcher().orElseThrow().matches(new ItemStack(Items.GOLD_INGOT)),
         "A later tag snapshot cannot rewrite the previous declaration");
     helper.succeed();
   }
@@ -99,15 +109,18 @@ public final class RecipeBuilderAllocationGameTests {
       var prepared = RecipeItemCallbackService.prepareInputs(declaration, source.scriptOptions(), context, registries);
       helper.assertTrue(prepared.isPresent(), "A fully exact matcher can provide the declared modifier prototype");
       var input = prepared.orElseThrow().definition().inputs().getFirst();
-      helper.assertTrue(input.matcher().isEmpty() && input.ingredientStack().is(Items.GOLD_INGOT) && input.amount() == 3,
+      helper.assertTrue(
+          input.matcher().isEmpty() && input.ingredientStack().is(Items.GOLD_INGOT) && input.amount() == 3,
           "A prepared input has only the returned exact prototype and amount");
       var row = declaration.getAsJsonArray("inputs").get(0).getAsJsonObject();
       row.addProperty("allocation", "mixed");
-      helper.assertTrue(RecipeItemCallbackService.prepareInputs(declaration, source.scriptOptions(), context, registries).isEmpty(),
+      helper.assertTrue(
+          RecipeItemCallbackService.prepareInputs(declaration, source.scriptOptions(), context, registries).isEmpty(),
           "An explicit mixed prototype callback is rejected before execution");
       row.remove("allocation");
       row.add("ingredient", JsonParser.parseString("{\"kind\":\"item\",\"id\":\"minecraft:iron_ingot\"}"));
-      helper.assertTrue(RecipeItemCallbackService.prepareInputs(declaration, source.scriptOptions(), context, registries).isEmpty(),
+      helper.assertTrue(
+          RecipeItemCallbackService.prepareInputs(declaration, source.scriptOptions(), context, registries).isEmpty(),
           "An unselected ordinary symbolic row cannot run a prototype modifier on its display member");
       helper.assertValueEqual(calls[0], 1, "Rejected policies and unselected symbolic rows never invoke the modifier");
     } finally {
@@ -120,15 +133,29 @@ public final class RecipeBuilderAllocationGameTests {
   public static void groupMatcherCodecAndSelectedRowKeepOneMatchingAuthority(GameTestHelper helper) {
     var registries = helper.getLevel().registryAccess();
     var ops = registries.createSerializationContext(JsonOps.INSTANCE);
-    var choice = new IngredientArrayData.Choice("item", Optional.of(new ItemStack(Items.DIRT)), Optional.empty(),
-        Optional.empty(), 2, 1, Optional.empty(), List.of())
-        .withMatcher(new ItemInputMatcher.Tag(ResourceLocation.parse("test:group_codec_members"),
-            List.of(ResourceLocation.parse("minecraft:iron_ingot"), ResourceLocation.parse("minecraft:gold_ingot"))))
+    var choice = new IngredientArrayData.Choice(
+        "item",
+        Optional.of(new ItemStack(Items.DIRT)),
+        Optional.empty(),
+        Optional.empty(),
+        2,
+        1,
+        Optional.empty(),
+        List.of())
+        .withMatcher(
+            new ItemInputMatcher.Tag(
+                ResourceLocation.parse("test:group_codec_members"),
+                List.of(
+                    ResourceLocation.parse("minecraft:iron_ingot"),
+                    ResourceLocation.parse("minecraft:gold_ingot"))))
         .withAllocation(ItemAllocationMode.MIXED);
     var encoded = IngredientArrayData.Choice.CODEC.encodeStart(ops, choice).getOrThrow().getAsJsonObject();
-    helper.assertTrue(encoded.has("ingredient") && !encoded.has("item") && !encoded.has("match"),
+    helper.assertTrue(
+        encoded.has("ingredient") && !encoded.has("item") && !encoded.has("match"),
         "A matcher choice exports one authoritative predicate");
-    helper.assertValueEqual(IngredientArrayData.Choice.CODEC.parse(ops, encoded).getOrThrow(), choice,
+    helper.assertValueEqual(
+        IngredientArrayData.Choice.CODEC.parse(ops, encoded).getOrThrow(),
+        choice,
         "The choice codec preserves matcher membership and allocation");
     for (String legacy : List.of("item", "match")) {
       var invalid = encoded.deepCopy();
@@ -145,14 +172,20 @@ public final class RecipeBuilderAllocationGameTests {
       }
       helper.assertTrue(rejected, "A source choice cannot combine ingredient with " + legacy);
     }
-    var source = MachineRecipeBuilder.create(ResourceLocation.parse("test:group_codec_resolve"),
-        ResourceLocation.parse("mmcece:test_recipe_resources"), 5)
+    var source = MachineRecipeBuilder
+        .create(
+            ResourceLocation.parse("test:group_codec_resolve"),
+            ResourceLocation.parse("mmcece:test_recipe_resources"),
+            5)
         .ingredientArrayInput(new IngredientArrayData.Group(List.of(choice), 1, false, ""))
         .itemOutput(new ItemStack(Items.DIRT), 1).build(registries);
-    var resolved = RecipeIngredientArrayResolution.resolve(MachineRecipeCompiler.compile(source),
-        List.of(new RecipeIngredientArrayResolution.Selection(0, Optional.empty())), registries);
+    var resolved = RecipeIngredientArrayResolution.resolve(
+        MachineRecipeCompiler.compile(source),
+        List.of(new RecipeIngredientArrayResolution.Selection(0, Optional.empty())),
+        registries);
     var row = resolved.getAsJsonArray("inputs").get(0).getAsJsonObject();
-    helper.assertTrue(row.has("ingredient") && !row.has("stack") && !row.has("match"),
+    helper.assertTrue(
+        row.has("ingredient") && !row.has("stack") && !row.has("match"),
         "A selected mixed group emits a matcher row without a competing concrete prototype");
     MachineRecipeJson.compileResolved(resolved, ops);
     helper.succeed();

@@ -1,5 +1,6 @@
 package com.lw.modularmachine.network.machine;
 
+import com.lw.modularmachine.network.upgrade.UpgradeRatioCodec;
 import java.util.ArrayList;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import static com.lw.modularmachine.network.machine.MachinePayloads.FactoryAction;
@@ -12,10 +13,13 @@ import static com.lw.modularmachine.network.machine.MachinePayloadText.writeText
 
 /** Factory status and thread action wire layout and bounds. */
 final class FactoryPayloadCodec {
+  private static final int MAX_STATUS_BYTES = 1_048_576;
+
   private FactoryPayloadCodec() {
   }
 
   static void writeFactoryStatus(RegistryFriendlyByteBuf buffer, FactoryStatusPayload payload) {
+    int start = buffer.writerIndex();
     buffer.writeVarInt(payload.version());
     buffer.writeBlockPos(payload.position());
     buffer.writeResourceLocation(payload.machineId());
@@ -37,12 +41,9 @@ final class FactoryPayloadCodec {
       buffer.writeVarInt(thread.priority());
       buffer.writeVarInt(thread.parallelLimit());
       buffer.writeVarLong(thread.upgradeRevision());
-      buffer.writeVarInt(thread.speedNumerator());
-      buffer.writeVarInt(thread.speedDenominator());
-      buffer.writeVarInt(thread.energyNumerator());
-      buffer.writeVarInt(thread.energyDenominator());
-      buffer.writeVarInt(thread.fluidNumerator());
-      buffer.writeVarInt(thread.fluidDenominator());
+      UpgradeRatioCodec.write(buffer, thread.speed());
+      UpgradeRatioCodec.write(buffer, thread.energy());
+      UpgradeRatioCodec.write(buffer, thread.fluid());
       writeText(buffer, thread.state());
       writeText(buffer, thread.reason());
       buffer.writeVarLong(thread.revision());
@@ -51,11 +52,20 @@ final class FactoryPayloadCodec {
       buffer.writeVarInt(thread.progress());
       buffer.writeVarInt(thread.duration());
       writeText(buffer, thread.recipeFailureMessage());
+      if (buffer.writerIndex() - start > MAX_STATUS_BYTES) {
+        throw new IllegalArgumentException("Factory status exceeds payload budget");
+      }
     }
   }
 
   static FactoryStatusPayload readFactoryStatus(RegistryFriendlyByteBuf buffer) {
+    if (buffer.readableBytes() > MAX_STATUS_BYTES) {
+      throw new IllegalArgumentException("Factory status exceeds payload budget");
+    }
     int version = buffer.readVarInt();
+    if (version != MachinePayloads.PROTOCOL_VERSION) {
+      throw new IllegalArgumentException("Unsupported factory status protocol");
+    }
     var position = buffer.readBlockPos();
     var machineId = buffer.readResourceLocation();
     int cursor = buffer.readVarInt();
@@ -82,12 +92,9 @@ final class FactoryPayloadCodec {
               buffer.readVarInt(),
               buffer.readVarInt(),
               buffer.readVarLong(),
-              buffer.readVarInt(),
-              buffer.readVarInt(),
-              buffer.readVarInt(),
-              buffer.readVarInt(),
-              buffer.readVarInt(),
-              buffer.readVarInt(),
+              UpgradeRatioCodec.read(buffer),
+              UpgradeRatioCodec.read(buffer),
+              UpgradeRatioCodec.read(buffer),
               readText(buffer),
               readText(buffer),
               buffer.readVarLong(),

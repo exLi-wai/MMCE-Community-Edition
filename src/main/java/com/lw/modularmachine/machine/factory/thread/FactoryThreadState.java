@@ -125,12 +125,9 @@ public record FactoryThreadState(
     var nextSnapshot = new UpgradeSnapshot(
         nextUpgradeRevision,
         nextLimit,
-        upgradeSnapshot.speedNumerator(),
-        upgradeSnapshot.speedDenominator(),
-        upgradeSnapshot.energyNumerator(),
-        upgradeSnapshot.energyDenominator(),
-        upgradeSnapshot.fluidNumerator(),
-        upgradeSnapshot.fluidDenominator(),
+        upgradeSnapshot.speed(),
+        upgradeSnapshot.energy(),
+        upgradeSnapshot.fluid(),
         upgradeSnapshot.unkeyedRecipeModifiers(),
         upgradeSnapshot.fixedModifiers());
     return new FactoryThreadState(

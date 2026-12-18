@@ -116,7 +116,6 @@ public final class MachineRecipeCopiesGameTests {
          "inputs":[{"stack":{"id":"minecraft:iron_ingot"},"amount":2,"chance":0.5}],
          "outputs":[{"stack":{"id":"minecraft:gold_ingot"},"amount":1,"chance":0.25}],
          "modifiers":[{"target":"item","io":"input","operation":"multiply","value":2}],
-         "item_payments":{"fuels":[{"burn_time":100,"chance":0.5,"selector":"fuel"}]},
          "item_callbacks":[{"io":"input","row":0,"checker":"kubejs:check"}],
          "neoforge:conditions":[]}
         """);
@@ -143,7 +142,6 @@ public final class MachineRecipeCopiesGameTests {
     var effective = MachineRecipeCompiler.compile(target);
     helper.assertValueEqual(effective.inputs().getFirst().amount(), 12L, "Quantity modified once");
     helper.assertValueEqual(effective.inputs().getFirst().chance(), 0.5, "Input chance");
-    helper.assertValueEqual(effective.itemPayments().fuels().getFirst().burnTime(), 600L, "Fuel modified once");
     helper.succeed();
   }
 

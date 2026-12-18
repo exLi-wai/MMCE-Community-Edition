@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.structure.definition;
 
+import com.lw.modularmachine.machine.smart.SmartInterfaceAssignment;
+import com.lw.modularmachine.machine.smart.SmartInterfaceType;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonArray;
@@ -57,6 +59,63 @@ class MachineDefinitionSchemaTest {
         {"offset":[-1,0,0],"block":"energy_output"}
       ]}
       """;
+
+  @Test
+  void translationKeysAreValidatedBeforePublicationAndNeverShortened() {
+    var root = json(PORTS);
+    assertEquals("machine.mmcece.schema_unit", parse(root).translationKey());
+    for (int length : new int[]{511, 512}) {
+      String key = "字".repeat(length);
+      root.addProperty("translation_key", key);
+      assertEquals(key, parse(root).translationKey());
+    }
+    root.addProperty("translation_key", "b".repeat(513));
+    var failure = assertThrows(JsonParseException.class, () -> parse(root));
+    for (String expected : List.of(ID.toString(), "$.translation_key", "513", "512")) {
+      assertTrue(failure.getMessage().contains(expected), failure.getMessage());
+    }
+    var generated = id("x".repeat(513 - "machine.mmcece.".length()));
+    var invalid = assertThrows(
+        JsonParseException.class,
+        () -> MachineDefinitionParser.parse(generated, json(PORTS), EMPTY));
+    assertTrue(invalid.getMessage().contains("513"), invalid.getMessage());
+    var valid = parse(json(PORTS));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new MachineDefinition(
+            ID,
+            "a".repeat(513),
+            valid.parts(),
+            valid.energyPerTick(),
+            valid.orientationPolicy(),
+            valid.orientationCompilation()));
+  }
+
+  @Test
+  void invalidTranslationCannotReplaceAnInstalledGeneration() throws Exception {
+    var config = Files.createDirectory(temporaryDirectory.resolve("configuration"));
+    var pack = Files.createDirectory(temporaryDirectory.resolve("pack"));
+    var previous = StructureService.definitionsSnapshot();
+    try {
+      Files.writeString(config.resolve("valid.json"), PORTS);
+      reloadFixturePack(config, pack).join();
+      StructureService.commitStagedDefinitions(null, null);
+      var accepted = StructureService.definitionsSnapshot();
+      assertTrue(accepted.containsKey(id("valid")));
+      long epoch = StructureService.definitionEpoch();
+      var invalid = json(PORTS);
+      invalid.addProperty("translation_key", "a".repeat(513));
+      Files.writeString(config.resolve("invalid.json"), invalid.toString());
+      var failure = assertThrows(CompletionException.class, () -> reloadFixturePack(config, pack).join());
+      assertTrue(failure.getCause().getMessage().contains("$.translation_key"));
+      assertSame(accepted, StructureService.definitionsSnapshot());
+      assertSame(accepted, StructureService.definitionsSnapshot(null));
+      assertEquals(epoch, StructureService.definitionEpoch());
+    } finally {
+      StructureService.discardStagedDefinitions(null);
+      StructureService.replaceDefinitions(previous);
+    }
+  }
 
   @Test
   void parallelColorFixturePassesReloadReferenceCollection() throws Exception {
@@ -369,20 +428,12 @@ class MachineDefinitionSchemaTest {
   }
 
   @Test
-  void machineDirectoryRejectsMoreFilesThanStartupRegistrationLimit() throws Exception {
-    for (int index = 0; index <= MachineDefinitionFiles.MAX_MACHINE_FILES; index++) {
-      Files.createFile(temporaryDirectory.resolve("machine_" + index + ".json"));
+  void startupAndReloadAcceptTheSameLargeDirectory() throws Exception {
+    for (int index = 0; index < 1025; index++) {
+      Files.writeString(temporaryDirectory.resolve("machine_" + index + ".json"), "{}");
     }
-
-    var failure = assertThrows(
-        JsonParseException.class,
-        () -> MachineDefinitionFiles.readDefinitions(temporaryDirectory, null));
-    var startupFailure = assertThrows(
-        JsonParseException.class,
-        () -> MachineDefinitionFiles.startupMachineFiles(temporaryDirectory));
-
-    assertTrue(failure.getMessage().contains("At most " + MachineDefinitionFiles.MAX_MACHINE_FILES));
-    assertEquals(failure.getMessage(), startupFailure.getMessage());
+    assertEquals(1025, MachineDefinitionFiles.readDefinitions(temporaryDirectory, null).roots().size());
+    assertEquals(1025, MachineDefinitionFiles.startupMachineFiles(temporaryDirectory).size());
   }
 
   @Test
@@ -653,4 +704,15 @@ class MachineDefinitionSchemaTest {
     }
   }
 
+  @Test
+  void everySmartPositionReceivesItsPriorityFallback() {
+    var slots = new java.util.ArrayList<SmartInterfaceAssignment.Slot>();
+    for (int i = 0; i < 4097; i++) {
+      slots.add(new SmartInterfaceAssignment.Slot(i, "slot_" + i, "", ""));
+    }
+    var type = new SmartInterfaceType("role", 0, 0, 1, "", "", "");
+    var result = SmartInterfaceAssignment.assign(java.util.Map.of(type.id(), type), slots);
+    assertEquals(4097, result.size());
+    assertEquals("role", result.get(4096));
+  }
 }

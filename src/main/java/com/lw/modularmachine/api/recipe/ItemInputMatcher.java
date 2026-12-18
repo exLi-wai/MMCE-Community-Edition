@@ -22,7 +22,6 @@ import java.util.Collections;
  * their catalog generation; matching never reads live registry tags.
  */
 public sealed interface ItemInputMatcher permits ItemInputMatcher.Exact, ItemInputMatcher.ItemId, ItemInputMatcher.Tag, ItemInputMatcher.AnyOf {
-  int MAX_MEMBERS = 16_384;
   Codec<ItemInputMatcher> CODEC = Codec.STRING.dispatch("kind", ItemInputMatcher::kind, ItemInputMatcher::codec);
 
   String kind();
@@ -130,9 +129,10 @@ public sealed interface ItemInputMatcher permits ItemInputMatcher.Exact, ItemInp
 
   record Tag(ResourceLocation id, List<ResourceLocation> members) implements ItemInputMatcher {
     private static final MapCodec<Tag> CODEC = RecordCodecBuilder.mapCodec(
-        instance -> instance.group(
-            ResourceLocation.CODEC.fieldOf("id").forGetter(Tag::id),
-            ResourceLocation.CODEC.listOf(0, MAX_MEMBERS).optionalFieldOf("members", List.of()).forGetter(Tag::members))
+        instance -> instance
+            .group(
+                ResourceLocation.CODEC.fieldOf("id").forGetter(Tag::id),
+                ResourceLocation.CODEC.listOf().optionalFieldOf("members", List.of()).forGetter(Tag::members))
             .apply(instance, Tag::new));
 
     public Tag(ResourceLocation id) {
@@ -142,9 +142,6 @@ public sealed interface ItemInputMatcher permits ItemInputMatcher.Exact, ItemInp
     public Tag {
       Objects.requireNonNull(id, "id");
       members = members.stream().distinct().sorted().toList();
-      if (members.size() > MAX_MEMBERS) {
-        throw new IllegalArgumentException("Item tag exceeds matcher member limit");
-      }
     }
 
     @Override
@@ -169,8 +166,8 @@ public sealed interface ItemInputMatcher permits ItemInputMatcher.Exact, ItemInp
   }
 
   record AnyOf(List<ItemInputMatcher> values) implements ItemInputMatcher {
-    private static final MapCodec<AnyOf> CODEC = Codec.lazyInitialized(() -> ItemInputMatcher.CODEC)
-        .listOf(1, MAX_MEMBERS).xmap(AnyOf::new, AnyOf::values).fieldOf("values");
+    private static final MapCodec<AnyOf> CODEC = Codec.lazyInitialized(() -> ItemInputMatcher.CODEC).listOf()
+        .xmap(AnyOf::new, AnyOf::values).fieldOf("values");
 
     public AnyOf {
       var normalized = new LinkedHashSet<ItemInputMatcher>();
@@ -182,12 +179,8 @@ public sealed interface ItemInputMatcher permits ItemInputMatcher.Exact, ItemInp
         }
       }
       values = List.copyOf(normalized);
-      long count = 0;
-      for (var value : values) {
-        count += value instanceof Tag tag ? tag.members().size() : 1;
-      }
-      if (values.isEmpty() || count > MAX_MEMBERS || values.size() > MAX_MEMBERS) {
-        throw new IllegalArgumentException("Item union needs bounded nonempty members");
+      if (values.isEmpty()) {
+        throw new IllegalArgumentException("Item union needs nonempty members");
       }
     }
 

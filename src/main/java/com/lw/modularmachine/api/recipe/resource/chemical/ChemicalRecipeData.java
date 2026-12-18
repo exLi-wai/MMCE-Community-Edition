@@ -15,7 +15,6 @@ public record ChemicalRecipeData(
     List<ChemicalRequirement> outputs,
     List<ChemicalRequirement> perTick,
     List<ChemicalRequirement> perTickOutputs) {
-  public static final int MAX_REQUIREMENTS = 256;
   public static final ChemicalRecipeData NONE = new ChemicalRecipeData(List.of(), List.of(), List.of(), List.of());
   public static final Codec<ChemicalRecipeData> CODEC = RecordCodecBuilder.create(
       instance -> instance.group(
@@ -42,9 +41,6 @@ public record ChemicalRecipeData(
 
   private static List<ChemicalRequirement> checked(List<ChemicalRequirement> values, boolean completionOutput) {
     var result = List.copyOf(values);
-    if (result.size() > MAX_REQUIREMENTS) {
-      throw new IllegalArgumentException("Too many chemical requirements");
-    }
     var totals = new HashMap<Key, Long>();
     for (var requirement : result) {
       if (!completionOutput || !requirement.ignoreOutputCheck()) {

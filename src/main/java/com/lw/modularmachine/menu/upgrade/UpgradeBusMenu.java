@@ -4,6 +4,7 @@ import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
+import com.lw.modularmachine.network.upgrade.UpgradeBusPages;
 import com.lw.modularmachine.registry.MachineRegistries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -19,6 +20,8 @@ public final class UpgradeBusMenu extends AbstractContainerMenu {
   private final Player viewer;
   private UpgradeBusPayloads.Status status;
   private UpgradeBusPayloads.Status lastSentStatus;
+  private final UpgradeBusPages.Receiver pages = new UpgradeBusPages.Receiver();
+  private long sequence;
 
   public UpgradeBusMenu(int id, Inventory inventory, FriendlyByteBuf data) {
     this(id, inventory, MenuBlockEntities.read(inventory, data, UpgradeBusBlockEntity.class, "upgrade bus"));
@@ -46,6 +49,19 @@ public final class UpgradeBusMenu extends AbstractContainerMenu {
     return status;
   }
 
+  public void acceptPage(UpgradeBusPages.Page page) {
+    var next = pages.accept(page, containerId, bus.getBlockPos(), viewer.registryAccess());
+    if (next != null) {
+      acceptStatus(next);
+    }
+  }
+
+  @Override
+  public void removed(Player player) {
+    pages.clear();
+    super.removed(player);
+  }
+
   public void acceptStatus(UpgradeBusPayloads.Status next) {
     if (next.containerId() == containerId
         && next.position().equals(bus.getBlockPos())
@@ -63,7 +79,11 @@ public final class UpgradeBusMenu extends AbstractContainerMenu {
     }
     var current = UpgradeBusPayloads.capture(containerId, bus);
     if (!current.equals(lastSentStatus)) {
-      PacketDistributor.sendToPlayer(serverPlayer, current);
+      UpgradeBusPages.send(
+          current,
+          ++sequence,
+          serverPlayer.registryAccess(),
+          page -> PacketDistributor.sendToPlayer(serverPlayer, page));
       lastSentStatus = current;
     }
   }

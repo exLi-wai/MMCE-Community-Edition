@@ -86,4 +86,27 @@ class KubeJSAdapterPreparationTest {
     triggered.seal();
     assertThrows(IllegalStateException.class, triggered::snapshot);
   }
+
+  @Test
+  void rhinoRejectsLossyProbabilityTextBeforeAdapterPublication() {
+    var context = new ContextFactory().enter();
+    var scope = context.initStandardObjects();
+    for (String invalid : List.of("1.00000000000000001", "-1e-400", "1e-400", "0.49999999999999999")) {
+      var owner = new KubeJSRecipeAdapterRegistration(RegistryAccess.EMPTY);
+      var builder = owner.create("test:machine", "minecraft:furnace").addChemicalOutput("test:chemical", 10);
+      context.addToScope(scope, "adapter", builder);
+      assertThrows(
+          RuntimeException.class,
+          () -> context.evaluateString(scope, "adapter.setChance('" + invalid + "')", "adapter-precision", 1, null));
+      owner.seal();
+      assertThrows(IllegalStateException.class, owner::snapshot);
+    }
+    var primer = KubeJSIngredientArrayBuilder.newBuilder().addIngredient("test:gas", 1);
+    context.addToScope(scope, "group", primer);
+    assertThrows(
+        RuntimeException.class,
+        () -> context.evaluateString(scope, "group.setChance('1e-400')", "ingredient-precision", 1, null));
+    context.evaluateString(scope, "group.setChance('0.1000')", "ingredient-precision", 1, null);
+    assertEquals(0.1, primer.snapshot(RegistryAccess.EMPTY).alternatives().getFirst().chance());
+  }
 }

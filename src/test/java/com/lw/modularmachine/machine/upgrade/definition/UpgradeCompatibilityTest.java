@@ -5,6 +5,7 @@ import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -46,15 +47,15 @@ class UpgradeCompatibilityTest {
   }
 
   @Test
-  void policiesOwnTheirSetsAndRejectOversizedLists() {
+  void policiesOwnTheirSetsAndAcceptLargeMachineLists() {
     var mutable = new HashSet<>(Set.of(A));
     var policy = new UpgradeCompatibility(mutable, Set.of());
     mutable.clear();
     assertTrue(policy.allows(A));
     assertThrows(UnsupportedOperationException.class, () -> policy.compatibleMachines().clear());
-    for (int index = 0; index <= UpgradeCompatibility.MAX_MACHINE_IDS; index++) {
+    for (int index = 0; index < 257; index++) {
       mutable.add(ResourceLocation.fromNamespaceAndPath("test", "machine_" + index));
     }
-    assertThrows(IllegalArgumentException.class, () -> new UpgradeCompatibility(mutable, Set.of()));
+    assertEquals(257, new UpgradeCompatibility(mutable, Set.of()).compatibleMachines().size());
   }
 }

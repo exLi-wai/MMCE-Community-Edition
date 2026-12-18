@@ -11,7 +11,6 @@ import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterTags;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeReloadListener;
 import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import java.util.ArrayList;
@@ -98,6 +97,13 @@ public final class RecipeAdapterImports {
 
   /** One unpublished generation owns its validated outputs and source indexes. */
   private static final class Generation {
+    // One generation shares the budget, including adapters and every downstream
+    // copy.
+    // A live copy also retains its declaration, compiled definition and
+    // preparation.
+    private static final int EXPANSION_BUDGET = 131_072;
+    private static final int RECIPE_COST = 4;
+    private int remainingExpansion = EXPANSION_BUDGET;
     private final HolderLookup.Provider registries;
     private final RecipeAdapterTags tags;
     private final List<RecipeHolder<?>> originalRecipes;
@@ -113,7 +119,6 @@ public final class RecipeAdapterImports {
     private final Map<ResourceLocation, Set<ResourceLocation>> omittedMachineSources = new LinkedHashMap<>();
     private final Map<ResourceLocation, Set<ResourceLocation>> explicitlySelected = new LinkedHashMap<>();
     private final Set<ResourceLocation> neededByCopyAll = new LinkedHashSet<>();
-    private int retainedOmittedCopies;
 
     private Generation(Collection<RecipeHolder<?>> candidates, HolderLookup.Provider registries, RecipeAdapterTags tags, Set<ResourceLocation> machines, Set<ResourceLocation> omittedIds) {
       this.registries = registries;
@@ -198,10 +203,22 @@ public final class RecipeAdapterImports {
     private void copyMachineRecipes(MachineDefinition machine, RecipeAdapterImport settings) {
       var sourceDeclarations = machineSources.get(settings.adapter());
       var omittedSources = omittedMachineSources.getOrDefault(settings.adapter(), Set.of());
+      boolean propagate = needsOmittedCopies(machine.id());
+      if (settings.allRecipes()) {
+        reserve(machine.id(), sourceDeclarations.size(), propagate ? omittedSources.size() : 0);
+      } else {
+        int live = 0;
+        for (var sourceId : settings.recipes()) {
+          if (sourceDeclarations.containsKey(sourceId)) {
+            live++;
+          }
+        }
+        reserve(machine.id(), live, propagate ? settings.recipes().size() - live : 0);
+      }
       var selectedIds = settings.allRecipes() ? sourceDeclarations.keySet().stream().sorted().toList() : settings
           .recipes();
       var context = new RecipeAdapterContext(machine.id(), settings, registries, List.of(), tags);
-      if (settings.allRecipes() && needsOmittedCopies(machine.id())) {
+      if (settings.allRecipes() && propagate) {
         for (var sourceId : omittedSources) {
           if (!sourceDeclarations.containsKey(sourceId)) {
             omitMachineCopy(context, sourceId);
@@ -230,6 +247,18 @@ public final class RecipeAdapterImports {
       }
     }
 
+    // Reserve before sorting, hashing derived IDs or compiling any row in this
+    // batch.
+    // Even a filtered omission costs a hash to determine whether it is selected.
+    private void reserve(ResourceLocation machine, int generated, int omissions) {
+      long cost = (long) generated * RECIPE_COST + omissions;
+      if (cost > remainingExpansion) {
+        throw new IllegalArgumentException(
+            machine + ": Recipe import expansion budget exceeded (" + generated + " recipes, " + omissions + " omitted IDs, " + remainingExpansion + " of " + EXPANSION_BUDGET + " units remaining)");
+      }
+      remainingExpansion -= (int) cost;
+    }
+
     private void omitMachineCopy(RecipeAdapterContext context, ResourceLocation sourceId) {
       var machine = context.machine();
       if (!needsOmittedCopies(machine)) {
@@ -240,16 +269,7 @@ public final class RecipeAdapterImports {
         return;
       }
       var omitted = omittedMachineSources.computeIfAbsent(machine, key -> new LinkedHashSet<>());
-      if (!omitted.add(id)) {
-        return;
-      }
-      // Multi-level copy-all can multiply even a single skipped declaration.
-      // Bound retained derived IDs independently of actual generated recipes.
-      retainedOmittedCopies++;
-      if (retainedOmittedCopies > MachineRecipeReloadListener.MAX_FILES) {
-        throw new IllegalArgumentException(
-            machine + ": Too many retained omitted machine recipe copies; at most " + MachineRecipeReloadListener.MAX_FILES);
-      }
+      omitted.add(id);
     }
 
     private void adaptRecipes(MachineDefinition machine, RecipeAdapterImport settings) {
@@ -268,6 +288,7 @@ public final class RecipeAdapterImports {
       if (builders == null) {
         throw new IllegalArgumentException(machine.id() + ": Recipe adapter returned a null declaration list");
       }
+      reserve(machine.id(), builders.size(), 0);
       var additions = new RecipeAdapterCustomizations(settings.customization());
       for (var builder : builders) {
         var id = builder.id();
@@ -305,9 +326,6 @@ public final class RecipeAdapterImports {
       if (!id.getPath().startsWith("mmcece/adapted/") || originalsById.containsKey(id) || recipes.containsKey(id)) {
         throw new IllegalArgumentException(
             id + ": Recipe adapter ID is outside its directory or collides with an existing recipe");
-      }
-      if (recipes.size() >= MachineRecipeReloadListener.MAX_FILES) {
-        throw new IllegalArgumentException("Too many generated machine recipes");
       }
       var source = MachineRecipeCompiler.capture(declaration, registries);
       var recipe = MachineRecipeCompiler.compile(source);

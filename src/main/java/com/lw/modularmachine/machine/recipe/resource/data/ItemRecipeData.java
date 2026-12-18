@@ -1,7 +1,6 @@
 package com.lw.modularmachine.machine.recipe.resource.data;
 
 import com.lw.modularmachine.api.recipe.ItemAmount;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.api.recipe.ItemPaymentData;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -24,12 +23,10 @@ public record ItemRecipeData(List<ItemAmount> inputs, List<ItemAmount> outputs, 
   public ItemRecipeData {
     inputs = List.copyOf(inputs);
     outputs = List.copyOf(outputs);
-    if (inputs.size() > MachineRecipeJson.MAX_DEMANDS || outputs.size() > MachineRecipeJson.MAX_DEMANDS) {
-      throw new IllegalArgumentException("Too many item requirements");
-    }
     for (var tool : payments.tools()) {
       if (tool.row() >= inputs.size()
-          || inputs.get(tool.row()).matcher().isEmpty() && !inputs.get(tool.row()).ingredientStack().isDamageableItem()) {
+          || inputs.get(tool.row()).matcher().isEmpty()
+              && !inputs.get(tool.row()).ingredientStack().isDamageableItem()) {
         throw new IllegalArgumentException("Tool payments require a damageable input row");
       }
     }

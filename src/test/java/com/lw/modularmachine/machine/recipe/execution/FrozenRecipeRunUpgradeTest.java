@@ -1,13 +1,53 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.network.pattern.PatternRecipeDefinition;
+import com.lw.modularmachine.machine.upgrade.UpgradeSnapshotCodec;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FrozenRecipeRunUpgradeTest {
+  @Test
+  void patternAndBatchUseTheSameRoundedInputRowsAsOneFrozenRun() {
+    var item = new UpgradeEntry(ResourceLocation.parse("test:combined"), 0, 11, 10, 9, 10, 9, 10);
+    var half = item.multipliedBy(3).snapshot(1);
+    var combined = UpgradeSnapshot.compose(List.of(half, half));
+    var restored = UpgradeSnapshotCodec.read(UpgradeSnapshotCodec.write(combined));
+    var inputs = new ListTag();
+    for (int amount : new int[]{3, 101}) {
+      inputs.add(tickDefinition(0, 0, amount).getCompound("fluid_per_tick"));
+    }
+    var source = tickDefinition(101, 7, 0);
+    source.put("fluid_per_tick_inputs", inputs);
+    var pattern = PatternRecipeDefinition.executionCosts(source.getInt("duration"), combined);
+    var frozen = FrozenRecipeFactory.applyUpgrades(source, restored);
+    var rows = frozen.getList("fluid_per_tick_inputs", Tag.TAG_COMPOUND);
+    assertEquals(12, frozen.getInt("duration"));
+    assertEquals(pattern.duration(), frozen.getInt("duration"));
+    assertEquals(54, frozen.getLong("energy_per_tick"));
+    assertEquals(7, frozen.getLong("energy_output_per_tick"));
+    assertEquals(2, rows.getCompound(0).getInt("amount"));
+    assertEquals(54, rows.getCompound(1).getInt("amount"));
+    for (int i = 0; i < inputs.size(); i++) {
+      int perTick = rows.getCompound(i).getInt("amount");
+      assertEquals(
+          (long) perTick * frozen.getInt("duration"),
+          pattern.totalFluidInput(inputs.getCompound(i).getInt("amount")));
+    }
+    FrozenRecipeFactory.scaleDefinition(frozen, 3);
+    assertEquals(162, frozen.getLong("energy_per_tick"));
+    assertEquals(6, rows.getCompound(0).getInt("amount"));
+    assertEquals(162, rows.getCompound(1).getInt("amount"));
+  }
+
   @Test
   void freezesDurationAndBothFeesWithoutChangingTheSource() {
     var source = FrozenRecipeRunTest.valid();
@@ -35,6 +75,25 @@ class FrozenRecipeRunUpgradeTest {
   }
 
   @Test
+  void laterUpgradeChangesOnlyAffectNewFreezes() {
+    var source = FrozenRecipeRunTest.valid();
+    var definition = source.getCompound("definition");
+    definition.putLong("energy_per_tick", 100);
+    FrozenRecipeRunTest.addPort(source, PortKind.ENERGY_INPUT);
+    var upgraded = new UpgradeSnapshot(1, 1, 1771561, 1000000, 531441, 1000000, 1, 1);
+    var paid = FrozenRecipeFactory.applyUpgrades(definition, upgraded);
+    source.put("definition", paid);
+    source.putInt("duration", paid.getInt("duration"));
+    var saved = FrozenRecipeRun.read(source).save();
+    var next = FrozenRecipeFactory.applyUpgrades(definition, UpgradeSnapshot.identity(2));
+    assertEquals(20, next.getInt("duration"));
+    assertEquals(100, next.getLong("energy_per_tick"));
+    var restored = FrozenRecipeRun.read(saved);
+    assertEquals(12, restored.duration());
+    assertEquals(53, restored.energyPerTick());
+  }
+
+  @Test
   void rejectsFeeOverflowWithoutMutatingTheDefinition() {
     var definition = FrozenRecipeRunTest.valid().getCompound("definition");
     definition.putLong("energy_per_tick", Long.MAX_VALUE);
@@ -55,7 +114,7 @@ class FrozenRecipeRunUpgradeTest {
   @Test
   void aggregateAdmissionCapsTheUpgradedFluidFeeAtItsActualFrozenBoundary() {
     var upgrades = new UpgradeSnapshot(1, 2048, 1, 1, 1, 1, 2, 1);
-    int admitted = FrozenRecipeFactory.aggregateTickLimit(2048, 0, 0, 600_000, upgrades);
+    int admitted = FrozenRecipeFactory.aggregateFluidTickLimit(2048, 600_000, upgrades);
     var source = tickDefinition(0, 0, 600_000);
     var frozen = FrozenRecipeFactory.applyUpgrades(source, upgrades);
     var oversized = frozen.copy();
@@ -70,20 +129,20 @@ class FrozenRecipeRunUpgradeTest {
   @Test
   void aggregateAdmissionRoundsTheIndividualFeeBeforeMultiplyingTheBatch() {
     var upgrades = new UpgradeSnapshot(1, 2048, 1, 1, 1, 1, 1, 2);
-    int admitted = FrozenRecipeFactory.aggregateTickLimit(2048, 0, 0, Integer.MAX_VALUE, upgrades);
+    int admitted = FrozenRecipeFactory.aggregateFluidTickLimit(2048, Integer.MAX_VALUE, upgrades);
     var frozen = FrozenRecipeFactory.applyUpgrades(tickDefinition(0, 0, Integer.MAX_VALUE), upgrades);
 
     assertEquals(1, admitted);
     assertEquals(1_073_741_824, frozen.getCompound("fluid_per_tick").getInt("amount"));
     assertThrows(ArithmeticException.class, () -> FrozenRecipeFactory.scaleDefinition(frozen, admitted + 1));
-    assertEquals(2147, FrozenRecipeFactory.aggregateTickLimit(4096, 0, 0, 2_000_000, upgrades));
+    assertEquals(2147, FrozenRecipeFactory.aggregateFluidTickLimit(4096, 2_000_000, upgrades));
   }
 
   @Test
   void aggregateAdmissionUsesTheRoundedUpgradedEnergyCost() {
     long base = Long.MAX_VALUE / 4;
     var upgrades = new UpgradeSnapshot(1, 2048, 1, 1, 3, 2, 1, 1);
-    int admitted = FrozenRecipeFactory.aggregateTickLimit(2048, base, 0, 0, upgrades);
+    int admitted = FrozenRecipeFactory.energyTickLimit(2048, base, 0, upgrades);
     var frozen = FrozenRecipeFactory.applyUpgrades(tickDefinition(base, 0, 0), upgrades);
     var oversized = frozen.copy();
 
@@ -92,14 +151,14 @@ class FrozenRecipeRunUpgradeTest {
     assertEquals(6_917_529_027_641_081_854L, frozen.getLong("energy_per_tick"));
     assertThrows(ArithmeticException.class, () -> FrozenRecipeFactory.scaleDefinition(oversized, admitted + 1));
     var cheaper = new UpgradeSnapshot(1, 2048, 1, 1, 1, 2, 1, 1);
-    assertEquals(7, FrozenRecipeFactory.aggregateTickLimit(2048, base, 0, 0, cheaper));
+    assertEquals(7, FrozenRecipeFactory.energyTickLimit(2048, base, 0, cheaper));
   }
 
   @Test
   void aggregateAdmissionDoesNotApplyTheInputUpgradeToEnergyProduction() {
     long output = Long.MAX_VALUE / 3;
     var upgrades = new UpgradeSnapshot(1, 2048, 1, 1, 2, 1, 1, 1);
-    int admitted = FrozenRecipeFactory.aggregateTickLimit(2048, 0, output, 0, upgrades);
+    int admitted = FrozenRecipeFactory.energyTickLimit(2048, 0, output, upgrades);
     var frozen = FrozenRecipeFactory.applyUpgrades(tickDefinition(0, output, 0), upgrades);
     var oversized = frozen.copy();
 
@@ -114,8 +173,8 @@ class FrozenRecipeRunUpgradeTest {
   void aggregateAdmissionRejectsAnUnrepresentableSingleUpgradedRun() {
     var upgrades = new UpgradeSnapshot(1, 2048, 1, 1, 2, 1, 2, 1);
 
-    assertEquals(0, FrozenRecipeFactory.aggregateTickLimit(2048, Long.MAX_VALUE, 0, 0, upgrades));
-    assertEquals(0, FrozenRecipeFactory.aggregateTickLimit(2048, 0, 0, Integer.MAX_VALUE, upgrades));
+    assertEquals(0, FrozenRecipeFactory.energyTickLimit(2048, Long.MAX_VALUE, 0, upgrades));
+    assertEquals(0, FrozenRecipeFactory.aggregateFluidTickLimit(2048, Integer.MAX_VALUE, upgrades));
     assertThrows(
         ArithmeticException.class,
         () -> FrozenRecipeFactory.applyUpgrades(tickDefinition(Long.MAX_VALUE, 0, 0), upgrades));
@@ -140,5 +199,22 @@ class FrozenRecipeRunUpgradeTest {
     }
 
     return definition;
+  }
+
+  @Test
+  void wideInputsAreAdmittedAndFrozenPerInstanceBeforeAggregation() {
+    var combined = UpgradeSnapshot.compose(
+        List.of(
+            new UpgradeSnapshot(1, 1, 1, 1, 715827883, 100, 715827883, 100),
+            new UpgradeSnapshot(1, 1, 1, 1, 3, 1, 3, 1)));
+    assertEquals(3, FrozenRecipeFactory.energyTickLimit(3, 100, 0, combined));
+    assertEquals(0, FrozenRecipeFactory.aggregateFluidTickLimit(3, 100, combined));
+    var frozen = FrozenRecipeFactory.applyUpgrades(tickDefinition(100, 0, 1), combined);
+    assertEquals(2147483649L, frozen.getLong("energy_per_tick"));
+    assertEquals(21474837, frozen.getCompound("fluid_per_tick").getInt("amount"));
+    assertEquals(21474837L * 20, PatternRecipeDefinition.executionCosts(20, combined).totalFluidInput(1));
+    FrozenRecipeFactory.scaleDefinition(frozen, 3);
+    assertEquals(6442450947L, frozen.getLong("energy_per_tick"));
+    assertEquals(64424511, frozen.getCompound("fluid_per_tick").getInt("amount"));
   }
 }

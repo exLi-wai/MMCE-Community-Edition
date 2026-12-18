@@ -23,7 +23,6 @@ public final class ControllerScriptDataValues {
   public static final int MAX_BYTES = 65_536;
   public static final int MAX_NODES = 4096;
   public static final int MAX_DEPTH = 32;
-  public static final int MAX_MODIFIERS = 128;
 
   private record Frame(boolean object, Set<String> keys) {
   }
@@ -95,9 +94,6 @@ public final class ControllerScriptDataValues {
 
   public static Map<ResourceLocation, RecipeModifier> modifiers(Map<ResourceLocation, RecipeModifier> values) {
     Objects.requireNonNull(values, "customModifiers");
-    if (values.size() > MAX_MODIFIERS) {
-      throw new IllegalArgumentException("Too many controller script modifiers");
-    }
     var result = new TreeMap<ResourceLocation, RecipeModifier>();
     for (var entry : values.entrySet()) {
       ResourceLocation id = Objects.requireNonNull(entry.getKey(), "modifier ID");

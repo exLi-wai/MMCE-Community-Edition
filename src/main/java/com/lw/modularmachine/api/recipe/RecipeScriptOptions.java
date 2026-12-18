@@ -16,13 +16,12 @@ import net.minecraft.resources.ResourceLocation;
 public record RecipeScriptOptions(List<String> tooltips, List<ItemCallbacks> itemCallbacks, boolean loadJei) {
   public static final int MAX_TOOLTIP_LINES = 64;
   public static final int MAX_TOOLTIP_LENGTH = 512;
-  public static final int MAX_ITEM_CALLBACKS = 256;
-  public static final int MAX_ROW_MODIFIERS = 16;
   public static final RecipeScriptOptions NONE = new RecipeScriptOptions(List.of(), List.of());
   public static final MapCodec<RecipeScriptOptions> CODEC = RecordCodecBuilder.mapCodec(
       instance -> instance.group(
           Codec.STRING.listOf().optionalFieldOf("recipe_tooltips", List.of()).forGetter(RecipeScriptOptions::tooltips),
-          ItemCallbacks.CODEC.listOf().optionalFieldOf("item_callbacks", List.of()).forGetter(RecipeScriptOptions::itemCallbacks),
+          ItemCallbacks.CODEC.listOf().optionalFieldOf("item_callbacks", List.of())
+              .forGetter(RecipeScriptOptions::itemCallbacks),
           Codec.BOOL.optionalFieldOf("load_jei", true).forGetter(RecipeScriptOptions::loadJei))
           .apply(instance, RecipeScriptOptions::new));
 
@@ -33,8 +32,8 @@ public record RecipeScriptOptions(List<String> tooltips, List<ItemCallbacks> ite
   public RecipeScriptOptions {
     tooltips = List.copyOf(tooltips);
     itemCallbacks = List.copyOf(itemCallbacks);
-    if (tooltips.size() > MAX_TOOLTIP_LINES || itemCallbacks.size() > MAX_ITEM_CALLBACKS) {
-      throw new IllegalArgumentException("Too many recipe tooltip lines or item callback bindings");
+    if (tooltips.size() > MAX_TOOLTIP_LINES) {
+      throw new IllegalArgumentException("Too many recipe tooltip lines");
     }
     for (String line : tooltips) {
       if (line.isBlank()
@@ -69,10 +68,33 @@ public record RecipeScriptOptions(List<String> tooltips, List<ItemCallbacks> ite
       int row,
       Optional<ResourceLocation> checker,
       List<ResourceLocation> modifiers) {
+    static final Codec<Integer> ITEM_ROW = new com.mojang.serialization.codecs.PrimitiveCodec<>() {
+      @Override
+      public <T> com.mojang.serialization.DataResult<Integer> read(com.mojang.serialization.DynamicOps<T> ops, T input) {
+        return ops.getNumberValue(input).flatMap(number -> {
+          try {
+            int row = Math.toIntExact(com.lw.modularmachine.util.math.ExactIntegers.longValueExact(number));
+            if (row >= 0) {
+              return com.mojang.serialization.DataResult.success(row);
+            }
+          } catch (ArithmeticException | NumberFormatException invalid) {
+            return com.mojang.serialization.DataResult.error(() -> "Expected an exact item row");
+          }
+          return com.mojang.serialization.DataResult.error(() -> "Negative item row");
+        });
+      }
+
+      @Override
+      public <T> T write(com.mojang.serialization.DynamicOps<T> ops, Integer value) {
+        return ops.createInt(value);
+      }
+    };
+
     public static final Codec<ItemCallbacks> CODEC = RecordCodecBuilder.create(
         instance -> instance.group(
-            Codec.STRING.xmap(RecipeModifier.Io::parse, RecipeModifier.Io::serialized).fieldOf("io").forGetter(ItemCallbacks::io),
-            Codec.INT.fieldOf("row").forGetter(ItemCallbacks::row),
+            Codec.STRING.xmap(RecipeModifier.Io::parse, RecipeModifier.Io::serialized).fieldOf("io")
+                .forGetter(ItemCallbacks::io),
+            ITEM_ROW.fieldOf("row").forGetter(ItemCallbacks::row),
             ResourceLocation.CODEC.optionalFieldOf("checker").forGetter(ItemCallbacks::checker),
             ResourceLocation.CODEC.listOf().optionalFieldOf("modifiers", List.of()).forGetter(ItemCallbacks::modifiers))
             .apply(instance, ItemCallbacks::new));
@@ -82,8 +104,6 @@ public record RecipeScriptOptions(List<String> tooltips, List<ItemCallbacks> ite
       Objects.requireNonNull(checker, "checker");
       modifiers = List.copyOf(modifiers);
       if (row < 0
-          || row >= 256
-          || modifiers.size() > MAX_ROW_MODIFIERS
           || checker.isEmpty() && modifiers.isEmpty()
           || checker.isPresent() && io != RecipeModifier.Io.INPUT
           || checker.isPresent() && checker.orElseThrow().toString().length() > 256

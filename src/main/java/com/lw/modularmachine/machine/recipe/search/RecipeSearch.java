@@ -209,7 +209,8 @@ public final class RecipeSearch implements AutoCloseable {
     }
 
     private long bytes() {
-      return quantities == null ? itemCandidates.size() / 8L : quantities.maximumBytes();
+      return RecipeSearchResources.ENTRY_BYTES * entries() + (quantities == null ? itemCandidates
+          .size() / 8L : quantities.maximumBytes());
     }
 
     private Set<ItemResourceKey> itemKeys() {
@@ -250,8 +251,7 @@ public final class RecipeSearch implements AutoCloseable {
    */
   private static final class RetainedGroups {
     private static final int MAX_GROUPS = 128;
-    private static final int MAX_ENTRIES = 8192;
-    private static final long MAX_BYTES = 4L * 1024 * 1024;
+    private static final long MAX_BYTES = RecipeSearchResources.RETENTION_BYTES;
     private final Map<GroupKey, IndexGroupState> states = new LinkedHashMap<>();
     private int entries;
     private long bytes;
@@ -286,9 +286,6 @@ public final class RecipeSearch implements AutoCloseable {
       }
       if (states.size() >= MAX_GROUPS) {
         return "GROUP_LIMIT";
-      }
-      if (entries + state.entries() > MAX_ENTRIES) {
-        return "ENTRY_LIMIT";
       }
       if (bytes + state.bytes() > MAX_BYTES) {
         return "LEDGER_LIMIT";
@@ -705,7 +702,7 @@ public final class RecipeSearch implements AutoCloseable {
         screeningCursor++;
       } else {
         // Keep potentially payable ranks even if their resource-specific
-        // checks fail. An increase can also restore e.g. a tool or fuel row.
+        // checks fail. An increase can also restore e.g. a tool row.
         if (quantities != null) {
           admittedRanks.set(catalog.recipes().rankOf(candidate.id()));
         }
@@ -2243,12 +2240,6 @@ public final class RecipeSearch implements AutoCloseable {
     }
     if (resources.startupItems == null) {
       return catalog.startupFallback();
-    }
-    if (groupItems.inputImage() == null) {
-      return "SLOT_LIMIT";
-    }
-    if (outputQuery != null && catalog.patternOutputs() != null && catalog.patternOutputs().full()) {
-      return "OUTPUT_LIMIT";
     }
     return "NONE";
   }

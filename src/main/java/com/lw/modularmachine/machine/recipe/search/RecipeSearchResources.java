@@ -80,8 +80,10 @@ public final class RecipeSearchResources {
    * Detached, group-local matcher results. No ticket, lease or live BE is
    * retained.
    */
+  static final long RETENTION_BYTES = 4L * 1024 * 1024;
+  static final long ENTRY_BYTES = 64L;
+
   static final class InputImage {
-    private static final int MAX_ENTRIES = 8192;
     private record Slot(long revision, ItemResourceKey key, long amount, List<ItemResourceKey> conditions) {
     }
     private final Map<PhysicalView, Slot> slots = new Object2ObjectOpenHashMap<>();
@@ -335,25 +337,29 @@ public final class RecipeSearchResources {
     private void captureCondition(ItemResourceKey key) {
       addCount(key, matchingCount);
       if (image != null) {
-        if (image.entries + conditions.size() >= InputImage.MAX_ENTRIES) {
-          image = null;
-          changedKeys = null;
-        } else {
-          conditions.add(key);
+        if (!canRetain(conditions.size() + 1L)) {
+          return;
         }
+        conditions.add(key);
       }
     }
 
-    private void remember(RecipePortSnapshot port, InputImage.Slot old) {
-      if (image == null) {
-        return;
-      }
-      image.entries += 1 + conditions.size();
-      if (image.entries > InputImage.MAX_ENTRIES) {
+    // Dropping the optional replay image never drops a live count or a physical
+    // slot.
+    private boolean canRetain(long conditionCount) {
+      if ((image.entries + 1L + conditionCount) * ENTRY_BYTES > RETENTION_BYTES) {
         image = null;
-        changedKeys = null;
+        conditions = null;
+        return false;
+      }
+      return true;
+    }
+
+    private void remember(RecipePortSnapshot port, InputImage.Slot old) {
+      if (image == null || !canRetain(conditions.size())) {
         return;
       }
+      image.entries = Math.addExact(image.entries, Math.incrementExact(conditions.size()));
       image.slots.put(
           matchingSlot,
           old != null && old.revision() == port.revision() && !slotChanged ? old : new InputImage.Slot(

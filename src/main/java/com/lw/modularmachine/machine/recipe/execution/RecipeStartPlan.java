@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.ModifierSequence;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
@@ -439,9 +440,7 @@ public final class RecipeStartPlan {
     var structural = registration.activeRecipeModifiers(source.level());
     var upgrades = thread.upgradeSnapshot().recipeModifiers();
     var actual = catalog.contextRules();
-    var expected = new ArrayList<>(structural);
-    expected.addAll(upgrades);
-    expected.addAll(MachineControllerScriptDataService.modifiers(factory));
+    var expected = ModifierSequence.concat(structural, upgrades, MachineControllerScriptDataService.modifiers(factory));
 
     return actual.equals(expected);
   }
@@ -904,7 +903,7 @@ public final class RecipeStartPlan {
       upper = Math.min(upper, inputCapacity);
     }
     // A selected joint witness already proved this one-run captured problem,
-    // including tools and fuel. It grants no fresh payment authority.
+    // including tools. It grants no fresh payment authority.
     if (upper == 1
         && inputAllocation != null
         && inputAllocation.matchesInstances(1)

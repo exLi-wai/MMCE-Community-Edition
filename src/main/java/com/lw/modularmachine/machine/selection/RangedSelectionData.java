@@ -1,6 +1,7 @@
 package com.lw.modularmachine.machine.selection;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -17,9 +18,7 @@ import org.jetbrains.annotations.Nullable;
 
 /** Internal detached messages for the existing ranged tool's editor. */
 public final class RangedSelectionData {
-  public static final int MAX_SEGMENTS = 64;
   public static final int MAX_CAPTURE = 262_144;
-  public static final int MAX_PART_EDITS = 4096;
   public static final UUID NO_SESSION = new UUID(0, 0);
 
   private RangedSelectionData() {
@@ -165,6 +164,10 @@ public final class RangedSelectionData {
     public Design {
       Objects.requireNonNull(fileName);
       Objects.requireNonNull(targetFile);
+      if (fileName.length() > RangedSelectionExportFile.MAX_BASE_INPUT_LENGTH
+          || targetFile.length() > RangedSelectionExportFile.MAX_TARGET_INPUT_LENGTH) {
+        throw new IllegalArgumentException("Invalid selection filename length");
+      }
       Objects.requireNonNull(orientation);
       Objects.requireNonNull(color);
       if (!color.isEmpty() && !color.matches("[0-9a-fA-F]{6}")) {
@@ -175,10 +178,7 @@ public final class RangedSelectionData {
       segments = List.copyOf(segments);
       keys = List.copyOf(keys);
       Objects.requireNonNull(partEdits);
-      if (segments.isEmpty()
-          || segments.size() > MAX_SEGMENTS
-          || keys.size() != segments.size()
-          || partEdits.size() > MAX_PART_EDITS) {
+      if (segments.isEmpty() || keys.size() != segments.size()) {
         throw new IllegalArgumentException("Invalid selection design size");
       }
       var uniqueKeys = new HashSet<String>();
@@ -491,7 +491,7 @@ public final class RangedSelectionData {
       Objects.requireNonNull(token);
       Objects.requireNonNull(machine);
       Objects.requireNonNull(path);
-      Objects.requireNonNull(label);
+      MachineDefinition.requireTranslationKey(machine, label);
     }
   }
 
@@ -556,13 +556,17 @@ public final class RangedSelectionData {
     public Request(UUID session, long revision, Action action, PickTarget target, int index, String value, Settings settings, boolean includeAir) {
       this(session, revision, action, target, index, value, settings, includeAir, null);
     }
+    public static int valueLength(Action action) {
+      return action == Action.UPDATE ? RangedSelectionExportFile.MAX_BASE_INPUT_LENGTH : 256;
+    }
+
     public Request {
       Objects.requireNonNull(session);
       Objects.requireNonNull(action);
       Objects.requireNonNull(target);
       Objects.requireNonNull(value);
       Objects.requireNonNull(settings);
-      if (revision < 0 || value.length() > 256 || index < -1 || index > 4_194_304) {
+      if (revision < 0 || value.length() > valueLength(action) || index < -1 || index > 4_194_304) {
         throw new IllegalArgumentException("Invalid ranged selection action");
       }
     }
@@ -604,12 +608,11 @@ public final class RangedSelectionData {
       segments = List.copyOf(segments);
       files = List.copyOf(files);
       if (revision < 0
-          || segments.size() > MAX_SEGMENTS
+          || fileName.length() > RangedSelectionExportFile.MAX_BASE_INPUT_LENGTH
           || files.size() > 32
           || filePage < 0
           || filePages < 1
           || partEdits < 0
-          || partEdits > MAX_PART_EDITS
           || selected < 0
           || selected >= Math.max(1, segments.size())) {
         throw new IllegalArgumentException("Invalid ranged selection snapshot");

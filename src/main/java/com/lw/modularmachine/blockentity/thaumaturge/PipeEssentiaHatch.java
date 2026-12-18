@@ -12,8 +12,6 @@ import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.ReplenishmentProof;
-import java.util.HashMap;
-import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -21,11 +19,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
 
 public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaConduit, IAspectSource {
-  private static final int SUCTION = 64;
+  private static final int POLL_INTERVAL = 10;
   // Transfusers retry an unsuccessful remote delivery after 200 ticks.
   private static final int REMOTE_OFFER_TICKS = 240;
-  private static final int MAX_REMOTE_OFFERS = 64;
-  private final Map<ResourceLocation, Long> remoteOffers = new HashMap<>();
+  private final EssentiaRequests.Expirations remoteOffers = new EssentiaRequests.Expirations(REMOTE_OFFER_TICKS);
+  private final int suction;
   private final int outputCapacity;
   private final String fullAction;
   private double committedPollution;
@@ -35,7 +33,9 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
   }
 
   private PipeEssentiaHatch(BlockPos position, BlockState state, boolean input) {
-    super(MachineRegistries.PIPE_ESSENTIA_ENTITY.get(), position, state, input, input ? CAPACITY : Integer.MAX_VALUE);
+    super(MachineRegistries.PIPE_ESSENTIA_ENTITY.get(), position, state, input, input ? CAPACITY : Integer.MAX_VALUE,
+        POLL_INTERVAL);
+    suction = MachineConfig.essentiaInputSuction();
     outputCapacity = MachineConfig.essentiaOutputCapacity();
     fullAction = MachineConfig.essentiaOutputFullAction();
   }
@@ -159,7 +159,7 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
 
   @Override
   protected long externalOfferExpiry(ResourceLocation key) {
-    return remoteOffers.getOrDefault(key, Long.MIN_VALUE);
+    return remoteOffers.expiry(key);
   }
 
   @Override
@@ -196,7 +196,7 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
     return pipe != null
         && pipe.connectsOn(facing)
         && pipe.releasesOn(facing)
-        && pipe.pullThreshold() <= SUCTION ? pipe : null;
+        && pipe.pullThreshold() <= suction ? pipe : null;
   }
 
   @Override
@@ -211,9 +211,11 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
       }
       return;
     }
-    if (!mutable() || Math.floorMod(level.getGameTime() + worldPosition.asLong(), 10) != 0) {
+    if (!mutable() || Math.floorMod(level.getGameTime() + worldPosition.asLong(), POLL_INTERVAL) != 0) {
       return;
     }
+    // Reclaim stale hints incrementally even when no new transfuser visits.
+    remoteOffers.pollExpired(level.getGameTime());
     var key = requested();
     if (key == null) {
       return;
@@ -293,7 +295,7 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
   public EssentiaPull pull(Direction side) {
     var key = input && mutable() ? requested() : null;
     var aspect = key == null ? null : aspect(key);
-    return aspect == null ? EssentiaPull.NONE : EssentiaPull.of(aspect, SUCTION);
+    return aspect == null ? EssentiaPull.NONE : EssentiaPull.of(aspect, suction);
   }
 
   @Override
@@ -355,15 +357,9 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
     // attempt identifies it as a possible source for this aspect.
     var key = identity(aspect);
     long now = level.getGameTime();
-    if (remoteOffers.size() >= MAX_REMOTE_OFFERS && !remoteOffers.containsKey(key)) {
-      remoteOffers.values().removeIf(expires -> expires < now);
-    }
-    if (remoteOffers.size() < MAX_REMOTE_OFFERS || remoteOffers.containsKey(key)) {
-      Long previous = remoteOffers.put(key, now + REMOTE_OFFER_TICKS);
-      if (previous == null || previous < now) {
-        invalidateRequestProofs();
-      }
-    }
+    remoteOffers.pollExpired(now);
+    if (remoteOffers.refresh(key, now))
+      invalidateRequestProofs();
     return amount - insert(aspect, amount, null, false);
   }
 
@@ -380,15 +376,4 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
     remoteOffers.clear();
   }
 
-  @Override
-  public void setRemoved() {
-    remoteOffers.clear();
-    super.setRemoved();
-  }
-
-  @Override
-  public void onChunkUnloaded() {
-    remoteOffers.clear();
-    super.onChunkUnloaded();
-  }
 }

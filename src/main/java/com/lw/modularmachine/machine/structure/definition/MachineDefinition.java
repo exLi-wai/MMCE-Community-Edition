@@ -76,8 +76,6 @@ public record MachineDefinition(
     String prefix,
     RecipeFailureAction failureAction) {
 
-  public static final int MAX_PARTS = Integer.MAX_VALUE;
-
   public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, Map<String, SmartInterfaceType> interfaceTypes, int internalParallelism, int maxParallelism, boolean requiresBlueprint, boolean factoryOnly, int color, boolean hideComponentsWhenFormed, AABB controllerBoundingBox, List<DynamicPatternDefinition> dynamicPatterns, Map<String, Integer> dynamicLengths, MachineDefinition source, Set<MachineComponentType> hiddenComponentTypes, boolean hasFactory, boolean parallelizable, int maximumFactoryThreads, List<RecipeAdapterImport> recipeAdapters) {
     this(id, translationKey, parts, energyPerTick, orientationPolicy, orientationCompilation, factoryPreset,
         recipeModifiers, structureModifiers, interfaceTypes, internalParallelism, maxParallelism, requiresBlueprint,
@@ -154,9 +152,27 @@ public record MachineDefinition(
     this(id, translationKey, parts, energyPerTick, orientationPolicy, orientationCompilation, factoryPreset, List.of());
   }
 
+  public static final int MAX_TRANSLATION_KEY_LENGTH = 512;
+
+  public static String defaultTranslationKey(ResourceLocation id) {
+    return requireTranslationKey(id, "machine." + id.getNamespace() + "." + id.getPath());
+  }
+
+  public static String requireTranslationKey(ResourceLocation id, String key) {
+    if (key == null || key.length() > MAX_TRANSLATION_KEY_LENGTH) {
+      String actual = key == null ? "null" : Integer.toString(key.length());
+      throw new IllegalArgumentException(
+          id + ": $.translation_key: length " + actual + ", maximum " + MAX_TRANSLATION_KEY_LENGTH);
+    }
+
+    return key;
+  }
+
   public MachineDefinition {
-    if (prefix == null || prefix.length() > 512)
+    requireTranslationKey(id, translationKey);
+    if (prefix == null || prefix.length() > 512) {
       throw new IllegalArgumentException("Machine prefix exceeds 512 characters");
+    }
     recipeAdapters = List.copyOf(recipeAdapters);
     RecipeAdapterDefinitions.validate(recipeAdapters);
     hiddenComponentTypes = Set.copyOf(hiddenComponentTypes);
@@ -171,7 +187,6 @@ public record MachineDefinition(
       throw new IllegalArgumentException("Invalid internal or maximum machine parallelism");
     }
     Objects.requireNonNull(id, "id");
-    Objects.requireNonNull(translationKey, "translationKey");
     Objects.requireNonNull(orientationPolicy, "orientationPolicy");
     Objects.requireNonNull(orientationCompilation, "orientationCompilation");
     Objects.requireNonNull(factoryPreset, "factoryPreset");
@@ -190,9 +205,6 @@ public record MachineDefinition(
     new RecipeModifiers(recipeModifiers);
     parts = List.copyOf(parts);
     interfaceTypes = Map.copyOf(interfaceTypes);
-    if (interfaceTypes.size() > SmartInterfaceType.MAX_TYPES) {
-      throw new IllegalArgumentException("Too many smart interface types");
-    }
     if (interfaceTypes.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().id()))) {
       throw new IllegalArgumentException("Smart interface type key does not match its ID");
     }
@@ -238,21 +250,13 @@ public record MachineDefinition(
             "Smart interface roles require declared types and dedicated interface parts");
       }
     }
-    if (structureModifiers.size() > StructureModifierDefinition.MAX_GROUPS) {
-      throw new IllegalArgumentException("Invalid structure modifier count or machine schema");
-    }
     var modifierIds = new HashSet<String>();
     var structuralRules = new ArrayList<RecipeModifier>();
-    int conditionCount = 0;
     for (var modifier : structureModifiers) {
       if (!modifierIds.add(modifier.id())) {
         throw new IllegalArgumentException("Duplicate structure modifier ID");
       }
-      if (structuralRules.size() + modifier.modifiers().size() > RecipeModifiers.MAX_RULES) {
-        throw new IllegalArgumentException("Too many declared structure modifier rules");
-      }
       structuralRules.addAll(modifier.modifiers());
-      conditionCount = Math.addExact(conditionCount, modifier.conditions().size());
       for (int index = 0; index < modifier.partIndices().size(); index++) {
         int partIndex = modifier.partIndices().get(index);
         if (partIndex >= parts.size()) {
@@ -273,9 +277,6 @@ public record MachineDefinition(
               "Structure modifier cannot replace a resource/field part or move its dependency");
         }
       }
-    }
-    if (conditionCount > StructureModifierDefinition.MAX_CONDITIONS) {
-      throw new IllegalArgumentException("Too many structure modifier conditions");
     }
     new RecipeModifiers(structuralRules);
     if (parts.isEmpty() || energyPerTick < 0) {

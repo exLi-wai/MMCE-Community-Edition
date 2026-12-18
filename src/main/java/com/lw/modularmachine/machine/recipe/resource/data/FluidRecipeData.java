@@ -1,7 +1,6 @@
 package com.lw.modularmachine.machine.recipe.resource.data;
 
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.MapCodec;
@@ -64,9 +63,6 @@ public record FluidRecipeData(
 
   private static List<FluidRequirement> checked(List<FluidRequirement> rows) {
     var result = List.copyOf(rows);
-    if (result.size() > MachineRecipeJson.MAX_DEMANDS) {
-      throw new IllegalArgumentException("Too many fluid requirements");
-    }
     // Native validation rejects fixed per-tick declarations. The internal tick
     // image may also contain due one-shot rows whose fixed parallel rule remains.
 

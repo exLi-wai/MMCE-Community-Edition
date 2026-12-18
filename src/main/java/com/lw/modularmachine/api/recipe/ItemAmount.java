@@ -16,36 +16,46 @@ import net.minecraft.world.item.ItemStack;
  * One item requirement with its original quantity, matching and output options.
  */
 public final class ItemAmount {
-  public static final Codec<ItemAmount> CODEC = RecordCodecBuilder
-      .create(instance -> instance
-              .group(
-                  ItemStack.SINGLE_ITEM_CODEC.optionalFieldOf("stack").forGetter((ItemAmount value) -> value.matcher.isEmpty() ? Optional.of(value.prototype.stack()) : Optional.empty()),
-                  Codec.LONG.fieldOf("amount").forGetter(ItemAmount::amount),
-                  Codec.DOUBLE.optionalFieldOf("chance", 1.0D).forGetter(ItemAmount::chance),
-                  Codec.STRING.optionalFieldOf("selector", "").forGetter(ItemAmount::selector),
-                  Codec.STRING.optionalFieldOf("match").forGetter(value -> value.matcher.isPresent() || value.match.equals("exact") ? Optional.empty() : Optional.of(value.match)),
-                  ItemStack.SINGLE_ITEM_CODEC.optionalFieldOf("preview_stack", ItemStack.EMPTY).forGetter(value -> value.preview.stack()),
-                  Codec.BOOL.optionalFieldOf("parallel_unaffected", false).forGetter(ItemAmount::parallelUnaffected),
-                  Codec.LONG.optionalFieldOf("min_amount").forGetter(value -> value.maxAmount == 0 ? Optional.empty() : Optional.of(value.minAmount)),
-                  Codec.LONG.optionalFieldOf("max_amount").forGetter(value -> value.maxAmount == 0 ? Optional.empty() : Optional.of(value.maxAmount)),
-                  Codec.BOOL.optionalFieldOf("ignore_output_check", false).forGetter(ItemAmount::ignoreOutputCheck),
-                  Codec.lazyInitialized(() -> ItemInputMatcher.CODEC).optionalFieldOf("ingredient").forGetter(ItemAmount::matcher),
-                  ItemAllocationMode.CODEC.optionalFieldOf("allocation", ItemAllocationMode.AUTO).forGetter(ItemAmount::allocation),
-                  RecipeStackPrototype.COMPONENT_OPS.forGetter(ignored -> NbtOps.INSTANCE))
-              .apply(instance,
-                      (stack, amount, chance, selector, match, preview, fixed, min, max, ignored, matcher, allocation, ops) -> decode(
-                      stack,
-                      amount,
-                      chance,
-                      selector,
-                      match,
-                      preview,
-                      fixed,
-                      min,
-                      max,
-                      ignored,
-                      matcher,
-                      allocation).capture(ops)));
+  public static final Codec<ItemAmount> CODEC = RecordCodecBuilder.create(
+      instance -> instance
+          .group(
+              ItemStack.SINGLE_ITEM_CODEC.optionalFieldOf("stack").forGetter(
+                  (ItemAmount value) -> value.matcher.isEmpty() ? Optional.of(value.prototype.stack()) : Optional
+                      .empty()),
+              Codec.LONG.fieldOf("amount").forGetter(ItemAmount::amount),
+              RecipeDecimals.PROBABILITY.optionalFieldOf("chance", 1.0D).forGetter(ItemAmount::chance),
+              Codec.STRING.optionalFieldOf("selector", "").forGetter(ItemAmount::selector),
+              Codec.STRING.optionalFieldOf("match").forGetter(
+                  value -> value.matcher.isPresent() || value.match.equals("exact") ? Optional.empty() : Optional
+                      .of(value.match)),
+              ItemStack.SINGLE_ITEM_CODEC.optionalFieldOf("preview_stack", ItemStack.EMPTY)
+                  .forGetter(value -> value.preview.stack()),
+              Codec.BOOL.optionalFieldOf("parallel_unaffected", false).forGetter(ItemAmount::parallelUnaffected),
+              Codec.LONG.optionalFieldOf("min_amount")
+                  .forGetter(value -> value.maxAmount == 0 ? Optional.empty() : Optional.of(value.minAmount)),
+              Codec.LONG.optionalFieldOf("max_amount")
+                  .forGetter(value -> value.maxAmount == 0 ? Optional.empty() : Optional.of(value.maxAmount)),
+              Codec.BOOL.optionalFieldOf("ignore_output_check", false).forGetter(ItemAmount::ignoreOutputCheck),
+              Codec.lazyInitialized(() -> ItemInputMatcher.CODEC).optionalFieldOf("ingredient")
+                  .forGetter(ItemAmount::matcher),
+              ItemAllocationMode.CODEC.optionalFieldOf("allocation", ItemAllocationMode.AUTO)
+                  .forGetter(ItemAmount::allocation),
+              RecipeStackPrototype.COMPONENT_OPS.forGetter(ignored -> NbtOps.INSTANCE))
+          .apply(
+              instance,
+              (stack, amount, chance, selector, match, preview, fixed, min, max, ignored, matcher, allocation, ops) -> decode(
+                  stack,
+                  amount,
+                  chance,
+                  selector,
+                  match,
+                  preview,
+                  fixed,
+                  min,
+                  max,
+                  ignored,
+                  matcher,
+                  allocation).capture(ops)));
 
   private static ItemAmount decode(Optional<ItemStack> stack, long amount, double chance, String selector, Optional<String> match, ItemStack preview, boolean fixed, Optional<Long> min, Optional<Long> max, boolean ignored, Optional<ItemInputMatcher> matcher, ItemAllocationMode allocation) {
     if (matcher.isPresent() && (stack.isPresent() || match.isPresent())) {
@@ -117,7 +127,8 @@ public final class ItemAmount {
   private final ItemAllocationMode allocation;
 
   public ItemAmount(ItemStack prototype, long amount, double chance, String selector, String match, ItemStack preview, boolean parallelUnaffected, long minAmount, long maxAmount, boolean ignoreOutputCheck) {
-    this(Prototype.of(prototype), amount, chance, selector, match, Prototype.of(preview), parallelUnaffected, minAmount, maxAmount, ignoreOutputCheck);
+    this(Prototype.of(prototype), amount, chance, selector, match, Prototype.of(preview), parallelUnaffected, minAmount,
+        maxAmount, ignoreOutputCheck);
   }
 
   /** A symbolic input needs no unrelated item prototype before tag staging. */
@@ -127,7 +138,8 @@ public final class ItemAmount {
   }
 
   private ItemAmount(Prototype prototype, long amount, double chance, String selector, String match, Prototype preview, boolean parallelUnaffected, long minAmount, long maxAmount, boolean ignoreOutputCheck) {
-    this(prototype, amount, chance, selector, match, preview, parallelUnaffected, minAmount, maxAmount, ignoreOutputCheck, Optional.empty(), ItemAllocationMode.AUTO);
+    this(prototype, amount, chance, selector, match, preview, parallelUnaffected, minAmount, maxAmount,
+        ignoreOutputCheck, Optional.empty(), ItemAllocationMode.AUTO);
   }
 
   private ItemAmount(Prototype prototype, long amount, double chance, String selector, String match, Prototype preview, boolean parallelUnaffected, long minAmount, long maxAmount, boolean ignoreOutputCheck, Optional<ItemInputMatcher> matcher, ItemAllocationMode allocation) {
@@ -147,7 +159,8 @@ public final class ItemAmount {
     // A matcher is the only matching authority; this cached first member is
     // derived once for legacy display/prototype consumers, never serialized.
     var derived = matcher.map(ItemAmount::firstCandidate).map(Prototype::of).orElse(prototype);
-    this.prototype = prototype.encoded() != null && ItemStack.matches(prototype.stack(), derived.stack()) ? prototype : derived;
+    this.prototype = prototype.encoded() != null
+        && ItemStack.matches(prototype.stack(), derived.stack()) ? prototype : derived;
     this.amount = amount;
     this.chance = chance;
     this.selector = ResourceSelector.require(selector);
@@ -169,7 +182,8 @@ public final class ItemAmount {
       return item.candidates().getFirst();
     }
     if (matcher instanceof ItemInputMatcher.Tag tag) {
-      return tag.members().isEmpty() ? ItemStack.EMPTY : new ItemInputMatcher.ItemId(tag.members().getFirst()).candidates().getFirst();
+      return tag.members().isEmpty() ? ItemStack.EMPTY : new ItemInputMatcher.ItemId(tag.members().getFirst())
+          .candidates().getFirst();
     }
     for (var value : ((ItemInputMatcher.AnyOf) matcher).values()) {
       var stack = firstCandidate(value);
@@ -251,7 +265,19 @@ public final class ItemAmount {
   }
 
   private ItemAmount withInputMatcher(Optional<ItemInputMatcher> matcher, ItemAllocationMode allocation) {
-    return new ItemAmount(prototype, amount, chance, selector, match, preview, parallelUnaffected, minAmount, maxAmount, ignoreOutputCheck, matcher, allocation);
+    return new ItemAmount(
+        prototype,
+        amount,
+        chance,
+        selector,
+        match,
+        preview,
+        parallelUnaffected,
+        minAmount,
+        maxAmount,
+        ignoreOutputCheck,
+        matcher,
+        allocation);
   }
 
   public Optional<ItemInputMatcher> matcher() {

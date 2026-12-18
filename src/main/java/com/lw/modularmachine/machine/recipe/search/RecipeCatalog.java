@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.search;
 
+import com.lw.modularmachine.machine.recipe.ModifierSequence;
 import it.unimi.dsi.fastutil.ints.IntList;
 import it.unimi.dsi.fastutil.ints.IntLists;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
@@ -131,7 +132,7 @@ public final class RecipeCatalog {
     this.authority = Objects.requireNonNull(authority, "authority");
     this.root = root == null ? this : root.root();
     this.definitions = Map.copyOf(definitions);
-    this.contextRules = List.copyOf(contextRules);
+    this.contextRules = ModifierSequence.freeze(contextRules);
     this.selectors = Map.copyOf(selectors);
     var extensionCompilation = RecipeSearchExtensionRegistry.compile(recipes, this.definitions);
     extensionPortRequirements = extensionCompilation.providerPorts();
@@ -436,10 +437,6 @@ public final class RecipeCatalog {
 
   ItemMatcherBinding exactItemInputMatcher(ItemResourceKey physical) {
     return itemIndex.exactMatcher(physical);
-  }
-
-  Set<ItemResourceKey> omittedItemMatchers() {
-    return itemIndex.omittedMatchers();
   }
 
   SearchEntry searchEntry(String id) {

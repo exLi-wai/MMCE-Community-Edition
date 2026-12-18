@@ -149,9 +149,7 @@ public final class KubeJSRecipeLifecycleRegistration implements KubeEvent {
   public void onResourceFailure(String text, RecipeLifecycleEvents.FailurePolicy policy) {
     requireOpen();
     ResourceLocation id = KubeJSRegistrationIds.parse(text);
-    if (id == null
-        || policy == null
-        || !KubeJSRegistrationIds.claim(identifiers, id, KubeJSRegistrationIds.MAX_HANDLERS)) {
+    if (id == null || policy == null || !KubeJSRegistrationIds.claim(identifiers, id)) {
       valid = false;
       return;
     }
@@ -181,10 +179,7 @@ public final class KubeJSRecipeLifecycleRegistration implements KubeEvent {
   private void add(String text, Set<RecipeLifecycleEvents.Type> types, RecipeLifecycleEvents.Listener listener) {
     requireOpen();
     ResourceLocation id = KubeJSRegistrationIds.parse(text);
-    if (id == null
-        || listener == null
-        || types.isEmpty()
-        || !KubeJSRegistrationIds.claim(identifiers, id, KubeJSRegistrationIds.MAX_HANDLERS)) {
+    if (id == null || listener == null || types.isEmpty() || !KubeJSRegistrationIds.claim(identifiers, id)) {
       valid = false;
       return;
     }
@@ -291,7 +286,7 @@ public final class KubeJSRecipeLifecycleRegistration implements KubeEvent {
       editable();
       try {
         var action = new RecipeCommandActions.Action(id, machine, recipe, type, interval, command, source, permission);
-        if (!KubeJSRegistrationIds.claim(identifiers, id, KubeJSRegistrationIds.MAX_HANDLERS)) {
+        if (!KubeJSRegistrationIds.claim(identifiers, id)) {
           throw new IllegalArgumentException("Duplicate or excessive recipe lifecycle registration");
         }
         commands.put(id, action);

@@ -16,7 +16,7 @@ class FactoryParallelEnergyAdmissionTest {
   void upgradedFactoryCostCapsTheBatchBeforeTheThirdRunCanOverflow() {
     long base = Long.MAX_VALUE / 4;
     var upgrades = new UpgradeSnapshot(1, 2048, 1, 1, 2, 1, 1, 1);
-    int admitted = FrozenRecipeFactory.factoryTickLimit(2048, base, 0, upgrades);
+    int admitted = FrozenRecipeFactory.energyTickLimit(2048, base, 0, upgrades);
     var frozen = energyRun(upgrades.energyPerTick(base), 0, "");
 
     assertEquals(2, admitted);
@@ -28,7 +28,7 @@ class FactoryParallelEnergyAdmissionTest {
   void factoryAdmissionRoundsEachFeeBeforeSummingAndKeepsIntParallelLimits() {
     long base = Long.MAX_VALUE / 4;
     var cheaper = new UpgradeSnapshot(1, 2048, 1, 1, 1, 2, 1, 1);
-    int admitted = FrozenRecipeFactory.factoryTickLimit(2048, base, 0, cheaper);
+    int admitted = FrozenRecipeFactory.energyTickLimit(2048, base, 0, cheaper);
     var frozen = energyRun(cheaper.energyPerTick(base), 0, "");
 
     assertEquals(7, admitted);
@@ -36,14 +36,14 @@ class FactoryParallelEnergyAdmissionTest {
     assertFalse(FactoryParallelStarter.energyTotalsFit(Collections.nCopies(admitted + 1, frozen)));
     assertEquals(
         Integer.MAX_VALUE,
-        FrozenRecipeFactory.factoryTickLimit(Integer.MAX_VALUE, 1, 1, UpgradeSnapshot.identity(0)));
+        FrozenRecipeFactory.energyTickLimit(Integer.MAX_VALUE, 1, 1, UpgradeSnapshot.identity(0)));
   }
 
   @Test
   void factoryEnergyProductionUsesItsOwnLimitWithoutTheConsumptionMultiplier() {
     long output = Long.MAX_VALUE / 3;
     var upgrades = new UpgradeSnapshot(1, 2048, 1, 1, 2, 1, 1, 1);
-    int admitted = FrozenRecipeFactory.factoryTickLimit(2048, 1, output, upgrades);
+    int admitted = FrozenRecipeFactory.energyTickLimit(2048, 1, output, upgrades);
     var frozen = energyRun(2, output, "");
 
     assertEquals(3, admitted);
@@ -55,7 +55,7 @@ class FactoryParallelEnergyAdmissionTest {
   void factoryAdmissionRejectsAnUnrepresentableSingleUpgradedFee() {
     var upgrades = new UpgradeSnapshot(1, 2048, 1, 1, 2, 1, 1, 1);
 
-    assertEquals(0, FrozenRecipeFactory.factoryTickLimit(2048, Long.MAX_VALUE, 0, upgrades));
+    assertEquals(0, FrozenRecipeFactory.energyTickLimit(2048, Long.MAX_VALUE, 0, upgrades));
   }
 
   @Test

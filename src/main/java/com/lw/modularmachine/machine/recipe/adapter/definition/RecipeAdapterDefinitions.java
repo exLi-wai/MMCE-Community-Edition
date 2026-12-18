@@ -13,8 +13,8 @@ import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterCustomization;
 
 /** Internal, immutable import settings captured with a machine definition. */
 public final class RecipeAdapterDefinitions {
-  public static final int MAX_IMPORTS = 64;
-  private static final Set<String> FIELDS = Set.of("id", "adapter", "recipes", "duration", "energy_per_tick", "priority");
+  private static final Set<String> FIELDS = Set
+      .of("id", "adapter", "recipes", "duration", "energy_per_tick", "priority");
 
   private RecipeAdapterDefinitions() {
   }
@@ -25,8 +25,8 @@ public final class RecipeAdapterDefinitions {
     }
     String at = path + ".recipe_adapters";
     var element = root.get("recipe_adapters");
-    if (!element.isJsonArray() || element.getAsJsonArray().size() > MAX_IMPORTS) {
-      throw error(at, "Expected at most " + MAX_IMPORTS + " recipe adapter imports");
+    if (!element.isJsonArray()) {
+      throw error(at, "Expected a recipe adapter import array");
     }
     var values = element.getAsJsonArray();
     var imports = new ArrayList<RecipeAdapterImport>(values.size());
@@ -96,9 +96,6 @@ public final class RecipeAdapterDefinitions {
   }
 
   public static void validate(List<RecipeAdapterImport> imports) {
-    if (imports.size() > MAX_IMPORTS) {
-      throw new IllegalArgumentException("Too many machine recipe adapter imports");
-    }
     var ids = new HashSet<String>();
     for (var entry : imports) {
       if (!ids.add(entry.id())) {

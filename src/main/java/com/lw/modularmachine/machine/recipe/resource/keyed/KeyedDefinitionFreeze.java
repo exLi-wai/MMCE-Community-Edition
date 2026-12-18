@@ -26,7 +26,6 @@ final class KeyedDefinitionFreeze implements RecipeResourceExecution.DefinitionF
   private CompoundTag legacy;
   private ListTag result = new ListTag();
   private int category;
-  private int count;
   private final java.util.Set<net.minecraft.resources.ResourceLocation> legacyKeys = new java.util.HashSet<>();
   private boolean closed;
   private Status status = Status.PENDING;
@@ -88,9 +87,6 @@ final class KeyedDefinitionFreeze implements RecipeResourceExecution.DefinitionF
       if (keys != null && !legacyKeys.add(row.key())) {
         throw new IllegalArgumentException("Duplicate keyed resource ID");
       }
-      if (++count > KeyedAmountRecipeData.MAX_KEYS) {
-        throw new IllegalArgumentException("Too many keyed claims");
-      }
       result.add(
           KeyedAmountRecipeData.Amount.CODEC
               .encodeStart(ops, row.withAmount(Math.multiplyExact(row.amount(), instances))).getOrThrow());
@@ -100,7 +96,6 @@ final class KeyedDefinitionFreeze implements RecipeResourceExecution.DefinitionF
       frozen.put(fields[category], result);
     }
     result = new ListTag();
-    count = 0;
     legacyKeys.clear();
     rows = null;
     keys = null;

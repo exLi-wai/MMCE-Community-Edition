@@ -18,6 +18,7 @@ import it.unimi.dsi.fastutil.objects.Reference2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.util.ArrayList;
 import java.util.BitSet;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,17 +33,15 @@ import java.util.Optional;
  * separate required rows remain conjunctive. Aliases never authorize payment.
  */
 public final class ItemRecipeIndex {
-  private static final long MAX_REVERSE_MEMBERSHIPS = 262_144;
 
   private final RequiredInputIndex<ItemResourceKey> inputs;
   private final Set<ItemResourceKey> aliases;
   private final Set<ItemResourceKey> matchers;
-  private final Set<ItemResourceKey> omittedMatchers;
   private final Map<Item, List<ItemMatcherBinding>> byItem;
   private final Map<ItemResourceKey, ItemMatcherBinding> byExactKey;
   private final BitSet fallbackRanks;
   private final Map<RecipeSearchCondition, List<ItemResourceKey>> observedLeaves;
-  private final Map<ItemResourceKey, BitSet> ranksByConditionKey;
+  private final Map<ItemResourceKey, IntArrayList> ranksByConditionKey;
 
   public ItemRecipeIndex(CompiledRecipeSet<ItemResourceKey> recipes, List<RecipeSearchBinding> bindings) {
     this(recipes,
@@ -59,10 +58,6 @@ public final class ItemRecipeIndex {
         List.of());
   }
 
-  /**
-   * Catalog projections are already bounded independently from public declaration
-   * limits.
-   */
   public static ItemRecipeIndex withBoundClauses(CompiledRecipeSet<ItemResourceKey> recipes, List<List<List<RecipeSearchBinding.ItemGroup>>> clauses) {
     return withBoundClauses(recipes, clauses, List.of());
   }
@@ -121,15 +116,7 @@ public final class ItemRecipeIndex {
     }
     var reverse = new Object2ObjectOpenHashMap<Item, ObjectLinkedOpenHashSet<ItemMatcherBinding>>();
     var exactReverse = new Object2ObjectOpenHashMap<ItemResourceKey, ItemMatcherBinding>();
-    var omitted = new ObjectOpenHashSet<ItemResourceKey>();
-    long reverseMemberships = 0;
     for (var matcherKey : rawMatchers) {
-      long cost = memberCount(matcherKey.matcher().orElseThrow());
-      if (cost > MAX_REVERSE_MEMBERSHIPS - reverseMemberships) {
-        omitted.add(matcherKey);
-        continue;
-      }
-      reverseMemberships += cost;
       var matcher = matcherKey.matcher().orElseThrow();
       if (matcher instanceof ItemInputMatcher.Exact exact) {
         // Every physical slot already has this exact component/selector key.
@@ -142,32 +129,22 @@ public final class ItemRecipeIndex {
     }
 
     var rows = new ArrayList<RequiredInputIndex.RecipeInputGroups<ItemResourceKey>>(recipes.size());
-    var conditionRanks = new Object2ObjectOpenHashMap<ItemResourceKey, BitSet>();
+    var conditionRanks = new Object2ObjectOpenHashMap<ItemResourceKey, IntArrayList>();
     for (int rank = 0; rank < rawConditions.size(); rank++) {
-      var original = rawConditions.get(rank);
-      if (original.stream().anyMatch(clause -> clause.stream().anyMatch(omitted::contains))) {
-        fallbackRanks.set(rank);
-      }
-      // Removing one disjunct would strengthen an OR clause and could create a
-      // false negative, so an oversized clause is conservatively omitted whole.
-      var indexed = original.stream().filter(clause -> clause.stream().noneMatch(omitted::contains)).toList();
+      var indexed = rawConditions.get(rank);
       rows.add(new RequiredInputIndex.RecipeInputGroups<>(recipes.candidates().get(rank).id(), indexed));
       for (var condition : indexed) {
         for (var key : condition) {
-          conditionRanks.computeIfAbsent(key, ignored -> new BitSet(recipes.size())).set(rank);
+          conditionRanks.computeIfAbsent(key, ignored -> new IntArrayList(1)).add(rank);
         }
       }
     }
     inputs = RequiredInputIndex.grouped(rows);
     aliases = ObjectSets.unmodifiable(collectedAliases);
-    rawMatchers.removeAll(omitted);
     matchers = ObjectSets.unmodifiable(rawMatchers);
-    omittedMatchers = ObjectSets.unmodifiable(omitted);
     var observed = new Reference2ObjectOpenHashMap<RecipeSearchCondition, List<ItemResourceKey>>(leafKeys.size());
     leafKeys.forEach((condition, key) -> {
-      if (!omitted.contains(key)) {
-        observed.put(condition, List.of(key));
-      }
+      observed.put(condition, List.of(key));
     });
     observedLeaves = Reference2ObjectMaps.unmodifiable(observed);
     var frozenReverse = new Object2ObjectOpenHashMap<Item, List<ItemMatcherBinding>>(reverse.size());
@@ -175,15 +152,6 @@ public final class ItemRecipeIndex {
     byItem = Object2ObjectMaps.unmodifiable(frozenReverse);
     byExactKey = Object2ObjectMaps.unmodifiable(exactReverse);
     ranksByConditionKey = Object2ObjectMaps.unmodifiable(conditionRanks);
-  }
-
-  private static long memberCount(ItemInputMatcher matcher) {
-    return switch (matcher) {
-      case ItemInputMatcher.Exact ignored -> 1;
-      case ItemInputMatcher.ItemId ignored -> 1;
-      case ItemInputMatcher.Tag tag -> tag.members().size();
-      case ItemInputMatcher.AnyOf union -> union.values().stream().mapToLong(ItemRecipeIndex::memberCount).sum();
-    };
   }
 
   private static void addMembers(ItemResourceKey condition, ItemInputMatcher matcher, Map<Item, ObjectLinkedOpenHashSet<ItemMatcherBinding>> reverse) {
@@ -217,10 +185,6 @@ public final class ItemRecipeIndex {
     return matchers;
   }
 
-  public Set<ItemResourceKey> omittedMatchers() {
-    return omittedMatchers;
-  }
-
   public BitSet fallbackRanks() {
     return (BitSet) fallbackRanks.clone();
   }
@@ -241,7 +205,7 @@ public final class ItemRecipeIndex {
     for (var key : newlyAvailableKeys) {
       var ranks = ranksByConditionKey.get(key);
       if (ranks != null) {
-        affected.or(ranks);
+        ranks.forEach((int rank) -> affected.set(rank));
       }
     }
     return affected;

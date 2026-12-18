@@ -30,6 +30,17 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
  */
 final class AssemblyMaterialPlan {
   record Resource(Item item, FluidStack fluid) {
+    @Override
+    public boolean equals(Object other) {
+      return other instanceof Resource value
+          && item == value.item
+          && FluidStack.isSameFluidSameComponents(fluid, value.fluid);
+    }
+
+    @Override
+    public int hashCode() {
+      return item != null ? item.hashCode() : FluidStack.hashFluidAndComponents(fluid);
+    }
     boolean accepts(Choices choices) {
       return item != null ? choices.items().contains(item) : choices.fluids().contains(fluid.getFluid());
     }
@@ -67,9 +78,12 @@ final class AssemblyMaterialPlan {
       this.assignments = assignments;
       this.shortages = List.copyOf(shortages);
       this.incomplete = incomplete;
-      reservedBlocks = assignments.keySet().stream().flatMap(choices -> choices.items().stream()).collect(Collectors.toUnmodifiableSet());
+      reservedBlocks = assignments.keySet().stream().flatMap(choices -> choices.items().stream())
+          .collect(Collectors.toUnmodifiableSet());
       resources = supplies.stream().map(Supply::resource).toList();
-      remaining = supplies.stream().mapToLong(supply -> supply.quantity() / (supply.resource().item() == null ? FluidType.BUCKET_VOLUME : 1)).toArray();
+      remaining = supplies.stream()
+          .mapToLong(supply -> supply.quantity() / (supply.resource().item() == null ? FluidType.BUCKET_VOLUME : 1))
+          .toArray();
       for (int index = 0; index < resources.size(); index++) {
         resourceIndices.put(resources.get(index), index);
       }
@@ -189,16 +203,16 @@ final class AssemblyMaterialPlan {
   private final Set<Item> requestedItems = new HashSet<>();
   private final Set<Fluid> requestedFluids = new HashSet<>();
   private final List<ItemStack> inventory;
-  private final List<Supply> supplies = new ArrayList<>();
-  private final List<Supply> slotSupplies = new ArrayList<>();
+  private final List<Map<Resource, Supply>> capturedSlots = new ArrayList<>();
+  private Map<Resource, Supply> slotSupplies = new LinkedHashMap<>();
   private final long maximumFluid;
   private int slot, identity;
   private Choices indexingChoices;
   private int itemCandidate, fluidCandidate;
   private boolean choicesReady;
   private IFluidHandlerItem handler;
-  private List<FluidStack> identities = List.of();
-  private final List<FluidStack> tankIdentities = new ArrayList<>();
+  private List<FluidStack> identities = new ArrayList<>();
+  private Set<Resource> tankIdentities = new HashSet<>();
   private int tank, tankCount;
   private boolean enumeratingTanks;
   private boolean incomplete;
@@ -252,7 +266,7 @@ final class AssemblyMaterialPlan {
       } catch (RuntimeException failure) {
         // Unreliable item capabilities are not counted as spendable inventory.
         incomplete = true;
-        slotSupplies.clear();
+        slotSupplies = new LinkedHashMap<>();
         nextSlot();
       }
       work++;
@@ -262,9 +276,18 @@ final class AssemblyMaterialPlan {
     }
     if (future == null && work < workBudget && System.nanoTime() < deadline) {
       var demands = requested;
-      var captured = List.copyOf(supplies);
+      var captured = List.copyOf(capturedSlots);
+      long limit = maximumFluid;
       boolean limited = incomplete;
-      future = AsyncStructureWork.submit(() -> solve(demands, captured, limited));
+      future = AsyncStructureWork.submit(() -> {
+        var merged = new LinkedHashMap<Resource, Supply>();
+        for (var supplies : captured) {
+          for (var supply : supplies.values()) {
+            merge(merged, supply.resource(), supply.quantity(), limit);
+          }
+        }
+        return solve(demands, List.copyOf(merged.values()), limited);
+      });
       work++;
     }
 
@@ -298,14 +321,16 @@ final class AssemblyMaterialPlan {
   }
 
   private void nextSlot() {
-    for (var supply : slotSupplies) {
-      merge(supplies, supply.resource(), supply.quantity());
+    // Hand off only complete slots. A failed capability never contributes a partial
+    // balance.
+    if (!slotSupplies.isEmpty()) {
+      capturedSlots.add(slotSupplies);
+      slotSupplies = new LinkedHashMap<>();
     }
-    slotSupplies.clear();
     slot++;
     handler = null;
-    identities = List.of();
-    tankIdentities.clear();
+    identities = new ArrayList<>();
+    tankIdentities = new HashSet<>();
     tank = 0;
     tankCount = 0;
     enumeratingTanks = false;
@@ -335,7 +360,7 @@ final class AssemblyMaterialPlan {
         return;
       }
       tankCount = handler.getTanks();
-      if (tankCount < 0 || tankCount > 64) {
+      if (tankCount < 0) {
         incomplete = true;
         nextSlot();
         return;
@@ -349,13 +374,12 @@ final class AssemblyMaterialPlan {
         var fluid = handler.getFluidInTank(tank++).copy();
         if (!fluid.isEmpty()
             && requestedFluids.contains(fluid.getFluid())
-            && tankIdentities.stream().noneMatch(other -> FluidStack.isSameFluidSameComponents(other, fluid))) {
-          tankIdentities.add(fluid.copyWithAmount(1));
+            && tankIdentities.add(new Resource(null, fluid))) {
+          identities.add(fluid.copyWithAmount(1));
         }
         return;
       }
-      identities = List.copyOf(tankIdentities);
-      tankIdentities.clear();
+      tankIdentities = new HashSet<>();
       enumeratingTanks = false;
       return;
     }
@@ -401,20 +425,14 @@ final class AssemblyMaterialPlan {
   }
 
   private void add(Resource resource, long quantity) {
-    merge(slotSupplies, resource, quantity);
+    merge(slotSupplies, resource, quantity, maximumFluid);
   }
 
-  private void merge(List<Supply> target, Resource resource, long quantity) {
-    for (int index = 0; index < target.size(); index++) {
-      var old = target.get(index);
-      if (resource.item() != null ? resource.item() == old.resource().item() : old.resource().item() == null
-          && FluidStack.isSameFluidSameComponents(resource.fluid(), old.resource().fluid())) {
-        long total = old.quantity() + quantity;
-        target.set(index, new Supply(old.resource(), resource.item() == null ? Math.min(maximumFluid, total) : total));
-        return;
-      }
-    }
-    target.add(new Supply(resource, quantity));
+  private static void merge(Map<Resource, Supply> target, Resource resource, long quantity, long maximumFluid) {
+    target.merge(resource, new Supply(resource, quantity), (old, added) -> {
+      long total = Math.addExact(old.quantity(), added.quantity());
+      return new Supply(old.resource(), resource.item() == null ? Math.min(maximumFluid, total) : total);
+    });
   }
 
   private static Result solve(Map<Choices, Integer> requested, List<Supply> supplies, boolean incomplete) {
@@ -452,8 +470,7 @@ final class AssemblyMaterialPlan {
                 groups.get(group),
                 1,
                 supply.resource().fluid(),
-                FluidType.BUCKET_VOLUME - supply.quantity() % FluidType.BUCKET_VOLUME)
-        );
+                FluidType.BUCKET_VOLUME - supply.quantity() % FluidType.BUCKET_VOLUME));
       }
       if (allocation.remaining()[group] > 0) {
         shortages.add(
@@ -461,8 +478,7 @@ final class AssemblyMaterialPlan {
                 groups.get(group),
                 allocation.remaining()[group],
                 FluidStack.EMPTY,
-                allocation.remaining()[group] * FluidType.BUCKET_VOLUME)
-        );
+                allocation.remaining()[group] * FluidType.BUCKET_VOLUME));
       }
     }
     return new Result(assignments, shortages, incomplete, supplies);

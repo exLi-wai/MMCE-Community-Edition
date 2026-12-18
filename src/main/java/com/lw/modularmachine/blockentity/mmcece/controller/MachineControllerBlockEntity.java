@@ -840,7 +840,9 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
     StructureService.register(this);
     services.observeStructure(components, server);
     refreshUpgradeSources();
-    execution.advance(server, server.getDirectSignalTo(worldPosition) != 0);
+    if (!commandExecutionAllowed() || !commandState.deferProduction(server.getGameTime())) {
+      execution.advance(server, server.getDirectSignalTo(worldPosition) != 0);
+    }
   }
 
   private void broadcastObserverStatus(ServerLevel server) {

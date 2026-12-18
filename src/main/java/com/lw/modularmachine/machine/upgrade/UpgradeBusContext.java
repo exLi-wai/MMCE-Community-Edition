@@ -119,9 +119,6 @@ public record UpgradeBusContext(
         for (var definition : matches) {
           slots.add(new Selected(index, stack, definition));
         }
-        if (slots.size() > UpgradeCatalog.MAX_SLOTS) {
-          throw new IllegalArgumentException("Too many installed upgrades on one bus");
-        }
       }
       var costs = new ArrayList<UpgradeBusBlockEntity.StartCostSlot>();
       boolean checksRequired = false, modifiersRequired = false, costsRequired = false, itemDataRequired = false,

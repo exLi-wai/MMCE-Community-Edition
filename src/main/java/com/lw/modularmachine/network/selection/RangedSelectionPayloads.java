@@ -1,10 +1,11 @@
 package com.lw.modularmachine.network.selection;
 
 import com.lw.modularmachine.network.assembly.ProjectionPayloads;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.util.minecraft.network.BlockPosCodecs;
-import com.lw.modularmachine.machine.selection.RangedSelectionData;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.*;
 import com.lw.modularmachine.machine.selection.RangedSelectionService;
+import com.lw.modularmachine.machine.selection.RangedSelectionExportFile;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -138,7 +139,7 @@ public final class RangedSelectionPayloads {
     buffer.writeEnum(request.action());
     buffer.writeEnum(request.target());
     buffer.writeInt(request.index());
-    buffer.writeUtf(request.value(), 256);
+    buffer.writeUtf(request.value(), Request.valueLength(request.action()));
     writeSettings(buffer, request.settings());
     buffer.writeBoolean(request.includeAir());
     buffer.writeBoolean(request.partEdit() != null);
@@ -148,13 +149,16 @@ public final class RangedSelectionPayloads {
   }
 
   private static Request readRequest(RegistryFriendlyByteBuf buffer) {
+    var session = buffer.readUUID();
+    long revision = buffer.readVarLong();
+    var action = buffer.readEnum(Action.class);
     return new Request(
-        buffer.readUUID(),
-        buffer.readVarLong(),
-        buffer.readEnum(Action.class),
+        session,
+        revision,
+        action,
         buffer.readEnum(PickTarget.class),
         buffer.readInt(),
-        buffer.readUtf(256),
+        buffer.readUtf(Request.valueLength(action)),
         readSettings(buffer),
         buffer.readBoolean(),
         buffer.readBoolean() ? readPartEdit(buffer) : null);
@@ -221,7 +225,7 @@ public final class RangedSelectionPayloads {
     buffer.writeBoolean(snapshot.append());
     buffer.writeUtf(snapshot.fileToken(), 256);
     buffer.writeUtf(snapshot.fileLabel(), 1024);
-    buffer.writeUtf(snapshot.fileName(), 256);
+    buffer.writeUtf(snapshot.fileName(), RangedSelectionExportFile.MAX_BASE_INPUT_LENGTH);
     buffer.writeBoolean(snapshot.includeAir());
     writeBox(buffer, snapshot.main());
     buffer.writeVarInt(snapshot.segments().size());
@@ -244,7 +248,7 @@ public final class RangedSelectionPayloads {
       buffer.writeUtf(file.token(), 256);
       buffer.writeResourceLocation(file.machine());
       buffer.writeUtf(file.path(), 1024);
-      buffer.writeUtf(file.label(), 512);
+      buffer.writeUtf(file.label(), MachineDefinition.MAX_TRANSLATION_KEY_LENGTH);
     }
     buffer.writeVarInt(snapshot.filePage());
     buffer.writeVarInt(snapshot.filePages());
@@ -265,10 +269,11 @@ public final class RangedSelectionPayloads {
     long revision = buffer.readVarLong();
     var dimension = buffer.readResourceLocation();
     boolean open = buffer.readBoolean(), close = buffer.readBoolean(), append = buffer.readBoolean();
-    String token = buffer.readUtf(256), label = buffer.readUtf(1024), name = buffer.readUtf(256);
+    String token = buffer.readUtf(256), label = buffer.readUtf(1024),
+        name = buffer.readUtf(RangedSelectionExportFile.MAX_BASE_INPUT_LENGTH);
     boolean air = buffer.readBoolean();
     var main = readBox(buffer);
-    int count = count(buffer, RangedSelectionData.MAX_SEGMENTS);
+    int count = count(buffer, buffer.readableBytes() / 6);
     var segments = new ArrayList<Segment>(count);
     for (int i = 0; i < count; i++) {
       segments.add(new Segment(readSettings(buffer), readBox(buffer), readBox(buffer), readBox(buffer)));
@@ -286,7 +291,7 @@ public final class RangedSelectionPayloads {
               buffer.readUtf(256),
               buffer.readResourceLocation(),
               buffer.readUtf(1024),
-              buffer.readUtf(512)));
+              buffer.readUtf(MachineDefinition.MAX_TRANSLATION_KEY_LENGTH)));
     }
     return new Snapshot(
         session,
@@ -315,7 +320,14 @@ public final class RangedSelectionPayloads {
             buffer.readUtf(512),
             buffer.readUtf(4096),
             readPartEdit(buffer)) : null,
-        count(buffer, RangedSelectionData.MAX_PART_EDITS));
+        editCount(buffer));
+  }
+
+  private static int editCount(RegistryFriendlyByteBuf buffer) {
+    int edits = buffer.readVarInt();
+    if (edits < 0)
+      throw new IllegalArgumentException("Negative part edit count");
+    return edits;
   }
 
   private static int count(RegistryFriendlyByteBuf buffer, int maximum) {
