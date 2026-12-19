@@ -25,6 +25,27 @@ class RecipeSearchSessionTest {
   private static final ResourceLocation REQUEST = ResourceLocation.withDefaultNamespace("request");
 
   @Test
+  void unanchoredResourcesShareOnlyTheImmutableRankIndex() {
+    var low = new RecipeCandidate<String>("low", 0, List.of(), List.of());
+    var high = new RecipeCandidate<>("high", 1, List.of(new RecipeCandidate.Input<>("iron", 1)), List.of());
+    var recipes = new CompiledRecipeSet<>(List.of(low, high));
+    var query = recipes.unanchoredInputs();
+    assertSame(query, recipes.unanchoredInputs());
+    assertFalse(query.hasAnchors());
+    assertTrue(recipes.inputIndex().hasAnchors());
+    var all = query.candidateRanks(null, 2);
+    var locked = query.candidateRanks(Set.of("low"), 2);
+    assertEquals(1, all.advance(1));
+    assertEquals(2, locked.advance(2));
+    assertFalse(all.complete());
+    assertEquals(1, locked.nextRank());
+    assertEquals(-1, locked.nextRank());
+    assertEquals(1, all.advance(1));
+    assertEquals(0, all.nextRank());
+    assertEquals(1, all.nextRank());
+  }
+
+  @Test
   void proofEndAndExpiryDetachObserversOnceIncludingReentrantCleanup() {
     var proof = new RecipeSearchResource.ReplenishmentProof();
     var detached = new AtomicInteger();

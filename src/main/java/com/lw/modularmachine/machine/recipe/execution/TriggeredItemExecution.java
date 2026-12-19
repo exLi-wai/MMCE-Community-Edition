@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
@@ -14,7 +15,10 @@ import java.util.Map;
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.ItemStack;
 
-/** Frozen item triggers share the owner's capture, sampling and allocation allowance. */
+/**
+ * Frozen item triggers share the owner's capture, sampling and allocation
+ * allowance.
+ */
 public final class TriggeredItemExecution {
   record Debit(RecipePortSnapshot port, int slot, long amount) {
   }
@@ -24,36 +28,19 @@ public final class TriggeredItemExecution {
 
   public static RecipeResourceExecution.TickResult prepare(StructureService.StructureSubject owner, List<FrozenRecipeRun> runs) {
     if (runs.isEmpty()) {
-      return RecipeResourceExecution.TickResult.ready(empty());
+      return RecipeResourceExecution.TickResult.ready(PreparedRecipeResource.empty());
     }
     var ticket = RecipeExecutionTicket.captureTickItems(owner).orElse(null);
     if (ticket == null) {
       return RecipeResourceExecution.TickResult.failed(RecipeResourceExecution.TickStatus.STALE);
     }
-    var bound = new TriggeredItemTickPlanning[1];
-    try {
-      var planning = TickOutputWork.forOwner(owner).visit(
-          ticket.level().getGameTime(),
-          TriggeredItemTickPlanning.class,
-          runs.getFirst().runId(),
-          previous -> {
-            if (!previous.matches(ticket, runs)) {
-              return false;
-            }
-            bound[0] = previous;
-            return true;
-          },
-          () -> {
-            var created = new TriggeredItemTickPlanning(ticket, runs);
-            bound[0] = created;
-            return created;
-          });
-      return planning.prepared();
-    } finally {
-      if (bound[0] != null) {
-        bound[0].detach();
-      }
-    }
+    return TickOutputWork.forOwner(owner).prepare(
+        ticket.level().getGameTime(),
+        TriggeredItemTickPlanning.class,
+        RecipeResourceDefinitions.ITEM,
+        runs.getFirst().runId(),
+        previous -> previous.rebind(ticket, runs),
+        () -> new TriggeredItemTickPlanning(ticket, runs));
   }
 
   static PreparedRecipeResource bind(RecipeExecutionTicket ticket, List<RecipeExecutionTicket> proofs, List<Debit> debits, ItemOutputLayout.Planning outputs) {
@@ -141,21 +128,5 @@ public final class TriggeredItemExecution {
           MachinePortBlockEntity.ItemStartLease::publish,
           error -> ModularMachine.LOGGER.warn("Committed trigger item notification failed", error));
     }
-  }
-
-  private static PreparedRecipeResource empty() {
-    return new PreparedRecipeResource() {
-      @Override
-      public void acquire() {
-      }
-
-      @Override
-      public void resolve(boolean commit) {
-      }
-
-      @Override
-      public void publish() {
-      }
-    };
   }
 }

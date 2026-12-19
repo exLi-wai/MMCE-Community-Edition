@@ -927,55 +927,39 @@ public final class RecipeResourceExecutionRegistry {
       TickPreparation blocked = null;
       var pendingTokens = new ArrayList<Integer>();
       RecipeResourceType<?> pendingResource = null;
-      for (var token : order.pending()) {
-        var attempt = Objects.requireNonNull(prepareToken.apply(token), "tick resource attempt");
-        if (attempt.result() == null) {
-          continue;
-        }
-        var result = attempt.result();
-        if (result.status() == RecipeResourceExecution.TickStatus.PENDING) {
-          pendingTokens.add(token);
-          if (pendingResource == null) {
-            pendingResource = attempt.resource();
+      // Resume unfinished work first. Fresh resources must wait if that pass still
+      // needs budget.
+      for (var pass : List.of(order.pending(), order.remaining())) {
+        for (var token : pass) {
+          var attempt = Objects.requireNonNull(prepareToken.apply(token), "tick resource attempt");
+          var result = attempt.result();
+          if (result == null) {
+            continue;
           }
-        } else if (result.status() == RecipeResourceExecution.TickStatus.STALE) {
-          work.completeResourceOrder(runIds);
-          return new TickPreparation(result.status(), attempt.resource(), null);
-        } else if (result.status() != RecipeResourceExecution.TickStatus.READY && blocked == null) {
-          blocked = new TickPreparation(result.status(), attempt.resource(), null);
-        } else if (result.status() == RecipeResourceExecution.TickStatus.READY) {
-          prepared.add(result.prepared());
-        }
-      }
-      if (!pendingTokens.isEmpty()) {
-        work.deferResourceOrder(now, runIds, pendingTokens);
-        return new TickPreparation(RecipeResourceExecution.TickStatus.PENDING, pendingResource, null);
-      }
-
-      for (var token : order.remaining()) {
-        var attempt = Objects.requireNonNull(prepareToken.apply(token), "tick resource attempt");
-        if (attempt.result() == null) {
-          continue;
-        }
-        var result = attempt.result();
-        if (result.status() == RecipeResourceExecution.TickStatus.PENDING) {
-          pendingTokens.add(token);
-          if (pendingResource == null) {
-            pendingResource = attempt.resource();
+          switch (result.status()) {
+            case PENDING -> {
+              pendingTokens.add(token);
+              if (pendingResource == null) {
+                pendingResource = attempt.resource();
+              }
+            }
+            case STALE -> {
+              work.completeResourceOrder(runIds);
+              return new TickPreparation(result.status(), attempt.resource(), null);
+            }
+            // Scheduled IO also needs transactional progress before its due position.
+            case READY -> prepared.add(result.prepared());
+            default -> {
+              if (blocked == null) {
+                blocked = new TickPreparation(result.status(), attempt.resource(), null);
+              }
+            }
           }
-        } else if (result.status() == RecipeResourceExecution.TickStatus.STALE) {
-          work.completeResourceOrder(runIds);
-          return new TickPreparation(result.status(), attempt.resource(), null);
-        } else if (result.status() != RecipeResourceExecution.TickStatus.READY && blocked == null) {
-          blocked = new TickPreparation(result.status(), attempt.resource(), null);
-        } else if (result.status() == RecipeResourceExecution.TickStatus.READY) {
-          // Scheduled IO also needs transactional progress before its due position.
-          prepared.add(result.prepared());
         }
-      }
-      if (!pendingTokens.isEmpty()) {
-        work.deferResourceOrder(now, runIds, pendingTokens);
-        return new TickPreparation(RecipeResourceExecution.TickStatus.PENDING, pendingResource, null);
+        if (!pendingTokens.isEmpty()) {
+          work.deferResourceOrder(now, runIds, pendingTokens);
+          return new TickPreparation(RecipeResourceExecution.TickStatus.PENDING, pendingResource, null);
+        }
       }
 
       work.completeResourceOrder(runIds);

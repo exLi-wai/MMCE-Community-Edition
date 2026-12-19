@@ -26,6 +26,21 @@ public final class ResourcePlanningSequence implements RecipeResourcePlanning {
     }
   }
 
+  /** No work or observations to release. */
+  public static RecipeResourcePlanning ready() {
+    return new RecipeResourcePlanning() {
+      @Override
+      public Status status() {
+        return Status.READY;
+      }
+
+      @Override
+      public Progress advance(int budget) {
+        return new Progress(Status.READY, 0);
+      }
+    };
+  }
+
   static RecipeResourcePlanning check(BooleanSupplier available) {
     return new RecipeResourcePlanning() {
       private Status status = Status.PENDING;

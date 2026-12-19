@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.TickResult;
+import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
 import com.lw.modularmachine.machine.structure.StructureService;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,7 +31,17 @@ public final class TickOutputWork {
     }
   }
 
-  private record Key(Class<? extends Plan> resource, UUID run) {
+  /**
+   * Only this visit may use the caller's live ticket, even when another queued
+   * plan throws.
+   */
+  public interface TicketPlan extends Plan {
+    TickResult prepared();
+
+    void detach();
+  }
+
+  private record Key(Class<? extends Plan> type, RecipeResourceType<?> resource, UUID run) {
   }
 
   private static final class Entry {
@@ -174,8 +186,33 @@ public final class TickOutputWork {
   }
 
   public <T extends Plan> T visit(long now, Class<T> type, UUID firstRun, Predicate<T> current, Supplier<T> create) {
+    return visit(now, type, null, firstRun, current, create);
+  }
+
+  /**
+   * Shared implementations still need separate continuations for each resource of
+   * the same run.
+   */
+  public <T extends Plan> T visit(long now, Class<T> type, RecipeResourceType<?> resource, UUID firstRun, Predicate<T> current, Supplier<T> create) {
+    var plan = select(now, type, resource, firstRun, current, create);
+    advanceQueue();
+
+    return plan;
+  }
+
+  public <T extends TicketPlan> TickResult prepare(long now, Class<T> type, RecipeResourceType<?> resource, UUID firstRun, Predicate<T> rebind, Supplier<T> create) {
+    var plan = select(now, type, resource, firstRun, rebind, create);
+    try {
+      advanceQueue();
+      return plan.prepared();
+    } finally {
+      plan.detach();
+    }
+  }
+
+  private <T extends Plan> T select(long now, Class<T> type, RecipeResourceType<?> resource, UUID firstRun, Predicate<T> current, Supplier<T> create) {
     begin(now);
-    var key = new Key(type, firstRun);
+    var key = new Key(type, resource, firstRun);
     var entry = plans.computeIfAbsent(key, ignored -> new Entry());
     entry.visited = now;
     T plan = type.cast(entry.plan);
@@ -187,19 +224,37 @@ public final class TickOutputWork {
       entry.plan = plan;
       queue.add(key);
     }
+    return plan;
+  }
+
+  private void advanceQueue() {
     // Only detached work is serviced here. Its owner checks the images again
     // before materializing changes.
     int count = queue.size();
     while (remaining > 0 && count-- > 0) {
       var next = queue.removeFirst();
       var nextPlan = plans.get(next).plan;
-      if (nextPlan.pending()) {
-        remaining -= nextPlan.advance(remaining);
+      try {
         if (nextPlan.pending()) {
-          queue.add(next);
+          remaining -= nextPlan.advance(remaining);
+          if (nextPlan.pending()) {
+            queue.add(next);
+          }
         }
+      } catch (RuntimeException | Error failure) {
+        // A failed advance cannot report how much of its allowance it spent.
+        remaining = 0;
+        // A dequeued plan cannot be resumed safely after a partial advance.
+        plans.remove(next);
+        try {
+          nextPlan.close();
+        } catch (RuntimeException | Error cleanup) {
+          if (cleanup != failure) {
+            failure.addSuppressed(cleanup);
+          }
+        }
+        throw failure;
       }
     }
-    return plan;
   }
 }

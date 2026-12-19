@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.resource.chemical;
 
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.machine.recipe.execution.ChemicalTransactions;
@@ -98,30 +99,13 @@ public final class ChemicalResourceExecution {
         if (captured == null) {
           return RecipeResourceExecution.TickResult.failed(RecipeResourceExecution.TickStatus.STALE);
         }
-        var bound = new ChemicalTickPlanning[1];
-        try {
-          var planning = TickOutputWork.forOwner(owner).visit(
-              captured.level().getGameTime(),
-              ChemicalTickPlanning.class,
-              runs.getFirst().run().runId(),
-              previous -> {
-                if (!previous.matches(captured, runs)) {
-                  return false;
-                }
-                bound[0] = previous;
-                return true;
-              },
-              () -> {
-                var created = new ChemicalTickPlanning(captured, runs);
-                bound[0] = created;
-                return created;
-              });
-          return planning.prepared();
-        } finally {
-          if (bound[0] != null) {
-            bound[0].detach();
-          }
-        }
+        return TickOutputWork.forOwner(owner).prepare(
+            captured.level().getGameTime(),
+            ChemicalTickPlanning.class,
+            RecipeResourceDefinitions.CHEMICAL,
+            runs.getFirst().run().runId(),
+            previous -> previous.rebind(captured, runs),
+            () -> new ChemicalTickPlanning(captured, runs));
       }
     };
   }

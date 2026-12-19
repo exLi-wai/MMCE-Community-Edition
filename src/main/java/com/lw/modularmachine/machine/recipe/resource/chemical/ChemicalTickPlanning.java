@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.resource.chemical;
 
+import com.lw.modularmachine.machine.recipe.execution.SampledTickPlan;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.component.PortKind;
@@ -11,7 +12,6 @@ import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeOutputClaims;
 import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
 import com.lw.modularmachine.machine.recipe.execution.TickInputAllocation;
-import com.lw.modularmachine.machine.recipe.execution.TickOutputWork;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.Run;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.TickResult;
@@ -29,8 +29,11 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 
-/** Detached Chemical tick capture, sampling and allocation under one owner allowance. */
-final class ChemicalTickPlanning implements TickOutputWork.Plan {
+/**
+ * Detached Chemical tick capture, sampling and allocation under one owner
+ * allowance.
+ */
+final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>> {
   private enum Phase {
     RUNS,
     OUTPUT_PORTS,
@@ -68,9 +71,6 @@ final class ChemicalTickPlanning implements TickOutputWork.Plan {
     }
   }
 
-  private final long structureRevision;
-  private final long definitionEpoch;
-  private List<Run<ChemicalRecipeData>> runs;
   private List<Source> sources = new ArrayList<>();
   private List<Tank> tanks = new ArrayList<>();
   private Set<String> outputSelectors = new HashSet<>();
@@ -83,97 +83,50 @@ final class ChemicalTickPlanning implements TickOutputWork.Plan {
   private TickInputAllocation<ResourceLocation> inputs;
   private ChemicalOutputLayout.Planning outputs;
   private Phase phase = Phase.RUNS;
-  private TickStatus status = TickStatus.PENDING;
   private boolean inputsRequired;
   private boolean outputsRequired;
-  private boolean closed;
   private int runIndex;
   private int portIndex;
   private int rowIndex;
   private int sampledIndex;
 
-  // Present only during this caller's visit. A queued plan never retains a
-  // ticket, a source view or a block entity between calls or world ticks.
-  private RecipeExecutionTicket freshInputs;
-  private RecipeExecutionTicket freshOutputs;
-  private RecipeExecutionTicket currentSource;
-
   ChemicalTickPlanning(RecipeExecutionTicket capture, List<Run<ChemicalRecipeData>> runs) {
-    structureRevision = capture.structureRevision();
-    definitionEpoch = capture.definitionEpoch();
-    this.runs = List.copyOf(runs);
+    super(capture, runs);
     attach(capture);
   }
 
-  boolean matches(RecipeExecutionTicket capture, List<Run<ChemicalRecipeData>> currentRuns) {
-    if (closed || status == TickStatus.STALE
-        || capture.structureRevision() != structureRevision || capture.definitionEpoch() != definitionEpoch
-        || !runs.equals(currentRuns)) {
-      return false;
-    }
-    attach(capture);
-    return true;
-  }
-
-  private void attach(RecipeExecutionTicket capture) {
-    freshInputs = capture.forPortKind(PortKind.CHEMICAL_INPUT);
-    freshOutputs = capture.forPortKind(PortKind.CHEMICAL_OUTPUT);
-    currentSource = null;
-  }
-
-  void detach() {
-    freshInputs = null;
-    freshOutputs = null;
-    currentSource = null;
+  @Override
+  protected void attach(RecipeExecutionTicket capture) {
+    var inputs = capture.forPortKind(PortKind.CHEMICAL_INPUT);
+    var outputs = capture.forPortKind(PortKind.CHEMICAL_OUTPUT);
+    freshInputs = inputs;
+    freshOutputs = outputs;
   }
 
   @Override
-  public boolean pending() {
-    return !closed && status == TickStatus.PENDING;
-  }
-
-  @Override
-  public int advance(int budget) {
-    if (closed || budget < 0) {
-      throw new IllegalArgumentException("Closed Chemical tick capture or negative work budget");
-    }
-    if (freshInputs == null) {
-      // Another resource can service the shared queue before this resource has
-      // attached its current world snapshot. Defer capture until its own visit.
-      return 0;
-    }
-    int used = 0;
-    try {
-      while (pending() && used < budget) {
-        if (phase == Phase.INPUT_SAMPLE || phase == Phase.OUTPUT_SAMPLE) {
-          used += sampling.advance(budget - used);
-          if (sampling.complete()) {
-            phase = phase == Phase.INPUT_SAMPLE ? Phase.INPUT_SAMPLED : Phase.OUTPUT_SAMPLED;
-          }
-        } else if (phase == Phase.INPUT_ALLOCATION && inputs != null) {
-          used += inputs.advance(budget - used);
-          switch (inputs.status()) {
-            case PENDING -> {
-            }
-            case INSUFFICIENT -> status = TickStatus.INSUFFICIENT;
-            case STALE -> status = TickStatus.STALE;
-            case READY -> phase = Phase.OUTPUT_LAYOUT;
-          }
-        } else if (phase == Phase.OUTPUT_LAYOUT && outputs != null) {
-          used += outputs.advance(budget - used).workUsed();
-          if (outputs.status() != RecipePlanner.Status.BUDGET_EXHAUSTED) {
-            status = outputs.status() == RecipePlanner.Status.SELECTED ? TickStatus.READY : TickStatus.OUTPUT_BLOCKED;
-          }
-        } else {
-          used++;
-          step();
-        }
+  protected int advanceStep(int budget) {
+    if (phase == Phase.INPUT_SAMPLE || phase == Phase.OUTPUT_SAMPLE) {
+      int used = sampling.advance(budget);
+      if (sampling.complete()) {
+        phase = phase == Phase.INPUT_SAMPLE ? Phase.INPUT_SAMPLED : Phase.OUTPUT_SAMPLED;
       }
+
       return used;
-    } catch (RuntimeException | Error failure) {
-      close();
-      throw failure;
     }
+    if (phase == Phase.INPUT_ALLOCATION && inputs != null) {
+      int used = inputs.advance(budget);
+      if (inputsReady(inputs.status())) {
+        phase = Phase.OUTPUT_LAYOUT;
+      }
+
+      return used;
+    }
+    if (phase == Phase.OUTPUT_LAYOUT && outputs != null) {
+      return outputProgress(outputs.advance(budget));
+    }
+    step();
+
+    return 1;
   }
 
   private void step() {
@@ -190,8 +143,12 @@ final class ChemicalTickPlanning implements TickOutputWork.Plan {
       case OUTPUT_SAMPLED -> captureSampledOutput();
       case INPUT_ALLOCATION -> {
         if (inputsRequired) {
-          inputs = new TickInputAllocation<>(structureRevision, definitionEpoch,
-              runs.stream().map(Run::run).toList(), sources.stream().map(source -> source.supplies).toList(), demands);
+          inputs = new TickInputAllocation<>(
+              structureRevision,
+              definitionEpoch,
+              runs.stream().map(Run::run).toList(),
+              sources.stream().map(source -> source.supplies).toList(),
+              demands);
         } else {
           phase = Phase.OUTPUT_LAYOUT;
         }
@@ -226,14 +183,24 @@ final class ChemicalTickPlanning implements TickOutputWork.Plan {
   }
 
   private static Tank tank(RecipePortSnapshot port) {
-    return new Tank(port.detachedPhysicalIdentity(), port.partId(), port.revision(), port.selector(),
+    return new Tank(
+        port.detachedPhysicalIdentity(),
+        port.partId(),
+        port.revision(),
+        port.selector(),
         port.chemical().isEmpty() ? null : new ChemicalResourceKey(port.chemical().chemical(), port.selector()),
-        port.chemical().amount(), port.capacity());
+        port.chemical().amount(),
+        port.capacity());
   }
 
   private static TickInputAllocation.Supply<ResourceLocation> supply(RecipePortSnapshot port) {
-    return new TickInputAllocation.Supply<>(port.detachedPhysicalIdentity(), port.partId(), port.revision(),
-        port.inputGroup(), port.selector(), port.chemical().isEmpty() ? null : port.chemical().chemical(),
+    return new TickInputAllocation.Supply<>(
+        port.detachedPhysicalIdentity(),
+        port.partId(),
+        port.revision(),
+        port.inputGroup(),
+        port.selector(),
+        port.chemical().isEmpty() ? null : port.chemical().chemical(),
         port.chemical().amount());
   }
 
@@ -261,7 +228,7 @@ final class ChemicalTickPlanning implements TickOutputWork.Plan {
       runIndex++;
       return;
     }
-    if (!value.run().matchesInputGroups(freshInputs) || source() == null) {
+    if (!value.run().matchesInputGroups(freshInputs) || sourceFor(value.run()) == null) {
       status = TickStatus.STALE;
       return;
     }
@@ -272,15 +239,8 @@ final class ChemicalTickPlanning implements TickOutputWork.Plan {
     phase = Phase.INPUT_PORTS;
   }
 
-  private RecipeExecutionTicket source() {
-    if (currentSource == null) {
-      currentSource = freshInputs.forRun(runs.get(runIndex).run()).orElse(null);
-    }
-    return currentSource;
-  }
-
   private void captureInputPort() {
-    var source = source();
+    var source = sourceFor(runs.get(runIndex).run());
     if (source == null) {
       status = TickStatus.STALE;
       return;
@@ -300,8 +260,12 @@ final class ChemicalTickPlanning implements TickOutputWork.Plan {
   private void captureInputRow() {
     var value = runs.get(runIndex);
     if (rowIndex == value.data().perTick().size()) {
-      sampling = new ChemicalRecipeSampling.Cursor(value.data().perTick(), value.run().randomSeed(),
-          value.run().parallelInstances(), RecipeModifier.Io.INPUT, value.run().progress());
+      sampling = new ChemicalRecipeSampling.Cursor(
+          value.data().perTick(),
+          value.run().randomSeed(),
+          value.run().parallelInstances(),
+          RecipeModifier.Io.INPUT,
+          value.run().progress());
       phase = Phase.INPUT_SAMPLE;
       return;
     }
@@ -332,14 +296,18 @@ final class ChemicalTickPlanning implements TickOutputWork.Plan {
       sampled = Map.of();
       demandEntries = null;
       runIndex++;
-      currentSource = null;
       phase = Phase.INPUT_RUN;
       return;
     }
     var entry = demandEntries.next();
     var key = entry.getKey();
-    demands.add(new TickInputAllocation.Demand<>(sources.size() - 1, key.selector(), key.chemical(), entry.getValue(),
-        sampled.getOrDefault(key, 0L)));
+    demands.add(
+        new TickInputAllocation.Demand<>(
+            sources.size() - 1,
+            key.selector(),
+            key.chemical(),
+            entry.getValue(),
+            sampled.getOrDefault(key, 0L)));
   }
 
   private void beginOutputRun() {
@@ -359,8 +327,12 @@ final class ChemicalTickPlanning implements TickOutputWork.Plan {
   private void captureOutputRow() {
     var value = runs.get(runIndex);
     if (rowIndex == value.data().perTickOutputs().size()) {
-      sampling = new ChemicalRecipeSampling.Cursor(value.data().perTickOutputs(), value.run().randomSeed(),
-          value.run().parallelInstances(), RecipeModifier.Io.OUTPUT, value.run().progress());
+      sampling = new ChemicalRecipeSampling.Cursor(
+          value.data().perTickOutputs(),
+          value.run().randomSeed(),
+          value.run().parallelInstances(),
+          RecipeModifier.Io.OUTPUT,
+          value.run().progress());
       phase = Phase.OUTPUT_SAMPLE;
       return;
     }
@@ -382,16 +354,8 @@ final class ChemicalTickPlanning implements TickOutputWork.Plan {
     outputClaims.add(new ChemicalResourceKey(row.chemical(), row.selector()), row.amount(), row.ignoreOutputCheck());
   }
 
-  TickResult prepared() {
-    if (closed || freshInputs == null || freshOutputs == null) {
-      throw new IllegalStateException("Chemical tick preparation has no current caller view");
-    }
-    if (status == TickStatus.PENDING) {
-      return TickResult.pending();
-    }
-    if (status == TickStatus.STALE) {
-      return TickResult.failed(status);
-    }
+  @Override
+  protected TickResult bindResult() {
     var captured = freshInputs;
     var outputTicket = freshOutputs;
     var proofs = new ArrayList<RecipeExecutionTicket>();
@@ -437,8 +401,10 @@ final class ChemicalTickPlanning implements TickOutputWork.Plan {
     }
     var batches = new ArrayList<ChemicalTransactions.Batch>();
     if (inputs != null) {
-      var debits = inputs.debits().stream().map(debit -> new ChemicalTransactions.InputDebit(
-          ports.get(debit.source()).get(debit.port()), debit.amount())).toList();
+      var debits = inputs.debits().stream()
+          .map(
+              debit -> new ChemicalTransactions.InputDebit(ports.get(debit.source()).get(debit.port()), debit.amount()))
+          .toList();
       var batch = ChemicalTransactions.inputsSelected(debits);
       if (batch == null) {
         return stale();
@@ -482,15 +448,9 @@ final class ChemicalTickPlanning implements TickOutputWork.Plan {
     });
   }
 
-  private TickResult stale() {
-    status = TickStatus.STALE;
-    return TickResult.failed(status);
-  }
-
   @Override
   public void close() {
-    closed = true;
-    detach();
+    super.close();
     if (sampling != null) {
       sampling.close();
       sampling = null;
@@ -501,7 +461,6 @@ final class ChemicalTickPlanning implements TickOutputWork.Plan {
     }
     outputs = null;
     outputClaims = null;
-    runs = List.of();
     sources = List.of();
     tanks = List.of();
     outputSelectors = Set.of();

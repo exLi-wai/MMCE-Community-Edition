@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.execution.TickInputAllocation.Status;
 import com.lw.modularmachine.machine.recipe.allocation.ItemCapacityAllocation;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import java.util.ArrayList;
@@ -8,18 +9,22 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 
-/** Detached trigger input proof and sampled witness using the common item solver. */
+/**
+ * Detached trigger input proof and sampled witness using the common item
+ * solver.
+ */
 final class TriggeredItemInputPlanning implements TickOutputWork.Plan {
-  enum Status {
-    PENDING,
-    READY,
-    INSUFFICIENT,
-    STALE
-  }
-
-  record Supply(Object address, String part, long revision, int inputGroup, String selector, int port, int slot, ItemResourceKey key, long amount) {
+  record Supply(
+      Object address,
+      String part,
+      long revision,
+      int inputGroup,
+      String selector,
+      int port,
+      int slot,
+      ItemResourceKey key,
+      long amount) {
     Supply {
       Objects.requireNonNull(address, "address");
       Objects.requireNonNull(part, "part");
@@ -42,12 +47,6 @@ final class TriggeredItemInputPlanning implements TickOutputWork.Plan {
   record Debit(int source, int port, int slot, long amount) {
   }
 
-  private record RunStamp(UUID id, int progress, long seed, int instances) {
-    static RunStamp of(FrozenRecipeRun run) {
-      return new RunStamp(run.runId(), run.progress(), run.randomSeed(), run.parallelInstances());
-    }
-  }
-
   private record Slot(Object address, int slot) {
   }
 
@@ -65,7 +64,8 @@ final class TriggeredItemInputPlanning implements TickOutputWork.Plan {
     }
 
     boolean sameImage(Supply other) {
-      return captured.revision() == other.revision() && captured.amount() == other.amount()
+      return captured.revision() == other.revision()
+          && captured.amount() == other.amount()
           && Objects.equals(key, other.key() == null ? null : other.key().withSelector(""));
     }
   }
@@ -79,9 +79,6 @@ final class TriggeredItemInputPlanning implements TickOutputWork.Plan {
     FINISHED
   }
 
-  private final long structureRevision;
-  private final long definitionEpoch;
-  private List<RunStamp> runs;
   private List<List<Supply>> sources;
   private List<Demand> demands;
   private Map<Slot, Physical> byAddress = new LinkedHashMap<>();
@@ -98,21 +95,12 @@ final class TriggeredItemInputPlanning implements TickOutputWork.Plan {
   private Status status = Status.PENDING;
   private Stage stage = Stage.CAPTURE;
 
-  TriggeredItemInputPlanning(long structureRevision, long definitionEpoch, List<FrozenRecipeRun> runs, List<List<Supply>> sources, List<Demand> demands) {
-    this.structureRevision = structureRevision;
-    this.definitionEpoch = definitionEpoch;
-    this.runs = runs.stream().map(RunStamp::of).toList();
+  TriggeredItemInputPlanning(List<List<Supply>> sources, List<Demand> demands) {
     this.sources = sources.stream().map(List::copyOf).toList();
     this.demands = List.copyOf(demands);
     if (demands.isEmpty()) {
       finish(Status.READY);
     }
-  }
-
-  boolean matches(long structureRevision, long definitionEpoch, List<FrozenRecipeRun> runs, List<List<Supply>> sources, List<Demand> demands) {
-    return !closed && this.structureRevision == structureRevision && this.definitionEpoch == definitionEpoch
-        && this.runs.equals(runs.stream().map(RunStamp::of).toList())
-        && this.sources.equals(sources) && this.demands.equals(demands);
   }
 
   Status status() {
@@ -237,7 +225,8 @@ final class TriggeredItemInputPlanning implements TickOutputWork.Plan {
   private boolean matches(int row, int supply) {
     var demand = demands.get(row);
     var actual = physical.get(supply);
-    return actual.key != null && actual.views.containsKey(new View(demand.source(), demand.key().selector()))
+    return actual.key != null
+        && actual.views.containsKey(new View(demand.source(), demand.key().selector()))
         && demand.key().matchesValue(actual.key);
   }
 
@@ -282,11 +271,7 @@ final class TriggeredItemInputPlanning implements TickOutputWork.Plan {
   public void close() {
     finish(Status.STALE);
     closed = true;
-    runs = List.of();
     sources = List.of();
     demands = List.of();
-    byAddress = null;
-    physical = List.of();
-    selected = List.of();
   }
 }

@@ -9,7 +9,6 @@ import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
-import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 import java.util.ArrayDeque;
@@ -35,17 +34,7 @@ public final class CompressedAirRecipeExecution {
         RecipeResourceDefinitions.COMPRESSED_AIR,
         input -> new AirPlan(input.ticket(), List.of(input.data()).iterator(), input.instances(), Flow.OUTPUT),
         CompressedAirRecipeExecution::prepareStart,
-        new RecipeResourceExecution.Tick<>() {
-          @Override
-          public boolean required(CompressedAirRecipeData data) {
-            return false;
-          }
-
-          @Override
-          public RecipeResourceExecution.TickResult prepare(StructureService.StructureSubject owner, List<RecipeResourceExecution.Run<CompressedAirRecipeData>> runs) {
-            throw new IllegalStateException("Compressed air is not a per-tick resource");
-          }
-        },
+        RecipeResourceExecution.noTick("Compressed air is not a per-tick resource"),
         CompressedAirRecipeExecution::prepareFinish,
         CompressedAirRecipeData::scaled,
         (data, registries) -> {

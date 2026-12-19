@@ -1,11 +1,12 @@
 package com.lw.modularmachine.machine.recipe.resource.fluid;
 
+import com.lw.modularmachine.machine.recipe.execution.SampledTickPlan;
+import com.lw.modularmachine.machine.recipe.execution.TickRowSampling;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
 import com.lw.modularmachine.machine.recipe.execution.TickInputAllocation;
-import com.lw.modularmachine.machine.recipe.execution.TickOutputWork;
 import com.lw.modularmachine.machine.recipe.resource.data.FluidRecipeData;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.Run;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.TickResult;
@@ -13,7 +14,6 @@ import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.Tic
 import com.lw.modularmachine.machine.recipe.search.FluidOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.FluidResourceKey;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
-import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -23,8 +23,11 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.HolderLookup;
 
-/** Detached Fluid tick capture, independent row draws and allocation in one owner allowance. */
-final class FluidTickPlanning implements TickOutputWork.Plan {
+/**
+ * Detached Fluid tick capture, independent row draws and allocation in one
+ * owner allowance.
+ */
+final class FluidTickPlanning extends SampledTickPlan<Run<FluidRecipeData>> {
   private enum Phase {
     OUTPUT_PORTS,
     RUN,
@@ -55,10 +58,7 @@ final class FluidTickPlanning implements TickOutputWork.Plan {
     private final Set<String> selectors = new HashSet<>();
   }
 
-  private final long structureRevision;
-  private final long definitionEpoch;
   private final HolderLookup.Provider registries;
-  private List<Run<FluidRecipeData>> runs;
   private List<Source> sources = new ArrayList<>();
   private List<Tank> tanks = new ArrayList<>();
   private Set<String> outputSelectors = new HashSet<>();
@@ -68,94 +68,45 @@ final class FluidTickPlanning implements TickOutputWork.Plan {
   private Iterator<Map.Entry<FluidResourceKey, Long>> outputEntries;
   private TickInputAllocation<FluidResourceKey> inputs;
   private FluidOutputLayout.Planning outputs;
-  private FluidTickSampling sampling;
+  private TickRowSampling sampling;
   private FluidResourceKey rowKey;
   private String rowSelector;
   private int rowAmount;
   private Phase phase = Phase.OUTPUT_PORTS;
-  private TickStatus status = TickStatus.PENDING;
   private int runIndex;
   private int portIndex;
   private int rowIndex;
-  private boolean closed;
-
-  // Only the current visit owns these views. Shared queue work never holds live
-  // tickets, ports or block entities after the resource caller returns.
-  private RecipeExecutionTicket fresh;
-  private RecipeExecutionTicket currentSource;
 
   FluidTickPlanning(RecipeExecutionTicket ticket, List<Run<FluidRecipeData>> runs) {
-    structureRevision = ticket.structureRevision();
-    definitionEpoch = ticket.definitionEpoch();
+    super(ticket, runs);
     registries = ticket.level().registryAccess();
-    this.runs = List.copyOf(runs);
     attach(ticket);
   }
 
-  boolean matches(RecipeExecutionTicket ticket, List<Run<FluidRecipeData>> currentRuns) {
-    if (closed || status == TickStatus.STALE || ticket.structureRevision() != structureRevision
-        || ticket.definitionEpoch() != definitionEpoch || !runs.equals(currentRuns)) {
-      return false;
-    }
-    attach(ticket);
-    return true;
-  }
-
-  private void attach(RecipeExecutionTicket ticket) {
-    fresh = ticket;
-    currentSource = null;
-  }
-
-  void detach() {
-    fresh = null;
-    currentSource = null;
-  }
-
   @Override
-  public boolean pending() {
-    return !closed && status == TickStatus.PENDING;
-  }
-
-  @Override
-  public int advance(int budget) {
-    if (closed || budget < 0) {
-      throw new IllegalArgumentException("Closed Fluid tick planning or negative budget");
-    }
-    if (fresh == null) {
-      return 0;
-    }
-    int used = 0;
-    try {
-      while (pending() && used < budget) {
-        if (phase == Phase.INPUT_SAMPLE || phase == Phase.OUTPUT_SAMPLE) {
-          used += sampling.advance(budget - used);
-          if (sampling.complete()) {
-            phase = phase == Phase.INPUT_SAMPLE ? Phase.INPUT_EMIT : Phase.OUTPUT_EMIT;
-          }
-        } else if (phase == Phase.INPUT_ALLOCATION && inputs != null) {
-          used += inputs.advance(budget - used);
-          switch (inputs.status()) {
-            case PENDING -> {
-            }
-            case INSUFFICIENT -> status = TickStatus.INSUFFICIENT;
-            case STALE -> status = TickStatus.STALE;
-            case READY -> phase = Phase.OUTPUT_LAYOUT;
-          }
-        } else if (phase == Phase.OUTPUT_LAYOUT && outputs != null) {
-          used += outputs.advance(budget - used).workUsed();
-          if (outputs.status() != RecipePlanner.Status.BUDGET_EXHAUSTED) {
-            status = outputs.status() == RecipePlanner.Status.SELECTED ? TickStatus.READY : TickStatus.OUTPUT_BLOCKED;
-          }
-        } else {
-          used++;
-          step();
-        }
+  protected int advanceStep(int budget) {
+    if (phase == Phase.INPUT_SAMPLE || phase == Phase.OUTPUT_SAMPLE) {
+      int used = sampling.advance(budget);
+      if (sampling.complete()) {
+        phase = phase == Phase.INPUT_SAMPLE ? Phase.INPUT_EMIT : Phase.OUTPUT_EMIT;
       }
+
       return used;
-    } catch (RuntimeException | Error failure) {
-      close();
-      throw failure;
     }
+    if (phase == Phase.INPUT_ALLOCATION && inputs != null) {
+      int used = inputs.advance(budget);
+      if (inputsReady(inputs.status())) {
+        phase = Phase.OUTPUT_LAYOUT;
+      }
+
+      return used;
+    }
+    if (phase == Phase.OUTPUT_LAYOUT && outputs != null) {
+      return outputProgress(outputs.advance(budget));
+    }
+    step();
+
+    return 1;
   }
 
   private void step() {
@@ -172,8 +123,12 @@ final class FluidTickPlanning implements TickOutputWork.Plan {
         if (demands.isEmpty()) {
           phase = Phase.OUTPUT_LAYOUT;
         } else {
-          inputs = new TickInputAllocation<>(structureRevision, definitionEpoch,
-              runs.stream().map(Run::run).toList(), sources.stream().map(source -> source.supplies).toList(), demands);
+          inputs = new TickInputAllocation<>(
+              structureRevision,
+              definitionEpoch,
+              runs.stream().map(Run::run).toList(),
+              sources.stream().map(source -> source.supplies).toList(),
+              demands);
         }
       }
       case OUTPUT_LAYOUT -> {
@@ -189,23 +144,35 @@ final class FluidTickPlanning implements TickOutputWork.Plan {
 
   private Tank tank(RecipePortSnapshot port) {
     var fluid = port.fluid();
-    return new Tank(port.detachedPhysicalIdentity(), port.partId(), port.revision(), port.selector(),
-        fluid.isEmpty() ? null : new FluidResourceKey(fluid, registries), port.fluidAmount(), port.capacity());
+    return new Tank(
+        port.detachedPhysicalIdentity(),
+        port.partId(),
+        port.revision(),
+        port.selector(),
+        fluid.isEmpty() ? null : new FluidResourceKey(fluid, registries),
+        port.fluidAmount(),
+        port.capacity());
   }
 
   private TickInputAllocation.Supply<FluidResourceKey> supply(RecipePortSnapshot port) {
     var fluid = port.fluid();
-    return new TickInputAllocation.Supply<>(port.detachedPhysicalIdentity(), port.partId(), port.revision(),
-        port.inputGroup(), port.selector(), fluid.isEmpty() ? null : new FluidResourceKey(fluid, registries), port.fluidAmount());
+    return new TickInputAllocation.Supply<>(
+        port.detachedPhysicalIdentity(),
+        port.partId(),
+        port.revision(),
+        port.inputGroup(),
+        port.selector(),
+        fluid.isEmpty() ? null : new FluidResourceKey(fluid, registries),
+        port.fluidAmount());
   }
 
   private void captureOutputPort() {
-    if (portIndex == fresh.ports().size()) {
+    if (portIndex == freshOutputs.ports().size()) {
       portIndex = 0;
       phase = Phase.RUN;
       return;
     }
-    var port = fresh.ports().get(portIndex++);
+    var port = freshOutputs.ports().get(portIndex++);
     if (port.kind() == PortKind.FLUID_OUTPUT) {
       outputSelectors.add(port.selector());
       tanks.add(tank(port));
@@ -219,7 +186,7 @@ final class FluidTickPlanning implements TickOutputWork.Plan {
       return;
     }
     var run = runs.get(runIndex).run();
-    if (!run.matchesInputGroups(fresh) || source() == null) {
+    if (!run.matchesInputGroups(freshInputs) || sourceFor(run) == null) {
       status = TickStatus.STALE;
       return;
     }
@@ -228,15 +195,8 @@ final class FluidTickPlanning implements TickOutputWork.Plan {
     phase = Phase.INPUT_PORTS;
   }
 
-  private RecipeExecutionTicket source() {
-    if (currentSource == null) {
-      currentSource = fresh.forRun(runs.get(runIndex).run()).orElse(null);
-    }
-    return currentSource;
-  }
-
   private void captureInputPort() {
-    var source = source();
+    var source = sourceFor(runs.get(runIndex).run());
     if (source == null) {
       status = TickStatus.STALE;
       return;
@@ -268,13 +228,20 @@ final class FluidTickPlanning implements TickOutputWork.Plan {
     rowKey = new FluidResourceKey(fluid, registries);
     rowSelector = row.selector();
     rowAmount = fluid.getAmount();
-    sampling = new FluidTickSampling(rowAmount, row.parallelUnaffected() ? 1 : value.run().parallelInstances(),
-        row.chance(), value.run().randomSeed(), RecipeModifier.Io.INPUT, value.run().progress(), rowIndex);
+    sampling = TickRowSampling.fluid(
+        rowAmount,
+        row.parallelUnaffected() ? 1 : value.run().parallelInstances(),
+        row.chance(),
+        value.run().randomSeed(),
+        RecipeModifier.Io.INPUT,
+        value.run().progress(),
+        rowIndex);
     phase = Phase.INPUT_SAMPLE;
   }
 
   private void emitInput() {
-    demands.add(new TickInputAllocation.Demand<>(sources.size() - 1, rowSelector, rowKey, rowAmount, sampling.amount()));
+    demands
+        .add(new TickInputAllocation.Demand<>(sources.size() - 1, rowSelector, rowKey, rowAmount, sampling.amount()));
     sampling.close();
     sampling = null;
     rowKey = null;
@@ -287,7 +254,6 @@ final class FluidTickPlanning implements TickOutputWork.Plan {
     var value = runs.get(runIndex);
     if (rowIndex == value.data().perTickOutputs().size()) {
       runIndex++;
-      currentSource = null;
       phase = Phase.RUN;
       return;
     }
@@ -302,15 +268,21 @@ final class FluidTickPlanning implements TickOutputWork.Plan {
     }
     var fluid = row.stack();
     rowKey = new FluidResourceKey(fluid, registries).withSelector(row.selector());
-    sampling = new FluidTickSampling(fluid.getAmount(), row.parallelUnaffected() ? 1 : value.run().parallelInstances(),
-        row.chance(), value.run().randomSeed(), RecipeModifier.Io.OUTPUT, value.run().progress(), rowIndex);
+    sampling = TickRowSampling.fluid(
+        fluid.getAmount(),
+        row.parallelUnaffected() ? 1 : value.run().parallelInstances(),
+        row.chance(),
+        value.run().randomSeed(),
+        RecipeModifier.Io.OUTPUT,
+        value.run().progress(),
+        rowIndex);
     phase = Phase.OUTPUT_SAMPLE;
   }
 
   private void emitOutput() {
-    int amount = sampling.amount();
+    long amount = sampling.amount();
     if (amount > 0) {
-      outputTotals.merge(rowKey, (long) amount, Math::addExact);
+      outputTotals.merge(rowKey, amount, Math::addExact);
     }
     sampling.close();
     sampling = null;
@@ -330,17 +302,9 @@ final class FluidTickPlanning implements TickOutputWork.Plan {
     outputClaims.add(new RecipeCandidate.Output<>(entry.getKey(), entry.getValue()));
   }
 
-  TickResult prepared() {
-    if (closed || fresh == null) {
-      throw new IllegalStateException("Fluid tick planning has no current caller view");
-    }
-    if (status == TickStatus.PENDING) {
-      return TickResult.pending();
-    }
-    if (status == TickStatus.STALE) {
-      return TickResult.failed(status);
-    }
-    var ticket = fresh;
+  @Override
+  protected TickResult bindResult() {
+    var ticket = freshInputs;
     var proofs = new ArrayList<RecipeExecutionTicket>();
     var sourcePorts = new ArrayList<List<RecipePortSnapshot>>();
     // The final same-tick authorization deliberately remains synchronous. No
@@ -368,7 +332,8 @@ final class FluidTickPlanning implements TickOutputWork.Plan {
     int index = 0;
     for (var port : ticket.ports()) {
       if (port.kind() == PortKind.FLUID_OUTPUT) {
-        if (index == tanks.size() || !tank(port).equals(tanks.get(index++))
+        if (index == tanks.size()
+            || !tank(port).equals(tanks.get(index++))
             || outputPorts.putIfAbsent(port.partId(), port) != null) {
           return stale();
         }
@@ -384,8 +349,11 @@ final class FluidTickPlanning implements TickOutputWork.Plan {
     if (inputs != null) {
       for (var debit : inputs.debits()) {
         var port = sourcePorts.get(debit.source()).get(debit.port());
-        changes.add(new FluidTickResourceExecution.Change(port,
-            port.fluid().copyWithAmount(Math.toIntExact(debit.amount())), RecipeModifier.Io.INPUT));
+        changes.add(
+            new FluidTickResourceExecution.Change(
+                port,
+                port.fluid().copyWithAmount(Math.toIntExact(debit.amount())),
+                RecipeModifier.Io.INPUT));
       }
     }
     if (outputs != null) {
@@ -400,15 +368,9 @@ final class FluidTickPlanning implements TickOutputWork.Plan {
     return TickResult.ready(new FluidTickResourceExecution.Batch(proofs, ticket, changes));
   }
 
-  private TickResult stale() {
-    status = TickStatus.STALE;
-    return TickResult.failed(status);
-  }
-
   @Override
   public void close() {
-    closed = true;
-    detach();
+    super.close();
     if (sampling != null) {
       sampling.close();
       sampling = null;
@@ -417,7 +379,6 @@ final class FluidTickPlanning implements TickOutputWork.Plan {
       inputs.close();
       inputs = null;
     }
-    runs = List.of();
     sources = List.of();
     tanks = List.of();
     outputSelectors = Set.of();

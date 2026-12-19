@@ -16,10 +16,7 @@ import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
-import com.lw.modularmachine.machine.recipe.search.index.RequiredInputIndex;
-import com.lw.modularmachine.machine.recipe.search.index.RequiredInputQuery;
 import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery;
-import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.Mods;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -62,17 +59,7 @@ public final class WorldPoolExecution {
         type,
         input -> output(input.ticket(), input.data().scaled(input.instances()).output().stream().toList()),
         this::start,
-        new RecipeResourceExecution.Tick<>() {
-          @Override
-          public boolean required(WorldPoolRecipeData data) {
-            return false;
-          }
-
-          @Override
-          public RecipeResourceExecution.TickResult prepare(StructureService.StructureSubject owner, List<RecipeResourceExecution.Run<WorldPoolRecipeData>> runs) {
-            throw new IllegalStateException("Chunk resources have no per-tick payment");
-          }
-        },
+        RecipeResourceExecution.noTick("Chunk resources have no per-tick payment"),
         (ticket, runs) -> output(ticket, runs.stream().flatMap(run -> run.data().output().stream()).toList()),
         WorldPoolRecipeData::scaled,
         (data, registries) -> {
@@ -84,9 +71,7 @@ public final class WorldPoolExecution {
   }
 
   public RecipeSearchResource search(RecipeCatalog catalog) {
-    var entries = catalog.recipes().candidates().stream()
-        .map(candidate -> new RequiredInputIndex.RecipeInputs<String>(candidate.id(), List.of())).toList();
-    var query = new RequiredInputQuery<>(new RequiredInputIndex<>(entries), Set.of());
+    var query = catalog.recipes().unanchoredInputs();
     return (ticket, resources) -> new RecipeSearchResource.Captured() {
       private final Snapshot inputs = new Snapshot(ticket, false);
       private final Snapshot outputs = new Snapshot(ticket, true);

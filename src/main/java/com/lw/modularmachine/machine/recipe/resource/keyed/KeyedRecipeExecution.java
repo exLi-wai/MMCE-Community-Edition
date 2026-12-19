@@ -15,10 +15,7 @@ import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.PublicationCost;
 import com.lw.modularmachine.machine.recipe.search.ResourcePlanningSequence;
-import com.lw.modularmachine.machine.recipe.search.index.RequiredInputIndex;
-import com.lw.modularmachine.machine.recipe.search.index.RequiredInputQuery;
 import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery;
-import com.lw.modularmachine.machine.structure.StructureService;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -62,26 +59,14 @@ public final class KeyedRecipeExecution {
         type,
         input -> plan(input.ticket(), List.of(input.data().outputRows()).iterator(), input.instances(), true, false),
         (ticket, data) -> plan(ticket, data.stream().map(KeyedAmountRecipeData::inputRows).iterator(), 1, false, false),
-        new RecipeResourceExecution.Tick<>() {
-          @Override
-          public boolean required(KeyedAmountRecipeData data) {
-            return false;
-          }
-
-          @Override
-          public RecipeResourceExecution.TickResult prepare(StructureService.StructureSubject owner, List<RecipeResourceExecution.Run<KeyedAmountRecipeData>> runs) {
-            throw new IllegalStateException("Keyed hatch resources have no per-tick payment");
-          }
-        },
+        RecipeResourceExecution.noTick("Keyed hatch resources have no per-tick payment"),
         (ticket, runs) -> plan(ticket, runs.stream().map(run -> run.data().outputRows()).iterator(), 1, true, false),
         KeyedAmountRecipeData::scaled,
         validation);
   }
 
   public RecipeSearchResource search(RecipeCatalog catalog) {
-    var entries = catalog.recipes().candidates().stream()
-        .map(candidate -> new RequiredInputIndex.RecipeInputs<String>(candidate.id(), List.of())).toList();
-    var query = new RequiredInputQuery<>(new RequiredInputIndex<>(entries), Set.of());
+    var query = catalog.recipes().unanchoredInputs();
     return (ticket, resources) -> new RecipeSearchResource.Captured() {
       @Override
       public ResourceInputQuery inputs() {

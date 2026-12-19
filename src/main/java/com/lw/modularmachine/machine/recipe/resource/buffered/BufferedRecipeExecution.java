@@ -1,5 +1,8 @@
 package com.lw.modularmachine.machine.recipe.resource.buffered;
 
+import com.lw.modularmachine.machine.recipe.search.CandidateRecipeResource;
+import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
+import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData.Amount;
 import java.util.function.Function;
@@ -94,6 +97,16 @@ public final class BufferedRecipeExecution<D> {
         outputRows,
         1,
         Flow.OUTPUT);
+  }
+
+  public RecipeSearchResource search(RecipeCatalog catalog) {
+    return CandidateRecipeResource.planned(
+        catalog,
+        type,
+        data -> quantity.applyAsLong(data) != 0,
+        RecipeResourceExecution.Output.class,
+        this::inputs,
+        this::outputs);
   }
 
   public RecipeResourceExecution.Output inputs(RecipeExecutionTicket ticket, D data) {

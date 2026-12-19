@@ -4,7 +4,7 @@ import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRecipeDa
 import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRequirement;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
-import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
+import com.lw.modularmachine.machine.recipe.resource.ConditionRecipeExecution;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.ArrayList;
@@ -18,7 +18,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 
 /** Main-thread condition witnesses; no lease or paid state is created here. */
-public final class EnvironmentConditionPlanning implements RecipeResourceExecution.Output {
+public final class EnvironmentConditionPlanning implements ConditionRecipeExecution.Planning {
   private final RecipeExecutionTicket source;
   private Iterator<EnvironmentRecipeData> declarations;
   private final LinkedHashSet<EnvironmentRequirement> unique = new LinkedHashSet<>();
@@ -177,6 +177,7 @@ public final class EnvironmentConditionPlanning implements RecipeResourceExecuti
     observations.close();
   }
 
+  @Override
   public boolean missingHatch() {
     return captured && hatches.isEmpty() && !requirements.isEmpty();
   }
@@ -185,16 +186,12 @@ public final class EnvironmentConditionPlanning implements RecipeResourceExecuti
     return observations.watchedSections();
   }
 
+  @Override
   public boolean witnessCurrent() {
     return !closed
         && observations.current()
         && selected.size() == requirements.size()
         && selected.stream().allMatch(Witness::current);
-  }
-
-  @Override
-  public boolean searchCurrent(RecipeExecutionTicket ticket) {
-    return status == Status.READY && witnessCurrent();
   }
 
   @Override

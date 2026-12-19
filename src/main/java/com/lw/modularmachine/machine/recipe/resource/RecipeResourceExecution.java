@@ -61,8 +61,8 @@ public final class RecipeResourceExecution {
      * only prepares private state; it must not acquire resources, register
      * strategies or perform callback/world writes. Parallel probes discard an
      * unacquired value with {@code resolve(false)} to release its observations.
-     * Feasibility on the same ticket must be monotone
-     * in instances: rejecting a count also rejects every larger count.
+     * Feasibility on the same ticket must be monotone in instances: rejecting a
+     * count also rejects every larger count.
      */
     PreparedRecipeResource prepare(List<Input<D>> inputs);
   }
@@ -74,8 +74,8 @@ public final class RecipeResourceExecution {
 
     /**
      * Paid preparation retains the same frozen run's sampling identity across
-     * visits. Probabilistic resources override this; deterministic resources
-     * use their already-scaled startup data.
+     * visits. Probabilistic resources override this; deterministic resources use
+     * their already-scaled startup data.
      */
     default Preparation preparePaid(RecipeExecutionTicket ticket, List<Input<D>> inputs) {
       return prepare(ticket, inputs.stream().map(Input::data).toList());
@@ -100,6 +100,24 @@ public final class RecipeResourceExecution {
     boolean required(D data);
 
     TickResult prepare(StructureService.StructureSubject owner, List<Run<D>> runs);
+  }
+
+  /**
+   * Startup and completion are the only supported payment phases for these
+   * resources.
+   */
+  public static <D> Tick<D> noTick(String error) {
+    return new Tick<>() {
+      @Override
+      public boolean required(D data) {
+        return false;
+      }
+
+      @Override
+      public TickResult prepare(StructureService.StructureSubject owner, List<Run<D>> runs) {
+        throw new IllegalStateException(error);
+      }
+    };
   }
 
   public enum TickStatus {
@@ -153,7 +171,10 @@ public final class RecipeResourceExecution {
     D freeze(D data, int instances);
   }
 
-  /** Detached native fields; no ticket, participant or world authority is retained. */
+  /**
+   * Detached native fields; no ticket, participant or world authority is
+   * retained.
+   */
   public interface DefinitionFreeze extends RecipeResourcePlanning {
     /**
      * Read-only fragment available after READY and until close. Empty means the
@@ -164,11 +185,11 @@ public final class RecipeResourceExecution {
 
   public interface Preparation extends RecipeResourcePlanning {
     /**
-     * After READY, bind the selected witness to this same view's fresh commit
-     * proof and resource-specific identities/versions. Create a current
-     * participant without reselecting physical resources or writing. Null means
-     * the witness cannot be bound; a different owner/view never substitutes for
-     * the original preparation context.
+     * After READY, bind the selected witness to this same view's fresh commit proof
+     * and resource-specific identities/versions. Create a current participant
+     * without reselecting physical resources or writing. Null means the witness
+     * cannot be bound; a different owner/view never substitutes for the original
+     * preparation context.
      */
     PreparedRecipeResource prepared(RecipeExecutionTicket ticket);
   }

@@ -8,7 +8,6 @@ import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.Tic
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.TickStatus;
 import com.lw.modularmachine.machine.recipe.search.ItemOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
-import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -23,7 +22,7 @@ import net.minecraft.core.HolderLookup;
  * Detached trigger capture, due-row draws and exact allocation in one owner
  * allowance.
  */
-final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
+final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
   private enum Phase {
     DECLARATIONS,
     OUTPUT_PORTS,
@@ -152,10 +151,7 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
     }
   }
 
-  private final long structureRevision;
-  private final long definitionEpoch;
   private final HolderLookup.Provider registries;
-  private List<FrozenRecipeRun> runs;
   private List<DueRun> dueRuns = new ArrayList<>();
   private List<Source> sources = new ArrayList<>();
   private List<BusImage> buses = new ArrayList<>();
@@ -167,95 +163,44 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
   private Iterator<Map.Entry<ItemResourceKey, Long>> outputEntries;
   private TriggeredItemInputPlanning inputs;
   private ItemOutputLayout.Planning outputs;
-  private TriggeredItemSampling sampling;
+  private TickRowSampling sampling;
   private Phase phase = Phase.DECLARATIONS;
-  private TickStatus status = TickStatus.PENDING;
   private int runIndex;
   private int rowIndex;
   private int portIndex;
   private int slotIndex;
   private boolean outputRequired;
-  private boolean closed;
-
-  // These views belong to this caller's visit and are detached in its finally.
-  private RecipeExecutionTicket fresh;
-  private RecipeExecutionTicket currentSource;
 
   TriggeredItemTickPlanning(RecipeExecutionTicket ticket, List<FrozenRecipeRun> runs) {
-    structureRevision = ticket.structureRevision();
-    definitionEpoch = ticket.definitionEpoch();
+    super(ticket, runs);
     registries = ticket.level().registryAccess();
-    this.runs = List.copyOf(runs);
     attach(ticket);
   }
 
-  boolean matches(RecipeExecutionTicket ticket, List<FrozenRecipeRun> currentRuns) {
-    if (closed
-        || status == TickStatus.STALE
-        || ticket.structureRevision() != structureRevision
-        || ticket.definitionEpoch() != definitionEpoch
-        || !runs.equals(currentRuns)) {
-      return false;
-    }
-    attach(ticket);
-    return true;
-  }
-
-  private void attach(RecipeExecutionTicket ticket) {
-    fresh = ticket;
-    currentSource = null;
-  }
-
-  void detach() {
-    fresh = null;
-    currentSource = null;
-  }
-
   @Override
-  public boolean pending() {
-    return !closed && status == TickStatus.PENDING;
-  }
-
-  @Override
-  public int advance(int budget) {
-    if (closed || budget < 0) {
-      throw new IllegalArgumentException("Closed trigger preparation or negative work");
-    }
-    if (fresh == null) {
-      return 0;
-    }
-    int used = 0;
-    try {
-      while (pending() && used < budget) {
-        if (phase == Phase.SAMPLE) {
-          used += sampling.advance(budget - used);
-          if (sampling.complete()) {
-            phase = Phase.EMIT;
-          }
-        } else if (phase == Phase.INPUT_ALLOCATION && inputs != null) {
-          used += inputs.advance(budget - used);
-          switch (inputs.status()) {
-            case PENDING -> {
-            }
-            case INSUFFICIENT -> status = TickStatus.INSUFFICIENT;
-            case STALE -> status = TickStatus.STALE;
-            case READY -> phase = Phase.OUTPUT_LAYOUT;
-          }
-        } else if (phase == Phase.OUTPUT_LAYOUT && outputs != null) {
-          used += outputs.advance(budget - used).workUsed();
-          if (outputs.status() != RecipePlanner.Status.BUDGET_EXHAUSTED) {
-            status = outputs.status() == RecipePlanner.Status.SELECTED ? TickStatus.READY : TickStatus.OUTPUT_BLOCKED;
-          }
-        } else {
-          used++;
-          step();
-        }
+  protected int advanceStep(int budget) {
+    if (phase == Phase.SAMPLE) {
+      int used = sampling.advance(budget);
+      if (sampling.complete()) {
+        phase = Phase.EMIT;
       }
+
       return used;
-    } catch (RuntimeException | Error failure) {
-      close();
-      throw failure;
     }
+    if (phase == Phase.INPUT_ALLOCATION && inputs != null) {
+      int used = inputs.advance(budget);
+      if (inputsReady(inputs.status())) {
+        phase = Phase.OUTPUT_LAYOUT;
+      }
+
+      return used;
+    }
+    if (phase == Phase.OUTPUT_LAYOUT && outputs != null) {
+      return outputProgress(outputs.advance(budget));
+    }
+    step();
+
+    return 1;
   }
 
   private void step() {
@@ -273,12 +218,7 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
         if (demands.isEmpty()) {
           phase = Phase.OUTPUT_LAYOUT;
         } else {
-          inputs = new TriggeredItemInputPlanning(
-              structureRevision,
-              definitionEpoch,
-              runs,
-              sources.stream().map(source -> source.supplies).toList(),
-              demands);
+          inputs = new TriggeredItemInputPlanning(sources.stream().map(source -> source.supplies).toList(), demands);
         }
       }
       case OUTPUT_LAYOUT -> {
@@ -324,12 +264,12 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
   }
 
   private void captureOutputPort() {
-    if (portIndex == fresh.ports().size()) {
+    if (portIndex == freshOutputs.ports().size()) {
       portIndex = 0;
       phase = Phase.RUN;
       return;
     }
-    var port = fresh.ports().get(portIndex);
+    var port = freshOutputs.ports().get(portIndex);
     if (port.kind() != PortKind.ITEM_OUTPUT) {
       portIndex++;
       return;
@@ -342,7 +282,7 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
 
   private void captureOutputSlot() {
     var bus = buses.getLast();
-    if (portIndex >= fresh.ports().size() || !bus.matchesHeader(fresh.ports().get(portIndex))) {
+    if (portIndex >= freshOutputs.ports().size() || !bus.matchesHeader(freshOutputs.ports().get(portIndex))) {
       status = TickStatus.STALE;
       return;
     }
@@ -351,17 +291,10 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
       phase = Phase.OUTPUT_PORTS;
       return;
     }
-    var port = fresh.ports().get(portIndex);
+    var port = freshOutputs.ports().get(portIndex);
     bus.keys[slotIndex] = port.itemKey(slotIndex);
     bus.amounts[slotIndex] = port.itemAmount(slotIndex);
     slotIndex++;
-  }
-
-  private RecipeExecutionTicket source() {
-    if (currentSource == null) {
-      currentSource = fresh.forRun(runs.get(dueRuns.get(runIndex).run)).orElse(null);
-    }
-    return currentSource;
   }
 
   private void beginRun() {
@@ -371,7 +304,7 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
       return;
     }
     var due = dueRuns.get(runIndex);
-    var source = source();
+    var source = sourceFor(runs.get(due.run));
     if (source == null || !runs.get(due.run).matchesInputGroups(source)) {
       status = TickStatus.STALE;
       return;
@@ -382,7 +315,7 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
   }
 
   private void captureInputPort() {
-    var source = source();
+    var source = sourceFor(runs.get(dueRuns.get(runIndex).run));
     if (source == null) {
       status = TickStatus.STALE;
       return;
@@ -421,7 +354,7 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
   }
 
   private void captureInputSlot() {
-    var source = source();
+    var source = sourceFor(runs.get(dueRuns.get(runIndex).run));
     if (source == null) {
       status = TickStatus.STALE;
       return;
@@ -448,7 +381,6 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
     var due = dueRuns.get(runIndex);
     if (rowIndex == due.rows.size()) {
       runIndex++;
-      currentSource = null;
       phase = Phase.RUN;
       return;
     }
@@ -459,13 +391,7 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
       return;
     }
     var run = runs.get(due.run);
-    sampling = new TriggeredItemSampling(
-        row.amount(),
-        row.parallelUnaffected() ? 1 : run.parallelInstances(),
-        row.chance(),
-        run.randomSeed(),
-        row.tick(),
-        rowIndex);
+    sampling = TickRowSampling.triggeredItem(run, row, rowIndex);
     phase = Phase.SAMPLE;
   }
 
@@ -500,17 +426,9 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
     outputKeys.add(entry.getKey());
   }
 
-  TickResult prepared() {
-    if (closed || fresh == null) {
-      throw new IllegalStateException("Trigger preparation has no current caller view");
-    }
-    if (status == TickStatus.PENDING) {
-      return TickResult.pending();
-    }
-    if (status == TickStatus.STALE) {
-      return TickResult.failed(status);
-    }
-    var ticket = fresh;
+  @Override
+  protected TickResult bindResult() {
+    var ticket = freshInputs;
     var proofs = new ArrayList<RecipeExecutionTicket>();
     var sourcePorts = new ArrayList<List<RecipePortSnapshot>>();
     for (var captured : sources) {
@@ -572,15 +490,9 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
     return TickResult.ready(TriggeredItemExecution.bind(ticket, proofs, debits, outputs));
   }
 
-  private TickResult stale() {
-    status = TickStatus.STALE;
-    return TickResult.failed(status);
-  }
-
   @Override
   public void close() {
-    closed = true;
-    detach();
+    super.close();
     if (sampling != null) {
       sampling.close();
       sampling = null;
@@ -589,7 +501,6 @@ final class TriggeredItemTickPlanning implements TickOutputWork.Plan {
       inputs.close();
       inputs = null;
     }
-    runs = List.of();
     dueRuns = List.of();
     sources = List.of();
     buses = List.of();

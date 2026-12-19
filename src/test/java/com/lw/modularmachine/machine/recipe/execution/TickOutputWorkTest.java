@@ -1,13 +1,17 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.TickResult;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.ResourceSnapshot;
+import com.mojang.serialization.MapCodec;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
+import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -40,6 +44,116 @@ class TickOutputWorkTest {
   }
 
   private static final class ChemicalPlan extends ItemPlan {
+  }
+
+  private static RecipeResourceType<String> resource(String name) {
+    return new RecipeResourceType<>(
+        ResourceLocation.withDefaultNamespace(name),
+        String.class,
+        MapCodec.unit(""),
+        "",
+        data -> !data.isEmpty(),
+        data -> false);
+  }
+
+  @Test
+  void samePlanClassKeepsSeparateResourceProgressWithinOneAllowance() {
+    var work = new TickOutputWork();
+    var run = UUID.randomUUID();
+    var first = resource("first");
+    var second = resource("second");
+    var a = work.visit(1, ItemPlan.class, first, run, plan -> true, ItemPlan::new);
+    var b = work.visit(1, ItemPlan.class, second, run, plan -> true, ItemPlan::new);
+    assertNotSame(a, b);
+    assertEquals(64, a.work + b.work);
+    assertSame(a, work.visit(2, ItemPlan.class, first, run, plan -> true, ItemPlan::new));
+    assertSame(b, work.visit(2, ItemPlan.class, second, run, plan -> true, ItemPlan::new));
+    assertEquals(128, a.work + b.work);
+  }
+
+  @Test
+  void ticketDetachesEvenWhenAnEarlierQueuedPlanThrows() {
+    var work = new TickOutputWork();
+    var run = UUID.randomUUID();
+    class Bound extends ItemPlan implements TickOutputWork.TicketPlan {
+      int detached;
+
+      @Override
+      public TickResult prepared() {
+        return TickResult.pending();
+      }
+
+      @Override
+      public void detach() {
+        detached++;
+      }
+    }
+    var failure = new IllegalStateException("queued work failed");
+    var earlier = new ItemPlan() {
+      @Override
+      public int advance(int budget) {
+        if (work > 0) {
+          throw failure;
+        }
+        return super.advance(budget);
+      }
+    };
+    work.visit(1, ItemPlan.class, run, plan -> true, () -> earlier);
+    var bound = new Bound();
+    var type = resource("bound");
+    assertEquals(TickResult.pending(), work.prepare(1, Bound.class, type, run, plan -> true, () -> bound));
+    assertEquals(1, bound.detached);
+    assertSame(
+        failure,
+        assertThrows(
+            IllegalStateException.class,
+            () -> work.prepare(2, Bound.class, type, run, plan -> true, Bound::new)));
+    assertEquals(2, bound.detached);
+    var replacement = work.visit(2, ItemPlan.class, run, plan -> true, ItemPlan::new);
+    assertNotSame(earlier, replacement);
+    assertEquals(0, bound.work);
+    assertEquals(0, replacement.work);
+    assertSame(replacement, work.visit(3, ItemPlan.class, run, plan -> true, ItemPlan::new));
+    assertEquals(64, bound.work);
+    assertEquals(0, replacement.work);
+    assertSame(replacement, work.visit(4, ItemPlan.class, run, plan -> true, ItemPlan::new));
+    assertEquals(64, replacement.work);
+  }
+
+  @Test
+  void partialAdvanceFailureExhaustsTheTickBeforeReplacement() {
+    var work = new TickOutputWork();
+    var run = UUID.randomUUID();
+    var type = resource("partial");
+    var failure = new IllegalStateException("failed after consuming work");
+    var failed = new ItemPlan() {
+      int closes;
+
+      @Override
+      public int advance(int budget) {
+        super.advance(40);
+        throw failure;
+      }
+
+      @Override
+      public void close() {
+        closes++;
+      }
+    };
+    assertSame(
+        failure,
+        assertThrows(
+            IllegalStateException.class,
+            () -> work.visit(1, ItemPlan.class, type, run, plan -> true, () -> failed)));
+    assertEquals(40, failed.work);
+    assertEquals(0, work.remainingWork());
+    assertEquals(1, failed.closes);
+    var replacement = work.visit(1, ItemPlan.class, type, run, plan -> true, ItemPlan::new);
+    assertNotSame(failed, replacement);
+    assertEquals(0, replacement.work);
+    assertSame(replacement, work.visit(2, ItemPlan.class, type, run, plan -> true, ItemPlan::new));
+    assertEquals(64, replacement.work);
+    assertEquals(1, failed.closes);
   }
 
   @Test

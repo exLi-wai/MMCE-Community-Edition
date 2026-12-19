@@ -1,5 +1,9 @@
 package com.lw.modularmachine.machine.recipe.search;
 
+import com.google.common.base.Suppliers;
+import com.lw.modularmachine.machine.recipe.search.index.RequiredInputQuery;
+import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery;
+import java.util.function.Supplier;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputIndex;
 import com.lw.modularmachine.machine.recipe.execution.RecipeOutputClaims;
 import java.util.ArrayList;
@@ -31,6 +35,7 @@ public final class CompiledRecipeSet<K> {
   private final Set<K> outputKeys;
   private final Object2ObjectMap<String, Entry<K>> byId;
   private final RequiredInputIndex<K> inputIndex;
+  private final Supplier<ResourceInputQuery> unanchoredInputs;
 
   public CompiledRecipeSet(Collection<RecipeCandidate<K>> candidates) {
     var ids = new ObjectOpenHashSet<String>();
@@ -58,6 +63,11 @@ public final class CompiledRecipeSet<K> {
     }
     entries = List.copyOf(compiled);
     this.candidates = entries.stream().map(entry -> entry.recipe).toList();
+    unanchoredInputs = Suppliers.memoize(() -> {
+      var rows = this.candidates.stream()
+          .map(candidate -> new RequiredInputIndex.RecipeInputs<String>(candidate.id(), List.of())).toList();
+      return new RequiredInputQuery<>(new RequiredInputIndex<>(rows), Set.of());
+    });
     outputKeys = Set.copyOf(keys);
     var indexed = new Object2ObjectOpenHashMap<String, Entry<K>>(entries.size());
     for (var entry : entries) {
@@ -76,6 +86,14 @@ public final class CompiledRecipeSet<K> {
 
   public List<RecipeCandidate<K>> candidates() {
     return candidates;
+  }
+
+  /**
+   * Shared rank order for resources checked only after selecting a candidate.
+   * Cursors remain per search.
+   */
+  public ResourceInputQuery unanchoredInputs() {
+    return unanchoredInputs.get();
   }
 
   /** Immutable necessary-key index shared with the matching resource adapter. */

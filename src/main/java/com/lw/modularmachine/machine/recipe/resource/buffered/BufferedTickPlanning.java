@@ -32,7 +32,7 @@ import net.minecraft.world.level.block.Block;
  * Detached, owner-budgeted scalar tick allocation. Live objects only exist
  * during a visit.
  */
-abstract class BufferedTickPlanning implements TickOutputWork.Plan {
+final class BufferedTickPlanning implements TickOutputWork.TicketPlan {
   private record Key(boolean output, String selector) {
   }
   private record Stock(BlockPos position, Block block, UUID identity, long available, boolean output, String selector) {
@@ -71,16 +71,6 @@ abstract class BufferedTickPlanning implements TickOutputWork.Plan {
     this.outputs = outputs;
     fresh = ticket;
   }
-  static final class Mana extends BufferedTickPlanning {
-    Mana(RecipeExecutionTicket ticket, List<Run<BufferedAmountRecipeData>> runs, Set<? extends Block> inputs, Set<? extends Block> outputs) {
-      super(ticket, runs, inputs, outputs);
-    }
-  }
-  static final class LifeEssence extends BufferedTickPlanning {
-    LifeEssence(RecipeExecutionTicket ticket, List<Run<BufferedAmountRecipeData>> runs, Set<? extends Block> inputs, Set<? extends Block> outputs) {
-      super(ticket, runs, inputs, outputs);
-    }
-  }
 
   static <D> RecipeResourceExecution.Tick<D> tick(RecipeResourceType<D> type, Supplier<Set<? extends Block>> inputs, Supplier<Set<? extends Block>> outputs) {
     return new RecipeResourceExecution.Tick<>() {
@@ -96,44 +86,26 @@ abstract class BufferedTickPlanning implements TickOutputWork.Plan {
           return TickResult.failed(TickStatus.STALE);
         }
         var claims = runs.stream().map(run -> new Run<>(run.run(), (BufferedAmountRecipeData) run.data())).toList();
-        if (type == RecipeResourceDefinitions.MANA) {
-          return visit(owner, ticket, claims, Mana.class, () -> new Mana(ticket, claims, inputs.get(), outputs.get()));
+        if (type != RecipeResourceDefinitions.MANA && type != RecipeResourceDefinitions.LIFE_ESSENCE) {
+          throw new IllegalArgumentException("Unsupported scalar tick resource " + type.id());
         }
-        if (type == RecipeResourceDefinitions.LIFE_ESSENCE) {
-          return visit(
-              owner,
-              ticket,
-              claims,
-              LifeEssence.class,
-              () -> new LifeEssence(ticket, claims, inputs.get(), outputs.get()));
-        }
-        throw new IllegalArgumentException("Unsupported scalar tick resource " + type.id());
+        return TickOutputWork.forOwner(owner).prepare(
+            ticket.level().getGameTime(),
+            BufferedTickPlanning.class,
+            type,
+            claims.getFirst().run().runId(),
+            previous -> previous.matches(ticket, claims),
+            () -> new BufferedTickPlanning(ticket, claims, inputs.get(), outputs.get()));
       }
     };
   }
-  private static <P extends BufferedTickPlanning> TickResult visit(StructureService.StructureSubject owner, RecipeExecutionTicket ticket, List<Run<BufferedAmountRecipeData>> runs, Class<P> type, Supplier<P> create) {
-    var bound = new BufferedTickPlanning[1];
-    try {
-      var plan = TickOutputWork.forOwner(owner)
-          .visit(ticket.level().getGameTime(), type, runs.getFirst().run().runId(), previous -> {
-            if (!previous.matches(ticket, runs)) {
-              return false;
-            }
-            bound[0] = previous;
-            return true;
-          }, () -> {
-            var value = create.get();
-            bound[0] = value;
-            return value;
-          });
-      return plan.prepared();
-    } finally {
-      if (bound[0] != null) {
-        bound[0].fresh = null;
-      }
-    }
+
+  @Override
+  public void detach() {
+    fresh = null;
   }
-  final boolean matches(RecipeExecutionTicket ticket, List<Run<BufferedAmountRecipeData>> values) {
+
+  private boolean matches(RecipeExecutionTicket ticket, List<Run<BufferedAmountRecipeData>> values) {
     if (closed
         || status != TickStatus.PENDING && status != TickStatus.READY
         || ticket.structureRevision() != structureRevision
@@ -246,7 +218,9 @@ abstract class BufferedTickPlanning implements TickOutputWork.Plan {
       }
     }
   }
-  final TickResult prepared() {
+
+  @Override
+  public TickResult prepared() {
     if (pending()) {
       return TickResult.pending();
     }
@@ -322,7 +296,7 @@ abstract class BufferedTickPlanning implements TickOutputWork.Plan {
   @Override
   public void close() {
     closed = true;
-    fresh = null;
+    detach();
     stocks.clear();
     changes.clear();
     totals.clear();

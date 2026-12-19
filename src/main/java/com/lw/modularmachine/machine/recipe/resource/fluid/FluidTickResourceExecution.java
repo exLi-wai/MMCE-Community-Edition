@@ -1,8 +1,9 @@
 package com.lw.modularmachine.machine.recipe.resource.fluid;
 
+import com.lw.modularmachine.machine.recipe.search.ResourcePlanningSequence;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.PatternInputTransaction;
 import com.lw.modularmachine.machine.recipe.execution.RecipeCommitGuard;
@@ -47,13 +48,13 @@ public final class FluidTickResourceExecution {
   }
 
   public static RecipeResourceExecution.Start<FluidRecipeData> start() {
-    return inputs -> empty();
+    return inputs -> PreparedRecipeResource.empty();
   }
 
   public static RecipeResourceExecution.Admission<FluidRecipeData> admission() {
     // The engine checks upgraded/frozen int boundaries before payment.
     // Independent factory runs keep separate fluid stacks; shared totals are long.
-    return input -> readyPlanning();
+    return input -> ResourcePlanningSequence.ready();
   }
 
   public static RecipeResourceExecution.Freeze<FluidRecipeData> freeze() {
@@ -75,7 +76,7 @@ public final class FluidTickResourceExecution {
 
       @Override
       public PreparedRecipeResource prepared(RecipeExecutionTicket checked) {
-        return empty();
+        return PreparedRecipeResource.empty();
       }
     };
   }
@@ -94,60 +95,13 @@ public final class FluidTickResourceExecution {
           return failed(RecipeResourceExecution.TickStatus.STALE);
         }
 
-        var bound = new FluidTickPlanning[1];
-        try {
-          var plan = TickOutputWork.forOwner(owner).visit(
-              ticket.level().getGameTime(),
-              FluidTickPlanning.class,
-              runs.getFirst().run().runId(),
-              previous -> {
-                if (!previous.matches(ticket, runs)) {
-                  return false;
-                }
-                bound[0] = previous;
-                return true;
-              },
-              () -> {
-                var created = new FluidTickPlanning(ticket, runs);
-                bound[0] = created;
-                return created;
-              });
-          return plan.prepared();
-        } finally {
-          if (bound[0] != null) {
-            bound[0].detach();
-          }
-        }
-      }
-    };
-  }
-
-  private static RecipeResourcePlanning readyPlanning() {
-    return new RecipeResourcePlanning() {
-      @Override
-      public Status status() {
-        return Status.READY;
-      }
-
-      @Override
-      public Progress advance(int budget) {
-        return new Progress(Status.READY, 0);
-      }
-    };
-  }
-
-  private static PreparedRecipeResource empty() {
-    return new PreparedRecipeResource() {
-      @Override
-      public void acquire() {
-      }
-
-      @Override
-      public void resolve(boolean commit) {
-      }
-
-      @Override
-      public void publish() {
+        return TickOutputWork.forOwner(owner).prepare(
+            ticket.level().getGameTime(),
+            FluidTickPlanning.class,
+            RecipeResourceDefinitions.FLUID,
+            runs.getFirst().run().runId(),
+            previous -> previous.rebind(ticket, runs),
+            () -> new FluidTickPlanning(ticket, runs));
       }
     };
   }

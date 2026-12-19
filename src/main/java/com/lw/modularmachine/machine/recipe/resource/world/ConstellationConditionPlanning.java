@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.recipe.resource.environment.ConstellationRecipe
 import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
-import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
+import com.lw.modularmachine.machine.recipe.resource.ConditionRecipeExecution;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.ArrayList;
@@ -23,7 +23,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 /**
  * Budgeted celestial conditions sharing a physical hatch witness per selector.
  */
-public final class ConstellationConditionPlanning implements RecipeResourceExecution.Output {
+public final class ConstellationConditionPlanning implements ConditionRecipeExecution.Planning {
   private final RecipeExecutionTicket source;
   private Iterator<ConstellationRecipeData> declarations;
   private final LinkedHashSet<Condition> unique = new LinkedHashSet<>();
@@ -135,17 +135,14 @@ public final class ConstellationConditionPlanning implements RecipeResourceExecu
     }
   }
 
+  @Override
   public boolean missingHatch() {
     return missingHatch;
   }
 
+  @Override
   public boolean witnessCurrent() {
     return !closed && row == active.size() && witnessesCurrent(source, hatches, active);
-  }
-
-  @Override
-  public boolean searchCurrent(RecipeExecutionTicket ticket) {
-    return status == Status.READY && witnessCurrent();
   }
 
   @Override

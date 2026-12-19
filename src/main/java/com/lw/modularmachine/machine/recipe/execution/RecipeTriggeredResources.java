@@ -526,16 +526,12 @@ public final class RecipeTriggeredResources {
   }
 
   static long sampledAmount(FrozenRecipeRun run, TriggeredResourceData.Row row, int index) {
-    var sampling = new TriggeredItemSampling(
-        row.amount(),
-        row.parallelUnaffected() ? 1 : run.parallelInstances(),
-        row.chance(),
-        run.randomSeed(),
-        row.tick(),
-        index);
-    while (!sampling.complete()) {
-      sampling.advance(Integer.MAX_VALUE);
+    try (var sampling = TickRowSampling.triggeredItem(run, row, index)) {
+      while (!sampling.complete()) {
+        sampling.advance(Integer.MAX_VALUE);
+      }
+
+      return sampling.amount();
     }
-    return sampling.amount();
   }
 }

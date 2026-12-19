@@ -42,11 +42,22 @@ public final class ControllerStatusFormat {
 
   private static boolean showsResourceWait(String status) {
     return switch (status) {
-      case "WAITING_RESOURCE", "MISSING_RESOURCE_INPUT", "WAITING_ENERGY", "WAITING_FLUID", "WAITING_CHEMICAL",
-          "OUTPUT_BLOCKED", "OUTPUT_PLANNING", "MISSING_ITEM_INPUT", "MISSING_ITEM_OUTPUT", "MISSING_ENERGY_INPUT",
-          "MISSING_ENERGY_OUTPUT", "MISSING_FLUID_INPUT", "MISSING_FLUID_OUTPUT", "MISSING_CHEMICAL_INPUT",
-          "MISSING_CHEMICAL_OUTPUT", "RESOURCE_PLANNING" ->
-        true;
+      case "WAITING_RESOURCE",
+           "MISSING_RESOURCE_INPUT",
+           "WAITING_ENERGY",
+           "WAITING_FLUID",
+           "WAITING_CHEMICAL",
+           "OUTPUT_BLOCKED",
+           "OUTPUT_PLANNING",
+           "MISSING_ITEM_INPUT",
+           "MISSING_ITEM_OUTPUT",
+           "MISSING_ENERGY_INPUT",
+           "MISSING_ENERGY_OUTPUT",
+           "MISSING_FLUID_INPUT",
+           "MISSING_FLUID_OUTPUT",
+           "MISSING_CHEMICAL_INPUT",
+           "MISSING_CHEMICAL_OUTPUT",
+           "RESOURCE_PLANNING" -> true;
       default -> false;
     };
   }

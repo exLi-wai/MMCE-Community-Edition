@@ -12,7 +12,6 @@ import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 import com.lw.modularmachine.machine.recipe.search.CandidateRecipeResource;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource;
-import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 import java.util.ArrayList;
@@ -37,17 +36,7 @@ public final class MeteorExecution {
         RecipeResourceDefinitions.METEOR,
         input -> new OutputPlan(input.ticket(), input.data().output().stream().iterator(), input.instances()),
         inputs -> new Batch(List.of()),
-        new RecipeResourceExecution.Tick<>() {
-          @Override
-          public boolean required(MeteorRecipeData data) {
-            return false;
-          }
-
-          @Override
-          public RecipeResourceExecution.TickResult prepare(StructureService.StructureSubject owner, List<RecipeResourceExecution.Run<MeteorRecipeData>> runs) {
-            throw new IllegalStateException("Meteor launches are completion outputs");
-          }
-        },
+        RecipeResourceExecution.noTick("Meteor launches are completion outputs"),
         (ticket, runs) -> new OutputPlan(
             ticket,
             runs.stream().flatMap(run -> run.data().output().stream()).iterator(),
