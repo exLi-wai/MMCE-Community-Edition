@@ -7,13 +7,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal client-only texture drawing. No pose, shader or input state is
  * retained.
  */
-@ApiStatus.Internal
 public final class GuiTextures {
   /** Pixel regions sampled at their native size from the same texture. */
   public record Atlas(ResourceLocation texture, int width, int height) {

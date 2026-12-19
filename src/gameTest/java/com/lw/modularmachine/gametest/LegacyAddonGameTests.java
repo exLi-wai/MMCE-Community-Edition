@@ -2,14 +2,14 @@ package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.api.recipe.EnvironmentRecipeData;
-import com.lw.modularmachine.api.recipe.EnvironmentRequirement;
-import com.lw.modularmachine.block.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.EmberInputHatchBlockEntity;
-import com.lw.modularmachine.blockentity.LaserInputHatchBlockEntity;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.EmberHatchTier;
+import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRecipeData;
+import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRequirement;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
+import com.lw.modularmachine.blockentity.embers.EmberInputHatchBlockEntity;
+import com.lw.modularmachine.blockentity.mekanism.LaserInputHatchBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.component.EmberHatchTier;
 import com.lw.modularmachine.machine.recipe.resource.environment.EnvironmentRecipeExecution;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -23,8 +23,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import com.lw.modularmachine.integration.botania.SparkManaHatchBlockEntity;
-import com.lw.modularmachine.integration.mekanism.HeatHatchBlockEntity;
+import com.lw.modularmachine.blockentity.botania.SparkManaHatchBlockEntity;
+import com.lw.modularmachine.blockentity.mekanism.HeatHatchBlockEntity;
 import com.lw.modularmachine.machine.recipe.resource.pneumatic.CompressedAirPort;
 import java.util.function.Supplier;
 import me.desht.pneumaticcraft.api.PNCCapabilities;
@@ -170,15 +170,15 @@ public final class LegacyAddonGameTests {
       handler.addAir(32_000);
       var port = (CompressedAirPort) input;
       helper.assertTrue(port.air() == 32_000 && port.volume() == 16_000, "Native pressure and recipe stock differ");
-      port.acquireAirChange(port.air(), -4_000).resolve(false);
+      port.acquireAirChange(port.air(), port.volume(), -4_000).resolve(false);
       helper.assertTrue(handler.getAir() == 32_000, "Air input rollback changed the native stock");
-      port.acquireAirChange(port.air(), -4_000).resolve(true);
+      port.acquireAirChange(port.air(), port.volume(), -4_000).resolve(true);
       helper.assertTrue(handler.getAir() == 28_000, "Air debit was not committed to the native handler");
       var output = (CompressedAirPort) coloredStructure(
           helper,
           "test_compressed_air_output_color",
           MachineRegistries.COMPRESSED_AIR_OUTPUT.get()).hatch();
-      output.acquireAirChange(output.air(), 4_000).resolve(false);
+      output.acquireAirChange(output.air(), output.volume(), 4_000).resolve(false);
       helper.assertTrue(output.air() == 0, "Air output rollback left an uncommitted credit");
     }
     helper.succeed();

@@ -3,44 +3,38 @@ package com.lw.modularmachine.machine.recipe.resource.pneumatic;
 import com.lw.modularmachine.api.recipe.CompressedAirRecipeData;
 import com.lw.modularmachine.api.recipe.CompressedAirRecipeData.Amount;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
-import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class CompressedAirRecipeExecution {
   private CompressedAirRecipeExecution() {
   }
 
   public static void register() {
-    RecipeResourceExecutionRegistry.register(
+    RecipeResourceExecutionRegistry.registerPlannedStart(
         RecipeResourceDefinitions.COMPRESSED_AIR,
-        input -> outputPlan(input.ticket(), Math.multiplyExact(output(input.data()), input.instances())),
+        input -> new AirPlan(input.ticket(), List.of(input.data()).iterator(), input.instances(), Flow.OUTPUT),
         CompressedAirRecipeExecution::prepareStart,
-        new RecipeResourceExecution.Tick<>() {
-          @Override
-          public boolean required(CompressedAirRecipeData data) {
-            return false;
-          }
-
-          @Override
-          public RecipeResourceExecution.TickResult prepare(StructureService.StructureSubject owner, List<RecipeResourceExecution.Run<CompressedAirRecipeData>> runs) {
-            throw new IllegalStateException("Compressed air is not a per-tick resource");
-          }
-        },
+        RecipeResourceExecution.noTick("Compressed air is not a per-tick resource"),
         CompressedAirRecipeExecution::prepareFinish,
         CompressedAirRecipeData::scaled,
         (data, registries) -> {
@@ -50,184 +44,562 @@ public final class CompressedAirRecipeExecution {
         });
   }
 
-  public static boolean available(RecipeExecutionTicket ticket, CompressedAirRecipeData data) {
-    return data.input().isEmpty() || inputs(ticket, List.of(data.input().orElseThrow())) != null;
+  public static RecipeResourceExecution.Output searchInputs(RecipeExecutionTicket ticket, CompressedAirRecipeData data) {
+    return new AirPlan(ticket, List.of(data).iterator(), 1, Flow.INPUT);
   }
 
   public static RecipeResourcePlanning searchOutputs(RecipeExecutionTicket ticket, CompressedAirRecipeData data) {
-    return outputPlan(ticket, output(data));
+    return new AirPlan(ticket, List.of(data).iterator(), 1, Flow.OUTPUT);
   }
 
-  private static PreparedRecipeResource prepareStart(List<RecipeResourceExecution.Input<CompressedAirRecipeData>> inputs) {
-    var claims = new ArrayList<Amount>();
-    try {
-      for (var input : inputs) {
-        var amount = input.data().input();
-        if (amount.isPresent()) {
-          var value = amount.orElseThrow();
-          claims.add(new Amount(value.pressure(), Math.multiplyExact(value.air(), input.instances())));
-        }
-      }
-      return inputs(inputs.getFirst().ticket(), claims);
-    } catch (ArithmeticException overflow) {
-      return null;
-    }
-  }
-
-  private static Map<Float, Long> combine(List<Amount> claims) {
-    var totals = new TreeMap<Float, Long>(Comparator.reverseOrder());
-    for (var claim : claims) {
-      float pressure = claim.pressure() == 0 ? 0 : claim.pressure();
-      totals.merge(pressure, claim.air(), Math::addExact);
-    }
-    return totals;
-  }
-
-  private static PreparedRecipeResource inputs(RecipeExecutionTicket ticket, List<Amount> claims) {
-    if (claims.isEmpty()) {
-      return new Batch(List.of());
-    }
-    var input = MachineRegistries.COMPRESSED_AIR_INPUT;
-    return inputs(ports(ticket, input == null ? null : input.get()), claims);
-  }
-
-  static PreparedRecipeResource inputs(List<CompressedAirPort> ports, List<Amount> claims) {
-    var totals = combine(claims);
-    var initial = new int[ports.size()];
-    var remaining = new int[ports.size()];
-    for (int index = 0; index < ports.size(); index++) {
-      initial[index] = ports.get(index).air();
-      remaining[index] = initial[index];
-    }
-    for (var claim : totals.entrySet()) {
-      long needed = claim.getValue();
-      for (int index = 0; index < ports.size() && needed > 0; index++) {
-        int stock = remaining[index];
-        if (stock <= 0 || stock / (float) ports.get(index).volume() < claim.getKey()) {
-          continue;
-        }
-        int used = (int) Math.min(stock, needed);
-        remaining[index] -= used;
-        needed -= used;
-      }
-      if (needed != 0) {
-        return null;
-      }
-    }
-    var changes = new ArrayList<AirChange>();
-    for (int index = 0; index < ports.size(); index++) {
-      var port = ports.get(index);
-      int before = initial[index];
-      if (before != remaining[index]) {
-        changes.add(new AirChange(port, before, remaining[index] - before));
-      }
-    }
-    return new Batch(changes);
+  static RecipeResourceExecution.Preparation prepareStart(RecipeExecutionTicket ticket, List<CompressedAirRecipeData> frozenData) {
+    return new AirPlan(ticket, frozenData.iterator(), 1, Flow.INPUT);
   }
 
   private static RecipeResourceExecution.Output prepareFinish(RecipeExecutionTicket ticket, List<RecipeResourceExecution.Run<CompressedAirRecipeData>> runs) {
-    long total = 0;
-    try {
-      for (var run : runs) {
-        total = Math.addExact(total, output(run.data()));
+    return new AirPlan(ticket, runs.stream().map(RecipeResourceExecution.Run::data).iterator(), 1, Flow.OUTPUT);
+  }
+
+  /**
+   * Detached endpoint seam; it uses the same budgeted selection as native
+   * planning.
+   */
+  static AirPlan inputs(List<CompressedAirPort> ports, List<Amount> claims) {
+    var declarations = claims.stream().map(amount -> new CompressedAirRecipeData(Optional.of(amount), Optional.empty()))
+        .iterator();
+    return new AirPlan(ports.iterator(), declarations, Flow.INPUT);
+  }
+
+  static AirPlan outputs(List<CompressedAirPort> ports, List<Amount> claims) {
+    var declarations = claims.stream().map(amount -> new CompressedAirRecipeData(Optional.empty(), Optional.of(amount)))
+        .iterator();
+    return new AirPlan(ports.iterator(), declarations, Flow.OUTPUT);
+  }
+
+  private record AirClaim(float pressure, String selector) {
+  }
+
+  private enum Flow {
+    INPUT,
+    OUTPUT
+  }
+
+  private enum Stage {
+    AGGREGATE,
+    PORTS,
+    CLAIM,
+    ALLOCATE,
+    CHANGES
+  }
+
+  private static final class AirStock {
+    private final CompressedAirPort port;
+    private final String selector;
+    private final int index;
+    // The port retains this weakly; planning keeps it live until close().
+    private final Runnable changed;
+    private final CompressedAirPort.Observation observation;
+    private int before;
+    private int volume;
+    private int outputSpace;
+    private boolean current;
+    private boolean dirty;
+    private long allocationGeneration;
+    private long remaining;
+
+    private AirStock(CompressedAirPort port, AirPlan plan, int index, String selector) {
+      this.port = port;
+      this.selector = selector;
+      this.index = index;
+      changed = () -> plan.changed(this);
+      observation = port.observeAirChanges(changed);
+      capture();
+    }
+
+    private boolean capture() {
+      boolean nextCurrent = port.current();
+      int nextBefore = port.air();
+      int nextVolume = port.volume();
+      int nextOutputSpace = port.outputSpace();
+      boolean changed = current != nextCurrent
+          || before != nextBefore
+          || volume != nextVolume
+          || outputSpace != nextOutputSpace;
+      current = nextCurrent;
+      before = nextBefore;
+      volume = nextVolume;
+      outputSpace = nextOutputSpace;
+      return changed;
+    }
+
+    private long remaining(long generation) {
+      if (allocationGeneration != generation) {
+        allocationGeneration = generation;
+        remaining = before;
       }
-    } catch (ArithmeticException overflow) {
-      return new OutputPlan(RecipeResourcePlanning.Status.REJECTED, 0);
+      return remaining;
     }
-    return outputPlan(ticket, total);
   }
 
-  private static long output(CompressedAirRecipeData data) {
-    return data.output().map(Amount::air).orElse(0L);
-  }
+  static final class AirPlan implements RecipeResourceExecution.Output {
+    private final RecipeExecutionTicket source;
+    private final Iterator<CompressedAirRecipeData> declarations;
+    private final int instances;
+    private final Flow flow;
+    private final Iterator<CompressedAirPort> suppliedPorts;
+    private final Map<AirClaim, Long> totals = new TreeMap<>(
+        Comparator.comparing(AirClaim::pressure, Comparator.reverseOrder()).thenComparing(AirClaim::selector));
+    private final List<AirStock> stocks = new ArrayList<>();
+    private final ArrayDeque<AirStock> dirtyStocks = new ArrayDeque<>();
+    private final List<AirChange> changes = new ArrayList<>();
+    private final List<PressureUse> pressureUses = new ArrayList<>();
+    private final Set<CompressedAirPort> distinct = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<CompressedAirPort, Integer> plannedOutputChanges = new IdentityHashMap<>();
+    private Stage stage = Stage.AGGREGATE;
+    private Status status = Status.PENDING;
+    private Block block;
+    private Iterator<BlockPos> positions;
+    private Iterator<Map.Entry<AirClaim, Long>> claims;
+    private Iterator<Amount> rows = Collections.emptyIterator();
+    private String selector = "";
+    private long remaining;
+    private long allocationGeneration;
+    private float pressure;
+    private int cursor;
+    private int retryCursor = -1;
+    private Batch selected;
+    private boolean closed;
 
-  private static OutputPlan outputPlan(RecipeExecutionTicket ticket, long quantity) {
-    var status = outputs(
-        ticket,
-        quantity) == null ? RecipeResourcePlanning.Status.REJECTED : RecipeResourcePlanning.Status.READY;
-    return new OutputPlan(status, quantity);
-  }
+    private AirPlan(RecipeExecutionTicket source, Iterator<CompressedAirRecipeData> declarations, int instances, Flow flow) {
+      this.source = source;
+      this.declarations = declarations;
+      this.instances = instances;
+      this.flow = flow;
+      suppliedPorts = null;
+    }
 
-  private static Batch outputs(RecipeExecutionTicket ticket, long quantity) {
-    if (quantity == 0) {
-      return new Batch(List.of());
+    private AirPlan(Iterator<CompressedAirPort> suppliedPorts, Iterator<CompressedAirRecipeData> declarations, Flow flow) {
+      source = null;
+      this.suppliedPorts = suppliedPorts;
+      this.declarations = declarations;
+      this.flow = flow;
+      instances = 1;
     }
-    var output = MachineRegistries.COMPRESSED_AIR_OUTPUT;
-    var changes = new ArrayList<AirChange>();
-    long remaining = quantity;
-    for (var port : ports(ticket, output == null ? null : output.get())) {
-      int accepted = (int) Math.min(remaining, port.outputSpace());
-      if (accepted > 0) {
-        changes.add(new AirChange(port, port.air(), accepted));
-        remaining -= accepted;
-      }
-      if (remaining == 0) {
-        return new Batch(changes);
-      }
-    }
-    return null;
-  }
 
-  private static List<CompressedAirPort> ports(RecipeExecutionTicket ticket, Block block) {
-    if (block == null) {
-      return List.of();
+    @Override
+    public Status status() {
+      return status;
     }
-    var ports = new ArrayList<CompressedAirPort>();
-    for (var position : ticket.componentPositions(block)) {
-      if (ticket.level().getBlockEntity(position) instanceof CompressedAirPort port) {
-        ports.add(port);
-      }
-    }
-    return ports;
-  }
 
-  private record OutputPlan(Status status, long quantity) implements RecipeResourceExecution.Output {
     @Override
     public Progress advance(int budget) {
-      return new Progress(status, 0);
+      if (source != null) {
+        source.requireServerThread();
+      }
+      if (budget < 0) {
+        throw new IllegalArgumentException("Negative compressed-air planning budget");
+      }
+      int used = 0;
+      while (!closed && status == Status.PENDING && used < budget) {
+        used++;
+        if (!dirtyStocks.isEmpty()) {
+          refreshStock();
+        }
+        // Fold one coalesced stock refresh into this work slice. Notifications
+        // must not consume the entire owner budget while the plan is pending.
+        switch (stage) {
+          case AGGREGATE -> aggregate();
+          case PORTS -> capturePort();
+          case CLAIM -> nextClaim();
+          case ALLOCATE -> allocate();
+          case CHANGES -> change();
+        }
+      }
+
+      return new Progress(status, used);
+    }
+
+    private void aggregate() {
+      if (rows.hasNext()) {
+        var amount = rows.next();
+        try {
+          totals.merge(
+              new AirClaim(flow == Flow.INPUT ? amount.pressure() : 0, amount.selector()),
+              Math.multiplyExact(amount.air(), instances),
+              Math::addExact);
+        } catch (ArithmeticException overflow) {
+          status = Status.REJECTED;
+        }
+      } else if (declarations.hasNext()) {
+        var data = declarations.next();
+        rows = (flow == Flow.INPUT ? data.inputs() : data.outputs()).iterator();
+      } else if (totals.isEmpty()) {
+        ready();
+      } else {
+        stage = Stage.PORTS;
+      }
+    }
+
+    private void capturePort() {
+      CompressedAirPort port;
+      String portSelector = "";
+      if (suppliedPorts != null) {
+        if (!suppliedPorts.hasNext()) {
+          finishCapture();
+          return;
+        }
+        port = suppliedPorts.next();
+      } else {
+        if (positions == null) {
+          var registered = flow == Flow.INPUT ? MachineRegistries.COMPRESSED_AIR_INPUT : MachineRegistries.COMPRESSED_AIR_OUTPUT;
+          if (registered == null) {
+            status = Status.REJECTED;
+          } else {
+            block = registered.get();
+            positions = source.componentPositionCandidates(block);
+          }
+          return;
+        }
+        if (!positions.hasNext()) {
+          finishCapture();
+          return;
+        }
+        var position = positions.next();
+        var chunk = source.level().getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
+        if (chunk == null
+            || !chunk.getBlockState(position).is(block)
+            || !(chunk.getBlockEntity(position) instanceof CompressedAirPort candidate)) {
+          return;
+        }
+        port = candidate;
+        portSelector = source.componentSelector(position);
+      }
+      if (!distinct.add(port)) {
+        return;
+      }
+      stocks.add(new AirStock(port, this, stocks.size(), portSelector));
+    }
+
+    private void finishCapture() {
+      restartAllocation();
+    }
+
+    private void changed(AirStock stock) {
+      if (!closed && status == Status.PENDING && !stock.dirty) {
+        stock.dirty = true;
+        dirtyStocks.addLast(stock);
+      }
+    }
+
+    private void refreshStock() {
+      var stock = dirtyStocks.removeFirst();
+      stock.dirty = false;
+      long allocated = stock.allocationGeneration == allocationGeneration ? (long) stock.before - stock.remaining : 0;
+      boolean snapshotChanged = stock.capture();
+      if (stock.allocationGeneration == allocationGeneration) {
+        // Keep planned debits while updating the amount available to later
+        // pressure claims. Use long because a live reduction can put the
+        // refreshed remainder below the int air value.
+        stock.remaining = (long) stock.before - allocated;
+      }
+      if (snapshotChanged && stage == Stage.ALLOCATE && remaining > 0 && cursor > stock.index) {
+        // Finish the forward scan before revisiting changed endpoints. Every
+        // later refill can schedule another pass without starving later ports.
+        retryCursor = retryCursor < 0 ? stock.index : Math.min(retryCursor, stock.index);
+      }
+    }
+
+    private void restartAllocation() {
+      changes.clear();
+      pressureUses.clear();
+      plannedOutputChanges.clear();
+      // Lazily restore each stock when visited; a change never rescans all ports
+      // just to reset their detached remaining amounts.
+      allocationGeneration++;
+      cursor = 0;
+      retryCursor = -1;
+      claims = totals.entrySet().iterator();
+      stage = Stage.CLAIM;
+    }
+
+    private void nextClaim() {
+      if (claims.hasNext()) {
+        var claim = claims.next();
+        pressure = claim.getKey().pressure();
+        selector = claim.getKey().selector();
+        remaining = claim.getValue();
+        cursor = 0;
+        retryCursor = -1;
+        stage = Stage.ALLOCATE;
+      } else {
+        cursor = 0;
+        if (flow == Flow.INPUT) {
+          stage = Stage.CHANGES;
+        } else {
+          ready();
+        }
+      }
+    }
+
+    private void allocate() {
+      if (remaining > 0 && cursor == stocks.size() && retryCursor >= 0) {
+        cursor = retryCursor;
+        retryCursor = -1;
+      }
+      if (remaining == 0) {
+        stage = Stage.CLAIM;
+      } else if (cursor == stocks.size()) {
+        // A later queued refresh may still make a visited endpoint usable.
+        if (dirtyStocks.isEmpty()) {
+          status = Status.REJECTED;
+        }
+      } else {
+        var stock = stocks.get(cursor++);
+        if (!stock.current || stock.volume <= 0 || !selector.equals(stock.selector)) {
+          return;
+        }
+        if (flow == Flow.OUTPUT) {
+          var changeIndex = plannedOutputChanges.get(stock.port);
+          int planned = changeIndex == null ? 0 : changes.get(changeIndex).delta();
+          int accepted = (int) Math.min(remaining, Math.max(0L, (long) stock.outputSpace - planned));
+          if (accepted > 0) {
+            // Revisited capacity extends the same physical reservation.
+            var change = new AirChange(stock.port, stock.before, stock.volume, planned + accepted);
+            if (changeIndex == null) {
+              plannedOutputChanges.put(stock.port, changes.size());
+              changes.add(change);
+            } else {
+              changes.set(changeIndex, change);
+            }
+            remaining -= accepted;
+          }
+        } else if (stock.remaining(allocationGeneration) > 0 && stock.remaining / (float) stock.volume >= pressure) {
+          int used = (int) Math.min(stock.remaining, remaining);
+          pressureUses.add(new PressureUse(stock.port, pressure, stock.before - stock.remaining, used));
+          stock.remaining -= used;
+          remaining -= used;
+        }
+      }
+    }
+
+    private void change() {
+      if (cursor == stocks.size()) {
+        ready();
+      } else {
+        var stock = stocks.get(cursor++);
+        long left = stock.remaining(allocationGeneration);
+        if (stock.before != left) {
+          changes.add(new AirChange(stock.port, stock.before, stock.volume, Math.toIntExact(left - stock.before)));
+        }
+      }
+    }
+
+    private void ready() {
+      selected = new Batch(List.copyOf(changes), List.copyOf(pressureUses));
+      status = Status.READY;
+    }
+
+    @Override
+    public void close() {
+      if (!closed) {
+        closed = true;
+        stocks.forEach(stock -> stock.observation.close());
+        stocks.clear();
+        dirtyStocks.clear();
+        changes.clear();
+        pressureUses.clear();
+        distinct.clear();
+        plannedOutputChanges.clear();
+        retryCursor = -1;
+        totals.clear();
+      }
+    }
+
+    /** Completed detached test seam; production binds with prepared(fresh). */
+    PreparedRecipeResource selection() {
+      return status == Status.READY && selected.current() ? selected : null;
+    }
+
+    /**
+     * Fresh local witness seam; production additionally fences the source ticket.
+     */
+    PreparedRecipeResource rebindSelection() {
+      return !closed && status == Status.READY && selected != null ? selected.rebind() : null;
     }
 
     @Override
     public PreparedRecipeResource prepared(RecipeExecutionTicket ticket) {
-      return status == Status.READY ? outputs(ticket, quantity) : null;
+      if (closed || source == null || !source.canRebindPreparation(ticket)) {
+        return null;
+      }
+      var rebound = rebindSelection();
+      return rebound instanceof Batch batch && source.canRebindPreparation(ticket) && batch.current() ? batch
+          .bind(ticket) : null;
+    }
+
+    @Override
+    public boolean searchCurrent(RecipeExecutionTicket ticket) {
+      // Search scopes own catalog/owner validity. Rechecking this detached air
+      // witness grants no same-tick authority and must not reselect endpoints.
+      return status == Status.READY && selected != null && selected.current();
     }
   }
 
-  private record AirChange(CompressedAirPort port, int before, int delta) {
+  private record AirChange(CompressedAirPort port, int before, int volume, int delta) {
     private boolean current() {
-      return port.air() == before && (delta < 0 || port.outputSpace() >= delta);
+      return port.current()
+          && port.air() == before
+          && port.volume() == volume
+          && (delta < 0 || port.outputSpace() >= delta);
+    }
+
+    private AirChange rebound() {
+      if (!port.current()) {
+        return null;
+      }
+      int air = port.air();
+      int currentVolume = port.volume();
+      long after = (long) air + delta;
+      if (currentVolume <= 0
+          || after < Integer.MIN_VALUE
+          || after > Integer.MAX_VALUE
+          || delta < 0 && after < 0
+          || delta > 0 && port.outputSpace() < delta) {
+        return null;
+      }
+      var fresh = new AirChange(port, air, currentVolume, delta);
+      return fresh.current() ? fresh : null;
+    }
+  }
+
+  private record PressureUse(CompressedAirPort port, float pressure, long priorUsed, int amount) {
+    private boolean fundedBy(AirChange fresh) {
+      long available = (long) fresh.before() - priorUsed;
+      return port == fresh.port()
+          && fresh.volume() > 0
+          && available >= amount
+          && available / (float) fresh.volume() >= pressure;
     }
   }
 
   private static final class Batch implements PreparedRecipeResource {
     private final RecipeResourceTransaction transaction = new RecipeResourceTransaction();
     private final List<AirChange> changes;
+    private final List<PressureUse> pressureUses;
+    private boolean acquired;
+    private boolean resolved;
+    private boolean committed;
 
-    private Batch(List<AirChange> changes) {
-      this.changes = List.copyOf(changes);
+    private Batch(List<AirChange> changes, List<PressureUse> pressureUses) {
+      this.changes = changes;
+      this.pressureUses = pressureUses;
     }
 
     @Override
     public boolean current() {
-      return changes.stream().allMatch(AirChange::current);
+      return !acquired && !resolved && changes.stream().allMatch(AirChange::current);
+    }
+
+    private PreparedRecipeResource bind(RecipeExecutionTicket ticket) {
+      return new BoundBatch(this, ticket);
+    }
+
+    private Batch rebind() {
+      if (acquired || resolved) {
+        return null;
+      }
+      var current = new IdentityHashMap<CompressedAirPort, AirChange>();
+      var rebound = new ArrayList<AirChange>(changes.size());
+      for (var change : changes) {
+        var fresh = change.rebound();
+        if (fresh == null || current.put(fresh.port(), fresh) != null) {
+          return null;
+        }
+        rebound.add(fresh);
+      }
+      for (var use : pressureUses) {
+        var fresh = current.get(use.port());
+        if (fresh == null || !use.fundedBy(fresh)) {
+          return null;
+        }
+      }
+      var batch = new Batch(List.copyOf(rebound), pressureUses);
+      return batch.current() ? batch : null;
     }
 
     @Override
     public void acquire() {
+      acquireInternal();
+    }
+
+    private void acquireInternal() {
+      if (acquired || resolved || !current()) {
+        throw new IllegalStateException("Stale compressed-air output selection");
+      }
+      acquired = true;
       var phase = transaction.phase();
       for (var change : changes) {
-        phase.enlist(change.port().acquireAirChange(change.before(), change.delta()));
+        if (!change.current()) {
+          throw new IllegalStateException("Compressed-air pressure changed before acquisition");
+        }
+        phase.enlist(change.port().acquireAirChange(change.before(), change.volume(), change.delta()));
       }
     }
 
     @Override
     public void resolve(boolean commit) {
-      transaction.resolve(commit);
+      if (resolved) {
+        throw new IllegalStateException("Compressed-air output selection already resolved");
+      }
+      try {
+        transaction.resolve(commit);
+      } finally {
+        resolved = true;
+        committed = commit;
+      }
     }
 
     @Override
     public void publish() {
-      changes.forEach(change -> change.port().publishAirChange());
+      if (!resolved) {
+        throw new IllegalStateException("Unresolved compressed-air output selection");
+      }
+      if (committed) {
+        changes.forEach(change -> change.port().publishAirChange());
+      }
+    }
+  }
+
+  private static final class BoundBatch implements PreparedRecipeResource {
+    private final Batch selected;
+    private final RecipeExecutionTicket ticket;
+
+    private BoundBatch(Batch selected, RecipeExecutionTicket ticket) {
+      this.selected = selected;
+      this.ticket = ticket;
+    }
+
+    @Override
+    public boolean current() {
+      return selected.current() && ticket.sameTickStampCurrent();
+    }
+
+    @Override
+    public void acquire() {
+      if (!current()) {
+        throw new IllegalStateException("Stale compressed-air output selection");
+      }
+      selected.acquireInternal();
+    }
+
+    @Override
+    public void resolve(boolean commit) {
+      selected.resolve(commit);
+    }
+
+    @Override
+    public void publish() {
+      selected.publish();
     }
   }
 }

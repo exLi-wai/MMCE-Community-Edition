@@ -10,12 +10,10 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * One bounded persisted local stock; keys never share balances, only capacity.
  */
-@ApiStatus.Internal
 public final class KeyedStock {
   private final long capacity;
   private final Map<ResourceLocation, Long> balances = new LinkedHashMap<>();
@@ -48,6 +46,8 @@ public final class KeyedStock {
       inputProofs = Collections.newSetFromMap(new WeakHashMap<>());
     }
     inputProofs.add(proof);
+    var watched = inputProofs;
+    proof.onInvalidation(watched, () -> watched.remove(proof));
   }
 
   public void watchOutput(ReplenishmentProof proof) {
@@ -55,6 +55,8 @@ public final class KeyedStock {
       outputProofs = Collections.newSetFromMap(new WeakHashMap<>());
     }
     outputProofs.add(proof);
+    var watched = outputProofs;
+    proof.onInvalidation(watched, () -> watched.remove(proof));
   }
 
   public void invalidateProofs() {
@@ -66,7 +68,9 @@ public final class KeyedStock {
 
   private static void invalidate(Set<ReplenishmentProof> proofs) {
     if (proofs != null) {
-      proofs.forEach(ReplenishmentProof::invalidate);
+      var watched = List.copyOf(proofs);
+      proofs.clear();
+      watched.forEach(ReplenishmentProof::invalidate);
     }
   }
 

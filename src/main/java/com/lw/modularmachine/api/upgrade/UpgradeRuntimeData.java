@@ -1,5 +1,8 @@
 package com.lw.modularmachine.api.upgrade;
 
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
+import com.lw.modularmachine.util.math.ExactIntegers;
+import dev.latvian.mods.rhino.util.HideFromJS;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -88,7 +91,7 @@ public final class UpgradeRuntimeData {
       Objects.requireNonNull(threadId, "threadId");
       Objects.requireNonNull(definition, "definition");
       Objects.requireNonNull(bus, "bus");
-      if (!threadId.matches("[a-zA-Z0-9_.-]{1,64}") || epoch < 0 || instances < 1 || runs.isEmpty()) {
+      if (!RecipeExecutionOptions.validThreadName(threadId) || epoch < 0 || instances < 1 || runs.isEmpty()) {
         throw new IllegalArgumentException("Invalid runtime upgrade context");
       }
       controller = controller.immutable();
@@ -99,6 +102,11 @@ public final class UpgradeRuntimeData {
   }
 
   public record ItemUpdate(int slot, Optional<UpgradeItemData.Update> data, UpgradeStartCost cost) {
+    public ItemUpdate(Object slot, Optional<UpgradeItemData.Update> data, UpgradeStartCost cost) {
+      this(ExactIntegers.intValueExact(slot, "slot", 0), data, cost);
+    }
+
+    @HideFromJS
     public ItemUpdate {
       Objects.requireNonNull(data, "data");
       Objects.requireNonNull(cost, "cost");
@@ -107,6 +115,11 @@ public final class UpgradeRuntimeData {
       }
     }
 
+    public static ItemUpdate data(Object slot, CompoundTag data) {
+      return data(ExactIntegers.intValueExact(slot, "slot", 0), data);
+    }
+
+    @HideFromJS
     public static ItemUpdate data(int slot, CompoundTag data) {
       return new ItemUpdate(slot, Optional.of(new UpgradeItemData.Update(data)), new UpgradeStartCost(0, 0));
     }

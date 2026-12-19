@@ -31,7 +31,7 @@ public final class TestOutputComponent {
     if (callback != null
         && StackWalker.getInstance().walk(
             frames -> frames.anyMatch(
-                frame -> frame.getClassName().equals(ItemOutputLayout.class.getName())
+                frame -> frame.getClassName().equals(ItemOutputLayout.Planning.class.getName())
                     && frame.getMethodName().equals("prepare")))) {
       ON_OUTPUT_COPY.remove();
       callback.run();

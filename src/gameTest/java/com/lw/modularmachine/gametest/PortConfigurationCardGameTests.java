@@ -1,7 +1,7 @@
 package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.registry.MachineDataComponents;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;

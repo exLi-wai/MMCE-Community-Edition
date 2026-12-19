@@ -1,29 +1,41 @@
 package com.lw.modularmachine.machine.structure;
 
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionReloadListener;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.machine.structure.StructureLevelState.ScriptCleanup;
 import com.lw.modularmachine.api.controller.VerificationState;
-import com.lw.modularmachine.block.FactoryControllerBlock;
-import com.lw.modularmachine.block.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
-import com.lw.modularmachine.machine.controller.MachineControllerScriptDataService;
+import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.controller.MachineEventPublisher;
+import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.smart.SmartInterfaceAssignment;
 import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.machine.selection.RangedSelectionTask;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import com.mojang.logging.LogUtils;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2IntMap;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongList;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,7 +64,6 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHooks;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.slf4j.Logger;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Server-thread ownership, one coalesced request per controller, and budgeted
@@ -64,10 +75,17 @@ public final class StructureService {
   private static final int INLINE_PREPARE_PARTS = 512;
   private static final StructureWorkScheduler WORK_SCHEDULER = new StructureWorkScheduler();
   private static final Map<RecipeManager, String> REJECTED_RELOADS = new WeakHashMap<>();
+  private static final Map<RecipeManager, PendingDefinitions> PENDING_DEFINITIONS = new WeakHashMap<>();
   private static MinecraftServer definitionOwner;
   private static WeakReference<RecipeManager> startupManager = new WeakReference<>(null);
 
   private record Catalog(long epoch, Map<ResourceLocation, MachineDefinition> definitions) {
+  }
+
+  private record PendingDefinitions(
+      MinecraftServer owner,
+      long baseEpoch,
+      Map<ResourceLocation, MachineDefinition> definitions) {
   }
 
   private static volatile Catalog catalog = new Catalog(0, Map.of());
@@ -99,7 +117,6 @@ public final class StructureService {
   /**
    * Read-only context token; querying it never registers or binds a controller.
    */
-  @ApiStatus.Internal
   public static long controllerProjectionRevision(StructureSubject controller) {
     if (!(controller.structureLevel() instanceof ServerLevel level)) {
       throw new IllegalArgumentException("Controller context requires a server level");
@@ -129,6 +146,9 @@ public final class StructureService {
     definitionOwner = server;
     startupManager = new WeakReference<>(server == null ? target : null);
     catalog = next;
+    if (target != null) {
+      PENDING_DEFINITIONS.remove(target);
+    }
     AsyncStructureWork.clearTemplates();
     // Epoch revocation is immediate; expensive rebuilding is deferred to the level
     // queue.
@@ -139,7 +159,48 @@ public final class StructureService {
     }
   }
 
-  static synchronized boolean keepDefinitionsAfterRejection(MinecraftServer server, RecipeManager target, Throwable failure) {
+  /** Internal staging until the matching machine recipe generation validates. */
+  public static synchronized void stageDefinitions(MinecraftServer server, RecipeManager target, Map<ResourceLocation, MachineDefinition> candidate) {
+    if (server != null) {
+      ServerThreadGuard.require(server, "Definition staging");
+    }
+    PENDING_DEFINITIONS.put(target, new PendingDefinitions(server, catalog.epoch(), Map.copyOf(candidate)));
+  }
+
+  /**
+   * Definitions visible to the recipe compiler for this prospective reload only.
+   */
+  public static synchronized Map<ResourceLocation, MachineDefinition> definitionsSnapshot(RecipeManager target) {
+    var pending = PENDING_DEFINITIONS.get(target);
+    return pending == null ? catalog.definitions() : pending.definitions();
+  }
+
+  /** The epoch the matching candidate generation will receive if committed. */
+  public static synchronized long definitionEpoch(RecipeManager target) {
+    var pending = PENDING_DEFINITIONS.get(target);
+    return pending == null ? catalog.epoch() : Math.incrementExact(pending.baseEpoch());
+  }
+
+  /** Commit only after recipe compilation and validation has completed. */
+  public static synchronized void commitStagedDefinitions(MinecraftServer server, RecipeManager target) {
+    var pending = PENDING_DEFINITIONS.get(target);
+    if (pending == null) {
+      return;
+    }
+    if (pending.owner() != server || pending.baseEpoch() != catalog.epoch()) {
+      throw new IllegalStateException("Machine definitions changed while the recipe generation was staged");
+    }
+    replaceDefinitions(server, target, pending.definitions());
+    PENDING_DEFINITIONS.remove(target);
+  }
+
+  /** Drop a candidate when the matching recipe generation is rejected. */
+  public static synchronized void discardStagedDefinitions(RecipeManager target) {
+    PENDING_DEFINITIONS.remove(target);
+  }
+
+  /** Internal rejection handling for the definition reload listener. */
+  public static synchronized boolean keepDefinitionsAfterRejection(MinecraftServer server, RecipeManager target, Throwable failure) {
     if (server == null || definitionOwner != server) {
       return false;
     }
@@ -149,7 +210,6 @@ public final class StructureService {
   }
 
   /** The rejection belongs to the recipe manager prepared by this reload. */
-  @ApiStatus.Internal
   public static synchronized Optional<String> definitionReloadRejection(RecipeManager manager) {
     return Optional.ofNullable(REJECTED_RELOADS.get(manager));
   }
@@ -181,11 +241,19 @@ public final class StructureService {
     if (!liveController(level, controller)) {
       if (previous != null && previous.controller == controller) {
         removeAnchor(state, previous);
+        if (controller instanceof ControllerServices.Host displaced
+            && level.hasChunkAt(controller.structurePosition())
+            && level.getBlockEntity(controller.structurePosition()) != controller) {
+          displaced.retireMachine();
+        }
       }
       return;
     }
     if (previous != null && previous.controller != controller) {
       removeAnchor(state, previous);
+      if (previous.controller instanceof ControllerServices.Host displaced) {
+        displaced.retireMachine();
+      }
     }
     StructureAnchor anchor = state.anchors.computeIfAbsent(key, ignored -> new StructureAnchor(controller));
     if (anchor.turning) {
@@ -289,7 +357,6 @@ public final class StructureService {
    * Resolves the current controller without loading chunks before checking player
    * permissions.
    */
-  @ApiStatus.Internal
   public static TurnResult reorient(ServerLevel level, BlockPos position, MachineOrientation target, ServerPlayer player) {
     Objects.requireNonNull(level, "level");
     Objects.requireNonNull(position, "position");
@@ -461,10 +528,10 @@ public final class StructureService {
       long section = SectionPos.asLong(position);
       long chunk = ChunkPos.asLong(SectionPos.x(section), SectionPos.z(section));
       if (!anchor.dynamicWatches.sections().contains(section)) {
-        state.dynamicSections.computeIfAbsent(section, ignored -> new HashSet<>()).add(anchor);
+        state.dynamicSections.computeIfAbsent(section, ignored -> new ObjectOpenHashSet<>()).add(anchor);
       }
       if (!anchor.dynamicWatches.chunks().contains(chunk)) {
-        state.dynamicChunks.computeIfAbsent(chunk, ignored -> new HashSet<>()).add(anchor);
+        state.dynamicChunks.computeIfAbsent(chunk, ignored -> new ObjectOpenHashSet<>()).add(anchor);
       }
       anchor.dynamicWatches.add(segment, position, contents);
     });
@@ -478,7 +545,7 @@ public final class StructureService {
     return used;
   }
 
-  private static void removeDynamicWatch(Map<Long, Set<StructureAnchor>> index, long key, StructureAnchor anchor) {
+  private static void removeDynamicWatch(Long2ObjectMap<Set<StructureAnchor>> index, long key, StructureAnchor anchor) {
     var watched = index.get(key);
     if (watched != null && watched.remove(anchor) && watched.isEmpty()) {
       index.remove(key);
@@ -581,11 +648,11 @@ public final class StructureService {
     if (anchor.draft != null && anchor.retired == null) {
       Registration draft = anchor.draft;
       while (used < budget && draft.subscribed < draft.sections.size()) {
-        long section = draft.sections.get(draft.subscribed++);
-        state.sections.computeIfAbsent(section, ignored -> new HashSet<>()).add(draft);
+        long section = draft.sections.getLong(draft.subscribed++);
+        state.sections.computeIfAbsent(section, ignored -> new ObjectOpenHashSet<>()).add(draft);
         long chunk = ChunkPos.asLong(SectionPos.x(section), SectionPos.z(section));
-        state.chunks.computeIfAbsent(chunk, ignored -> new HashSet<>()).add(draft);
-        draft.chunkReferences.merge(chunk, 1, Integer::sum);
+        state.chunks.computeIfAbsent(chunk, ignored -> new ObjectOpenHashSet<>()).add(draft);
+        draft.chunkReferences.mergeInt(chunk, 1, Integer::sum);
         used++;
       }
       if (used < budget && draft.subscribed == draft.sections.size()) {
@@ -635,6 +702,7 @@ public final class StructureService {
     if (registration != null && used < budget) {
       used += registration.visuals.advanceWorking(level, budget - used);
     }
+    PatternProductionService.observe(anchor.controller);
     refreshAppearance(anchor.controller);
     MachineEventPublisher.observeStructure(anchor.controller);
     return used;
@@ -681,7 +749,7 @@ public final class StructureService {
       used += registration.visuals.advanceWorking(level, budget);
     }
     while (used < budget && registration.cleaned < registration.subscribed) {
-      long section = registration.sections.get(registration.cleaned++);
+      long section = registration.sections.getLong(registration.cleaned++);
       Set<Registration> watched = state.sections.get(section);
       if (watched != null) {
         watched.remove(registration);
@@ -877,7 +945,12 @@ public final class StructureService {
   public static synchronized void onServerAboutToStart(ServerAboutToStartEvent event) {
     var server = event.getServer();
     // World loading completes the initial reload before a server instance exists.
-    if (startupManager.get() == server.getRecipeManager()) {
+    var manager = server.getRecipeManager();
+    var pending = PENDING_DEFINITIONS.get(manager);
+    if (pending != null && pending.owner() == null) {
+      PENDING_DEFINITIONS.put(manager, new PendingDefinitions(server, pending.baseEpoch(), pending.definitions()));
+    }
+    if (startupManager.get() == manager) {
       definitionOwner = server;
     }
     startupManager.clear();
@@ -911,10 +984,12 @@ public final class StructureService {
   @SubscribeEvent
   public static synchronized void onServerStopped(ServerStoppedEvent event) {
     RangedSelectionTask.stop();
-    LEVELS.values().forEach(StructureLevelState::clear);
+    var retiring = List.copyOf(LEVELS.values());
     LEVELS.clear();
+    retiring.forEach(StructureLevelState::clear);
     AsyncStructureWork.stop();
     REJECTED_RELOADS.clear();
+    PENDING_DEFINITIONS.clear();
     if (definitionOwner == event.getServer()) {
       catalog = new Catalog(Math.incrementExact(catalog.epoch()), Map.of());
       definitionOwner = null;
@@ -972,15 +1047,15 @@ public final class StructureService {
     final StructureModifierTracker modifiers;
     private final int[] interfaceParts;
     private final int[] parallelParts;
-    private final Map<BlockPos, Integer> interfaceIndices;
+    private final Object2IntMap<BlockPos> interfaceIndices;
     final StructureAnchor owner;
     private final long epoch, generation;
-    private final List<Long> sections;
-    private final Map<Long, Integer> chunkReferences = new HashMap<>();
+    private final LongList sections;
+    private final Long2IntMap chunkReferences = new Long2IntOpenHashMap();
     boolean valid = true;
     private boolean published;
     boolean interfacesReady;
-    private Map<Integer, String> interfaceAssignments = Map.of();
+    private Int2ObjectMap<String> interfaceAssignments = Int2ObjectMaps.emptyMap();
     private int subscribed, cleaned;
     final StructureVisualState visuals;
     private long conservativeModifierRevision = Long.MIN_VALUE;
@@ -995,7 +1070,7 @@ public final class StructureService {
       visuals = new StructureVisualState(this);
       epoch = owner.epoch;
       generation = owner.generation;
-      sections = List.copyOf(pattern.sections());
+      sections = new LongArrayList(pattern.sections());
       verifier = prepared.verifier;
       modifiers = prepared.modifiers;
       interfaceParts = prepared.interfaceParts;
@@ -1039,7 +1114,7 @@ public final class StructureService {
 
     private void establishInterfaces(ServerLevel level) {
       var slots = new ArrayList<SmartInterfaceAssignment.Slot>();
-      var interfaces = new HashMap<Integer, SmartInterfaceBlockEntity>();
+      var interfaces = new Int2ObjectOpenHashMap<SmartInterfaceBlockEntity>();
       for (int index : interfaceParts) {
         var position = pattern.position(index);
         if (!level.hasChunkAt(position)
@@ -1057,7 +1132,7 @@ public final class StructureService {
         interfaces.put(index, smart);
       }
       var assignment = SmartInterfaceAssignment.assign(pattern.definition.interfaceTypes(), slots);
-      interfaceAssignments = assignment;
+      interfaceAssignments = Int2ObjectMaps.unmodifiable(new Int2ObjectOpenHashMap<>(assignment));
       for (int index : interfaceParts) {
         interfaces.get(index)
             .establish(controller, pattern.definition.interfaceTypes().get(assignment.get(index)), index);

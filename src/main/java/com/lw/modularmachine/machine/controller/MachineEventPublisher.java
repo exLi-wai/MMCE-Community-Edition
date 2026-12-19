@@ -1,10 +1,15 @@
 package com.lw.modularmachine.machine.controller;
 
+import com.lw.modularmachine.machine.controller.ownership.ControllerOwnershipService;
+import com.lw.modularmachine.machine.controller.ownership.ControllerOwnershipSubject;
+import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.controller.MachineEvents;
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.upgrade.UpgradeNotificationPublisher;
+import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.controller.VerificationState;
@@ -19,12 +24,10 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal immutable dispatch; proposals resolve after all callback gates end.
  */
-@ApiStatus.Internal
 public final class MachineEventPublisher {
   private record Handler(
       Set<MachineEvents.Type> types,
@@ -71,6 +74,11 @@ public final class MachineEventPublisher {
     return activeOwner == owner;
   }
 
+  /** Keep the weak tick fence across a same-instance unload and reload. */
+  public static void forgetStructure(StructureService.StructureSubject owner) {
+    STRUCTURES.remove(owner);
+  }
+
   public static void clear() {
     HANDLERS.clear();
     STRUCTURES.clear();
@@ -104,7 +112,9 @@ public final class MachineEventPublisher {
   }
 
   public static void observeStructure(StructureService.StructureSubject owner) {
-    if (HANDLERS.isEmpty()
+    if (HANDLERS.isEmpty() && !UpgradeNotificationPublisher.hasListeners()
+        || isDispatching()
+        || UpgradeLifecyclePublisher.isDispatchingAny()
         || RecipeLifecyclePublisher.isDispatching()
         || !(owner.structureLevel() instanceof ServerLevel level)
         || !current(owner, level)) {
@@ -129,7 +139,9 @@ public final class MachineEventPublisher {
   }
 
   public static void tick(StructureService.StructureSubject owner, MachineEvents.Type type) {
-    if (HANDLERS.isEmpty()
+    if (HANDLERS.isEmpty() && !UpgradeNotificationPublisher.hasListeners()
+        || isDispatching()
+        || UpgradeLifecyclePublisher.isDispatchingAny()
         || RecipeLifecyclePublisher.isDispatching()
         || !(owner.structureLevel() instanceof ServerLevel level)
         || !current(owner, level)) {
@@ -153,13 +165,33 @@ public final class MachineEventPublisher {
         && level.getBlockEntity(owner.structurePosition()) == owner;
   }
 
+  /**
+   * Internal revalidation of an immutable observation before deferred delivery.
+   */
+  public static boolean matchesStructure(StructureService.StructureSubject owner, MachineEvents.Structure expected) {
+    return owner.structureLevel() instanceof ServerLevel level
+        && current(owner, level)
+        && structure(owner, level).equals(expected);
+  }
+
   private static void dispatch(StructureService.StructureSubject owner, ServerLevel level, MachineEvents.Type type, Optional<MachineEvents.Structure> before, MachineEvents.Structure after) {
     ServerThreadGuard.require(level, "Machine event dispatch");
     var deliveries = HANDLERS.orderedSnapshot().stream().filter(entry -> entry.getValue().types().contains(type))
         .toList();
-    if (deliveries.isEmpty()) {
-      return;
-    }
+    var observedData = MachineControllerScriptDataService.inspect(level, owner.structurePosition());
+    UpgradeNotificationPublisher.machine(
+        owner,
+        new MachineEvents.Context(
+            type,
+            level.dimension().location(),
+            owner.structurePosition(),
+            owner.structureMachineId(),
+            owner instanceof FactoryControllerBlockEntity,
+            level.getGameTime(),
+            before,
+            after,
+            observedData,
+            ControllerOwnershipService.snapshot(level, (ControllerOwnershipSubject) owner)));
     for (var delivery : deliveries) {
       if (!current(owner, level) || HANDLERS.find(delivery.getKey()) != delivery.getValue()) {
         continue;

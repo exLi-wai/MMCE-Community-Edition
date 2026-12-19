@@ -14,13 +14,11 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal codec directory frozen by its first use. The envelope keeps native
  * kind names and wire identities; descriptors encode only the resource value.
  */
-@ApiStatus.Internal
 public final class NetworkResourceCodecs {
   private static final Map<ResourceType, NetworkResourceCodec<?>> REGISTERED = new LinkedHashMap<>();
   private static volatile Map<ResourceType, NetworkResourceCodec<?>> snapshot;

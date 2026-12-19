@@ -3,6 +3,7 @@ package com.lw.modularmachine.registry;
 import com.lw.modularmachine.machine.blueprint.MachineBlueprint;
 import com.lw.modularmachine.machine.configuration.ConfigurationCardData;
 import com.mojang.serialization.Codec;
+import com.lw.modularmachine.machine.factory.FactoryDropState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
@@ -14,6 +15,11 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 public final class MachineDataComponents {
   private static final DeferredRegister<DataComponentType<?>> TYPES = DeferredRegister
       .create(Registries.DATA_COMPONENT_TYPE, "mmcece");
+  public static final DeferredHolder<DataComponentType<?>, DataComponentType<FactoryDropState>> FACTORY_DROP = TYPES
+      .register(
+          "factory_drop_v1",
+          () -> DataComponentType.<FactoryDropState>builder().persistent(FactoryDropState.CODEC)
+              .networkSynchronized(FactoryDropState.STREAM_CODEC).build());
   public static final DeferredHolder<DataComponentType<?>, DataComponentType<ConfigurationCardData>> CONFIGURATION_CARD = TYPES
       .register(
           "configuration_card",

@@ -2,9 +2,9 @@ package com.lw.modularmachine.client.selection;
 
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.block.FactoryControllerBlock;
-import com.lw.modularmachine.block.MachineControllerBlock;
-import com.lw.modularmachine.item.RangedConstructToolItem;
+import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
+import com.lw.modularmachine.item.tool.RangedConstructToolItem;
 import com.lw.modularmachine.machine.selection.PartOverrides;
 import com.lw.modularmachine.machine.selection.RangedSelectionExportFile;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;
@@ -39,13 +39,11 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Internal client design session. Drafts confer no server-side write authority.
  */
-@ApiStatus.Internal
 @EventBusSubscriber(modid = "mmcece", value = Dist.CLIENT)
 public final class RangedSelectionClient {
   public enum Target {

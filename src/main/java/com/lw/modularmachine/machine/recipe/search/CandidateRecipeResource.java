@@ -1,20 +1,17 @@
 package com.lw.modularmachine.machine.recipe.search;
 
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.Output;
+import java.util.List;
+import java.util.function.Predicate;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.search.index.RequiredInputIndex;
-import com.lw.modularmachine.machine.recipe.search.index.RequiredInputQuery;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery;
-import java.util.List;
-import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Per-candidate exact checks for resources with no pure item/key index. */
-@ApiStatus.Internal
 public final class CandidateRecipeResource<D> implements RecipeSearchResource {
   private final ResourceInputQuery query;
   private final RecipeResourceType<D> type;
@@ -25,9 +22,49 @@ public final class CandidateRecipeResource<D> implements RecipeSearchResource {
     this.type = type;
     this.available = available;
     this.outputs = outputs;
-    var entries = catalog.recipes().candidates().stream()
-        .map(candidate -> new RequiredInputIndex.RecipeInputs<String>(candidate.id(), List.of())).toList();
-    query = new RequiredInputQuery<>(new RequiredInputIndex<>(entries), Set.of());
+    query = catalog.recipes().unanchoredInputs();
+  }
+
+  /** Conditions have a typed input witness and no output capacity to reserve. */
+  static <D, P extends Output> RecipeSearchResourceRegistry.Factory condition(RecipeResourceType<D> type, Class<P> witness, BiFunction<RecipeExecutionTicket, D, P> plan) {
+    return catalog -> planned(
+        catalog,
+        type,
+        data -> true,
+        witness,
+        plan,
+        (ticket, data) -> new ResourcePlanningSequence(List.of()));
+  }
+
+  /**
+   * Capture an input witness only for declarations that actually require startup
+   * input.
+   */
+  public static <D, P extends Output> RecipeSearchResource planned(RecipeCatalog catalog, RecipeResourceType<D> type, Predicate<D> needsInput, Class<P> witness, BiFunction<RecipeExecutionTicket, D, P> inputs, BiFunction<RecipeExecutionTicket, D, RecipeResourcePlanning> outputs) {
+    var query = catalog.recipes().unanchoredInputs();
+    return (ticket, resources) -> new Captured() {
+      @Override
+      public ResourceInputQuery inputs() {
+        return query;
+      }
+
+      @Override
+      public RecipeResourcePlanning planInput(String recipeId, MachineRecipe definition) {
+        var data = definition.resourceData().get(type);
+        return needsInput.test(data) ? inputs.apply(ticket, data) : new ResourcePlanningSequence(List.of());
+      }
+
+      @Override
+      public boolean inputCurrent(String recipeId, MachineRecipe definition, RecipeResourcePlanning plan) {
+        return !needsInput.test(definition.resourceData().get(type))
+            || witness.isInstance(plan) && witness.cast(plan).searchCurrent(ticket);
+      }
+
+      @Override
+      public RecipeResourcePlanning outputs(String recipeId, MachineRecipe definition) {
+        return outputs.apply(ticket, definition.resourceData().get(type));
+      }
+    };
   }
 
   @Override

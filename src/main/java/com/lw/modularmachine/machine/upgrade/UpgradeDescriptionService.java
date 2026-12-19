@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.upgrade;
 
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeScriptType;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.upgrade.UpgradeDescriptions;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
@@ -14,15 +16,12 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Server-authored presentation snapshots; no tooltip callback receives a live
  * bus or stack.
  */
-@ApiStatus.Internal
 public final class UpgradeDescriptionService {
-  public static final int MAX_BUS_LINES = 128;
   private record Cached(long epoch, long revision, long bindingRevision, List<String> lines) {
   }
   private static final Map<UpgradeBusBlockEntity, Cached> BUS = new WeakHashMap<>();
@@ -42,10 +41,10 @@ public final class UpgradeDescriptionService {
       return cached.lines();
     }
     var lines = new ArrayList<String>();
-    for (int slot = 0; slot < bus.slotCount() && lines.size() < MAX_BUS_LINES; slot++) {
+    for (int slot = 0; slot < bus.slotCount(); slot++) {
       var stack = bus.inventory().getStackInSlot(slot).copy();
       var next = describe(stack, true, bus.boundMachine().orElse(null), bus.getBlockPos());
-      lines.addAll(next.subList(0, Math.min(next.size(), MAX_BUS_LINES - lines.size())));
+      lines.addAll(next);
     }
     var result = List.copyOf(lines);
     BUS.put(bus, new Cached(catalog.epoch(), bus.upgradeRevision(), bus.bindingRevision(), result));
@@ -56,7 +55,6 @@ public final class UpgradeDescriptionService {
     var server = UpgradeHandlerRegistry.requireServer();
     var catalog = UpgradeCatalogService.snapshot();
     var lines = new ArrayList<String>();
-    int limit = bus ? MAX_BUS_LINES : UpgradeDescriptions.MAX_LINES;
     for (var definition : catalog.matches(stack)) {
       var registered = catalog.types().get(definition.effect().id());
       if (registered == null) {
@@ -66,10 +64,7 @@ public final class UpgradeDescriptionService {
       if (UpgradeCatalogService.snapshot() != catalog) {
         return List.of();
       }
-      lines.addAll(next.subList(0, Math.min(next.size(), limit - lines.size())));
-      if (lines.size() == limit) {
-        break;
-      }
+      lines.addAll(next);
     }
     return List.copyOf(lines);
   }

@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.structure;
 
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters.RegistrySnapshot;
@@ -59,7 +60,7 @@ class StructureChangeRoutingTest {
         (position, part, rule, inverse) -> position.equals(origin.west()) ? CheckResult.MATCH : CheckResult.MISMATCH);
     assertTrue(matcher.matched());
     assertEquals(
-        0L,
+        java.util.Set.of(),
         watches.affected(origin, false),
         "The reserved owner anchor is not a repeated-component dependency");
     if (StructureChangeRouter.observesDynamicChange(origin, origin)) {

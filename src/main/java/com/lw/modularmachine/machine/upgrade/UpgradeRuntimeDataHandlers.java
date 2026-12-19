@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.upgrade;
 
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,10 +12,8 @@ import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData.Phase;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData.Preparer;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData.Context;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData.Update;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal grouping, callback registry and runtime proposal preparation. */
-@ApiStatus.Internal
 public final class UpgradeRuntimeDataHandlers {
   public record Subscription(ResourceLocation handlerId, ResourceLocation definitionId, List<Integer> slots) {
     public Subscription {

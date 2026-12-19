@@ -1,14 +1,12 @@
 package com.lw.modularmachine.integration.mekanism.emi;
 
-import com.lw.modularmachine.api.recipe.ChemicalRequirement;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
 import dev.emi.emi.api.stack.EmiStack;
 import java.util.Optional;
 import mekanism.api.IMekanismAccess;
 import mekanism.api.MekanismAPI;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class MekanismEmiIngredients {
   private MekanismEmiIngredients() {
   }

@@ -1,5 +1,26 @@
 package com.lw.modularmachine.integration.kubejs;
 
+import com.lw.modularmachine.api.upgrade.UpgradeRatio;
+import com.lw.modularmachine.integration.kubejs.lifecycle.KubeJSRecipeLifecycleRegistration;
+import com.lw.modularmachine.integration.kubejs.machine.KubeJSBlockArrayBuilder;
+import com.lw.modularmachine.integration.kubejs.machine.KubeJSFactoryRecipeThread;
+import com.lw.modularmachine.integration.kubejs.machine.KubeJSMachineBuilder;
+import com.lw.modularmachine.integration.kubejs.machine.KubeJSMachineModifier;
+import com.lw.modularmachine.integration.kubejs.machine.KubeJSMachineRegistration;
+import com.lw.modularmachine.integration.kubejs.machine.KubeJSMultiBlockModifierBuilder;
+import com.lw.modularmachine.integration.kubejs.machine.KubeJSStatedMachineComponentBuilder;
+import com.lw.modularmachine.integration.kubejs.recipe.KubeJSIngredientArrayBuilder;
+import com.lw.modularmachine.integration.kubejs.recipe.KubeJSRecipeAdapterBuilder;
+import com.lw.modularmachine.integration.kubejs.recipe.KubeJSRecipeAdapterRegistration;
+import com.lw.modularmachine.integration.kubejs.recipe.KubeJSRecipeBuilder;
+import com.lw.modularmachine.integration.kubejs.recipe.KubeJSRecipeModifierBuilder;
+import com.lw.modularmachine.integration.kubejs.smart.KubeJSSmartInterfaceRegistration;
+import com.lw.modularmachine.integration.kubejs.smart.KubeJSSmartInterfaceType;
+import com.lw.modularmachine.integration.kubejs.upgrade.KubeJSDynamicMachineUpgradeBuilder;
+import com.lw.modularmachine.integration.kubejs.upgrade.KubeJSMachineUpgradeBuilder;
+import com.lw.modularmachine.integration.kubejs.upgrade.KubeJSMachineUpgradeHelper;
+import com.lw.modularmachine.integration.kubejs.upgrade.KubeJSUpgradeDeclarations;
+import com.lw.modularmachine.integration.kubejs.upgrade.KubeJSUpgradeHandlerRegistration;
 import com.lw.modularmachine.api.smart.SmartInterfaceBinding;
 import com.lw.modularmachine.api.controller.ControllerOwnership;
 import com.lw.modularmachine.api.controller.ControllerOwnershipApi;
@@ -15,6 +36,8 @@ import com.lw.modularmachine.api.upgrade.DynamicUpgrades;
 import com.lw.modularmachine.api.upgrade.UpgradeBusData;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents;
+import com.lw.modularmachine.api.upgrade.UpgradeNotifications;
+import com.lw.modularmachine.api.upgrade.UpgradeModifierRule;
 import com.lw.modularmachine.api.upgrade.UpgradeItemData;
 import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
@@ -23,14 +46,13 @@ import com.lw.modularmachine.api.recipe.RecipeRunState;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.recipe.RecipeCommandActions;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.api.recipe.ChemicalRequirement;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.smart.SmartInterfaceEvents;
 import dev.latvian.mods.kubejs.plugin.ClassFilter;
 import dev.latvian.mods.kubejs.script.BindingRegistry;
 import dev.latvian.mods.kubejs.script.ScriptType;
-import org.jetbrains.annotations.ApiStatus;
 import net.minecraft.world.item.crafting.Ingredient;
 import com.lw.modularmachine.api.controller.ControllerPatternQuery;
 import com.lw.modularmachine.api.controller.ControllerPatternSnapshot;
@@ -46,7 +68,6 @@ import com.lw.modularmachine.api.upgrade.UpgradeType;
  * Script names and the explicit allowlist; registration order remains
  * declaration order.
  */
-@ApiStatus.Internal
 final class KubeJSScriptBindings {
   private KubeJSScriptBindings() {
   }
@@ -184,6 +205,8 @@ final class KubeJSScriptBindings {
     filter.allow(DynamicUpgrades.Context.class);
     filter.allow(DynamicUpgrades.Evaluator.class);
     filter.allow(UpgradeEntry.class);
+    filter.allow(UpgradeRatio.class);
+    filter.allow(UpgradeRatio.Display.class);
     filter.allow(UpgradeRecipeChecks.Context.class);
     filter.allow(UpgradeRecipeChecks.Checker.class);
     filter.allow(UpgradeRecipeChecks.Decision.class);
@@ -192,6 +215,10 @@ final class KubeJSScriptBindings {
     filter.allow(UpgradeEvents.RunSnapshot.class);
     filter.allow(UpgradeEvents.Listener.class);
     filter.allow(UpgradeEvents.Type.class);
+    filter.allow(UpgradeNotifications.Context.class);
+    filter.allow(UpgradeNotifications.Type.class);
+    filter.allow(UpgradeNotifications.Listener.class);
+    filter.allow(UpgradeModifierRule.class);
     filter.allow(UpgradeItemData.Context.class);
     filter.allow(UpgradeItemData.Preparer.class);
     filter.allow(UpgradeItemData.Update.class);

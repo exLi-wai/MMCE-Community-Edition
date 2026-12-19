@@ -1,6 +1,5 @@
 package com.lw.modularmachine.blockentity;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.machine.upgrade.UpgradeRuntimeDataHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusDataHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeItemDataHandlers;
@@ -10,21 +9,22 @@ import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.block.UpgradeBusBlock;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.UpgradeBusTier;
+import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusContext;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalog;
-import com.lw.modularmachine.machine.upgrade.UpgradeRestrictions;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
 import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusBinding;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
-import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
-import com.lw.modularmachine.menu.UpgradeBusMenu;
+import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.storage.TransactionalItemStackHandler;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
@@ -67,13 +68,19 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
   private final MachineColorState colorState = new MachineColorState();
   private final TransactionalItemStackHandler inventory;
   private final Map<BlockPos, UpgradeBusBinding> bindings = new LinkedHashMap<>();
+  // Transient notification proofs retain ABA history only while their owner is
+  // live.
+  private final Map<UpgradeBusOwner, Long> ownerBindingRevisions = new WeakHashMap<>();
   private final Map<ResourceLocation, UpgradeBusContext> contexts = new HashMap<>();
   private UpgradeBusContext auditedRuntimeContext;
   private Item[] auditedRuntimeItems;
-  private final Map<BlockPos, UpgradeBusOwner> published = new HashMap<>();
+  // A failed interpretation also needs withdrawals, but a bus can outlive
+  // its controller (including during server shutdown).
+  private final Map<BlockPos, OwnerLink> owners = new HashMap<>();
   private long upgradeRevision, bindingRevision;
   private long definitionsEpoch = -1, lastBindingCheck = Long.MIN_VALUE;
   private UpgradeBusDataHandlers.State customData = UpgradeBusDataHandlers.State.empty();
+  private boolean contextsDirty = true;
   private boolean loading, rebuildingCatalog, lifecycleNotification;
   private CompoundTag unsupportedData;
 
@@ -87,6 +94,16 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
         this::beforeInventoryChange,
         this::onInventoryChanged);
     rebuildContexts();
+  }
+
+  private record OwnerLink(WeakReference<UpgradeBusOwner> reference, boolean published) {
+    OwnerLink(UpgradeBusOwner owner, boolean published) {
+      this(new WeakReference<>(owner), published);
+    }
+
+    UpgradeBusOwner owner() {
+      return reference.get();
+    }
   }
 
   public UpgradeBusTier tier() {
@@ -130,6 +147,23 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     return bindingRevision;
   }
 
+  /**
+   * Internal: capture a per-owner notification proof without establishing a
+   * binding.
+   */
+  public long captureOwnerBindingRevision(UpgradeBusOwner owner) {
+    requireServer();
+    return ownerBindingRevisions.computeIfAbsent(owner, ignored -> 0L);
+  }
+
+  /**
+   * Internal: other owners sharing this inventory do not invalidate this proof.
+   */
+  public long ownerBindingRevision(UpgradeBusOwner owner) {
+    requireServer();
+    return ownerBindingRevisions.getOrDefault(owner, 0L);
+  }
+
   public List<UpgradeBusBinding> bindings() {
     return UpgradeBusBinding.ordered(bindings.values());
   }
@@ -165,6 +199,29 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
         && !inventory.isInTransaction()
         && context.epoch() == UpgradeCatalogService.snapshot().epoch()
         && context.revision() == upgradeRevision;
+  }
+
+  /**
+   * Internal passive source proof. A failed interpretation can still carry
+   * restriction diagnostics. An unbound or busy bus supplies no proof at all.
+   */
+  public UpgradeBusContext staticSource(UpgradeBusOwner owner) {
+    requireServer();
+    var context = contexts.get(owner.machineId());
+
+    if (context == null || !current(context) || !hasOwnerBinding(owner)) {
+      return null;
+    }
+
+    return !context.valid() || publishedTo(owner) ? context : null;
+  }
+
+  /** Internal: binding intent alone does not mean the owner accepted this bus. */
+  public boolean publishedTo(UpgradeBusOwner owner) {
+    requireServer();
+    var link = owners.get(owner.getBlockPos());
+
+    return link != null && link.owner() == owner && link.published();
   }
 
   public UpgradeCatalog upgradeCatalog() {
@@ -213,7 +270,6 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
    * Captured installed definitions for read-only controller callbacks; no lease
    * authority.
    */
-  @ApiStatus.Internal
   public List<UpgradeRestrictions.Installed> observedUpgradeRestrictions(UpgradeBusOwner owner) {
     var server = requireServer();
     var registration = owner.structureRegistration();
@@ -282,6 +338,10 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
 
   public List<UpgradeLifecyclePublisher.Subscription> lifecycleSubscriptions(UpgradeBusOwner factory) {
     return upgradeCatalogValid(factory) ? context(factory).lifecycle() : List.of();
+  }
+
+  public List<com.lw.modularmachine.machine.upgrade.UpgradeNotificationPublisher.Subscription> notificationSubscriptions(UpgradeBusOwner owner) {
+    return upgradeCatalogValid(owner) ? context(owner).notifications() : List.of();
   }
 
   public List<UpgradeLifecyclePublisher.Subscription> lifecycleSubscriptions() {
@@ -511,18 +571,19 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     var next = new UpgradeBusBinding(factory.getBlockPos(), factory.machineId());
     var previous = bindings.get(next.controller());
     if (!next.equals(previous)) {
-      if (bindingRevision == Long.MAX_VALUE || previous == null && bindings.size() >= UpgradeBusBinding.MAX_BINDINGS) {
+      if (bindingRevision == Long.MAX_VALUE) {
         return false;
       }
       withdraw(next.controller());
       bindings.put(next.controller(), next);
       bindingRevision++;
+      advanceOwnerBindingRevision(next.controller());
       setChanged();
       retainContexts();
     }
-    refreshUpgradeDefinitions();
     refreshBinding();
-    return published.get(next.controller()) == factory;
+
+    return publishedTo(factory);
   }
 
   public void unbindOwner(UpgradeBusOwner factory) {
@@ -544,6 +605,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     }
     withdrawAll();
     if (!bindings.isEmpty()) {
+      bindings.keySet().forEach(this::advanceOwnerBindingRevision);
       bindings.clear();
       bindingRevision++;
       setChanged();
@@ -613,13 +675,24 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
         removeBinding(binding.controller());
         continue;
       }
-      if (upgradeCatalogValid(factory) && factory.publishUpgradeBus(this)) {
-        var previous = published.put(binding.controller(), factory);
-        if (previous != null && previous != factory) {
-          previous.withdrawUpgradeBus(this);
-        }
-      } else {
+      var previous = owners.get(binding.controller());
+      if (previous != null && previous.owner() != factory) {
         withdraw(binding.controller());
+        previous = null;
+      }
+      // Repeat publication to restore a controller that reloaded in place.
+      // The receiving owner compares its own proof before marking it dirty.
+      boolean published = upgradeCatalogValid(factory) && factory.publishUpgradeBus(this);
+      if (previous == null || previous.published() != published) {
+        if (previous != null && previous.published()) {
+          withdraw(binding.controller());
+        }
+        owners.put(binding.controller(), new OwnerLink(factory, published));
+        if (previous == null && !published) {
+          // A newly available bus can already be invalid. It never published a
+          // catalog, but it can change a cached missing-source diagnostic.
+          factory.withdrawUpgradeBus(this);
+        }
       }
     }
   }
@@ -629,6 +702,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     if (bindings.containsKey(position) && bindingRevision < Long.MAX_VALUE) {
       bindings.remove(position);
       bindingRevision++;
+      advanceOwnerBindingRevision(position);
       setChanged();
       retainContexts();
     }
@@ -641,6 +715,21 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
         && !inventory.isInTransaction()
         && !RecipeLifecyclePublisher.isDispatching()
         && !SmartInterfaceEventPublisher.isDispatching();
+  }
+
+  private void advanceOwnerBindingRevision(BlockPos position) {
+    ownerBindingRevisions.replaceAll((owner, revision) -> {
+      if (owner.getBlockPos().equals(position) && revision < Long.MAX_VALUE) {
+        return revision + 1;
+      }
+      return revision;
+    });
+  }
+
+  private void invalidateOwnerBindingRevisions() {
+    // Two steps cannot be mistaken for the one admitted initial binding.
+    ownerBindingRevisions
+        .replaceAll((owner, revision) -> revision > Long.MAX_VALUE - 2 ? Long.MAX_VALUE : revision + 2);
   }
 
   private boolean liveBus(ServerLevel server) {
@@ -665,14 +754,15 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
   }
 
   private void withdraw(BlockPos position) {
-    var factory = published.remove(position);
-    if (factory != null) {
-      factory.withdrawUpgradeBus(this);
+    var link = owners.remove(position);
+    var owner = link == null ? null : link.owner();
+    if (owner != null && owner.getLevel() == level && !owner.structureRemoved()) {
+      owner.withdrawUpgradeBus(this);
     }
   }
 
   private void withdrawAll() {
-    for (var position : List.copyOf(published.keySet())) {
+    for (var position : List.copyOf(owners.keySet())) {
       withdraw(position);
     }
   }
@@ -713,8 +803,16 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     return result;
   }
 
+  private void clearContexts() {
+    contextsDirty = true;
+    contexts.clear();
+    auditedRuntimeContext = null;
+    auditedRuntimeItems = null;
+  }
+
   private void retainContexts() {
     contexts.keySet().retainAll(requiredMachines());
+    contextsDirty = true;
   }
 
   private void rebuildContexts() {
@@ -722,6 +820,9 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
       return;
     }
     var definitions = UpgradeCatalogService.snapshot();
+    if (!contextsDirty && definitionsEpoch == definitions.epoch()) {
+      return;
+    }
     definitionsEpoch = definitions.epoch();
     var machines = requiredMachines();
     contexts.keySet().retainAll(machines);
@@ -729,6 +830,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
       var cached = contexts.get(machine);
       return cached != null && cached.revision() == upgradeRevision && cached.epoch() == definitions.epoch();
     })) {
+      contextsDirty = false;
       return;
     }
     rebuildingCatalog = true;
@@ -747,10 +849,11 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
         var context = UpgradeBusContext.compile(definitions, contents, machine, worldPosition, revision, customData);
         if (upgradeRevision != revision || UpgradeCatalogService.snapshot().epoch() != definitions.epoch()) {
           contexts.put(machine, UpgradeBusContext.unavailable(machine, revision, definitions.epoch()));
-          break;
+          return;
         }
         contexts.put(machine, context);
       }
+      contextsDirty = false;
     } finally {
       rebuildingCatalog = false;
     }
@@ -760,7 +863,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     long epoch = UpgradeCatalogService.snapshot().epoch();
     if (definitionsEpoch != epoch) {
       withdrawAll();
-      contexts.clear();
+      clearContexts();
       if (upgradeRevision == Long.MAX_VALUE) {
         return;
       }
@@ -785,11 +888,9 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
   }
 
   private void onInventoryChanged() {
-    auditedRuntimeContext = null;
-    auditedRuntimeItems = null;
     if (!loading && (level == null || !level.isClientSide)) {
       upgradeRevision = Math.incrementExact(upgradeRevision);
-      contexts.clear();
+      clearContexts();
       withdrawAll();
       rebuildContexts();
       setChanged();
@@ -912,7 +1013,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
         customData = beforeData;
       } else {
         upgradeRevision++;
-        contexts.clear();
+        clearContexts();
         committed = true;
       }
       resolved = true;
@@ -952,8 +1053,9 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
   public void setRemoved() {
     if (level instanceof ServerLevel) {
       requireServer();
+      invalidateOwnerBindingRevisions();
       withdrawAll();
-      contexts.clear();
+      clearContexts();
     }
     super.setRemoved();
   }
@@ -962,8 +1064,9 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
   public void onChunkUnloaded() {
     if (level instanceof ServerLevel) {
       requireServer();
+      invalidateOwnerBindingRevisions();
       withdrawAll();
-      contexts.clear();
+      clearContexts();
     }
     super.onChunkUnloaded();
   }
@@ -975,7 +1078,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
 
   @Override
   public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
-    return schemaSupported() ? new UpgradeBusMenu(id, inventory, this) : null;
+    return player.isSpectator() || !schemaSupported() ? null : new UpgradeBusMenu(id, inventory, this);
   }
 
   @Override
@@ -1001,6 +1104,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
   @Override
   protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     beforeInventoryChangeForLoad();
+    invalidateOwnerBindingRevisions();
     boolean live = level instanceof ServerLevel server && liveBus(server);
     long previousRevision = upgradeRevision;
     long previousBindingRevision = bindingRevision;
@@ -1009,7 +1113,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     withdrawAll();
     unsupportedData = null;
     bindings.clear();
-    contexts.clear();
+    clearContexts();
     customData = UpgradeBusDataHandlers.State.empty();
     upgradeRevision = 0;
     bindingRevision = 0;
@@ -1075,7 +1179,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
         }
       }
       bindings.clear();
-      contexts.clear();
+      clearContexts();
     } finally {
       loading = false;
     }
@@ -1108,6 +1212,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     if (lifecycleNotification
         || rebuildingCatalog
         || inventory.isInTransaction()
+        || UpgradeLifecyclePublisher.isDispatchingAny()
         || level instanceof ServerLevel
             && (RecipeLifecyclePublisher.isDispatching() || SmartInterfaceEventPublisher.isDispatching())) {
       throw new IllegalStateException("Upgrade bus load during an active transaction or callback");

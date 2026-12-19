@@ -3,10 +3,8 @@ package com.lw.modularmachine.machine.recipe.search;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import java.util.function.IntFunction;
 import java.util.function.Supplier;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Keeps typed layout results inside the resource adapter. */
-@ApiStatus.Internal
 public final class ResourcePlanningAdapter<K> implements RecipeResourcePlanning {
   private final Supplier<RecipePlanner.Status> status;
   private final IntFunction<RecipePlanner.SearchResult<K>> advance;

@@ -1,11 +1,11 @@
 package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.machine.factory.FactoryThreadState;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
-import com.lw.modularmachine.machine.recipe.RecipeInputMiss;
+import com.lw.modularmachine.machine.recipe.execution.RecipeInputMiss;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;

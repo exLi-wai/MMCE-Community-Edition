@@ -2,20 +2,18 @@ package com.lw.modularmachine.machine.assembly;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.structure.AsyncStructureWork;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.BlockPos;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal main-thread coordinator for detached rules and budgeted platform
  * candidate capture.
  */
-@ApiStatus.Internal
 final class AssemblyPreparation {
   private static final int MAX_CACHE_ENTRIES = 8;
   private static final int MAX_CACHE_PARTS = 1_048_576;

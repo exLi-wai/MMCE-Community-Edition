@@ -16,13 +16,11 @@ import net.minecraft.nbt.LongArrayTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Shared upgrade-domain NBT limits; validation precedes recursive defensive
  * copy.
  */
-@ApiStatus.Internal
 public final class UpgradeDataSnapshots {
   private record Visit(Tag tag, int depth, boolean exit) {
   }

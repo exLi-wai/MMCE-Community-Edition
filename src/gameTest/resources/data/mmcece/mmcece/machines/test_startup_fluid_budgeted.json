@@ -1,0 +1,13 @@
+{
+  "orientation": { "policy": "all_24" },
+  "has_factory": true,
+  "parallelizable": true,
+  "parallel": { "internal": 8, "maximum": 8 },
+  "parts": [
+    { "part_id": "item_in", "offset": [-1, 0, 1], "block": "item_input_bus" },
+    { "part_id": "item_out", "offset": [1, 0, 1], "block": "item_output_bus" },
+    { "part_id": "fluid_feed", "offset": [0, 1, 1], "block": "fluid_input_hatch", "selector": "feed" },
+    { "part_id": "fluid_named", "offset": [1, 1, 1], "block": "fluid_input_hatch", "selector": "feed" },
+    { "part_id": "fluid_other", "offset": [-1, 1, 1], "block": "fluid_input_hatch", "selector": "other" }
+  ]
+}

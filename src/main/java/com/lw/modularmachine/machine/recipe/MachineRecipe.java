@@ -1,20 +1,23 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources.Timing;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.ingredient.StackIdentity;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import net.minecraft.nbt.NbtOps;
+import com.lw.modularmachine.util.NbtText;
 import com.lw.modularmachine.api.recipe.RecipeSelectors;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 import com.lw.modularmachine.api.recipe.ItemAmount;
-import com.lw.modularmachine.api.recipe.ChemicalRecipeData;
-import com.lw.modularmachine.api.recipe.FluidRequirement;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
+import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.TriggeredResourceData;
-import com.lw.modularmachine.machine.smart.SmartInterfaceType;
 import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
@@ -45,21 +48,29 @@ import com.lw.modularmachine.api.recipe.ItemPaymentData;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements;
 import java.util.stream.IntStream;
-import com.lw.modularmachine.api.recipe.ChemicalRequirement;
-import org.jetbrains.annotations.ApiStatus;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
+import java.util.zip.CRC32C;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.network.FriendlyByteBuf;
 
 /**
  * Native data definition. This recipe cannot assemble through a crafting grid
  * or bypass machine admission.
  */
 public final class MachineRecipe implements Recipe<RecipeInput> {
-  private static final int WIRE_VERSION = 20;
+  private static final int WIRE_VERSION = 26;
 
   private record Extras(
       RecipeExecutionOptions executionOptions,
       RecipeScriptOptions scriptOptions,
       IngredientArrayData ingredientArrays,
-      TriggeredResourceData triggeredResources) {
+      TriggeredResourceData triggeredResources,
+      Timing timing) {
+    private Extras(RecipeExecutionOptions executionOptions, RecipeScriptOptions scriptOptions, IngredientArrayData ingredientArrays, TriggeredResourceData triggeredResources) {
+      this(executionOptions, scriptOptions, ingredientArrays, triggeredResources, Timing.DIRECT);
+    }
+
     private static final MapCodec<Extras> CODEC = RecordCodecBuilder
         .mapCodec(
             instance -> instance
@@ -71,6 +82,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
                 .apply(instance, Extras::new));
 
     private Extras {
+      timing.checkSize(triggeredResources.rows().size());
       Objects.requireNonNull(executionOptions, "executionOptions");
       Objects.requireNonNull(scriptOptions, "scriptOptions");
     }
@@ -121,7 +133,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
   private final RecipeSelectors selectors;
   private final List<RecipeResourceRequirements.RequiredPort> requiredPorts;
 
-  static MachineRecipe effective(MachineRecipeDeclaration declaration, int duration, RecipeResources resources, RecipeFailureAction failureAction, boolean parallelized, IngredientArrayData groups, TriggeredResourceData triggers) {
+  static MachineRecipe effective(MachineRecipeDeclaration declaration, int duration, RecipeResources resources, RecipeFailureAction failureAction, boolean parallelized, IngredientArrayData groups, TriggeredResourceData triggers, Timing timing) {
     return new MachineRecipe(
         declaration.machineId(),
         declaration.priority(),
@@ -132,7 +144,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
         declaration.randomSeed(),
         declaration.interfaceInputs(),
         declaration.selectors(),
-        new Extras(declaration.executionOptions(), declaration.scriptOptions(), groups, triggers));
+        new Extras(declaration.executionOptions(), declaration.scriptOptions(), groups, triggers, timing));
   }
 
   MachineRecipe withResourceData(RecipeResources resources, IngredientArrayData groups, TriggeredResourceData triggers) {
@@ -149,7 +161,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
         randomSeed,
         interfaceInputs,
         selectors,
-        new Extras(extras.executionOptions(), extras.scriptOptions(), groups, triggers));
+        new Extras(extras.executionOptions(), extras.scriptOptions(), groups, triggers, extras.timing()));
   }
 
   private MachineRecipe(ResourceLocation machineId, int priority, int duration, RecipeResources resourceData, String failureAction, boolean parallelized, long randomSeed, List<SmartNumberRequirement> interfaceInputs, RecipeSelectors selectors, Extras extras) {
@@ -170,9 +182,6 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
     this.interfaceInputs = List.copyOf(interfaceInputs);
     this.selectors = Objects.requireNonNull(selectors, "selectors");
     extras.scriptOptions().validateRows(inputs().size(), outputs().size());
-    if (interfaceInputs.size() > SmartInterfaceType.MAX_TYPES) {
-      throw new IllegalArgumentException("Unsupported interface requirements/selectors for recipe schema");
-    }
     validateAmounts(inputs());
     validateAmounts(outputs());
     if (inputs().stream().anyMatch(ItemAmount::ignoreOutputCheck)
@@ -185,11 +194,9 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
       throw new IllegalArgumentException("Ignored output capacity is supported only by completion output rows");
     }
     validateResourceIo(resourceData, extras.ingredientArrays(), extras.triggeredResources());
-    var inputs = inputs();
-    if (IntStream.range(1, inputs.size())
-        .anyMatch(row -> inputs.get(row).ignoresComponents() && !itemPayments().allowsItemOnlyMatch(row, inputs.size()))
-        || outputs().stream().anyMatch(ItemAmount::ignoresComponents)) {
-      throw new IllegalArgumentException("Item-only matching requires one item input and exact outputs");
+    if (outputs().stream().anyMatch(ItemAmount::ignoresComponents)
+        || outputs().stream().anyMatch(value -> value.matcher().isPresent())) {
+      throw new IllegalArgumentException("Item outputs require exact matching");
     }
     requiredPorts = RecipeResourceRequirements.declared(this);
   }
@@ -219,12 +226,11 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
   }
 
   private static void validateAmounts(List<ItemAmount> values) {
-    if (values.size() > MachineRecipeJson.MAX_DEMANDS) {
-      throw new IllegalArgumentException("Expected at most 256 item requirements");
-    }
     var totals = new HashMap<StackIdentity, Long>();
     for (var value : values) {
-      if (!value.ignoreOutputCheck()) {
+      // Matcher members are alternatives, so their display prototype is not a
+      // shared exact quantity whose totals can be added here.
+      if (!value.ignoreOutputCheck() && value.matcher().isEmpty()) {
         totals.merge(new StackIdentity(value.ingredientStack(), value.selector()), value.amount(), Math::addExact);
       }
     }
@@ -262,6 +268,10 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
     return extras.ingredientArrays();
   }
 
+  public Timing triggerTiming() {
+    return extras.timing();
+  }
+
   public TriggeredResourceData triggeredResources() {
     return extras.triggeredResources();
   }
@@ -290,12 +300,10 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
    * Startup capacity covers guaranteed outputs; sampled claims are planned at
    * completion.
    */
-  @ApiStatus.Internal
   public List<FluidStack> guaranteedFluidOutputs() {
     return guaranteedFluidOutputRequirements().stream().map(FluidRequirement::stack).toList();
   }
 
-  @ApiStatus.Internal
   public List<FluidRequirement> guaranteedFluidOutputRequirements() {
     return fluidOutputRequirements().stream().filter(output -> output.chance() == 1.0D && !output.ignoreOutputCheck())
         .toList();
@@ -341,7 +349,8 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
     return resourceData.get(RecipeResourceDefinitions.CHEMICAL);
   }
 
-  RecipeCandidate<ItemResourceKey> compile(ResourceLocation id, HolderLookup.Provider registries) {
+  /** Internal cross-package access for recipe orchestration. */
+  public RecipeCandidate<ItemResourceKey> compile(ResourceLocation id, HolderLookup.Provider registries) {
     return new RecipeCandidate<>(
         id.toString(),
         priority,
@@ -367,6 +376,9 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
   }
 
   private static ItemResourceKey inputKey(ItemAmount value, HolderLookup.Provider registries) {
+    if (value.matcher().isPresent()) {
+      return ItemResourceKey.ofMatcher(value.matcher().orElseThrow(), value.selector());
+    }
     var key = ItemResourceKey.of(value.ingredientStack(), registries).withSelector(value.selector());
 
     return value.ignoresComponents() ? key.ignoringComponents() : key;
@@ -420,8 +432,27 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
     if (!(encoded instanceof CompoundTag tag)) {
       throw new IllegalArgumentException("Machine recipe codec did not produce a compound");
     }
+    MachineRecipeJson.transformTooltipLines(tag, NbtText::encodeLines);
     buffer.writeVarInt(WIRE_VERSION);
+    // NeoForge splits the enclosing recipe packet. Frame each declaration so
+    // its decoder cannot consume the following recipe or use its byte budget.
+    int header = buffer.writerIndex();
+    buffer.writeInt(0);
+    buffer.writeInt(0);
+    int start = buffer.writerIndex();
     buffer.writeNbt(tag);
+    int length = buffer.writerIndex() - start;
+    buffer.setInt(header, length);
+    buffer.setInt(header + Integer.BYTES, checksum(buffer, start, length));
+  }
+
+  private static int checksum(ByteBuf buffer, int offset, int length) {
+    var crc = new CRC32C();
+    for (var part : buffer.nioBuffers(offset, length)) {
+      crc.update(part);
+    }
+
+    return (int) crc.getValue();
   }
 
   private static MachineRecipe read(RegistryFriendlyByteBuf buffer) {
@@ -429,12 +460,24 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
       if (buffer.readVarInt() != WIRE_VERSION) {
         throw new DecoderException("Unsupported machine recipe wire schema");
       }
-      var encoded = buffer.readNbt();
-      if (encoded == null) {
-        throw new DecoderException("Missing machine recipe declaration");
+      int length = buffer.readInt();
+      int expected = buffer.readInt();
+      if (length <= 0
+          || length > buffer.readableBytes()
+          || checksum(buffer, buffer.readerIndex(), length) != expected) {
+        throw new DecoderException("Incomplete or corrupt machine recipe frame");
+      }
+      var frame = buffer.readSlice(length);
+      // NBT accounts heap overhead, including list references and map entries.
+      // Keep the depth guard and bound expansion by verified wire bytes.
+      long quota = Math.max(FriendlyByteBuf.DEFAULT_NBT_QUOTA, 32L * length);
+      if (!(FriendlyByteBuf.readNbt(frame, NbtAccounter.create(quota)) instanceof CompoundTag encoded)
+          || frame.isReadable()) {
+        throw new DecoderException("Invalid machine recipe frame");
       }
       var ops = buffer.registryAccess().createSerializationContext(NbtOps.INSTANCE);
 
+      MachineRecipeJson.transformTooltipLines(encoded, NbtText::decodeLines);
       return CODEC.codec().parse(ops, encoded).getOrThrow();
     } catch (RuntimeException invalid) {
       throw new DecoderException("Invalid machine recipe packet", invalid);

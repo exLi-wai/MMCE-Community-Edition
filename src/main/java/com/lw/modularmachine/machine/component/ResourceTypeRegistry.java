@@ -6,13 +6,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal startup identity registry. Registration closes before resource
  * snapshots or wire access.
  */
-@ApiStatus.Internal
 public final class ResourceTypeRegistry {
   private static final List<ResourceType> BUILTINS = List
       .of(ResourceType.ITEM, ResourceType.FLUID, ResourceType.ENERGY, ResourceType.CHEMICAL);
@@ -47,9 +45,6 @@ public final class ResourceTypeRegistry {
   public static synchronized ResourceType register(ResourceType type) {
     if (frozen != null) {
       throw new IllegalStateException("Resource type registration is closed");
-    }
-    if (TYPES.size() >= 256) {
-      throw new IllegalArgumentException("Too many registered resource types");
     }
     if (TYPES.putIfAbsent(type.id(), type) != null) {
       throw new IllegalArgumentException("Duplicate resource type: " + type.id());

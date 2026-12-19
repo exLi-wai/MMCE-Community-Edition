@@ -2,20 +2,18 @@ package com.lw.modularmachine.client.selection;
 
 import com.lw.modularmachine.api.client.preview.PreviewSceneData;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Snapshot;
-import com.lw.modularmachine.network.ProjectionPayloads;
-import com.lw.modularmachine.network.RangedSelectionPayloads.Preview;
+import com.lw.modularmachine.network.assembly.ProjectionPayloads;
+import com.lw.modularmachine.network.selection.RangedSelectionPayloads.Preview;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal client-thread preview assembly retained for the new editor. No
  * receiver is installed; callers retain their last complete scene themselves.
  */
-@ApiStatus.Internal
 public final class RangedSelectionPreviewAssembler {
   private static final int MAX_ENTRIES = 4_194_304;
   private final List<ProjectionPayloads.Entry> incoming = new ArrayList<>();

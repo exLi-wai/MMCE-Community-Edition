@@ -1,15 +1,18 @@
 package com.lw.modularmachine.machine.recipe.resource;
 
+import com.lw.modularmachine.machine.recipe.resource.data.EnergyRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.data.FluidRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.data.ItemRecipeData;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
-import com.lw.modularmachine.api.recipe.ChemicalRecipeData;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.CompressedAirRecipeData;
-import com.lw.modularmachine.api.recipe.EnvironmentRecipeData;
+import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRecipeData;
 import com.lw.modularmachine.api.recipe.EmberRecipeData;
 import com.lw.modularmachine.api.recipe.LaserRecipeData;
 import com.lw.modularmachine.api.recipe.WorldPoolRecipeData;
 import com.lw.modularmachine.api.recipe.MeteorRecipeData;
 import com.lw.modularmachine.api.recipe.KeyedAmountRecipeData;
-import com.lw.modularmachine.api.recipe.ConstellationRecipeData;
+import com.lw.modularmachine.api.recipe.resource.environment.ConstellationRecipeData;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
 import com.lw.modularmachine.machine.component.ResourceTypeRegistry;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
@@ -30,10 +33,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Typed native fields, frozen on first decoding before catalog publication. */
-@ApiStatus.Internal
 public final class RecipeResourceDefinitions {
   private static final Set<String> RESERVED_FIELDS = Set.of(
       "type",
@@ -67,7 +68,7 @@ public final class RecipeResourceDefinitions {
       ItemRecipeData.class,
       ItemRecipeData.CODEC,
       ItemRecipeData.NONE,
-      data -> !data.inputs().isEmpty() || !data.payments().fuels().isEmpty(),
+      data -> !data.inputs().isEmpty(),
       data -> !data.outputs().isEmpty());
   public static final RecipeResourceType<FluidRecipeData> FLUID = new RecipeResourceType<>(
       id("fluid"),
@@ -117,16 +118,16 @@ public final class RecipeResourceDefinitions {
   public static final RecipeResourceType<BufferedAmountRecipeData> MANA = new RecipeResourceType<>(
       id("mana"),
       BufferedAmountRecipeData.class,
-      BufferedAmountRecipeData.codec("mana_input", "mana_output"),
+      BufferedAmountRecipeData.codec("mana_input", "mana_output", true),
       BufferedAmountRecipeData.NONE,
-      data -> data.input() > 0 || data.output() > 0,
-      data -> data.output() > 0);
+      BufferedAmountRecipeData::present,
+      data -> data.output() > 0 || data.outputPerTick() > 0);
   public static final RecipeResourceType<BufferedAmountRecipeData> AURA = new RecipeResourceType<>(
       id("aura"),
       BufferedAmountRecipeData.class,
       BufferedAmountRecipeData.inputCodec("aura_input"),
       BufferedAmountRecipeData.NONE,
-      data -> data.input() > 0 || data.output() > 0,
+      BufferedAmountRecipeData::present,
       data -> false);
 
   public static final RecipeResourceType<BufferedAmountRecipeData> HEAT = new RecipeResourceType<>(
@@ -134,8 +135,8 @@ public final class RecipeResourceDefinitions {
       BufferedAmountRecipeData.class,
       BufferedAmountRecipeData.codec("heat_input", "heat_output"),
       BufferedAmountRecipeData.NONE,
-      data -> data.input() > 0 || data.output() > 0,
-      data -> data.output() > 0);
+      BufferedAmountRecipeData::present,
+      data -> data.output() > 0 || data.outputPerTick() > 0);
 
   public static final RecipeResourceType<CompressedAirRecipeData> COMPRESSED_AIR = new RecipeResourceType<>(
       id("compressed_air"),
@@ -152,10 +153,10 @@ public final class RecipeResourceDefinitions {
   public static final RecipeResourceType<BufferedAmountRecipeData> LIFE_ESSENCE = new RecipeResourceType<>(
       id("life_essence"),
       BufferedAmountRecipeData.class,
-      BufferedAmountRecipeData.codec("life_essence_input", "life_essence_output"),
+      BufferedAmountRecipeData.codec("life_essence_input", "life_essence_output", true),
       BufferedAmountRecipeData.NONE,
-      data -> data.input() > 0 || data.output() > 0,
-      data -> data.output() > 0);
+      BufferedAmountRecipeData::present,
+      data -> data.output() > 0 || data.outputPerTick() > 0);
 
   private static RecipeResourceType<WorldPoolRecipeData> worldPool(String name, String field, boolean hasInput) {
     return new RecipeResourceType<>(
@@ -285,7 +286,6 @@ public final class RecipeResourceDefinitions {
    * Lightweight structural metadata; use without initializing native stack
    * codecs.
    */
-  @ApiStatus.Internal
   public static final class Fields {
     private static final Map<String, ResourceLocation> OWNERS = new LinkedHashMap<>();
     private static final Set<String> BUILTIN_IDS = Set
@@ -327,9 +327,6 @@ public final class RecipeResourceDefinitions {
     }
     if (REGISTERED.containsKey(type.id())) {
       throw new IllegalArgumentException("Duplicate recipe resource definition: " + type.id());
-    }
-    if (REGISTERED.size() >= 256) {
-      throw new IllegalArgumentException("Too many recipe resource definitions");
     }
     // MapCodec keys describe possible fields; composed encoder/decoder codecs
     // can enumerate the same field more than once.

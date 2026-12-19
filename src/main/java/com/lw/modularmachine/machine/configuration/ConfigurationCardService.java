@@ -2,18 +2,18 @@ package com.lw.modularmachine.machine.configuration;
 
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
-import com.lw.modularmachine.machine.factory.FactoryThreadConfiguration;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.blockentity.ParallelControllerBlockEntity;
-import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.PatternMirrorBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.item.ConfigurationCardItem;
 import com.lw.modularmachine.machine.configuration.ConfigurationCardData.Kind;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
-import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineDataComponents;
@@ -39,13 +39,11 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal normal-interaction configuration transfer; never copies a block
  * entity's saved state.
  */
-@ApiStatus.Internal
 @EventBusSubscriber(modid = ModularMachine.MODID)
 public final class ConfigurationCardService {
   private record OwnerSelection(

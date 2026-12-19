@@ -9,12 +9,10 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal typed codecs for the quantity-free value of one network resource.
  */
-@ApiStatus.Internal
 public record NetworkResourceCodec<T extends NetworkPortResource>(
     ResourceType kind,
     Class<T> valueClass,

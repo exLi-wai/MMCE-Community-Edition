@@ -12,10 +12,8 @@ import com.lw.modularmachine.util.Mods;
 import java.util.function.Function;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /** AE2 module registration, including its optional AppMek key bridge. */
-@ApiStatus.Internal
 public final class Ae2Integration {
   private Ae2Integration() {
   }

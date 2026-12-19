@@ -1,0 +1,1 @@
+{"type":"mmcece:machine","machine":"mmcece:test_keyed_waiting_queue","duration":3,"parallelized":false,"priority":10,"inputs":[{"stack":{"id":"minecraft:paper"},"amount":1}],"essentia_input":{"thaumaturge:ignis":7},"outputs":[{"stack":{"id":"minecraft:emerald"},"amount":1}]}

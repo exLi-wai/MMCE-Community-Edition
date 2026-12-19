@@ -8,13 +8,11 @@ import java.util.Objects;
 import java.util.Set;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal registry-aware builder declarations, confined to one descriptor's
  * native fields.
  */
-@ApiStatus.Internal
 public final class RecipeResourceBuilderDeclarations {
   private RecipeResourceBuilderDeclarations() {
   }

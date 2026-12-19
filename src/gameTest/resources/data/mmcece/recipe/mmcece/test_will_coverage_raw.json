@@ -1,0 +1,54 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "neovitae"
+    }
+  ],
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_will_coverage_raw",
+  "duration": 3,
+  "parallelized": false,
+  "energy_per_tick": 4,
+  "inputs": [
+    {
+      "stack": {
+        "id": "minecraft:echo_shard"
+      },
+      "amount": 1
+    }
+  ],
+  "outputs": [
+    {
+      "stack": {
+        "id": "minecraft:diamond"
+      },
+      "amount": 1
+    }
+  ],
+  "fluid_inputs": [
+    {
+      "id": "minecraft:water",
+      "amount": 5
+    }
+  ],
+  "fluid_outputs": [
+    {
+      "id": "minecraft:lava",
+      "amount": 3
+    }
+  ],
+  "will_input": {
+    "type": "raw",
+    "amount": 7000,
+    "multichunk": true,
+    "radius": 4
+  },
+  "will_output": {
+    "type": "raw",
+    "amount": 9000,
+    "multichunk": true,
+    "radius": 4,
+    "limit": 20000
+  }
+}

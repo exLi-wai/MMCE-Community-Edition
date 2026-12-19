@@ -1,13 +1,13 @@
 package com.lw.modularmachine.machine.selection;
 
-import com.lw.modularmachine.item.RangedConstructToolItem;
-import com.lw.modularmachine.machine.structure.MachineDefinitionConfig;
-import com.lw.modularmachine.machine.structure.MachineDefinitionFiles;
-import com.lw.modularmachine.network.RangedSelectionExportPayloads;
-import com.lw.modularmachine.network.RangedSelectionExportPayloads.Begin;
-import com.lw.modularmachine.network.RangedSelectionExportPayloads.Chunk;
-import com.lw.modularmachine.network.RangedSelectionExportPayloads.Reply;
-import com.lw.modularmachine.network.RangedSelectionExportPayloads.State;
+import com.lw.modularmachine.item.tool.RangedConstructToolItem;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionConfig;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionFiles;
+import com.lw.modularmachine.network.selection.RangedSelectionExportPayloads;
+import com.lw.modularmachine.network.selection.RangedSelectionExportPayloads.Begin;
+import com.lw.modularmachine.network.selection.RangedSelectionExportPayloads.Chunk;
+import com.lw.modularmachine.network.selection.RangedSelectionExportPayloads.Reply;
+import com.lw.modularmachine.network.selection.RangedSelectionExportPayloads.State;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -25,14 +25,12 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Server-thread ownership of bounded uploads. Workers only read detached JSON,
  * file snapshots and the cancellation flag; registry capture runs on the
  * server.
  */
-@ApiStatus.Internal
 @EventBusSubscriber(modid = "mmcece")
 public final class RangedSelectionExportService {
   private static final int MAX_SESSIONS = 4;
@@ -53,7 +51,6 @@ public final class RangedSelectionExportService {
     final ServerPlayer player;
     final Begin request;
     final Path directory;
-    final String name;
     final AtomicBoolean active = new AtomicBoolean(true);
     Stage stage = Stage.PREPARING;
     CompletableFuture<?> work;
@@ -61,11 +58,10 @@ public final class RangedSelectionExportService {
     int offset;
     long lastUsed = System.nanoTime();
 
-    Session(ServerPlayer player, Begin request, Path directory, String name) {
+    Session(ServerPlayer player, Begin request, Path directory) {
       this.player = player;
       this.request = request;
       this.directory = directory;
-      this.name = name;
     }
 
     void requireActive() {
@@ -91,11 +87,7 @@ public final class RangedSelectionExportService {
       return;
     }
     try {
-      // The header already contains a normalized stem. Preserve a literal .json
-      // suffix in that stem while reusing the full filename validation.
-      String name = request.append() ? RangedSelectionExportFile
-          .targetName(request.name() + ".json") : RangedSelectionExportFile.baseName(request.name() + ".json");
-      var session = new Session(player, request, MachineDefinitionConfig.directory(), name);
+      var session = new Session(player, request, MachineDefinitionConfig.directory());
       session.work = CompletableFuture.supplyAsync(() -> prepareUpload(session), Util.ioPool());
       SESSIONS.put(player.getUUID(), session);
     } catch (RuntimeException failure) {
@@ -106,7 +98,8 @@ public final class RangedSelectionExportService {
   private static Upload prepareUpload(Session session) {
     session.requireActive();
     try {
-      var target = session.request.append() ? RangedSelectionExportFile.capture(session.directory, session.name) : null;
+      var target = session.request.append() ? RangedSelectionExportFile
+          .capture(session.directory, session.request.name()) : null;
       var bytes = new byte[session.request.totalBytes()];
       session.requireActive();
       return new Upload(bytes, target);
@@ -155,7 +148,7 @@ public final class RangedSelectionExportService {
         session.requireActive();
         try {
           return RangedSelectionExportFile
-              .save(session.directory.resolve("mmcece"), session.name, root, session.active::get);
+              .save(session.directory.resolve("mmcece"), session.request.name(), root, session.active::get);
         } catch (IOException failure) {
           throw new CompletionException(failure);
         }
@@ -207,6 +200,7 @@ public final class RangedSelectionExportService {
         } else {
           var saved = (RangedSelectionExportFile.Saved) session.work.join();
           String path = saved.file().toString();
+          var machine = MachineDefinitionConfig.id(session.directory.relativize(saved.file()));
           String key = session.request.append() ? "append_saved" : "export_saved";
           RangedSelectionExportPayloads.reply(
               session.player,
@@ -216,7 +210,7 @@ public final class RangedSelectionExportService {
                   0,
                   saved.name(),
                   path,
-                  Component.translatable("gui.mmcece.selection." + key, path)));
+                  Component.translatable("gui.mmcece.selection." + key, path, machine.toString())));
           iterator.remove();
         }
       } catch (RuntimeException failure) {

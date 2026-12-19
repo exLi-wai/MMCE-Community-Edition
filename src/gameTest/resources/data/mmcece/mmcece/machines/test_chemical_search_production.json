@@ -1,0 +1,9 @@
+{
+  "orientation": {"policy": "all_24"},
+  "parts": [
+    {"part_id": "aux", "offset": [-1, 0, 1], "block": "chemical_input", "selector": "aux"},
+    {"part_id": "main", "offset": [1, 0, 1], "block": "chemical_input", "selector": "main"},
+    {"part_id": "other", "offset": [0, 1, 1], "block": "chemical_input", "selector": "other"},
+    {"part_id": "output", "offset": [0, -1, 1], "block": "chemical_output"}
+  ]
+}

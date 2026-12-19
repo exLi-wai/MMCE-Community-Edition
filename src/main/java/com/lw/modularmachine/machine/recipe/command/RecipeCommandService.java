@@ -41,15 +41,12 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal post-transaction dispatch, bounded claims and command source checks.
  */
-@ApiStatus.Internal
 @EventBusSubscriber(modid = "mmcece")
 public final class RecipeCommandService {
-  private static final int MAX_ACTIONS = 128;
   private static final ServerCallbackRegistry<Action> JAVA_ACTIONS = new ServerCallbackRegistry<>(() -> {
   });
   private static Map<ResourceLocation, Action> kubejsActions = Map.of();
@@ -69,10 +66,8 @@ public final class RecipeCommandService {
   public static void register(Action action) {
     ServerCallbackRegistry.requireServer();
     Objects.requireNonNull(action, "action");
-    if (kubejsActions.containsKey(action.id())
-        || JAVA_ACTIONS.find(action.id()) == null
-            && JAVA_ACTIONS.snapshot().size() + kubejsActions.size() >= MAX_ACTIONS) {
-      throw new IllegalArgumentException("Duplicate or excessive recipe command registration");
+    if (kubejsActions.containsKey(action.id())) {
+      throw new IllegalArgumentException("Duplicate recipe command ID: " + action.id());
     }
     if (!action.equals(JAVA_ACTIONS.find(action.id()))) {
       JAVA_ACTIONS.register(action.id(), action);
@@ -93,9 +88,6 @@ public final class RecipeCommandService {
       if (JAVA_ACTIONS.find(action.id()) != null || next.putIfAbsent(action.id(), action) != null) {
         throw new IllegalArgumentException("Duplicate recipe command ID: " + action.id());
       }
-    }
-    if (next.size() + JAVA_ACTIONS.snapshot().size() > MAX_ACTIONS) {
-      throw new IllegalArgumentException("Recipe command registration limit exceeded");
     }
     kubejsActions = Map.copyOf(next);
     rebuildRoutes();
@@ -185,7 +177,7 @@ public final class RecipeCommandService {
           var admission = state.enqueue(request);
           changed |= admission != ControllerCommandState.Admission.DUPLICATE;
           if (admission == ControllerCommandState.Admission.REJECTED) {
-            warn(controller, context.tick(), "command queue or marker capacity");
+            warn(controller, context.tick(), "invalid command state");
           }
         } catch (IllegalArgumentException invalid) {
           state.rejected();

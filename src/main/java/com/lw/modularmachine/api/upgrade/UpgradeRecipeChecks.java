@@ -1,5 +1,6 @@
 package com.lw.modularmachine.api.upgrade;
 
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
@@ -37,7 +38,7 @@ public final class UpgradeRecipeChecks {
       Objects.requireNonNull(threadId, "threadId");
       Objects.requireNonNull(upgrades, "upgrades");
       Objects.requireNonNull(recipeData, "recipeData");
-      if (!threadId.matches("[a-zA-Z0-9_.-]{1,64}") || epoch < 0) {
+      if (!RecipeExecutionOptions.validThreadName(threadId) || epoch < 0) {
         throw new IllegalArgumentException("Invalid recipe check context");
       }
       controllerPosition = controllerPosition.immutable();

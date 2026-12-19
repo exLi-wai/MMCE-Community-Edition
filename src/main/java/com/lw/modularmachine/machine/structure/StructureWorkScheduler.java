@@ -5,13 +5,11 @@ import com.lw.modularmachine.machine.structure.StructureService.Registration;
 import com.mojang.logging.LogUtils;
 import net.minecraft.server.level.ServerLevel;
 import org.slf4j.Logger;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Shared work/time budget and round-robin traversal; publication and proof
  * checks stay in the service.
  */
-@ApiStatus.Internal
 final class StructureWorkScheduler {
   private static final Logger LOGGER = LogUtils.getLogger();
 
@@ -31,9 +29,7 @@ final class StructureWorkScheduler {
     int used = StructureService.advanceScriptCleanup(state, level, Math.min(budget, 32), deadline);
     int idle = 0;
     while (used < budget && System.nanoTime() < deadline && !state.queue.isEmpty()) {
-      var iterator = state.queue.iterator();
-      StructureWork work = iterator.next();
-      iterator.remove();
+      StructureWork work = state.queue.removeFirst();
       int slice = Math.min(perController, budget - used);
       int before = used;
       if (work instanceof Registration retired) {

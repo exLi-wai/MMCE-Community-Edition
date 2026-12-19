@@ -1,0 +1,1 @@
+{"type":"mmcece:machine","machine":"mmcece:test_provider_waiting_queue","duration":3,"parallelized":false,"priority":20,"inputs":[{"stack":{"id":"minecraft:iron_ingot"},"amount":1}],"outputs":[{"stack":{"id":"minecraft:diamond"},"amount":1}]}

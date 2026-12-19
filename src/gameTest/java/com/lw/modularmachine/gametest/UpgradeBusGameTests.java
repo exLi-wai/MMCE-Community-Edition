@@ -1,9 +1,9 @@
 package com.lw.modularmachine.gametest;
 
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
-import com.lw.modularmachine.machine.factory.FactoryThreadState.State;
-import com.lw.modularmachine.machine.factory.FactoryThreadState;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadState.State;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -263,7 +263,7 @@ public final class UpgradeBusGameTests {
   }
 
   @GameTest(template = "empty16", batch = "upgrade_bus_lifecycle", timeoutTicks = 100)
-  public static void overflowing_upgrade_sources_gate_starts_and_recover(GameTestHelper helper) {
+  public static void high_speed_upgrade_sources_allow_starts_and_recompute_on_removal(GameTestHelper helper) {
     var origin = helper.absolutePos(new BlockPos(7, 5, 7));
     var machine = ResourceLocation.fromNamespaceAndPath("mmcece", "test_upgrade_bus_pair");
     var factory = buildUpgradeFactory(helper, origin, machine);
@@ -279,10 +279,14 @@ public final class UpgradeBusGameTests {
     first.inventory().setStackInSlot(0, stack.copy());
     second.inventory().setStackInSlot(0, stack.copy());
     factory.serverTick();
+    var combined = factory.scheduler().channels().getFirst();
     helper.assertTrue(
-        factory.scheduler().channels().getFirst().reason() == FactoryThreadState.Reason.CHECK_ERROR
-            && !factory.runState().beginRunStart("upgrade_thread"),
-        "Invalid composed speed did not gate new starts");
+        combined.upgradeSnapshot().speedNumerator() == 16_384
+            && combined.upgradeSnapshot().durationFor(16_385) == 2
+            && combined.reason() != FactoryThreadState.Reason.CHECK_ERROR
+            && factory.runState().beginRunStart("upgrade_thread"),
+        "Two 128x sources should allow new starts at 16384x speed");
+    factory.runState().finishRunStart("upgrade_thread", false);
     second.inventory().setStackInSlot(0, ItemStack.EMPTY);
     factory.serverTick();
     var recovered = factory.scheduler().channels().getFirst();
@@ -290,7 +294,7 @@ public final class UpgradeBusGameTests {
         recovered.upgradeSnapshot().speedNumerator() == 128
             && recovered.reason() != FactoryThreadState.Reason.CHECK_ERROR
             && factory.runState().beginRunStart("upgrade_thread"),
-        "Correcting the source did not recover publication");
+        "Removing the second source did not restore the first source's speed");
     factory.runState().finishRunStart("upgrade_thread", false);
     helper.succeed();
   }

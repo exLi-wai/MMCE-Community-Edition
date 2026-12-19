@@ -2,10 +2,8 @@ package com.lw.modularmachine.machine.selection;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal selection messages, resolved in the receiving client's language. */
-@ApiStatus.Internal
 final class RangedSelectionMessages {
   private RangedSelectionMessages() {
   }
@@ -36,7 +34,12 @@ final class RangedSelectionMessages {
   }
 
   static Component saved(MachineDefinitionFileStore.SaveResult saved, DynamicDefinitionEditor.Result result) {
-    var message = text("saved_detail", saved.file().toString(), result.mainParts(), result.dynamicParts());
+    var message = text(
+        "saved_detail",
+        saved.file().toString(),
+        result.mainParts(),
+        result.dynamicParts(),
+        saved.machine().toString());
     message.append("\n").append(text("excluded_controller", result.excludedController()));
     message.append("\n").append(text("source_hash", saved.sourceHash()));
     message.append("\n").append(text("target_hash", saved.targetHash()));

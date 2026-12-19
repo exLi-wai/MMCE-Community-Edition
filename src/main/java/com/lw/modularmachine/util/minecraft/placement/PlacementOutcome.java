@@ -1,9 +1,6 @@
 package com.lw.modularmachine.util.minecraft.placement;
 
-import org.jetbrains.annotations.ApiStatus;
-
 /** Internal placement results shared by execution and diagnostics. */
-@ApiStatus.Internal
 public enum PlacementOutcome {
   PLACED,
   MISSING,
@@ -18,6 +15,5 @@ public enum PlacementOutcome {
   CHANGED,
   BUSY,
   FLUID_VAPORIZES,
-  FLUID_CONTAINER,
   ERROR
 }

@@ -1,5 +1,9 @@
 package com.lw.modularmachine.machine.structure;
 
+import java.util.BitSet;
+import it.unimi.dsi.fastutil.ints.IntSet;
+import com.lw.modularmachine.machine.structure.definition.DynamicPatternDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.OrientationCompilation;
@@ -13,13 +17,11 @@ import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Rotation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal, budgeted length discovery. A match is only a selection hint: the
  * expanded layout still needs the ordinary structure and modifier proofs.
  */
-@ApiStatus.Internal
 public final class DynamicStructureMatcher {
   private enum Phase {
     START,
@@ -51,10 +53,10 @@ public final class DynamicStructureMatcher {
   private final BlockPos origin;
   private final MachineOrientation orientation;
   private final List<Segment> segments;
-  private final long workingSensitiveSegments;
+  private final BitSet workingSensitiveSegments = new BitSet();
   private final Map<String, Integer> lengths = new LinkedHashMap<>();
   private int segmentIndex, count, cursor;
-  private long pendingSegments;
+  private final BitSet pendingSegments = new BitSet();
   private Phase phase = Phase.START;
   private Failure failure;
 
@@ -72,17 +74,15 @@ public final class DynamicStructureMatcher {
               probes(segment.end(), segment.endCompilation(), orientation)));
     }
     segments = List.copyOf(prepared);
-    long sensitive = 0;
     for (int index = 0; index < segments.size(); index++) {
       var segment = segments.get(index);
       if (watchesWorkingState(segment.start())
           || watchesWorkingState(segment.body())
           || watchesWorkingState(segment.end())) {
-        sensitive |= 1L << index;
+        workingSensitiveSegments.set(index);
       }
     }
-    workingSensitiveSegments = sensitive;
-    pendingSegments = segments.isEmpty() ? 0 : -1L >>> (64 - segments.size());
+    pendingSegments.set(0, segments.size());
   }
 
   private static boolean watchesWorkingState(List<Probe> probes) {
@@ -90,8 +90,11 @@ public final class DynamicStructureMatcher {
         .anyMatch(probe -> CompiledStructure.watchesWorkingState(probe.rule(), probe.part().scriptCondition()));
   }
 
-  boolean watchesWorkingState(long affected) {
-    return (workingSensitiveSegments & affected) != 0;
+  boolean watchesWorkingState(IntSet affected) {
+    for (int index : affected)
+      if (workingSensitiveSegments.get(index))
+        return true;
+    return false;
   }
 
   private static List<Probe> probes(List<MachineDefinition.Part> parts, OrientationCompilation compilation, MachineOrientation orientation) {
@@ -222,8 +225,9 @@ public final class DynamicStructureMatcher {
         return;
       }
       lengths.put(segment.definition().id(), length);
-      pendingSegments &= ~(1L << segmentIndex);
-      segmentIndex = Long.numberOfTrailingZeros(pendingSegments);
+      pendingSegments.clear(segmentIndex);
+      int next = pendingSegments.nextSetBit(segmentIndex + 1);
+      segmentIndex = next < 0 ? pendingSegments.nextSetBit(0) : next;
       count = 0;
       phase = Phase.START;
     }
@@ -233,22 +237,23 @@ public final class DynamicStructureMatcher {
    * Main-thread invalidation keeps completed, independent segments and their
    * rules.
    */
-  long invalidate(long affected) {
-    long all = segments.isEmpty() ? 0 : -1L >>> (64 - segments.size());
-    affected &= all;
-    if (affected == 0) {
-      return 0;
+  BitSet invalidate(IntSet changed) {
+    var affected = new BitSet();
+    for (int index : changed) {
+      if (index >= 0 && index < segments.size())
+        affected.set(index);
     }
-    if (failure != null) {
-      affected |= 1L << segmentIndex;
+    if (affected.isEmpty())
+      return affected;
+    if (failure != null)
+      affected.set(segmentIndex);
+    boolean restart = pendingSegments.isEmpty() || failure != null || affected.get(segmentIndex);
+    for (int index = affected.nextSetBit(0); index >= 0; index = affected.nextSetBit(index + 1)) {
+      lengths.remove(segments.get(index).definition().id());
     }
-    boolean restart = pendingSegments == 0 || failure != null || (affected & (1L << segmentIndex)) != 0;
-    for (long remaining = affected; remaining != 0; remaining &= remaining - 1) {
-      lengths.remove(segments.get(Long.numberOfTrailingZeros(remaining)).definition().id());
-    }
-    pendingSegments |= affected;
+    pendingSegments.or(affected);
     if (restart) {
-      segmentIndex = Long.numberOfTrailingZeros(pendingSegments);
+      segmentIndex = pendingSegments.nextSetBit(0);
       count = 0;
       cursor = 0;
       phase = Phase.START;
@@ -262,7 +267,7 @@ public final class DynamicStructureMatcher {
   }
 
   public boolean complete() {
-    return failure != null || pendingSegments == 0;
+    return failure != null || pendingSegments.isEmpty();
   }
 
   public boolean matched() {

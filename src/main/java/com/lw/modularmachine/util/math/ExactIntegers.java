@@ -1,10 +1,8 @@
 package com.lw.modularmachine.util.math;
 
 import java.math.BigDecimal;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Pure exact integer conversion; callers retain range and error policy. */
-@ApiStatus.Internal
 public final class ExactIntegers {
   private ExactIntegers() {
   }
@@ -14,6 +12,30 @@ public final class ExactIntegers {
    */
   public static boolean unsafeFloatingInteger(Number value) {
     return (value instanceof Double || value instanceof Float) && Math.abs(value.doubleValue()) > 9007199254740991D;
+  }
+
+  /**
+   * Check the original script argument before a language bridge can truncate it.
+   */
+  public static int intValueExact(Object source, String field, int minimum) {
+    final int value;
+    try {
+      if (source instanceof Integer integer) {
+        value = integer;
+      } else if (source instanceof Number number) {
+        value = Math.toIntExact(longValueExact(number));
+      } else if (source instanceof CharSequence text) {
+        value = new BigDecimal(text.toString()).intValueExact();
+      } else {
+        throw new IllegalArgumentException(field + " requires a number or decimal text");
+      }
+    } catch (ArithmeticException | NumberFormatException invalid) {
+      throw new IllegalArgumentException(field + " requires an exact int", invalid);
+    }
+    if (value < minimum) {
+      throw new IllegalArgumentException(field + " must be at least " + minimum);
+    }
+    return value;
   }
 
   /** Preserves decimal parsing, exactness, overflow and null exceptions. */

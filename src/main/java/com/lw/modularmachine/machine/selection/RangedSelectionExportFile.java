@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.selection;
 
+import com.lw.modularmachine.api.DefinitionNames;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -7,20 +8,19 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
-import com.lw.modularmachine.machine.structure.DynamicLayoutValidator;
-import com.lw.modularmachine.machine.structure.DynamicPatternDefinition;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
-import com.lw.modularmachine.machine.structure.MachineDefinitionConfig;
-import com.lw.modularmachine.machine.structure.MachineDefinitionDefaults;
-import com.lw.modularmachine.machine.structure.MachineDefinitionFiles;
-import com.lw.modularmachine.machine.structure.MachineDefinitionParser;
-import com.lw.modularmachine.machine.structure.MachineDefinitionReloadListener;
-import com.lw.modularmachine.machine.structure.MachineDefinitionScripts;
+import com.lw.modularmachine.machine.structure.definition.DynamicLayoutValidator;
+import com.lw.modularmachine.machine.structure.definition.DynamicPatternDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionConfig;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionDefaults;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionFiles;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionReloadListener;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionScripts;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -38,21 +38,37 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Worker-only publication of detached selection declarations and merges into
  * existing exports. Callers must not mutate detached submissions until
  * completion. Cancellation suppliers may only read thread-safe flags.
  */
-@ApiStatus.Internal
 public final class RangedSelectionExportFile {
   private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
   private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT);
-  private static final int MAX_COLLISIONS = 10_000;
-  private static final int MAX_BASE_NAME_LENGTH = 96;
-  private static final int MAX_TARGET_NAME_LENGTH = MAX_BASE_NAME_LENGTH + 1 + Integer.toString(MAX_COLLISIONS)
-      .length();
+  public static final int MAX_BASE_NAME_LENGTH = 96;
+  public static final int MAX_TARGET_NAME_LENGTH = MAX_BASE_NAME_LENGTH + 1 + Long.toString(Long.MAX_VALUE).length();
+
+  public static final int MAX_BASE_INPUT_LENGTH = MAX_BASE_NAME_LENGTH + ".json".length();
+  public static final int MAX_TARGET_INPUT_LENGTH = MAX_TARGET_NAME_LENGTH + ".json".length();
+
+  /**
+   * Validate a normalized wire or filesystem stem without stripping a second
+   * extension.
+   */
+  public static void validateStem(String name, boolean append) {
+    validateName(name, append ? MAX_TARGET_NAME_LENGTH : MAX_BASE_NAME_LENGTH);
+  }
+
+  static String numberedName(String base, long suffix) {
+    validateStem(base, false);
+    if (suffix < 0) {
+      throw new IllegalArgumentException("Invalid filename suffix");
+    }
+
+    return suffix == 0 ? base : base + "_" + suffix;
+  }
 
   public record Saved(Path file, String name) {
   }
@@ -125,21 +141,11 @@ public final class RangedSelectionExportFile {
         }
         output.force(true);
       }
-      for (int collision = 0; collision <= MAX_COLLISIONS; collision++) {
-        String candidate = collision == 0 ? baseName : baseName + "_" + collision;
-        Path file = directory.resolve(candidate + ".json");
-        try {
-          // Publish only complete JSON to the reload directory, without replacing a file.
-          checkActive(active);
-          Files.createLink(file, temporary);
-        } catch (FileAlreadyExistsException occupied) {
-          continue;
-        }
-        published = true;
+      Path file = MachineDefinitionFileStore.publishNewExport(directory, temporary, baseName, active);
+      published = true;
+      String filename = file.getFileName().toString();
 
-        return new Saved(file, candidate);
-      }
-      throw new IOException("Too many exported previews already use this filename");
+      return new Saved(file, filename.substring(0, filename.length() - ".json".length()));
     } finally {
       try {
         Files.deleteIfExists(temporary);
@@ -261,7 +267,7 @@ public final class RangedSelectionExportFile {
         throw new IllegalArgumentException("Expected a dynamic segment ID string");
       }
       String id = identifier.getAsString();
-      if (!id.matches("[a-zA-Z0-9_.-]{1,64}") || !usedIds.add(id)) {
+      if (!DefinitionNames.validLocalId(id) || !usedIds.add(id)) {
         throw new IllegalArgumentException("Invalid or duplicate dynamic segment ID: " + id);
       }
     }
@@ -297,13 +303,15 @@ public final class RangedSelectionExportFile {
 
   private static void validateName(String name, int maxLength) {
     if (name.length() > maxLength
-        || !name.matches("[a-z0-9][a-z0-9_.-]*")
+        || !DefinitionNames.validLabel(name)
+        || !Character.isLetterOrDigit(name.codePointAt(0))
+        || !name.equals(name.toLowerCase(Locale.ROOT))
         || name.contains("..")
         || name.endsWith(".")
         || name.endsWith(".var")
-        || name.split("\\.", 2)[0].matches("con|prn|aux|nul|com[0-9]|lpt[0-9]")) {
+        || name.split("\\.", 2)[0].stripTrailing().matches("con|prn|aux|nul|com[0-9]|lpt[0-9]")) {
       throw new IllegalArgumentException(
-          "Use a filename of 1.." + maxLength + " letters, numbers, dots, underscores or hyphens; paths and reserved names are not allowed");
+          "Use a filename of 1.." + maxLength + " letters, numbers, dots, underscores, hyphens or internal spaces. Paths and reserved names are not allowed");
     }
   }
 

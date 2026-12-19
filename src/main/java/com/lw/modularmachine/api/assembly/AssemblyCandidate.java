@@ -10,7 +10,7 @@ public record AssemblyCandidate(BlockState state, List<String> requiredPropertie
   public AssemblyCandidate {
     Objects.requireNonNull(state, "state");
     requiredProperties = List.copyOf(requiredProperties);
-    if (requiredProperties.size() > 64 || Set.copyOf(requiredProperties).size() != requiredProperties.size()) {
+    if (Set.copyOf(requiredProperties).size() != requiredProperties.size()) {
       throw new IllegalArgumentException("Invalid assembly candidate constraints");
     }
     for (String name : requiredProperties) {

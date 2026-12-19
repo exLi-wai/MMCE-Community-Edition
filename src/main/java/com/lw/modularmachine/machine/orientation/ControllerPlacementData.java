@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.orientation;
 
-import com.lw.modularmachine.machine.recipe.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import java.util.Set;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;

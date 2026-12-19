@@ -9,6 +9,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraft.nbt.NbtOps;
 
 @GameTestHolder("mmcece_adapter")
 @PrefixGameTestTemplate(false)
@@ -52,7 +53,7 @@ public final class MachineRecipeCompilerGameTests {
     var exported = MachineRecipeJson.encode(declaration, registries);
     var restored = MachineRecipeCompiler.compile(MachineRecipeJson.decode(exported, registries));
     helper.assertTrue(recipe.sameDefinition(restored), "Data-pack export changed quantity bounds or catalyst flags");
-    var ops = registries.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE);
+    var ops = registries.createSerializationContext(NbtOps.INSTANCE);
     var encoded = MachineRecipe.CODEC.codec().encodeStart(ops, recipe).getOrThrow();
     helper.assertTrue(
         recipe.sameDefinition(MachineRecipe.CODEC.codec().parse(ops, encoded).getOrThrow()),

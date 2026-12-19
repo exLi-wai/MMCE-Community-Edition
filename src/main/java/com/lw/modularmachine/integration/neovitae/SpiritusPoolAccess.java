@@ -9,9 +9,7 @@ import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.chunk.LevelChunk;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class SpiritusPoolAccess implements WorldPoolExecution.Access {
   @Override
   public WorldPoolExecution.Pool open(ServerLevel level, LevelChunk chunk, BlockPos hatch, String kind) {

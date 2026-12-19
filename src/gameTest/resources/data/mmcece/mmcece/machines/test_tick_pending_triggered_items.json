@@ -1,0 +1,610 @@
+{
+  "parts": [
+    {
+      "part_id": "item_in",
+      "block": "item_input_bus",
+      "offset": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "part_id": "energy_in",
+      "block": "energy_input_hatch",
+      "offset": [
+        0,
+        1,
+        1
+      ]
+    },
+    {
+      "part_id": "item_out_00",
+      "block": "item_output_bus",
+      "offset": [
+        -5,
+        0,
+        2
+      ]
+    },
+    {
+      "part_id": "item_out_01",
+      "block": "item_output_bus",
+      "offset": [
+        -4,
+        0,
+        2
+      ]
+    },
+    {
+      "part_id": "item_out_02",
+      "block": "item_output_bus",
+      "offset": [
+        -3,
+        0,
+        2
+      ]
+    },
+    {
+      "part_id": "item_out_03",
+      "block": "item_output_bus",
+      "offset": [
+        -2,
+        0,
+        2
+      ]
+    },
+    {
+      "part_id": "item_out_04",
+      "block": "item_output_bus",
+      "offset": [
+        -1,
+        0,
+        2
+      ]
+    },
+    {
+      "part_id": "item_out_05",
+      "block": "item_output_bus",
+      "offset": [
+        0,
+        0,
+        2
+      ]
+    },
+    {
+      "part_id": "item_out_06",
+      "block": "item_output_bus",
+      "offset": [
+        1,
+        0,
+        2
+      ]
+    },
+    {
+      "part_id": "item_out_07",
+      "block": "item_output_bus",
+      "offset": [
+        2,
+        0,
+        2
+      ]
+    },
+    {
+      "part_id": "item_out_08",
+      "block": "item_output_bus",
+      "offset": [
+        3,
+        0,
+        2
+      ]
+    },
+    {
+      "part_id": "item_out_09",
+      "block": "item_output_bus",
+      "offset": [
+        4,
+        0,
+        2
+      ]
+    },
+    {
+      "part_id": "item_out_10",
+      "block": "item_output_bus",
+      "offset": [
+        5,
+        0,
+        2
+      ]
+    },
+    {
+      "part_id": "item_out_11",
+      "block": "item_output_bus",
+      "offset": [
+        -5,
+        0,
+        3
+      ]
+    },
+    {
+      "part_id": "item_out_12",
+      "block": "item_output_bus",
+      "offset": [
+        -4,
+        0,
+        3
+      ]
+    },
+    {
+      "part_id": "item_out_13",
+      "block": "item_output_bus",
+      "offset": [
+        -3,
+        0,
+        3
+      ]
+    },
+    {
+      "part_id": "item_out_14",
+      "block": "item_output_bus",
+      "offset": [
+        -2,
+        0,
+        3
+      ]
+    },
+    {
+      "part_id": "item_out_15",
+      "block": "item_output_bus",
+      "offset": [
+        -1,
+        0,
+        3
+      ]
+    },
+    {
+      "part_id": "item_out_16",
+      "block": "item_output_bus",
+      "offset": [
+        0,
+        0,
+        3
+      ]
+    },
+    {
+      "part_id": "item_out_17",
+      "block": "item_output_bus",
+      "offset": [
+        1,
+        0,
+        3
+      ]
+    },
+    {
+      "part_id": "item_out_18",
+      "block": "item_output_bus",
+      "offset": [
+        2,
+        0,
+        3
+      ]
+    },
+    {
+      "part_id": "item_out_19",
+      "block": "item_output_bus",
+      "offset": [
+        3,
+        0,
+        3
+      ]
+    },
+    {
+      "part_id": "item_out_20",
+      "block": "item_output_bus",
+      "offset": [
+        4,
+        0,
+        3
+      ]
+    },
+    {
+      "part_id": "item_out_21",
+      "block": "item_output_bus",
+      "offset": [
+        5,
+        0,
+        3
+      ]
+    },
+    {
+      "part_id": "item_out_22",
+      "block": "item_output_bus",
+      "offset": [
+        -5,
+        0,
+        4
+      ]
+    },
+    {
+      "part_id": "item_out_23",
+      "block": "item_output_bus",
+      "offset": [
+        -4,
+        0,
+        4
+      ]
+    },
+    {
+      "part_id": "item_out_24",
+      "block": "item_output_bus",
+      "offset": [
+        -3,
+        0,
+        4
+      ]
+    },
+    {
+      "part_id": "item_out_25",
+      "block": "item_output_bus",
+      "offset": [
+        -2,
+        0,
+        4
+      ]
+    },
+    {
+      "part_id": "item_out_26",
+      "block": "item_output_bus",
+      "offset": [
+        -1,
+        0,
+        4
+      ]
+    },
+    {
+      "part_id": "item_out_27",
+      "block": "item_output_bus",
+      "offset": [
+        0,
+        0,
+        4
+      ]
+    },
+    {
+      "part_id": "item_out_28",
+      "block": "item_output_bus",
+      "offset": [
+        1,
+        0,
+        4
+      ]
+    },
+    {
+      "part_id": "item_out_29",
+      "block": "item_output_bus",
+      "offset": [
+        2,
+        0,
+        4
+      ]
+    },
+    {
+      "part_id": "item_out_30",
+      "block": "item_output_bus",
+      "offset": [
+        3,
+        0,
+        4
+      ]
+    },
+    {
+      "part_id": "item_out_31",
+      "block": "item_output_bus",
+      "offset": [
+        4,
+        0,
+        4
+      ]
+    },
+    {
+      "part_id": "item_out_32",
+      "block": "item_output_bus",
+      "offset": [
+        5,
+        0,
+        4
+      ]
+    },
+    {
+      "part_id": "item_out_33",
+      "block": "item_output_bus",
+      "offset": [
+        -5,
+        0,
+        5
+      ]
+    },
+    {
+      "part_id": "item_out_34",
+      "block": "item_output_bus",
+      "offset": [
+        -4,
+        0,
+        5
+      ]
+    },
+    {
+      "part_id": "item_out_35",
+      "block": "item_output_bus",
+      "offset": [
+        -3,
+        0,
+        5
+      ]
+    },
+    {
+      "part_id": "item_out_36",
+      "block": "item_output_bus",
+      "offset": [
+        -2,
+        0,
+        5
+      ]
+    },
+    {
+      "part_id": "item_out_37",
+      "block": "item_output_bus",
+      "offset": [
+        -1,
+        0,
+        5
+      ]
+    },
+    {
+      "part_id": "item_out_38",
+      "block": "item_output_bus",
+      "offset": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "part_id": "item_out_39",
+      "block": "item_output_bus",
+      "offset": [
+        1,
+        0,
+        5
+      ]
+    },
+    {
+      "part_id": "item_out_40",
+      "block": "item_output_bus",
+      "offset": [
+        2,
+        0,
+        5
+      ]
+    },
+    {
+      "part_id": "item_out_41",
+      "block": "item_output_bus",
+      "offset": [
+        3,
+        0,
+        5
+      ]
+    },
+    {
+      "part_id": "item_out_42",
+      "block": "item_output_bus",
+      "offset": [
+        4,
+        0,
+        5
+      ]
+    },
+    {
+      "part_id": "item_out_43",
+      "block": "item_output_bus",
+      "offset": [
+        5,
+        0,
+        5
+      ]
+    },
+    {
+      "part_id": "item_out_44",
+      "block": "item_output_bus",
+      "offset": [
+        -5,
+        0,
+        6
+      ]
+    },
+    {
+      "part_id": "item_out_45",
+      "block": "item_output_bus",
+      "offset": [
+        -4,
+        0,
+        6
+      ]
+    },
+    {
+      "part_id": "item_out_46",
+      "block": "item_output_bus",
+      "offset": [
+        -3,
+        0,
+        6
+      ]
+    },
+    {
+      "part_id": "item_out_47",
+      "block": "item_output_bus",
+      "offset": [
+        -2,
+        0,
+        6
+      ]
+    },
+    {
+      "part_id": "item_out_48",
+      "block": "item_output_bus",
+      "offset": [
+        -1,
+        0,
+        6
+      ]
+    },
+    {
+      "part_id": "item_out_49",
+      "block": "item_output_bus",
+      "offset": [
+        0,
+        0,
+        6
+      ]
+    },
+    {
+      "part_id": "item_out_50",
+      "block": "item_output_bus",
+      "offset": [
+        1,
+        0,
+        6
+      ]
+    },
+    {
+      "part_id": "item_out_51",
+      "block": "item_output_bus",
+      "offset": [
+        2,
+        0,
+        6
+      ]
+    },
+    {
+      "part_id": "item_out_52",
+      "block": "item_output_bus",
+      "offset": [
+        3,
+        0,
+        6
+      ]
+    },
+    {
+      "part_id": "item_out_53",
+      "block": "item_output_bus",
+      "offset": [
+        4,
+        0,
+        6
+      ]
+    },
+    {
+      "part_id": "item_out_54",
+      "block": "item_output_bus",
+      "offset": [
+        5,
+        0,
+        6
+      ]
+    },
+    {
+      "part_id": "item_out_55",
+      "block": "item_output_bus",
+      "offset": [
+        -5,
+        0,
+        7
+      ]
+    },
+    {
+      "part_id": "item_out_56",
+      "block": "item_output_bus",
+      "offset": [
+        -4,
+        0,
+        7
+      ]
+    },
+    {
+      "part_id": "item_out_57",
+      "block": "item_output_bus",
+      "offset": [
+        -3,
+        0,
+        7
+      ]
+    },
+    {
+      "part_id": "item_out_58",
+      "block": "item_output_bus",
+      "offset": [
+        -2,
+        0,
+        7
+      ]
+    },
+    {
+      "part_id": "item_out_59",
+      "block": "item_output_bus",
+      "offset": [
+        -1,
+        0,
+        7
+      ]
+    },
+    {
+      "part_id": "item_out_60",
+      "block": "item_output_bus",
+      "offset": [
+        0,
+        0,
+        7
+      ]
+    },
+    {
+      "part_id": "item_out_61",
+      "block": "item_output_bus",
+      "offset": [
+        1,
+        0,
+        7
+      ]
+    },
+    {
+      "part_id": "item_out_62",
+      "block": "item_output_bus",
+      "offset": [
+        2,
+        0,
+        7
+      ]
+    },
+    {
+      "part_id": "item_out_63",
+      "block": "item_output_bus",
+      "offset": [
+        3,
+        0,
+        7
+      ]
+    },
+    {
+      "part_id": "item_out_64",
+      "block": "item_output_bus",
+      "offset": [
+        4,
+        0,
+        7
+      ]
+    }
+  ],
+  "orientation": {
+    "policy": "all_24"
+  }
+}

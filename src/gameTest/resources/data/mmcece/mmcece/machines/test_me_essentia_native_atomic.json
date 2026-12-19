@@ -1,0 +1,14 @@
+{
+  "orientation": {"policy": "all_24"},
+  "has_factory": true,
+  "parallelizable": false,
+  "parts": [
+    {"part_id": "item_in", "offset": [-1, 0, 1], "block": "item_input_bus"},
+    {"part_id": "item_out", "offset": [1, 0, 1], "block": "item_output_bus"},
+    {"part_id": "fluid_in", "offset": [0, 1, 1], "block": "fluid_input_hatch"},
+    {"part_id": "fluid_out", "offset": [0, -1, 1], "block": "fluid_output_hatch"},
+    {"part_id": "energy_in", "offset": [-1, 1, 1], "block": "energy_input_hatch"},
+    {"part_id": "essentia_in", "offset": [-2, 1, 1], "block": "mmcece:me_essentia_stock_bus"},
+    {"part_id": "essentia_out", "offset": [2, 1, 1], "block": "mmcece:essentia_output_hatch"}
+  ]
+}

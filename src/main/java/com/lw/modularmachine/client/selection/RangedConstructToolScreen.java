@@ -1,8 +1,8 @@
 package com.lw.modularmachine.client.selection;
 
-import com.lw.modularmachine.client.preview.MachinePreviewDefinition;
-import com.lw.modularmachine.client.preview.StructurePreviewPanel;
-import com.lw.modularmachine.client.preview.StructurePreviewScreen;
+import com.lw.modularmachine.client.preview.model.MachinePreviewDefinition;
+import com.lw.modularmachine.client.preview.screen.StructurePreviewPanel;
+import com.lw.modularmachine.client.preview.screen.StructurePreviewScreen;
 import com.lw.modularmachine.client.selection.RangedSelectionClient.Target;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Design;
@@ -16,10 +16,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Client design draft and selected-world preview using the shared viewer. */
-@ApiStatus.Internal
 public final class RangedConstructToolScreen extends StructurePreviewScreen {
 
   private final ItemStack icon = new ItemStack(MachineRegistries.RANGED_CONSTRUCT_TOOL.get());

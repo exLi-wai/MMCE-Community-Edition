@@ -1,16 +1,14 @@
 package com.lw.modularmachine.machine.recipe.search;
 
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Shared capacity policy for start admission and paid output planning. Zero
  * entries are deliberate.
  */
-@ApiStatus.Internal
 public record ItemSlotDomain(int capacity, String selector, boolean bulk) {
   public int capacityFor(ItemResourceKey key) {
     return bulk ? capacity : Math.min(capacity, key.maxStackSize());

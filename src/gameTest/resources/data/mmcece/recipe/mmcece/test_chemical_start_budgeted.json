@@ -1,0 +1,10 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_chemical_start_budgeted",
+  "duration": 100,
+  "parallelized": false,
+  "random_seed": 918273,
+  "inputs": [{"stack": {"id": "minecraft:dirt"}, "amount": 1}],
+  "outputs": [{"stack": {"id": "minecraft:stone"}, "amount": 1}],
+  "chemicals": {"inputs": [{"chemical": "mekanism:hydrogen", "amount": 2, "selector": "feed"}]}
+}

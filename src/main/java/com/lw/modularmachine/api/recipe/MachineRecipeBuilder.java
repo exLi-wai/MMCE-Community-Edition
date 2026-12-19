@@ -1,11 +1,17 @@
 package com.lw.modularmachine.api.recipe;
 
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
+import com.lw.modularmachine.api.recipe.resource.environment.ConstellationRecipeData;
+import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRecipeData;
+import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRequirement;
+import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
-import com.lw.modularmachine.machine.recipe.resource.ItemRecipeData;
-import com.lw.modularmachine.machine.recipe.resource.FluidRecipeData;
-import com.lw.modularmachine.machine.recipe.resource.EnergyRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.data.ItemRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.data.FluidRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.data.EnergyRecipeData;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceBuilderDeclarations;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
@@ -33,6 +39,7 @@ public final class MachineRecipeBuilder {
   private final int duration;
   private final List<ItemAmount> inputs = new ArrayList<>();
   private final List<ItemAmount> outputs = new ArrayList<>();
+  private final List<IngredientArrayData.Group> ingredientInputs = new ArrayList<>();
   private final List<FluidRequirement> fluidInputs = new ArrayList<>();
   private final List<FluidRequirement> fluidOutputs = new ArrayList<>();
   private final List<ChemicalRequirement> chemicalInputs = new ArrayList<>();
@@ -214,20 +221,44 @@ public final class MachineRecipeBuilder {
   }
 
   public MachineRecipeBuilder itemInput(ItemStack stack, long amount, double chance, String selector) {
-    if (!inputs.isEmpty() && inputs.getFirst().match().equals("item")) {
-      throw new IllegalArgumentException("Item-only matching requires a single item input row");
-    }
     inputs.add(itemRow(stack, amount, chance, selector, "exact"));
     return this;
   }
 
-  /** One item input, matching its item identity while allowing any components. */
+  /**
+   * Matches item identity while allowing any components in the shared input
+   * allocation.
+   */
   public MachineRecipeBuilder itemInputIgnoringComponents(ItemStack stack, long amount) {
-    if (!inputs.isEmpty()) {
-      throw new IllegalArgumentException("Item-only matching requires a single item input row");
-    }
     inputs.add(itemRow(stack, amount, 1, "", "item"));
 
+    return this;
+  }
+
+  public MachineRecipeBuilder itemInput(ItemInputMatcher matcher, long amount) {
+    return itemInput(matcher, amount, 1, "");
+  }
+
+  /**
+   * Symbolic tags are resolved from the publishing reload's staged membership.
+   */
+  public MachineRecipeBuilder itemInput(ItemInputMatcher matcher, long amount, double chance, String selector) {
+    inputs.add(new ItemAmount(Objects.requireNonNull(matcher, "matcher"), amount, chance, selector));
+    return this;
+  }
+
+  /** Sets the policy of the most recently appended ordinary item input. */
+  public MachineRecipeBuilder setInputAllocation(ItemAllocationMode allocation) {
+    Objects.requireNonNull(allocation, "allocation");
+    if (inputs.isEmpty()) {
+      throw new IllegalStateException("Allocation policy requires an ordinary item input");
+    }
+    inputs.set(inputs.size() - 1, inputs.getLast().withAllocation(allocation));
+    return this;
+  }
+
+  public MachineRecipeBuilder ingredientArrayInput(IngredientArrayData.Group group) {
+    ingredientInputs.add(Objects.requireNonNull(group, "group"));
     return this;
   }
 
@@ -259,6 +290,44 @@ public final class MachineRecipeBuilder {
 
   public MachineRecipeBuilder mana(long input, long output) {
     return setResource(RecipeResourceDefinitions.MANA, new BufferedAmountRecipeData(input, output));
+  }
+
+  public MachineRecipeBuilder mana(BufferedAmountRecipeData declaration) {
+    return setResource(RecipeResourceDefinitions.MANA, declaration);
+  }
+  public MachineRecipeBuilder mana(long input, long output, long inputPerTick, long outputPerTick) {
+    return mana(
+        new BufferedAmountRecipeData(
+            scalarRows(input),
+            scalarRows(output),
+            scalarRows(inputPerTick),
+            scalarRows(outputPerTick)));
+  }
+  public MachineRecipeBuilder lifeEssence(BufferedAmountRecipeData declaration) {
+    return setResource(RecipeResourceDefinitions.LIFE_ESSENCE, declaration);
+  }
+  public MachineRecipeBuilder lifeEssence(long input, long output, long inputPerTick, long outputPerTick) {
+    return lifeEssence(
+        new BufferedAmountRecipeData(
+            scalarRows(input),
+            scalarRows(output),
+            scalarRows(inputPerTick),
+            scalarRows(outputPerTick)));
+  }
+  public MachineRecipeBuilder heat(BufferedAmountRecipeData declaration) {
+    return setResource(RecipeResourceDefinitions.HEAT, declaration);
+  }
+  public MachineRecipeBuilder auraInput(BufferedAmountRecipeData declaration) {
+    return setResource(RecipeResourceDefinitions.AURA, declaration);
+  }
+  public MachineRecipeBuilder laserInput(LaserRecipeData declaration) {
+    return setResource(RecipeResourceDefinitions.LASER, declaration);
+  }
+  private static List<BufferedAmountRecipeData.Amount> scalarRows(long amount) {
+    if (amount < 0) {
+      throw new IllegalArgumentException("Negative scalar resource amount");
+    }
+    return amount == 0 ? List.of() : List.of(new BufferedAmountRecipeData.Amount(amount, ""));
   }
 
   public MachineRecipeBuilder heat(long inputMilliheat, long outputMilliheat) {
@@ -296,9 +365,13 @@ public final class MachineRecipeBuilder {
   }
 
   public MachineRecipeBuilder meteorOutput(ResourceLocation catalyst, int count) {
+    return meteorOutput(catalyst, count, "");
+  }
+
+  public MachineRecipeBuilder meteorOutput(ResourceLocation catalyst, int count, String selector) {
     return setResource(
         RecipeResourceDefinitions.METEOR,
-        new MeteorRecipeData(Optional.of(new MeteorRecipeData.Launch(catalyst, count))));
+        new MeteorRecipeData(Optional.of(new MeteorRecipeData.Launch(catalyst, count, selector))));
   }
 
   public MachineRecipeBuilder essentia(KeyedAmountRecipeData declaration) {
@@ -349,9 +422,18 @@ public final class MachineRecipeBuilder {
     Objects.requireNonNull(registries, "registries");
     var resources = new LinkedHashMap<ResourceLocation, RecipeResources.Entry<?>>();
     putResource(resources, RecipeResourceDefinitions.ITEM, () -> new ItemRecipeData(inputs, outputs));
-    putResource(resources, RecipeResourceDefinitions.FLUID, () -> new FluidRecipeData(fluidInputs, fluidOutputs, fluidPerTickInputs, fluidPerTickOutputs));
-    putResource(resources, RecipeResourceDefinitions.ENERGY, () -> new EnergyRecipeData(energyPerTick, energyOutputPerTick));
-    putResource(resources, RecipeResourceDefinitions.CHEMICAL, () -> new ChemicalRecipeData(chemicalInputs, chemicalOutputs, chemicalPerTick, chemicalPerTickOutputs));
+    putResource(
+        resources,
+        RecipeResourceDefinitions.FLUID,
+        () -> new FluidRecipeData(fluidInputs, fluidOutputs, fluidPerTickInputs, fluidPerTickOutputs));
+    putResource(
+        resources,
+        RecipeResourceDefinitions.ENERGY,
+        () -> new EnergyRecipeData(energyPerTick, energyOutputPerTick));
+    putResource(
+        resources,
+        RecipeResourceDefinitions.CHEMICAL,
+        () -> new ChemicalRecipeData(chemicalInputs, chemicalOutputs, chemicalPerTick, chemicalPerTickOutputs));
     resources.putAll(resourceDeclarations);
     var declaration = new MachineRecipeDeclaration(
         machine,
@@ -365,11 +447,10 @@ public final class MachineRecipeBuilder {
         selectors,
         executionOptions,
         RecipeScriptOptions.NONE,
-        IngredientArrayData.NONE,
+        new IngredientArrayData(ingredientInputs),
         TriggeredResourceData.NONE,
         modifiers,
-        false
-    );
+        false);
 
     return MachineRecipeCompiler.capture(declaration, registries);
 
@@ -404,8 +485,7 @@ public final class MachineRecipeBuilder {
         false,
         0,
         0,
-        false
-    );
+        false);
   }
 
   private static FluidStack requireFluid(FluidStack fluid) {

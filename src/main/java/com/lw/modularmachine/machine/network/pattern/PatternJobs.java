@@ -2,10 +2,12 @@ package com.lw.modularmachine.machine.network.pattern;
 
 import com.lw.modularmachine.machine.network.pattern.PatternResourceLedger.JobStatus;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
+import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -13,21 +15,24 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal server receipt authority. Terminal proof survives unloaded
  * providers; absence of a live CPU is unknown and never synthesizes a
  * cancellation.
  */
-@ApiStatus.Internal
 public final class PatternJobs extends SavedData {
   private static final String NAME = "mmcece_pattern_jobs";
+  private static final int MAX_AVAILABILITY_CHANGES = 256;
   private static final Factory<PatternJobs> FACTORY = new Factory<>(PatternJobs::new, PatternJobs::load);
   private static Authority authority;
   private final Map<UUID, Job> jobs = new LinkedHashMap<>();
+  private final Map<UUID, Boolean> availability = new LinkedHashMap<>();
+  private final ArrayDeque<AvailabilityChange> availabilityChanges = new ArrayDeque<>();
+  private long availabilityRevision;
   private CompoundTag unsupported;
 
   public record Location(ResourceLocation dimension, BlockPos position) {
@@ -38,6 +43,9 @@ public final class PatternJobs extends SavedData {
   }
 
   public record Job(UUID id, Location cpu, JobStatus status) {
+  }
+
+  private record AvailabilityChange(long revision, UUID job) {
   }
 
   @FunctionalInterface
@@ -68,8 +76,84 @@ public final class PatternJobs extends SavedData {
     }
     var state = get(level);
     var entry = state.job(job);
+    boolean available = entry != null
+        && entry.status() == JobStatus.ACTIVE
+        && authority != null
+        && authority.canStart(level, entry);
+    var current = state.job(job);
+    if (current != null && current.status() == JobStatus.ACTIVE) {
+      state.observeAvailability(job, available);
+    }
 
-    return entry != null && entry.status() == JobStatus.ACTIVE && authority != null && authority.canStart(level, entry);
+    return available && current != null && current.status() == JobStatus.ACTIVE;
+  }
+
+  /** Called by the budgeted CPU tracker when it observes an order's live link. */
+  public static void observeAvailability(MinecraftServer server, UUID id, boolean available) {
+    var level = server.overworld();
+    ServerThreadGuard.require(level, "Pattern order availability observation");
+    var state = get(level);
+    var entry = state.job(id);
+    if (entry != null && entry.status() == JobStatus.ACTIVE) {
+      state.observeAvailability(id, available);
+    }
+  }
+
+  private void observeAvailability(UUID id, boolean available) {
+    var previous = availability.put(id, available);
+    if (previous != null && previous != available) {
+      availabilityChanged(id);
+    }
+  }
+
+  private void availabilityChanged(UUID id) {
+    availabilityRevision = Math.incrementExact(availabilityRevision);
+    availabilityChanges.addLast(new AvailabilityChange(availabilityRevision, id));
+    if (availabilityChanges.size() > MAX_AVAILABILITY_CHANGES) {
+      availabilityChanges.removeFirst();
+    }
+  }
+
+  /**
+   * Runtime checkpoint for budgeted CPU verification, independent of owner
+   * subscriptions. Not persisted across server sessions.
+   */
+  public long availabilityRevision() {
+    return availabilityRevision;
+  }
+
+  /** Local order fence for a source admitted by a budgeted canStart query. */
+  public boolean observedAvailable(UUID id) {
+    var entry = job(id);
+    return entry != null && entry.status() == JobStatus.ACTIVE && Boolean.TRUE.equals(availability.get(id));
+  }
+
+  /**
+   * Bounded payment fence, with no world or CPU queries and no traversal of the
+   * competing orders. Missing history conservatively requires fresh validation.
+   */
+  public boolean availabilityUnchanged(long since, Set<UUID> relevant) {
+    if (since < 0 || since > availabilityRevision) {
+      return false;
+    }
+    if (relevant.isEmpty() || since == availabilityRevision) {
+      return true;
+    }
+    if (since < availabilityRevision - availabilityChanges.size()) {
+      return false;
+    }
+    var changes = availabilityChanges.descendingIterator();
+    while (changes.hasNext()) {
+      var change = changes.next();
+      if (change.revision() <= since) {
+        break;
+      }
+      if (relevant.contains(change.job())) {
+        return false;
+      }
+    }
+
+    return true;
   }
 
   public boolean valid() {
@@ -98,6 +182,8 @@ public final class PatternJobs extends SavedData {
     }
     if (!jobs.containsKey(id)) {
       jobs.put(id, new Job(id, location, JobStatus.ACTIVE));
+      availability.remove(id);
+      availabilityChanged(id);
       setDirty();
     }
   }
@@ -108,6 +194,8 @@ public final class PatternJobs extends SavedData {
       return;
     }
     jobs.put(id, new Job(id, previous.cpu(), success ? JobStatus.COMPLETED : JobStatus.CANCELED));
+    availability.remove(id);
+    availabilityChanged(id);
     setDirty();
   }
 

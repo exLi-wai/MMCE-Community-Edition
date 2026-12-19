@@ -23,8 +23,7 @@ public final class PanelDragHandle implements Renderable, GuiEventListener, Narr
   private static final long HOLD_MILLIS = 300;
   private static final long FLASH_MILLIS = 150;
   private static final ResourceLocation SPRITE = ResourceLocation.fromNamespaceAndPath("mmcece", "drag_handle");
-  private static final ResourceLocation PRESSED_SPRITE = ResourceLocation
-      .fromNamespaceAndPath("mmcece", "drag_handle_pressed");
+  private static final ResourceLocation PRESSED_SPRITE = ResourceLocation.fromNamespaceAndPath("mmcece", "drag_handle_pressed");
   private static final Component LABEL = Component.translatable("gui.mmcece.drag_handle");
   private final DraggablePanel panel;
   private final int offsetX;

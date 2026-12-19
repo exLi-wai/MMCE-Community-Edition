@@ -1,6 +1,6 @@
 package com.lw.modularmachine.api.controller;
 
-import com.lw.modularmachine.machine.controller.ControllerOwnershipService;
+import com.lw.modularmachine.machine.controller.ownership.ControllerOwnershipService;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;

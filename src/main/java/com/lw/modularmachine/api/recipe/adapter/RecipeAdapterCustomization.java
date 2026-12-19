@@ -4,23 +4,22 @@ import com.google.gson.JsonElement;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.Codec;
-import java.util.ArrayList;
-import java.util.function.ToIntFunction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.core.HolderLookup;
-import com.lw.modularmachine.api.recipe.FluidRequirement;
+import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.TriggeredResourceData;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
 import com.lw.modularmachine.api.recipe.ItemAmount;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceBuilderDeclarations;
-import com.lw.modularmachine.api.recipe.ChemicalRequirement;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
+import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.api.smart.SmartNumberRequirement;
-import com.lw.modularmachine.machine.recipe.ResourceSelector;
+import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -54,8 +53,8 @@ public record RecipeAdapterCustomization(
     List<ChemicalRequirement> chemicalPerTickOutputs,
     List<FluidRequirement> fluidPerTickInputs,
     List<FluidRequirement> fluidPerTickOutputs,
-    ResourceAdditions resourceAdditions) {
-  public static final int MAX_REQUIREMENTS = 256;
+    ResourceAdditions resourceAdditions,
+    List<PreparationBinding> preparationHandlers) {
   public static final RecipeAdapterCustomization NONE = new RecipeAdapterCustomization(
       List.of(),
       List.of(),
@@ -86,6 +85,13 @@ public record RecipeAdapterCustomization(
         fluidPerTickOutputs, ResourceAdditions.NONE);
   }
 
+  public RecipeAdapterCustomization(List<RecipeModifier> modifiers, List<SmartNumberRequirement> interfaceInputs, List<FluidRequirement> fluidInputs, List<FluidRequirement> fluidOutputs, Optional<FluidRequirement> fluidPerTick, List<ChemicalRequirement> chemicalInputs, List<ChemicalRequirement> chemicalOutputs, List<ChemicalRequirement> chemicalPerTick, List<ItemAmount> itemOutputs, Map<Phase, String> selectors, Optional<Boolean> parallelized, Optional<RecipeFailureAction> failureAction, long energyOutputPerTick, Optional<String> threadName, Optional<Integer> maxThreads, List<String> tooltips, List<CallbackBinding> itemCallbacks, List<ItemParallelism> itemParallelism, List<ChemicalRequirement> chemicalPerTickOutputs, List<FluidRequirement> fluidPerTickInputs, List<FluidRequirement> fluidPerTickOutputs, ResourceAdditions resourceAdditions) {
+    this(modifiers, interfaceInputs, fluidInputs, fluidOutputs, fluidPerTick, chemicalInputs, chemicalOutputs,
+        chemicalPerTick, itemOutputs, selectors, parallelized, failureAction, energyOutputPerTick, threadName,
+        maxThreads, tooltips, itemCallbacks, itemParallelism, chemicalPerTickOutputs, fluidPerTickInputs,
+        fluidPerTickOutputs, resourceAdditions, List.of());
+  }
+
   public RecipeAdapterCustomization(List<RecipeModifier> modifiers, List<SmartNumberRequirement> interfaceInputs, List<FluidRequirement> fluidInputs, List<FluidRequirement> fluidOutputs, Optional<FluidRequirement> fluidPerTick, List<ChemicalRequirement> chemicalInputs, List<ChemicalRequirement> chemicalOutputs, List<ChemicalRequirement> chemicalPerTick, List<ItemAmount> itemOutputs, Map<Phase, String> selectors, Optional<Boolean> parallelized, Optional<RecipeFailureAction> failureAction, long energyOutputPerTick, Optional<String> threadName, Optional<Integer> maxThreads, List<String> tooltips, List<CallbackBinding> itemCallbacks, List<ItemParallelism> itemParallelism) {
     this(modifiers, interfaceInputs, fluidInputs, fluidOutputs, fluidPerTick, chemicalInputs, chemicalOutputs,
         chemicalPerTick, itemOutputs, selectors, parallelized, failureAction, energyOutputPerTick, threadName,
@@ -99,18 +105,18 @@ public record RecipeAdapterCustomization(
   }
 
   public RecipeAdapterCustomization {
-    modifiers = bounded(modifiers);
-    interfaceInputs = bounded(interfaceInputs);
-    fluidInputs = bounded(fluidInputs);
-    fluidOutputs = bounded(fluidOutputs);
+    modifiers = List.copyOf(modifiers);
+    interfaceInputs = List.copyOf(interfaceInputs);
+    fluidInputs = List.copyOf(fluidInputs);
+    fluidOutputs = List.copyOf(fluidOutputs);
     Objects.requireNonNull(fluidPerTick, "fluidPerTick");
-    chemicalInputs = bounded(chemicalInputs);
-    chemicalOutputs = bounded(chemicalOutputs);
-    chemicalPerTick = bounded(chemicalPerTick);
-    chemicalPerTickOutputs = bounded(chemicalPerTickOutputs);
+    chemicalInputs = List.copyOf(chemicalInputs);
+    chemicalOutputs = List.copyOf(chemicalOutputs);
+    chemicalPerTick = List.copyOf(chemicalPerTick);
+    chemicalPerTickOutputs = List.copyOf(chemicalPerTickOutputs);
     fluidPerTickInputs = tickFluids(fluidPerTickInputs);
     fluidPerTickOutputs = tickFluids(fluidPerTickOutputs);
-    itemOutputs = bounded(itemOutputs);
+    itemOutputs = List.copyOf(itemOutputs);
     Objects.requireNonNull(resourceAdditions, "resourceAdditions");
     selectors = Map.copyOf(selectors);
     selectors.values().forEach(ResourceSelector::require);
@@ -120,8 +126,12 @@ public record RecipeAdapterCustomization(
     Objects.requireNonNull(maxThreads, "maxThreads");
     new RecipeExecutionOptions(threadName.orElse(""), maxThreads.orElse(0));
     tooltips = new RecipeScriptOptions(tooltips, List.of()).tooltips();
-    itemCallbacks = bounded(itemCallbacks);
-    itemParallelism = bounded(itemParallelism);
+    itemCallbacks = List.copyOf(itemCallbacks);
+    itemParallelism = List.copyOf(itemParallelism);
+    preparationHandlers = List.copyOf(preparationHandlers);
+    if (preparationHandlers.stream().map(PreparationBinding::id).distinct().count() != preparationHandlers.size()) {
+      throw new IllegalArgumentException("Duplicate adapter preparation callback identity");
+    }
 
     if (energyOutputPerTick < 0) {
       throw new IllegalArgumentException("Adapter energy output cannot be negative");
@@ -130,65 +140,58 @@ public record RecipeAdapterCustomization(
   }
 
   /**
-   * Check the bounded component snapshots once when completing a script import.
-   * Only the individual descriptor or row codecs are consulted; these sizes are
-   * independent of the imported recipe count.
+   * Charge the captured component payload, independently of declaration and
+   * matcher cardinality.
    */
   public void validateCaptureSize(HolderLookup.Provider registries) {
     var ops = registries.createSerializationContext(JsonOps.INSTANCE);
-    for (var rows : List.of(fluidInputs, fluidOutputs, fluidPerTickInputs, fluidPerTickOutputs, fluidPerTick.stream().toList())) {
+    for (var rows : List
+        .of(fluidInputs, fluidOutputs, fluidPerTickInputs, fluidPerTickOutputs, fluidPerTick.stream().toList())) {
       for (var row : rows) {
         requireSize(encodedSize(FluidRequirement.CODEC, ops, row));
       }
     }
-    var ranges = new ArrayList<String>();
-    for (int index = 0; index < itemOutputs.size(); index++) {
-      var row = itemOutputs.get(index);
+    for (var row : itemOutputs) {
       requireSize(encodedSize(ItemStack.SINGLE_ITEM_CODEC, ops, row.ingredientStack()));
       if (!row.previewStack().isEmpty()) {
         requireSize(encodedSize(ItemStack.SINGLE_ITEM_CODEC, ops, row.previewStack()));
       }
-      if (row.maxAmount() > 0) {
-        ranges.add("{\"row\":" + index + ",\"min\":" + row.minAmount() + ",\"max\":" + row.maxAmount() + "}");
-      }
     }
     var extra = resourceAdditions;
-    var size = new CaptureSize();
-    size.array("inputs", extra.inputs(), row -> encodedSize(ItemAmount.CODEC, ops, row));
-    size.array("ingredient_arrays", extra.groups().inputs(), row -> encodedSize(IngredientArrayData.Group.CODEC, ops, row));
-    size.array("random_item_outputs", extra.groups().randomOutputs(), row -> encodedSize(IngredientArrayData.Group.CODEC, ops, row));
-    size.array("triggered_resources", extra.triggers(), trigger -> encodedSize(TriggeredResourceData.Row.CODEC, ops, trigger.row()));
-    size.array("output_ranges", ranges, String::length);
-    extra.loadJei().ifPresent(value -> size.field("load_jei", Boolean.toString(value).length()));
-
-    if (!extra.payments().isEmpty()) {
-      size.field("item_payments", encodedSize(ItemPaymentData.CODEC, ops, extra.payments()));
+    var components = new ComponentBudget();
+    for (var row : extra.inputs()) {
+      components.include(ItemAmount.CODEC.encodeStart(ops, row).getOrThrow());
     }
-    for (var nativeResource : extra.nativeResources().entrySet()) {
-      var fields = RecipeResourceBuilderDeclarations.encode(nativeResource.getValue().entry(), registries);
-      size.add(nativeResource.getKey().toString().length() + fields.toString().length());
+    for (var groups : List.of(extra.groups().inputs(), extra.groups().randomOutputs())) {
+      for (var group : groups) {
+        for (var choice : group.alternatives()) {
+          components.include(IngredientArrayData.Choice.CODEC.encodeStart(ops, choice).getOrThrow());
+        }
+      }
     }
-
+    for (var trigger : extra.triggers()) {
+      components.include(TriggeredResourceData.Row.CODEC.encodeStart(ops, trigger.row()).getOrThrow());
+    }
+    for (var nativeResource : extra.nativeResources().values()) {
+      components.include(RecipeResourceBuilderDeclarations.encode(nativeResource.entry(), registries));
+    }
   }
 
-  private static final class CaptureSize {
-    private long length = 2;
-    private boolean hasFields;
+  private static final class ComponentBudget {
+    private long length;
 
-    void add(long count) {
-      length += count;
-      requireSize(length);
-    }
-
-    void field(String name, long valueLength) {
-      add(name.length() + 3 + valueLength + (hasFields ? 1 : 0));
-      hasFields = true;
-    }
-
-    <T> void array(String name, List<T> values, ToIntFunction<T> measure) {
-      if (!values.isEmpty()) {
-        field(name, values.size() + 1L);
-        values.forEach(value -> add(measure.applyAsInt(value)));
+    void include(JsonElement value) {
+      if (value.isJsonObject()) {
+        for (var field : value.getAsJsonObject().entrySet()) {
+          if (field.getKey().equals("components")) {
+            length = Math.addExact(length, field.getValue().toString().length());
+            requireSize(length);
+          } else {
+            include(field.getValue());
+          }
+        }
+      } else if (value.isJsonArray()) {
+        value.getAsJsonArray().forEach(this::include);
       }
     }
   }
@@ -237,16 +240,12 @@ public record RecipeAdapterCustomization(
         Map.of());
 
     public ResourceAdditions {
-      inputs = bounded(inputs);
-      triggers = bounded(triggers);
+      inputs = List.copyOf(inputs);
+      triggers = List.copyOf(triggers);
       Objects.requireNonNull(groups);
       Objects.requireNonNull(payments);
       Objects.requireNonNull(loadJei);
       nativeResources = Map.copyOf(nativeResources);
-
-      if (nativeResources.size() > MAX_REQUIREMENTS) {
-        throw new IllegalArgumentException("Too many adapter native resources");
-      }
 
       nativeResources.forEach((id, value) -> {
         if (!id.equals(value.entry().type().id())) {
@@ -297,23 +296,25 @@ public record RecipeAdapterCustomization(
   public record ItemParallelism(RecipeModifier.Io io, int row, boolean unaffected) {
     public ItemParallelism {
       Objects.requireNonNull(io, "io");
-      if (row < 0 || row >= 256) {
+      if (row < 0) {
         throw new IllegalArgumentException("Invalid adapter source item parallel row");
       }
     }
   }
 
-  private static <T> List<T> bounded(List<T> values) {
-    var copy = List.copyOf(values);
-    if (copy.size() > MAX_REQUIREMENTS) {
-      throw new IllegalArgumentException("Too many adapter customization requirements");
+  /** Pure identity; the function is installed only with the validated catalog. */
+  public record PreparationBinding(ResourceLocation id, RecipePreparationEvents.Type type, boolean factoryOnly) {
+    public PreparationBinding {
+      Objects.requireNonNull(id, "id");
+      Objects.requireNonNull(type, "type");
+      if (!id.getNamespace().equals("kubejs") || id.toString().length() > 256) {
+        throw new IllegalArgumentException("Adapter preparation callbacks require bounded kubejs IDs");
+      }
     }
-
-    return copy;
   }
 
   private static List<FluidRequirement> tickFluids(List<FluidRequirement> values) {
-    var checked = bounded(values);
+    var checked = List.copyOf(values);
     for (var value : checked) {
       if (value.parallelUnaffected()) {
         throw new IllegalArgumentException("Per-tick fluid quantities always scale with instances");

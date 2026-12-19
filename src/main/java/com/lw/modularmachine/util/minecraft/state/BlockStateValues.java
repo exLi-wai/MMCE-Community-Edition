@@ -5,13 +5,11 @@ import java.util.List;
 import java.util.Objects;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal typed property application to immutable states; no world or registry
  * access.
  */
-@ApiStatus.Internal
 public final class BlockStateValues {
   private BlockStateValues() {
   }

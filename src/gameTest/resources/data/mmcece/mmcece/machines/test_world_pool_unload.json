@@ -1,0 +1,9 @@
+{
+  "orientation": { "policy": "all_24" },
+  "parallelizable": false,
+  "parts": [
+    { "part_id": "item_in", "offset": [-1, 0, 1], "block": "item_input_bus" },
+    { "part_id": "item_out", "offset": [1, 0, 1], "block": "item_output_bus" },
+    { "part_id": "world_in", "offset": [-2, 1, 1], "block": "mmcece:multi_will_input_hatch" }
+  ]
+}

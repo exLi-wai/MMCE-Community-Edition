@@ -1,0 +1,21 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_tick_input_budgeted",
+  "duration": 100,
+  "parallelized": true,
+  "failure_action": "still",
+  "energy_per_tick": 3,
+  "inputs": [{"stack": {"id": "minecraft:dirt"}, "amount": 1}],
+  "outputs": [{"stack": {"id": "minecraft:stone"}, "amount": 1}],
+  "fluid_per_tick_inputs": [{"id": "minecraft:water", "amount": 1}],
+  "fluid_per_tick_outputs": [{"id": "minecraft:water", "amount": 1}],
+  "chemicals": {
+    "per_tick": [{"chemical": "mekanism:hydrogen", "amount": 1}],
+    "per_tick_outputs": [{"chemical": "mekanism:hydrogen", "amount": 1}]
+  },
+  "triggered_resources": [
+    {"resource": "fluid", "io": "input", "tick": 1, "amount": 1,
+      "fluid": {"id": "minecraft:water", "amount": 1}},
+    {"resource": "chemical", "io": "input", "tick": 1, "amount": 1, "chemical": "mekanism:hydrogen"}
+  ]
+}

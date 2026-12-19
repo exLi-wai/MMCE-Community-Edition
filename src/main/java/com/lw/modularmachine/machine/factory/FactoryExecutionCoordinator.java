@@ -1,19 +1,26 @@
 package com.lw.modularmachine.machine.factory;
 
-import com.lw.modularmachine.machine.recipe.ControllerMetrics;
+import com.lw.modularmachine.machine.factory.run.FactoryRunCoordinator;
+import com.lw.modularmachine.machine.controller.lifecycle.MachineComponent;
+import com.lw.modularmachine.machine.controller.lifecycle.MachineComponentManager;
+import com.lw.modularmachine.machine.controller.lifecycle.TickSubscription;
+import com.lw.modularmachine.machine.factory.thread.FactoryScheduler;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
+import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.config.MachineConfig;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
+
 /** Factory thread gates and the ordered upgrade, paid-run and search visit. */
-@ApiStatus.Internal
-public final class FactoryExecutionCoordinator {
+public final class FactoryExecutionCoordinator implements MachineComponent {
   public interface Host {
     VerificationState verificationState();
     boolean persistentStateValid();
     RecipeCatalog catalog();
+    void appearanceChanged();
   }
   private final FactoryThreadConfiguration threadConfiguration;
   private final FactoryUpgradeSources upgrades;
@@ -27,6 +34,12 @@ public final class FactoryExecutionCoordinator {
   private boolean checkedPersistentState;
   private int gateCursor;
   private int gatesRemaining;
+  private TickSubscription searchTick;
+  private TickSubscription threadTick;
+  private long occupancy;
+  private long configuration;
+  private boolean formed;
+  private boolean sourcesReady;
 
   public FactoryExecutionCoordinator(FactoryThreadConfiguration threadConfiguration, FactoryUpgradeSources upgrades, FactoryRunCoordinator runCoordinator, FactorySearchCoordinator searchCoordinator, ControllerMetrics metrics, Host host) {
     this.threadConfiguration = threadConfiguration;
@@ -37,25 +50,140 @@ public final class FactoryExecutionCoordinator {
     this.host = host;
   }
 
+  @Override
+  public void onMachineLoad(MachineComponentManager manager) {
+    searchTick = manager.subscription(this, MachineComponentManager.Stage.SEARCH);
+    threadTick = manager.subscription(this, MachineComponentManager.Stage.THREADS);
+    searchCoordinator.onScheduleChanged(searchTick::wakeUp);
+    onMachineRestored();
+  }
+
+  @Override
+  public void onMachineRestored() {
+    formed = false;
+    sourcesReady = false;
+    configuration = threadConfiguration.revision();
+    occupancy = runCoordinator.occupancyRevision();
+    threadTick.wakeUp();
+    resetGates();
+  }
+
+  private void resetGates() {
+    checkedScheduler = null;
+    checkedCatalog = null;
+    gatesRemaining = 0;
+    searchCoordinator.invalidate();
+  }
+
+  @Override
+  public void onMachineReload() {
+    threadTick.wakeUp();
+    resetGates();
+  }
+
+  @Override
+  public void onStructureFormed() {
+    if (formed) {
+      // Revalidation can complete between two BE ticks. Discard old misses too.
+      resetGates();
+    }
+    formed = true;
+    threadTick.wakeUp();
+    searchCoordinator.eligibilityChanged();
+    searchTick.wakeUp();
+  }
+
+  @Override
+  public void onContextInvalidated() {
+    formed = false;
+    sourcesReady = false;
+    resetGates();
+  }
+
+  @Override
+  public void onStructurePending() {
+    onContextInvalidated();
+  }
+
+  @Override
+  public void onStructureInvalidated() {
+    onContextInvalidated();
+  }
+
+  @Override
+  public void onMachineUnload() {
+    formed = false;
+    searchCoordinator.onScheduleChanged(null);
+    searchTick = null;
+    threadTick = null;
+    resetGates();
+  }
+
+  private void observeAdmission() {
+    long occupied = runCoordinator.occupancyRevision();
+    long configured = threadConfiguration.revision();
+    if (occupied != occupancy || configured != configuration) {
+      occupancy = occupied;
+      configuration = configured;
+      threadTick.wakeUp();
+      runCoordinator.admissionChanged();
+      searchCoordinator.eligibilityChanged();
+      host.appearanceChanged();
+    }
+  }
+
   public void advance(ServerLevel server) {
-    threadConfiguration.initializeIfNeeded();
+    long now = server.getGameTime();
+    observeAdmission();
+    if (threadTick.claim(now)) {
+      threadConfiguration.initializeIfNeeded();
+    }
     upgrades.refreshBindings(server);
     long tickStarted = System.nanoTime();
-    runCoordinator.advance();
-    metrics.recordTick(System.nanoTime() - tickStarted, server.getServer().getTickCount());
-    upgrades.refreshSnapshot();
-    var state = host.verificationState();
-    if (state == VerificationState.CONFIRMED && !upgrades.valid()) {
-      // Upgrade diagnostics own idle states until sources recover; then recheck every
-      // lock.
-      checkedScheduler = null;
-      searchCoordinator.invalidate();
+    if (runCoordinator.advance()) {
+      metrics.recordTick(System.nanoTime() - tickStarted, server.getServer().getTickCount());
+      observeAdmission();
+      host.appearanceChanged();
+    }
+    if (searchTick == null) {
       return;
     }
-    var catalog = state == VerificationState.CONFIRMED ? host.catalog() : null;
-    boolean empty = state == VerificationState.CONFIRMED && (catalog == null || catalog.recipes().size() == 0);
+    if (formed) {
+      upgrades.refreshSnapshot();
+    }
+    var state = host.verificationState();
+    if (!formed) {
+      refreshGates(server, state == VerificationState.CONFIRMED ? VerificationState.PENDING : state, null, false);
+      return;
+    }
+    if (sourcesReady != upgrades.valid()) {
+      sourcesReady = upgrades.valid();
+      resetGates();
+      searchTick.wakeUp();
+      host.appearanceChanged();
+    }
+    if (!sourcesReady || state != VerificationState.CONFIRMED) {
+      return;
+    }
+    boolean due = searchTick.claim(now);
+    if (!due
+        && gatesRemaining == 0
+        && checkedScheduler == threadConfiguration.scheduler()
+        && checkedPersistentState == host.persistentStateValid()) {
+      return;
+    }
+    var catalog = due || checkedCatalog == null ? host.catalog() : checkedCatalog;
+    boolean empty = catalog == null || catalog.recipes().size() == 0;
     refreshGates(server, state, catalog, empty);
-    searchCoordinator.advance(catalog, metrics, server.getServer().getTickCount());
+    if (due) {
+      searchCoordinator.advance(catalog, metrics, server.getServer().getTickCount());
+      if (searchTick != null) {
+        long next = searchCoordinator.nextSearchTick(now);
+        // An unavailable catalog can be waiting for a live publication.
+        searchTick.scheduleServerTick(catalog == null ? now + 5 : next);
+        host.appearanceChanged();
+      }
+    }
   }
 
   private void refreshGates(ServerLevel server, VerificationState state, RecipeCatalog catalog, boolean empty) {
@@ -78,10 +206,28 @@ public final class FactoryExecutionCoordinator {
     if (gatesRemaining == 0) {
       return;
     }
-    int count = empty ? Math.min(gatesRemaining, MachineConfig.FACTORY_THREADS_PER_TICK.get()) : gatesRemaining;
+    // A batch of published upgrades must not trigger an unbounded lock review on
+    // the same tick.
+    int count = Math.min(
+        gatesRemaining,
+        empty ? MachineConfig.FACTORY_THREADS_PER_TICK.get() : FactoryUpgradeSources.threadWorkLimit());
     var next = scheduler
         .updateStates(gateCursor, count, thread -> refreshGate(server, thread, state, valid, catalog, empty));
     threadConfiguration.publishRuntimeStates(next);
+    if (next != scheduler) {
+      // A search may have parked this row before its deferred gate was reviewed.
+      if (!empty && state == VerificationState.CONFIRMED) {
+        for (int offset = 0; offset < count; offset++) {
+          int index = (int) (((long) gateCursor + offset) % size);
+          var before = scheduler.channels().get(index);
+          var after = next.channels().get(index);
+          if (before.state() == FactoryThreadState.State.INVALID && after.state() != FactoryThreadState.State.INVALID) {
+            searchCoordinator.invalidateThread(after.threadId(), server.getGameTime());
+          }
+        }
+      }
+      host.appearanceChanged();
+    }
     checkedScheduler = next;
     gatesRemaining -= count;
     gateCursor = (gateCursor + count) % size;

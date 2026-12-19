@@ -5,13 +5,11 @@ import com.mojang.logging.LogUtils;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.server.level.ServerLevel;
 import org.slf4j.Logger;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Registration-owned main-thread capture and detached matching work. Running
  * workers retain their permits.
  */
-@ApiStatus.Internal
 final class StructureSnapshotWork {
   private static final Logger LOGGER = LogUtils.getLogger();
   private final StructureService.Registration registration;

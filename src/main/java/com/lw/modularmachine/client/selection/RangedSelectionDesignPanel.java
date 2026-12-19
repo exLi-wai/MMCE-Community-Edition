@@ -1,9 +1,10 @@
 package com.lw.modularmachine.client.selection;
 
-import com.lw.modularmachine.client.preview.StructurePreviewPanel;
+import com.lw.modularmachine.api.DefinitionNames;
+import com.lw.modularmachine.client.preview.screen.StructurePreviewPanel;
 import com.lw.modularmachine.client.selection.RangedSelectionClient.Target;
-import com.lw.modularmachine.machine.selection.RangedSelectionData;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;
+import com.lw.modularmachine.machine.selection.RangedSelectionExportFile;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.PartEdit;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Settings;
 import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
@@ -26,11 +27,9 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 /** Internal client draft forms, independent of world snapshot publication. */
-@ApiStatus.Internal
 final class RangedSelectionDesignPanel {
   private enum Page {
     GLOBAL("global"),
@@ -258,9 +257,9 @@ final class RangedSelectionDesignPanel {
   private void globalPage() {
     var draft = RangedSelectionClient.design();
     label(tr("export_mode_help"));
-    field("file_name", tr("file_name"), 256, false, !flag("append"));
+    field("file_name", tr("file_name"), RangedSelectionExportFile.MAX_BASE_INPUT_LENGTH, false, !flag("append"));
     toggle("append");
-    field("target_file", tr("target_file"), 256, false, flag("append"));
+    field("target_file", tr("target_file"), RangedSelectionExportFile.MAX_TARGET_INPUT_LENGTH, false, flag("append"));
     toggle("include_air");
     field("color", tr("color"), 7, false, true);
     label(tr("color_help"));
@@ -289,10 +288,7 @@ final class RangedSelectionDesignPanel {
         tr("next"),
         () -> adjacentSegment(1),
         selected + 1 < draft.segments().size());
-    button(
-        tr("add_segment"),
-        () -> afterApply(RangedSelectionClient::addSegment),
-        draft.segments().size() < RangedSelectionData.MAX_SEGMENTS);
+    button(tr("add_segment"), () -> afterApply(RangedSelectionClient::addSegment), true);
     button(tr("remove_segment"), () -> afterApply(RangedSelectionClient::removeSegment), true);
     field("id", tr("id"), 64, false, true);
     label(tr("export_range", segment.settings().maximum()));
@@ -391,7 +387,10 @@ final class RangedSelectionDesignPanel {
         name = tr(key.substring(0, split)).copy().append(" " + key.substring(split + 1).toUpperCase(Locale.ROOT));
       }
       field = new EditBox(font, 0, 0, width, 18, name);
-      field.setMaxLength(maximum);
+      // EditBox clips pasted text. Keep one overflow character so applyGlobal
+      // rejects it instead of exporting to a valid, shorter filename.
+      boolean filename = key.equals("file_name") || key.equals("target_file");
+      field.setMaxLength(filename ? maximum + 1 : maximum);
       if (numeric) {
         field.setFilter(value -> value.matches("-?[0-9]*"));
       }
@@ -569,9 +568,31 @@ final class RangedSelectionDesignPanel {
     return accepted;
   }
 
+  private String filenameInput(String key, int maximum) {
+    String input = value(key);
+    try {
+      if (input.length() > maximum) {
+        throw new IllegalArgumentException("Filename input too long");
+      }
+      if (!input.isBlank()) {
+        if (key.equals("file_name")) {
+          RangedSelectionExportFile.baseName(input);
+        } else {
+          RangedSelectionExportFile.targetName(input);
+        }
+      }
+    } catch (IllegalArgumentException invalid) {
+      form.invalid.add(key);
+      throw invalid;
+    }
+
+    return input.strip();
+  }
+
   private boolean applyGlobal() {
     var draft = RangedSelectionClient.design();
-    String fileName = value("file_name").strip(), targetFile = value("target_file").strip();
+    String fileName = filenameInput("file_name", RangedSelectionExportFile.MAX_BASE_INPUT_LENGTH);
+    String targetFile = filenameInput("target_file", RangedSelectionExportFile.MAX_TARGET_INPUT_LENGTH);
     boolean append = flag("append"), includeAir = flag("include_air");
     boolean requiresBlueprint = flag("requires_blueprint"), hasFactory = flag("has_factory"),
         factoryOnly = flag("factory_only");
@@ -615,7 +636,7 @@ final class RangedSelectionDesignPanel {
       return false;
     }
     String id = value("id").strip();
-    if (!id.isEmpty() && !id.matches("[a-zA-Z0-9_.-]{1,64}")) {
+    if (!id.isEmpty() && !DefinitionNames.validLocalId(id)) {
       form.invalid.add("id");
       throw new IllegalArgumentException("Invalid segment id");
     }

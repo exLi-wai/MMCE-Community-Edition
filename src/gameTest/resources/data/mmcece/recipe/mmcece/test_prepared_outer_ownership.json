@@ -1,0 +1,10 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_prepared_outer_ownership",
+  "duration": 1,
+  "energy_per_tick": 3,
+  "inputs": [{ "stack": { "id": "minecraft:dirt" }, "amount": 1 }],
+  "outputs": [{ "stack": { "id": "minecraft:stone" }, "amount": 1 }],
+  "essentia_input": { "thaumaturge:aer": 5 },
+  "essentia_output": { "thaumaturge:aer": 3 }
+}

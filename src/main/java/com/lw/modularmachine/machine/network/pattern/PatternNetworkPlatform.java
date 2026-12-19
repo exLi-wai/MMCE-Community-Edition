@@ -1,16 +1,14 @@
 package com.lw.modularmachine.machine.network.pattern;
 
-import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal optional-platform boundary. Mirrors never create a connection. */
-@ApiStatus.Internal
 public final class PatternNetworkPlatform {
   private static Adapter adapter;
 

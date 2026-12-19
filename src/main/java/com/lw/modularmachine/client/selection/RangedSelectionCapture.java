@@ -1,7 +1,7 @@
 package com.lw.modularmachine.client.selection;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.client.preview.MachinePreviewDefinition;
+import com.lw.modularmachine.client.preview.model.MachinePreviewDefinition;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Design;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Segment;
@@ -23,13 +23,11 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal client-thread snapshots. Raw world states are independent of design
  * parameters; dirty-section reads and template compilation share one budget.
  */
-@ApiStatus.Internal
 public final class RangedSelectionCapture {
   private ClientLevel level;
   private long revision = -1;

@@ -6,9 +6,7 @@ import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class ThaumaturgeIntegration {
   private ThaumaturgeIntegration() {
   }

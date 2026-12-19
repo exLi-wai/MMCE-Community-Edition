@@ -3,39 +3,37 @@ package com.lw.modularmachine.client.network;
 import com.lw.modularmachine.client.appearance.MachineColorHandlers;
 import com.lw.modularmachine.client.appearance.MachineVisibilityClient;
 import com.lw.modularmachine.client.controller.ControllerClientPublisher;
-import com.lw.modularmachine.client.MachineControllerStatusClient;
-import com.lw.modularmachine.client.NetworkPortScreen;
-import com.lw.modularmachine.client.PatternProviderScreen;
-import com.lw.modularmachine.client.preview.WorldProjection;
-import com.lw.modularmachine.client.preview.ClientMachineCatalog;
+import com.lw.modularmachine.client.controller.MachineControllerStatusClient;
+import com.lw.modularmachine.client.screen.network.NetworkPortScreen;
+import com.lw.modularmachine.client.screen.network.PatternProviderScreen;
+import com.lw.modularmachine.client.preview.render.WorldProjection;
+import com.lw.modularmachine.client.preview.model.ClientMachineCatalog;
 import com.lw.modularmachine.client.selection.RangedSelectionExportClient;
-import com.lw.modularmachine.integration.kubejs.KubeJSControllerClientBridge;
-import com.lw.modularmachine.menu.FactoryControllerMenu;
-import com.lw.modularmachine.menu.GroupInputMenu;
-import com.lw.modularmachine.menu.MachineControllerMenu;
-import com.lw.modularmachine.menu.ParallelControllerMenu;
-import com.lw.modularmachine.menu.SmartInterfaceMenu;
-import com.lw.modularmachine.network.ControllerGuiDataPayloads;
-import com.lw.modularmachine.network.GroupInputPayloads;
-import com.lw.modularmachine.network.MachineColorPayloads;
-import com.lw.modularmachine.network.MachineJeiPayloads;
-import com.lw.modularmachine.network.MachinePayloads;
-import com.lw.modularmachine.network.MachineVisibilityPayloads;
-import com.lw.modularmachine.network.NetworkPortPayloads;
-import com.lw.modularmachine.network.ParallelControllerPayloads;
-import com.lw.modularmachine.network.PatternProviderPayloads;
-import com.lw.modularmachine.network.ProjectionPayloads;
-import com.lw.modularmachine.network.RangedSelectionExportPayloads;
-import com.lw.modularmachine.network.SmartInterfacePayloads;
-import com.lw.modularmachine.network.UpgradeBusPayloads;
+import com.lw.modularmachine.integration.kubejs.client.KubeJSControllerClientBridge;
+import com.lw.modularmachine.menu.controller.FactoryControllerMenu;
+import com.lw.modularmachine.menu.port.GroupInputMenu;
+import com.lw.modularmachine.menu.controller.MachineControllerMenu;
+import com.lw.modularmachine.menu.controller.ParallelControllerMenu;
+import com.lw.modularmachine.menu.smart.SmartInterfaceMenu;
+import com.lw.modularmachine.network.machine.ControllerGuiDataPayloads;
+import com.lw.modularmachine.network.port.GroupInputPayloads;
+import com.lw.modularmachine.network.appearance.MachineColorPayloads;
+import com.lw.modularmachine.network.catalog.MachineJeiPayloads;
+import com.lw.modularmachine.network.machine.MachinePayloads;
+import com.lw.modularmachine.network.appearance.MachineVisibilityPayloads;
+import com.lw.modularmachine.network.port.NetworkPortPayloads;
+import com.lw.modularmachine.network.machine.ParallelControllerPayloads;
+import com.lw.modularmachine.network.port.PatternProviderPayloads;
+import com.lw.modularmachine.network.assembly.ProjectionPayloads;
+import com.lw.modularmachine.network.selection.RangedSelectionExportPayloads;
+import com.lw.modularmachine.network.smart.SmartInterfacePayloads;
+import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
 import net.minecraft.client.Minecraft;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Client packet delivery bindings; each callback retains its original menu or
  * screen checks.
  */
-@ApiStatus.Internal
 public final class ClientPayloadReceivers {
   private ClientPayloadReceivers() {
   }

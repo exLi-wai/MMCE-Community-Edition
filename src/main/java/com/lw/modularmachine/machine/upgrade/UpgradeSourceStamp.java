@@ -2,13 +2,11 @@ package com.lw.modularmachine.machine.upgrade;
 
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
 import java.util.List;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * One captured bus interpretation; callers retain their own
  * epoch/thread/structure gates.
  */
-@ApiStatus.Internal
 record UpgradeSourceStamp(UpgradeBusBlockEntity bus, long revision, UpgradeCatalog catalog) {
   static boolean matches(UpgradeBusOwner owner, List<UpgradeSourceStamp> sources) {
     var buses = owner.upgradeCallbackBuses();

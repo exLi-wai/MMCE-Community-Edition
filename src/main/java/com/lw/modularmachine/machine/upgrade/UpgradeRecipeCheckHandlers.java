@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.upgrade;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
-import com.lw.modularmachine.machine.recipe.RecipeStartPlan;
+import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,10 +17,8 @@ import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks.Checker;
 import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks.Context;
 import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks.Decision;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal budgeted recipe-check scopes, source certificates and registry. */
-@ApiStatus.Internal
 public final class UpgradeRecipeCheckHandlers {
   public enum Status {
     ALLOWED,

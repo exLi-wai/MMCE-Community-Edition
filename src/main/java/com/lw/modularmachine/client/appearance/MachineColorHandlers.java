@@ -1,21 +1,21 @@
 package com.lw.modularmachine.client.appearance;
 
 import com.lw.modularmachine.api.component.MachineColorable;
-import com.lw.modularmachine.block.FactoryControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.MachineCasingBlock;
-import com.lw.modularmachine.block.MachineControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.block.MachinePortBlock;
-import com.lw.modularmachine.block.ParallelControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
 import com.lw.modularmachine.block.SmartInterfaceBlock;
 import com.lw.modularmachine.block.UpgradeBusBlock;
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
-import com.lw.modularmachine.client.preview.PreviewBlockView;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.client.preview.render.PreviewBlockView;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.controller.DedicatedControllerCatalog;
+import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
 import com.lw.modularmachine.machine.orientation.ControllerPlacementData;
 import com.lw.modularmachine.machine.structure.StructureService;
-import com.lw.modularmachine.network.MachineColorPayloads;
+import com.lw.modularmachine.network.appearance.MachineColorPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,7 +31,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.block.ColoredStatedMachineComponentBlock;
 import net.minecraft.core.registries.BuiltInRegistries;
 
@@ -39,7 +38,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
  * Shared block/item tint registration and authoritative component color
  * updates.
  */
-@ApiStatus.Internal
 public final class MachineColorHandlers {
   private MachineColorHandlers() {
   }

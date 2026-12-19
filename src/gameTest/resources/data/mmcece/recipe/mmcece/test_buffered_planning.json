@@ -1,0 +1,10 @@
+{
+  "neoforge:conditions": [{"type": "neoforge:mod_loaded", "modid": "mekanism"}],
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_buffered_planning",
+  "duration": 40,
+  "inputs": [{"stack": {"id": "minecraft:dirt"}, "amount": 1}],
+  "outputs": [{"stack": {"id": "minecraft:stone"}, "amount": 1}],
+  "heat_input": 1,
+  "heat_output": 1
+}

@@ -1,0 +1,613 @@
+{
+  "orientation": {
+    "policy": "all_24"
+  },
+  "has_factory": true,
+  "parallelizable": true,
+  "parts": [
+    {
+      "part_id": "item_out",
+      "offset": [
+        1,
+        0,
+        0
+      ],
+      "block": "item_output_bus"
+    },
+    {
+      "part_id": "energy_in",
+      "offset": [
+        0,
+        1,
+        1
+      ],
+      "block": "energy_input_hatch"
+    },
+    {
+      "part_id": "trigger_item_in_00",
+      "offset": [
+        -5,
+        0,
+        2.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_01",
+      "offset": [
+        -4,
+        0,
+        2.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_02",
+      "offset": [
+        -3,
+        0,
+        2.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_03",
+      "offset": [
+        -2,
+        0,
+        2.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_04",
+      "offset": [
+        -1,
+        0,
+        2.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_05",
+      "offset": [
+        0,
+        0,
+        2.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_06",
+      "offset": [
+        1,
+        0,
+        2.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_07",
+      "offset": [
+        2,
+        0,
+        2.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_08",
+      "offset": [
+        3,
+        0,
+        2.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_09",
+      "offset": [
+        4,
+        0,
+        2.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_10",
+      "offset": [
+        5,
+        0,
+        2.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_11",
+      "offset": [
+        -5,
+        0,
+        3.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_12",
+      "offset": [
+        -4,
+        0,
+        3.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_13",
+      "offset": [
+        -3,
+        0,
+        3.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_14",
+      "offset": [
+        -2,
+        0,
+        3.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_15",
+      "offset": [
+        -1,
+        0,
+        3.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_16",
+      "offset": [
+        0,
+        0,
+        3.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_17",
+      "offset": [
+        1,
+        0,
+        3.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_18",
+      "offset": [
+        2,
+        0,
+        3.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_19",
+      "offset": [
+        3,
+        0,
+        3.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_20",
+      "offset": [
+        4,
+        0,
+        3.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_21",
+      "offset": [
+        5,
+        0,
+        3.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_22",
+      "offset": [
+        -5,
+        0,
+        4.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_23",
+      "offset": [
+        -4,
+        0,
+        4.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_24",
+      "offset": [
+        -3,
+        0,
+        4.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_25",
+      "offset": [
+        -2,
+        0,
+        4.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_26",
+      "offset": [
+        -1,
+        0,
+        4.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_27",
+      "offset": [
+        0,
+        0,
+        4.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_28",
+      "offset": [
+        1,
+        0,
+        4.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_29",
+      "offset": [
+        2,
+        0,
+        4.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_30",
+      "offset": [
+        3,
+        0,
+        4.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_31",
+      "offset": [
+        4,
+        0,
+        4.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_32",
+      "offset": [
+        5,
+        0,
+        4.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_33",
+      "offset": [
+        -5,
+        0,
+        5.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_34",
+      "offset": [
+        -4,
+        0,
+        5.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_35",
+      "offset": [
+        -3,
+        0,
+        5.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_36",
+      "offset": [
+        -2,
+        0,
+        5.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_37",
+      "offset": [
+        -1,
+        0,
+        5.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_38",
+      "offset": [
+        0,
+        0,
+        5.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_39",
+      "offset": [
+        1,
+        0,
+        5.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_40",
+      "offset": [
+        2,
+        0,
+        5.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_41",
+      "offset": [
+        3,
+        0,
+        5.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_42",
+      "offset": [
+        4,
+        0,
+        5.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_43",
+      "offset": [
+        5,
+        0,
+        5.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_44",
+      "offset": [
+        -5,
+        0,
+        6.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_45",
+      "offset": [
+        -4,
+        0,
+        6.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_46",
+      "offset": [
+        -3,
+        0,
+        6.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_47",
+      "offset": [
+        -2,
+        0,
+        6.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_48",
+      "offset": [
+        -1,
+        0,
+        6.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_49",
+      "offset": [
+        0,
+        0,
+        6.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_50",
+      "offset": [
+        1,
+        0,
+        6.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_51",
+      "offset": [
+        2,
+        0,
+        6.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_52",
+      "offset": [
+        3,
+        0,
+        6.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_53",
+      "offset": [
+        4,
+        0,
+        6.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_54",
+      "offset": [
+        5,
+        0,
+        6.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_55",
+      "offset": [
+        -5,
+        0,
+        7.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_56",
+      "offset": [
+        -4,
+        0,
+        7.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_57",
+      "offset": [
+        -3,
+        0,
+        7.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_58",
+      "offset": [
+        -2,
+        0,
+        7.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_59",
+      "offset": [
+        -1,
+        0,
+        7.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_60",
+      "offset": [
+        0,
+        0,
+        7.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_61",
+      "offset": [
+        1,
+        0,
+        7.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_62",
+      "offset": [
+        2,
+        0,
+        7.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_63",
+      "offset": [
+        3,
+        0,
+        7.0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "trigger_item_in_64",
+      "offset": [
+        4,
+        0,
+        7.0
+      ],
+      "block": "item_input_bus"
+    }
+  ],
+  "max-parallelism": 2
+}

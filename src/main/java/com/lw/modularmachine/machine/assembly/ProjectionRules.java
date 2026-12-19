@@ -3,8 +3,7 @@ package com.lw.modularmachine.machine.assembly;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.PropertySpace;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
-import com.lw.modularmachine.machine.structure.StructureModifierDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -15,12 +14,10 @@ import java.util.List;
 import java.util.concurrent.CancellationException;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.properties.Property;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal, pure projection intent; selected groups are never production proof.
  */
-@ApiStatus.Internal
 public final class ProjectionRules {
   private static final int MAX_WORK = 8_388_608;
   private static final int MAX_TOTAL_ALTERNATIVES = 1_048_576;
@@ -86,9 +83,6 @@ public final class ProjectionRules {
 
   /** Canonical declaration order makes equivalent selections share one cache. */
   public static List<String> normalizeSelection(MachineDefinition definition, List<String> selectedGroups) {
-    if (selectedGroups.size() > StructureModifierDefinition.MAX_GROUPS) {
-      throw failure(Failure.WORK_LIMIT, "", "");
-    }
     var selected = new HashSet<String>();
     for (String group : selectedGroups) {
       if (group == null) {

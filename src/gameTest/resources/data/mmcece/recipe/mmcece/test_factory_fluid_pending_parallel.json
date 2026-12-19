@@ -1,0 +1,10 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_factory_fluid_pending_parallel",
+  "duration": 100,
+  "parallelized": true,
+  "energy_per_tick": 3,
+  "inputs": [{"stack": {"id": "minecraft:dirt"}, "amount": 1}],
+  "outputs": [{"stack": {"id": "minecraft:stone"}, "amount": 1}],
+  "fluid_per_tick_outputs": [{"id": "minecraft:water", "amount": 1}]
+}

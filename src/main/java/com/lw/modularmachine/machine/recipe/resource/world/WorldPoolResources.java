@@ -13,9 +13,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class WorldPoolResources {
   private static final Set<String> WILL_TYPES = Set.of("raw", "ruina", "nihilum", "invictus", "vindicta");
 

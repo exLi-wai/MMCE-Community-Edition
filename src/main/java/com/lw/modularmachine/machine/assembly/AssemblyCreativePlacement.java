@@ -16,12 +16,10 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Whole-pattern creative validation, atomic write batch and reverse rollback.
  */
-@ApiStatus.Internal
 final class AssemblyCreativePlacement {
   private static final int BULK_FLAGS = Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
   private AssemblyCreativePlacement() {

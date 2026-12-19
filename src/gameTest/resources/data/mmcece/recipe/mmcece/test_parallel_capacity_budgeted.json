@@ -1,0 +1,8 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_parallel_capacity_budgeted",
+  "duration": 20,
+  "parallelized": true,
+  "inputs": [{ "stack": { "id": "minecraft:echo_shard" }, "amount": 1 }],
+  "outputs": [{ "stack": { "id": "minecraft:iron_ingot" }, "amount": 1, "selector": "feed" }]
+}

@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -92,10 +93,10 @@ class UpgradeBusDataTest {
     cyclic.put(A.toString(), cyclic);
     assertThrows(IllegalArgumentException.class, () -> UpgradeBusDataHandlers.State.load(cyclic));
     var entries = new CompoundTag();
-    for (int index = 0; index <= UpgradeBusDataHandlers.MAX_ENTRIES; index++) {
+    for (int index = 0; index < 257; index++) {
       entries.put("test:entry_" + index, value(index));
     }
-    assertThrows(IllegalArgumentException.class, () -> UpgradeBusDataHandlers.State.load(entries));
+    assertNotNull(UpgradeBusDataHandlers.State.load(entries));
   }
 
   @Test

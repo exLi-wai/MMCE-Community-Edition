@@ -57,7 +57,22 @@ Retain Its Original Flavor MMCE
     ordering="AFTER"
     side="BOTH"
 
-# Optional integrations remain available through compileOnly + localRuntime in Gradle.
+# Optional energy libraries are compileOnly; no bundled or required runtime dependency.
+[[dependencies.${mod_id}]]
+    modId="grandpower"
+    type="optional"
+    versionRange="[3.0.2,4)"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="fluxnetworks"
+    type="optional"
+    versionRange="[8.0.0,9)"
+    ordering="AFTER"
+    side="BOTH"
+
+# Other optional integrations are also present in the local development runtime.
 [[dependencies.${mod_id}]]
     modId="athena"
     type="optional"

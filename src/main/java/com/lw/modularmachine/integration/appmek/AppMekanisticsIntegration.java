@@ -6,10 +6,8 @@ import com.lw.modularmachine.machine.network.NetworkPortResource;
 import me.ramidzkh.mekae2.ae2.MekanismKey;
 import mekanism.api.MekanismAPI;
 import mekanism.api.chemical.ChemicalStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal Chemical key bridge, loaded only with AE2, Mekanism and AppMek. */
-@ApiStatus.Internal
 public final class AppMekanisticsIntegration {
   private AppMekanisticsIntegration() {
   }

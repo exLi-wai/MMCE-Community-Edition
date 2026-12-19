@@ -28,13 +28,11 @@ import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.model.BakedModelWrapper;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import net.neoforged.neoforge.client.model.data.ModelProperty;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Optional layered CTM. No optional Athena class is reached until client model
  * baking.
  */
-@ApiStatus.Internal
 public final class AthenaConnectedTextures {
   private static final Direction[] FACES = Direction.values();
   private static final Layer[] LAYERS = Layer.values();
@@ -221,9 +219,9 @@ public final class AthenaConnectedTextures {
 
     private static int tileSelection(CtmState state) {
       return CtmUtils.getTexture(state.up(), state.left(), state.upLeft()) | CtmUtils
-          .getTexture(state.up(), state.right(), state.upRight()) << 3 | CtmUtils
-              .getTexture(state.down(), state.left(), state.downLeft()) << 6 | CtmUtils
-                  .getTexture(state.down(), state.right(), state.downRight()) << 9;
+                     .getTexture(state.up(), state.right(), state.upRight()) << 3 | CtmUtils
+                     .getTexture(state.down(), state.left(), state.downLeft()) << 6 | CtmUtils
+                     .getTexture(state.down(), state.right(), state.downRight()) << 9;
     }
 
     @Override

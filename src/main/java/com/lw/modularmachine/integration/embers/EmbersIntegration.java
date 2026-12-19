@@ -1,6 +1,6 @@
 package com.lw.modularmachine.integration.embers;
 
-import com.lw.modularmachine.blockentity.EmberInputHatchBlockEntity;
+import com.lw.modularmachine.blockentity.embers.EmberInputHatchBlockEntity;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.rekindled.embers.api.capabilities.EmbersCapabilities;
 import com.rekindled.embers.power.DefaultEmberCapability;
@@ -9,9 +9,7 @@ import java.math.RoundingMode;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class EmbersIntegration {
   private EmbersIntegration() {
   }

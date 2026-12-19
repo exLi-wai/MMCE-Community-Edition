@@ -6,21 +6,21 @@ import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning.Status;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeCommitGuard;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
-import com.lw.modularmachine.machine.recipe.search.index.RequiredInputIndex;
-import com.lw.modularmachine.machine.recipe.search.index.RequiredInputQuery;
 import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery;
-import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.Mods;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -35,15 +35,13 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Plans one shared physical balance per loaded chunk and resource kind. */
-@ApiStatus.Internal
 public final class WorldPoolExecution {
   private static final int MAX_CHUNK_VISITS = 512;
   private final RecipeResourceType<WorldPoolRecipeData> type;
@@ -61,17 +59,7 @@ public final class WorldPoolExecution {
         type,
         input -> output(input.ticket(), input.data().scaled(input.instances()).output().stream().toList()),
         this::start,
-        new RecipeResourceExecution.Tick<>() {
-          @Override
-          public boolean required(WorldPoolRecipeData data) {
-            return false;
-          }
-
-          @Override
-          public RecipeResourceExecution.TickResult prepare(StructureService.StructureSubject owner, List<RecipeResourceExecution.Run<WorldPoolRecipeData>> runs) {
-            throw new IllegalStateException("Chunk resources have no per-tick payment");
-          }
-        },
+        RecipeResourceExecution.noTick("Chunk resources have no per-tick payment"),
         (ticket, runs) -> output(ticket, runs.stream().flatMap(run -> run.data().output().stream()).toList()),
         WorldPoolRecipeData::scaled,
         (data, registries) -> {
@@ -83,9 +71,7 @@ public final class WorldPoolExecution {
   }
 
   public RecipeSearchResource search(RecipeCatalog catalog) {
-    var entries = catalog.recipes().candidates().stream()
-        .map(candidate -> new RequiredInputIndex.RecipeInputs<String>(candidate.id(), List.of())).toList();
-    var query = new RequiredInputQuery<>(new RequiredInputIndex<>(entries), Set.of());
+    var query = catalog.recipes().unanchoredInputs();
     return (ticket, resources) -> new RecipeSearchResource.Captured() {
       private final Snapshot inputs = new Snapshot(ticket, false);
       private final Snapshot outputs = new Snapshot(ticket, true);
@@ -112,11 +98,11 @@ public final class WorldPoolExecution {
     };
   }
 
-  private RecipeResourceExecution.Preparation start(RecipeExecutionTicket ticket, List<WorldPoolRecipeData> inputs) {
+  RecipeResourceExecution.Preparation start(RecipeExecutionTicket ticket, List<WorldPoolRecipeData> inputs) {
     return new Snapshot(ticket, false).plan(inputs.stream().flatMap(input -> input.input().stream()).toList());
   }
 
-  private RecipeResourceExecution.Output output(RecipeExecutionTicket ticket, List<Claim> claims) {
+  RecipeResourceExecution.Output output(RecipeExecutionTicket ticket, List<Claim> claims) {
     return output(new Snapshot(ticket, true), claims);
   }
 
@@ -142,6 +128,11 @@ public final class WorldPoolExecution {
       public boolean searchCurrent(RecipeExecutionTicket refreshed) {
         return status() == Status.READY && plan.current();
       }
+
+      @Override
+      public void close() {
+        plan.close();
+      }
     };
   }
 
@@ -150,7 +141,9 @@ public final class WorldPoolExecution {
     private final boolean output;
     private final Map<Coverage, CoverageCapture> coverages = new HashMap<>();
     private final Map<Long, Optional<LevelChunk>> chunks = new HashMap<>();
-    private final Map<Address, Optional<Pool>> pools = new HashMap<>();
+    private final Map<Address, Optional<PoolSource>> pools = new HashMap<>();
+    private final Map<BlockPos, HatchProof> hatches = new HashMap<>();
+    private int plans;
 
     private Snapshot(RecipeExecutionTicket ticket, boolean output) {
       this.ticket = ticket;
@@ -161,14 +154,31 @@ public final class WorldPoolExecution {
       return new Allocation(this, claims);
     }
 
+    private void release() {
+      if (--plans == 0) {
+        coverages.clear();
+        chunks.clear();
+        pools.clear();
+        hatches.clear();
+      }
+    }
+
     private CoverageCapture coverage(Coverage coverage) {
       var block = blocks.select().apply(output, coverage.multichunk());
       var positions = block == null ? List.<BlockPos>of().iterator() : ticket.componentPositionCandidates(block);
       return new CoverageCapture(
           positions,
           coverage.radius(),
-          position -> chunk(ChunkPos.asLong(position)).map(loaded -> loaded.getBlockState(position).is(block))
-              .orElse(false));
+          position -> chunk(ChunkPos.asLong(position)).map(loaded -> {
+            if (!loaded.getBlockState(position).is(block)
+                || !ticket.componentSelector(position).equals(coverage.selector())) {
+              return false;
+            }
+            var proof = hatches.computeIfAbsent(
+                position,
+                ignored -> new HatchProof(position.immutable(), block, loaded, loaded.getBlockEntity(position)));
+            return proof.current(ticket.level());
+          }).orElse(false));
     }
 
     private Optional<LevelChunk> chunk(long address) {
@@ -178,8 +188,15 @@ public final class WorldPoolExecution {
               ticket.level().getChunkSource().getChunkNow(ChunkPos.getX(position), ChunkPos.getZ(position))));
     }
 
-    private Optional<Pool> pool(Access adapter, Address address, BlockPos hatch) {
-      return chunk(address.position()).map(loaded -> adapter.open(ticket.level(), loaded, hatch, address.kind()));
+    private Optional<PoolSource> pool(Access adapter, Address address, BlockPos hatch) {
+      var proof = hatches.get(hatch);
+      if (proof == null || !proof.current(ticket.level())) {
+        return Optional.empty();
+      }
+      return chunk(address.position()).flatMap(loaded -> {
+        var pool = adapter.open(ticket.level(), loaded, hatch, address.kind());
+        return pool == null ? Optional.empty() : Optional.of(new PoolSource(ticket.level(), loaded, proof, pool));
+      });
     }
 
   }
@@ -237,20 +254,24 @@ public final class WorldPoolExecution {
   }
 
   private final class Allocation implements RecipeResourceExecution.Preparation {
-    private final Snapshot snapshot;
-    private final Iterator<Claim> pending;
+    private Snapshot snapshot;
+    private Iterator<Claim> pending;
     private final ClaimBatch batch;
     private final Map<Address, Balance> balances = new LinkedHashMap<>();
     private final Set<Long> visited = new LinkedHashSet<>();
     private final Set<Balance> changed = new LinkedHashSet<>();
     private final TreeMap<BlockPos, Balance> local = new TreeMap<>();
-    private final Access adapter;
+    private final Map<BlockPos, Balance> localBalances = new HashMap<>();
+    private List<Balance> localComponent;
+    private LocalAuraAllocation.Planning localPlanning;
+    private Access adapter;
     private Status status = Status.PENDING;
     private Iterator<Claim> claims;
     private Claim claim;
     private CoverageCapture coverage;
     private Iterator<Map.Entry<Long, BlockPos>> positions;
     private long remaining;
+    private boolean closed;
 
     private Allocation(Snapshot snapshot, List<Claim> claims) {
       this.snapshot = snapshot;
@@ -267,6 +288,7 @@ public final class WorldPoolExecution {
       } else if (adapter == null) {
         status = Status.REJECTED;
       }
+      snapshot.plans++;
     }
 
     @Override
@@ -276,6 +298,13 @@ public final class WorldPoolExecution {
 
     @Override
     public Progress advance(int budget) {
+      if (budget < 0) {
+        throw new IllegalArgumentException("Negative world-pool planning budget");
+      }
+      if (closed) {
+        return new Progress(status, 0);
+      }
+      snapshot.ticket.requireServerThread();
       int used = 0;
       while (status == Status.PENDING && used < budget) {
         step();
@@ -286,11 +315,42 @@ public final class WorldPoolExecution {
 
     @Override
     public PreparedRecipeResource prepared(RecipeExecutionTicket refreshed) {
-      return status == Status.READY ? new Batch(List.copyOf(changed)) : null;
+      if (closed || status != Status.READY || !snapshot.ticket.canRebindPreparation(refreshed) || !current()) {
+        return null;
+      }
+      // Keep the selected addresses and before/after values. A new ticket only
+      // supplies current authorization; it never selects a different world pool.
+      var prepared = new Batch(refreshed, List.copyOf(balances.values()), List.copyOf(changed));
+      return snapshot.ticket.canRebindPreparation(refreshed) && prepared.current() ? prepared : null;
     }
 
     private boolean current() {
-      return changed.stream().allMatch(balance -> balance.pool.current());
+      return !closed && balances.values().stream().allMatch(Balance::current);
+    }
+
+    @Override
+    public void close() {
+      if (!closed) {
+        closed = true;
+        snapshot.release();
+        snapshot = null;
+        adapter = null;
+        pending = Collections.emptyIterator();
+        claims = Collections.emptyIterator();
+        claim = null;
+        coverage = null;
+        positions = null;
+        balances.clear();
+        visited.clear();
+        changed.clear();
+        local.clear();
+        localBalances.clear();
+        localComponent = null;
+        localPlanning = null;
+        if (batch != null) {
+          batch.totals.clear();
+        }
+      }
     }
 
     private void step() {
@@ -310,7 +370,7 @@ public final class WorldPoolExecution {
         }
         claim = claims.next();
         coverage = snapshot.coverages
-            .computeIfAbsent(new Coverage(claim.multichunk(), claim.radius()), snapshot::coverage);
+            .computeIfAbsent(new Coverage(claim.multichunk(), claim.radius(), claim.selector()), snapshot::coverage);
         remaining = claim.amount();
         return;
       }
@@ -329,7 +389,7 @@ public final class WorldPoolExecution {
         visit(claim, positions.next());
         return;
       }
-      if (!local.isEmpty()) {
+      if (localPlanning != null || !local.isEmpty()) {
         if (remaining > 0) {
           allocateLocal(claim.limit());
           return;
@@ -355,7 +415,12 @@ public final class WorldPoolExecution {
       if (remaining == 0) {
         return;
       }
-      var address = new Address(entry.getKey(), claim.kind());
+      // World chunk balances share one address; local aura output is tied to
+      // its actual drain spot, which must not be substituted by another label.
+      var address = new Address(
+          entry.getKey(),
+          claim.kind(),
+          type == RecipeResourceDefinitions.AURA_WORLD ? entry.getValue() : null);
       var balance = balances.computeIfAbsent(
           address,
           key -> snapshot.pools.computeIfAbsent(key, ignored -> snapshot.pool(adapter, key, entry.getValue()))
@@ -363,9 +428,16 @@ public final class WorldPoolExecution {
       if (balance == null) {
         return;
       }
+      var hatch = snapshot.hatches.get(entry.getValue());
+      if (hatch == null) {
+        status = Status.REJECTED;
+        return;
+      }
+      balance.hatches.add(hatch);
       var position = balance.pool.localOutput();
       if (position != null) {
         local.put(position, balance);
+        localBalances.put(position, balance);
       } else {
         long allowed = snapshot.output ? Math
             .min(balance.pool.capacity(), claim.limit()) - balance.amount : balance.amount - claim.limit();
@@ -374,37 +446,38 @@ public final class WorldPoolExecution {
     }
 
     private void allocateLocal(long limit) {
-      var component = new ArrayList<Balance>(4);
-      component.add(local.pollFirstEntry().getValue());
-      for (int index = 0; index < component.size(); index++) {
-        var position = component.get(index).pool.localOutput();
-        for (var direction : Direction.values()) {
-          var adjacent = local.remove(position.relative(direction));
-          if (adjacent != null) {
-            component.add(adjacent);
+      if (localPlanning != null) {
+        if (localPlanning.step()) {
+          var amounts = localPlanning.result();
+          for (int index = 0; index < amounts.length; index++) {
+            allocate(localComponent.get(index), amounts[index], limit);
           }
+          localPlanning = null;
+          localComponent = null;
         }
+        return;
       }
+      var component = LocalAuraAllocation.takeComponent(local.navigableKeySet(), position -> {
+        var reserved = localBalances.get(position);
+        return reserved != null && reserved.amount != reserved.before;
+      }).stream().map(localBalances::get).toList();
       var nodes = new ArrayList<LocalAuraAllocation.Node>(component.size());
       for (var balance : component) {
         var position = balance.pool.localOutput();
-        long surrounding = balance.amount;
-        for (var other : component) {
-          if (position.distManhattan(other.pool.localOutput()) == 1) {
-            surrounding += other.amount - other.before;
-          }
-        }
         nodes.add(
             new LocalAuraAllocation.Node(
                 position,
                 balance.pool.capacity() - balance.amount,
-                limit - surrounding,
-                balance.amount == balance.before ? Long.MAX_VALUE : balance.outputLimit - surrounding));
+                limit - balance.amount,
+                balance.amount == balance.before ? Long.MAX_VALUE : balance.outputLimit - balance.amount));
       }
-      var amounts = LocalAuraAllocation.allocate(nodes, remaining);
-      for (int index = 0; index < amounts.length; index++) {
-        allocate(component.get(index), amounts[index], limit);
-      }
+      localComponent = component;
+      localPlanning = new LocalAuraAllocation.Planning(nodes, position -> {
+        var balance = localBalances.get(position);
+        return balance == null || balance.amount == balance.before ? null : new LocalAuraAllocation.Reservation(
+            balance.amount - balance.before,
+            balance.outputLimit - balance.amount);
+      }, remaining);
     }
 
     private void allocate(Balance balance, long amount, long limit) {
@@ -418,7 +491,7 @@ public final class WorldPoolExecution {
   }
 
   static final class ClaimBatch {
-    private record Key(String kind, boolean multichunk, int radius, long limit) {
+    private record Key(String kind, boolean multichunk, int radius, long limit, String selector) {
     }
 
     private final Map<Key, Long> totals;
@@ -427,13 +500,13 @@ public final class WorldPoolExecution {
       var byLimit = Comparator.comparingLong(Key::limit);
       totals = new TreeMap<>(
           Comparator.comparingInt(Key::radius).thenComparing(output ? byLimit : byLimit.reversed())
-              .thenComparing(Key::kind).thenComparing(Key::multichunk));
+              .thenComparing(Key::kind).thenComparing(Key::multichunk).thenComparing(Key::selector));
     }
 
     boolean add(Claim claim) {
       try {
         totals.merge(
-            new Key(claim.kind(), claim.multichunk(), claim.radius(), claim.limit()),
+            new Key(claim.kind(), claim.multichunk(), claim.radius(), claim.limit(), claim.selector()),
             claim.amount(),
             Math::addExact);
         return true;
@@ -445,7 +518,7 @@ public final class WorldPoolExecution {
     Iterator<Claim> iterator() {
       return totals.entrySet().stream().map(entry -> {
         var key = entry.getKey();
-        return new Claim(key.kind(), entry.getValue(), key.multichunk(), key.radius(), key.limit());
+        return new Claim(key.kind(), entry.getValue(), key.multichunk(), key.radius(), key.limit(), key.selector());
       }).iterator();
     }
   }
@@ -474,42 +547,84 @@ public final class WorldPoolExecution {
     void publish();
   }
 
-  private record Address(long position, String kind) {
+  private record Address(long position, String kind, BlockPos localAnchor) {
   }
 
-  private record Coverage(boolean multichunk, int radius) {
+  private record Coverage(boolean multichunk, int radius, String selector) {
+  }
+
+  private record HatchProof(BlockPos position, Block block, LevelChunk chunk, BlockEntity identity) {
+    boolean current(ServerLevel level) {
+      var address = chunk.getPos();
+      return level.getChunkSource().getChunkNow(address.x, address.z) == chunk
+          && chunk.getBlockState(position).is(block)
+          && chunk.getBlockEntity(position) == identity
+          && (identity == null || !identity.isRemoved() && identity.getLevel() == level);
+    }
+  }
+
+  private record PoolSource(ServerLevel level, LevelChunk chunk, HatchProof hatch, Pool pool) {
+    boolean current() {
+      var position = chunk.getPos();
+      return level.getChunkSource().getChunkNow(position.x, position.z) == chunk
+          && hatch.current(level)
+          && pool.current()
+          && level.getChunkSource().getChunkNow(position.x, position.z) == chunk
+          && hatch.current(level);
+    }
   }
 
   private static final class Balance {
+    private final PoolSource source;
     private final Pool pool;
+    private final Set<HatchProof> hatches = new LinkedHashSet<>();
     private final long before;
     private long amount;
     private long outputLimit = Long.MAX_VALUE;
 
-    private Balance(Pool pool) {
-      this.pool = pool;
+    private Balance(PoolSource source) {
+      this.source = source;
+      pool = source.pool();
       before = pool.amount();
       amount = before;
     }
+
+    private boolean current() {
+      return source.current() && hatches.stream().allMatch(hatch -> hatch.current(source.level()));
+    }
   }
 
-  private record Batch(List<Balance> balances, RecipeResourceTransaction transaction)
-      implements
-        PreparedRecipeResource {
-    private Batch(List<Balance> balances) {
-      this(balances, new RecipeResourceTransaction());
+  private static final class Batch implements PreparedRecipeResource {
+    private final RecipeExecutionTicket ticket;
+    private final List<Balance> dependencies;
+    private final List<Balance> balances;
+    private final RecipeResourceTransaction transaction = new RecipeResourceTransaction();
+    private boolean acquired, resolved, committed;
+
+    private Batch(RecipeExecutionTicket ticket, List<Balance> dependencies, List<Balance> balances) {
+      this.ticket = ticket;
+      this.dependencies = dependencies;
+      this.balances = balances;
     }
 
     @Override
     public boolean current() {
-      return balances.stream().allMatch(balance -> balance.pool.current());
+      return !acquired
+          && !resolved
+          && RecipeCommitGuard.validate(ticket)
+          && dependencies.stream().allMatch(Balance::current)
+          && ticket.dependenciesCurrent();
     }
 
     @Override
     public void acquire() {
-      if (!current()) {
+      ticket.requireServerThread();
+      // Full structure/script authorization ran during binding and preflight.
+      // The acquisition section only checks captured physical identities/data.
+      if (acquired || resolved || !ticket.sameTickStampCurrent() || !dependencies.stream().allMatch(Balance::current)) {
         throw new IllegalStateException("World resource balances changed before acquisition");
       }
+      acquired = true;
       var phase = transaction.phase();
       for (var balance : balances) {
         phase.enlist(balance.pool.acquire(balance.before, balance.amount));
@@ -518,12 +633,25 @@ public final class WorldPoolExecution {
 
     @Override
     public void resolve(boolean commit) {
-      transaction.resolve(commit);
+      if (resolved) {
+        throw new IllegalStateException("Resolved world resource preparation");
+      }
+      try {
+        transaction.resolve(commit);
+      } finally {
+        resolved = true;
+        committed = commit;
+      }
     }
 
     @Override
     public void publish() {
-      balances.forEach(balance -> balance.pool.publish());
+      if (!resolved) {
+        throw new IllegalStateException("Unresolved world resource preparation");
+      }
+      if (committed) {
+        balances.forEach(balance -> balance.pool.publish());
+      }
     }
   }
 }

@@ -1,15 +1,15 @@
 package com.lw.modularmachine.machine.recipe;
 
 import com.lw.modularmachine.api.recipe.ItemAmount;
-import com.lw.modularmachine.api.recipe.FluidRequirement;
+import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 import com.lw.modularmachine.api.recipe.TriggeredResourceData;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterCustomization;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
-import com.lw.modularmachine.machine.recipe.resource.FluidRecipeData;
-import com.lw.modularmachine.machine.recipe.resource.ItemRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.data.FluidRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.data.ItemRecipeData;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceBuilderDeclarations;
 import java.util.ArrayList;
@@ -19,13 +19,11 @@ import java.util.function.UnaryOperator;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeHolder;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Isolates mutable component values when capturing declarations and exposing
  * adapter settings.
  */
-@ApiStatus.Internal
 public final class RecipeDeclarationSnapshots {
   private final HolderLookup.Provider registries;
 
@@ -96,7 +94,8 @@ public final class RecipeDeclarationSnapshots {
         source.chemicalPerTickOutputs(),
         map(source.fluidPerTickInputs(), this::fluid),
         map(source.fluidPerTickOutputs(), this::fluid),
-        additions(source.resourceAdditions()));
+        additions(source.resourceAdditions()),
+        source.preparationHandlers());
   }
 
   private RecipeAdapterCustomization.ResourceAdditions additions(RecipeAdapterCustomization.ResourceAdditions source) {

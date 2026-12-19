@@ -2,7 +2,7 @@ package com.lw.modularmachine.api.recipe;
 
 import com.lw.modularmachine.api.controller.ControllerOwnership;
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.controller.VerificationState;
 import java.util.HashSet;
@@ -96,7 +96,7 @@ public final class RecipeLifecycleEvents {
 
       if (tick < 0
           || factory != threadId.isPresent()
-          || threadId.isPresent() && threadId.orElseThrow().isBlank()
+          || threadId.isPresent() && !RecipeExecutionOptions.validThreadName(threadId.orElseThrow())
           || run.state() != RecipeRunState.RUNNING
           || run.lastProgressTick() >= tick) {
         throw new IllegalArgumentException("Invalid recipe failure policy context");
@@ -160,7 +160,7 @@ public final class RecipeLifecycleEvents {
       String thread = threadId.orElse(null);
 
       if (tick < 0
-          || thread != null && (!factory || thread.isBlank() || thread.length() > 64)
+          || thread != null && (!factory || !RecipeExecutionOptions.validThreadName(thread))
           || type != Type.MACHINE_TICK && factory != threadId.isPresent()
           || reportsShortage != resourceFailure.isPresent()) {
         throw new IllegalArgumentException("Invalid recipe event identity");
@@ -168,9 +168,18 @@ public final class RecipeLifecycleEvents {
 
       switch (type) {
         case MACHINE_TICK -> requireBoundary(before.isEmpty() && after.isEmpty() && threadId.isEmpty());
-        case STARTED -> requireBoundary(before.isEmpty() && !after.isEmpty() && after.stream().allMatch(run -> run.state() == RecipeRunState.RUNNING && run.progress() == 0));
-        case FINISHED -> requireBoundary(after.isEmpty() && !before.isEmpty() && before.stream().allMatch(run -> run.state() == RecipeRunState.OUTPUT_PENDING));
-        case DISCARDED -> requireBoundary(after.isEmpty() && !before.isEmpty() && before.stream().allMatch(run -> run.state() == RecipeRunState.RUNNING));
+        case STARTED -> requireBoundary(
+            before.isEmpty()
+                && !after.isEmpty()
+                && after.stream().allMatch(run -> run.state() == RecipeRunState.RUNNING && run.progress() == 0));
+        case FINISHED -> requireBoundary(
+            after.isEmpty()
+                && !before.isEmpty()
+                && before.stream().allMatch(run -> run.state() == RecipeRunState.OUTPUT_PENDING));
+        case DISCARDED -> requireBoundary(
+            after.isEmpty()
+                && !before.isEmpty()
+                && before.stream().allMatch(run -> run.state() == RecipeRunState.RUNNING));
         case TICK, RESOURCE_FAILURE -> validateTransitions(type, tick, before, after);
       }
       requireUniqueRunIds(before);
@@ -191,7 +200,8 @@ public final class RecipeLifecycleEvents {
       for (int index = 0; index < before.size(); index++) {
         var previous = before.get(index);
         var current = after.get(index);
-        boolean validProgress = type == Type.TICK ? current.progress() > previous.progress() : current.progress() <= previous.progress() && current.state() == RecipeRunState.RUNNING;
+        boolean validProgress = type == Type.TICK ? current.progress() > previous
+            .progress() : current.progress() <= previous.progress() && current.state() == RecipeRunState.RUNNING;
 
         if (!previous.runId().equals(current.runId())
             || !previous.recipeId().equals(current.recipeId())

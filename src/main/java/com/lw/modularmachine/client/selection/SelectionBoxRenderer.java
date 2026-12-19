@@ -13,13 +13,11 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal outline drawing for explicit local selections and retained export
  * snapshots.
  */
-@ApiStatus.Internal
 public final class SelectionBoxRenderer {
   private SelectionBoxRenderer() {
   }

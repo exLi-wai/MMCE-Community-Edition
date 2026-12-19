@@ -11,13 +11,10 @@ import com.lw.modularmachine.api.upgrade.UpgradeBusData.Preparer;
 import com.lw.modularmachine.api.upgrade.UpgradeBusData.Update;
 import com.lw.modularmachine.api.upgrade.UpgradeItemData;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal persistent bus data, callback registry and preparation. */
-@ApiStatus.Internal
 public final class UpgradeBusDataHandlers {
   public static final String NBT_KEY = "upgrade_custom_data";
-  public static final int MAX_ENTRIES = 256;
   public static final int MAX_BYTES = 65_536;
   private static final int MAX_TAGS = 4096;
 
@@ -48,9 +45,6 @@ public final class UpgradeBusDataHandlers {
 
     public static State load(CompoundTag data) {
       var owned = UpgradeDataSnapshots.copy(data, MAX_BYTES, MAX_TAGS, UpgradeItemData.MAX_DEPTH + 1);
-      if (owned.size() > MAX_ENTRIES) {
-        throw new IllegalArgumentException("Too many upgrade bus data entries");
-      }
       for (String key : owned.getAllKeys()) {
         if (key.length() > 256 || !owned.contains(key, Tag.TAG_COMPOUND)) {
           throw new IllegalArgumentException("Invalid upgrade bus data entry");
@@ -101,9 +95,6 @@ public final class UpgradeBusDataHandlers {
         next.remove(key);
       } else {
         next.put(key, value);
-      }
-      if (next.size() > MAX_ENTRIES) {
-        throw new IllegalArgumentException("Too many upgrade bus data entries");
       }
       UpgradeDataSnapshots.validate(next, MAX_BYTES, MAX_TAGS, UpgradeItemData.MAX_DEPTH + 1);
 
@@ -167,7 +158,6 @@ public final class UpgradeBusDataHandlers {
     Objects.requireNonNull(busPosition, "busPosition");
     Objects.requireNonNull(upgrades, "upgrades");
     if (upgrades.isEmpty()
-        || upgrades.size() > UpgradeCatalog.MAX_SLOTS
         || upgrades.stream().anyMatch(
             upgrade -> upgrade == null
                 || !upgrade.definitionId().equals(definitionId)

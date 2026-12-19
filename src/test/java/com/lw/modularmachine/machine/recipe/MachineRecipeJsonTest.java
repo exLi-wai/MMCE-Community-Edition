@@ -136,7 +136,8 @@ class MachineRecipeJsonTest {
     validChance.getAsJsonArray("outputs").get(0).getAsJsonObject().addProperty("chance", 0.25);
     assertDoesNotThrow(() -> MachineRecipeJson.validate(validChance));
     var root = validChance;
-    for (var chance : new String[]{"-0.1", "1.1", "\"half\""}) {
+    for (var chance : new String[]{"1.00000000000000001", "-1e-400", "1e-400", "0.99999999999999999", "-0.1", "1.1",
+        "\"half\""}) {
       root.getAsJsonArray("outputs").get(0).getAsJsonObject().add("chance", JsonParser.parseString(chance));
       reject(root, "$.outputs[0].chance");
     }
@@ -211,15 +212,67 @@ class MachineRecipeJsonTest {
   }
 
   @Test
-  void boundsRequirementsBeforeNativeDecodingAndValidatesConditionShape() {
+  void acceptsAdditionalRequirementsAndValidatesConditionShape() {
     var root = valid();
     var prototype = root.getAsJsonArray("inputs").get(0).deepCopy();
-    for (int i = 1; i <= MachineRecipeJson.MAX_DEMANDS; i++) {
+    for (int i = 1; i <= 256; i++) {
       root.getAsJsonArray("inputs").add(prototype.deepCopy());
     }
-    reject(root, "$.inputs");
+    MachineRecipeJson.validate(root);
     root = valid();
     root.addProperty("neoforge:conditions", false);
     reject(root, "$.neoforge:conditions");
+  }
+
+  @Test
+  void acceptsSymbolicTagInputWithoutAPrototype() {
+    var root = valid();
+    var input = root.getAsJsonArray("inputs").get(0).getAsJsonObject();
+    input.remove("stack");
+    input.add("ingredient", JsonParser.parseString("{\"kind\":\"tag\",\"id\":\"c:ingots/iron\"}"));
+    input.addProperty("allocation", "single_key");
+    assertDoesNotThrow(() -> MachineRecipeJson.validate(root));
+  }
+
+  @Test
+  void rejectsDualItemMatchingAuthorities() {
+    for (String legacy : new String[]{"stack", "match"}) {
+      var root = valid();
+      var input = root.getAsJsonArray("inputs").get(0).getAsJsonObject();
+      if (legacy.equals("match")) {
+        input.remove("stack");
+        input.addProperty("match", "exact");
+      }
+      input.add("ingredient", JsonParser.parseString("{\"kind\":\"tag\",\"id\":\"c:ingots/iron\"}"));
+      reject(root, "$.inputs[0].ingredient");
+    }
+  }
+
+  @Test
+  void symbolicMatcherDoesNotReplaceAnExactOutput() {
+    var root = valid();
+    var output = root.getAsJsonArray("outputs").get(0).getAsJsonObject();
+    output.remove("stack");
+    output.add("ingredient", JsonParser.parseString("{\"kind\":\"tag\",\"id\":\"c:ingots/iron\"}"));
+    reject(root, "$.outputs[0].ingredient");
+  }
+
+  @Test
+  void validatesRawProbabilitiesBeforeDecodingNestedRows() {
+    for (String value : new String[]{"1.00000000000000001", "-1e-400", "1e-400"}) {
+      var input = valid();
+      input.getAsJsonArray("inputs").get(0).getAsJsonObject().add("chance", JsonParser.parseString(value));
+      reject(input, "$.inputs[0].chance");
+      var group = valid();
+      group.add("ingredient_arrays", JsonParser.parseString("""
+          [{"alternatives":[{"resource":"chemical","chemical":"test:gas","amount":1,"chance":%s}]}]
+          """.formatted(value)));
+      reject(group, "$.ingredient_arrays[0].alternatives[0].chance");
+      var triggered = valid();
+      triggered.add("triggered_resources", JsonParser.parseString("""
+          [{"resource":"chemical","io":"input","tick":1,"amount":1,"chemical":"test:gas","chance":%s}]
+          """.formatted(value)));
+      reject(triggered, "$.triggered_resources[0].chance");
+    }
   }
 }

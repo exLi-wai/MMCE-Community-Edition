@@ -1,11 +1,15 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources.Timing;
+import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources;
 import com.lw.modularmachine.api.recipe.ItemAmount;
-import com.lw.modularmachine.api.recipe.ChemicalRecipeData;
-import com.lw.modularmachine.api.recipe.ChemicalRequirement;
-import com.lw.modularmachine.api.recipe.FluidRequirement;
+import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
+import com.lw.modularmachine.api.recipe.KeyedAmountRecipeData;
+import com.lw.modularmachine.api.recipe.WorldPoolRecipeData;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
+import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
+import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
-import com.lw.modularmachine.api.recipe.ItemPaymentData;
 import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
@@ -14,21 +18,19 @@ import com.lw.modularmachine.api.recipe.RecipeModifier.Target;
 import com.lw.modularmachine.api.recipe.TriggeredResourceData;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
-import com.lw.modularmachine.machine.recipe.resource.EnergyRecipeData;
-import com.lw.modularmachine.machine.recipe.resource.FluidRecipeData;
-import com.lw.modularmachine.machine.recipe.resource.ItemRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.data.EnergyRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.data.FluidRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.data.ItemRecipeData;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.config.MachineConfig;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.HolderLookup;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Common compilation of original declarations from data packs, Java and
  * scripts.
  */
-@ApiStatus.Internal
 public final class MachineRecipeCompiler {
   private MachineRecipeCompiler() {
   }
@@ -52,27 +54,19 @@ public final class MachineRecipeCompiler {
   }
 
   static MachineRecipe compile(MachineRecipeDeclaration source, List<RecipeModifier> inherited, boolean durationMultiplier, Defaults defaults) {
-    var items = source.resources().get(RecipeResourceDefinitions.ITEM);
-    for (int row = 0; row < items.inputs().size(); row++) {
-      if (items.inputs().get(row).ignoresComponents()
-          && !items.payments().allowsItemOnlyMatch(row, items.inputs().size())) {
-        throw new IllegalArgumentException("Item-only matching requires a single item input row");
-      }
-    }
-    return compileResolved(source, inherited, durationMultiplier, defaults);
+    return compileResolved(source, inherited, durationMultiplier, defaults, Timing.DIRECT);
   }
 
-  static MachineRecipe compileResolved(MachineRecipeDeclaration source, List<RecipeModifier> inherited, boolean durationMultiplier, Defaults defaults) {
+  static MachineRecipe compileResolved(MachineRecipeDeclaration source, List<RecipeModifier> inherited, boolean durationMultiplier, Defaults defaults, Timing timing) {
     var resources = canonicalResources(source.resources());
     var groups = source.ingredientArrays();
     var triggers = source.triggeredResources();
     int duration = source.duration();
     var fluid = resources.get(RecipeResourceDefinitions.FLUID);
     var chemical = resources.get(RecipeResourceDefinitions.CHEMICAL);
-    validateSource(source, fluid, chemical);
+    validateSource(source, fluid);
     if (!source.modifiers().isEmpty() || !inherited.isEmpty()) {
-      var all = new ArrayList<>(source.modifiers());
-      all.addAll(inherited);
+      var all = ModifierSequence.concat(source.modifiers(), inherited);
       var modifiers = new RecipeModifiers(all);
       duration = modifiers.duration(source.duration());
       var energy = resources.get(RecipeResourceDefinitions.ENERGY);
@@ -99,18 +93,10 @@ public final class MachineRecipeCompiler {
           chemicals(chemical.perTick(), Io.INPUT, modifiers),
           chemicals(chemical.perTickOutputs(), Io.OUTPUT, modifiers));
       var item = resources.get(RecipeResourceDefinitions.ITEM);
-      var fuels = item.payments().fuels().stream()
-          .map(
-              row -> new ItemPaymentData.Fuel(
-                  modifiers.amount(Target.ITEM, Io.INPUT, row.burnTime(), 1, Long.MAX_VALUE),
-                  modifiers.chance(Target.ITEM, Io.INPUT, row.chance()),
-                  row.parallelUnaffected(),
-                  row.selector()))
-          .toList();
       var scaledItem = new ItemRecipeData(
           items(item.inputs(), Io.INPUT, modifiers),
           items(item.outputs(), Io.OUTPUT, modifiers),
-          new ItemPaymentData(item.payments().tools(), fuels));
+          item.payments());
       var entries = new ArrayList<RecipeResources.Entry<?>>();
       for (var entry : resources.entries()) {
         if (entry.type() == RecipeResourceDefinitions.ITEM) {
@@ -121,6 +107,36 @@ public final class MachineRecipeCompiler {
           entries.add(new RecipeResources.Entry<>(RecipeResourceDefinitions.ENERGY, scaledEnergy));
         } else if (entry.type() == RecipeResourceDefinitions.CHEMICAL) {
           entries.add(new RecipeResources.Entry<>(RecipeResourceDefinitions.CHEMICAL, scaledChemical));
+        } else if (entry.type() == RecipeResourceDefinitions.MANA) {
+          entries.add(
+              new RecipeResources.Entry<>(
+                  RecipeResourceDefinitions.MANA,
+                  buffered(resources.get(RecipeResourceDefinitions.MANA), Target.MANA, modifiers)));
+        } else if (entry.type() == RecipeResourceDefinitions.LIFE_ESSENCE) {
+          entries.add(
+              new RecipeResources.Entry<>(
+                  RecipeResourceDefinitions.LIFE_ESSENCE,
+                  buffered(resources.get(RecipeResourceDefinitions.LIFE_ESSENCE), Target.LIFE_ESSENCE, modifiers)));
+        } else if (entry.type() == RecipeResourceDefinitions.AURA) {
+          entries.add(
+              new RecipeResources.Entry<>(
+                  RecipeResourceDefinitions.AURA,
+                  buffered(resources.get(RecipeResourceDefinitions.AURA), Target.AURA, modifiers)));
+        } else if (entry.type() == RecipeResourceDefinitions.AURA_WORLD) {
+          entries.add(
+              new RecipeResources.Entry<>(
+                  RecipeResourceDefinitions.AURA_WORLD,
+                  worldAura(resources.get(RecipeResourceDefinitions.AURA_WORLD), modifiers)));
+        } else if (entry.type() == RecipeResourceDefinitions.ESSENTIA) {
+          entries.add(
+              new RecipeResources.Entry<>(
+                  RecipeResourceDefinitions.ESSENTIA,
+                  keyed(resources.get(RecipeResourceDefinitions.ESSENTIA), Target.ESSENTIA, modifiers)));
+        } else if (entry.type() == RecipeResourceDefinitions.STARLIGHT) {
+          entries.add(
+              new RecipeResources.Entry<>(
+                  RecipeResourceDefinitions.STARLIGHT,
+                  keyed(resources.get(RecipeResourceDefinitions.STARLIGHT), Target.STARLIGHT, modifiers)));
         } else {
           entries.add(entry);
         }
@@ -129,8 +145,11 @@ public final class MachineRecipeCompiler {
       groups = new IngredientArrayData(
           groups(groups.inputs(), Io.INPUT, modifiers),
           groups(groups.randomOutputs(), Io.OUTPUT, modifiers));
+      if (timing == Timing.DIRECT) {
+        timing = Timing.capture(triggers, source.duration(), duration);
+      }
       triggers = triggers(triggers, modifiers, source.duration(), duration);
-      RecipeTriggeredResources.validate(triggers, duration, scaledFluid, scaledChemical);
+      RecipeTriggeredResources.validate(triggers, duration);
     }
     return MachineRecipe.effective(
         source,
@@ -139,10 +158,11 @@ public final class MachineRecipeCompiler {
         source.failureAction().orElse(defaults.failureAction()),
         source.parallelized().orElse(defaults.parallelized()),
         groups,
-        triggers);
+        triggers,
+        timing);
   }
 
-  private static void validateSource(MachineRecipeDeclaration source, FluidRecipeData fluid, ChemicalRecipeData chemical) {
+  private static void validateSource(MachineRecipeDeclaration source, FluidRecipeData fluid) {
     if (fluid.perTickInputs().stream().anyMatch(FluidRequirement::parallelUnaffected)
         || fluid.perTickOutputs().stream().anyMatch(FluidRequirement::parallelUnaffected)) {
       throw new IllegalArgumentException("Per-tick fluids scale with every parallel instance");
@@ -163,7 +183,7 @@ public final class MachineRecipeCompiler {
         new RecipeModifiers(group.recipeModifiers());
       }
     }
-    RecipeTriggeredResources.validate(source.triggeredResources(), source.duration(), fluid, chemical);
+    RecipeTriggeredResources.validate(source.triggeredResources(), source.duration());
   }
 
   /**
@@ -225,6 +245,46 @@ public final class MachineRecipeCompiler {
         .toList();
   }
 
+  private static BufferedAmountRecipeData buffered(BufferedAmountRecipeData data, Target target, RecipeModifiers modifiers) {
+    return new BufferedAmountRecipeData(
+        bufferedRows(data.inputs(), target, Io.INPUT, modifiers),
+        bufferedRows(data.outputs(), target, Io.OUTPUT, modifiers),
+        bufferedRows(data.perTickInputs(), target, Io.INPUT, modifiers),
+        bufferedRows(data.perTickOutputs(), target, Io.OUTPUT, modifiers));
+  }
+
+  private static List<BufferedAmountRecipeData.Amount> bufferedRows(List<BufferedAmountRecipeData.Amount> rows, Target target, Io io, RecipeModifiers modifiers) {
+    return rows.stream().map(row -> row.withAmount(modifiers.amount(target, io, row.amount(), 1, Long.MAX_VALUE)))
+        .toList();
+  }
+
+  private static KeyedAmountRecipeData keyed(KeyedAmountRecipeData data, Target target, RecipeModifiers modifiers) {
+    return new KeyedAmountRecipeData(
+        keyedRows(data.inputRows(), target, Io.INPUT, modifiers),
+        keyedRows(data.outputRows(), target, Io.OUTPUT, modifiers));
+  }
+
+  private static List<KeyedAmountRecipeData.Amount> keyedRows(List<KeyedAmountRecipeData.Amount> rows, Target target, Io io, RecipeModifiers modifiers) {
+    return rows.stream().map(row -> row.withAmount(modifiers.amount(target, io, row.amount(), 1, Long.MAX_VALUE)))
+        .toList();
+  }
+
+  private static WorldPoolRecipeData worldAura(WorldPoolRecipeData data, RecipeModifiers modifiers) {
+    return new WorldPoolRecipeData(
+        data.input().map(claim -> worldAuraClaim(claim, Io.INPUT, modifiers)),
+        data.output().map(claim -> worldAuraClaim(claim, Io.OUTPUT, modifiers)));
+  }
+
+  private static WorldPoolRecipeData.Claim worldAuraClaim(WorldPoolRecipeData.Claim claim, Io io, RecipeModifiers modifiers) {
+    return new WorldPoolRecipeData.Claim(
+        claim.kind(),
+        modifiers.amount(Target.AURA, io, claim.amount(), 1, Long.MAX_VALUE),
+        claim.multichunk(),
+        claim.radius(),
+        claim.limit(),
+        claim.selector());
+  }
+
   private static List<IngredientArrayData.Group> groups(List<IngredientArrayData.Group> groups, Io io, RecipeModifiers modifiers) {
     return groups.stream().map(group -> {
       var target = Target.parse(group.resource());
@@ -233,7 +293,7 @@ public final class MachineRecipeCompiler {
         long amount = modifiers.amount(target, io, choice.amount(), 1, limit);
         long minimum = choice.minAmount() == choice.amount() ? amount : modifiers
             .amount(target, io, choice.minAmount(), 0, limit);
-        double chance = io == Io.INPUT ? modifiers.chance(target, io, group.chance() * choice.chance()) : choice
+        double chance = io == Io.INPUT ? modifiers.groupChance(target, group.chance(), choice.chance()) : choice
             .chance();
         return new IngredientArrayData.Choice(
             choice.resource(),
@@ -245,7 +305,9 @@ public final class MachineRecipeCompiler {
             choice.modifiers(),
             minimum,
             amount,
-            choice.match());
+            choice.match(),
+            choice.ingredient(),
+            choice.allocation());
       }).toList();
       return new IngredientArrayData.Group(
           choices,

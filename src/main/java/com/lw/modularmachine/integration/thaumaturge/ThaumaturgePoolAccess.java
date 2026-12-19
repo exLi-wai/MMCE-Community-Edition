@@ -7,9 +7,7 @@ import com.lw.modularmachine.machine.recipe.resource.world.WorldPoolExecution;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.chunk.LevelChunk;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class ThaumaturgePoolAccess implements WorldPoolExecution.Access {
   private final boolean flux;
 

@@ -5,7 +5,7 @@ import com.lw.modularmachine.machine.orientation.OrientationCompilation;
 import com.lw.modularmachine.machine.orientation.OrientationPolicy;
 import com.lw.modularmachine.machine.orientation.PropertySpace;
 import com.lw.modularmachine.machine.structure.AsyncStructureWork;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.core.BlockPos;

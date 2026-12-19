@@ -1,5 +1,6 @@
 package com.lw.modularmachine.api.upgrade;
 
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RecipeRunState;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalog;
 import com.lw.modularmachine.machine.upgrade.UpgradeDataSnapshots;
@@ -42,7 +43,7 @@ public final class UpgradeEvents {
       Objects.requireNonNull(busPosition, "busPosition");
       Objects.requireNonNull(effect, "effect");
       Objects.requireNonNull(itemData, "itemData");
-      if (slot < 0 || slot >= UpgradeCatalog.MAX_SLOTS || count < 1 || count > 256) {
+      if (slot < 0 || slot >= UpgradeCatalog.MAX_SLOTS || count < 1) {
         throw new IllegalArgumentException("Invalid upgrade event source");
       }
       busPosition = busPosition.immutable();
@@ -90,7 +91,7 @@ public final class UpgradeEvents {
       Objects.requireNonNull(controllerPosition, "controllerPosition");
       Objects.requireNonNull(threadId, "threadId");
       Objects.requireNonNull(runs, "runs");
-      if (threadId.isBlank() || threadId.length() > 64 || tick < 0 || runs.isEmpty()) {
+      if (!RecipeExecutionOptions.validThreadName(threadId) || tick < 0 || runs.isEmpty()) {
         throw new IllegalArgumentException("Invalid factory upgrade event context");
       }
       controllerPosition = controllerPosition.immutable();

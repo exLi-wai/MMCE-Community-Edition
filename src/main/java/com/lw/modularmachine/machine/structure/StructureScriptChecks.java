@@ -7,7 +7,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.function.Supplier;
@@ -16,7 +15,6 @@ import java.util.function.Supplier;
  * Frozen predicates travel with compiled parts; failed reloads retain old
  * callbacks.
  */
-@ApiStatus.Internal
 public final class StructureScriptChecks {
   public static final class Condition {
     private final CompoundTag required;

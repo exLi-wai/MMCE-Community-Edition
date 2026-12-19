@@ -4,7 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterTags;
-import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
+import com.lw.modularmachine.machine.structure.StructureService;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.DynamicOps;
 import java.io.BufferedInputStream;
@@ -43,15 +43,16 @@ import org.slf4j.Logger;
  */
 public final class MachineRecipeReloadListener extends ContextAwareReloadListener {
   private static final Logger LOGGER = LogUtils.getLogger();
-  public static final int MAX_FILES = 16_384;
   private static final int MAX_CACHED_FILE_BYTES = 128 * 1024;
   private static final int MAX_CACHED_TOTAL_BYTES = 32 * 1024 * 1024;
   private final RecipeManager target;
   private final SourceCache sourceCache;
+  private final Set<String> resourceFields;
 
-  MachineRecipeReloadListener(RecipeManager target, SourceCache sourceCache) {
+  MachineRecipeReloadListener(RecipeManager target, SourceCache sourceCache, Set<String> resourceFields) {
     this.target = target;
     this.sourceCache = sourceCache;
+    this.resourceFields = Set.copyOf(resourceFields);
   }
 
   /** The service supplies a fresh cache for each server lifetime. */
@@ -78,8 +79,8 @@ public final class MachineRecipeReloadListener extends ContextAwareReloadListene
     var previous = sourceCache.snapshot.get();
     // Directory-wide failures reject the prospective manager before the barrier;
     // the previous catalog only belongs to the previously installed manager.
-    return CompletableFuture.supplyAsync(() -> read(resources, previous), background).thenCompose(barrier::wait)
-        .thenAcceptAsync(prepared -> {
+    return CompletableFuture.supplyAsync(() -> read(resources, previous, resourceFields), background)
+        .thenCompose(barrier::wait).thenAcceptAsync(prepared -> {
           var scripts = RecipeScriptSources.snapshot(target);
           var nativeOwners = new RecipeDeclarationOwners(prepared.skippedIds(), prepared.skippedMachines());
           var scriptOwners = new RecipeDeclarationOwners(scripts.skippedIds(), scripts.skippedMachines());
@@ -90,11 +91,7 @@ public final class MachineRecipeReloadListener extends ContextAwareReloadListene
           for (var entry : prepared.roots().entrySet()) {
             var id = entry.getKey();
             var root = entry.getValue();
-            if (scripts.removedNativeIds().contains(id)) {
-              nativeOwners.skip(id, MachineRecipeJson.declaredMachine(root));
-              continue;
-            }
-            var recipe = decodeMachineRecipe(id, root, conditionalOps);
+            var recipe = decodeMachineRecipe(id, root, conditionalOps, scripts.removedNativeIds());
             if (recipe == null) {
               nativeOwners.skip(id, MachineRecipeJson.declaredMachine(root));
             } else {
@@ -111,7 +108,7 @@ public final class MachineRecipeReloadListener extends ContextAwareReloadListene
               LOGGER.warn("Skipping duplicate native/KubeJS machine recipe {}", id);
               continue;
             }
-            var recipe = decodeMachineRecipe(id, root, conditionalOps);
+            var recipe = decodeMachineRecipe(id, root, conditionalOps, Set.of());
             boolean missingHolder = target.byKey(id).isEmpty();
             if (recipe == null || missingHolder && !scripts.correctedStackPrototypes().contains(id)) {
               scriptOwners.skip(id, MachineRecipeJson.declaredMachine(root));
@@ -155,14 +152,31 @@ public final class MachineRecipeReloadListener extends ContextAwareReloadListene
               acceptedScriptIds,
               suppliedHolders);
           sourceCache.snapshot.compareAndSet(previous, prepared.snapshot());
-        }, game).whenComplete((ignored, failure) -> RecipeScriptSources.clear(target));
+        }, game).whenCompleteAsync((ignored, failure) -> {
+          if (failure != null) {
+            StructureService.discardStagedDefinitions(target);
+            try {
+              MachineRecipeService.retainPublishedAfterRejection(target);
+            } catch (RuntimeException recoveryFailure) {
+              LOGGER.error("Failed to retain the last published machine recipe generation", recoveryFailure);
+            }
+          }
+          RecipeScriptSources.clear(target);
+        }, game);
   }
 
-  private MachineRecipeService.DeclaredRecipe decodeMachineRecipe(ResourceLocation id, JsonElement root, DynamicOps<JsonElement> ops) {
+  static MachineRecipeService.DeclaredRecipe decodeMachineRecipe(ResourceLocation id, JsonElement root, DynamicOps<JsonElement> ops, Set<ResourceLocation> removed) {
     try {
-      if (!ICondition.conditionsMatched(ops, root)) {
+      if (removed.contains(id) || !ICondition.conditionsMatched(ops, root)) {
         return null;
       }
+    } catch (RuntimeException invalid) {
+      LOGGER.warn("Skipping invalid MMCE machine recipe conditions {}", id, invalid);
+      return null;
+    }
+    // An enabled recipe must never silently lose a startup cost.
+    MachineRecipeJson.requireSupportedPayments(root, id.toString());
+    try {
       var declaration = MachineRecipeJson.decode(root.getAsJsonObject(), ops);
       return MachineRecipeService.DeclaredRecipe.compile(declaration);
     } catch (RuntimeException invalid) {
@@ -176,13 +190,9 @@ public final class MachineRecipeReloadListener extends ContextAwareReloadListene
         .map(value -> value.carrier()).orElse(null);
   }
 
-  private static PreparedSources read(ResourceManager resources, SourceSnapshot previous) {
+  private static PreparedSources read(ResourceManager resources, SourceSnapshot previous, Set<String> fields) {
     var selected = new FileToIdConverter("recipe/mmcece", ".json").listMatchingResources(resources);
-    if (selected.size() > MAX_FILES) {
-      throw new JsonParseException("Too many native MMCE recipe files; at most " + MAX_FILES);
-    }
     var nativeIds = new FileToIdConverter("recipe", ".json");
-    var fields = RecipeResourceDefinitions.fieldNames();
     var cached = fields.equals(previous.resourceFields()) ? previous.files() : Map.<ResourceLocation, CachedSource>of();
     var roots = new LinkedHashMap<ResourceLocation, JsonElement>();
     var skippedIds = new LinkedHashSet<ResourceLocation>();
@@ -247,6 +257,9 @@ public final class MachineRecipeReloadListener extends ContextAwareReloadListene
     try {
       var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
       root = JsonParser.parseReader(reader);
+      if (MachineRecipeJson.hasRemovedPayments(root)) {
+        return root;
+      }
       MachineRecipeJson.validate(root);
       if (!root.getAsJsonObject().has("type")) {
         throw new JsonParseException("$.type: Required native recipe type");

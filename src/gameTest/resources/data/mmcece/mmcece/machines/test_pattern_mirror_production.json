@@ -1,0 +1,8 @@
+{
+  "orientation": {"policy": "all_24"},
+  "parts": [
+    {"part_id": "mirror_first", "offset": [-1, 0, 1], "block": "mmcece:me_pattern_mirror"},
+    {"part_id": "mirror_second", "offset": [1, 0, 1], "block": "mmcece:me_pattern_mirror"},
+    {"part_id": "item_out", "offset": [0, 0, 2], "block": "item_output_bus"}
+  ]
+}

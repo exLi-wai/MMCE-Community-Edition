@@ -12,7 +12,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.storage.StorageHelper;
 import appeng.api.util.AECableType;
 import com.lw.modularmachine.api.component.ChemicalStackData;
-import com.lw.modularmachine.blockentity.NetworkPortBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
 import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
 import java.util.function.Function;
 import net.minecraft.core.Direction;
@@ -23,13 +23,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal node lifecycle and powered transfers; never exposes network stock as
  * recipe stock.
  */
-@ApiStatus.Internal
 final class Ae2Connection implements MachineNetworkPlatform.Connection, IInWorldGridNodeHost, IActionHost {
   private static final IGridNodeListener<Ae2Connection> LISTENER = new IGridNodeListener<>() {
     @Override

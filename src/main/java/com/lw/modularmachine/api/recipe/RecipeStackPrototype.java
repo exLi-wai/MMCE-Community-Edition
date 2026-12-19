@@ -1,5 +1,6 @@
 package com.lw.modularmachine.api.recipe;
 
+import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
@@ -28,7 +29,7 @@ public final class RecipeStackPrototype {
     this.fluid = fluid;
   }
 
-  static RecipeStackPrototype of(Optional<ItemStack> item, Optional<FluidStack> fluid) {
+  public static RecipeStackPrototype of(Optional<ItemStack> item, Optional<FluidStack> fluid) {
     if (item.isPresent()) {
       var stack = item.orElseThrow();
       if (stack.isEmpty() || stack.getCount() != 1 || fluid.isPresent()) {

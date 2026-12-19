@@ -7,18 +7,16 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import org.jetbrains.annotations.ApiStatus;
 
-/** Shared legacy player slot order and shift-click destinations. */
-@ApiStatus.Internal
-final class PlayerInventorySlots {
+/** Internal shared legacy player slot order and shift-click destinations. */
+public final class PlayerInventorySlots {
   private PlayerInventorySlots() {
   }
 
   /**
    * Caller keeps its schema check; this checks physical identity and distance.
    */
-  static boolean withinReach(Player player, BlockEntity entity) {
+  public static boolean withinReach(Player player, BlockEntity entity) {
     return entity.getLevel() == player.level()
         && player.level().getBlockEntity(entity.getBlockPos()) == entity
         && player.distanceToSqr(
@@ -27,7 +25,7 @@ final class PlayerInventorySlots {
             entity.getBlockPos().getZ() + .5) <= 64;
   }
 
-  static void add(Inventory inventory, Consumer<Slot> addSlot, int x, int inventoryY, int hotbarY) {
+  public static void add(Inventory inventory, Consumer<Slot> addSlot, int x, int inventoryY, int hotbarY) {
     for (int row = 0; row < 3; row++) {
       for (int column = 0; column < 9; column++) {
         addSlot.accept(new Slot(inventory, 9 + row * 9 + column, x + column * 18, inventoryY + row * 18));
@@ -39,18 +37,18 @@ final class PlayerInventorySlots {
   }
 
   @FunctionalInterface
-  interface Mover {
+  public interface Mover {
     boolean move(ItemStack stack, int start, int end, boolean reverse);
   }
 
-  static boolean moveBetweenMachineAndPlayer(ItemStack stack, int index, int firstPlayerSlot, int slotCount, Mover mover) {
+  public static boolean moveBetweenMachineAndPlayer(ItemStack stack, int index, int firstPlayerSlot, int slotCount, Mover mover) {
     if (index < firstPlayerSlot) {
       return mover.move(stack, firstPlayerSlot, slotCount, true);
     }
     return mover.move(stack, 0, firstPlayerSlot, false);
   }
 
-  static boolean moveBetweenInventoryAndHotbar(ItemStack stack, int index, int firstPlayerSlot, int slotCount, Mover mover) {
+  public static boolean moveBetweenInventoryAndHotbar(ItemStack stack, int index, int firstPlayerSlot, int slotCount, Mover mover) {
     int hotbar = firstPlayerSlot + 27;
     if (index < hotbar) {
       return mover.move(stack, hotbar, slotCount, false);
@@ -58,7 +56,7 @@ final class PlayerInventorySlots {
     return mover.move(stack, firstPlayerSlot, hotbar, false);
   }
 
-  static void finishMove(Player player, Slot slot, ItemStack remaining) {
+  public static void finishMove(Player player, Slot slot, ItemStack remaining) {
     if (remaining.isEmpty()) {
       slot.setByPlayer(ItemStack.EMPTY);
     } else {

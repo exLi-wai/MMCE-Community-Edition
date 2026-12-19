@@ -1,9 +1,11 @@
 package com.lw.modularmachine.machine.smart;
 
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
+import com.lw.modularmachine.machine.upgrade.UpgradeNotificationPublisher;
+import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.util.callback.ServerCallbackRegistry;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.HashMap;
@@ -17,13 +19,11 @@ import com.lw.modularmachine.api.smart.SmartInterfaceEvents.Context;
 import com.lw.modularmachine.api.smart.SmartInterfaceEvents.Listener;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal committed interface dispatch and callback guards; not an integration
  * API.
  */
-@ApiStatus.Internal
 public final class SmartInterfaceEventPublisher {
   private static final ServerCallbackRegistry<Listener> HANDLERS = new ServerCallbackRegistry<>(() -> {
   });
@@ -51,7 +51,7 @@ public final class SmartInterfaceEventPublisher {
   }
 
   public static boolean hasListeners() {
-    return !HANDLERS.isEmpty();
+    return !HANDLERS.isEmpty() || UpgradeNotificationPublisher.hasListeners();
   }
 
   public static boolean isDispatching() {
@@ -68,7 +68,8 @@ public final class SmartInterfaceEventPublisher {
     }
     ServerThreadGuard.require(level, "Smart interface event delivery");
     var registration = owner.structureRegistration();
-    if (HANDLERS.isEmpty()
+    if (!hasListeners()
+        || UpgradeLifecyclePublisher.isDispatchingAny()
         || isDispatching()
         || source.isRemoved()
         || !level.hasChunkAt(source.getBlockPos())
@@ -91,6 +92,15 @@ public final class SmartInterfaceEventPublisher {
         level.getGameTime(),
         actor,
         change);
+    UpgradeNotificationPublisher.smart(
+        owner,
+        context,
+        () -> !source.isRemoved()
+            && level.hasChunkAt(source.getBlockPos())
+            && level.getBlockEntity(source.getBlockPos()) == source
+            && source.matchesBinding(change.after())
+            && owner.structureRegistration() == registration
+            && registration.canCommit(level));
     var deliveries = HANDLERS.orderedSnapshot();
     activeOwner = owner;
     try {

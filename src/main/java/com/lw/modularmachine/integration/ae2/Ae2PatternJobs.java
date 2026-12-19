@@ -9,6 +9,7 @@ import appeng.crafting.execution.CraftingCpuLogic;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import com.lw.modularmachine.machine.network.NetworkPortService;
 import com.lw.modularmachine.machine.network.pattern.PatternJobs;
+import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceLedger.JobStatus;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayDeque;
@@ -23,12 +24,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal AE CPU links and narrowly scoped delivery context; never serialized.
  */
-@ApiStatus.Internal
 public final class Ae2PatternJobs {
   private static final Map<MinecraftServer, Tracker> TRACKERS = new IdentityHashMap<>();
   private static final Map<CraftingCpuLogic, Map<UUID, Boolean>> PENDING = new IdentityHashMap<>();
@@ -118,9 +117,7 @@ public final class Ae2PatternJobs {
     associated(cpu, cluster);
   }
 
-  /**
-   * Also invoked after CPU restore and each CPU tick, including inactive CPUs.
-   */
+  /** Publish deferred terminal proof once the CPU has a world owner. */
   public static void associated(CraftingCpuLogic cpu, CraftingCPUCluster cluster) {
     if (!PENDING.containsKey(cpu)) {
       return;
@@ -131,7 +128,44 @@ public final class Ae2PatternJobs {
     }
     var tracker = tracker(level);
     var proofs = PENDING.remove(cpu);
-    proofs.forEach((id, success) -> tracker.proofs.addLast(new Proof(id, success)));
+    if (proofs != null) {
+      proofs.forEach((id, success) -> tracker.proofs.addLast(new Proof(id, success)));
+    }
+  }
+
+  static void publishAvailability(ServerLevel level, PatternJobs.Job job) {
+    if (job != null && job.status() == JobStatus.ACTIVE) {
+      PatternProductionService.jobAvailability(job.id(), PatternJobs.canStart(level, job.id()), false);
+    }
+  }
+
+  /**
+   * Called after AE2 has finished rebuilding every member of this CPU cluster.
+   */
+  public static void clusterReady(CraftingCPUCluster cluster) {
+    var level = level(cluster);
+    if (level == null) {
+      return;
+    }
+    var tracker = tracker(level);
+    var link = cluster.craftingLogic.getLastLink();
+    var job = link == null ? null : tracker.state.job(link.getCraftingID());
+    publishAvailability(level, job);
+  }
+
+  /**
+   * Invalidate admission immediately, even if the next tracker visit is several
+   * ticks away.
+   */
+  public static void clusterUnavailable(CraftingCPUCluster cluster) {
+    var link = cluster.craftingLogic.getLastLink();
+    if (link == null) {
+      return;
+    }
+    var level = level(cluster);
+    if (level != null && TRACKERS.containsKey(level.getServer())) {
+      PatternJobs.observeAvailability(level.getServer(), link.getCraftingID(), false);
+    }
   }
 
   private static ServerLevel level(CraftingCPUCluster cluster) {
@@ -276,14 +310,19 @@ public final class Ae2PatternJobs {
       var job = state.job(id);
       if (job == null || job.status() != JobStatus.ACTIVE) {
         live.remove(id);
+        PatternProductionService.jobAvailability(id, false, true);
         return;
       }
       var value = resolve(job);
       if (value != null && (value.link.isCanceled() || value.link.isDone())) {
         state.finish(id, !value.link.isCanceled());
         live.remove(id);
+        PatternProductionService.jobAvailability(id, false, true);
       } else {
         queue.addLast(id);
+        boolean available = value != null;
+        PatternJobs.observeAvailability(server, id, available);
+        PatternProductionService.jobAvailability(id, available, false);
       }
     }
   }

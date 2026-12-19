@@ -1,0 +1,13 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_recipe_resources",
+  "priority": 100,
+  "duration": 40,
+  "parallelized": true,
+  "inputs": [
+    {"stack": {"id": "minecraft:iron_pickaxe"}, "amount": 1, "match": "item"},
+    {"ingredient": {"kind": "tag", "id": "mmcece_test:tool_choices"}, "amount": 1}
+  ],
+  "outputs": [{"stack": {"id": "minecraft:stone"}, "amount": 1}],
+  "item_payments": {"tools": [{"row": 1, "durability": 5}]}
+}

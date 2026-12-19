@@ -2,7 +2,6 @@ package com.lw.modularmachine.machine.recipe;
 
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
-import java.util.ArrayList;
 import java.util.List;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 
@@ -22,8 +21,7 @@ final class RecipeModifierTemplate {
   }
 
   MachineRecipe resolve(List<RecipeModifier> upgradeRules, boolean durationMultiplier, MachineRecipeCompiler.Defaults defaults) {
-    var inherited = new ArrayList<>(machineRules);
-    inherited.addAll(upgradeRules);
+    var inherited = ModifierSequence.concat(machineRules, upgradeRules);
     var effectiveDefaults = machineFailureAction == null ? defaults : new MachineRecipeCompiler.Defaults(
         defaults.parallelized(),
         machineFailureAction);

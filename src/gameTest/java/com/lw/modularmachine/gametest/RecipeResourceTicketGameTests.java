@@ -1,20 +1,20 @@
 package com.lw.modularmachine.gametest;
 
-import com.lw.modularmachine.machine.recipe.RecipePortSnapshot;
-import com.lw.modularmachine.block.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
+import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.machine.recipe.RecipeCommitGuard;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.execution.RecipeCommitGuard;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.search.ItemOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.api.controller.VerificationState;
-import com.lw.modularmachine.network.MachinePayloads;
+import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.List;
 import java.util.Set;
@@ -34,8 +34,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.Fluids;
-import net.minecraft.world.level.material.Fluids;
-import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -61,7 +59,11 @@ public final class RecipeResourceTicketGameTests {
     var ticket = capture(helper, controller);
     var iron = ItemResourceKey.of(new ItemStack(Items.IRON_INGOT));
     var gold = ItemResourceKey.of(new ItemStack(Items.GOLD_INGOT));
-    var layout = new ItemOutputLayout(ticket, Set.of(iron, gold));
+    var capture = new ItemOutputLayout.Capture(ticket, Set.of(iron, gold));
+    while (!capture.complete()) {
+      capture.advance(1);
+    }
+    var layout = capture.layout();
     helper.assertTrue(
         layout.snapshot().outputs().size() == output.inventory().getSlots(),
         "Full resource ticket exposed non-output slots to the output planner");
@@ -71,18 +73,28 @@ public final class RecipeResourceTicketGameTests {
           List.of(
               new RecipeCandidate.Output<>(iron, 40L * instances),
               new RecipeCandidate.Output<>(gold, 40L * instances)));
-      var result = RecipePlanner.prepareOutputs(layout.snapshot(), candidate).advance(65_536);
+      var planning = layout.plan(candidate);
+      var result = planning.advance(65_536);
       helper.assertTrue(
           result.status() == (instances == 1 ? RecipePlanner.Status.SELECTED : RecipePlanner.Status.NO_MATCH),
           "Two output slots incorrectly admitted " + instances + " batches of two 40-item outputs");
       if (instances == 1) {
-        var replacements = layout.prepare(result.plan().orElseThrow());
+        var replacements = planning.prepare(ticket);
         helper.assertTrue(
             replacements.keySet().equals(Set.of(view(ticket, "item_out").partId()))
-                && replacements.values().stream().flatMap(List::stream)
+                && replacements.values().stream().flatMap(replacement -> replacement.items().stream())
                     .filter(stack -> stack.is(Items.IRON_INGOT) || stack.is(Items.GOLD_INGOT))
                     .mapToInt(ItemStack::getCount).sum() == 80,
             "Prepared output replacements addressed input storage or lost output claims");
+        helper.assertTrue(planning.targetParts().equals(replacements.keySet())
+                && replacements.values().stream().allMatch(replacement -> replacement.port().kind() == PortKind.ITEM_OUTPUT),
+            "Budgeted Item metadata changed its target parts or fresh output binding");
+        replacements.values().iterator().next().items().set(0, ItemStack.EMPTY);
+        var repeated = planning.prepare(ticket);
+        helper.assertTrue(repeated.values().stream().flatMap(replacement -> replacement.items().stream())
+                .filter(stack -> stack.is(Items.IRON_INGOT) || stack.is(Items.GOLD_INGOT))
+                .mapToInt(ItemStack::getCount).sum() == 80,
+            "Mutating an earlier replacement changed the pending planner's immutable metadata");
       }
     }
     helper.assertTrue(

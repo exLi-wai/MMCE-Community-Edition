@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.resource;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -133,5 +133,43 @@ class RecipeResourceOutputPlanningTest {
         planning.advance(1));
     assertEquals(2, first.get());
     assertEquals(2, second.get());
+  }
+
+  @Test
+  void retryAndOwnerCloseReleaseEachPrivateObservationExactlyOnce() {
+    var captures = new AtomicInteger();
+    var releases = new AtomicInteger();
+    var planning = new RecipeResourceExecutionRegistry.OutputPlanning(null, List.of(() -> {
+      captures.incrementAndGet();
+      return new RecipeResourceExecution.Output() {
+        @Override
+        public Status status() {
+          return Status.REJECTED;
+        }
+
+        @Override
+        public Progress advance(int budget) {
+          return new Progress(Status.REJECTED, 0);
+        }
+
+        @Override
+        public PreparedRecipeResource prepared(RecipeExecutionTicket ticket) {
+          throw new AssertionError("Rejected output has no participant");
+        }
+
+        @Override
+        public void close() {
+          releases.incrementAndGet();
+        }
+      };
+    }));
+    assertEquals(RecipePlanner.Status.NO_MATCH, planning.advance(1).status());
+    assertEquals(RecipePlanner.Status.NO_MATCH, planning.advance(2).status());
+    assertEquals(2, captures.get());
+    assertEquals(1, releases.get());
+    planning.close();
+    planning.close();
+    assertEquals(2, releases.get());
+    assertThrows(IllegalStateException.class, () -> planning.advance(1));
   }
 }

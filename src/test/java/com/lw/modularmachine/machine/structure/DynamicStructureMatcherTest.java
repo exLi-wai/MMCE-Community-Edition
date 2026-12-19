@@ -1,9 +1,11 @@
 package com.lw.modularmachine.machine.structure;
 
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -98,7 +100,7 @@ class DynamicStructureMatcherTest {
     var world = new HashMap<>(expanded(definition, 1));
     var matcher = match(definition, world, 1, null);
     world.put(ORIGIN.offset(0, 0, 2), PortKind.ITEM_INPUT);
-    matcher.invalidate(1L);
+    matcher.invalidate(it.unimi.dsi.fastutil.ints.IntSet.of(0));
     var watched = new HashSet<BlockPos>();
     while (!matcher.complete()) {
       assertEquals(1, matcher.advance(1, (segment, position, contents) -> {
@@ -118,7 +120,7 @@ class DynamicStructureMatcherTest {
     var definition = definition(3, false, 2);
     var world = new HashMap<>(expanded(definition, 2));
     var matcher = match(definition, world, 1, null);
-    matcher.invalidate(2L);
+    matcher.invalidate(it.unimi.dsi.fastutil.ints.IntSet.of(1));
     // START transition, then the first body part: invalidate that already-read
     // part.
     for (int i = 0; i < 2; i++) {
@@ -126,7 +128,7 @@ class DynamicStructureMatcherTest {
       }, (position, part, rule, inverse) -> CheckResult.MATCH);
     }
     world.remove(ORIGIN.offset(4, 0, 1));
-    matcher.invalidate(2L);
+    matcher.invalidate(it.unimi.dsi.fastutil.ints.IntSet.of(1));
     while (!matcher.complete()) {
       matcher.advance(
           1,
@@ -139,20 +141,20 @@ class DynamicStructureMatcherTest {
   }
 
   @Test
-  void lastOfSixtyFourSegmentsCanBeInvalidatedIndependently() {
-    var definition = definition(1, false, 64);
+  void lastOfSixtyFiveSegmentsCanBeInvalidatedIndependently() {
+    var definition = definition(1, false, 65);
     var world = expanded(definition, 1);
     var matcher = match(definition, world, 64, null);
-    matcher.invalidate(Long.MIN_VALUE);
+    matcher.invalidate(it.unimi.dsi.fastutil.ints.IntSet.of(64));
     while (!matcher.complete()) {
       matcher.advance(
           1,
-          (segment, position, contents) -> assertEquals(63, segment),
+          (segment, position, contents) -> assertEquals(64, segment),
           (position, part, rule, inverse) -> world.get(position) == rule
               .port() ? CheckResult.MATCH : CheckResult.MISMATCH);
     }
-    assertEquals(64, matcher.lengths().size());
-    assertEquals(1, matcher.lengths().get("line63"));
+    assertEquals(65, matcher.lengths().size());
+    assertEquals(1, matcher.lengths().get("line64"));
   }
 
   private static DynamicStructureMatcher match(MachineDefinition definition, Map<BlockPos, PortKind> world, int budget, BlockPos unavailable) {

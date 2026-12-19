@@ -2,25 +2,26 @@ package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery;
 import com.google.common.collect.Iterables;
+import it.unimi.dsi.fastutil.objects.Reference2BooleanMap;
+import it.unimi.dsi.fastutil.objects.Reference2BooleanOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Function;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Catalog-owned resource adaptation; capture and exact checks run on the server
  * thread.
  */
-@ApiStatus.Internal
 public interface RecipeSearchResource {
   Captured capture(RecipeExecutionTicket ticket, RecipeSearchResources resources);
 
@@ -31,7 +32,20 @@ public interface RecipeSearchResource {
 
     ResourceLocation nextRequestKey();
 
+    PublicationCost publicationCost(ResourceLocation key);
+
     Progress advanceRequests(int budget, BooleanSupplier current);
+  }
+
+  /**
+   * A bounded search-work reservation for publishing one replenishment request.
+   */
+  record PublicationCost(int workUnits) {
+    public PublicationCost {
+      if (workUnits < 1) {
+        throw new IllegalArgumentException("Replenishment publication cost must be positive");
+      }
+    }
   }
 
   interface Recheckable extends RecipeResourcePlanning {
@@ -47,17 +61,45 @@ public interface RecipeSearchResource {
     private final Map<ResourceLocation, List<BooleanSupplier>> deficitChecks = new HashMap<>();
     private final List<BooleanSupplier> allDeficitChecks = new ArrayList<>();
     private boolean sharedDeficitCredit;
-    private final Map<Object, Boolean> connections = new IdentityHashMap<>();
+    private final Reference2BooleanMap<Object> connections = new Reference2BooleanOpenHashMap<>();
     private LongSupplier gameTime;
     private long expires = Long.MAX_VALUE;
     private boolean current = true;
+    private final Map<Object, Runnable> invalidationActions = new Reference2ObjectOpenHashMap<>();
 
     public boolean current() {
-      return current && (gameTime == null || gameTime.getAsLong() <= expires);
+      if (current && gameTime != null && gameTime.getAsLong() > expires) {
+        invalidate();
+      }
+      return current;
     }
 
     public void invalidate() {
+      if (!current) {
+        return;
+      }
       current = false;
+      var actions = List.copyOf(invalidationActions.values());
+      invalidationActions.clear();
+      actions.forEach(Runnable::run);
+      liveChecks.clear();
+      deficitChecks.clear();
+      allDeficitChecks.clear();
+      connections.clear();
+      gameTime = null;
+    }
+
+    /**
+     * Detach one observer immediately when this proof expires or its owner ends.
+     */
+    public void onInvalidation(Object observer, Runnable detach) {
+      Objects.requireNonNull(observer, "observer");
+      Objects.requireNonNull(detach, "detach");
+      if (current()) {
+        invalidationActions.putIfAbsent(observer, detach);
+      } else {
+        detach.run();
+      }
     }
 
     public void observeExpiry(long expires, LongSupplier gameTime) {
@@ -81,25 +123,32 @@ public interface RecipeSearchResource {
     }
 
     public void observeConnection(Object hatch, boolean connected, BooleanSupplier connectedNow) {
-      var previous = connections.putIfAbsent(hatch, connected);
-      if (previous == null) {
-        addLiveCheck(() -> connectedNow.getAsBoolean() == connected);
-      } else if (previous != connected) {
+      observeConnection(hatch, connected, connectedNow, () -> true);
+    }
+
+    public void observeConnection(Object hatch, boolean connected, BooleanSupplier connectedNow, BooleanSupplier sourceCurrent) {
+      if (!connections.containsKey(hatch)) {
+        connections.put(hatch, connected);
+        addLiveCheck(() -> connectedNow.getAsBoolean() == connected && sourceCurrent.getAsBoolean());
+      } else if (connections.getBoolean(hatch) != connected) {
         invalidate();
       }
     }
 
     /**
-     * Watched observations survive visits. External reads without invalidation must
-     * fit this visit, with at most one such read in the publication unit.
+     * Watched observations survive visits. External reads without invalidation and
+     * the publication step must both fit this visit's work budget. Adapters reserve
+     * the publication step's complete bounded cost, including external probes.
      */
-    public RecipeResourcePlanning.Progress publishOne(ResourceLocation key, int remaining, int visitBudget, BooleanSupplier timeLeft, Function<BooleanSupplier, RecipeResourcePlanning.Progress> publish) {
+    public RecipeResourcePlanning.Progress publishOne(ResourceLocation key, int remaining, int visitBudget, PublicationCost publicationCost, BooleanSupplier timeLeft, Function<BooleanSupplier, RecipeResourcePlanning.Progress> publish) {
+      Objects.requireNonNull(publicationCost, "publicationCost");
       var requested = sharedDeficitCredit ? allDeficitChecks : deficitChecks.getOrDefault(key, List.of());
-      int cost = Math.max(1, liveChecks.size() + requested.size());
-      if (cost > visitBudget || !current()) {
+      int checks = liveChecks.size() + requested.size();
+      long completeCost = (long) checks + publicationCost.workUnits();
+      if (completeCost > visitBudget || !current()) {
         return new RecipeResourcePlanning.Progress(RecipeResourcePlanning.Status.REJECTED, 0);
       }
-      if (cost > remaining || !timeLeft.getAsBoolean()) {
+      if (completeCost > remaining || !timeLeft.getAsBoolean()) {
         return new RecipeResourcePlanning.Progress(RecipeResourcePlanning.Status.PENDING, 0);
       }
       int used = 0;
@@ -110,7 +159,12 @@ public interface RecipeSearchResource {
         }
       }
       var published = publish.apply(() -> current() && timeLeft.getAsBoolean());
-      return new RecipeResourcePlanning.Progress(published.status(), Math.max(used, published.workUsed()));
+      if (published.workUsed() > publicationCost.workUnits()) {
+        throw new IllegalStateException("Replenishment publication exceeded its reserved work cost");
+      }
+      return new RecipeResourcePlanning.Progress(
+          published.status(),
+          Math.addExact(used, Math.max(publicationCost.workUnits(), published.workUsed())));
     }
   }
 
@@ -120,6 +174,15 @@ public interface RecipeSearchResource {
    */
   interface Captured {
     ResourceInputQuery inputs();
+
+    /**
+     * Whether this input query is independently sufficient to contribute to the
+     * bounded physical-input-miss diagnostic. Other resource queries remain
+     * conservative anchors because they may depend on extension semantics.
+     */
+    default boolean independentPhysicalInputQuery() {
+      return false;
+    }
 
     default boolean available(String recipeId, MachineRecipe definition) {
       return true;

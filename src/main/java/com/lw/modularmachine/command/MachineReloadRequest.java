@@ -7,12 +7,10 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.world.item.crafting.RecipeManager;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Carries the selected packs and definition result through one vanilla reload.
  */
-@ApiStatus.Internal
 public final class MachineReloadRequest extends AbstractCollection<String> {
   private final List<String> selectedPacks;
   private Optional<String> definitionRejection = Optional.empty();

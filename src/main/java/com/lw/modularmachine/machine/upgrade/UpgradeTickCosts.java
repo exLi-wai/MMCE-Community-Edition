@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.lw.modularmachine.api.upgrade.UpgradeItemData;
@@ -8,8 +7,8 @@ import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.block.UpgradeBusBlock;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.recipe.FrozenRecipeRun;
-import com.lw.modularmachine.machine.recipe.ItemStackSnapshots;
+import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemStackSnapshots;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;
@@ -26,7 +25,6 @@ import net.minecraft.world.level.block.state.BlockState;
 /**
  * Resumable runtime upgrade preparation and its physical replacement leases.
  */
-@ApiStatus.Internal
 public final class UpgradeTickCosts {
   public enum Status {
     READY,
@@ -223,7 +221,7 @@ public final class UpgradeTickCosts {
         continue;
       }
       var before = NonNullList.withSize(bus.slotCount(), ItemStack.EMPTY);
-      var prepared = NonNullList.withSize(bus.tier().slots(), ItemStack.EMPTY);
+      var prepared = NonNullList.withSize(bus.slotCount(), ItemStack.EMPTY);
       for (int slot = 0; slot < before.size(); slot++) {
         before.set(slot, ItemStackSnapshots.detached(bus.inventory().getStackInSlot(slot), level.registryAccess()));
         // Costs return a replacement. Copy on write for mutable item data below.

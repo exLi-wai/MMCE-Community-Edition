@@ -1,0 +1,9 @@
+{
+  "orientation": {"policy": "all_24"},
+  "parts": [
+    {"part_id": "air_in_a", "offset": [-3, 0, 1], "block": "mmcece:compressed_air_input_hatch"},
+    {"part_id": "air_in_b", "offset": [3, 0, 1], "block": "mmcece:compressed_air_input_hatch"},
+    {"part_id": "air_out_a", "offset": [-3, 2, 1], "block": "mmcece:compressed_air_output_hatch"},
+    {"part_id": "air_out_b", "offset": [3, 2, 1], "block": "mmcece:compressed_air_output_hatch"}
+  ]
+}

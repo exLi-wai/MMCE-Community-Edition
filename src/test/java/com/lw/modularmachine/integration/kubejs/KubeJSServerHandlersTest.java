@@ -1,5 +1,6 @@
 package com.lw.modularmachine.integration.kubejs;
 
+import com.lw.modularmachine.integration.kubejs.machine.KubeJSMachineEventRegistration;
 import com.lw.modularmachine.machine.upgrade.UpgradeScriptHandlers;
 import java.util.ArrayList;
 import java.util.List;

@@ -1,5 +1,6 @@
 package com.lw.modularmachine.integration.neovitae;
 
+import com.lw.modularmachine.blockentity.neovitae.MeteorHatchBlockEntity;
 import java.util.LinkedHashMap;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -12,9 +13,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
-import org.jetbrains.annotations.ApiStatus;
 
-@ApiStatus.Internal
 public final class MeteorLaunchQueue extends SavedData {
   private static final String NAME = "mmcece_detached_meteor_launches";
   private static final Factory<MeteorLaunchQueue> FACTORY = new Factory<>(MeteorLaunchQueue::new, MeteorLaunchQueue::load);
@@ -23,7 +22,8 @@ public final class MeteorLaunchQueue extends SavedData {
   private MeteorLaunchQueue() {
   }
 
-  static void enqueue(ServerLevel level, BlockPos origin, ResourceLocation catalyst, UUID id) {
+  /** Internal handoff from a removed meteor hatch. */
+  public static void enqueue(ServerLevel level, BlockPos origin, ResourceLocation catalyst, UUID id) {
     var queue = level.getDataStorage().computeIfAbsent(FACTORY, NAME);
     if (queue.launches.putIfAbsent(id, new Launch(origin.immutable(), catalyst)) == null) {
       queue.setDirty();

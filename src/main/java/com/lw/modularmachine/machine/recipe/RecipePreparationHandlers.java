@@ -1,12 +1,15 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.controller.ControllerOwnershipApi;
 import com.lw.modularmachine.api.controller.ControllerScriptDataApi;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.RunSnapshot;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents.Type;
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
+import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterCustomization.PreparationBinding;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.HashMap;
@@ -17,14 +20,12 @@ import java.util.Optional;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
 import java.util.ArrayList;
 
 /**
  * Internal inline check functions, published together with their recipe
  * catalog.
  */
-@ApiStatus.Internal
 public final class RecipePreparationHandlers {
   public record Handler(
       ResourceLocation id,
@@ -35,10 +36,21 @@ public final class RecipePreparationHandlers {
       RecipePreparationEvents.Handler callback) {
   }
 
+  /** Internal detached derivation order produced by the adapter compiler. */
+  public record DerivedRecipe(Source target, Optional<Source> source, List<PreparationBinding> bindings) {
+    public DerivedRecipe {
+      bindings = List.copyOf(bindings);
+    }
+  }
+
+  public record Source(ResourceLocation machine, ResourceLocation recipe) {
+  }
+
   private record Key(ResourceLocation machine, ResourceLocation recipe, Type type) {
   }
 
   private static Map<Key, List<Handler>> installed = Map.of();
+  private static Set<ResourceLocation> preCheckMachines = Set.of();
   private static final Set<ResourceLocation> REPORTED = new HashSet<>();
   private static long epoch;
   private static boolean dispatching;
@@ -55,6 +67,8 @@ public final class RecipePreparationHandlers {
     var next = new HashMap<Key, List<Handler>>();
     grouped.forEach((key, values) -> next.put(key, List.copyOf(values)));
     installed = Map.copyOf(next);
+    preCheckMachines = next.keySet().stream().filter(key -> key.type() == Type.PRE_CHECK).map(Key::machine)
+        .collect(java.util.stream.Collectors.toUnmodifiableSet());
     epoch = Math.incrementExact(epoch);
     REPORTED.clear();
   }
@@ -69,6 +83,14 @@ public final class RecipePreparationHandlers {
 
   public static boolean has(ResourceLocation machine, ResourceLocation recipe, Type type) {
     return !installed.isEmpty() && installed.containsKey(new Key(machine, recipe, type));
+  }
+
+  /**
+   * A pre-check observes the original presence-screened sequence, including
+   * shortages.
+   */
+  public static boolean hasPreChecks(ResourceLocation machine) {
+    return preCheckMachines.contains(machine);
   }
 
   public static int parallelLimit(RecipeExecutionTicket ticket, String threadId) {

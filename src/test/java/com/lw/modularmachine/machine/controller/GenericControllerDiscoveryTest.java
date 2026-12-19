@@ -1,11 +1,11 @@
 package com.lw.modularmachine.machine.controller;
 
-import com.lw.modularmachine.machine.structure.MachineDefinitionParser;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters.RegistrySnapshot;
 import com.lw.modularmachine.machine.structure.DynamicStructureMatcher;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;

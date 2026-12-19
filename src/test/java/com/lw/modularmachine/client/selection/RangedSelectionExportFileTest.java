@@ -1,13 +1,16 @@
 package com.lw.modularmachine.client.selection;
 
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionConfig;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import com.lw.modularmachine.machine.selection.RangedSelectionExportFile;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Design;
-import com.lw.modularmachine.machine.structure.DynamicPatternDefinition;
-import com.lw.modularmachine.machine.structure.MachineDefinitionDefaults;
+import com.lw.modularmachine.machine.structure.definition.DynamicPatternDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionDefaults;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionFiles;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -45,9 +48,51 @@ class RangedSelectionExportFileTest {
   @Test
   void rejectsUnsafePathsAndReservedNames() {
     for (String name : new String[]{"../machine", "a/b", "a\\b", "C:machine", "a..b", ".json", "machine.",
-        "machine.var.json", "CON", "prn.json", "aux.name.json", "NUL", "COM1", "lpt9.json", "a".repeat(97)}) {
+        "machine.var.json", "CON .json", "aux .name", "载入\t失败", "CON", "prn.json", "aux.name.json", "NUL", "COM1",
+        "lpt9.json", "a".repeat(97)}) {
       assertThrows(IllegalArgumentException.class, () -> RangedSelectionExportFile.baseName(name), name);
     }
+  }
+
+  @Test
+  void mapsLocalNamesConsistentlyAcrossExportAppendAndReload() throws IOException {
+    var legacy = MachineDefinitionConfig.id(Path.of("Custom", "IRON_LINE.json"));
+    assertEquals(ResourceLocation.parse("custom:iron_line"), legacy);
+    assertNotEquals(legacy, MachineDefinitionConfig.id(Path.of("Custom", "iron line.json")));
+    var folder = gameDirectory.resolve("mmcece");
+    String name = RangedSelectionExportFile.baseName(" 铁矿 熔炼.JSON ");
+    assertEquals("铁矿 熔炼", name);
+    var root = JsonParser.parseString(MACHINE).getAsJsonObject();
+    var first = RangedSelectionExportFile.save(folder, name, root);
+    var second = RangedSelectionExportFile.save(folder, name, root);
+    assertEquals("铁矿 熔炼_1.json", second.file().getFileName().toString());
+    var machine = MachineDefinitionConfig.id(gameDirectory.relativize(first.file()));
+    var other = MachineDefinitionConfig.id(gameDirectory.relativize(second.file()));
+    assertNotEquals(machine, other);
+    assertEquals(machine, MachineDefinitionConfig.id(Path.of("铁矿 熔炼.json")));
+    assertEquals(
+        "machine.mmcece." + machine.getPath(),
+        snapshot(OUTPUT_PART).root(Design.defaults(), name).get("translation_key").getAsString());
+    assertEquals(first, merge(RangedSelectionExportFile.capture(gameDirectory, name)));
+    var loaded = MachineDefinitionFiles.readDefinitions(gameDirectory, null).roots();
+    assertEquals(java.util.Set.of(machine, other), loaded.keySet());
+    assertTrue(loaded.get(machine).getAsJsonObject().has("dynamic_patterns"));
+    assertFalse(loaded.get(other).getAsJsonObject().has("dynamic_patterns"));
+  }
+
+  @Test
+  void numberedSubmissionsUseTheFinalMachineIdForTheirTranslations() throws IOException {
+    var directory = gameDirectory.resolve("mmcece");
+    var snapshot = snapshot(OUTPUT_PART);
+    var submission = snapshot.submission(Design.defaults(), "熔炼 1");
+    var first = RangedSelectionExportFile.save(directory, "熔炼 1", submission);
+    var next = RangedSelectionExportFile.save(directory, "熔炼 1", submission);
+    var roots = MachineDefinitionFiles.readDefinitions(gameDirectory, null).roots();
+    var original = MachineDefinitionConfig.id(gameDirectory.relativize(first.file()));
+    var numbered = MachineDefinitionConfig.id(gameDirectory.relativize(next.file()));
+    assertNotEquals(
+        MachineDefinitionParser.translationKey(original, roots.get(original).getAsJsonObject()),
+        MachineDefinitionParser.translationKey(numbered, roots.get(numbered).getAsJsonObject()));
   }
 
   @Test
@@ -234,7 +279,7 @@ class RangedSelectionExportFileTest {
           () -> RangedSelectionExportFile
               .validateCandidate(machine, Map.of(machine, merged), registry, defaults, additions));
       assertTrue(
-          failure.getMessage().contains("Dynamic segment added contains unavailable block constraints"),
+          failure.getMessage().contains("Dynamic segment 熔炼 段 contains unavailable block constraints"),
           failure::getMessage);
     }
   }
@@ -367,7 +412,7 @@ class RangedSelectionExportFileTest {
     var part = JsonParser.parseString(declaration).getAsJsonObject();
     var segment = new RangedSelectionExportSnapshot.Pattern(
         "selection_1",
-        "added",
+        "熔炼 段",
         new BlockPos(3, 0, 0),
         new BlockPos(1, 0, 0),
         List.of(),

@@ -11,15 +11,12 @@ import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal Minecraft placement eligibility and candidate queries. No world,
  * inventory or fluid handler is read or changed.
  */
-@ApiStatus.Internal
 public final class PlacementMaterials {
-  @ApiStatus.Internal
   public record Choices(List<Item> items, List<Fluid> fluids) {
     public Choices {
       items = List.copyOf(items);

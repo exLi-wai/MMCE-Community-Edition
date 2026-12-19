@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.selection;
 
-import com.lw.modularmachine.machine.structure.MachineDefinitionParser;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -10,10 +10,10 @@ import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Segment;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Settings;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.PartEdit;
-import com.lw.modularmachine.machine.structure.DynamicLayoutValidator;
-import com.lw.modularmachine.machine.structure.DynamicPatternDefinition;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
-import com.lw.modularmachine.machine.structure.MachineDefinitionFiles;
+import com.lw.modularmachine.machine.structure.definition.DynamicLayoutValidator;
+import com.lw.modularmachine.machine.structure.definition.DynamicPatternDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionFiles;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -27,7 +27,6 @@ import java.util.concurrent.CancellationException;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 import static com.lw.modularmachine.machine.selection.SelectionGeometry.local;
 import static com.lw.modularmachine.machine.selection.SelectionGeometry.relative;
 import static com.lw.modularmachine.machine.selection.SelectionGeometry.step;
@@ -36,7 +35,6 @@ import static com.lw.modularmachine.machine.selection.SelectionGeometry.step;
  * Internal pure editor; registry descriptors and world values are captured on
  * the server thread.
  */
-@ApiStatus.Internal
 public final class DynamicDefinitionEditor {
   public record Captured(BlockPos world, BlockState state, JsonObject part) {
     public Captured {
@@ -68,9 +66,7 @@ public final class DynamicDefinitionEditor {
       var frozen = new LinkedHashMap<BlockPos, PartEdit>();
       edits.forEach((position, edit) -> frozen.put(position.immutable(), edit));
       edits = Map.copyOf(frozen);
-      if (segments.size() > RangedSelectionData.MAX_SEGMENTS
-          || captured.size() > RangedSelectionData.MAX_CAPTURE
-          || edits.size() > RangedSelectionData.MAX_PART_EDITS) {
+      if (captured.size() > RangedSelectionData.MAX_CAPTURE) {
         throw new IllegalArgumentException("Selection exceeds the editor capture budget");
       }
     }
@@ -247,9 +243,6 @@ public final class DynamicDefinitionEditor {
     }
     if (input.original() != null && selectedSegments == 0) {
       throw new IllegalArgumentException("Select a dynamic repeating body before appending to a machine");
-    }
-    if (patterns.size() > RangedSelectionData.MAX_SEGMENTS) {
-      throw new IllegalArgumentException("At most 64 dynamic segments are supported");
     }
     if (!patterns.isEmpty()) {
       root.add(dynamicKey, patterns);

@@ -3,8 +3,8 @@ package com.lw.modularmachine.block;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.HatchTier;
-import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.machine.component.HatchTier;
+import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
 import com.lw.modularmachine.util.minecraft.energy.EnergyDisplay;
@@ -136,7 +136,7 @@ public class MachinePortBlock extends BaseEntityBlock {
   }
 
   private void appendFluidTooltip(List<Component> tooltip) {
-    tooltip.add(Component.translatable("tooltip.mmcece.fluid_hatch.capacity", tier.capacity()).withStyle(ChatFormatting.GRAY));
+    tooltip.add(Component.translatable("tooltip.mmcece.fluid_hatch.capacity", fluidCapacity()).withStyle(ChatFormatting.GRAY));
     appendInputGroupTooltip(tooltip);
   }
 

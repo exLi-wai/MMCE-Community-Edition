@@ -2,20 +2,18 @@ package com.lw.modularmachine.machine.assembly;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.structure.AsyncStructureWork;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
-import com.lw.modularmachine.network.ProjectionPayloads;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
+import com.lw.modularmachine.network.assembly.ProjectionPayloads;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CancellationException;
 import net.minecraft.core.BlockPos;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Projection-only packet adaptation of the shared budgeted assembly
  * preparation.
  */
-@ApiStatus.Internal
 public final class ProjectionPreparation {
   public record Ready(AssemblyPattern pattern, List<ProjectionPayloads.Entry> entries) {
   }

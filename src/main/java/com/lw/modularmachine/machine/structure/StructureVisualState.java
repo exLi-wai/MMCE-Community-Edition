@@ -6,13 +6,11 @@ import com.lw.modularmachine.machine.appearance.MachineComponentVisibility;
 import com.lw.modularmachine.block.StatedMachineComponentBlock;
 import java.util.BitSet;
 import net.minecraft.server.level.ServerLevel;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Budgeted color/visibility publication owned by one structure registration
  * generation.
  */
-@ApiStatus.Internal
 final class StructureVisualState {
   private final StructureService.Registration registration;
   private final CompiledStructure pattern;

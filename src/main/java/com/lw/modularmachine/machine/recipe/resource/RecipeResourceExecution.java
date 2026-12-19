@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.recipe.resource;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
-import com.lw.modularmachine.machine.recipe.FrozenRecipeRun;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
 import java.util.Set;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -10,12 +10,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.core.HolderLookup;
-import org.jetbrains.annotations.ApiStatus;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * Resource-specific server strategies; each stage has its own narrow contract.
  */
-@ApiStatus.Internal
 public final class RecipeResourceExecution {
   private RecipeResourceExecution() {
   }
@@ -60,9 +59,10 @@ public final class RecipeResourceExecution {
     /**
      * Null means the full shared physical input allocation is unavailable. This
      * only prepares private state; it must not acquire resources, register
-     * strategies or perform callback/world writes. Parallel probes may discard this
-     * value without resolving it. Feasibility on the same ticket must be monotone
-     * in instances: rejecting a count also rejects every larger count.
+     * strategies or perform callback/world writes. Parallel probes discard an
+     * unacquired value with {@code resolve(false)} to release its observations.
+     * Feasibility on the same ticket must be monotone in instances: rejecting a
+     * count also rejects every larger count.
      */
     PreparedRecipeResource prepare(List<Input<D>> inputs);
   }
@@ -71,6 +71,15 @@ public final class RecipeResourceExecution {
   public interface PlannedStart<D> {
     /** Budgeted preparation for deterministic debits specified by frozen data. */
     Preparation prepare(RecipeExecutionTicket ticket, List<D> frozenData);
+
+    /**
+     * Paid preparation retains the same frozen run's sampling identity across
+     * visits. Probabilistic resources override this; deterministic resources use
+     * their already-scaled startup data.
+     */
+    default Preparation preparePaid(RecipeExecutionTicket ticket, List<Input<D>> inputs) {
+      return prepare(ticket, inputs.stream().map(Input::data).toList());
+    }
   }
 
   @FunctionalInterface
@@ -93,13 +102,33 @@ public final class RecipeResourceExecution {
     TickResult prepare(StructureService.StructureSubject owner, List<Run<D>> runs);
   }
 
+  /**
+   * Startup and completion are the only supported payment phases for these
+   * resources.
+   */
+  public static <D> Tick<D> noTick(String error) {
+    return new Tick<>() {
+      @Override
+      public boolean required(D data) {
+        return false;
+      }
+
+      @Override
+      public TickResult prepare(StructureService.StructureSubject owner, List<Run<D>> runs) {
+        throw new IllegalStateException(error);
+      }
+    };
+  }
+
   public enum TickStatus {
     READY,
     STALE,
     MISSING_INPUT,
     MISSING_OUTPUT,
     OUTPUT_BLOCKED,
-    INSUFFICIENT
+    INSUFFICIENT,
+    /** Detached planning exhausted the owner budget; no participant is usable. */
+    PENDING
   }
 
   public record TickResult(TickStatus status, PreparedRecipeResource prepared) {
@@ -114,7 +143,14 @@ public final class RecipeResourceExecution {
       return new TickResult(TickStatus.READY, prepared);
     }
 
+    public static TickResult pending() {
+      return new TickResult(TickStatus.PENDING, null);
+    }
+
     public static TickResult failed(TickStatus status) {
+      if (status == TickStatus.READY || status == TickStatus.PENDING) {
+        throw new IllegalArgumentException("A ready or pending resource tick is not a failure");
+      }
       return new TickResult(status, null);
     }
   }
@@ -135,8 +171,26 @@ public final class RecipeResourceExecution {
     D freeze(D data, int instances);
   }
 
+  /**
+   * Detached native fields; no ticket, participant or world authority is
+   * retained.
+   */
+  public interface DefinitionFreeze extends RecipeResourcePlanning {
+    /**
+     * Read-only fragment available after READY and until close. Empty means the
+     * descriptor's original data was empty and its native fields stay unchanged.
+     */
+    Optional<CompoundTag> frozenFields();
+  }
+
   public interface Preparation extends RecipeResourcePlanning {
-    /** Called only after READY and a fresh commit proof; no writes happen here. */
+    /**
+     * After READY, bind the selected witness to this same view's fresh commit proof
+     * and resource-specific identities/versions. Create a current participant
+     * without reselecting physical resources or writing. Null means the witness
+     * cannot be bound; a different owner/view never substitutes for the original
+     * preparation context.
+     */
     PreparedRecipeResource prepared(RecipeExecutionTicket ticket);
   }
 
@@ -145,8 +199,14 @@ public final class RecipeResourceExecution {
     }
 
     default boolean searchCurrent(RecipeExecutionTicket ticket) {
-      var result = prepared(ticket);
-      return result != null && result.current();
+      try (var temporary = new RecipeResourceExecutionRegistry.PreparedParticipants()) {
+        var result = prepared(ticket);
+        if (result == null) {
+          return false;
+        }
+        temporary.add(result);
+        return result.current();
+      }
     }
   }
 }

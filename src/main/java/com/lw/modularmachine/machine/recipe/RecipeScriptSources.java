@@ -10,13 +10,11 @@ import java.util.function.Function;
 import java.util.function.LongFunction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeManager;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Reload-scoped declarations; integrations normalize their live maps at the
  * native apply barrier.
  */
-@ApiStatus.Internal
 public final class RecipeScriptSources {
   public static final long NO_CALLBACK_GENERATION = 0;
 

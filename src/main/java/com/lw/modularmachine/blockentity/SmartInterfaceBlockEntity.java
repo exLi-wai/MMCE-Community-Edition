@@ -3,12 +3,13 @@ package com.lw.modularmachine.blockentity;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.api.smart.SmartInterfaceBinding;
-import com.lw.modularmachine.machine.recipe.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
+import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.api.smart.SmartInterfaceEvents;
 import com.lw.modularmachine.machine.smart.SmartInterfaceType;
 import com.lw.modularmachine.machine.structure.StructureService;
-import com.lw.modularmachine.menu.SmartInterfaceMenu;
+import com.lw.modularmachine.menu.smart.SmartInterfaceMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.lang.ref.WeakReference;
@@ -41,7 +42,6 @@ import net.minecraft.world.level.block.state.BlockState;
  * mutate a binding.
  */
 public final class SmartInterfaceBlockEntity extends BlockEntity implements MenuProvider, MachineColorable {
-  public static final int MAX_BINDINGS = 64;
   public record Entry(
       SmartInterfaceBinding binding,
       String machineName,
@@ -146,9 +146,7 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
     }
     int index = registration.interfacePart(worldPosition);
     if (index >= 0 && registration.interfaceType(index).equals(type)) {
-      if (memberships.size() < MAX_BINDINGS || memberships.containsKey(key)) {
-        memberships.put(key, new Membership(new WeakReference<>(registration), index));
-      }
+      memberships.put(key, new Membership(new WeakReference<>(registration), index));
       return definition.interfaceTypes().get(type);
     }
 
@@ -157,7 +155,9 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
 
   public void establish(StructureService.StructureSubject controller, SmartInterfaceType type, int partIndex) {
     var server = server();
-    if (SmartInterfaceEventPublisher.isDispatching() || RecipeLifecyclePublisher.isDispatching()) {
+    if (SmartInterfaceEventPublisher.isDispatching()
+        || RecipeLifecyclePublisher.isDispatching()
+        || UpgradeLifecyclePublisher.isDispatchingAny()) {
       throw new IllegalStateException("Cannot establish interfaces during a read-only notification");
     }
     var registration = controller.structureRegistration();
@@ -169,10 +169,9 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
       throw new IllegalStateException("Smart interface role does not match the supplied structure position");
     }
     var membershipKey = new Key(controller.structurePosition(), type.id());
-    if (memberships.size() < MAX_BINDINGS || memberships.containsKey(membershipKey)) {
-      memberships.put(membershipKey, new Membership(new WeakReference<>(registration), partIndex));
-    }
-    if (controller.structureLevel() != server || specification(controller.structurePosition(), controller.structureMachineId(), type.id(), false) == null) {
+    memberships.put(membershipKey, new Membership(new WeakReference<>(registration), partIndex));
+    if (controller.structureLevel() != server
+        || specification(controller.structurePosition(), controller.structureMachineId(), type.id(), false) == null) {
       throw new IllegalStateException("Smart interface is not a confirmed member of this controller");
     }
     var key = new Key(controller.structurePosition(), type.id());
@@ -181,16 +180,13 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
       return;
     }
     if (revision == Long.MAX_VALUE) {
-      throw new IllegalStateException("Smart interface binding capacity/revision exhausted");
+      throw new IllegalStateException("Smart interface revision exhausted");
     }
     var obsolete = bindings.keySet().stream()
         .filter(candidate -> candidate.controller().equals(controller.structurePosition()) && !candidate.equals(key))
         .toList();
-    int remaining = bindings.size() - obsolete.size();
-    if (previous == null && remaining >= MAX_BINDINGS) {
-      throw new IllegalStateException("Smart interface binding capacity/revision exhausted");
-    }
-    var previousBinding = bindings.values().stream().filter(binding -> binding.controller().equals(controller.structurePosition())).findFirst().orElse(null);
+    var previousBinding = bindings.values().stream()
+        .filter(binding -> binding.controller().equals(controller.structurePosition())).findFirst().orElse(null);
     for (var stale : obsolete) {
       bindings.remove(stale);
       memberships.remove(stale);
@@ -200,11 +196,11 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
         controller.structureMachineId(),
         type.id(),
         type.defaultValue(),
-        revision + 1
-    );
+        revision + 1);
     bindings.put(key, next);
     revision++;
     setChanged();
+    controller.wakeRecipeSearch();
     if (SmartInterfaceEventPublisher.hasListeners()) {
       var staged = pendingNotifications.get(controller.structurePosition());
       var before = staged == null ? Optional.ofNullable(previousBinding) : staged.before();
@@ -213,9 +209,7 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
           new SmartInterfaceEvents.Change(
               before.isEmpty() ? SmartInterfaceEvents.Reason.BOUND : SmartInterfaceEvents.Reason.REBOUND,
               before,
-              next
-          )
-      );
+              next));
 
     } else {
       pendingNotifications.remove(controller.structurePosition());
@@ -254,7 +248,9 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
     }
 
     return bindings.values().stream()
-        .filter(binding -> binding.controller().equals(owner.structurePosition()) && binding.machine().equals(owner.structureMachineId()))
+        .filter(
+            binding -> binding.controller().equals(owner.structurePosition())
+                && binding.machine().equals(owner.structureMachineId()))
         .map(SmartInterfaceBinding::type).findFirst();
   }
 
@@ -280,6 +276,7 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
     if (!valid
         || revision == Long.MAX_VALUE
         || SmartInterfaceEventPublisher.isDispatching()
+        || UpgradeLifecyclePublisher.isDispatchingAny()
         || RecipeLifecyclePublisher.isDispatching()) {
       return;
     }
@@ -308,8 +305,9 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
       var owner = server.getBlockEntity(binding.controller());
       if (!(owner instanceof StructureService.StructureSubject subject)
           || !subject.structureMachineId().equals(binding.machine())
-          || subject.structureRegistration() != null && subject.structureRegistration().canCommit(server)
-          && specification(binding.controller(), binding.machine(), binding.type(), true) == null) {
+          || subject.structureRegistration() != null
+              && subject.structureRegistration().canCommit(server)
+              && specification(binding.controller(), binding.machine(), binding.type(), true) == null) {
         memberships.remove(entry.getKey());
         pendingNotifications.remove(binding.controller());
         iterator.remove();
@@ -331,10 +329,24 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
       var type = specification(binding.controller(), binding.machine(), binding.type(), true);
       var definition = StructureService.definition(binding.machine());
       String name = definition == null ? binding.machine().toString() : definition.translationKey();
-      var shown = type == null ? new SmartInterfaceType(binding.type(), binding.value(), Double.MAX_VALUE, Double.MAX_VALUE, "", "", "") : type;
-      entries.add(new Entry(binding, name, shown, type != null && binding.revision() < Long.MAX_VALUE && revision < Long.MAX_VALUE));
+      var shown = type == null ? new SmartInterfaceType(
+          binding.type(),
+          binding.value(),
+          Double.MAX_VALUE,
+          Double.MAX_VALUE,
+          "",
+          "",
+          "") : type;
+      entries.add(
+          new Entry(
+              binding,
+              name,
+              shown,
+              type != null && binding.revision() < Long.MAX_VALUE && revision < Long.MAX_VALUE));
     }
-    entries.sort(Comparator.comparingLong((Entry entry) -> entry.binding().controller().asLong()).thenComparing(entry -> entry.binding().type()));
+    entries.sort(
+        Comparator.comparingLong((Entry entry) -> entry.binding().controller().asLong())
+            .thenComparing(entry -> entry.binding().type()));
 
     return List.copyOf(entries);
   }
@@ -343,6 +355,7 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
     var server = server();
     if (!valid
         || SmartInterfaceEventPublisher.isDispatching()
+        || UpgradeLifecyclePublisher.isDispatchingAny()
         || RecipeLifecyclePublisher.isDispatching()
         || revision == Long.MAX_VALUE
         || player.level() != server
@@ -378,8 +391,13 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
     bindings.put(key, next);
     revision++;
     setChanged();
+    owner.wakeRecipeSearch();
     if (SmartInterfaceEventPublisher.hasListeners()) {
-      SmartInterfaceEventPublisher.publish(this, owner, new SmartInterfaceEvents.Change(SmartInterfaceEvents.Reason.VALUE_CHANGED, Optional.of(current), next), Optional.of(player.getUUID()));
+      SmartInterfaceEventPublisher.publish(
+          this,
+          owner,
+          new SmartInterfaceEvents.Change(SmartInterfaceEvents.Reason.VALUE_CHANGED, Optional.of(current), next),
+          Optional.of(player.getUUID()));
     }
 
     return true;
@@ -392,7 +410,7 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
 
   @Override
   public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
-    return new SmartInterfaceMenu(id, inventory, this);
+    return player.isSpectator() ? null : new SmartInterfaceMenu(id, inventory, this);
   }
 
   @Override
@@ -423,7 +441,9 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
   protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     if (level instanceof ServerLevel server) {
       ServerThreadGuard.require(server, "Smart interface load");
-      if (SmartInterfaceEventPublisher.isDispatching() || RecipeLifecyclePublisher.isDispatching()) {
+      if (SmartInterfaceEventPublisher.isDispatching()
+          || RecipeLifecyclePublisher.isDispatching()
+          || UpgradeLifecyclePublisher.isDispatchingAny()) {
         throw new IllegalStateException("Cannot reload interfaces during a read-only notification");
       }
     }
@@ -440,7 +460,6 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
           || !tag.contains("smart_revision", Tag.TAG_LONG)
           || tag.getLong("smart_revision") < 0
           || !(tag.get("smart_bindings") instanceof ListTag saved)
-          || saved.size() > MAX_BINDINGS
           || !saved.isEmpty() && saved.getElementType() != Tag.TAG_COMPOUND) {
         throw new IllegalArgumentException("Invalid smart interface header");
       }

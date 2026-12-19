@@ -1,6 +1,6 @@
 package com.lw.modularmachine.api.smart;
 
-import com.lw.modularmachine.machine.recipe.ResourceSelector;
+import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 

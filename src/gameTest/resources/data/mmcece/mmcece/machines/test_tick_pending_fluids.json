@@ -1,0 +1,619 @@
+{
+  "orientation": {
+    "policy": "all_24"
+  },
+  "parts": [
+    {
+      "part_id": "item_in",
+      "offset": [
+        -1,
+        0,
+        0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "item_out",
+      "offset": [
+        1,
+        0,
+        0
+      ],
+      "block": "item_output_bus"
+    },
+    {
+      "part_id": "energy_in",
+      "offset": [
+        0,
+        1,
+        1
+      ],
+      "block": "energy_input_hatch"
+    },
+    {
+      "part_id": "fluid_out_00",
+      "offset": [
+        -5,
+        0,
+        2.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_01",
+      "offset": [
+        -4,
+        0,
+        2.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_02",
+      "offset": [
+        -3,
+        0,
+        2.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_03",
+      "offset": [
+        -2,
+        0,
+        2.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_04",
+      "offset": [
+        -1,
+        0,
+        2.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_05",
+      "offset": [
+        0,
+        0,
+        2.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_06",
+      "offset": [
+        1,
+        0,
+        2.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_07",
+      "offset": [
+        2,
+        0,
+        2.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_08",
+      "offset": [
+        3,
+        0,
+        2.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_09",
+      "offset": [
+        4,
+        0,
+        2.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_10",
+      "offset": [
+        5,
+        0,
+        2.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_11",
+      "offset": [
+        -5,
+        0,
+        3.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_12",
+      "offset": [
+        -4,
+        0,
+        3.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_13",
+      "offset": [
+        -3,
+        0,
+        3.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_14",
+      "offset": [
+        -2,
+        0,
+        3.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_15",
+      "offset": [
+        -1,
+        0,
+        3.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_16",
+      "offset": [
+        0,
+        0,
+        3.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_17",
+      "offset": [
+        1,
+        0,
+        3.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_18",
+      "offset": [
+        2,
+        0,
+        3.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_19",
+      "offset": [
+        3,
+        0,
+        3.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_20",
+      "offset": [
+        4,
+        0,
+        3.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_21",
+      "offset": [
+        5,
+        0,
+        3.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_22",
+      "offset": [
+        -5,
+        0,
+        4.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_23",
+      "offset": [
+        -4,
+        0,
+        4.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_24",
+      "offset": [
+        -3,
+        0,
+        4.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_25",
+      "offset": [
+        -2,
+        0,
+        4.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_26",
+      "offset": [
+        -1,
+        0,
+        4.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_27",
+      "offset": [
+        0,
+        0,
+        4.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_28",
+      "offset": [
+        1,
+        0,
+        4.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_29",
+      "offset": [
+        2,
+        0,
+        4.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_30",
+      "offset": [
+        3,
+        0,
+        4.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_31",
+      "offset": [
+        4,
+        0,
+        4.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_32",
+      "offset": [
+        5,
+        0,
+        4.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_33",
+      "offset": [
+        -5,
+        0,
+        5.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_34",
+      "offset": [
+        -4,
+        0,
+        5.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_35",
+      "offset": [
+        -3,
+        0,
+        5.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_36",
+      "offset": [
+        -2,
+        0,
+        5.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_37",
+      "offset": [
+        -1,
+        0,
+        5.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_38",
+      "offset": [
+        0,
+        0,
+        5.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_39",
+      "offset": [
+        1,
+        0,
+        5.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_40",
+      "offset": [
+        2,
+        0,
+        5.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_41",
+      "offset": [
+        3,
+        0,
+        5.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_42",
+      "offset": [
+        4,
+        0,
+        5.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_43",
+      "offset": [
+        5,
+        0,
+        5.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_44",
+      "offset": [
+        -5,
+        0,
+        6.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_45",
+      "offset": [
+        -4,
+        0,
+        6.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_46",
+      "offset": [
+        -3,
+        0,
+        6.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_47",
+      "offset": [
+        -2,
+        0,
+        6.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_48",
+      "offset": [
+        -1,
+        0,
+        6.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_49",
+      "offset": [
+        0,
+        0,
+        6.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_50",
+      "offset": [
+        1,
+        0,
+        6.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_51",
+      "offset": [
+        2,
+        0,
+        6.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_52",
+      "offset": [
+        3,
+        0,
+        6.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_53",
+      "offset": [
+        4,
+        0,
+        6.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_54",
+      "offset": [
+        5,
+        0,
+        6.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_55",
+      "offset": [
+        -5,
+        0,
+        7.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_56",
+      "offset": [
+        -4,
+        0,
+        7.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_57",
+      "offset": [
+        -3,
+        0,
+        7.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_58",
+      "offset": [
+        -2,
+        0,
+        7.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_59",
+      "offset": [
+        -1,
+        0,
+        7.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_60",
+      "offset": [
+        0,
+        0,
+        7.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_61",
+      "offset": [
+        1,
+        0,
+        7.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_62",
+      "offset": [
+        2,
+        0,
+        7.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_63",
+      "offset": [
+        3,
+        0,
+        7.0
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "fluid_out_64",
+      "offset": [
+        4,
+        0,
+        7.0
+      ],
+      "block": "fluid_output_hatch"
+    }
+  ]
+}

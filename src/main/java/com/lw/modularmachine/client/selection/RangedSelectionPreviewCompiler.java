@@ -4,8 +4,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.MachinePortBlock;
-import com.lw.modularmachine.client.preview.MachinePreviewDefinition;
-import com.lw.modularmachine.machine.PortKind;
+import com.lw.modularmachine.client.preview.model.MachinePreviewDefinition;
+import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.selection.PartOverrides;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Design;
@@ -13,8 +13,8 @@ import com.lw.modularmachine.machine.selection.RangedSelectionData.PartEdit;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Segment;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Settings;
 import com.lw.modularmachine.machine.selection.SelectionGeometry;
-import com.lw.modularmachine.network.MachineJeiPayloads;
-import com.lw.modularmachine.network.MachineJeiPayloads.Part;
+import com.lw.modularmachine.network.catalog.MachineJeiPayloads;
+import com.lw.modularmachine.network.catalog.MachineJeiPayloads.Part;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.minecraft.state.BlockStateValues;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -36,13 +36,11 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal budgeted compiler for detached client preview and declaration
  * snapshots. It neither reads server variable files nor writes machine files.
  */
-@ApiStatus.Internal
 final class RangedSelectionPreviewCompiler {
   private static final int MAX_ALTERNATIVES = 4_194_304;
   private final Design design;

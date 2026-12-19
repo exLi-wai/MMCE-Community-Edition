@@ -8,13 +8,11 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal capture adapters. Callers establish server affinity and live port
  * identity before accessing storage.
  */
-@ApiStatus.Internal
 public final class PortResourceAccess {
   @FunctionalInterface
   public interface Quantity {

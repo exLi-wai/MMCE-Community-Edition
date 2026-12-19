@@ -11,7 +11,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Detached non-air parts of one confirmed structure generation. */
 public final class ControllerPatternSnapshot {
@@ -28,7 +27,6 @@ public final class ControllerPatternSnapshot {
   /**
    * Exclusive capture builder; finishing transfers its private list and seals it.
    */
-  @ApiStatus.Internal
   public static final class Capture {
     private List<Part> parts = new ArrayList<>();
 

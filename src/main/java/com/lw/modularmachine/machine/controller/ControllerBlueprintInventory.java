@@ -7,10 +7,8 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.ItemStackHandler;
-import org.jetbrains.annotations.ApiStatus;
 
 /** One original-style blueprint slot owned by a controller block entity. */
-@ApiStatus.Internal
 public final class ControllerBlueprintInventory extends ItemStackHandler {
   private final Runnable beforeWrite;
   private final Runnable changed;

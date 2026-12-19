@@ -3,20 +3,23 @@ package com.lw.modularmachine.machine.network.pattern;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import java.util.Map;
 import java.util.Objects;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal detached processing declaration; never contains live AE objects. */
-@ApiStatus.Internal
 public record PatternRecipeDefinition(
     PatternDefinition definition,
     Map<PatternResourceKey, Long> inputs,
     Map<PatternResourceKey, Long> outputs) {
-  /** The same duration and fluid fee that will be frozen into one native run. */
-  public record ExecutionCosts(int duration, int fluidPerTick) {
+  /** One effective duration shared by every tick input of a native execution. */
+  public record ExecutionCosts(int duration, UpgradeSnapshot upgrades) {
     public ExecutionCosts {
-      if (duration <= 0 || fluidPerTick < 0) {
+      Objects.requireNonNull(upgrades);
+      if (duration <= 0) {
         throw new IllegalArgumentException("Invalid pattern execution costs");
       }
+    }
+
+    public long totalFluidInput(int basePerTick) {
+      return totalPerTick(upgrades.fluidPerTick(basePerTick));
     }
 
     public long totalPerTick(long amount) {
@@ -48,12 +51,8 @@ public record PatternRecipeDefinition(
     return matchesDeclaredAmounts(inputs, outputs, nativeInputs, nativeOutputs);
   }
 
-  public static ExecutionCosts executionCosts(int baseDuration, int baseFluidPerTick, UpgradeSnapshot upgrades) {
-    Objects.requireNonNull(upgrades);
-
-    return new ExecutionCosts(
-        upgrades.durationFor(baseDuration),
-        Math.toIntExact(upgrades.fluidPerTick(baseFluidPerTick)));
+  public static ExecutionCosts executionCosts(int baseDuration, UpgradeSnapshot upgrades) {
+    return new ExecutionCosts(upgrades.durationFor(baseDuration), upgrades);
   }
 
   static <K> boolean matchesDeclaredAmounts(Map<K, Long> patternInputs, Map<K, Long> patternOutputs, Map<K, Long> nativeInputs, Map<K, Long> nativeOutputs) {

@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.upgrade;
 
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -8,10 +9,8 @@ import net.minecraft.world.item.ItemStack;
 import com.lw.modularmachine.api.upgrade.DynamicUpgrades.Context;
 import com.lw.modularmachine.api.upgrade.DynamicUpgrades.Evaluator;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Internal upgrade callback registry and evaluation. */
-@ApiStatus.Internal
 public final class DynamicUpgradeHandlers {
   private static final UpgradeHandlerRegistry<Evaluator> handlers = new UpgradeHandlerRegistry<>();
 
@@ -65,7 +64,9 @@ public final class DynamicUpgradeHandlers {
     if (!result.id().equals(baseEffect.id()) || UpgradeCatalogService.snapshot().epoch() != epoch) {
       throw new IllegalStateException("Dynamic result changed identity or its catalog epoch");
     }
-    result.snapshot(0);
+    // A single stack must leave room for the controller’s baseline parallel
+    // instance.
+    Math.addExact(1, result.parallelAdd());
 
     return result;
   }

@@ -1,0 +1,10 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_factory_chemical_pending",
+  "duration": 100,
+  "parallelized": true,
+  "energy_per_tick": 3,
+  "inputs": [{"stack": {"id": "minecraft:dirt"}, "amount": 1}],
+  "outputs": [{"stack": {"id": "minecraft:stone"}, "amount": 1}],
+  "chemicals": {"per_tick_outputs": [{"chemical": "mekanism:hydrogen", "amount": 1}]}
+}

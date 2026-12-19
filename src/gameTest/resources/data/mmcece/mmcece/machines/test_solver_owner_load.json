@@ -1,0 +1,11 @@
+{
+  "orientation": { "policy": "all_24" },
+  "parts": [
+    { "part_id": "item_in", "offset": [-1, 0, 1], "block": "item_input_bus" },
+    { "part_id": "item_out", "offset": [1, 0, 1], "block": "item_output_bus" },
+    { "part_id": "fluid_in", "offset": [0, 1, 1], "block": "fluid_input_hatch" },
+    { "part_id": "fluid_out", "offset": [0, -1, 1], "block": "fluid_output_hatch" },
+    { "part_id": "energy_in", "offset": [-1, 1, 1], "block": "energy_input_hatch" },
+    { "part_id": "energy_out", "offset": [1, -1, 1], "block": "energy_output_hatch" }
+  ]
+}

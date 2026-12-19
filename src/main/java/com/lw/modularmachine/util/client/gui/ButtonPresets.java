@@ -2,10 +2,8 @@ package com.lw.modularmachine.util.client.gui;
 
 import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
-@ApiStatus.Internal
 public final class ButtonPresets {
   public static final Preset CLOSE = text(() -> Component.literal("X"));
   public static final Preset PREVIOUS = text(() -> Component.literal("<"));

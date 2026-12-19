@@ -1,0 +1,1177 @@
+{
+  "orientation": {
+    "policy": "all_24"
+  },
+  "parts": [
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_0",
+      "offset": [
+        -6,
+        0,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_0",
+      "offset": [
+        -6,
+        2,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_1",
+      "offset": [
+        -5,
+        0,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_1",
+      "offset": [
+        -5,
+        2,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_2",
+      "offset": [
+        -4,
+        0,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_2",
+      "offset": [
+        -4,
+        2,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_3",
+      "offset": [
+        -3,
+        0,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_3",
+      "offset": [
+        -3,
+        2,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_4",
+      "offset": [
+        -2,
+        0,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_4",
+      "offset": [
+        -2,
+        2,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_5",
+      "offset": [
+        -1,
+        0,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_5",
+      "offset": [
+        -1,
+        2,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_6",
+      "offset": [
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_6",
+      "offset": [
+        0,
+        2,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_7",
+      "offset": [
+        1,
+        0,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_7",
+      "offset": [
+        1,
+        2,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_8",
+      "offset": [
+        2,
+        0,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_8",
+      "offset": [
+        2,
+        2,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_9",
+      "offset": [
+        3,
+        0,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_9",
+      "offset": [
+        3,
+        2,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_10",
+      "offset": [
+        4,
+        0,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_10",
+      "offset": [
+        4,
+        2,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_11",
+      "offset": [
+        5,
+        0,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_11",
+      "offset": [
+        5,
+        2,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_12",
+      "offset": [
+        6,
+        0,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_12",
+      "offset": [
+        6,
+        2,
+        1
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_13",
+      "offset": [
+        -6,
+        0,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_13",
+      "offset": [
+        -6,
+        2,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_14",
+      "offset": [
+        -5,
+        0,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_14",
+      "offset": [
+        -5,
+        2,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_15",
+      "offset": [
+        -4,
+        0,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_15",
+      "offset": [
+        -4,
+        2,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_16",
+      "offset": [
+        -3,
+        0,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_16",
+      "offset": [
+        -3,
+        2,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_17",
+      "offset": [
+        -2,
+        0,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_17",
+      "offset": [
+        -2,
+        2,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_18",
+      "offset": [
+        -1,
+        0,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_18",
+      "offset": [
+        -1,
+        2,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_19",
+      "offset": [
+        0,
+        0,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_19",
+      "offset": [
+        0,
+        2,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_20",
+      "offset": [
+        1,
+        0,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_20",
+      "offset": [
+        1,
+        2,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_21",
+      "offset": [
+        2,
+        0,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_21",
+      "offset": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_22",
+      "offset": [
+        3,
+        0,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_22",
+      "offset": [
+        3,
+        2,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_23",
+      "offset": [
+        4,
+        0,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_23",
+      "offset": [
+        4,
+        2,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_24",
+      "offset": [
+        5,
+        0,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_24",
+      "offset": [
+        5,
+        2,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_25",
+      "offset": [
+        6,
+        0,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_25",
+      "offset": [
+        6,
+        2,
+        2
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_26",
+      "offset": [
+        -6,
+        0,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_26",
+      "offset": [
+        -6,
+        2,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_27",
+      "offset": [
+        -5,
+        0,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_27",
+      "offset": [
+        -5,
+        2,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_28",
+      "offset": [
+        -4,
+        0,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_28",
+      "offset": [
+        -4,
+        2,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_29",
+      "offset": [
+        -3,
+        0,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_29",
+      "offset": [
+        -3,
+        2,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_30",
+      "offset": [
+        -2,
+        0,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_30",
+      "offset": [
+        -2,
+        2,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_31",
+      "offset": [
+        -1,
+        0,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_31",
+      "offset": [
+        -1,
+        2,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_32",
+      "offset": [
+        0,
+        0,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_32",
+      "offset": [
+        0,
+        2,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_33",
+      "offset": [
+        1,
+        0,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_33",
+      "offset": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_34",
+      "offset": [
+        2,
+        0,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_34",
+      "offset": [
+        2,
+        2,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_35",
+      "offset": [
+        3,
+        0,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_35",
+      "offset": [
+        3,
+        2,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_36",
+      "offset": [
+        4,
+        0,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_36",
+      "offset": [
+        4,
+        2,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_37",
+      "offset": [
+        5,
+        0,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_37",
+      "offset": [
+        5,
+        2,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_38",
+      "offset": [
+        6,
+        0,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_38",
+      "offset": [
+        6,
+        2,
+        3
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_39",
+      "offset": [
+        -6,
+        0,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_39",
+      "offset": [
+        -6,
+        2,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_40",
+      "offset": [
+        -5,
+        0,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_40",
+      "offset": [
+        -5,
+        2,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_41",
+      "offset": [
+        -4,
+        0,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_41",
+      "offset": [
+        -4,
+        2,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_42",
+      "offset": [
+        -3,
+        0,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_42",
+      "offset": [
+        -3,
+        2,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_43",
+      "offset": [
+        -2,
+        0,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_43",
+      "offset": [
+        -2,
+        2,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_44",
+      "offset": [
+        -1,
+        0,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_44",
+      "offset": [
+        -1,
+        2,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_45",
+      "offset": [
+        0,
+        0,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_45",
+      "offset": [
+        0,
+        2,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_46",
+      "offset": [
+        1,
+        0,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_46",
+      "offset": [
+        1,
+        2,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_47",
+      "offset": [
+        2,
+        0,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_47",
+      "offset": [
+        2,
+        2,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_48",
+      "offset": [
+        3,
+        0,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_48",
+      "offset": [
+        3,
+        2,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_49",
+      "offset": [
+        4,
+        0,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_49",
+      "offset": [
+        4,
+        2,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_50",
+      "offset": [
+        5,
+        0,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_50",
+      "offset": [
+        5,
+        2,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_51",
+      "offset": [
+        6,
+        0,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_51",
+      "offset": [
+        6,
+        2,
+        4
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_52",
+      "offset": [
+        -6,
+        0,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_52",
+      "offset": [
+        -6,
+        2,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_53",
+      "offset": [
+        -5,
+        0,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_53",
+      "offset": [
+        -5,
+        2,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_54",
+      "offset": [
+        -4,
+        0,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_54",
+      "offset": [
+        -4,
+        2,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_55",
+      "offset": [
+        -3,
+        0,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_55",
+      "offset": [
+        -3,
+        2,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_56",
+      "offset": [
+        -2,
+        0,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_56",
+      "offset": [
+        -2,
+        2,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_57",
+      "offset": [
+        -1,
+        0,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_57",
+      "offset": [
+        -1,
+        2,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_58",
+      "offset": [
+        0,
+        0,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_58",
+      "offset": [
+        0,
+        2,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_59",
+      "offset": [
+        1,
+        0,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_59",
+      "offset": [
+        1,
+        2,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_60",
+      "offset": [
+        2,
+        0,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_60",
+      "offset": [
+        2,
+        2,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_61",
+      "offset": [
+        3,
+        0,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_61",
+      "offset": [
+        3,
+        2,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_62",
+      "offset": [
+        4,
+        0,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_62",
+      "offset": [
+        4,
+        2,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_63",
+      "offset": [
+        5,
+        0,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_63",
+      "offset": [
+        5,
+        2,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_input_hatch",
+      "part_id": "heat_input_64",
+      "offset": [
+        6,
+        0,
+        5
+      ]
+    },
+    {
+      "block": "mmcece:heat_output_hatch",
+      "part_id": "heat_output_64",
+      "offset": [
+        6,
+        2,
+        5
+      ]
+    }
+  ]
+}

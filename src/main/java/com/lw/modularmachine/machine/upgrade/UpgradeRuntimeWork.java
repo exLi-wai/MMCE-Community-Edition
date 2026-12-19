@@ -1,12 +1,12 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
+import com.lw.modularmachine.machine.controller.lifecycle.MachineComponent;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.recipe.FrozenRecipeRun;
+import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
-import com.lw.modularmachine.machine.recipe.RecipeTickPreparation;
-import com.lw.modularmachine.machine.recipe.PatternRunSources;
+import com.lw.modularmachine.machine.recipe.execution.RecipeTickPreparation;
+import com.lw.modularmachine.machine.recipe.execution.PatternRunSources;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayDeque;
@@ -19,8 +19,7 @@ import net.minecraft.server.level.ServerLevel;
  * One owner budget for all runtime phases; one resumable proposal per phase and
  * logical thread.
  */
-@ApiStatus.Internal
-public final class UpgradeRuntimeWork {
+public final class UpgradeRuntimeWork implements MachineComponent {
   private record Key(UpgradeRuntimeData.Phase phase, String threadId) {
   }
 
@@ -191,6 +190,26 @@ public final class UpgradeRuntimeWork {
       recipeJobs.remove(recipeKey);
       pending.remove(recipeKey);
     }
+  }
+
+  @Override
+  public void onContextInvalidated() {
+    clear();
+  }
+
+  @Override
+  public void onMachineUnload() {
+    clear();
+  }
+
+  @Override
+  public void onMachineReload() {
+    clear();
+  }
+
+  @Override
+  public void onStructureInvalidated() {
+    clear();
   }
 
   public void clear() {

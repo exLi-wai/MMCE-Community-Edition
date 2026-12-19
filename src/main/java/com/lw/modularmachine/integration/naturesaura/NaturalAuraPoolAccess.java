@@ -10,10 +10,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.LevelChunk;
-import org.jetbrains.annotations.ApiStatus;
 import net.minecraft.nbt.CompoundTag;
 
-@ApiStatus.Internal
 public final class NaturalAuraPoolAccess implements WorldPoolExecution.Access {
   public static boolean knownType(ResourceLocation id) {
     return NaturesAuraAPI.AURA_TYPES.containsKey(id);

@@ -1,0 +1,9 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_meteor_budgeted_output",
+  "duration": 1,
+  "inputs": [{ "stack": { "id": "minecraft:dirt" }, "amount": 1 }],
+  "outputs": [],
+  "meteor_output": { "catalyst": "minecraft:iron_block", "count": 2 },
+  "neoforge:conditions": [{ "type": "neoforge:mod_loaded", "modid": "neovitae" }]
+}

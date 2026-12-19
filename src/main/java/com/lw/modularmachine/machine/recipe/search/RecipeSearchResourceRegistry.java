@@ -1,5 +1,14 @@
 package com.lw.modularmachine.machine.recipe.search;
 
+import com.lw.modularmachine.machine.recipe.resource.environment.EnvironmentRecipeExecution;
+import com.lw.modularmachine.machine.recipe.resource.environment.EnvironmentConditionPlanning;
+import com.lw.modularmachine.machine.recipe.resource.world.ConstellationConditionPlanning;
+import com.lw.modularmachine.machine.recipe.resource.pneumatic.CompressedAirRecipeExecution;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
+import com.lw.modularmachine.machine.recipe.search.builtin.ChemicalRecipeSearchResource;
+import com.lw.modularmachine.machine.recipe.search.builtin.EnergyRecipeSearchResource;
+import com.lw.modularmachine.machine.recipe.search.builtin.FluidRecipeSearchResource;
+import com.lw.modularmachine.machine.recipe.search.builtin.ItemPaymentSearchResource;
 import com.lw.modularmachine.machine.recipe.resource.world.WorldPoolResources;
 import com.lw.modularmachine.machine.recipe.resource.world.MeteorExecution;
 import com.lw.modularmachine.machine.recipe.resource.world.ConstellationExecution;
@@ -7,11 +16,11 @@ import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedRecipeResources;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
-import com.lw.modularmachine.api.recipe.EmberRecipeData;
-import com.lw.modularmachine.api.recipe.LaserRecipeData;
-import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
 import com.lw.modularmachine.machine.recipe.resource.buffered.BufferedRecipeResources;
-import com.lw.modularmachine.machine.recipe.resource.pneumatic.CompressedAirRecipeExecution;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntList;
+import it.unimi.dsi.fastutil.ints.IntLists;
+import it.unimi.dsi.fastutil.objects.Object2IntLinkedOpenHashMap;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,13 +28,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 import java.util.stream.Collectors;
 import java.util.HashMap;
 import java.util.HashSet;
+import com.lw.modularmachine.api.component.ResourceType;
 
 /** Internal Java registration, frozen before the first catalog is compiled. */
-@ApiStatus.Internal
 public final class RecipeSearchResourceRegistry {
   private static final Map<ResourceLocation, Factory> FACTORIES = new LinkedHashMap<>();
   private static final Set<ResourceLocation> BUILT_INS;
@@ -35,7 +43,13 @@ public final class RecipeSearchResourceRegistry {
     register(ResourceLocation.fromNamespaceAndPath("mmcece", "item"), ItemPaymentSearchResource::new);
     register(ResourceLocation.fromNamespaceAndPath("mmcece", "fluid"), FluidRecipeSearchResource::new);
     register(ResourceLocation.fromNamespaceAndPath("mmcece", "chemical"), ChemicalRecipeSearchResource::new);
-    register(RecipeResourceDefinitions.ENVIRONMENT, EnvironmentRecipeSearchResource::new);
+    register(ResourceLocation.fromNamespaceAndPath("mmcece", "energy"), EnergyRecipeSearchResource::new);
+    register(
+        RecipeResourceDefinitions.ENVIRONMENT,
+        CandidateRecipeResource.condition(
+            RecipeResourceDefinitions.ENVIRONMENT,
+            EnvironmentConditionPlanning.class,
+            EnvironmentRecipeExecution::plan));
     register(RecipeResourceDefinitions.AURA_WORLD, WorldPoolResources.AURA::search);
     register(RecipeResourceDefinitions.WILL, WorldPoolResources.WILL::search);
     register(RecipeResourceDefinitions.VIS, WorldPoolResources.VIS::search);
@@ -43,14 +57,27 @@ public final class RecipeSearchResourceRegistry {
     register(RecipeResourceDefinitions.METEOR, MeteorExecution::search);
     register(RecipeResourceDefinitions.ESSENTIA, KeyedRecipeResources.ESSENTIA::search);
     register(RecipeResourceDefinitions.STARLIGHT, KeyedRecipeResources.STARLIGHT::search);
-    register(RecipeResourceDefinitions.CONSTELLATION, ConstellationExecution::search);
-    register(RecipeResourceDefinitions.LIFE_ESSENCE, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.LIFE_ESSENCE, BufferedRecipeResources.LIFE_ESSENCE, BufferedAmountRecipeData::input));
-    register(RecipeResourceDefinitions.LASER, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.LASER, BufferedRecipeResources.LASER, LaserRecipeData::input));
-    register(RecipeResourceDefinitions.EMBER, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.EMBER, BufferedRecipeResources.EMBER, EmberRecipeData::micros));
-    register(RecipeResourceDefinitions.MANA, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.MANA, BufferedRecipeResources.MANA, BufferedAmountRecipeData::input));
-    register(RecipeResourceDefinitions.AURA, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.AURA, BufferedRecipeResources.AURA, BufferedAmountRecipeData::input));
-    register(RecipeResourceDefinitions.HEAT, catalog -> new BufferedInputRecipeSearchResource<>(catalog, RecipeResourceDefinitions.HEAT, BufferedRecipeResources.HEAT, BufferedAmountRecipeData::input));
-    register(RecipeResourceDefinitions.COMPRESSED_AIR, catalog -> new CandidateRecipeResource<>(catalog, RecipeResourceDefinitions.COMPRESSED_AIR, CompressedAirRecipeExecution::available, CompressedAirRecipeExecution::searchOutputs));
+    register(
+        RecipeResourceDefinitions.CONSTELLATION,
+        CandidateRecipeResource.condition(
+            RecipeResourceDefinitions.CONSTELLATION,
+            ConstellationConditionPlanning.class,
+            ConstellationExecution::plan));
+    register(RecipeResourceDefinitions.LIFE_ESSENCE, BufferedRecipeResources.LIFE_ESSENCE::search);
+    register(RecipeResourceDefinitions.LASER, BufferedRecipeResources.LASER::search);
+    register(RecipeResourceDefinitions.EMBER, BufferedRecipeResources.EMBER::search);
+    register(RecipeResourceDefinitions.MANA, BufferedRecipeResources.MANA::search);
+    register(RecipeResourceDefinitions.AURA, BufferedRecipeResources.AURA::search);
+    register(RecipeResourceDefinitions.HEAT, BufferedRecipeResources.HEAT::search);
+    register(
+        RecipeResourceDefinitions.COMPRESSED_AIR,
+        catalog -> CandidateRecipeResource.planned(
+            catalog,
+            RecipeResourceDefinitions.COMPRESSED_AIR,
+            data -> true,
+            RecipeResourceExecution.Output.class,
+            CompressedAirRecipeExecution::searchInputs,
+            CompressedAirRecipeExecution::searchOutputs));
     BUILT_INS = Set.copyOf(FACTORIES.keySet());
   }
 
@@ -81,15 +108,12 @@ public final class RecipeSearchResourceRegistry {
     if (frozen != null) {
       throw new IllegalStateException("Recipe search resource registration is closed");
     }
-    if (FACTORIES.size() >= 256) {
-      throw new IllegalArgumentException("Too many recipe search resource strategies");
-    }
     if (FACTORIES.putIfAbsent(id, factory) != null) {
       throw new IllegalArgumentException("Duplicate recipe search resource: " + id);
     }
   }
 
-  record Suite(List<RecipeSearchResource> strategies, Map<String, List<Integer>> byRecipe, boolean externalStrategies) {
+  record Suite(List<RecipeSearchResource> strategies, Map<String, IntList> byRecipe, boolean externalStrategies) {
   }
 
   static synchronized Suite compile(RecipeCatalog catalog) {
@@ -122,24 +146,46 @@ public final class RecipeSearchResourceRegistry {
           }
         }
       }
-      if (!catalog.fluidInputRequirements(candidate.id()).isEmpty() || !catalog.guaranteedFluidOutputs(candidate.id()).isEmpty()) {
+      if (!catalog.fluidInputRequirements(candidate.id()).isEmpty()
+          || !catalog.guaranteedFluidOutputs(candidate.id()).isEmpty()) {
         ids.add(RecipeResourceDefinitions.FLUID.id());
+      }
+      // Public necessary conditions need the same captured physical queries
+      // even when the native declaration does not use that resource family.
+      if (!catalog.fluidSearchBindings(candidate.id()).isEmpty()
+          || catalog.hasConditionResource(candidate.id(), ResourceType.FLUID)) {
+        ids.add(RecipeResourceDefinitions.FLUID.id());
+      }
+      if (!catalog.chemicalSearchBindings(candidate.id()).isEmpty()
+          || catalog.hasConditionResource(candidate.id(), ResourceType.CHEMICAL)) {
+        ids.add(RecipeResourceDefinitions.CHEMICAL.id());
+      }
+      if (!catalog.energySearchBindings(candidate.id()).isEmpty()
+          || catalog.hasConditionResource(candidate.id(), ResourceType.ENERGY)) {
+        ids.add(RecipeResourceDefinitions.ENERGY.id());
       }
       active.addAll(ids);
       perRecipe.put(candidate.id(), ids);
     }
     var compiled = new ArrayList<RecipeSearchResource>(frozen.size());
-    var indices = new LinkedHashMap<ResourceLocation, Integer>();
+    var indices = new Object2IntLinkedOpenHashMap<ResourceLocation>();
     for (var registration : frozen) {
       if (active.contains(registration.id())) {
         indices.put(registration.id(), compiled.size());
         compiled.add(Objects.requireNonNull(registration.factory().compile(catalog), "compiled resource search"));
       }
     }
-    var masks = new HashMap<Set<ResourceLocation>, List<Integer>>();
-    var byRecipe = new LinkedHashMap<String, List<Integer>>();
-    perRecipe.forEach((id, mask) -> byRecipe.put(id, masks.computeIfAbsent(mask, keys ->
-            indices.entrySet().stream().filter(entry -> keys.contains(entry.getKey())).map(Map.Entry::getValue).toList())));
+    var masks = new HashMap<Set<ResourceLocation>, IntList>();
+    var byRecipe = new LinkedHashMap<String, IntList>();
+    perRecipe.forEach((id, mask) -> byRecipe.put(id, masks.computeIfAbsent(mask, keys -> {
+      var selected = new IntArrayList(keys.size());
+      for (var entry : indices.object2IntEntrySet()) {
+        if (keys.contains(entry.getKey())) {
+          selected.add(entry.getIntValue());
+        }
+      }
+      return IntLists.unmodifiable(selected);
+    })));
 
     return new Suite(List.copyOf(compiled), Map.copyOf(byRecipe), !BUILT_INS.containsAll(supported));
   }

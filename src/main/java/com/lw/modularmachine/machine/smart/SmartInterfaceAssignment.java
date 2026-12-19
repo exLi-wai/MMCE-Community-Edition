@@ -26,8 +26,8 @@ public final class SmartInterfaceAssignment {
   }
 
   public static Map<Integer, String> assign(Map<String, SmartInterfaceType> types, List<Slot> slots) {
-    if (slots.size() > 4096 || types.size() > SmartInterfaceType.MAX_TYPES || !slots.isEmpty() && types.isEmpty()) {
-      throw new IllegalArgumentException("Invalid smart interface assignment capacity");
+    if (!slots.isEmpty() && types.isEmpty()) {
+      throw new IllegalArgumentException("Smart interface slots require declared types");
     }
     if (types.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().id()))) {
       throw new IllegalArgumentException("Smart interface assignment type key does not match its ID");

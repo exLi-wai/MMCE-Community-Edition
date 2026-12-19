@@ -13,6 +13,41 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RangedSelectionExportSnapshotTest {
   @Test
+  void keepsAllSegmentsAndEditedPositionsInOneDraft() {
+    var keys = java.util.stream.IntStream.range(0, 65).mapToObj(i -> "key_" + i).toList();
+    var base = design(keys, java.util.Collections.nCopies(65, 1));
+    var edits = new java.util.LinkedHashMap<BlockPos, com.lw.modularmachine.machine.selection.RangedSelectionData.PartEdit>();
+    var edit = new com.lw.modularmachine.machine.selection.RangedSelectionData.PartEdit(
+        "minecraft:stone",
+        "",
+        "local",
+        false,
+        "",
+        false,
+        "");
+    for (int i = 0; i < 4097; i++)
+      edits.put(new BlockPos(i, 0, 1), edit);
+    var draft = new Design(
+        "sample",
+        false,
+        "",
+        false,
+        null,
+        base.segments(),
+        keys,
+        null,
+        base.orientation(),
+        edits,
+        false,
+        false,
+        false,
+        "");
+    assertEquals(65, draft.segments().size());
+    assertEquals(4097, draft.partEdits().size());
+    assertEquals(edit, draft.partEdits().get(new BlockPos(4096, 0, 1)));
+  }
+
+  @Test
   void exportsCurrentCountsByStableKeyAndPreservesCompiledGeometryAndDeclarations() {
     var body = json("""
         {"offset":[-1,0,0],"block":["minecraft:oak_log","minecraft:birch_log"],

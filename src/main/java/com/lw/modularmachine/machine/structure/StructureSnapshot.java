@@ -1,18 +1,19 @@
 package com.lw.modularmachine.machine.structure;
 
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.api.controller.VerificationFailure;
-import com.lw.modularmachine.block.ParallelControllerBlock;
-import com.lw.modularmachine.block.PatternProviderBlock;
-import com.lw.modularmachine.block.PatternMirrorBlock;
-import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.PatternMirrorBlockEntity;
+import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
+import com.lw.modularmachine.block.ae2.PatternProviderBlock;
+import com.lw.modularmachine.block.ae2.PatternMirrorBlock;
+import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.blockentity.ParallelControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.BitSet;
-import java.util.HashMap;
-import java.util.Map;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.concurrent.CancellationException;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -43,7 +44,7 @@ public final class StructureSnapshot {
     private final BlockState[] baseStates;
     private final CheckResult[] details;
     private final boolean[] modifierScripts;
-    private final Map<Long, LevelChunk> chunks = new HashMap<>();
+    private final Long2ObjectMap<LevelChunk> chunks = new Long2ObjectOpenHashMap<>();
     private int cursor;
     private int modifierCursor;
 

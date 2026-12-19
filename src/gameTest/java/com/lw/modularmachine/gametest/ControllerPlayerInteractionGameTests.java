@@ -1,13 +1,13 @@
 package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.api.controller.MachineControllerApi;
-import com.lw.modularmachine.block.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
-import com.lw.modularmachine.item.WrenchInteractions;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.item.tool.WrenchInteractions;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.api.controller.VerificationFailure;
-import com.lw.modularmachine.menu.MachineControllerMenu;
+import com.lw.modularmachine.menu.controller.MachineControllerMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.mojang.authlib.GameProfile;
 import java.util.ArrayList;

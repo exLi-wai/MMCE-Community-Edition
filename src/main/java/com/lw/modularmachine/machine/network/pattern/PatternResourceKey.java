@@ -6,14 +6,12 @@ import com.lw.modularmachine.machine.network.codec.NetworkResourceCodecs;
 import java.util.Objects;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal exact, detached resource identity. Neither a stack count nor an AE
  * key is used as physical storage. No mutable component payload escapes the
  * key.
  */
-@ApiStatus.Internal
 public final class PatternResourceKey {
   private final NetworkPortResource identity;
   private final CompoundTag encoded;

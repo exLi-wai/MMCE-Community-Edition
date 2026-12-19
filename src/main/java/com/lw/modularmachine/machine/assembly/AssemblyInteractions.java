@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.assembly;
 
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.item.RangedConstructToolItem;
+import com.lw.modularmachine.item.tool.RangedConstructToolItem;
 import com.lw.modularmachine.item.ConfigurationCardItem;
 import com.lw.modularmachine.machine.structure.StructureService;
 import net.minecraft.core.registries.BuiltInRegistries;

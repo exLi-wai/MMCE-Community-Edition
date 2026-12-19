@@ -2,7 +2,7 @@ package com.lw.modularmachine.client.appearance;
 
 import net.minecraft.world.level.ChunkPos;
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.network.MachineVisibilityPayloads;
+import com.lw.modularmachine.network.appearance.MachineVisibilityPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -38,14 +38,12 @@ import net.neoforged.neoforge.client.model.data.ModelData;
 import net.neoforged.neoforge.client.model.data.ModelProperty;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.client.controller.ControllerClientPublisher;
 
 /**
  * Internal client display membership; world block states and component data
  * remain untouched.
  */
-@ApiStatus.Internal
 @EventBusSubscriber(modid = ModularMachine.MODID, value = Dist.CLIENT)
 public final class MachineVisibilityClient {
   private static final ModelProperty<List<Member>> MEMBERS = new ModelProperty<>();

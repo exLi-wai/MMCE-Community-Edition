@@ -1,6 +1,6 @@
 package com.lw.modularmachine.gametest;
 
-import com.lw.modularmachine.integration.mekanism.HeatHatchBlockEntity;
+import com.lw.modularmachine.blockentity.mekanism.HeatHatchBlockEntity;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 import net.minecraft.core.BlockPos;

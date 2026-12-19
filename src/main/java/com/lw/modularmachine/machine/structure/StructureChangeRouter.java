@@ -11,7 +11,6 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
-import org.jetbrains.annotations.ApiStatus;
 import com.lw.modularmachine.machine.structure.StructureService.Registration;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 
@@ -19,7 +18,6 @@ import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
  * Routes block, resource and chunk invalidation into the current level's
  * subscriptions.
  */
-@ApiStatus.Internal
 public final class StructureChangeRouter {
   private record WorkingPublication(
       ServerLevel level,
@@ -158,7 +156,7 @@ public final class StructureChangeRouter {
         && dynamic.stream().anyMatch(
             anchor -> anchor.alive
                 && observesDynamicChange(anchor.controller.structurePosition(), pos)
-                && anchor.dynamicWatches.affected(pos, true) != 0);
+                && !anchor.dynamicWatches.affected(pos, true).isEmpty());
   }
 
   /**
@@ -240,7 +238,7 @@ public final class StructureChangeRouter {
     }
     for (var anchor : List.copyOf(watched)) {
       if (observesDynamicChange(anchor.controller.structurePosition(), position)) {
-        long affected = anchor.dynamicWatches.affected(position, contents);
+        var affected = anchor.dynamicWatches.affected(position, contents);
         if (publication != null
             && publication.registration().owner == anchor
             && anchor.dynamicMatcher != null
@@ -252,8 +250,8 @@ public final class StructureChangeRouter {
     }
   }
 
-  private static void restartDynamic(StructureLevelState state, ServerLevel level, StructureAnchor anchor, long affected) {
-    if (!anchor.alive || affected == 0) {
+  private static void restartDynamic(StructureLevelState state, ServerLevel level, StructureAnchor anchor, it.unimi.dsi.fastutil.ints.IntSet affected) {
+    if (!anchor.alive || affected.isEmpty()) {
       return;
     }
     state.scriptCleanup.remove(anchor.controller);

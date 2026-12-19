@@ -1,11 +1,12 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.api.recipe.RecipeDecimals;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.mojang.serialization.JsonOps;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -14,32 +15,33 @@ import java.util.Set;
 
 /** Compiled (base + sum(add)) * product(multiply), with exact long bases. */
 public final class RecipeModifiers {
-  public static final int MAX_RULES = 256;
-  private static final int MAX_DECIMAL_DIGITS = 256;
   private static final Set<String> FIELDS = Set.of("target", "io", "operation", "value", "affect_chance");
-  private final Map<Key, Expression> expressions;
+  private final Map<Key, ModifierExpression> expressions;
 
   public RecipeModifiers(List<RecipeModifier> rules) {
-    if (rules.size() > MAX_RULES) {
-      throw new IllegalArgumentException("Too many recipe modifiers");
-    }
-    var compiled = new HashMap<Key, Expression>();
-    for (var rule : rules) {
-      var key = new Key(rule.target(), rule.io(), rule.affectChance());
-      var previous = compiled.getOrDefault(key, new Expression(BigDecimal.ZERO, BigDecimal.ONE));
-      var value = bounded(BigDecimal.valueOf(rule.value()));
-      var next = switch (rule.operation()) {
-        case ADD -> new Expression(bounded(previous.add().add(value)), previous.multiply());
-        case MULTIPLY -> new Expression(previous.add(), bounded(previous.multiply().multiply(value)));
-      };
-      compiled.put(key, next);
-    }
+    var terms = new HashMap<Key, ModifierExpression.Builder>();
+    collect(terms, rules, 1);
+    var compiled = new HashMap<Key, ModifierExpression>();
+    terms.forEach((key, term) -> compiled.put(key, term.build()));
     expressions = Map.copyOf(compiled);
   }
 
+  private static void collect(Map<Key, ModifierExpression.Builder> terms, List<RecipeModifier> rules, int count) {
+    if (rules instanceof ModifierSequence) {
+      for (var block : ModifierSequence.blocks(rules)) {
+        collect(terms, block.rules(), Math.multiplyExact(count, block.count()));
+      }
+      return;
+    }
+    for (var rule : rules) {
+      var key = new Key(rule.target(), rule.io(), rule.affectChance());
+      terms.computeIfAbsent(key, ignored -> new ModifierExpression.Builder()).include(rule, count);
+    }
+  }
+
   public static List<RecipeModifier> parse(JsonElement source, String path) {
-    if (source == null || !source.isJsonArray() || source.getAsJsonArray().size() > MAX_RULES) {
-      throw new JsonParseException(path + ": Expected an array with at most " + MAX_RULES + " modifiers");
+    if (source == null || !source.isJsonArray()) {
+      throw new JsonParseException(path + ": Expected an array of modifiers");
     }
     var result = new ArrayList<RecipeModifier>();
     int index = 0;
@@ -64,19 +66,31 @@ public final class RecipeModifiers {
         throw new JsonParseException(at + ".affect_chance: Expected a boolean");
       }
       try {
-        var exact = number.getAsBigDecimal();
-        double value = exact.doubleValue();
-        if (!Double.isFinite(value) || value == 0 && exact.signum() != 0) {
-          throw new IllegalArgumentException("Modifier coefficient overflow or underflow");
-        }
         result.add(RecipeModifier.CODEC.parse(JsonOps.INSTANCE, element).getOrThrow());
       } catch (RuntimeException invalid) {
-        throw new JsonParseException(at + ": " + invalid.getMessage(), invalid);
+        String field = invalid.getMessage() != null && invalid.getMessage().startsWith("value ") ? ".value" : "";
+        throw new JsonParseException(at + field + ": " + invalid.getMessage(), invalid);
       }
     }
     new RecipeModifiers(result);
 
     return List.copyOf(result);
+  }
+
+  /** Validate before a resource codec has a chance to narrow the source. */
+  public static double probability(JsonObject row, String path) {
+    if (!row.has("chance")) {
+      return 1;
+    }
+    var number = row.get("chance");
+    if (!number.isJsonPrimitive() || !number.getAsJsonPrimitive().isNumber()) {
+      throw new JsonParseException(path + ".chance: Expected a JSON number");
+    }
+    try {
+      return RecipeDecimals.checked(number.getAsNumber(), true, path + ".chance");
+    } catch (IllegalArgumentException invalid) {
+      throw new JsonParseException(invalid.getMessage(), invalid);
+    }
   }
 
   public long amount(RecipeModifier.Target target, RecipeModifier.Io io, long base, long minimum, long maximum) {
@@ -91,12 +105,12 @@ public final class RecipeModifiers {
     if (numerator <= 0 || denominator <= 0) {
       throw new IllegalArgumentException("Invalid modifier amount ratio");
     }
-    var result = apply(new Key(target, io, false), BigDecimal.valueOf(base));
-    if (result.signum() < 0) {
+    var expression = expressions.getOrDefault(new Key(target, io, false), ModifierExpression.IDENTITY);
+    var sum = expression.sum(BigDecimal.valueOf(base));
+    if (sum.signum() < 0) {
       throw new IllegalArgumentException("Modifier produced a negative " + target.serialized() + " amount");
     }
-    long rounded = result.multiply(BigDecimal.valueOf(numerator))
-        .divide(BigDecimal.valueOf(denominator), 0, RoundingMode.HALF_UP).longValueExact();
+    long rounded = expression.amount(sum, numerator, denominator);
     if (rounded < minimum || rounded > maximum) {
       throw new IllegalArgumentException("Modifier result is outside supported " + target.serialized() + " range");
     }
@@ -114,28 +128,25 @@ public final class RecipeModifiers {
     if (!Double.isFinite(base) || base < 0 || base > 1) {
       throw new IllegalArgumentException("Invalid base probability");
     }
-    var result = apply(new Key(target, io, true), BigDecimal.valueOf(base));
-
-    return result.max(BigDecimal.ZERO).min(BigDecimal.ONE).doubleValue();
+    var expression = expressions.get(new Key(target, io, true));
+    return expression == null ? base : expression.chance(BigDecimal.valueOf(base));
   }
 
-  private BigDecimal apply(Key key, BigDecimal base) {
-    var expression = expressions.get(key);
-
-    return expression == null ? base : base.add(expression.add()).multiply(expression.multiply());
+  private static BigDecimal groupBase(double group, double choice) {
+    return BigDecimal.valueOf(group).multiply(BigDecimal.valueOf(choice));
   }
 
-  private static BigDecimal bounded(BigDecimal value) {
-    if (value.precision() > MAX_DECIMAL_DIGITS || Math.abs((long) value.scale()) > MAX_DECIMAL_DIGITS) {
-      throw new IllegalArgumentException("Modifier arithmetic exceeds decimal complexity bounds");
-    }
+  double groupChance(RecipeModifier.Target target, double group, double choice) {
+    var expression = expressions
+        .getOrDefault(new Key(target, RecipeModifier.Io.INPUT, true), ModifierExpression.IDENTITY);
+    return expression.chance(groupBase(group, choice));
+  }
 
-    return value;
+  /** Already compiled input groups carry 1 and a fully modified choice. */
+  public static double selectedChance(double group, double choice) {
+    return group == 1 ? choice : groupBase(group, choice).doubleValue();
   }
 
   private record Key(RecipeModifier.Target target, RecipeModifier.Io io, boolean chance) {
-  }
-
-  private record Expression(BigDecimal add, BigDecimal multiply) {
   }
 }

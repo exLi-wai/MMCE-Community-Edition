@@ -1,5 +1,10 @@
 package com.lw.modularmachine.integration.kubejs;
 
+import com.lw.modularmachine.integration.kubejs.lifecycle.KubeJSRecipeLifecycleHandlers;
+import com.lw.modularmachine.integration.kubejs.lifecycle.KubeJSRecipeLifecycleRegistration;
+import com.lw.modularmachine.integration.kubejs.machine.KubeJSMachineEventRegistration;
+import com.lw.modularmachine.integration.kubejs.smart.KubeJSSmartInterfaceHandlers;
+import com.lw.modularmachine.integration.kubejs.smart.KubeJSSmartInterfaceRegistration;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.RecipeCommandActions;
 import com.lw.modularmachine.machine.upgrade.UpgradeScriptHandlers;
@@ -14,14 +19,12 @@ import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
-import org.jetbrains.annotations.ApiStatus;
-import com.lw.modularmachine.machine.structure.MachineDefinitionScripts;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionScripts;
 
 /**
  * Internal server-script declarations, retained until a server can install
  * them.
  */
-@ApiStatus.Internal
 public final class KubeJSServerHandlers {
   record Snapshot(
       long generation,

@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.parallel;
 
-import com.lw.modularmachine.block.ParallelControllerBlock;
-import com.lw.modularmachine.blockentity.ParallelControllerBlockEntity;
+import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
+import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;

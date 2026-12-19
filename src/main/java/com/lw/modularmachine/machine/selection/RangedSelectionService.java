@@ -4,7 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.MachinePortBlock;
-import com.lw.modularmachine.item.RangedConstructToolItem;
+import com.lw.modularmachine.item.tool.RangedConstructToolItem;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Action;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.PickTarget;
@@ -16,8 +16,8 @@ import com.lw.modularmachine.machine.selection.RangedSelectionData.PartEdit;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.PartEditor;
 import com.lw.modularmachine.machine.structure.AsyncStructureWork;
 import com.lw.modularmachine.machine.structure.StructureService;
-import com.lw.modularmachine.network.ProjectionPayloads;
-import com.lw.modularmachine.network.RangedSelectionPayloads;
+import com.lw.modularmachine.network.assembly.ProjectionPayloads;
+import com.lw.modularmachine.network.selection.RangedSelectionPayloads;
 import com.lw.modularmachine.registry.MachineDataComponents;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -45,14 +45,12 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal server-owned editor, interactions and fair task scheduling retained
  * for reuse. No item, network or event entry point is installed during the GUI
  * rewrite.
  */
-@ApiStatus.Internal
 public final class RangedSelectionService {
   private static final Map<UUID, Session> SESSIONS = new LinkedHashMap<>();
   private static final long IDLE_NANOS = 600_000_000_000L;
@@ -430,9 +428,6 @@ public final class RangedSelectionService {
   }
 
   private static void addSegment(Session session) {
-    if (session.segments.size() >= RangedSelectionData.MAX_SEGMENTS) {
-      throw RangedSelectionMessages.invalid("segment_limit", RangedSelectionData.MAX_SEGMENTS);
-    }
     session.segments.add(new Segment(Settings.defaults(), null, null, null));
     session.selected = session.segments.size() - 1;
     session.changed();
@@ -506,11 +501,6 @@ public final class RangedSelectionService {
     var editor = requirePart(player, session);
     var edit = Objects.requireNonNull(requestedEdit, "Missing part edit");
     PartOverrides.apply(new JsonObject(), edit);
-    if (!edit.empty()
-        && !session.partEdits.containsKey(editor.position())
-        && session.partEdits.size() >= RangedSelectionData.MAX_PART_EDITS) {
-      throw RangedSelectionMessages.invalid("part_edit_limit", RangedSelectionData.MAX_PART_EDITS);
-    }
     if (edit.empty()) {
       session.partEdits.remove(editor.position());
       session.editedStates.remove(editor.position());

@@ -1,33 +1,33 @@
 package com.lw.modularmachine.registry;
 
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.block.FactoryControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.MachineCasingBlock;
-import com.lw.modularmachine.block.MachineControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.block.MachinePortBlock;
-import com.lw.modularmachine.block.EmberInputHatchBlock;
+import com.lw.modularmachine.block.embers.EmberInputHatchBlock;
 import com.lw.modularmachine.block.TickingRecipeHatchBlock;
-import com.lw.modularmachine.integration.neovitae.LifeEssenceHatchBlock;
-import com.lw.modularmachine.integration.astral.StarlightHatchBlock;
-import com.lw.modularmachine.machine.EmberHatchTier;
+import com.lw.modularmachine.block.neovitae.LifeEssenceHatchBlock;
+import com.lw.modularmachine.block.astralsorcery.StarlightHatchBlock;
+import com.lw.modularmachine.machine.component.EmberHatchTier;
 import com.lw.modularmachine.util.Mods;
-import com.lw.modularmachine.block.NetworkPortBlock;
-import com.lw.modularmachine.block.ParallelControllerBlock;
+import com.lw.modularmachine.block.ae2.NetworkPortBlock;
+import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
 import com.lw.modularmachine.block.UpgradeBusBlock;
-import com.lw.modularmachine.item.ControllerBlockItem;
-import com.lw.modularmachine.item.DedicatedControllerItem;
+import com.lw.modularmachine.item.controller.ControllerBlockItem;
+import com.lw.modularmachine.item.controller.DedicatedControllerItem;
 import com.lw.modularmachine.item.MachineBlueprintItem;
-import com.lw.modularmachine.item.MachineControllerItem;
-import com.lw.modularmachine.item.NetworkPortBlockItem;
-import com.lw.modularmachine.item.PatternMirrorBlockItem;
-import com.lw.modularmachine.item.PatternProviderBlockItem;
+import com.lw.modularmachine.item.controller.MachineControllerItem;
+import com.lw.modularmachine.item.ae2.NetworkPortBlockItem;
+import com.lw.modularmachine.item.ae2.PatternMirrorBlockItem;
+import com.lw.modularmachine.item.ae2.PatternProviderBlockItem;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
-import com.lw.modularmachine.machine.controller.DedicatedControllerCatalog;
-import com.lw.modularmachine.machine.HatchTier;
+import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
+import com.lw.modularmachine.machine.component.HatchTier;
 import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
-import com.lw.modularmachine.machine.ParallelControllerTier;
-import com.lw.modularmachine.machine.PortKind;
-import com.lw.modularmachine.machine.UpgradeBusTier;
+import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
+import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
 import java.util.Locale;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.SoundType;
@@ -35,7 +35,6 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.neoforged.neoforge.registries.DeferredBlock;
-import org.jetbrains.annotations.ApiStatus;
 import static com.lw.modularmachine.registry.MachineRegistries.BLOCKS;
 import static com.lw.modularmachine.registry.MachineRegistries.BLUEPRINTS;
 import static com.lw.modularmachine.registry.MachineRegistries.CASINGS;
@@ -57,7 +56,6 @@ import java.util.function.Supplier;
  * Ordered block/item variants; called from the identity table after its base
  * holders exist.
  */
-@ApiStatus.Internal
 final class MachineContentRegistration {
   private MachineContentRegistration() {
   }
@@ -106,7 +104,8 @@ final class MachineContentRegistration {
     if (!dependency.isLoaded()) {
       return null;
     }
-    var hatch = BLOCKS.register(id, () -> new MachineCasingBlock(properties().strength(3F, 10F)));
+    DeferredBlock<MachineCasingBlock> hatch = BLOCKS
+        .register(id, () -> new com.lw.modularmachine.block.RecipeResourceHatchBlock(properties().strength(3F, 10F)));
     CASINGS.put(id, hatch);
     ITEMS.registerSimpleBlockItem(hatch);
     return hatch;

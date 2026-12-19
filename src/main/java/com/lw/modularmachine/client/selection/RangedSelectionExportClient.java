@@ -2,7 +2,7 @@ package com.lw.modularmachine.client.selection;
 
 import com.google.gson.Gson;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Design;
-import com.lw.modularmachine.network.RangedSelectionExportPayloads;
+import com.lw.modularmachine.network.selection.RangedSelectionExportPayloads;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.UUID;
@@ -18,12 +18,10 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Client-thread upload ownership; only detached JSON encoding runs on a worker.
  */
-@ApiStatus.Internal
 @EventBusSubscriber(modid = "mmcece", value = Dist.CLIENT)
 public final class RangedSelectionExportClient {
   private static final Gson JSON = new Gson();

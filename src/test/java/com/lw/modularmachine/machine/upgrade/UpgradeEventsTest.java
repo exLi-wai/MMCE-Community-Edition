@@ -38,7 +38,8 @@ class UpgradeEventsTest {
   void contextOwnsItsRunListAndControllerPosition() {
     var position = new BlockPos.MutableBlockPos(1, 2, 3);
     var runs = new ArrayList<>(List.of(run()));
-    var context = new UpgradeEvents.Context(UpgradeEvents.Type.STARTED, ID, ID, position, "main", 10, runs);
+    var context = new UpgradeEvents.Context(UpgradeEvents.Type.STARTED, ID, ID, position, "生产线 1", 10, runs);
+    assertEquals("生产线 1", context.threadId());
     runs.clear();
     position.set(7, 8, 9);
 
@@ -54,7 +55,8 @@ class UpgradeEventsTest {
           IllegalArgumentException.class,
           () -> new UpgradeEvents.Upgrade(ID, ID, BlockPos.ZERO, slot, 1, EFFECT, new CompoundTag()));
     }
-    for (int count : List.of(0, 257)) {
+    assertEquals(257, new UpgradeEvents.Upgrade(ID, ID, BlockPos.ZERO, 0, 257, EFFECT, new CompoundTag()).count());
+    for (int count : List.of(0, -1)) {
       assertThrows(
           IllegalArgumentException.class,
           () -> new UpgradeEvents.Upgrade(ID, ID, BlockPos.ZERO, 0, count, EFFECT, new CompoundTag()));

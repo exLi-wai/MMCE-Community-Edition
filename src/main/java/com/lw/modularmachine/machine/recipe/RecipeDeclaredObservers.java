@@ -1,18 +1,20 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.TreeMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal generation-installed inline RecipeBuilder observers at existing
  * committed lifecycle boundaries.
  */
-@ApiStatus.Internal
 public final class RecipeDeclaredObservers {
   public record Handler(
       ResourceLocation id,
@@ -31,18 +33,34 @@ public final class RecipeDeclaredObservers {
       RecipeLifecyclePublisher.installDeclaredObserver(Set.of(), null);
       return;
     }
+    record Target(ResourceLocation machine, RecipeLifecycleEvents.Type type, ResourceLocation recipe) {
+    }
+    record Indexed(int order, Handler handler) {
+    }
+    var byTarget = new HashMap<Target, List<Indexed>>();
     var types = new HashSet<RecipeLifecycleEvents.Type>();
-    handlers.forEach(handler -> types.add(handler.type()));
+    int order = 0;
+    for (var handler : handlers) {
+      types.add(handler.type());
+      var key = new Target(handler.machine(), handler.type(), handler.recipe());
+      byTarget.computeIfAbsent(key, ignored -> new ArrayList<>()).add(new Indexed(order++, handler));
+    }
     var reported = new HashSet<ResourceLocation>();
     RecipeLifecyclePublisher.installDeclaredObserver(Set.copyOf(types), context -> {
-      for (var handler : handlers) {
-        if (handler.type() != context.type()
-            || !handler.machine().equals(context.machine())
-            || handler.factoryOnly() && !context.factory()
-            || context.before().stream().noneMatch(run -> run.recipeId().equals(handler.recipe()))
-                && context.after().stream().noneMatch(run -> run.recipeId().equals(handler.recipe()))) {
-          continue;
+      // A batch can mention the same recipe in multiple runs and both snapshots.
+      var recipes = new HashSet<ResourceLocation>();
+      context.before().forEach(run -> recipes.add(run.recipeId()));
+      context.after().forEach(run -> recipes.add(run.recipeId()));
+      var matching = new TreeMap<Integer, Handler>();
+      for (var recipe : recipes) {
+        var target = new Target(context.machine(), context.type(), recipe);
+        for (var entry : byTarget.getOrDefault(target, List.of())) {
+          if (!entry.handler().factoryOnly() || context.factory()) {
+            matching.put(entry.order(), entry.handler());
+          }
         }
+      }
+      for (var handler : matching.values()) {
         try {
           handler.listener().onEvent(context);
         } catch (RuntimeException failure) {

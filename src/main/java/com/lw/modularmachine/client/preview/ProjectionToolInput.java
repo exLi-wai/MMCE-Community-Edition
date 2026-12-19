@@ -1,7 +1,7 @@
 package com.lw.modularmachine.client.preview;
 
-import com.lw.modularmachine.item.MachineConstructionTool;
-import com.lw.modularmachine.network.ProjectionLengthPayloads;
+import com.lw.modularmachine.item.tool.MachineConstructionTool;
+import com.lw.modularmachine.network.assembly.ProjectionLengthPayloads;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.InteractionHand;

@@ -1,44 +1,61 @@
 package com.lw.modularmachine.machine.factory;
 
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
-import com.lw.modularmachine.machine.recipe.RecipeInputMiss;
-import com.lw.modularmachine.machine.recipe.ControllerMetrics;
-import com.lw.modularmachine.machine.recipe.RecipeStartPlan;
-import com.lw.modularmachine.machine.recipe.FactoryRecipeStarter;
-import com.lw.modularmachine.machine.recipe.FactoryParallelStarter;
+import com.lw.modularmachine.machine.recipe.execution.RecipeInputMiss;
+import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
+import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
+import com.lw.modularmachine.machine.recipe.execution.RecipeItemPayments;
+import com.lw.modularmachine.machine.recipe.execution.RepeatedAllocationFailureDiagnostics;
+import com.lw.modularmachine.machine.recipe.execution.FactoryRecipeStarter;
+import com.lw.modularmachine.machine.recipe.execution.FactoryParallelStarter;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
+import com.lw.modularmachine.machine.recipe.search.RecipeSearchInvalidation;
+import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
-import org.jetbrains.annotations.ApiStatus;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Owns bounded factory searches and retry state; paid runs and scheduler stay
  * with their owners.
  */
-@ApiStatus.Internal
 public final class FactorySearchCoordinator {
   private static final int SEARCH_RETRY_INITIAL = 5;
   private static final int SEARCH_RETRY_MAX = 80;
   private final FactoryThreadConfiguration threadConfiguration;
   private final Host host;
-  private record Attempt(RecipeSearch search, long inputRevision) {
+  private record Attempt(RecipeSearch search, long inputRevision, long wakeRevision) {
   }
   private final Map<String, Attempt> searches = new HashMap<>();
   private final Map<String, RecipeSearch.LockedRestart> lockedRestarts = new HashMap<>();
+  private final Map<String, RecipeSearch.IndexContinuation> indexContinuations = new HashMap<>();
   private final Map<String, RecipeInputMiss> missingInputs = new HashMap<>();
   private final Retries retries = new Retries();
+  private Runnable scheduleChanged;
+  private boolean wakePending;
+  private boolean suspended;
+  // Targeted invalidation can arrive from capture before searches contains the
+  // attempt.
+  private String openingThread;
   private long wakeRevision;
   private long inputRevision;
   private long checkEpoch = Long.MIN_VALUE;
   private final Map<String, String> interfaceFailures = new HashMap<>();
+  private final Map<String, String> searchInvalidations = new HashMap<>();
+  private final Map<String, RepeatedAllocationFailureDiagnostics> allocationFailureDiagnostics = new HashMap<>();
+  private RecipeCatalog searchCatalog;
 
   public interface Host {
     boolean available();
@@ -46,6 +63,9 @@ public final class FactorySearchCoordinator {
     boolean hasRuns(String threadId);
     boolean startAllowed(String threadId);
     RecipeSearch beginSearch(String threadId, RecipeCatalog catalog, Set<String> allowed, RecipeSearch.LockedRestart restart);
+    default RecipeSearch beginSearch(String threadId, RecipeCatalog catalog, Set<String> allowed, RecipeSearch.LockedRestart restart, RecipeSearch.IndexContinuation continuation) {
+      return beginSearch(threadId, catalog, allowed, restart);
+    }
     int parallelLimit(String threadId);
     int maximumUpgradeRuns();
     MachineRecipe definitionForStart(RecipeStartPlan plan);
@@ -58,39 +78,79 @@ public final class FactorySearchCoordinator {
     this.host = Objects.requireNonNull(host, "host");
   }
 
+  /**
+   * Internal server-thread signal. Replace the single listener (null detaches
+   * it). The listener may schedule a visit, never run one inline.
+   */
+  public void onScheduleChanged(Runnable wake) {
+    scheduleChanged = wake;
+    wakePending = false;
+  }
+
+  private void signalChange() {
+    if (!wakePending && scheduleChanged != null) {
+      wakePending = true;
+      scheduleChanged.run();
+    }
+  }
+
+  /**
+   * Recheck admission in fair order without disturbing resource waits or cursors.
+   */
+  public void eligibilityChanged() {
+    suspended = false;
+    retries.unpark();
+    signalChange();
+  }
+
+  /**
+   * Absolute game time for the next fair window. Unvisited channels, unfinished
+   * work and expired checks remain due. Reading the new schedule acknowledges the
+   * notification even when admission gates postpone the next visit.
+   */
+  public long nextSearchTick(long now) {
+    wakePending = false;
+    return suspended ? Long.MAX_VALUE : retries.nextTick(threadConfiguration.scheduler().channels().size(), now);
+  }
+
   public void advance(RecipeCatalog catalog, ControllerMetrics metrics, long serverTick) {
+    wakePending = false;
     if (!host.available() || catalog == null || catalog.recipes().size() == 0) {
-      invalidate();
+      clearSearches();
+      suspended = true;
       return;
     }
+    suspended = false;
     long epoch = UpgradeCatalogService.snapshot().epoch();
-    if (checkEpoch != epoch) {
-      wakeRetries();
+    if (searchCatalog != catalog || checkEpoch != epoch) {
+      clearSearches();
+      searchCatalog = catalog;
       checkEpoch = epoch;
     }
     var channels = threadConfiguration.scheduler().channels();
-    if (channels.isEmpty()) {
+    long now = host.gameTime();
+    if (channels.isEmpty() || retries.nextTick(channels.size(), now) > now) {
       return;
     }
     int visitBudget = Math.min(MachineConfig.FACTORY_THREADS_PER_TICK.get(), channels.size());
-    long now = host.gameTime();
     long deadline = RecipeSearch.tickDeadline(System.nanoTime());
     threadConfiguration.visitWindow(visitBudget, visited -> {
       advanceThread(visited.threadId(), catalog, now, metrics, serverTick, deadline);
-      return System.nanoTime() - deadline < 0;
+      return searchCatalog == catalog && System.nanoTime() - deadline < 0;
     });
   }
 
   private void advanceThread(String threadId, RecipeCatalog catalog, long now, ControllerMetrics metrics, long serverTick, long deadline) {
     var thread = threadConfiguration.scheduler().channel(threadId);
-    if (thread == null
-        || !thread.enabled()
-        || host.hasRuns(thread.threadId())
-        || thread.state() == FactoryThreadState.State.INVALID) {
+    if (thread == null || retries.waiting(threadId, now)) {
+      return;
+    }
+    if (!thread.enabled() || thread.state() == FactoryThreadState.State.INVALID || host.hasRuns(threadId)) {
+      retries.park(threadId);
       return;
     }
     if (!host.startAllowed(thread.threadId())) {
-      invalidateThread(thread.threadId(), now);
+      retries.park(threadId);
       threadConfiguration.updateThreadState(
           thread.threadId(),
           FactoryThreadState.State.WAITING,
@@ -99,28 +159,46 @@ public final class FactorySearchCoordinator {
     }
     var attempt = searches.get(thread.threadId());
     var search = attempt == null ? null : attempt.search();
-    if (search == null && retries.waiting(thread.threadId(), now)) {
-      return;
-    }
+    long visitRevision = wakeRevision;
     long started = System.nanoTime();
-    if (search != null
-        && (search.buildingInputMiss() && attempt.inputRevision() != inputRevision || !search.dependenciesCurrent())) {
-      invalidateThread(thread.threadId(), now);
+    boolean inputMissChanged = search != null && search.buildingInputMiss() && attempt.inputRevision() != inputRevision;
+    if (search != null && (inputMissChanged || !search.dependenciesCurrent())) {
+      // Keep the enclosing recipe cursor when only the selected unpaid plan's
+      // resource witness changed. The search will rebind that candidate on
+      // its next visit; context/identity invalidation still clears the thread.
+      if (!inputMissChanged && search.retrySelectedResources()) {
+        retries.reset(thread.threadId());
+        threadConfiguration.updateThreadState(
+            thread.threadId(),
+            FactoryThreadState.State.WAITING,
+            FactoryThreadState.Reason.STALE_RESOURCES);
+        metrics.recordSearch(System.nanoTime() - started, serverTick);
+        return;
+      }
+      recordSearchInvalidation(thread.threadId(), search);
+      var interrupted = search.interruptedIndex();
+      discardThread(threadId);
+      if (interrupted != null) {
+        indexContinuations.put(threadId, interrupted);
+      }
       search = null;
     }
     if (search == null) {
       interfaceFailures.remove(thread.threadId());
       var allowed = thread.lockedRecipe() == null ? null : Set.of(thread.lockedRecipe().toString());
       long capturedInputRevision = inputRevision;
+      openingThread = threadId;
       try {
         var miss = missingInputs.get(threadId);
         if (miss != null) {
-          long revision = wakeRevision;
           var status = miss.advance(catalog, now, MachineConfig.FACTORY_SEARCH_WORK.get(), deadline);
+          // Relevant changes remove this proof, including changes during the
+          // scan. Unrelated energy traffic must not cancel a completed check.
           if (missingInputs.get(threadId) == miss) {
             if (status == RecipeInputMiss.Status.STALE) {
               missingInputs.remove(threadId);
-            } else if (status == RecipeInputMiss.Status.UNCHANGED && revision == wakeRevision) {
+              retries.reset(threadId);
+            } else if (status == RecipeInputMiss.Status.UNCHANGED) {
               retries.deferVerified(threadId, miss.nextCheck());
             }
           }
@@ -129,32 +207,50 @@ public final class FactorySearchCoordinator {
           metrics.recordSearch(System.nanoTime() - started, serverTick);
           return;
         }
-        missingInputs.remove(threadId);
-        search = host.beginSearch(thread.threadId(), catalog, allowed, lockedRestarts.remove(thread.threadId()));
+        search = host.beginSearch(
+            thread.threadId(),
+            catalog,
+            allowed,
+            lockedRestarts.remove(thread.threadId()),
+            indexContinuations.remove(thread.threadId()));
+        if (openingThread == null) {
+          // An external invalidation arrived before the attempt could be indexed.
+          if (search != null) {
+            search.close();
+          }
+          metrics.recordSearch(System.nanoTime() - started, serverTick);
+          return;
+        }
       } catch (RuntimeException failure) {
         missingInputs.remove(threadId);
         metrics.recordSearch(System.nanoTime() - started, serverTick);
         if (!(failure instanceof UpgradeRecipeCheckHandlers.FailedException)) {
           throw failure;
         }
+        if (openingThread == null) {
+          return;
+        }
+        allocationFailureDiagnostics.remove(threadId);
         threadConfiguration.updateThreadState(
             thread.threadId(),
             FactoryThreadState.State.WAITING,
             FactoryThreadState.Reason.CHECK_ERROR);
-        backoffSearch(thread.threadId(), now);
+        backoffSearch(threadId, now, visitRevision);
         recordSearchAttempt(thread.threadId());
         return;
+      } finally {
+        openingThread = null;
       }
       if (search == null) {
         metrics.recordSearch(System.nanoTime() - started, serverTick);
         var reason = thread.upgradeSnapshot().recipeModifiers()
             .isEmpty() ? FactoryThreadState.Reason.STALE_RESOURCES : FactoryThreadState.Reason.SEARCH_BUDGET;
         threadConfiguration.updateThreadState(thread.threadId(), FactoryThreadState.State.WAITING, reason);
-        backoffSearch(thread.threadId(), now);
+        backoffSearch(threadId, now, visitRevision);
         recordSearchAttempt(thread.threadId());
         return;
       }
-      attempt = new Attempt(search, capturedInputRevision);
+      attempt = new Attempt(search, capturedInputRevision, visitRevision);
       searches.put(thread.threadId(), attempt);
     }
     try {
@@ -166,6 +262,9 @@ public final class FactorySearchCoordinator {
       } finally {
         metrics.recordSearch(System.nanoTime() - started, serverTick);
       }
+      if (searches.get(threadId) != activeAttempt) {
+        return;
+      }
       switch (result.status()) {
         case SELECTED -> {
           result.plan().ifPresent(plan -> {
@@ -175,17 +274,22 @@ public final class FactorySearchCoordinator {
         case BUDGET_EXHAUSTED -> threadConfiguration.updateThreadState(
             thread.threadId(),
             FactoryThreadState.State.WAITING,
-            FactoryThreadState.Reason.SEARCH_BUDGET);
+            search
+                .allocationInconclusive() ? FactoryThreadState.Reason.CHECK_ERROR : FactoryThreadState.Reason.SEARCH_BUDGET);
         case NO_MATCH -> {
-          if (searches.get(threadId) != activeAttempt) {
-            return;
-          }
-          if (search.missingInputs() != null && activeAttempt.inputRevision() != inputRevision) {
-            invalidateThread(threadId, now);
+          var inputMiss = search.missingInputs();
+          if (inputMiss != null && activeAttempt.inputRevision() != inputRevision) {
+            discardThread(threadId);
             return;
           }
           String interfaceFailure = search.interfaceFailure();
           var missing = search.missingResource();
+          var continuation = search.indexContinuation();
+          if (continuation == null) {
+            indexContinuations.remove(threadId);
+          } else {
+            indexContinuations.put(threadId, continuation);
+          }
           FactoryThreadState.Reason reason;
           if (missing.isPresent()) {
             reason = RecipeResourceRequirements.factoryReason(missing.orElseThrow());
@@ -195,22 +299,73 @@ public final class FactorySearchCoordinator {
             reason = FactoryThreadState.Reason.INPUT_MISSING;
           }
           threadConfiguration.updateThreadState(thread.threadId(), FactoryThreadState.State.WAITING, reason);
-          clearThread(thread.threadId());
-          if (search.missingInputs() != null) {
-            missingInputs.put(threadId, search.missingInputs());
+          if (searches.get(threadId) != activeAttempt) {
+            return;
           }
+          clearThread(thread.threadId());
+          allocationFailureDiagnostics.remove(threadId);
           if (!interfaceFailure.isEmpty()) {
             interfaceFailures.put(thread.threadId(), interfaceFailure);
           }
-          backoffSearch(thread.threadId(), now);
+          if (search.resourcesChangedAtCompletion()
+              || inputMiss != null && activeAttempt.inputRevision() != inputRevision) {
+            retries.reset(threadId);
+          } else if (inputMiss != null) {
+            missingInputs.put(threadId, inputMiss);
+            retries.deferInputCheck(threadId, now);
+          } else {
+            backoffSearch(threadId, now, activeAttempt.wakeRevision());
+          }
         }
         default -> {
         }
       }
     } catch (RuntimeException failure) {
-      clearThread(thread.threadId());
-      backoffSearch(thread.threadId(), now);
-      var reason = failure instanceof UpgradeRecipeCheckHandlers.StaleException ? FactoryThreadState.Reason.STALE_RESOURCES : FactoryThreadState.Reason.CHECK_ERROR;
+      if (searches.get(threadId) != attempt) {
+        return;
+      }
+      if ((failure instanceof UpgradeRecipeCheckHandlers.StaleException || failure instanceof RecipeSearchInvalidation)
+          && search.retrySelectedResources()) {
+        retries.reset(threadId);
+        threadConfiguration
+            .updateThreadState(threadId, FactoryThreadState.State.WAITING, FactoryThreadState.Reason.SEARCH_BUDGET);
+        return;
+      }
+      boolean stale = failure instanceof UpgradeRecipeCheckHandlers.StaleException
+          || failure instanceof RecipeSearchInvalidation;
+      if (stale) {
+        var interrupted = search.interruptedIndex();
+        if (interrupted != null) {
+          indexContinuations.put(threadId, interrupted);
+        }
+      }
+      boolean retained = failure instanceof RecipeItemPayments.InconclusiveAllocationException inconclusive
+          && search.retainAllocationFailure(inconclusive);
+      if (!retained) {
+        clearThread(thread.threadId());
+      } else if (attempt.wakeRevision() != wakeRevision) {
+        // The next bounded recheck consumes this wake on the same proof.
+        searches.put(threadId, new Attempt(search, attempt.inputRevision(), wakeRevision));
+      }
+      if (stale && indexContinuations.containsKey(threadId)) {
+        retries.reset(threadId);
+      } else {
+        backoffSearch(threadId, now, attempt.wakeRevision());
+      }
+      if (!retained && failure instanceof RecipeItemPayments.InconclusiveAllocationException inconclusive) {
+        recordAllocationFailure(threadId, inconclusive);
+      } else {
+        allocationFailureDiagnostics.remove(threadId);
+        if (retained && !failure.toString().equals(searchInvalidations.put(threadId, failure.toString()))) {
+          ModularMachine.LOGGER
+              .warn("Factory recipe allocation is inconclusive in thread {}: {}", threadId, failure.getMessage());
+        }
+      }
+      if (failure instanceof RecipeSearchInvalidation) {
+        ModularMachine.LOGGER
+            .debug("Factory recipe search lost its first proof in thread {}: {}", threadId, failure.getMessage());
+      }
+      var reason = stale ? FactoryThreadState.Reason.STALE_RESOURCES : FactoryThreadState.Reason.CHECK_ERROR;
       threadConfiguration.updateThreadState(thread.threadId(), FactoryThreadState.State.WAITING, reason);
     }
     recordSearchAttempt(thread.threadId());
@@ -219,9 +374,13 @@ public final class FactorySearchCoordinator {
   private void startSelected(FactoryThreadState thread, Attempt attempt, RecipeStartPlan plan, long now, int workBudget) {
     var activeSearch = attempt.search();
     var nativeRecipe = host.definitionForStart(plan);
+    if (searches.get(thread.threadId()) != attempt) {
+      return;
+    }
     if (nativeRecipe == null) {
       clearThread(thread.threadId());
-      backoffSearch(thread.threadId(), now);
+      allocationFailureDiagnostics.remove(thread.threadId());
+      backoffSearch(thread.threadId(), now, attempt.wakeRevision());
       return;
     }
     int threadLimit = host.parallelLimit(thread.threadId());
@@ -230,7 +389,25 @@ public final class FactorySearchCoordinator {
     // inputs.
     int probeLimit = Math
         .min(nativeRecipe.parallelized() ? threadLimit : Math.min(threadLimit, 1), Math.max(1, upgradeLimit));
-    int resourceLimit = plan.maxRepeatableInputs(Math.min(probeLimit, plan.maxRepeatableOutputs()));
+    var outputs = plan.prepareOutputLimit(workBudget);
+    workBudget -= outputs.workUsed();
+    if (!outputs.complete()) {
+      threadConfiguration.updateThreadState(
+          thread.threadId(),
+          FactoryThreadState.State.WAITING,
+          FactoryThreadState.Reason.SEARCH_BUDGET);
+      return;
+    }
+    var inputs = plan.prepareInputLimit(Math.min(probeLimit, outputs.maximum()), workBudget);
+    workBudget -= inputs.workUsed();
+    if (!inputs.complete()) {
+      threadConfiguration.updateThreadState(
+          thread.threadId(),
+          FactoryThreadState.State.WAITING,
+          FactoryThreadState.Reason.SEARCH_BUDGET);
+      return;
+    }
+    int resourceLimit = inputs.maximum();
     int upper = Math.min(resourceLimit, upgradeLimit);
     int maxInstances = upper == 0 ? 0 : plan.prepareParallel(nativeRecipe, upper, workBudget);
     if (maxInstances < 0) {
@@ -261,16 +438,37 @@ public final class FactorySearchCoordinator {
     }
     if (startResult == FactoryRecipeStarter.Result.STARTED) {
       // A committed plan, including its random draws and admissions, is single-use.
-      if (searches.remove(thread.threadId(), attempt) && thread.lockedRecipe() != null) {
-        var restart = activeSearch.lockedRestart(thread.lockedRecipe().toString(), threadConfiguration.revision());
-        if (restart != null) {
-          lockedRestarts.put(thread.threadId(), restart);
+      if (searches.remove(thread.threadId(), attempt)) {
+        if (thread.lockedRecipe() != null) {
+          var restart = activeSearch.lockedRestart(thread.lockedRecipe().toString(), threadConfiguration.revision());
+          if (restart != null) {
+            lockedRestarts.put(thread.threadId(), restart);
+          }
+        } else {
+          var continuation = activeSearch.afterStart();
+          if (continuation != null) {
+            indexContinuations.put(thread.threadId(), continuation);
+          }
         }
+        activeSearch.close();
+        retries.park(thread.threadId());
       }
       threadConfiguration
           .updateThreadState(thread.threadId(), FactoryThreadState.State.RUNNING, FactoryThreadState.Reason.NONE);
-      retries.reset(thread.threadId());
+      allocationFailureDiagnostics.remove(thread.threadId());
     } else {
+      if (searches.get(thread.threadId()) != attempt) {
+        return;
+      }
+      if (startResult != FactoryRecipeStarter.Result.CHECK_PENDING) {
+        allocationFailureDiagnostics.remove(thread.threadId());
+      }
+      if (startResult == FactoryRecipeStarter.Result.STALE) {
+        ModularMachine.LOGGER.debug(
+            "Factory recipe start lost its first proof in thread {}: {}",
+            thread.threadId(),
+            plan.sourceInvalidation().orElse(null));
+      }
       var reason = switch (startResult) {
         case CHECK_REJECTED -> FactoryThreadState.Reason.NO_RECIPE;
         case CHECK_PENDING -> FactoryThreadState.Reason.SEARCH_BUDGET;
@@ -283,9 +481,22 @@ public final class FactorySearchCoordinator {
         retries.reset(thread.threadId());
         return;
       }
+      if (startResult == FactoryRecipeStarter.Result.STALE && activeSearch.retrySelectedResources(plan)) {
+        retries.reset(thread.threadId());
+        return;
+      }
+      if (startResult == FactoryRecipeStarter.Result.STALE && plan.selectionSuperseded()) {
+        var continuation = activeSearch.indexContinuation();
+        if (continuation != null) {
+          indexContinuations.put(thread.threadId(), continuation);
+        }
+        clearThread(thread.threadId());
+        retries.reset(thread.threadId());
+        return;
+      }
       if (startResult != FactoryRecipeStarter.Result.CHECK_PENDING) {
         clearThread(thread.threadId());
-        backoffSearch(thread.threadId(), now);
+        backoffSearch(thread.threadId(), now, attempt.wakeRevision());
       }
     }
   }
@@ -295,79 +506,250 @@ public final class FactorySearchCoordinator {
   }
 
   public void invalidate() {
+    clearSearches();
+    suspended = false;
+    signalChange();
+  }
+
+  private void clearSearches() {
+    openingThread = null;
+    searches.values().forEach(attempt -> attempt.search().close());
     searches.clear();
     lockedRestarts.clear();
+    indexContinuations.clear();
+    missingInputs.clear();
+    retries.clear();
     interfaceFailures.clear();
-    wakeRetries();
+    searchInvalidations.clear();
+    allocationFailureDiagnostics.clear();
+    searchCatalog = null;
   }
 
   public void invalidateThread(String threadId, long now) {
+    discardThread(threadId);
+    suspended = false;
+    signalChange();
+  }
+
+  private void discardThread(String threadId) {
+    if (threadId.equals(openingThread)) {
+      openingThread = null;
+    }
     clearThread(threadId);
+    allocationFailureDiagnostics.remove(threadId);
     lockedRestarts.remove(threadId);
+    indexContinuations.remove(threadId);
     retries.reset(threadId);
   }
 
   private void clearThread(String threadId) {
-    searches.remove(threadId);
+    var removed = searches.remove(threadId);
+    if (removed != null) {
+      removed.search().close();
+    }
     missingInputs.remove(threadId);
     interfaceFailures.remove(threadId);
+    searchInvalidations.remove(threadId);
+  }
+
+  private void recordSearchInvalidation(String threadId, RecipeSearch search) {
+    try {
+      var invalidation = search.invalidation();
+      var text = invalidation.toString();
+      if (!text.equals(searchInvalidations.put(threadId, text))) {
+        ModularMachine.LOGGER
+            .debug("Factory recipe search lost its first proof in thread {}: {}", threadId, invalidation.getMessage());
+      }
+    } catch (RuntimeException diagnosticFailure) {
+      ModularMachine.LOGGER.debug(
+          "Factory recipe search proof was invalidated in thread {} before its cause could be read",
+          threadId,
+          diagnosticFailure);
+    }
   }
 
   public String interfaceFailure(String threadId) {
     return interfaceFailures.getOrDefault(threadId, "");
   }
 
-  private void backoffSearch(String threadId, long now) {
-    retries.defer(threadId, now);
+  private void backoffSearch(String threadId, long now, long observedRevision) {
+    // A notification may have arrived on an earlier slice of this search.
+    // Finish the bounded pass, but never let its negative result hide the wake.
+    if (observedRevision == wakeRevision) {
+      retries.defer(threadId, now);
+    } else {
+      retries.reset(threadId);
+    }
   }
 
   /**
    * Resource changes wake idle retries without discarding an in-flight search.
    */
   public void wakeRetries() {
+    if (suspended) {
+      return;
+    }
     missingInputs.clear();
     inputRevision++;
     wakeRevision++;
     retries.wake();
+    allocationFailureDiagnostics.clear();
+    signalChange();
   }
 
   public void wakeRetries(MachinePortBlockEntity port) {
+    if (!RecipeSearch.wakesOnPortChange(searchCatalog, port.kind())) {
+      return;
+    }
     if (port.canGroupInput()) {
       inputRevision++;
-      missingInputs.values().removeIf(miss -> miss.portChanged(port));
+      missingInputs.entrySet().removeIf(entry -> {
+        if (!entry.getValue().portChanged(port)) {
+          return false;
+        }
+        retries.cancelInputCheck(entry.getKey());
+        return true;
+      });
     }
     wakeRevision++;
-    retries.wake();
+    retries.wakeResources();
+    allocationFailureDiagnostics.clear();
+    if (!suspended && retries.hasReady(threadConfiguration.scheduler().channels().size())) {
+      signalChange();
+    }
   }
 
-  static final class Retries {
-    private record Retry(long after, int interval) {
+  private void recordAllocationFailure(String threadId, RecipeItemPayments.InconclusiveAllocationException failure) {
+    var diagnostics = allocationFailureDiagnostics
+        .computeIfAbsent(threadId, ignored -> new RepeatedAllocationFailureDiagnostics());
+    var update = diagnostics.record(failure);
+    if (update.attempts() == 1) {
+      ModularMachine.LOGGER.warn(
+          "Factory recipe item allocation is inconclusive in thread {} (attempt {}): {}",
+          threadId,
+          update.attempts(),
+          failure.getMessage());
+    } else if (update.logRepeatedFailure()) {
+      ModularMachine.LOGGER.warn(
+          "Factory recipe item allocation remains inconclusive in thread {} after {} attempts: {}",
+          threadId,
+          update.attempts(),
+          failure.getMessage());
     }
-    private final Map<String, Retry> deferred = new HashMap<>();
+  }
+
+  /**
+   * One wait per channel. An absent wait means unvisited or still working.
+   * Separate time indexes let resource notifications clear ordinary backoff
+   * without walking input proofs or threads parked on admission.
+   */
+  static final class Retries {
+    private record Retry(String threadId, long after, int interval) {
+    }
+
+    private static final class Deadlines {
+      private final Map<String, Retry> byThread = new HashMap<>();
+      private final TreeSet<Retry> ordered = new TreeSet<>(
+          Comparator.comparingLong(Retry::after).thenComparing(Retry::threadId));
+
+      long earliest() {
+        return ordered.isEmpty() ? Long.MAX_VALUE : ordered.first().after();
+      }
+
+      void add(Retry retry) {
+        byThread.put(retry.threadId(), retry);
+        ordered.add(retry);
+      }
+
+      void remove(String threadId) {
+        var removed = byThread.remove(threadId);
+        if (removed != null) {
+          ordered.remove(removed);
+        }
+      }
+
+      void clear() {
+        byThread.clear();
+        ordered.clear();
+      }
+    }
+
+    private final Deadlines backoffs = new Deadlines();
+    private final Deadlines inputChecks = new Deadlines();
+    private final Set<String> parked = new HashSet<>();
+
+    boolean hasReady(int channelCount) {
+      return backoffs.byThread.size() + inputChecks.byThread.size() + parked.size() < channelCount;
+    }
+
+    long nextTick(int channelCount, long now) {
+      if (channelCount == 0) {
+        return Long.MAX_VALUE;
+      }
+      return hasReady(channelCount) ? now : Math.min(backoffs.earliest(), inputChecks.earliest());
+    }
+
+    private Retry retry(String threadId) {
+      var retry = backoffs.byThread.get(threadId);
+      return retry == null ? inputChecks.byThread.get(threadId) : retry;
+    }
 
     boolean waiting(String threadId, long now) {
-      var retry = deferred.get(threadId);
-      return retry != null && now < retry.after();
+      var retry = retry(threadId);
+      return retry == null ? parked.contains(threadId) : now < retry.after();
     }
 
     void defer(String threadId, long now) {
-      var previous = deferred.get(threadId);
+      defer(backoffs, threadId, now);
+    }
+
+    void deferInputCheck(String threadId, long now) {
+      defer(inputChecks, threadId, now);
+    }
+
+    private void defer(Deadlines deadlines, String threadId, long now) {
+      var previous = retry(threadId);
       int delay = previous == null ? SEARCH_RETRY_INITIAL : Math.min(SEARCH_RETRY_MAX, previous.interval() * 2);
-      deferred.put(threadId, new Retry(now + delay, delay));
+      reset(threadId);
+      deadlines.add(new Retry(threadId, now + delay, delay));
     }
 
     void reset(String threadId) {
-      deferred.remove(threadId);
+      backoffs.remove(threadId);
+      inputChecks.remove(threadId);
+      parked.remove(threadId);
+    }
+
+    void park(String threadId) {
+      reset(threadId);
+      parked.add(threadId);
+    }
+
+    void unpark() {
+      parked.clear();
     }
 
     void deferVerified(String threadId, long after) {
-      deferred.put(threadId, new Retry(after, SEARCH_RETRY_MAX));
+      reset(threadId);
+      inputChecks.add(new Retry(threadId, after, SEARCH_RETRY_MAX));
+    }
+
+    void cancelInputCheck(String threadId) {
+      inputChecks.remove(threadId);
+    }
+
+    void wakeResources() {
+      backoffs.clear();
     }
 
     void wake() {
-      if (!deferred.isEmpty()) {
-        deferred.clear();
-      }
+      wakeResources();
+      inputChecks.clear();
+    }
+
+    void clear() {
+      wake();
+      unpark();
     }
   }
 }

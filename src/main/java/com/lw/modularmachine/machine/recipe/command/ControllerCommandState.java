@@ -19,14 +19,10 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
-/** Internal bounded persistence for command claims and deferred actions. */
-@ApiStatus.Internal
+/** Internal persistence for command claims and deferred actions. */
 public final class ControllerCommandState {
   public static final String NBT_KEY = "controller_command_actions";
-  public static final int MAX_PENDING = 128;
-  public static final int MAX_MARKS = 2048;
   private static final int RETAIN_TERMINAL = 256;
   private final Map<Key, Mark> marks = new LinkedHashMap<>();
   private final Map<UUID, Set<ResourceLocation>> byRun = new HashMap<>();
@@ -35,6 +31,77 @@ public final class ControllerCommandState {
   private final ArrayDeque<Pending> pending = new ArrayDeque<>();
   private Tag unsupported;
   private long claimed, rejected, skipped, failed;
+  private long nextPressureWarning;
+
+  private static final int PRESSURE_WINDOW = 20;
+  private static final int GROWTH_WINDOWS = 4;
+  private long lastAdmissionTick = -1;
+  private long windowStart = -1;
+  private int resumeSize;
+  private int peak;
+  private int growingWindows;
+  private boolean throttled;
+
+  /**
+   * Before the first accepted action each tick, the FIFO size accounts for all
+   * admissions minus actual claims, including claims on idle ticks. Require
+   * repeated new peaks at least a full window apart. A flat or falling window
+   * neither counts as growth nor erases a slow upward trend. A draining burst
+   * cannot supply more samples by itself.
+   */
+  private void observeAdmission(long tick, int backlog) {
+    if (tick == lastAdmissionTick || throttled) {
+      return;
+    }
+    lastAdmissionTick = tick;
+    if (windowStart < 0 || tick < windowStart) {
+      windowStart = tick;
+      resumeSize = backlog;
+      peak = backlog;
+      growingWindows = 0;
+      return;
+    }
+    resumeSize = Math.min(resumeSize, backlog);
+    if (backlog <= peak) {
+      return;
+    }
+    peak = backlog;
+    if (tick - windowStart >= PRESSURE_WINDOW) {
+      windowStart = tick;
+      if (++growingWindows >= GROWTH_WINDOWS) {
+        // Leave some work for dispatch during the next production cycle,
+        // without ratcheting the recovery target up with every pause.
+        resumeSize = Math.max(resumeSize, peak / 4);
+        throttled = true;
+      }
+    }
+  }
+
+  public boolean deferProduction(long now) {
+    if (!throttled) {
+      return false;
+    }
+    if (!hasPending() || pending.size() <= resumeSize) {
+      resetPressure();
+      return false;
+    }
+    if (now >= nextPressureWarning) {
+      com.lw.modularmachine.ModularMachine.LOGGER.warn(
+          "Deferring production at {} {} while {} recipe commands drain (oldest {} ticks)",
+          pending.getFirst().dimension(),
+          pending.getFirst().position(),
+          pending.size(),
+          now - pending.getFirst().tick());
+      nextPressureWarning = now + 1200;
+    }
+    return throttled;
+  }
+
+  private void resetPressure() {
+    lastAdmissionTick = -1;
+    windowStart = -1;
+    throttled = false;
+  }
 
   public enum Admission {
     ACCEPTED,
@@ -113,15 +180,8 @@ public final class ControllerCommandState {
     if (previous != null
         && (type == Type.STARTED && (previous.started() || previous.terminal())
             || type == Type.TICK && (previous.tick() >= request.tick() || previous.terminal())
-            || type == Type.FINISHED && previous.finished())) {
+            || type == Type.FINISHED && previous.terminal())) {
       return Admission.DUPLICATE;
-    }
-    if (previous == null) {
-      prune(MAX_MARKS - 1);
-    }
-    if (previous == null && marks.size() >= MAX_MARKS) {
-      rejected = increment(rejected);
-      return Admission.REJECTED;
     }
     var old = previous == null ? new Mark(false, -1, false, false) : previous;
     var next = new Mark(
@@ -129,16 +189,10 @@ public final class ControllerCommandState {
         type == Type.TICK ? request.tick() : old.tick(),
         old.finished() || type == Type.FINISHED,
         old.terminal() || type == Type.FINISHED);
+    pending.addLast(request);
+    observeAdmission(request.tick(), pending.size() - 1);
     marks.put(key, next);
     byRun.computeIfAbsent(key.run(), ignored -> new LinkedHashSet<>()).add(key.action());
-    if (!old.terminal() && next.terminal()) {
-      terminal.addLast(key);
-    }
-    if (pending.size() >= MAX_PENDING) {
-      rejected = increment(rejected);
-      return Admission.REJECTED;
-    }
-    pending.addLast(request);
     pendingCounts.merge(key, 1, Integer::sum);
 
     return Admission.ACCEPTED;
@@ -150,18 +204,26 @@ public final class ControllerCommandState {
       var mark = marks.get(key);
       if (!mark.terminal()) {
         marks.put(key, new Mark(mark.started(), mark.tick(), mark.finished(), true));
-        terminal.addLast(key);
+        if (!pendingCounts.containsKey(key)) {
+          terminal.addLast(key);
+        }
       }
     }
-    prune(MAX_MARKS);
+    prune();
   }
 
   Pending claim() {
     var result = pending.removeFirst();
+    if (pending.isEmpty()) {
+      resetPressure();
+    }
     var key = new Key(result.run(), result.action().id());
     pendingCounts.compute(key, (ignored, count) -> count == null || count <= 1 ? null : count - 1);
     claimed = increment(claimed);
-    prune(MAX_MARKS);
+    if (!pendingCounts.containsKey(key) && marks.get(key).terminal()) {
+      terminal.addLast(key);
+      prune();
+    }
 
     return result;
   }
@@ -178,14 +240,9 @@ public final class ControllerCommandState {
     rejected = increment(rejected);
   }
 
-  private void prune(int maximum) {
-    int visits = terminal.size();
-    while (visits-- > 0 && (marks.size() > maximum || terminal.size() > RETAIN_TERMINAL)) {
+  private void prune() {
+    while (terminal.size() > RETAIN_TERMINAL) {
       var key = terminal.removeFirst();
-      if (pendingCounts.containsKey(key)) {
-        terminal.addLast(key);
-        continue;
-      }
       marks.remove(key);
       var actions = byRun.get(key.run());
       actions.remove(key.action());
@@ -235,7 +292,7 @@ public final class ControllerCommandState {
       if (!(value instanceof CompoundTag root) || !root.contains("schema", Tag.TAG_INT) || root.getInt("schema") != 1) {
         throw new IllegalArgumentException("Unsupported controller command state");
       }
-      var savedMarks = list(root, "marks", MAX_MARKS);
+      var savedMarks = list(root, "marks");
       for (var tag : savedMarks) {
         var entry = (CompoundTag) tag;
         var key = new Key(uuid(entry, "run"), id(entry, "action"));
@@ -248,12 +305,9 @@ public final class ControllerCommandState {
           throw new IllegalArgumentException("Invalid or duplicate command marker");
         }
         state.byRun.computeIfAbsent(key.run(), ignored -> new LinkedHashSet<>()).add(key.action());
-        if (mark.terminal()) {
-          state.terminal.addLast(key);
-        }
       }
       var tokens = new HashSet<Token>();
-      for (var tag : list(root, "pending", MAX_PENDING)) {
+      for (var tag : list(root, "pending")) {
         var request = loadPending((CompoundTag) tag);
         var key = new Key(request.run(), request.action().id());
         var mark = state.marks.get(key);
@@ -261,12 +315,19 @@ public final class ControllerCommandState {
             || request.action().type() == Type.STARTED && !mark.started()
             || request.action().type() == Type.TICK && mark.tick() < request.tick()
             || request.action().type() == Type.FINISHED && !mark.finished()
-            || !tokens.add(new Token(key, request.action().type(), request.tick()))) {
+            || !tokens.add(
+                new Token(key, request.action().type(), request.action().type() == Type.TICK ? request.tick() : 0))) {
           throw new IllegalArgumentException("Unmarked or duplicate pending command");
         }
         state.pending.addLast(request);
         state.pendingCounts.merge(key, 1, Integer::sum);
       }
+      for (var entry : state.marks.entrySet()) {
+        if (entry.getValue().terminal() && !state.pendingCounts.containsKey(entry.getKey())) {
+          state.terminal.addLast(entry.getKey());
+        }
+      }
+      state.prune();
       state.claimed = counter(root, "claimed");
       state.rejected = counter(root, "rejected");
       state.skipped = counter(root, "skipped");
@@ -347,10 +408,8 @@ public final class ControllerCommandState {
         text(root, "command"));
   }
 
-  private static ListTag list(CompoundTag root, String key, int maximum) {
-    if (!(root.get(key) instanceof ListTag list)
-        || list.size() > maximum
-        || !list.isEmpty() && list.getElementType() != Tag.TAG_COMPOUND) {
+  private static ListTag list(CompoundTag root, String key) {
+    if (!(root.get(key) instanceof ListTag list) || !list.isEmpty() && list.getElementType() != Tag.TAG_COMPOUND) {
       throw new IllegalArgumentException("Invalid command state list: " + key);
     }
 

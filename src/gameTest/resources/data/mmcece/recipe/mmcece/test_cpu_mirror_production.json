@@ -1,0 +1,16 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_cpu_mirror_production",
+  "duration": 40,
+  "parallelized": false,
+  "inputs": [{
+    "ingredient": {"kind": "any_of", "values": [
+      {"kind": "item", "id": "minecraft:iron_ingot"},
+      {"kind": "item", "id": "minecraft:gold_ingot"}
+    ]},
+    "allocation": "mixed",
+    "amount": 4
+  }],
+  "fluid_per_tick": {"id": "minecraft:water", "amount": 1},
+  "outputs": [{"stack": {"id": "minecraft:diamond"}, "amount": 1}]
+}

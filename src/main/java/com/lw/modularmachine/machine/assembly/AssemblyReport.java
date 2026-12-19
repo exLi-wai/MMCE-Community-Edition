@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.assembly;
 
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.util.minecraft.placement.PlacementMaterials;
 import com.lw.modularmachine.util.minecraft.placement.PlacementMaterials.Choices;
 import com.lw.modularmachine.util.minecraft.placement.PlacementOutcome;
@@ -21,13 +21,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal placement exceptions followed by one compact, snapshot-based
  * missing-material line.
  */
-@ApiStatus.Internal
 final class AssemblyReport {
   record Send(boolean done, int work) {
   }
@@ -175,7 +173,6 @@ final class AssemblyReport {
    * Internal snapshot delivery; it does not keep live player, world, owner or job
    * references.
    */
-  @ApiStatus.Internal
   static final class Delivery {
     private final List<Row> rows;
     private final AssemblyMaterialPlan planning;

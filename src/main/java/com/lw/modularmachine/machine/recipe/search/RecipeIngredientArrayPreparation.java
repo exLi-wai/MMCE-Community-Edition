@@ -3,20 +3,22 @@ package com.lw.modularmachine.machine.recipe.search;
 import com.google.gson.JsonElement;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
-import com.lw.modularmachine.blockentity.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.recipe.ItemResourceKey;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
-import com.lw.modularmachine.machine.recipe.PatternProductionService;
-import com.lw.modularmachine.machine.recipe.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.RecipeIngredientArrayResolution;
-import com.lw.modularmachine.machine.recipe.RecipeItemCallbackService;
-import com.lw.modularmachine.machine.recipe.RecipeItemInputAllocation;
-import com.lw.modularmachine.machine.recipe.RecipeItemPreparation;
+import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
+import com.lw.modularmachine.machine.recipe.execution.PatternCompatibilityProof;
+import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeIngredientArrayResolution;
+import com.lw.modularmachine.machine.recipe.execution.RecipeItemCallbackService;
+import com.lw.modularmachine.machine.recipe.execution.RecipeItemInputAllocation;
+import com.lw.modularmachine.machine.recipe.execution.RecipeItemPayments;
+import com.lw.modularmachine.machine.recipe.execution.RecipeItemPreparation;
 import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
-import com.lw.modularmachine.machine.recipe.RecipeStartPlan;
+import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeStartCosts;
@@ -26,18 +28,17 @@ import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Main-thread, budgeted alternative selection under one recipe ID. Stages and
  * child plans retain preparation progress; the caller must revalidate the
  * selected declaration before paying for it.
  */
-@ApiStatus.Internal
 final class RecipeIngredientArrayPreparation {
   private enum Stage {
     BRANCH,
     INPUT_MODIFIERS,
+    PATTERN_PROOF,
     ITEM_INPUTS,
     RESOURCE_INPUTS,
     RESOURCE_ADMISSION,
@@ -52,6 +53,7 @@ final class RecipeIngredientArrayPreparation {
   private final MachineRecipe source;
   private final RecipeCandidate<ItemResourceKey> original;
   private final ResourceSnapshot<ItemResourceKey> snapshot;
+  private final RecipeItemInputAllocation.MatchingSlots matchingSlots;
   private final List<RecipeSearchResource.Captured> resources;
   private final String thread;
   private final RecipeCatalog catalog;
@@ -63,6 +65,7 @@ final class RecipeIngredientArrayPreparation {
   private MachineRecipe definition;
   private RecipeExecutionTicket branchTicket;
   private RecipeItemCallbackService.InputPreparation modifiers;
+  private PatternCompatibilityProof patternProof;
   private RecipePlanner.Session<ItemResourceKey> planner;
   private RecipeResourcePlanning resourceAdmission;
   private RecipeInputPlanning resourceInputs;
@@ -78,17 +81,18 @@ final class RecipeIngredientArrayPreparation {
   private int bestParallelLimit = Integer.MAX_VALUE;
   private int workUsed;
 
-  RecipeIngredientArrayPreparation(RecipeExecutionTicket ticket, MachineRecipe source, RecipeCandidate<ItemResourceKey> original, ResourceSnapshot<ItemResourceKey> snapshot, List<RecipeSearchResource.Captured> resources, String thread, RecipeCatalog catalog, int preparationLimit) {
+  RecipeIngredientArrayPreparation(RecipeExecutionTicket ticket, MachineRecipe source, RecipeCandidate<ItemResourceKey> original, ResourceSnapshot<ItemResourceKey> snapshot, RecipeItemInputAllocation.MatchingSlots matchingSlots, List<RecipeSearchResource.Captured> resources, String thread, RecipeCatalog catalog, int preparationLimit) {
     this.ticket = ticket;
     this.source = source;
     this.original = original;
     this.snapshot = snapshot;
+    this.matchingSlots = matchingSlots;
     this.resources = resources;
     this.thread = thread;
     this.catalog = catalog;
     this.preparationLimit = preparationLimit;
-    choices = new int[source.ingredientArrays().inputs().size()];
     expansion = new RecipeIngredientItemExpansion(ticket, source);
+    choices = new int[expansion.dimensions()];
   }
 
   boolean finished() {
@@ -118,12 +122,22 @@ final class RecipeIngredientArrayPreparation {
       throw new IllegalArgumentException("Negative ingredient array preparation budget");
     }
     if (!RecipeItemCallbackService.isCurrent(epoch) || !ticket.searchContextCurrent() || !catalog.isCurrent()) {
+      close();
       throw new UpgradeRecipeCheckHandlers.StaleException();
     }
     if (!expansion.complete()) {
       workUsed += expansion.advance(budget);
       if (!expansion.complete()) {
         return;
+      }
+      for (int group = 0; group < choices.length; group++) {
+        if (expansion.alternativeCount(group) == 0) {
+          if (!expansion.optional(group)) {
+            stage = Stage.FINISHED;
+            return;
+          }
+          choices[group] = -1;
+        }
       }
     }
     var registries = ticket.level().registryAccess();
@@ -141,17 +155,18 @@ final class RecipeIngredientArrayPreparation {
    * remaining work before returning to the caller's branch budget gate.
    */
   private boolean advanceCurrentBranch(int budget, HolderLookup.Provider registries, DynamicOps<JsonElement> ops) {
-    // Reservations only read the captured ticket. Revalidate once before the
-    // checker runs.
-    if (branchTicket != null && inputAllocation == null && !branchTicket.dependenciesCurrent()) {
+    // Every branch only compares detached declarations. Resource changes must
+    // not discard its enumeration; startup rebuilds and binds its full demand.
+    if (branchTicket != null && inputAllocation == null && !branchTicket.preparationContextCurrent()) {
       workUsed++;
-      advanceBranch();
-      return true;
+      close();
+      throw new RecipeSearchInvalidation(RecipeSearchInvalidation.Stage.BRANCH_PREPARATION, branchTicket);
     }
     do {
       boolean canContinue = switch (stage) {
         case BRANCH -> beginBranch(registries, ops);
         case INPUT_MODIFIERS -> advanceInputModifiers(budget, registries);
+        case PATTERN_PROOF -> advancePatternProof(budget, registries);
         case ITEM_INPUTS -> advanceItemInputs(budget);
         case RESOURCE_INPUTS -> advanceResourceInputs(budget);
         case RESOURCE_ADMISSION -> advanceResourceAdmission(budget);
@@ -176,6 +191,10 @@ final class RecipeIngredientArrayPreparation {
       stage = Stage.INPUT_MODIFIERS;
     } catch (UpgradeRecipeCheckHandlers.StaleException stale) {
       throw stale;
+    } catch (RecipeSearchInvalidation stale) {
+      throw stale;
+    } catch (RecipeItemPayments.InconclusiveAllocationException inconclusive) {
+      throw inconclusive;
     } catch (RuntimeException invalid) {
       advanceBranch();
     }
@@ -189,7 +208,27 @@ final class RecipeIngredientArrayPreparation {
     if (!modifiers.rejected() && modifiers.prepared().isEmpty()) {
       return false;
     }
-    if (modifiers.rejected() || !prepareItemInputs(registries)) {
+    if (modifiers.rejected()) {
+      advanceBranch();
+    } else {
+      definition = modifiers.prepared().orElseThrow().definition();
+      modifiers = null;
+      patternProof = PatternProductionService.prepareMatch(ticket, definition, thread);
+      stage = Stage.PATTERN_PROOF;
+    }
+
+    return true;
+  }
+
+  private boolean advancePatternProof(int budget, HolderLookup.Provider registries) {
+    workUsed += patternProof.advance(budget - workUsed);
+    if (patternProof.status() == PatternCompatibilityProof.Status.PENDING) {
+      return false;
+    }
+    boolean matches = patternProof.status() == PatternCompatibilityProof.Status.MATCH;
+    patternProof.close();
+    patternProof = null;
+    if (!matches || !prepareItemInputs(registries)) {
       advanceBranch();
     } else {
       stage = Stage.ITEM_INPUTS;
@@ -242,6 +281,7 @@ final class RecipeIngredientArrayPreparation {
     if (result.status() == RecipeResourcePlanning.Status.REJECTED) {
       advanceBranch();
     } else {
+      resourceAdmission.close();
       resourceAdmission = null;
       stage = Stage.RESOURCE_OUTPUTS;
     }
@@ -264,6 +304,7 @@ final class RecipeIngredientArrayPreparation {
         advanceBranch();
         return true;
       }
+      output.close();
       output = null;
       resourceCursor++;
     }
@@ -337,6 +378,7 @@ final class RecipeIngredientArrayPreparation {
       bestParallelLimit = checkerLimit;
     }
     if (bestCount >= parallelLimit()) {
+      close();
       stage = Stage.FINISHED;
     } else {
       advanceBranch();
@@ -360,18 +402,16 @@ final class RecipeIngredientArrayPreparation {
     if (!rules.isEmpty()) {
       contextual = MachineRecipeService
           .resolveIngredientSource(ticket.owner(), catalog, ResourceLocation.parse(original.id()), rules)
-          .orElseThrow(UpgradeRecipeCheckHandlers.StaleException::new);
+          .orElseThrow(() -> new RecipeSearchInvalidation(RecipeSearchInvalidation.Stage.BRANCH_PREPARATION, ticket));
     }
-    var declaration = RecipeIngredientArrayResolution.resolve(contextual, selectedChoices, registries);
-    var selected = MachineRecipeJson.compileResolved(declaration, ops);
+    var declaration = RecipeIngredientArrayResolution
+        .resolve(contextual, selectedChoices, expansion.ordinarySelections(choices), registries);
+    var selected = MachineRecipeJson.compileResolved(declaration, ops, contextual.triggerTiming());
     modifiers = RecipeItemCallbackService.beginInputs(selected, () -> declaration, callbackContext(1), registries);
   }
 
   private boolean prepareItemInputs(HolderLookup.Provider registries) {
-    definition = modifiers.prepared().orElseThrow().definition();
-    modifiers = null;
-    if (!PatternProductionService.matches(ticket, definition, thread)
-        || RecipeResourceRequirements.missing(ticket, definition).isPresent()
+    if (RecipeResourceRequirements.missing(ticket, definition).isPresent()
         || !RecipeSearch.resourcesFeasible(original.id(), definition, resources)) {
       return false;
     }
@@ -379,10 +419,13 @@ final class RecipeIngredientArrayPreparation {
         RecipeItemCallbackService.compilePrepared(definition, ResourceLocation.parse(original.id()), registries),
         definition);
     branchTicket = catalog.ticketForRecipe(ticket, candidate, definition);
-    if (!branchTicket.dependenciesCurrent()) {
-      return false;
+    if (!branchTicket.preparationContextCurrent()) {
+      throw new RecipeSearchInvalidation(RecipeSearchInvalidation.Stage.BRANCH_PREPARATION, branchTicket);
     }
-    planner = RecipePlanner.prepareEntries(snapshot, List.of(CompiledRecipeSet.compileCandidate(candidate)));
+    // Resolved matcher aliases need not exist in the static necessary-condition
+    // snapshot. The budgeted physical allocation below proves all input rows,
+    // including their shared capacity, before this branch can be selected.
+    planner = RecipePlanner.prepareEntries(snapshot, List.of(CompiledRecipeSet.compileOutputCandidate(candidate)));
 
     return true;
   }
@@ -392,20 +435,26 @@ final class RecipeIngredientArrayPreparation {
       return null;
     }
     if (inputAllocation == null) {
-      inputAllocation = RecipeItemInputAllocation
-          .begin(definition, branchTicket, instances, ticket.owner() instanceof MachineControllerBlockEntity);
+      inputAllocation = RecipeItemInputAllocation.begin(
+          definition,
+          branchTicket,
+          instances,
+          ticket.owner() instanceof MachineControllerBlockEntity,
+          matchingSlots);
     }
     workUsed += inputAllocation.advance(budget - workUsed);
     if (!inputAllocation.complete() || workUsed >= budget) {
       return null;
     }
     workUsed++;
-    if (!branchTicket.dependenciesCurrent()) {
+    if (!branchTicket.preparationContextCurrent()) {
+      inputAllocation.close();
       inputAllocation = null;
-      return RecipeItemCallbackService.InputCheck.STALE;
+      throw new RecipeSearchInvalidation(RecipeSearchInvalidation.Stage.BRANCH_PREPARATION, branchTicket);
     }
     var slices = inputAllocation.allocation().flatMap(
         allocation -> RecipeIngredientArrayResolution.checkerSlices(definition, branchTicket, instances, allocation));
+    inputAllocation.close();
     inputAllocation = null;
     if (slices.isEmpty()) {
       return RecipeItemCallbackService.InputCheck.REJECTED;
@@ -415,7 +464,7 @@ final class RecipeIngredientArrayPreparation {
 
     return switch (check) {
       case ALLOWED, REJECTED -> check;
-      case STALE -> throw new UpgradeRecipeCheckHandlers.StaleException();
+      case STALE -> throw new RecipeSearchInvalidation(RecipeSearchInvalidation.Stage.BRANCH_PREPARATION, branchTicket);
       case ERROR -> throw new UpgradeRecipeCheckHandlers.FailedException();
     };
   }
@@ -423,15 +472,9 @@ final class RecipeIngredientArrayPreparation {
   private void prepareParallel(HolderLookup.Provider registries) {
     var exact = RecipeItemCallbackService
         .compilePrepared(definition, ResourceLocation.parse(original.id()), registries);
-    parallel = RecipeStartPlan.prepared(
-        branchTicket,
-        catalog,
-        exact,
-        List.of(),
-        List.of(),
-        RecipeStartPlan.newInputChanceSeed(),
-        null,
-        snapshot).withOutputPreparationContext(thread).withPreparedInputs(definition, original, epoch);
+    parallel = RecipeStartPlan
+        .prepared(branchTicket, catalog, exact, List.of(), List.of(), RecipeStartPlan.newInputChanceSeed(), null)
+        .withOutputPreparationContext(thread).withPreparedInputs(definition, original, epoch);
   }
 
   private RecipeItemCallbacks.Context callbackContext(int instances) {
@@ -443,6 +486,7 @@ final class RecipeIngredientArrayPreparation {
   }
 
   private void advanceBranch() {
+    close();
     stage = Stage.BRANCH;
     definition = null;
     branchTicket = null;
@@ -456,20 +500,48 @@ final class RecipeIngredientArrayPreparation {
     parallel = null;
     inputAllocation = null;
     for (int group = choices.length - 1; group >= 0; group--) {
-      var declaration = source.ingredientArrays().inputs().get(group);
       if (choices[group] == -1) {
-        choices[group] = 0;
+        if (expansion.alternativeCount(group) > 0) {
+          choices[group] = 0;
+        }
         continue;
       }
       if (++choices[group] < expansion.alternativeCount(group)) {
         return;
       }
-      if (declaration.optional()) {
+      if (expansion.optional(group)) {
         choices[group] = -1;
         return;
       }
       choices[group] = 0;
     }
     stage = Stage.FINISHED;
+  }
+
+  void close() {
+    if (resourceInputs != null) {
+      resourceInputs.close();
+      resourceInputs = null;
+    }
+    if (resourceAdmission != null) {
+      resourceAdmission.close();
+      resourceAdmission = null;
+    }
+    if (output != null) {
+      output.close();
+      output = null;
+    }
+    if (patternProof != null) {
+      patternProof.close();
+      patternProof = null;
+    }
+    if (inputAllocation != null) {
+      inputAllocation.close();
+      inputAllocation = null;
+    }
+    if (parallel != null) {
+      parallel.close();
+      parallel = null;
+    }
   }
 }

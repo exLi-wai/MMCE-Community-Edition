@@ -1,0 +1,99 @@
+{
+  "orientation": {
+    "policy": "all_24"
+  },
+  "has_factory": true,
+  "parallelizable": false,
+  "parts": [
+    {
+      "part_id": "item_in",
+      "offset": [
+        -1,
+        0,
+        1
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "item_out",
+      "offset": [
+        1,
+        0,
+        1
+      ],
+      "block": "item_output_bus"
+    },
+    {
+      "part_id": "fluid_in",
+      "offset": [
+        0,
+        1,
+        1
+      ],
+      "block": "fluid_input_hatch"
+    },
+    {
+      "part_id": "fluid_out",
+      "offset": [
+        0,
+        -1,
+        1
+      ],
+      "block": "fluid_output_hatch"
+    },
+    {
+      "part_id": "energy_in",
+      "offset": [
+        -1,
+        1,
+        1
+      ],
+      "block": "energy_input_hatch"
+    },
+    {
+      "part_id": "world_in_a",
+      "offset": [
+        -2,
+        1,
+        1
+      ],
+      "block": "mmcece:multi_will_input_hatch"
+    },
+    {
+      "part_id": "world_in_duplicate",
+      "offset": [
+        -2,
+        1,
+        2
+      ],
+      "block": "mmcece:multi_will_input_hatch"
+    },
+    {
+      "part_id": "world_in_overlap",
+      "offset": [
+        14,
+        1,
+        1
+      ],
+      "block": "mmcece:multi_will_input_hatch"
+    },
+    {
+      "part_id": "world_out",
+      "offset": [
+        224,
+        1,
+        1
+      ],
+      "block": "mmcece:multi_will_output_hatch"
+    },
+    {
+      "part_id": "world_out_duplicate",
+      "offset": [
+        224,
+        1,
+        2
+      ],
+      "block": "mmcece:multi_will_output_hatch"
+    }
+  ]
+}

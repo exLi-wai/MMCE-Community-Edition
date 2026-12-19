@@ -1,7 +1,7 @@
 package com.lw.modularmachine.block;
 
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
-import com.lw.modularmachine.machine.UpgradeBusTier;
+import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;

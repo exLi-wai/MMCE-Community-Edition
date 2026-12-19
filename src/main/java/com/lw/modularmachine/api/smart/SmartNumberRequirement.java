@@ -2,7 +2,7 @@ package com.lw.modularmachine.api.smart;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
-import com.lw.modularmachine.machine.recipe.ResourceSelector;
+import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.lw.modularmachine.machine.smart.SmartInterfaceType;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -13,7 +13,8 @@ import java.util.Set;
 /** Start-only read-only numerical admission; no amount is consumed. */
 public record SmartNumberRequirement(String type, double minimum, double maximum) {
   public static final Codec<SmartNumberRequirement> CODEC = RecordCodecBuilder.create(
-      instance -> instance.group(
+      instance -> instance
+          .group(
               Codec.STRING.fieldOf("type").forGetter(SmartNumberRequirement::type),
               Codec.DOUBLE.fieldOf("min").forGetter(SmartNumberRequirement::minimum),
               Codec.DOUBLE.fieldOf("max").forGetter(SmartNumberRequirement::maximum))
@@ -31,8 +32,8 @@ public record SmartNumberRequirement(String type, double minimum, double maximum
   }
 
   public static List<SmartNumberRequirement> parse(JsonElement source, String path) {
-    if (source == null || !source.isJsonArray() || source.getAsJsonArray().size() > SmartInterfaceType.MAX_TYPES) {
-      throw new JsonParseException(path + ": Expected a bounded number requirement array");
+    if (source == null || !source.isJsonArray()) {
+      throw new JsonParseException(path + ": Expected a number requirement array");
     }
     var result = new ArrayList<SmartNumberRequirement>();
     for (var entry : source.getAsJsonArray()) {
@@ -44,7 +45,8 @@ public record SmartNumberRequirement(String type, double minimum, double maximum
       if (!type.isJsonPrimitive() || !type.getAsJsonPrimitive().isString()) {
         throw new JsonParseException(path + ".type: Expected string");
       }
-      result.add(new SmartNumberRequirement(
+      result.add(
+          new SmartNumberRequirement(
               type.getAsString(),
               SmartInterfaceType.finite(root.get("min"), path + ".min"),
               SmartInterfaceType.finite(root.get("max"), path + ".max")));

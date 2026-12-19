@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import org.jetbrains.annotations.ApiStatus;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import java.util.List;
 import java.util.LinkedHashSet;
@@ -20,7 +20,6 @@ import net.minecraft.world.item.component.CustomData;
  * Resolves explicit per-stack data before fixed item definitions; unknown items
  * are ignored.
  */
-@ApiStatus.Internal
 public final class UpgradeEntryResolver {
   private static final String MARKER = "mmcece:factory_upgrade";
   public static final String TYPE_MARKER = "mmcece:upgrade_type";
@@ -45,9 +44,6 @@ public final class UpgradeEntryResolver {
     } else {
       values = tag.getList(TYPE_MARKER, Tag.TAG_STRING);
     }
-    if (values.size() > UpgradeCatalog.MAX_SLOTS) {
-      return List.of();
-    }
     var ids = new LinkedHashSet<ResourceLocation>();
     for (var value : values) {
       var id = ResourceLocation.tryParse(value.getAsString());
@@ -70,9 +66,6 @@ public final class UpgradeEntryResolver {
     }
     var sorted = new TreeSet<>(ids);
     sorted.add(type);
-    if (sorted.size() > UpgradeCatalog.MAX_SLOTS) {
-      throw new IllegalArgumentException("Too many upgrade types on one stack");
-    }
     var values = new ListTag();
     sorted.forEach(id -> values.add(StringTag.valueOf(id.toString())));
     if (data.contains(TYPE_MARKER, Tag.TAG_COMPOUND) || data.isEmpty() && stack.has(DataComponents.CUSTOM_DATA)) {
@@ -121,7 +114,11 @@ public final class UpgradeEntryResolver {
       throw new IllegalArgumentException("Dynamic handlers cannot replace declared recipe modifiers");
     }
 
-    return Optional.of(resolved.withRecipeModifiers(declared));
+    var fixed = base.orElseThrow().fixedModifiers();
+    if (!resolved.fixedModifiers().isEmpty() && !resolved.fixedModifiers().equals(fixed)) {
+      throw new IllegalArgumentException("Dynamic handlers cannot replace declared keyed recipe modifiers");
+    }
+    return Optional.of(resolved.withRecipeModifiers(declared).withFixedModifiers(fixed));
   }
 
   private static Optional<UpgradeEntry> resolveBaseMatched(ItemStack stack, UpgradeDefinition selected) {
@@ -156,7 +153,8 @@ public final class UpgradeEntryResolver {
           intValue(data, "energy_denominator", 1),
           intValue(data, "fluid_numerator", 1),
           intValue(data, "fluid_denominator", 1),
-          selected == null ? List.of() : selected.effect().recipeModifiers());
+          selected == null ? List.of() : selected.effect().recipeModifiers(),
+          selected == null ? List.of() : selected.effect().fixedModifiers());
 
       return Optional.of(entry.multipliedBy(stack.getCount()));
     } catch (IllegalArgumentException | ArithmeticException invalid) {

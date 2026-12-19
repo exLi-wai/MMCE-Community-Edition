@@ -1,0 +1,8 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_source_roundtrip",
+  "duration": 100,
+  "parallelized": false,
+  "inputs": [{"ingredient": {"kind": "tag", "id": "mmcece_test:source_roundtrip_members"}, "amount": 2, "allocation": "mixed"}],
+  "outputs": [{"stack": {"id": "minecraft:dirt"}, "amount": 1}]
+}

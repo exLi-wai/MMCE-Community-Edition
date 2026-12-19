@@ -3,10 +3,8 @@ package com.lw.modularmachine.integration.mekanism;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import mekanism.api.MekanismAPI;
 import mekanism.api.chemical.ChemicalStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /** Exact conversion between native Chemical stacks and domain values. */
-@ApiStatus.Internal
 final class MekanismChemicalStacks {
   private MekanismChemicalStacks() {
   }

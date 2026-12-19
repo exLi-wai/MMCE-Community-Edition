@@ -1,7 +1,7 @@
 package com.lw.modularmachine.api.recipe;
 
 import com.lw.modularmachine.api.controller.ControllerOwnership;
-import com.lw.modularmachine.machine.recipe.RecipeItemCallbackService;
+import com.lw.modularmachine.machine.recipe.execution.RecipeItemCallbackService;
 import com.lw.modularmachine.util.math.ExactIntegers;
 import java.util.Objects;
 import java.util.Optional;
@@ -69,7 +69,7 @@ public final class RecipeItemCallbacks {
       Objects.requireNonNull(io, "io");
       Objects.requireNonNull(ownership, "ownership");
 
-      if (tick < 0 || parallelInstances < 1 || row < 0 || row >= 256 || amount < 1 || factory != threadId.isPresent()) {
+      if (tick < 0 || parallelInstances < 1 || row < 0 || amount < 1 || factory != threadId.isPresent()) {
         throw new IllegalArgumentException("Invalid recipe item callback context");
       }
 

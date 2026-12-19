@@ -1,0 +1,8 @@
+{
+  "type": "mmcece:machine",
+  "machine": "mmcece:test_factory_free_lifecycle",
+  "duration": 3,
+  "parallelized": false,
+  "inputs": [{"stack": {"id": "minecraft:iron_ingot"}, "amount": 1}],
+  "outputs": [{"stack": {"id": "minecraft:diamond"}, "amount": 1}]
+}

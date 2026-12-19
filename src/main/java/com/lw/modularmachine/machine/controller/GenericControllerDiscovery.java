@@ -1,10 +1,11 @@
 package com.lw.modularmachine.machine.controller;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
+import com.lw.modularmachine.machine.controller.lifecycle.MachineComponent;
 import com.lw.modularmachine.machine.structure.AsyncStructureWork;
 import com.lw.modularmachine.machine.structure.CompiledStructure;
 import com.lw.modularmachine.machine.structure.DynamicStructureMatcher;
-import com.lw.modularmachine.machine.structure.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.structure.StructureSnapshot;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
@@ -23,7 +24,7 @@ import net.minecraft.server.level.ServerLevel;
  * Selection hints only. Production always needs a current StructureService
  * proof.
  */
-public final class GenericControllerDiscovery {
+public final class GenericControllerDiscovery implements MachineComponent {
   private static MinecraftServer budgetServer;
   private static int tick;
   private static long deadline;
@@ -200,6 +201,11 @@ public final class GenericControllerDiscovery {
     dynamicPreparation = null;
     dynamicMatcher = null;
     pattern = null;
+  }
+
+  @Override
+  public void onMachineUnload() {
+    clear();
   }
 
   public void clear() {

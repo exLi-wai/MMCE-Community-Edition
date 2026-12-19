@@ -1,0 +1,619 @@
+{
+  "orientation": {
+    "policy": "all_24"
+  },
+  "parts": [
+    {
+      "part_id": "environment_0",
+      "offset": [
+        -6,
+        0,
+        1
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_1",
+      "offset": [
+        -5,
+        0,
+        1
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_2",
+      "offset": [
+        -4,
+        0,
+        1
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_3",
+      "offset": [
+        -3,
+        0,
+        1
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_4",
+      "offset": [
+        -2,
+        0,
+        1
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_5",
+      "offset": [
+        -1,
+        0,
+        1
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_6",
+      "offset": [
+        0,
+        0,
+        1
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_7",
+      "offset": [
+        1,
+        0,
+        1
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_8",
+      "offset": [
+        2,
+        0,
+        1
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_9",
+      "offset": [
+        3,
+        0,
+        1
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_10",
+      "offset": [
+        4,
+        0,
+        1
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_11",
+      "offset": [
+        5,
+        0,
+        1
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_12",
+      "offset": [
+        6,
+        0,
+        1
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_13",
+      "offset": [
+        -6,
+        0,
+        2
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_14",
+      "offset": [
+        -5,
+        0,
+        2
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_15",
+      "offset": [
+        -4,
+        0,
+        2
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_16",
+      "offset": [
+        -3,
+        0,
+        2
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_17",
+      "offset": [
+        -2,
+        0,
+        2
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_18",
+      "offset": [
+        -1,
+        0,
+        2
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_19",
+      "offset": [
+        0,
+        0,
+        2
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_20",
+      "offset": [
+        1,
+        0,
+        2
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_21",
+      "offset": [
+        2,
+        0,
+        2
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_22",
+      "offset": [
+        3,
+        0,
+        2
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_23",
+      "offset": [
+        4,
+        0,
+        2
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_24",
+      "offset": [
+        5,
+        0,
+        2
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_25",
+      "offset": [
+        6,
+        0,
+        2
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_26",
+      "offset": [
+        -6,
+        0,
+        3
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_27",
+      "offset": [
+        -5,
+        0,
+        3
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_28",
+      "offset": [
+        -4,
+        0,
+        3
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_29",
+      "offset": [
+        -3,
+        0,
+        3
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_30",
+      "offset": [
+        -2,
+        0,
+        3
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_31",
+      "offset": [
+        -1,
+        0,
+        3
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_32",
+      "offset": [
+        0,
+        0,
+        3
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_33",
+      "offset": [
+        1,
+        0,
+        3
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_34",
+      "offset": [
+        2,
+        0,
+        3
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_35",
+      "offset": [
+        3,
+        0,
+        3
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_36",
+      "offset": [
+        4,
+        0,
+        3
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_37",
+      "offset": [
+        5,
+        0,
+        3
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_38",
+      "offset": [
+        6,
+        0,
+        3
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_39",
+      "offset": [
+        -6,
+        0,
+        4
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_40",
+      "offset": [
+        -5,
+        0,
+        4
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_41",
+      "offset": [
+        -4,
+        0,
+        4
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_42",
+      "offset": [
+        -3,
+        0,
+        4
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_43",
+      "offset": [
+        -2,
+        0,
+        4
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_44",
+      "offset": [
+        -1,
+        0,
+        4
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_45",
+      "offset": [
+        0,
+        0,
+        4
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_46",
+      "offset": [
+        1,
+        0,
+        4
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_47",
+      "offset": [
+        2,
+        0,
+        4
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_48",
+      "offset": [
+        3,
+        0,
+        4
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_49",
+      "offset": [
+        4,
+        0,
+        4
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_50",
+      "offset": [
+        5,
+        0,
+        4
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_51",
+      "offset": [
+        6,
+        0,
+        4
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_52",
+      "offset": [
+        -6,
+        0,
+        5
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_53",
+      "offset": [
+        -5,
+        0,
+        5
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_54",
+      "offset": [
+        -4,
+        0,
+        5
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_55",
+      "offset": [
+        -3,
+        0,
+        5
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_56",
+      "offset": [
+        -2,
+        0,
+        5
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_57",
+      "offset": [
+        -1,
+        0,
+        5
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_58",
+      "offset": [
+        0,
+        0,
+        5
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_59",
+      "offset": [
+        1,
+        0,
+        5
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_60",
+      "offset": [
+        2,
+        0,
+        5
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_61",
+      "offset": [
+        3,
+        0,
+        5
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_62",
+      "offset": [
+        4,
+        0,
+        5
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_63",
+      "offset": [
+        5,
+        0,
+        5
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "environment_64",
+      "offset": [
+        6,
+        0,
+        5
+      ],
+      "block": "mmcece:environment_hatch"
+    },
+    {
+      "part_id": "energy",
+      "offset": [
+        0,
+        1,
+        0
+      ],
+      "block": "energy_input_hatch"
+    },
+    {
+      "part_id": "items_in",
+      "offset": [
+        -1,
+        1,
+        0
+      ],
+      "block": "item_input_bus"
+    },
+    {
+      "part_id": "items_out",
+      "offset": [
+        1,
+        1,
+        0
+      ],
+      "block": "item_output_bus"
+    }
+  ]
+}

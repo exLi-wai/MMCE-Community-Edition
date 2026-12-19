@@ -1,5 +1,6 @@
 package com.lw.modularmachine.integration.astral;
 
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import hellfirepvp.astralsorcery.common.linking.LinkContainer;
@@ -13,7 +14,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 
-final class StarlightOutputNode extends SimpleTransmissionNode implements TransmissionSourceNode {
+/** Internal native transmission node used by the starlight output hatch. */
+public final class StarlightOutputNode extends SimpleTransmissionNode implements TransmissionSourceNode {
   static final MapCodec<StarlightOutputNode> CODEC = RecordCodecBuilder.mapCodec(
       instance -> instance
           .group(BlockPos.CODEC.fieldOf("pos").forGetter(StarlightOutputNode::getNodePos),

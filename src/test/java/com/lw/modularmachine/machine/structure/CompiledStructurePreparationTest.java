@@ -1,9 +1,12 @@
 package com.lw.modularmachine.machine.structure;
 
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
+import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -15,6 +18,31 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CompiledStructurePreparationTest {
+  @Test
+  void selectorsFollowTheBudgetedOrientedAndRelocatedLayout() {
+    var source = JsonParser.parseString("""
+        {"orientation":{"policy":"all_24"},"parts":[
+         {"offset":[1,2,3],"block":"item_input","selector":"feed"},
+         {"offset":[2,0,0],"block":"item_output"}]}
+        """).getAsJsonObject();
+    var definition = MachineDefinitionParser.parse(
+        ResourceLocation.parse("test:selectors"),
+        source,
+        new StateOrientationAdapters.RegistrySnapshot(Map.of()));
+    var builder = CompiledStructure
+        .prepare(definition, new BlockPos(10, 20, 30), MachineOrientation.of(Direction.UP, 2));
+    while (!builder.complete()) {
+      assertTrue(builder.advance(1) <= 1);
+    }
+    var pattern = builder.result();
+    assertEquals("feed", pattern.componentSelector(pattern.position(0)));
+    assertEquals("", pattern.componentSelector(pattern.position(1)));
+    assertEquals("", pattern.componentSelector(BlockPos.ZERO));
+    var relocated = pattern.relocate(new BlockPos(-20, 40, 50));
+    assertEquals("feed", relocated.componentSelector(relocated.position(0)));
+    assertEquals("", relocated.componentSelector(pattern.position(0)));
+  }
+
   @Test
   void scriptNbtAndCheckerSubscribeToContentsButPreviewOnlyDoesNot() {
     for (var condition : new StructureScriptChecks.Condition[]{
@@ -137,6 +165,17 @@ class CompiledStructurePreparationTest {
     for (int i = 0; i < 3; i++) {
       assertTrue(pattern.groupFor(pattern.position(i)) >= 0);
     }
+  }
+
+  @Test
+  void publishedPrimitiveIndicesRejectResizingWithoutChangingTheLayout() {
+    var pattern = new CompiledStructure(definition(false), BlockPos.ZERO, MachineOrientation.IDENTITY);
+    var indices = (IntList) pattern.recipePartIndices();
+    var expected = indices.toIntArray();
+    assertFalse(indices.isEmpty());
+    assertThrows(UnsupportedOperationException.class, () -> indices.size(0));
+    assertThrows(UnsupportedOperationException.class, () -> indices.subList(0, 1).size(0));
+    assertArrayEquals(expected, ((IntList) pattern.recipePartIndices()).toIntArray());
   }
 
   @Test

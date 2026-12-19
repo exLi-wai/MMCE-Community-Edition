@@ -16,7 +16,7 @@ import appeng.api.storage.StorageHelper;
 import appeng.api.util.AECableType;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.component.ChemicalStackData;
-import com.lw.modularmachine.blockentity.PatternProviderBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
 import com.lw.modularmachine.machine.network.NetworkPortService;
 import com.lw.modularmachine.machine.network.pattern.PatternContainerRef;
@@ -27,7 +27,7 @@ import com.lw.modularmachine.machine.network.pattern.PatternProviderState;
 import com.lw.modularmachine.machine.network.pattern.PatternRecipeDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceLedger.JobStatus;
-import com.lw.modularmachine.machine.recipe.PatternProductionService;
+import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,12 +45,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Internal real provider node and exact CPU delivery/partial return boundary.
  */
-@ApiStatus.Internal
 final class Ae2PatternConnection implements PatternNetworkPlatform.Connection, ICraftingProvider, IInWorldGridNodeHost, IActionHost, NetworkPortService.Work {
   private static final IGridNodeListener<Ae2PatternConnection> LISTENER = new IGridNodeListener<>() {
     @Override
@@ -79,14 +77,12 @@ final class Ae2PatternConnection implements PatternNetworkPlatform.Connection, I
   private static final class Group {
     private final IPatternDetails pattern;
     private final Ae2PatternInputs.Decoded decoded;
-    private final PatternRecipeDefinition declaration;
     private final List<PatternContainerRef> addresses = new ArrayList<>();
     private boolean ambiguous;
 
     private Group(IPatternDetails pattern, Ae2PatternInputs.Decoded decoded) {
       this.pattern = pattern;
       this.decoded = decoded;
-      declaration = new PatternRecipeDefinition(decoded.definition(), decoded.inputs(), decoded.outputs());
     }
   }
 
@@ -184,7 +180,7 @@ final class Ae2PatternConnection implements PatternNetworkPlatform.Connection, I
     }
     try {
       return decoder.decode(PatternDetailsHelper.decodePattern(stack.copyWithCount(1), level), level)
-              .map(value -> new PatternRecipeDefinition(value.definition(), value.inputs(), value.outputs()));
+          .map(value -> new PatternRecipeDefinition(value.definition(), value.inputs(), value.outputs()));
     } catch (RuntimeException invalid) {
       return Optional.empty();
     }
@@ -221,14 +217,12 @@ final class Ae2PatternConnection implements PatternNetworkPlatform.Connection, I
 
   @Override
   public List<IPatternDetails> getAvailablePatterns() {
-    if (!current() || !provider.canMutate()) {
+    if (!current() || !provider.canMutate() || !PatternProductionService.isCurrentGateway(provider)) {
       return List.of();
     }
     refreshPatterns();
 
-    return groups.values().stream()
-        .filter(group -> !group.ambiguous && PatternProductionService.isCompatible(provider, group.declaration))
-        .map(group -> group.pattern).toList();
+    return groups.values().stream().filter(group -> !group.ambiguous).map(group -> group.pattern).toList();
   }
 
   @Override
@@ -247,7 +241,7 @@ final class Ae2PatternConnection implements PatternNetworkPlatform.Connection, I
     }
     refreshPatterns();
     var group = groups.get(pattern);
-    if (group == null || group.ambiguous || !PatternProductionService.isCompatible(provider, group.declaration)) {
+    if (group == null || group.ambiguous || !PatternProductionService.isCurrentGateway(provider)) {
       return false;
     }
     var batch = decoder.prepareDelivery(group.decoded, pattern, inputs, (ServerLevel) provider.getLevel()).orElse(null);
@@ -288,8 +282,7 @@ final class Ae2PatternConnection implements PatternNetworkPlatform.Connection, I
     } catch (RuntimeException notification) {
       // The CPU must never refund input already owned by a committed receipt.
       provider.setChanged();
-      ModularMachine.LOGGER
-          .error("Pattern provider notification failed after commit at {}", provider.getBlockPos(), notification);
+      ModularMachine.LOGGER.error("Pattern provider notification failed after commit at {}", provider.getBlockPos(), notification);
     }
   }
 
@@ -348,8 +341,7 @@ final class Ae2PatternConnection implements PatternNetworkPlatform.Connection, I
       }
       transferring = true;
       try {
-        long accepted = StorageHelper
-            .poweredInsert(grid.getEnergyService(), grid.getStorageService().getInventory(), aeKey, maximum, source);
+        long accepted = StorageHelper.poweredInsert(grid.getEnergyService(), grid.getStorageService().getInventory(), aeKey, maximum, source);
         if (!lease.settleReturn(share.address(), share.job(), key, accepted)) {
           throw new IllegalStateException("AE returned an invalid accepted amount");
         }

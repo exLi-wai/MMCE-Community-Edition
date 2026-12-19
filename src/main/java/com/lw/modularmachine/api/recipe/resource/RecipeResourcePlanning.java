@@ -6,7 +6,7 @@ import java.util.Objects;
  * Read-only, resumable resource planning; successful planning reserves no
  * inventory.
  */
-public interface RecipeResourcePlanning {
+public interface RecipeResourcePlanning extends AutoCloseable {
   enum Status {
     PENDING,
     READY,
@@ -25,4 +25,9 @@ public interface RecipeResourcePlanning {
   Status status();
 
   Progress advance(int workBudget);
+
+  /** Release detached scratch and observations; this never cancels paid work. */
+  @Override
+  default void close() {
+  }
 }

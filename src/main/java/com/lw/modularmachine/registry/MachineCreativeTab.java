@@ -2,7 +2,6 @@ package com.lw.modularmachine.registry;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
-import org.jetbrains.annotations.ApiStatus;
 import static com.lw.modularmachine.registry.MachineRegistries.BLUEPRINTS;
 import static com.lw.modularmachine.registry.MachineRegistries.CASINGS;
 import static com.lw.modularmachine.registry.MachineRegistries.CONFIGURATION_CARD;
@@ -25,14 +24,12 @@ import static com.lw.modularmachine.registry.MachineRegistries.WRENCH;
 /**
  * Creative inventory ordering is independent of block registration ordering.
  */
-@ApiStatus.Internal
 final class MachineCreativeTab {
   private MachineCreativeTab() {
   }
 
   static CreativeModeTab create() {
-    return CreativeModeTab.builder().title(Component.translatable("itemGroup.mmcece.machines"))
-        .icon(() -> CONTROLLER.asItem().getDefaultInstance()).displayItems(MachineCreativeTab::displayItems).build();
+    return CreativeModeTab.builder().title(Component.translatable("itemGroup.mmcece.machines")).icon(() -> CONTROLLER.asItem().getDefaultInstance()).displayItems(MachineCreativeTab::displayItems).build();
   }
 
   private static void displayItems(CreativeModeTab.ItemDisplayParameters parameters, CreativeModeTab.Output output) {

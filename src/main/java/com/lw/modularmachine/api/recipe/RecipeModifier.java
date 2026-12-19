@@ -1,5 +1,6 @@
 package com.lw.modularmachine.api.recipe;
 
+import dev.latvian.mods.rhino.util.HideFromJS;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Locale;
@@ -12,10 +13,21 @@ public record RecipeModifier(Target target, Io io, Operation operation, double v
           Codec.STRING.fieldOf("target").forGetter(rule -> rule.target().serialized()),
           Codec.STRING.fieldOf("io").forGetter(rule -> rule.io().serialized()),
           Codec.STRING.fieldOf("operation").forGetter(rule -> rule.operation().serialized()),
-          Codec.DOUBLE.fieldOf("value").forGetter(RecipeModifier::value),
-          Codec.BOOL.optionalFieldOf("affect_chance", false).forGetter(RecipeModifier::affectChance))
-              .apply(instance, (target, io, operation, value, chance) -> new RecipeModifier(Target.parse(target), Io.parse(io), Operation.parse(operation), value, chance)));
+          RecipeDecimals.COEFFICIENT.fieldOf("value").forGetter(RecipeModifier::value),
+          Codec.BOOL.optionalFieldOf("affect_chance", false).forGetter(RecipeModifier::affectChance)).apply(
+              instance,
+              (target, io, operation, value, chance) -> new RecipeModifier(
+                  Target.parse(target),
+                  Io.parse(io),
+                  Operation.parse(operation),
+                  value.doubleValue(),
+                  chance.booleanValue())));
 
+  public RecipeModifier(Target target, Io io, Operation operation, Object value, boolean affectChance) {
+    this(target, io, operation, RecipeDecimals.scriptValue(value, false), affectChance);
+  }
+
+  @HideFromJS
   public RecipeModifier {
     Objects.requireNonNull(target, "target");
     Objects.requireNonNull(io, "io");
@@ -35,6 +47,11 @@ public record RecipeModifier(Target target, Io io, Operation operation, double v
     FLUID,
     CHEMICAL,
     ENERGY,
+    MANA,
+    LIFE_ESSENCE,
+    ESSENTIA,
+    AURA,
+    STARLIGHT,
     DURATION;
 
     public String serialized() {
@@ -47,6 +64,11 @@ public record RecipeModifier(Target target, Io io, Operation operation, double v
         case "fluid" -> FLUID;
         case "chemical" -> CHEMICAL;
         case "energy" -> ENERGY;
+        case "mana" -> MANA;
+        case "life_essence" -> LIFE_ESSENCE;
+        case "essentia" -> ESSENTIA;
+        case "aura" -> AURA;
+        case "starlight" -> STARLIGHT;
         case "duration" -> DURATION;
         default -> throw new IllegalArgumentException("Unknown modifier target: " + value);
       };
