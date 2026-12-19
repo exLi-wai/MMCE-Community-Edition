@@ -31,7 +31,7 @@ public final class MachineDetailsScreen extends StructurePreviewScreen {
     this.machineId = Objects.requireNonNull(machineId);
     this.machine = machine;
     if (machine != null) {
-      setPreview(machine.preview(), machine.color());
+      setMachinePreview(machine);
     }
   }
 
@@ -43,7 +43,9 @@ public final class MachineDetailsScreen extends StructurePreviewScreen {
   @Override
   protected Component headerTitle() {
     var name = detailsTitle(machineId);
-    return machine == null || machine.prefix().isEmpty() ? name : Component.translatable(machine.prefix()).append(" ").append(name);
+    return machine == null || machine.prefix().isEmpty() ? name : Component.translatable(machine.prefix())
+            .append(" ")
+            .append(name);
   }
 
   @Override
@@ -71,7 +73,7 @@ public final class MachineDetailsScreen extends StructurePreviewScreen {
     }
     if (current != machine) {
       machine = current;
-      setPreview(machine.preview(), machine.color());
+      setMachinePreview(machine);
     }
     super.tick();
   }

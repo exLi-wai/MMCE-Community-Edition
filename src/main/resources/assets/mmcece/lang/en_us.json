@@ -545,6 +545,8 @@
   "jei.mmcece.machine_item.will_output": "Demon Will Output: %s (%s, radius %s, cap %s)",
   "jei.mmcece.machine_item.will_single_chunk": "Requires a single-chunk Will Hatch",
   "jei.mmcece.main_structure": "Main structure",
+  "jei.mmcece.model_preview": "Model Preview",
+  "jei.mmcece.back_to_structure": "Back to Structure",
   "jei.mmcece.materials_empty": "The list is empty",
   "jei.mmcece.materials_help": "Switches affect materials only; scroll to browse",
   "jei.mmcece.modifier_cycle": "Left / right click to change modifier",

@@ -1,6 +1,8 @@
 package com.lw.modularmachine.client.preview.screen;
 
+import com.lw.modularmachine.client.controller.ViewerModelPreview;
 import com.lw.modularmachine.client.preview.model.ClientMachineCatalog;
+import com.lw.modularmachine.client.preview.render.CachedPreviewRenderer;
 import com.lw.modularmachine.api.client.preview.PreviewCamera;
 import com.lw.modularmachine.api.client.preview.PreviewRenderer;
 import com.lw.modularmachine.api.client.preview.PreviewSceneData;
@@ -16,21 +18,15 @@ import org.lwjgl.glfw.GLFW;
 public final class StructureThumbnail implements AutoCloseable {
   public static final int WIDTH = 184;
   public static final int HEIGHT = 220;
-  private final PreviewSceneData scene;
   private final PreviewViewport viewport;
   private final PreviewCamera camera = new PreviewCamera();
-  private final PreviewRenderer renderer = PreviewRenderer.create();
+  private final PreviewRenderer renderer;
   private final GuiButtons buttons = new GuiButtons();
-  private boolean initialized;
 
   public StructureThumbnail(ClientMachineCatalog.Machine machine, int x, int y, int width, int height, int detailsHeight, int gap) {
-    scene = new PreviewSceneData(
-        machine.color(),
-        machine.parts().stream().map(part -> new PreviewSceneData.Entry(part.offset(), part.alternatives(), List.of())).toList()
-    );
+    renderer = new CachedPreviewRenderer(new ViewerModelPreview(machine), () -> minimumScene(machine));
     int previewHeight = Math.max(1, height - detailsHeight - gap);
-    float scale = Math.max(.1F, Math.min(24F, Math.min(width, previewHeight) * .55F / scene.extent()));
-    viewport = new PreviewViewport(x, y, width, previewHeight, scale);
+    viewport = new PreviewViewport(x, y, width, previewHeight, 1F);
     buttons.addButton(
         x + 8,
         y + height - detailsHeight,
@@ -41,11 +37,14 @@ public final class StructureThumbnail implements AutoCloseable {
         () -> Minecraft.getInstance().setScreen(new MachineDetailsScreen(machine)));
   }
 
+  private static PreviewSceneData minimumScene(ClientMachineCatalog.Machine machine) {
+    return new PreviewSceneData(
+        machine.color(),
+        machine.parts().stream().map(part -> new PreviewSceneData.Entry(part.offset(), part.alternatives(), List.of()))
+            .toList());
+  }
+
   public void draw(GuiGraphics graphics, int step, double mouseX, double mouseY) {
-    if (!initialized) {
-      renderer.setScene(scene);
-      initialized = true;
-    }
     renderer.render(graphics, viewport, camera, PreviewRenderer.ALL_LAYERS, step);
     buttons.draw(graphics, Minecraft.getInstance().font, 0, 0, mouseX, mouseY);
   }

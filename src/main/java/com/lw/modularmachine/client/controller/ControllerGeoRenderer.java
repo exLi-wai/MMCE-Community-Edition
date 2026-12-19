@@ -1,11 +1,18 @@
 package com.lw.modularmachine.client.controller;
 
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.api.client.controller.ControllerClientEvents;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
+import com.lw.modularmachine.api.client.controller.ControllerClientEvents;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.client.appearance.MachineVisibilityClient;
+import com.lw.modularmachine.machine.appearance.ControllerAppearanceState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.Util;
+import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
+import net.minecraft.client.renderer.LightTexture;
+import software.bernie.geckolib.cache.object.GeoBone;
+import software.bernie.geckolib.constant.DataTickets;
 import com.lw.modularmachine.integration.kubejs.client.KubeJSControllerClientRegistration;
 import com.lw.modularmachine.machine.appearance.ControllerAppearance;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -16,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -51,8 +59,12 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
   private static final Set<KubeJSControllerClientRegistration.Model> WARNED = new HashSet<>();
 
   public static void register(EntityRenderersEvent.RegisterRenderers event) {
-    event.registerBlockEntityRenderer(MachineRegistries.CONTROLLER_ENTITY.get(), ignored -> new ControllerGeoRenderer<>());
-    event.registerBlockEntityRenderer(MachineRegistries.FACTORY_CONTROLLER_ENTITY.get(), ignored -> new ControllerGeoRenderer<>());
+    event.registerBlockEntityRenderer(
+        MachineRegistries.CONTROLLER_ENTITY.get(),
+        ignored -> new ControllerGeoRenderer<>());
+    event.registerBlockEntityRenderer(
+        MachineRegistries.FACTORY_CONTROLLER_ENTITY.get(),
+        ignored -> new ControllerGeoRenderer<>());
     ControllerClientPublisher.setRendererInvalidation(() -> {
       VISUALS.clear();
       WARNED.clear();
@@ -128,7 +140,8 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
       if (!GeckoLibCache.getBakedAnimations().containsKey(model.animation())) {
         throw new IllegalArgumentException("Controller animation resource was not loaded by GeckoLib");
       }
-      var orientation = state.getBlock() instanceof FactoryControllerBlock ? FactoryControllerBlock.orientationOf(state) : MachineControllerBlock.orientationOf(state);
+      var orientation = state.getBlock() instanceof FactoryControllerBlock ? FactoryControllerBlock
+          .orientationOf(state) : MachineControllerBlock.orientationOf(state);
       renderPoses.translate(.5, .5, .5);
       renderPoses.mulPose(rotation(orientation));
       renderPoses.translate(-.5, -.5, -.5);
@@ -139,7 +152,8 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
       visual.failed = true;
       ControllerClientPublisher.modelRendered(entity, false);
       if (WARNED.add(model)) {
-        ModularMachine.LOGGER.warn("Controller model {} could not render; using the baked model", model.name(), invalid);
+        ModularMachine.LOGGER
+            .warn("Controller model {} could not render; using the baked model", model.name(), invalid);
       }
     }
 
@@ -149,7 +163,8 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
     var right = orientation.right();
     var up = orientation.up();
     var back = orientation.back();
-    return new Quaternionf().setFromNormalized(new Matrix3f(
+    return new Quaternionf().setFromNormalized(
+        new Matrix3f(
             right.getStepX(),
             right.getStepY(),
             right.getStepZ(),
@@ -158,8 +173,51 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
             up.getStepZ(),
             back.getStepX(),
             back.getStepY(),
-            back.getStepZ())
-    );
+            back.getStepZ()));
+  }
+
+  static Supplier<ViewerModelPreview.Model> resolvePreview(ResourceLocation machine, boolean factory) {
+    var registration = ControllerClientPublisher.defaultModel(machine).orElse(null);
+    if (registration == null
+        || !GeckoLibCache.getBakedModels().containsKey(registration.geometry())
+        || !GeckoLibCache.getBakedAnimations().containsKey(registration.animation())) {
+      return null;
+    }
+    var textures = Minecraft.getInstance().getTextureManager();
+    textures.getTexture(registration.texture());
+    if (textures.getTexture(registration.texture(), null) == MissingTextureAtlasSprite.getTexture()) {
+      return null;
+    }
+    return () -> preview(machine, factory, registration);
+  }
+
+  /** No BE, level, world selection or membership in the live renderer cache. */
+  private static ViewerModelPreview.Model preview(ResourceLocation machine, boolean factory, KubeJSControllerClientRegistration.Model registration) {
+    var visual = new Visual(registration);
+    visual.model.isolate(registration.geometry());
+    var handlers = ControllerClientPublisher.previewAnimations(machine);
+    long start = Util.getMillis();
+    var type = RenderType.entityCutoutNoCull(registration.texture());
+    return new ViewerModelPreview.Model(type, (poses, target) -> {
+      double elapsed = (Util.getMillis() - start) / 50D;
+      long tick = (long) elapsed;
+      if (visual.tick != tick) {
+        visual.tick = tick;
+        var context = new ControllerClientEvents.Context(
+            machine,
+            ViewerModelPreview.DIMENSION,
+            BlockPos.ZERO,
+            factory,
+            true,
+            ControllerAppearanceState.FORMED.getSerializedName(),
+            tick,
+            "{}");
+        visual.apply(ControllerClientPublisher.previewAnimation(context, registration.name(), handlers));
+      }
+      visual.model.previewTime = elapsed;
+      visual.renderer
+          .render(poses, visual, ignored -> target, type, target, LightTexture.FULL_BRIGHT, (float) (elapsed - tick));
+    }, !handlers.isEmpty(), () -> visual.renderer.updateAnimatedTextureFrame(visual));
   }
 
   /**
@@ -187,7 +245,10 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
         return;
       }
       tick = currentTick;
-      var proposal = ControllerClientPublisher.animation(entity, registration.name());
+      apply(ControllerClientPublisher.animation(entity, registration.name()));
+    }
+
+    private void apply(ControllerClientEvents.AnimationEvent proposal) {
       var next = proposal.animations();
       boolean nextStopped = proposal.getPlayState() == 1 || next.isEmpty();
       transition = proposal.getTransitionLengthTicks();
@@ -198,6 +259,13 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
         animation = RawAnimation.begin();
         for (var stage : stages) {
           if (model.getAnimation(this, stage.name()) == null) {
+            if (model.isolated != null) {
+              // A script may have proposed a clip for a live-only model.
+              // Keep the default geometry and wait for a usable proposal.
+              stopped = true;
+              animation = null;
+              return;
+            }
             throw new IllegalArgumentException("Unknown controller animation " + stage.name());
           }
           animation = stage.loop() ? animation.thenLoop(stage.name()) : animation.thenPlay(stage.name());
@@ -240,9 +308,61 @@ public final class ControllerGeoRenderer<T extends BlockEntity> implements Block
     public double getTick(Object relatedObject) {
       return tick;
     }
+
+    @Override
+    public boolean shouldPlayAnimsWhileGamePaused() {
+      return model.isolated != null;
+    }
   }
 
   private static final class Model extends GeoModel<Visual> {
+    private BakedGeoModel isolated;
+    private double previewTime;
+
+    // GeckoLib's cache shares mutable bones. Copy their bind pose once and
+    // keep the immutable cubes, texture and animation definitions shared.
+    void isolate(ResourceLocation geometry) {
+      var source = super.getBakedModel(geometry);
+      isolated = new BakedGeoModel(
+          source.topLevelBones().stream().map(bone -> copyBone(bone, null)).toList(),
+          source.properties());
+      getAnimationProcessor().setActiveModel(isolated);
+    }
+
+    private static GeoBone copyBone(GeoBone bone, GeoBone parent) {
+      var copy = new GeoBone(
+          parent,
+          bone.getName(),
+          bone.getMirror(),
+          bone.getInflate(),
+          bone.shouldNeverRender(),
+          bone.getReset());
+      var initial = bone.getInitialSnapshot();
+      copy.updatePivot(bone.getPivotX(), bone.getPivotY(), bone.getPivotZ());
+      copy.updateRotation(initial.getRotX(), initial.getRotY(), initial.getRotZ());
+      copy.updatePosition(initial.getOffsetX(), initial.getOffsetY(), initial.getOffsetZ());
+      copy.updateScale(initial.getScaleX(), initial.getScaleY(), initial.getScaleZ());
+      copy.resetStateChanges();
+      copy.getCubes().addAll(bone.getCubes());
+      for (var child : bone.getChildBones()) {
+        copy.getChildBones().add(copyBone(child, copy));
+      }
+      return copy;
+    }
+
+    @Override
+    public BakedGeoModel getBakedModel(ResourceLocation location) {
+      return isolated != null ? isolated : super.getBakedModel(location);
+    }
+
+    @Override
+    public void handleAnimations(Visual visual, long id, AnimationState<Visual> state, float partialTick) {
+      if (isolated != null) {
+        state.setData(DataTickets.TICK, previewTime);
+      }
+      super.handleAnimations(visual, id, state, partialTick);
+    }
+
     @Override
     public ResourceLocation getModelResource(Visual visual) {
       return visual.registration.geometry();

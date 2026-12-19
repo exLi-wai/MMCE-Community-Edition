@@ -49,6 +49,7 @@ public final class ControllerClientPublisher {
   private static final Set<ResourceLocation> WARNED = new HashSet<>();
   private static final Map<Long, BlockEntity> ACTIVE_MODELS = new ConcurrentHashMap<>();
   private static Object world;
+  private static long modelGeneration;
   private static Runnable rendererInvalidation = () -> {
   };
 
@@ -78,6 +79,7 @@ public final class ControllerClientPublisher {
     // The client tick rejects old-world identities before selecting a model.
     ACTIVE_MODELS.clear();
     world = level;
+    modelGeneration++;
     rendererInvalidation.run();
     if (level != null) {
       previous.forEach(ControllerClientPublisher::requestModelUpdate);
@@ -145,10 +147,12 @@ public final class ControllerClientPublisher {
       throw new IllegalStateException("Controller visual context requires a client world");
     }
     boolean factory = entity instanceof FactoryControllerBlockEntity;
-    ResourceLocation machine = factory ? ((FactoryControllerBlockEntity) entity).machineId() : ((MachineControllerBlockEntity) entity).machineId();
+    ResourceLocation machine = factory ? ((FactoryControllerBlockEntity) entity)
+        .machineId() : ((MachineControllerBlockEntity) entity).machineId();
     var state = entity.getBlockState();
     boolean formed = state.hasProperty(ControllerAppearance.FORMED) && state.getValue(ControllerAppearance.FORMED);
-    String appearance = state.hasProperty(ControllerAppearance.APPEARANCE) ? state.getValue(ControllerAppearance.APPEARANCE).getSerializedName() : "unformed";
+    String appearance = state.hasProperty(ControllerAppearance.APPEARANCE) ? state
+        .getValue(ControllerAppearance.APPEARANCE).getSerializedName() : "unformed";
     return new ControllerClientEvents.Context(
         machine,
         level.dimension().location(),
@@ -157,21 +161,23 @@ public final class ControllerClientPublisher {
         formed,
         appearance,
         Math.max(0, level.getGameTime()),
-        customData
-    );
+        customData);
   }
 
   private static <T> void notifyHandlers(List<KubeJSControllerClientRegistration.Handler<T>> handlers, ResourceLocation machine, Consumer<T> invoke) {
     for (var handler : handlers) {
-      if (!handler.machine().equals(machine)) {
-        continue;
+      if (handler.machine().equals(machine)) {
+        notifyHandler(handler, invoke);
       }
-      try {
-        invoke.accept(handler.listener());
-      } catch (RuntimeException failure) {
-        if (WARNED.add(handler.id())) {
-          ModularMachine.LOGGER.warn("Controller client callback {} failed", handler.id(), failure);
-        }
+    }
+  }
+
+  private static <T> void notifyHandler(KubeJSControllerClientRegistration.Handler<T> handler, Consumer<T> invoke) {
+    try {
+      invoke.accept(handler.listener());
+    } catch (RuntimeException failure) {
+      if (WARNED.add(handler.id())) {
+        ModularMachine.LOGGER.warn("Controller client callback {} failed", handler.id(), failure);
       }
     }
   }
@@ -186,12 +192,11 @@ public final class ControllerClientPublisher {
     if (previous != null && previous.context().equals(context)) {
       return previous.model();
     }
-    var event = new ControllerClientEvents.ModelEvent(context, snapshot.assignments().getOrDefault(context.machine(), ""));
+    var event = new ControllerClientEvents.ModelEvent(
+        context,
+        snapshot.assignments().getOrDefault(context.machine(), ""));
     notifyHandlers(snapshot.model(), context.machine(), listener -> listener.select(event));
-    var selected = Optional.ofNullable(snapshot.models().get(event.getModelName())).filter(model -> {
-      var resources = Minecraft.getInstance().getResourceManager();
-      return resources.getResource(model.geometry()).isPresent() && resources.getResource(model.texture()).isPresent() && resources.getResource(model.animation()).isPresent();
-    });
+    var selected = availableModel(event.getModelName());
     SELECTIONS.put(entity, new Selection(context, selected));
     boolean changed = selected.isPresent() ? PUBLISHED_MODELS.add(entity) : PUBLISHED_MODELS.remove(entity);
     if (changed) {
@@ -203,10 +208,45 @@ public final class ControllerClientPublisher {
     return selected;
   }
 
+  static long modelGeneration() {
+    requireClientThread();
+    return modelGeneration;
+  }
+
+  /**
+   * Preview uses only the explicit default, never a live controller selection.
+   */
+  static Optional<KubeJSControllerClientRegistration.Model> defaultModel(ResourceLocation machine) {
+    requireClientThread();
+    return availableModel(snapshot.assignments().getOrDefault(machine, ""));
+  }
+
+  static List<KubeJSControllerClientRegistration.Handler<ControllerClientEvents.AnimationListener>> previewAnimations(ResourceLocation machine) {
+    return snapshot.animation().stream().filter(handler -> handler.machine().equals(machine)).toList();
+  }
+
+  private static Optional<KubeJSControllerClientRegistration.Model> availableModel(String name) {
+    return Optional.ofNullable(snapshot.models().get(name)).filter(model -> {
+      var resources = Minecraft.getInstance().getResourceManager();
+      return resources.getResource(model.geometry()).isPresent()
+          && resources.getResource(model.texture()).isPresent()
+          && resources.getResource(model.animation()).isPresent();
+    });
+  }
+
   public static ControllerClientEvents.AnimationEvent animation(BlockEntity entity, String modelName) {
     var context = context(entity, customData(entity));
     var event = new ControllerClientEvents.AnimationEvent(context, modelName);
     notifyHandlers(snapshot.animation(), context.machine(), listener -> listener.animate(event));
+    return event;
+  }
+
+  static ControllerClientEvents.AnimationEvent previewAnimation(ControllerClientEvents.Context context, String modelName, List<KubeJSControllerClientRegistration.Handler<ControllerClientEvents.AnimationListener>> handlers) {
+    var event = new ControllerClientEvents.AnimationEvent(context, modelName);
+    Consumer<ControllerClientEvents.AnimationListener> invoke = listener -> listener.animate(event);
+    for (var handler : handlers) {
+      notifyHandler(handler, invoke);
+    }
     return event;
   }
 

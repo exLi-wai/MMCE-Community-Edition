@@ -2,6 +2,8 @@ package com.lw.modularmachine.client.preview.render;
 
 import net.neoforged.neoforge.client.model.data.ModelData;
 import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.LinkedHashMap;
@@ -27,10 +29,7 @@ public final class PreviewBlockView implements BlockAndTintGetter {
   private final boolean worldNeighbors;
   private PreviewLevel level;
 
-  private record VisualEntity(
-          BlockEntity entity,
-          PreviewBlockData data
-  ) {
+  private record VisualEntity(BlockEntity entity, PreviewBlockData data) {
   }
 
   private final LinkedHashMap<Long, VisualEntity> entities = new LinkedHashMap<>(16, .75F, true);
@@ -83,7 +82,8 @@ public final class PreviewBlockView implements BlockAndTintGetter {
     var entry = scene.at(position);
     if (entry == null && worldNeighbors) {
       var level = Minecraft.getInstance().level;
-      return level != null && level.hasChunkAt(position) ? level.getBlockState(position) : Blocks.AIR.defaultBlockState();
+      return level != null && level.hasChunkAt(position) ? level.getBlockState(position) : Blocks.AIR
+          .defaultBlockState();
     }
     if (entry == null || entry.states().isEmpty() || layer != Integer.MIN_VALUE && position.getY() != layer) {
       return Blocks.AIR.defaultBlockState();
@@ -99,6 +99,12 @@ public final class PreviewBlockView implements BlockAndTintGetter {
   @Override
   public BlockEntity getBlockEntity(BlockPos pos) {
     var state = getBlockState(pos);
+    // GUI previews use the baked controller without invoking live controller
+    // renderers.
+    if (!worldNeighbors
+        && (state.getBlock() instanceof MachineControllerBlock || state.getBlock() instanceof FactoryControllerBlock)) {
+      return null;
+    }
     if (!state.hasBlockEntity()
         || !(state.getBlock() instanceof EntityBlock factory)
         || failedEntities.contains(state)) {
