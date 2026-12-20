@@ -4,7 +4,6 @@ import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.mojang.serialization.JsonOps;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -86,11 +85,8 @@ class ChemicalRecipeProbabilityTest {
         List.of(new ChemicalRequirement(HYDROGEN, 100, "product", 0.5)),
         List.of(),
         List.of(new ChemicalRequirement(HYDROGEN, 32, "product", 0.5)));
-    source.getCompound("definition").put(
-        "chemicals",
-        JsonOps.INSTANCE.convertTo(
-            NbtOps.INSTANCE,
-            ChemicalRecipeData.CODEC.encodeStart(JsonOps.INSTANCE, chemicals).getOrThrow()));
+    source.getCompound("definition")
+        .put("chemicals", ChemicalRecipeData.CODEC.encodeStart(NbtOps.INSTANCE, chemicals).getOrThrow());
     source.putInt("resource_output_progress", 0);
     var port = new CompoundTag();
     port.putString("id", "chemical_product");
