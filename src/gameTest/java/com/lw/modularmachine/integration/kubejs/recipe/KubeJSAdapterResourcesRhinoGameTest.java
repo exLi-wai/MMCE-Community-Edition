@@ -1,6 +1,5 @@
 package com.lw.modularmachine.integration.kubejs.recipe;
 
-import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
@@ -206,7 +205,6 @@ public final class KubeJSAdapterResourcesRhinoGameTest {
     var context = new ContextFactory().enter();
     var scope = context.initStandardObjects();
     context.addToScope(scope, "event", registration);
-    context.addToScope(scope, "heat", JsonParser.parseString("{\"heat_output\":1000}").getAsJsonObject());
     context.evaluateString(scope, """
         event.create('mmcece:ae', 'minecraft:furnace')
           .addChemicalInput('mekanism:oxygen', 1000)
@@ -221,7 +219,7 @@ public final class KubeJSAdapterResourcesRhinoGameTest {
           .addStarlightInput(1.5).addStarlightOutput(0.25)
           .addConstellationInput('astralsorcery:discidia').addMeteorOutput('minecraft:iron_ingot')
           .addCompressedAirInput(2, 1000).addCompressedAirOutput(0, 100)
-          .setResource('mmcece:heat', heat).addHeatInput(0.125)
+          .setResource('mmcece:heat', {heat_output: 1000}).addHeatInput(0.125)
           .setDimension('minecraft:overworld').setBiome('minecraft:plains')
           .setTime(240, 1200).setMoonPhase(0, 1).setAltitude(0, 100).setWeather('sunny')
           .build()
@@ -314,7 +312,9 @@ public final class KubeJSAdapterResourcesRhinoGameTest {
           "Current reload tag member");
       helper.assertValueEqual(current.getFirst().amount(), 3L, "Current reload tag amount");
       helper.assertValueEqual(groups.get(4).tooltips(), List.of("optional planks"), "Direct tag catalyst hints");
-      helper.assertTrue(groups.get(1).alternatives().size() > 1, "Bulk tag must exercise multiple alternatives");
+      helper.assertTrue(
+          groups.get(1).alternatives().stream().mapToInt(choice -> choice.itemMatcher().candidates().size()).sum() > 1,
+          "Bulk tag must exercise multiple alternatives");
     }
     var ignoringComponents = ordinary.ingredientArrays().inputs().getLast();
     assertPublishedTag(helper, ignoringComponents, ItemTags.LOGS, 7, false, 1);
@@ -327,9 +327,10 @@ public final class KubeJSAdapterResourcesRhinoGameTest {
     var expected = helper.getLevel().registryAccess().registryOrThrow(Registries.ITEM).getTag(tag).orElseThrow()
         .stream().map(Holder::value).collect(Collectors.toSet());
     var alternatives = group.alternatives();
-    var actual = alternatives.stream().map(choice -> choice.item().orElseThrow().getItem()).collect(Collectors.toSet());
+    var members = alternatives.stream().flatMap(choice -> choice.itemMatcher().candidates().stream()).toList();
+    var actual = members.stream().map(ItemStack::getItem).collect(Collectors.toSet());
     helper.assertValueEqual(actual, expected, "Published choices for " + tag.location());
-    helper.assertValueEqual(alternatives.size(), expected.size(), "One choice per tag member");
+    helper.assertValueEqual(members.size(), expected.size(), "One candidate per tag member");
     helper.assertValueEqual(group.optional(), optional, "Tag input optionality");
     helper.assertTrue(alternatives.stream().allMatch(choice -> choice.amount() == amount), "Tag input quantity");
     helper.assertTrue(alternatives.stream().allMatch(choice -> choice.chance() == chance), "Tag input member chance");

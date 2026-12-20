@@ -105,8 +105,8 @@ public final class RecipeBuilderAllocationGameTests {
            "item_callbacks":[{"io":"input","row":0,"modifiers":["typed_test:exact_matcher_input_modifier"]}]}
           """).getAsJsonObject();
       var context = RecipeItemPreparation.context(ticket, recipeId, Optional.empty(), 1);
-      var source = MachineRecipeJson.decode(declaration, registries);
-      var prepared = RecipeItemCallbackService.prepareInputs(declaration, source.scriptOptions(), context, registries);
+      var prepared = RecipeItemCallbackService
+          .prepareInputs(RecipeTestDefinitions.compile(declaration, registries), context, registries);
       helper.assertTrue(prepared.isPresent(), "A fully exact matcher can provide the declared modifier prototype");
       var input = prepared.orElseThrow().definition().inputs().getFirst();
       helper.assertTrue(
@@ -115,12 +115,14 @@ public final class RecipeBuilderAllocationGameTests {
       var row = declaration.getAsJsonArray("inputs").get(0).getAsJsonObject();
       row.addProperty("allocation", "mixed");
       helper.assertTrue(
-          RecipeItemCallbackService.prepareInputs(declaration, source.scriptOptions(), context, registries).isEmpty(),
+          RecipeItemCallbackService
+              .prepareInputs(RecipeTestDefinitions.compile(declaration, registries), context, registries).isEmpty(),
           "An explicit mixed prototype callback is rejected before execution");
       row.remove("allocation");
       row.add("ingredient", JsonParser.parseString("{\"kind\":\"item\",\"id\":\"minecraft:iron_ingot\"}"));
       helper.assertTrue(
-          RecipeItemCallbackService.prepareInputs(declaration, source.scriptOptions(), context, registries).isEmpty(),
+          RecipeItemCallbackService
+              .prepareInputs(RecipeTestDefinitions.compile(declaration, registries), context, registries).isEmpty(),
           "An unselected ordinary symbolic row cannot run a prototype modifier on its display member");
       helper.assertValueEqual(calls[0], 1, "Rejected policies and unselected symbolic rows never invoke the modifier");
     } finally {
@@ -183,11 +185,8 @@ public final class RecipeBuilderAllocationGameTests {
         MachineRecipeCompiler.compile(source),
         List.of(new RecipeIngredientArrayResolution.Selection(0, Optional.empty())),
         registries);
-    var row = resolved.getAsJsonArray("inputs").get(0).getAsJsonObject();
-    helper.assertTrue(
-        row.has("ingredient") && !row.has("stack") && !row.has("match"),
-        "A selected mixed group emits a matcher row without a competing concrete prototype");
-    MachineRecipeJson.compileResolved(resolved, ops);
+    helper
+        .assertTrue(resolved.inputs().getFirst().matcher().isPresent(), "A selected mixed group preserves its matcher");
     helper.succeed();
   }
 }

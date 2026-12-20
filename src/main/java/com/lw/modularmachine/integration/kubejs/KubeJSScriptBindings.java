@@ -1,5 +1,6 @@
 package com.lw.modularmachine.integration.kubejs;
 
+import com.lw.modularmachine.integration.kubejs.machine.KubeJSControllerBuilder;
 import com.lw.modularmachine.api.upgrade.UpgradeRatio;
 import com.lw.modularmachine.integration.kubejs.lifecycle.KubeJSRecipeLifecycleRegistration;
 import com.lw.modularmachine.integration.kubejs.machine.KubeJSBlockArrayBuilder;
@@ -74,6 +75,7 @@ final class KubeJSScriptBindings {
 
   static void registerBindings(BindingRegistry registry) {
     if (registry.type() == ScriptType.STARTUP) {
+      registry.add("ControllerBuilder", KubeJSControllerBuilder.class);
       registry.add("StatedMachineComponentBuilder", KubeJSStatedMachineComponentBuilder.class);
     }
     if (registry.type() == ScriptType.SERVER) {
@@ -111,6 +113,7 @@ final class KubeJSScriptBindings {
     filter.allow(RecipePreparationEvents.Event.class);
     filter.allow(RecipePreparationEvents.Handler.class);
     filter.allow(RecipePreparationEvents.Type.class);
+    filter.allow(KubeJSControllerBuilder.class);
     filter.allow(KubeJSMachineBuilder.class);
     filter.allow(KubeJSStatedMachineComponentBuilder.class);
     filter.allow(KubeJSBlockArrayBuilder.class);

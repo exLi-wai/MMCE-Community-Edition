@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
+import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.api.recipe.RecipeRunState;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
@@ -16,7 +16,6 @@ import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.structure.CompiledStructure;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
-import com.mojang.serialization.JsonOps;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -411,6 +410,11 @@ public final class FrozenRecipeRun {
     return machineId.equals(definition.id()) && bindings.matchesDefinition(definition, null);
   }
 
+  public boolean matchesBindings(StructureService.Registration registration) {
+    return machineId.equals(registration.pattern.definition.id())
+        && bindings.matchesPattern(registration.pattern, registration.roles());
+  }
+
   public boolean matchesBindings(CompiledStructure pattern) {
     return machineId.equals(pattern.definition.id()) && bindings.matchesPattern(pattern);
   }
@@ -602,8 +606,7 @@ public final class FrozenRecipeRun {
         .parse(registries.createSerializationContext(NbtOps.INSTANCE), row.getCompound("stack")).getOrThrow();
     return new RecipeCandidate.Output<>(
         ItemResourceKey.of(stack, registries).withSelector(row.getString("selector")),
-        MachineRecipeJson
-            .integer(NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, row.get("amount")), "$.outputs[" + i + "].amount"),
+        row.getLong("amount"),
         false,
         row.getBoolean("ignore_output_check"));
   }

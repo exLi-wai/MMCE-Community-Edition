@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.resource.keyed;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
@@ -11,7 +12,6 @@ import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.thaumaturge.EssentiaHatch;
 import com.lw.modularmachine.blockentity.thaumaturge.PipeEssentiaHatch;
 import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
@@ -19,7 +19,6 @@ import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.Re
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
-import com.mojang.serialization.JsonOps;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Set;
@@ -32,7 +31,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Real installed keyed hatches retain their witnesses across detached visits. */
+/**
+ * Real installed keyed hatches retain their witnesses across detached visits.
+ */
 @GameTestHolder("mmcece_keyed_preparation")
 @PrefixGameTestTemplate(false)
 public final class KeyedPreparationGameTests {
@@ -58,7 +59,8 @@ public final class KeyedPreparationGameTests {
         var expected = new ArrayList<BlockPos>();
         source.componentPositionCandidates(blocks).forEachRemaining(expected::add);
         var planning = source.planComponentPositions(blocks);
-        helper.assertTrue(planning.advance(0).workUsed() == 0 && planning.status() == RecipeResourcePlanning.Status.PENDING,
+        helper.assertTrue(
+            planning.advance(0).workUsed() == 0 && planning.status() == RecipeResourcePlanning.Status.PENDING,
             "Zero work eagerly expanded the physical component candidates");
         boolean hidden = false;
         try {
@@ -68,13 +70,17 @@ public final class KeyedPreparationGameTests {
         }
         helper.assertTrue(hidden, "An incomplete position plan exposed its partial ordering");
         for (int visit = 0; visit < 100 && planning.status() == RecipeResourcePlanning.Status.PENDING; visit++) {
-          helper.assertTrue(planning.advance(1).workUsed() <= 1, "Position collection exceeded the remaining owner slice");
+          helper.assertTrue(
+              planning.advance(1).workUsed() <= 1,
+              "Position collection exceeded the remaining owner slice");
         }
-        helper.assertTrue(planning.status() == RecipeResourcePlanning.Status.READY,
+        helper.assertTrue(
+            planning.status() == RecipeResourcePlanning.Status.READY,
             "The real indexed or native fallback position view did not complete");
         var actual = new ArrayList<BlockPos>();
         planning.forEachRemaining(actual::add);
-        helper.assertTrue(!actual.isEmpty() && actual.equals(expected),
+        helper.assertTrue(
+            !actual.isEmpty() && actual.equals(expected),
             "Budgeted component positions changed the original physical order or native fallback rule");
         planning.close();
         planning.close();
@@ -108,18 +114,24 @@ public final class KeyedPreparationGameTests {
         helper.assertTrue(input.prepared(source) == null, "Old capture authorized keyed deductions");
         var paid = input.prepared(fresh);
         var produced = output.prepared(freshOutput);
-        helper.assertTrue(paid != null && produced != null && paid.current() && produced.current(),
+        helper.assertTrue(
+            paid != null && produced != null && paid.current() && produced.current(),
             "Current FE capture did not bind the original keyed witnesses; factory=" + factory);
         var duplicate = input.prepared(fresh);
-        helper.assertTrue(duplicate != null && output.searchCurrent(freshOutput) && output.searchCurrent(freshOutput),
+        helper.assertTrue(
+            duplicate != null && output.searchCurrent(freshOutput) && output.searchCurrent(freshOutput),
             "Read-only binding or repeated output checks consumed their detached witness");
         input.close();
         output.close();
         input.close();
-        helper.assertTrue(input.prepared(fresh) == null && output.prepared(freshOutput) == null
-            && !input.searchCurrent(fresh) && !output.searchCurrent(freshOutput),
+        helper.assertTrue(
+            input.prepared(fresh) == null
+                && output.prepared(freshOutput) == null
+                && !input.searchCurrent(fresh)
+                && !output.searchCurrent(freshOutput),
             "Closed keyed planning retained its resource references or binding authority");
-        helper.assertTrue(paid.current() && produced.current(),
+        helper.assertTrue(
+            paid.current() && produced.current(),
             "Closing a keyed plan revoked an already detached participant");
         paid.acquire();
         produced.acquire();
@@ -136,7 +148,8 @@ public final class KeyedPreparationGameTests {
         var retryFinish = RecipeExecutionTicket.captureOutputs(fixture.owner()).orElseThrow();
         var retryInput = plan(helper, retry, false).prepared(retry);
         var retryOutput = plan(helper, retryFinish, true).prepared(retryFinish);
-        helper.assertTrue(retryInput != null && retryOutput != null && retryInput.current() && retryOutput.current(),
+        helper.assertTrue(
+            retryInput != null && retryOutput != null && retryInput.current() && retryOutput.current(),
             "A new attempt could not bind after exact rollback");
         retryInput.acquire();
         retryOutput.acquire();
@@ -153,7 +166,7 @@ public final class KeyedPreparationGameTests {
   }
 
   @GameTest(template = "empty16", timeoutTicks = 80)
-  public static void keyed_stock_aba_and_replaced_hatch_reject_ready_preparation(GameTestHelper helper) {
+  public static void keyed_stock_rollback_invalidates_old_proofs_but_allows_one_rebound_payment(GameTestHelper helper) {
     if (!Mods.THAUMATURGE.isLoaded()) {
       helper.succeed();
       return;
@@ -161,19 +174,73 @@ public final class KeyedPreparationGameTests {
     var fixture = build(helper, false);
     helper.runAfterDelay(2, () -> {
       var source = capture(helper, fixture.owner()).forRecipePorts(ROLES);
-      var original = plan(helper, source, false);
-      fixture.input().acquire(AIR, -1).resolve(false);
-      helper.assertTrue(fixture.input().available(AIR) == 8, "ABA setup did not restore exact contents");
-      var fresh = capture(helper, fixture.owner()).forRecipePorts(ROLES);
-      helper.assertTrue(original.prepared(fresh) == null, "A restored stock balance revived its earlier version");
-      var replacementPlan = plan(helper, fresh, false);
-      var position = fixture.input().getBlockPos();
-      var replacement = new PipeEssentiaHatch(position, fixture.input().getBlockState());
-      helper.getLevel().removeBlockEntity(position);
-      helper.getLevel().setBlockEntity(replacement);
-      helper.assertTrue(replacementPlan.prepared(fresh) == null, "A replacement BE inherited a selected hatch witness");
-      helper.assertTrue(replacement.available(AIR) == 0 && outputAmount(helper, fixture.output()) == 0,
-          "Rejected binding changed real resource stock");
+      try (var original = plan(helper, source, false)) {
+        var old = original.prepared(source);
+        helper.assertTrue(old != null, "Initial keyed preparation could not bind");
+        try {
+          helper.assertTrue(old.current() && original.searchCurrent(source), "Initial stock proofs were stale");
+          fixture.input().acquire(AIR, -1).resolve(false);
+          assertStock(helper, fixture, 8, 0);
+          var fresh = capture(helper, fixture.owner()).forRecipePorts(ROLES);
+          helper.assertTrue(!old.current(), "Rollback revived the old payment authority");
+          helper.assertTrue(!original.searchCurrent(fresh), "Rollback revived the old search observation");
+          assertAcquireRejected(helper, old);
+
+          var rebound = original.prepared(fresh);
+          helper.assertTrue(rebound != null, "The original hatch could not reprove its restored balance");
+          boolean acquired = false;
+          try {
+            helper.assertTrue(rebound.current(), "The rebound payment was stale");
+            helper.assertTrue(!old.current() && !original.searchCurrent(fresh), "Rebinding revived an old proof");
+            assertStock(helper, fixture, 8, 0);
+            rebound.acquire();
+            acquired = true;
+          } finally {
+            rebound.resolve(acquired);
+          }
+          rebound.publish();
+          assertStock(helper, fixture, 3, 0);
+          assertAcquireRejected(helper, rebound);
+          assertStock(helper, fixture, 3, 0);
+        } finally {
+          old.resolve(false);
+        }
+      }
+      helper.succeed();
+    });
+  }
+
+  @GameTest(template = "empty16", timeoutTicks = 80)
+  public static void keyed_replacement_with_identical_stock_cannot_inherit_preparation(GameTestHelper helper) {
+    if (!Mods.THAUMATURGE.isLoaded()) {
+      helper.succeed();
+      return;
+    }
+    var fixture = build(helper, false);
+    helper.runAfterDelay(2, () -> {
+      var source = capture(helper, fixture.owner()).forRecipePorts(ROLES);
+      try (var original = plan(helper, source, false)) {
+        var bound = original.prepared(source);
+        helper.assertTrue(bound != null, "The original hatch could not bind");
+        try {
+          helper.assertTrue(bound.current() && original.searchCurrent(source), "Original hatch proofs were stale");
+          assertStock(helper, fixture, 8, 0);
+          var position = fixture.input().getBlockPos();
+          var replacement = new PipeEssentiaHatch(position, fixture.input().getBlockState());
+          helper.getLevel().removeBlockEntity(position);
+          helper.getLevel().setBlockEntity(replacement);
+          fillInput(helper, replacement);
+          var fresh = capture(helper, fixture.owner()).forRecipePorts(ROLES);
+          helper.assertTrue(!bound.current() && !original.searchCurrent(fresh), "The new hatch inherited old proofs");
+          assertAcquireRejected(helper, bound);
+          helper.assertTrue(original.prepared(fresh) == null, "The old plan rebound to a different physical hatch");
+          helper.assertTrue(
+              replacement.available(AIR) == 8 && outputAmount(helper, fixture.output()) == 0,
+              "Rejected binding changed replacement stock");
+        } finally {
+          bound.resolve(false);
+        }
+      }
       helper.succeed();
     });
   }
@@ -188,8 +255,8 @@ public final class KeyedPreparationGameTests {
     helper.runAfterDelay(2, () -> {
       var source = capture(helper, fixture.owner()).forRecipePorts(ROLES);
       var original = plan(helper, source, false);
-      helper.assertTrue(original.prepared(null) == null
-          && original.prepared(source.withInputGroup(1)) == null,
+      helper.assertTrue(
+          original.prepared(null) == null && original.prepared(source.withInputGroup(1)) == null,
           "A missing ticket or changed input group authorized keyed writes");
       var batch = original.prepared(source);
       helper.assertTrue(batch != null && batch.current(), "Original current owner could not bind");
@@ -202,9 +269,11 @@ public final class KeyedPreparationGameTests {
         var ownerPlan = plan(helper, fresh, false);
         var other = build(helper, true);
         var differentOwner = capture(helper, other.owner()).forRecipePorts(ROLES);
-        helper.assertTrue(ownerPlan.prepared(differentOwner) == null,
+        helper.assertTrue(
+            ownerPlan.prepared(differentOwner) == null,
             "Another controller inherited the original keyed witness");
-        helper.assertTrue(other.input().available(AIR) == 8 && outputAmount(helper, other.output()) == 0,
+        helper.assertTrue(
+            other.input().available(AIR) == 8 && outputAmount(helper, other.output()) == 0,
             "Rejected owner binding wrote the replacement structure");
         helper.succeed();
       });
@@ -217,15 +286,15 @@ public final class KeyedPreparationGameTests {
          "inputs":[],"outputs":[],
          "essentia_input":{"thaumaturge:aer":5},"essentia_output":{"thaumaturge:aer":3}}
         """).getAsJsonObject();
-    var recipe = MachineRecipe.CODEC.codec()
-        .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), json).getOrThrow();
+    var recipe = RecipeTestDefinitions.compile(json, helper.getLevel().registryAccess());
     var search = KeyedRecipeResources.ESSENTIA.search(new RecipeCatalog(MACHINE, List.of())).capture(ticket, null);
-    var allocation = (KeyedRecipeExecution.Allocation) (output
-        ? search.outputs("test:keyed", recipe) : search.planInput("test:keyed", recipe));
+    var allocation = (KeyedRecipeExecution.Allocation) (output ? search.outputs("test:keyed", recipe) : search
+        .planInput("test:keyed", recipe));
     for (int visit = 0; visit < 200 && allocation.status() == RecipeResourcePlanning.Status.PENDING; visit++) {
       allocation.advance(1);
     }
-    helper.assertTrue(allocation.status() == RecipeResourcePlanning.Status.READY && !allocation.waiting(),
+    helper.assertTrue(
+        allocation.status() == RecipeResourcePlanning.Status.READY && !allocation.waiting(),
         "Real installed keyed hatch did not complete its sliced allocation");
     return allocation;
   }
@@ -233,15 +302,20 @@ public final class KeyedPreparationGameTests {
   private static Fixture build(GameTestHelper helper, boolean factory) {
     var level = helper.getLevel();
     var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-    level.setBlockAndUpdate(origin, factory
-        ? FactoryControllerBlock.withOrientation(MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY)
-        : MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+    level.setBlockAndUpdate(
+        origin,
+        factory ? FactoryControllerBlock.withOrientation(
+            MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(),
+            MachineOrientation.IDENTITY) : MachineControllerBlock
+                .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
     for (var offset : List.of(new BlockPos(-1, 0, 1), new BlockPos(1, 0, 1), new BlockPos(0, 1, 1))) {
       level.setBlockAndUpdate(origin.offset(offset), Blocks.AIR.defaultBlockState());
     }
     level.setBlockAndUpdate(origin.offset(-1, 0, 1), MachineRegistries.ESSENTIA_INPUT.get().defaultBlockState());
     level.setBlockAndUpdate(origin.offset(1, 0, 1), MachineRegistries.ESSENTIA_OUTPUT.get().defaultBlockState());
-    level.setBlockAndUpdate(origin.offset(0, 1, 1), MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
+    level.setBlockAndUpdate(
+        origin.offset(0, 1, 1),
+        MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
     var owner = (StructureService.StructureSubject) level.getBlockEntity(origin);
     if (owner instanceof FactoryControllerBlockEntity controller) {
       controller.bindMachine(MACHINE);
@@ -251,10 +325,15 @@ public final class KeyedPreparationGameTests {
     var input = (PipeEssentiaHatch) level.getBlockEntity(origin.offset(-1, 0, 1));
     var output = (PipeEssentiaHatch) level.getBlockEntity(origin.offset(1, 0, 1));
     var energy = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, 1, 1));
-    var aspect = EssentiaHatch.resolveAspect(level.registryAccess(), AIR);
+    fillInput(helper, input);
+    return new Fixture(owner, input, output, energy);
+  }
+
+  private static void fillInput(GameTestHelper helper, PipeEssentiaHatch input) {
+    var aspect = EssentiaHatch.resolveAspect(helper.getLevel().registryAccess(), AIR);
     input.request(AIR, 8, null);
     helper.assertTrue(input.insert(aspect, 8, Direction.UP, false) == 8, "Keyed fixture could not receive exact stock");
-    return new Fixture(owner, input, output, energy);
+    helper.assertTrue(input.available(AIR) == 8, "Keyed fixture must expose exactly eight units");
   }
 
   private static RecipeExecutionTicket capture(GameTestHelper helper, StructureService.StructureSubject owner) {
@@ -269,11 +348,13 @@ public final class KeyedPreparationGameTests {
   }
 
   private static long outputAmount(GameTestHelper helper, PipeEssentiaHatch output) {
-    return output.extract(EssentiaHatch.resolveAspect(helper.getLevel().registryAccess(), AIR), Integer.MAX_VALUE, null, true);
+    return output
+        .extract(EssentiaHatch.resolveAspect(helper.getLevel().registryAccess(), AIR), Integer.MAX_VALUE, null, true);
   }
 
   private static void assertStock(GameTestHelper helper, Fixture fixture, long input, long output) {
-    helper.assertTrue(fixture.input().available(AIR) == input && outputAmount(helper, fixture.output()) == output,
+    helper.assertTrue(
+        fixture.input().available(AIR) == input && outputAmount(helper, fixture.output()) == output,
         "Keyed deduction/output was duplicated or failed to restore exact stock");
   }
 
@@ -286,6 +367,10 @@ public final class KeyedPreparationGameTests {
     throw new IllegalStateException("Stale or already acquired keyed participant wrote again");
   }
 
-  private record Fixture(StructureService.StructureSubject owner, PipeEssentiaHatch input, PipeEssentiaHatch output, MachinePortBlockEntity energy) {
+  private record Fixture(
+      StructureService.StructureSubject owner,
+      PipeEssentiaHatch input,
+      PipeEssentiaHatch output,
+      MachinePortBlockEntity energy) {
   }
 }

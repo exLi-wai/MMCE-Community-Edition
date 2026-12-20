@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.RecipeSearchLivenessGameTests;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
@@ -64,19 +64,19 @@ public final class RecipeInputPreparationGameTests {
         .contains("mmcece_input_preparation")) {
       return;
     }
-    event.add(ZERO_CHANCE, MachineRecipeJson.decode(JsonParser.parseString("""
+    event.add(ZERO_CHANCE, RecipeTestDefinitions.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":5,"parallelized":false,
          "inputs":[{"stack":{"id":"minecraft:iron_ingot"},"amount":2,"chance":0}],
          "outputs":[{"stack":{"id":"minecraft:redstone"},"amount":1}]}
         """).getAsJsonObject(), event.registries()));
-    event.add(CATALYST, MachineRecipeJson.decode(JsonParser.parseString("""
+    event.add(CATALYST, RecipeTestDefinitions.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":5,"parallelized":false,
          "inputs":[{"stack":{"id":"minecraft:coal"},"amount":1}],
          "ingredient_arrays":[{"optional":true,"chance":0,
            "alternatives":[{"resource":"item","item":{"id":"minecraft:diamond"},"amount":2}]}],
          "outputs":[{"stack":{"id":"minecraft:redstone"},"amount":1}]}
         """).getAsJsonObject(), event.registries()));
-    event.add(CHECKED, MachineRecipeJson.decode(JsonParser.parseString("""
+    event.add(CHECKED, RecipeTestDefinitions.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":5,"parallelized":false,
          "inputs":[{"stack":{"id":"minecraft:quartz"},"amount":2}],
          "item_callbacks":[{"io":"input","row":0,"checker":"mmcece_test:input_fresh_stack_count"}],
@@ -338,7 +338,7 @@ public final class RecipeInputPreparationGameTests {
   public static void ordinaryOnlySlicesCannotAdmitAnAbsentToolForFree(GameTestHelper helper) {
     fixture(helper, scenario -> scenario.unpaused(() -> {
       var registries = helper.getLevel().registryAccess();
-      var definition = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+      var definition = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
           {"machine":"mmcece:test_recipe_resources","duration":5,
            "inputs":[{"stack":{"id":"minecraft:dirt"},"amount":2},
              {"stack":{"id":"minecraft:diamond_pickaxe"},"amount":1}],

@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
@@ -364,14 +364,13 @@ public final class PatternIngredientCompatibilityGameTests {
       json.add("outputs", JsonParser.parseString("[{\"stack\":{\"id\":\"minecraft:diamond\"},\"amount\":1}]"));
     }
 
-    return MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, helper.getLevel().registryAccess()));
+    return MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(json, helper.getLevel().registryAccess()));
   }
 
   private static MachineRecipe resolve(GameTestHelper helper, MachineRecipe source, List<RecipeIngredientArrayResolution.Selection> selected) {
     var registries = helper.getLevel().registryAccess();
-    var declaration = RecipeIngredientArrayResolution.resolve(source, selected, registries);
 
-    return MachineRecipeJson.compileResolved(declaration, registries.createSerializationContext(JsonOps.INSTANCE));
+    return RecipeIngredientArrayResolution.resolve(source, selected, registries);
   }
 
   private static PatternResourceKey key(GameTestHelper helper, ItemStack stack) {

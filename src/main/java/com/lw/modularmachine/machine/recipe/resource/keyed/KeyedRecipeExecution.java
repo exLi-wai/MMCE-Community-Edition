@@ -95,29 +95,6 @@ public final class KeyedRecipeExecution {
         replenish);
   }
 
-  private static Iterator<Port> ports(RecipeExecutionTicket ticket, Set<? extends Block> blocks, Iterator<BlockPos> positions) {
-    return new Iterator<>() {
-      @Override
-      public boolean hasNext() {
-        return positions.hasNext();
-      }
-      @Override
-      public Port next() {
-        BlockPos position = positions.next();
-        var chunk = ticket.level().getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
-        if (chunk == null
-            || !blocks.contains(chunk.getBlockState(position).getBlock())
-            || !(chunk.getBlockEntity(position) instanceof KeyedResourcePort port)) {
-          return null;
-        }
-        return new Port(
-            port,
-            port.resourceAddress(),
-            new java.util.HashSet<>(Set.of(ticket.componentSelector(position))));
-      }
-    };
-  }
-
   record ClaimKey(ResourceLocation resource, String selector) {
   }
 
@@ -389,25 +366,44 @@ public final class KeyedRecipeExecution {
       }
     }
 
+    private Port portAt(BlockPos position) {
+      var chunk = source.level().getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
+      if (chunk == null
+          || !captureBlocks.contains(chunk.getBlockState(position).getBlock())
+          || !(chunk.getBlockEntity(position) instanceof KeyedResourcePort port)) {
+        return null;
+      }
+      return new Port(
+          port,
+          port.resourceAddress(),
+          new java.util.HashSet<>(Set.of(source.componentSelector(position))));
+    }
+
     private void capturePort() {
-      if (candidates == null) {
+      if (blockTypes != null) {
         if (positionPlan == null) {
           captureBlocks = blockTypes.get();
           positionPlan = source.planComponentPositions(captureBlocks);
         } else if (positionPlan.status() == Status.PENDING) {
-          positionPlan.advance(1);
+          if (positionPlan.advance(1).status() == Status.REJECTED) {
+            status = Status.REJECTED;
+          }
         } else {
-          candidates = ports(source, captureBlocks, positionPlan);
+          blockTypes = null;
         }
         return;
       }
-      if (!candidates.hasNext()) {
+      Port port;
+      if (positionPlan != null && positionPlan.hasNext()) {
+        port = portAt(positionPlan.next());
+      } else if (candidates != null && candidates.hasNext()) {
+        port = candidates.next();
+      } else {
         capturing = false;
         if (positionPlan != null) {
           positionPlan.close();
           positionPlan = null;
           captureBlocks = null;
-          blockTypes = null;
         }
         candidates = Collections.emptyIterator();
         if (!output) {
@@ -415,7 +411,6 @@ public final class KeyedRecipeExecution {
         }
         return;
       }
-      var port = candidates.next();
       var address = port == null ? null : port.address();
       if (address != null) {
         var previous = distinct.putIfAbsent(address, port);

@@ -4,10 +4,10 @@ import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.lw.modularmachine.api.recipe.RecipeSelectors;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
-import com.google.gson.JsonObject;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.structure.CompiledStructure;
+import com.lw.modularmachine.machine.structure.StructureRoles;
 import java.lang.ref.WeakReference;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -36,7 +36,7 @@ final class FrozenRecipeBindings {
   private final Map<String, Integer> dynamicLengths;
   private final PatternRunSources.Binding patternSource;
   private final Set<PortKind> patternInputs;
-  private volatile WeakReference<CompiledStructure> verifiedPattern;
+  private volatile WeakReference<StructureRoles> verifiedRoles;
 
   FrozenRecipeBindings(CompoundTag source) {
     if (source.contains("component_selectors") && !source.contains("component_selectors", Tag.TAG_COMPOUND)) {
@@ -150,21 +150,20 @@ final class FrozenRecipeBindings {
     return ticket.inputGroupsMatch(logicalInputGroups);
   }
 
-  void validateResources(JsonObject declaration, RecipeSelectors selectors, ChemicalRecipeData chemicals) {
+  void validateResources(CompoundTag declaration, RecipeSelectors selectors, ChemicalRecipeData chemicals) {
     var available = availableSelectors();
-    if (declaration.has("triggered_resources")) {
-      for (var value : declaration.getAsJsonArray("triggered_resources")) {
-        var row = value.getAsJsonObject();
+    if (declaration.contains("triggered_resources")) {
+      for (var value : declaration.getList("triggered_resources", Tag.TAG_COMPOUND)) {
+        var row = (CompoundTag) value;
         requirePort(
             available,
             PortKind.valueOf(
-                row.get("resource").getAsString().toUpperCase(Locale.ROOT) + "_" + row.get("io").getAsString()
+                row.getString("resource").toUpperCase(Locale.ROOT) + "_" + row.getString("io")
                     .toUpperCase(Locale.ROOT)),
-            row.has("selector") ? row.get("selector").getAsString() : "");
+            row.getString("selector"));
       }
     }
-    if (!declaration.getAsJsonArray("inputs").isEmpty() && !available.containsKey(PortKind.ITEM_INPUT)
-        || hasRequiredOutputs(declaration, "outputs") && !available.containsKey(PortKind.ITEM_OUTPUT)) {
+    if (hasRequiredOutputs(declaration) && !available.containsKey(PortKind.ITEM_OUTPUT)) {
       throw new IllegalArgumentException("Item requirements lack logical item ports");
     }
     chemicals.inputs().forEach(value -> requirePort(available, PortKind.CHEMICAL_INPUT, value.selector()));
@@ -174,15 +173,15 @@ final class FrozenRecipeBindings {
     chemicals.perTickOutputs().forEach(value -> requirePort(available, PortKind.CHEMICAL_OUTPUT, value.selector()));
     requireFluidPorts(available, declaration, "fluid_inputs", PortKind.FLUID_INPUT, selectors.fluidInput());
     requireFluidPorts(available, declaration, "fluid_outputs", PortKind.FLUID_OUTPUT, selectors.fluidOutput());
-    if (declaration.has("fluid_per_tick")) {
+    if (declaration.contains("fluid_per_tick")) {
       requirePort(available, PortKind.FLUID_INPUT, selectors.fluidPerTick());
     }
     requireFluidPorts(available, declaration, "fluid_per_tick_inputs", PortKind.FLUID_INPUT, selectors.fluidPerTick());
     requireFluidPorts(available, declaration, "fluid_per_tick_outputs", PortKind.FLUID_OUTPUT, "");
-    if (declaration.has("energy_per_tick") && declaration.get("energy_per_tick").getAsLong() > 0) {
+    if (declaration.getLong("energy_per_tick") > 0) {
       requirePort(available, PortKind.ENERGY_INPUT, selectors.energyInput());
     }
-    if (declaration.has("energy_output_per_tick") && declaration.get("energy_output_per_tick").getAsLong() > 0) {
+    if (declaration.getLong("energy_output_per_tick") > 0) {
       requirePort(available, PortKind.ENERGY_OUTPUT, selectors.energyOutput());
     }
   }
@@ -204,28 +203,20 @@ final class FrozenRecipeBindings {
     return available;
   }
 
-  private static boolean hasRequiredOutputs(JsonObject declaration, String field) {
-    if (!declaration.has(field)) {
-      return false;
-    }
-    for (var value : declaration.getAsJsonArray(field)) {
-      var row = value.getAsJsonObject();
-      if (!row.has("ignore_output_check") || !row.get("ignore_output_check").getAsBoolean()) {
+  private static boolean hasRequiredOutputs(CompoundTag declaration) {
+    for (var value : declaration.getList("outputs", Tag.TAG_COMPOUND)) {
+      if (!((CompoundTag) value).getBoolean("ignore_output_check")) {
         return true;
       }
     }
-
     return false;
   }
 
-  private static void requireFluidPorts(Map<PortKind, Set<String>> available, JsonObject declaration, String field, PortKind kind, String defaultSelector) {
-    if (declaration.has(field)) {
-      for (var value : declaration.getAsJsonArray(field)) {
-        var row = value.getAsJsonObject();
-        if (row.has("ignore_output_check") && row.get("ignore_output_check").getAsBoolean()) {
-          continue;
-        }
-        requirePort(available, kind, row.has("selector") ? row.get("selector").getAsString() : defaultSelector);
+  private static void requireFluidPorts(Map<PortKind, Set<String>> available, CompoundTag declaration, String field, PortKind kind, String defaultSelector) {
+    for (var value : declaration.getList(field, Tag.TAG_COMPOUND)) {
+      var row = (CompoundTag) value;
+      if (!row.getBoolean("ignore_output_check")) {
+        requirePort(available, kind, row.contains("selector") ? row.getString("selector") : defaultSelector);
       }
     }
   }
@@ -237,6 +228,10 @@ final class FrozenRecipeBindings {
   }
 
   boolean matchesDefinition(MachineDefinition definition, @Nullable List<Integer> recipePartIndices) {
+    return matchesDefinition(definition, recipePartIndices, null);
+  }
+
+  private boolean matchesDefinition(MachineDefinition definition, @Nullable List<Integer> recipePartIndices, @Nullable StructureRoles roles) {
     if (!dynamicLengths.equals(definition.dynamicLengths())) {
       return false;
     }
@@ -255,7 +250,8 @@ final class FrozenRecipeBindings {
     int size = recipePartIndices == null ? parts.size() : recipePartIndices.size();
     int ports = 0;
     for (int i = 0; i < size; i++) {
-      var part = parts.get(recipePartIndices == null ? i : recipePartIndices.get(i));
+      int index = recipePartIndices == null ? i : recipePartIndices.get(i);
+      var part = roles == null ? parts.get(index) : roles.part(index);
       var kind = part.rule().port();
       if (kind == null) {
         continue;
@@ -269,15 +265,20 @@ final class FrozenRecipeBindings {
   }
 
   boolean matchesPattern(CompiledStructure pattern) {
-    var previous = verifiedPattern;
-    if (previous != null && previous.get() == pattern) {
+    return componentSelectors.equals(pattern.componentSelectorBindings())
+        && matchesDefinition(pattern.definition, pattern.recipePartIndices());
+  }
+
+  boolean matchesPattern(CompiledStructure pattern, StructureRoles roles) {
+    var previous = verifiedRoles;
+    if (previous != null && previous.get() == roles) {
       return true;
     }
-    if (!componentSelectors.equals(pattern.componentSelectorBindings())
-        || !matchesDefinition(pattern.definition, pattern.recipePartIndices())) {
+    if (!componentSelectors.equals(roles.bindings())
+        || !matchesDefinition(pattern.definition, pattern.recipePartIndices(), roles)) {
       return false;
     }
-    verifiedPattern = new WeakReference<>(pattern);
+    verifiedRoles = new WeakReference<>(roles);
     return true;
   }
 

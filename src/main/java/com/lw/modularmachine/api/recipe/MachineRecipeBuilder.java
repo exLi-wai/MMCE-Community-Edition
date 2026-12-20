@@ -6,9 +6,7 @@ import com.lw.modularmachine.api.recipe.resource.environment.ConstellationRecipe
 import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRecipeData;
 import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRequirement;
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
-import com.google.gson.JsonObject;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.resource.data.ItemRecipeData;
 import com.lw.modularmachine.machine.recipe.resource.data.FluidRecipeData;
 import com.lw.modularmachine.machine.recipe.resource.data.EnergyRecipeData;
@@ -30,8 +28,8 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import java.util.Optional;
 
 /**
- * Builds original machine-recipe declarations for Java registration, adapters
- * and data generation.
+ * Builds original machine-recipe declarations for Java registration and
+ * adapters.
  */
 public final class MachineRecipeBuilder {
   private final ResourceLocation id;
@@ -341,7 +339,8 @@ public final class MachineRecipeBuilder {
   public MachineRecipeBuilder auraOutput(WorldPoolRecipeData.Claim output) {
     return setResource(
         RecipeResourceDefinitions.AURA_WORLD,
-        new WorldPoolRecipeData(Optional.empty(), Optional.of(output)));
+        new WorldPoolRecipeData(Optional.empty(), Optional.of(output))
+    );
   }
 
   public MachineRecipeBuilder will(WorldPoolRecipeData declaration) {
@@ -425,15 +424,18 @@ public final class MachineRecipeBuilder {
     putResource(
         resources,
         RecipeResourceDefinitions.FLUID,
-        () -> new FluidRecipeData(fluidInputs, fluidOutputs, fluidPerTickInputs, fluidPerTickOutputs));
+        () -> new FluidRecipeData(fluidInputs, fluidOutputs, fluidPerTickInputs, fluidPerTickOutputs)
+    );
     putResource(
         resources,
         RecipeResourceDefinitions.ENERGY,
-        () -> new EnergyRecipeData(energyPerTick, energyOutputPerTick));
+        () -> new EnergyRecipeData(energyPerTick, energyOutputPerTick)
+    );
     putResource(
         resources,
         RecipeResourceDefinitions.CHEMICAL,
-        () -> new ChemicalRecipeData(chemicalInputs, chemicalOutputs, chemicalPerTick, chemicalPerTickOutputs));
+        () -> new ChemicalRecipeData(chemicalInputs, chemicalOutputs, chemicalPerTick, chemicalPerTickOutputs)
+    );
     resources.putAll(resourceDeclarations);
     var declaration = new MachineRecipeDeclaration(
         machine,
@@ -450,23 +452,11 @@ public final class MachineRecipeBuilder {
         new IngredientArrayData(ingredientInputs),
         TriggeredResourceData.NONE,
         modifiers,
-        false);
+        false
+    );
 
     return MachineRecipeCompiler.capture(declaration, registries);
 
-  }
-
-  /**
-   * Exports a validated data-pack resource with its original modifiers and
-   * optional defaults.
-   */
-  public JsonObject toJson(HolderLookup.Provider registries) {
-    if (!id.getPath().startsWith("mmcece/")) {
-      throw new IllegalArgumentException("Machine recipe data-pack IDs must use data/<namespace>/recipe/mmcece/");
-    }
-    var declaration = build(registries);
-    MachineRecipeCompiler.compile(declaration);
-    return MachineRecipeJson.encode(declaration, registries);
   }
 
   private <D> void putResource(Map<ResourceLocation, RecipeResources.Entry<?>> resources, RecipeResourceType<D> type, Supplier<D> fallback) {

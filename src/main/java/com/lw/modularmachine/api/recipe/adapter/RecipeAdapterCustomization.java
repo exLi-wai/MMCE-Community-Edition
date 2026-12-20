@@ -1,7 +1,9 @@
 package com.lw.modularmachine.api.recipe.adapter;
 
-import com.google.gson.JsonElement;
-import com.mojang.serialization.JsonOps;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.NbtOps;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.Codec;
 import net.minecraft.world.item.ItemStack;
@@ -144,7 +146,7 @@ public record RecipeAdapterCustomization(
    * matcher cardinality.
    */
   public void validateCaptureSize(HolderLookup.Provider registries) {
-    var ops = registries.createSerializationContext(JsonOps.INSTANCE);
+    var ops = registries.createSerializationContext(NbtOps.INSTANCE);
     for (var rows : List
         .of(fluidInputs, fluidOutputs, fluidPerTickInputs, fluidPerTickOutputs, fluidPerTick.stream().toList())) {
       for (var row : rows) {
@@ -180,23 +182,23 @@ public record RecipeAdapterCustomization(
   private static final class ComponentBudget {
     private long length;
 
-    void include(JsonElement value) {
-      if (value.isJsonObject()) {
-        for (var field : value.getAsJsonObject().entrySet()) {
-          if (field.getKey().equals("components")) {
-            length = Math.addExact(length, field.getValue().toString().length());
+    void include(Tag value) {
+      if (value instanceof CompoundTag object) {
+        for (var key : object.getAllKeys()) {
+          if (key.equals("components")) {
+            length = Math.addExact(length, object.get(key).toString().length());
             requireSize(length);
           } else {
-            include(field.getValue());
+            include(object.get(key));
           }
         }
-      } else if (value.isJsonArray()) {
-        value.getAsJsonArray().forEach(this::include);
+      } else if (value instanceof ListTag list) {
+        list.forEach(this::include);
       }
     }
   }
 
-  private static <T> int encodedSize(Codec<T> codec, DynamicOps<JsonElement> ops, T value) {
+  private static <T> int encodedSize(Codec<T> codec, DynamicOps<Tag> ops, T value) {
     return codec.encodeStart(ops, value).getOrThrow().toString().length();
   }
 

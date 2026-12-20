@@ -12,13 +12,14 @@ import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.Re
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
+import com.lw.modularmachine.machine.structure.StructureRoles;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;
+import com.lw.modularmachine.block.MachinePortBlock;
 import java.util.AbstractList;
 import java.util.HashMap;
 import java.util.Objects;
-import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.Iterator;
 import java.util.Collections;
@@ -67,9 +68,13 @@ public final class RecipeExecutionTicket {
     }
     private final Map<BlockPos, SlotImages> itemPorts = new HashMap<>();
     private StructureService.Registration itemRegistration;
+    private long itemRevision;
     private long tick = Long.MIN_VALUE;
 
     public void beginTick(long now) {
+      if (itemRegistration != null && itemRevision != itemRegistration.verifier.revision()) {
+        clear();
+      }
       if (tick != now) {
         tickets.clear();
         outputTickets.clear();
@@ -109,9 +114,10 @@ public final class RecipeExecutionTicket {
     }
 
     ItemStack[] itemImages(StructureService.Registration registration, MachinePortBlockEntity port) {
-      if (itemRegistration != registration) {
+      if (itemRegistration != registration || itemRevision != registration.verifier.revision()) {
         itemPorts.clear();
         itemRegistration = registration;
+        itemRevision = registration.verifier.revision();
       }
       int size = port.inventory().getSlots();
       var pos = port.getBlockPos();
@@ -607,35 +613,56 @@ public final class RecipeExecutionTicket {
    */
   public String componentSelector(BlockPos position) {
     requireServerThread();
-    return proof.registration.pattern.componentSelector(position);
+    return proof.roles.selector(position);
   }
 
   public Map<String, String> componentSelectorBindings() {
     requireServerThread();
-    return proof.registration.pattern.componentSelectorBindings();
+    return proof.roles.bindings();
   }
 
-  public Iterator<BlockPos> componentPositionCandidates(Block block) {
-    requireServerThread();
-    var pattern = proof.registration.pattern;
-    var indices = pattern.componentIndices(Set.of(block));
-    if (!indices.isEmpty()) {
-      return indices.stream().map(pattern::position).iterator();
+  /** A position scan needs the structure proof, but no captured port contents. */
+  private record ComponentView(
+      StructureService.StructureSubject owner,
+      StructureService.Registration registration,
+      long revision,
+      StructureRoles roles,
+      ServerLevel level) {
+    private ComponentView(RecipeTicketProof proof) {
+      this(proof.owner, proof.registration, proof.structureRevision, proof.roles, proof.level);
     }
-    return recipePortPositions(Set.of(block)).iterator();
+
+    private boolean current() {
+      ServerThreadGuard.require(level, "Recipe resource access");
+      return owner.structureRegistration() == registration
+          && registration.verifier.revision() == revision
+          && registration.roles() == roles
+          && registration.verifier.canCommit();
+    }
+
+    private void addMatchingPosition(Set<BlockPos> positions, int index, Set<? extends Block> blocks) {
+      var position = registration.pattern.position(index);
+      var chunk = level.getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
+      if (chunk != null) {
+        var block = chunk.getBlockState(position).getBlock();
+        if (blocks.contains(block) && roles.permits(index, block)) {
+          positions.add(position);
+        }
+      }
+    }
+  }
+
+  /**
+   * Visit one exact-block candidate per work unit, including inactive
+   * replacements. Use planComponentPositions for ordered sets and typed port
+   * fallback.
+   */
+  public Iterator<Optional<BlockPos>> indexedComponentCandidates(Block block) {
+    return new ComponentView(proof).current() ? proof.roles.indexedCandidates(block) : Collections.emptyIterator();
   }
 
   public Iterator<BlockPos> componentPositionCandidates(Set<? extends Block> blocks) {
-    requireServerThread();
-    var pattern = proof.registration.pattern;
-    var sources = blocks.stream().map(block -> pattern.componentIndices(Set.of(block)).iterator()).toList();
-    var positions = new ArrayList<BlockPos>();
-    sources.forEach(source -> source.forEachRemaining(index -> positions.add(pattern.position(index))));
-    if (positions.isEmpty()) {
-      return recipePortPositions(blocks).iterator();
-    }
-    positions.sort(Comparator.naturalOrder());
-    return positions.iterator();
+    return componentPositions(blocks).iterator();
   }
 
   /**
@@ -644,23 +671,23 @@ public final class RecipeExecutionTicket {
    */
   public ComponentPositionPlanning planComponentPositions(Set<? extends Block> blocks) {
     requireServerThread();
-    return new ComponentPositionPlanning(this, blocks);
+    return new ComponentPositionPlanning(new ComponentView(proof), blocks);
   }
 
   public static final class ComponentPositionPlanning implements RecipeResourcePlanning, Iterator<BlockPos> {
-    private RecipeExecutionTicket ticket;
+    private ComponentView view;
     private Set<? extends Block> blocks;
     private Iterator<? extends Block> blockTypes;
-    private Iterator<Integer> indices = Collections.emptyIterator();
+    private Iterator<Optional<BlockPos>> candidates = Collections.emptyIterator();
     private Iterator<Integer> fallback = Collections.emptyIterator();
     private final TreeSet<BlockPos> positions = new TreeSet<>();
     private Status status = Status.PENDING;
     private boolean indexed = true;
-    private boolean foundIndexed;
+    private boolean needsFallback;
     private boolean closed;
 
-    private ComponentPositionPlanning(RecipeExecutionTicket ticket, Set<? extends Block> blocks) {
-      this.ticket = ticket;
+    private ComponentPositionPlanning(ComponentView view, Set<? extends Block> blocks) {
+      this.view = view;
       this.blocks = Set.copyOf(blocks);
       blockTypes = this.blocks.iterator();
     }
@@ -678,7 +705,10 @@ public final class RecipeExecutionTicket {
       if (closed) {
         return new Progress(status, 0);
       }
-      ticket.requireServerThread();
+      if (!view.current()) {
+        status = Status.REJECTED;
+        return new Progress(status, 0);
+      }
       int used = 0;
       while (status == Status.PENDING && used < budget) {
         step();
@@ -688,20 +718,18 @@ public final class RecipeExecutionTicket {
     }
 
     private void step() {
-      var pattern = ticket.proof.registration.pattern;
       if (indexed) {
-        if (indices.hasNext()) {
-          positions.add(pattern.position(indices.next()));
-          foundIndexed = true;
+        if (candidates.hasNext()) {
+          candidates.next().ifPresent(positions::add);
         } else if (blockTypes.hasNext()) {
-          indices = pattern.componentIndices(Set.of(blockTypes.next())).iterator();
-        } else if (foundIndexed) {
+          var block = blockTypes.next();
+          needsFallback |= block instanceof MachinePortBlock;
+          candidates = view.roles.indexedCandidates(block);
+        } else if (!needsFallback) {
           status = Status.READY;
         } else {
-          // Preserve the original fallback rule: native logical ports are only
-          // considered when no indexed block alternative exists for the set.
           indexed = false;
-          fallback = pattern.recipePartIndices().iterator();
+          fallback = view.registration.pattern.recipePartIndices().iterator();
         }
         return;
       }
@@ -710,14 +738,10 @@ public final class RecipeExecutionTicket {
         return;
       }
       int index = fallback.next();
-      if (pattern.definition.parts().get(index).rule().port() == null) {
+      if (view.roles.part(index).rule().port() == null) {
         return;
       }
-      var position = pattern.position(index);
-      var chunk = ticket.proof.level.getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
-      if (chunk != null && blocks.contains(chunk.getBlockState(position).getBlock())) {
-        positions.add(position);
-      }
+      view.addMatchingPosition(positions, index, blocks);
     }
 
     @Override
@@ -746,10 +770,10 @@ public final class RecipeExecutionTicket {
     public void close() {
       if (!closed) {
         closed = true;
-        ticket = null;
+        view = null;
         blocks = Set.of();
         blockTypes = Collections.emptyIterator();
-        indices = Collections.emptyIterator();
+        candidates = Collections.emptyIterator();
         fallback = Collections.emptyIterator();
         positions.clear();
       }
@@ -757,44 +781,21 @@ public final class RecipeExecutionTicket {
   }
 
   public List<BlockPos> componentPositions(Set<? extends Block> blocks) {
-    requireServerThread();
-    if (blocks.isEmpty()) {
+    var view = new ComponentView(proof);
+    if (!view.current() || blocks.isEmpty()) {
       return List.of();
     }
-    var pattern = proof.registration.pattern;
-    var positions = new ArrayList<BlockPos>();
-    for (int index : pattern.componentIndices(blocks)) {
-      var position = pattern.position(index);
-      var chunk = proof.level.getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
-      if (chunk != null && blocks.contains(chunk.getBlockState(position).getBlock())) {
-        positions.add(position);
+    var positions = new TreeSet<BlockPos>();
+    for (int index : proof.registration.pattern.componentIndices(blocks)) {
+      view.addMatchingPosition(positions, index, blocks);
+    }
+    if (blocks.stream().anyMatch(MachinePortBlock.class::isInstance)) {
+      for (int index : proof.registration.pattern.recipePartIndices()) {
+        if (proof.roles.part(index).rule().port() != null) {
+          view.addMatchingPosition(positions, index, blocks);
+        }
       }
     }
-    if (positions.isEmpty()) {
-      positions.addAll(recipePortPositions(blocks));
-    }
-    return List.copyOf(positions);
-  }
-
-  /**
-   * Core port parts intentionally have no block alternatives in the compiled
-   * structure.
-   */
-  private List<BlockPos> recipePortPositions(Set<? extends Block> blocks) {
-    var pattern = proof.registration.pattern;
-    var positions = new ArrayList<BlockPos>();
-    for (int index : pattern.recipePartIndices()) {
-      var part = pattern.definition.parts().get(index);
-      if (part.rule().port() == null) {
-        continue;
-      }
-      var position = pattern.position(index);
-      var chunk = proof.level.getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
-      if (chunk != null && blocks.contains(chunk.getBlockState(position).getBlock())) {
-        positions.add(position);
-      }
-    }
-    positions.sort(Comparator.naturalOrder());
     return List.copyOf(positions);
   }
 

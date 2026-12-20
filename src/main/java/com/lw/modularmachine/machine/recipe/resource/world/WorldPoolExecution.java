@@ -165,7 +165,8 @@ public final class WorldPoolExecution {
 
     private CoverageCapture coverage(Coverage coverage) {
       var block = blocks.select().apply(output, coverage.multichunk());
-      var positions = block == null ? List.<BlockPos>of().iterator() : ticket.componentPositionCandidates(block);
+      Iterator<Optional<BlockPos>> positions = block == null ? Collections.emptyIterator() : ticket
+          .indexedComponentCandidates(block);
       return new CoverageCapture(
           positions,
           coverage.radius(),
@@ -202,7 +203,7 @@ public final class WorldPoolExecution {
   }
 
   private static final class CoverageCapture {
-    private final Iterator<BlockPos> hatches;
+    private final Iterator<Optional<BlockPos>> hatches;
     private final int radius;
     private final Predicate<BlockPos> matches;
     private final Map<Long, BlockPos> positions = new LinkedHashMap<>();
@@ -212,7 +213,7 @@ public final class WorldPoolExecution {
     private int offsetZ;
     private boolean overflow;
 
-    private CoverageCapture(Iterator<BlockPos> positions, int radius, Predicate<BlockPos> matches) {
+    private CoverageCapture(Iterator<Optional<BlockPos>> positions, int radius, Predicate<BlockPos> matches) {
       hatches = positions;
       this.radius = radius;
       this.matches = matches;
@@ -224,8 +225,8 @@ public final class WorldPoolExecution {
 
     private void step() {
       if (hatch == null) {
-        var next = hatches.next();
-        if (!matches.test(next)) {
+        var next = hatches.next().orElse(null);
+        if (next == null || !matches.test(next)) {
           return;
         }
         if (centers.add(ChunkPos.asLong(next))) {

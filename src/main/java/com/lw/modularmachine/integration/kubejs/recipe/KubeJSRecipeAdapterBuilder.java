@@ -24,7 +24,6 @@ import com.lw.modularmachine.machine.recipe.ingredient.ItemStackSnapshots;
 import com.lw.modularmachine.machine.recipe.RecipeDeclarationSnapshots;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.lw.modularmachine.machine.recipe.adapter.compilation.RecipeAdapterNativeResources;
-import com.mojang.serialization.JsonOps;
 import dev.latvian.mods.rhino.Context;
 import dev.latvian.mods.rhino.util.HideFromJS;
 import java.math.BigDecimal;
@@ -1443,14 +1442,7 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
       throw owner.reject("Recipe adapter fluid requirement must not be empty");
     }
     try {
-      var ops = registries().createSerializationContext(JsonOps.INSTANCE);
-      var encoded = FluidStack.CODEC.encodeStart(ops, fluid).getOrThrow();
-      var captured = FluidStack.CODEC.parse(ops, encoded.deepCopy()).getOrThrow();
-      if (!FluidStack.matches(fluid, captured)) {
-        throw owner.reject("Lossy fluid components cannot be used in an adapter");
-      }
-
-      return new FluidRequirement(captured, 1);
+      return new FluidRequirement(fluid, 1).capture(registries());
     } catch (RuntimeException invalid) {
       throw owner.reject("Invalid recipe adapter fluid: " + invalid.getMessage());
     }

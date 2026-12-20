@@ -1,8 +1,0 @@
-{
-  "type": "mmcece:machine",
-  "machine": "mmcece:test_recipe_fluid_output",
-  "duration": 1,
-  "inputs": [{"stack": {"id": "minecraft:chorus_fruit"}, "amount": 1}],
-  "outputs": [{"stack": {"id": "minecraft:iron_ingot"}, "amount": 1}],
-  "fluid_outputs": [{"id": "minecraft:water", "amount": 40}]
-}

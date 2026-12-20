@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.google.gson.JsonArray;
@@ -48,7 +48,9 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Startup sampling yields before the same original resource/run transaction. */
+/**
+ * Startup sampling yields before the same original resource/run transaction.
+ */
 @EventBusSubscriber(modid = "mmcece")
 @GameTestHolder("mmcece_startup_fluid_budgeted")
 @PrefixGameTestTemplate(false)
@@ -59,7 +61,8 @@ public final class StartupFluidBudgetGameTests {
   private static final ResourceLocation MACHINE = ResourceLocation.parse("mmcece:test_startup_fluid_budgeted");
   private static final ResourceLocation RECIPE = ResourceLocation.parse("mmcece_test:startup_fluid_budgeted");
   private static final ResourceLocation MODIFIER = ResourceLocation.parse("mmcece_test:startup_fluid_callback_once");
-  private static final ResourceLocation WEIGHTED_MODIFIER = ResourceLocation.parse("mmcece_test:startup_weighted_callback_once");
+  private static final ResourceLocation WEIGHTED_MODIFIER = ResourceLocation
+      .parse("mmcece_test:startup_weighted_callback_once");
   private static final int ROWS = 65;
   private static final int WORK = 64;
   private static final long SEED = 918273;
@@ -74,7 +77,7 @@ public final class StartupFluidBudgetGameTests {
   @SubscribeEvent
   public static void register(RegisterMachineRecipesEvent event) {
     if (List.of(System.getProperty("neoforge.enabledGameTestNamespaces", "").split(",")).contains(NAMESPACE)) {
-      event.add(RECIPE, MachineRecipeJson.decode(declaration(false), event.registries()));
+      event.add(RECIPE, RecipeTestDefinitions.decode(declaration(false), event.registries()));
     }
   }
 
@@ -103,7 +106,8 @@ public final class StartupFluidBudgetGameTests {
     checked(helper, () -> {
       var fixture = build(helper, false);
       var ticket = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
-      var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(declaration(true), helper.getLevel().registryAccess()));
+      var recipe = MachineRecipeCompiler
+          .compile(RecipeTestDefinitions.decode(declaration(true), helper.getLevel().registryAccess()));
       var callbacks = new AtomicInteger();
       RecipeItemCallbackService.registerModifier(MODIFIER, (context, item) -> {
         callbacks.incrementAndGet();
@@ -111,25 +115,37 @@ public final class StartupFluidBudgetGameTests {
       });
       try {
         var context = RecipeItemPreparation.context(ticket, RECIPE, Optional.empty(), 8);
-        var draft = FrozenRecipeFactory.beginPrepare(RECIPE, recipe, ticket.definitionEpoch(),
-            helper.getLevel().registryAccess(), ticket.allPorts(), helper.getLevel().getGameTime(),
-            UpgradeSnapshot.identity(0), InputGroup.SHARED, 8, Map.of(), context);
+        var draft = FrozenRecipeFactory.beginPrepare(
+            RECIPE,
+            recipe,
+            ticket.definitionEpoch(),
+            helper.getLevel().registryAccess(),
+            ticket.allPorts(),
+            helper.getLevel().getGameTime(),
+            UpgradeSnapshot.identity(0),
+            InputGroup.SHARED,
+            8,
+            Map.of(),
+            context);
         UUID id = draft.runId();
-        helper.assertTrue(callbacks.get() == 0 && draft.randomSeed() == SEED,
+        helper.assertTrue(
+            callbacks.get() == 0 && draft.randomSeed() == SEED,
             "Startup construction invoked callbacks before receiving owner work");
         expectExecutionUnavailable(helper, draft);
-        helper.assertTrue(draft.advance(0) == 0 && !draft.complete() && callbacks.get() == 0,
+        helper.assertTrue(
+            draft.advance(0) == 0 && !draft.complete() && callbacks.get() == 0,
             "Zero work advanced startup preparation or invoked callbacks");
         expectIncomplete(helper, draft);
         int used = 0;
         while (!draft.complete() && used < 2048) {
-          helper.assertTrue(draft.advance(1) == 1 && draft.runId().equals(id)
-                  && draft.randomSeed() == SEED && callbacks.get() <= 1,
+          helper.assertTrue(
+              draft.advance(1) == 1 && draft.runId().equals(id) && draft.randomSeed() == SEED && callbacks.get() <= 1,
               "Startup continuation reopened work, callbacks, identity or random seed");
           if (callbacks.get() == 0) {
             expectExecutionUnavailable(helper, draft);
           } else {
-            helper.assertTrue(draft.run().runId().equals(id) && draft.run().randomSeed() == SEED,
+            helper.assertTrue(
+                draft.run().runId().equals(id) && draft.run().randomSeed() == SEED,
                 "Prepared execution changed the single startup identity or random seed");
           }
           used++;
@@ -138,12 +154,15 @@ public final class StartupFluidBudgetGameTests {
           }
           assertResources(helper, fixture, 0, 0);
         }
-        helper.assertTrue(draft.complete() && used > ROWS * 8,
+        helper.assertTrue(
+            draft.complete() && used > ROWS * 8,
             "Startup draw/decode continuation failed to finish or charged an entire run as one work");
         var prepared = draft.result();
-        helper.assertTrue(prepared.run().runId().equals(id)
+        helper.assertTrue(
+            prepared.run().runId().equals(id)
                 && prepared.fluidInputClaims().stream().mapToInt(row -> row.stack().getAmount()).sum() == sampled(8)
-                && draft.advance(1) == 0 && callbacks.get() == 1,
+                && draft.advance(1) == 0
+                && callbacks.get() == 1,
             "Completed startup claims differ from the original independent INPUT stream");
         draft.close();
         boolean refused = false;
@@ -152,7 +171,8 @@ public final class StartupFluidBudgetGameTests {
         } catch (IllegalStateException expected) {
           refused = true;
         }
-        helper.assertTrue(refused && prepared.run().runId().equals(id),
+        helper.assertTrue(
+            refused && prepared.run().runId().equals(id),
             "Closing the detached draft exposed scratch or changed its already published value");
       } finally {
         RecipeItemCallbackService.removeModifier(MODIFIER);
@@ -166,7 +186,8 @@ public final class StartupFluidBudgetGameTests {
     checked(helper, () -> {
       var fixture = build(helper, false);
       var ticket = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
-      var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(declaration(true), helper.getLevel().registryAccess()));
+      var recipe = MachineRecipeCompiler
+          .compile(RecipeTestDefinitions.decode(declaration(true), helper.getLevel().registryAccess()));
       var callbacks = new AtomicInteger();
       RecipeItemCallbackService.registerModifier(MODIFIER, (context, item) -> {
         callbacks.incrementAndGet();
@@ -174,16 +195,28 @@ public final class StartupFluidBudgetGameTests {
       });
       try {
         var context = RecipeItemPreparation.context(ticket, RECIPE, Optional.empty(), 8);
-        try (var draft = FrozenRecipeFactory.beginPrepare(RECIPE, recipe, ticket.definitionEpoch(),
-            helper.getLevel().registryAccess(), ticket.allPorts(), helper.getLevel().getGameTime(),
-            UpgradeSnapshot.identity(0), InputGroup.SHARED, 8, Map.of(), context)) {
-          helper.assertTrue(draft.advance(0) == 0 && !draft.complete() && callbacks.get() == 0,
+        try (var draft = FrozenRecipeFactory.beginPrepare(
+            RECIPE,
+            recipe,
+            ticket.definitionEpoch(),
+            helper.getLevel().registryAccess(),
+            ticket.allPorts(),
+            helper.getLevel().getGameTime(),
+            UpgradeSnapshot.identity(0),
+            InputGroup.SHARED,
+            8,
+            Map.of(),
+            context)) {
+          helper.assertTrue(
+              draft.advance(0) == 0 && !draft.complete() && callbacks.get() == 0,
               "A zero-work native startup visit invoked callbacks or published an execution");
           expectExecutionUnavailable(helper, draft);
-          helper.assertTrue(draft.advance(1) == 1 && callbacks.get() == 0 && draft.callbacksCurrent(),
+          helper.assertTrue(
+              draft.advance(1) == 1 && callbacks.get() == 0 && draft.callbacksCurrent(),
               "Native definition setup invoked output callbacks before row preparation completed");
           RecipeItemCallbackService.invalidateModifier(MODIFIER);
-          helper.assertTrue(!draft.callbacksCurrent() && draft.advance(0) == 0,
+          helper.assertTrue(
+              !draft.callbacksCurrent() && draft.advance(0) == 0,
               "A zero-work visit revived an obsolete native callback generation");
           boolean stale = false;
           try {
@@ -191,7 +224,8 @@ public final class StartupFluidBudgetGameTests {
           } catch (UpgradeRecipeCheckHandlers.StaleException expected) {
             stale = true;
           }
-          helper.assertTrue(stale && callbacks.get() == 0 && !draft.complete(),
+          helper.assertTrue(
+              stale && callbacks.get() == 0 && !draft.complete(),
               "Native startup invoked a stale callback or published a partially upgraded definition");
           expectExecutionUnavailable(helper, draft);
           expectIncomplete(helper, draft);
@@ -211,29 +245,40 @@ public final class StartupFluidBudgetGameTests {
       helper.runAfterDelay(2, () -> checked(helper, () -> {
         settle(helper, fixture.owner());
         var ticket = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
-        var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(declaration(false), helper.getLevel().registryAccess()));
+        var recipe = MachineRecipeCompiler
+            .compile(RecipeTestDefinitions.decode(declaration(false), helper.getLevel().registryAccess()));
         var candidate = recipe.compile(RECIPE, helper.getLevel().registryAccess());
-        var catalog = RecipeCatalog.fromDefinitions(MACHINE, List.of(candidate), Map.of(RECIPE.toString(), recipe),
-            () -> true, null, List.of());
+        var catalog = RecipeCatalog.fromDefinitions(
+            MACHINE,
+            List.of(candidate),
+            Map.of(RECIPE.toString(), recipe),
+            () -> true,
+            null,
+            List.of());
         var plan = RecipeStartPlan.prepared(ticket, catalog, candidate, List.of(), List.of(), SEED, null);
         var progress = plan.prepareStarts(recipe, ticket, UpgradeSnapshot.identity(0), 1, 8, null, 0);
-        helper.assertTrue(!progress.complete() && progress.starts().isEmpty() && progress.workUsed() == 0,
+        helper.assertTrue(
+            !progress.complete() && progress.starts().isEmpty() && progress.workUsed() == 0,
             "Zero work exposed a partial frozen startup");
         int visits = 0;
         while (!progress.complete() && visits++ < 2048) {
           progress = plan.prepareStarts(recipe, ticket, UpgradeSnapshot.identity(0), 1, 8, null, 1);
-          helper.assertTrue(progress.workUsed() <= 1 && (progress.complete() || progress.starts().isEmpty()),
+          helper.assertTrue(
+              progress.workUsed() <= 1 && (progress.complete() || progress.starts().isEmpty()),
               "One-work startup progress exposed partial batch values or reopened its allowance");
           assertResources(helper, fixture, 0, 0);
         }
-        helper.assertTrue(progress.complete() && progress.starts().size() == 1 && visits > ROWS * 8,
+        helper.assertTrue(
+            progress.complete() && progress.starts().size() == 1 && visits > ROWS * 8,
             "The plan did not retain its complete startup draft across sampling visits");
         var first = progress.starts().getFirst();
         long tick = helper.getLevel().getGameTime();
         helper.runAfterDelay(1, () -> checked(helper, () -> {
           var fresh = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
           var rebound = plan.prepareStarts(recipe, fresh, UpgradeSnapshot.identity(0), 1, 8, null, 0);
-          helper.assertTrue(rebound.complete() && rebound.workUsed() == 0
+          helper.assertTrue(
+              rebound.complete()
+                  && rebound.workUsed() == 0
                   && rebound.starts().getFirst().run().runId().equals(first.run().runId())
                   && rebound.starts().getFirst().run().randomSeed() == SEED
                   && rebound.starts().getFirst().fluidInputClaims().equals(first.fluidInputClaims())
@@ -259,32 +304,49 @@ public final class StartupFluidBudgetGameTests {
       int full = ROWS * 8;
       fixture.feed().fluidTank().setFluid(new FluidStack(Fluids.WATER, full));
       var source = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
-      var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(declaration(false), helper.getLevel().registryAccess()));
-      var start = FrozenRecipeFactory.prepare(RECIPE, recipe, source.definitionEpoch(),
-          helper.getLevel().registryAccess(), source.allPorts(), helper.getLevel().getGameTime(),
-          UpgradeSnapshot.identity(0), InputGroup.SHARED, 8, Map.of(), null);
+      var recipe = MachineRecipeCompiler
+          .compile(RecipeTestDefinitions.decode(declaration(false), helper.getLevel().registryAccess()));
+      var start = FrozenRecipeFactory.prepare(
+          RECIPE,
+          recipe,
+          source.definitionEpoch(),
+          helper.getLevel().registryAccess(),
+          source.allPorts(),
+          helper.getLevel().getGameTime(),
+          UpgradeSnapshot.identity(0),
+          InputGroup.SHARED,
+          8,
+          Map.of(),
+          null);
       try (var planning = new StartupFluidAllocation.Planning(source, recipe, List.of(start), true)) {
         var progress = planning.advance(source, 0);
-        helper.assertTrue(progress.status() == StartupFluidAllocation.Status.PENDING
-                && progress.workUsed() == 0 && progress.debits().isEmpty(),
+        helper.assertTrue(
+            progress.status() == StartupFluidAllocation.Status.PENDING
+                && progress.workUsed() == 0
+                && progress.debits().isEmpty(),
             "Zero-work physical allocation exposed a partial startup debit");
         int visits = 0;
         while (progress.status() == StartupFluidAllocation.Status.PENDING && visits++ < 2048) {
           progress = planning.advance(source, 1);
-          helper.assertTrue(progress.workUsed() == 1
+          helper.assertTrue(
+              progress.workUsed() == 1
                   && (progress.status() == StartupFluidAllocation.Status.READY || progress.debits().isEmpty()),
               "Physical startup allocation reopened work or published incomplete deductions");
           assertResources(helper, fixture, full, 0);
         }
-        helper.assertTrue(progress.status() == StartupFluidAllocation.Status.READY && visits > ROWS
+        helper.assertTrue(
+            progress.status() == StartupFluidAllocation.Status.READY
+                && visits > ROWS
                 && progress.debits().stream().mapToInt(debit -> debit.amount().getAmount()).sum() == sampled(8)
                 && progress.debits().stream().allMatch(debit -> debit.port().identity() == fixture.feed()),
             "The completed physical reservation differs from the original sampled/exact selected demand");
         fixture.feed().fluidTank().setFluid(namedWater(full));
         var replaced = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
         var invalid = planning.advance(replaced, 0);
-        helper.assertTrue(invalid.status() == StartupFluidAllocation.Status.STALE
-                && invalid.workUsed() == 0 && invalid.debits().isEmpty()
+        helper.assertTrue(
+            invalid.status() == StartupFluidAllocation.Status.STALE
+                && invalid.workUsed() == 0
+                && invalid.debits().isEmpty()
                 && FluidStack.matches(fixture.feed().fluidTank().getFluid(), namedWater(full)),
             "A cached startup debit survived a fresh exact-component replacement or modified its new stock");
         assertResources(helper, fixture, full, 0);
@@ -313,12 +375,15 @@ public final class StartupFluidBudgetGameTests {
     checked(helper, () -> {
       var fixture = build(helper, false);
       var ticket = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
-      var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(weightedDeclaration(), helper.getLevel().registryAccess()));
+      var recipe = MachineRecipeCompiler
+          .compile(RecipeTestDefinitions.decode(weightedDeclaration(), helper.getLevel().registryAccess()));
       var ordinaryCallbacks = new AtomicInteger();
       var weightedRows = new ArrayList<Integer>();
       var weightedAmounts = new ArrayList<Long>();
       RecipeItemCallbackService.registerModifier(MODIFIER, (context, item) -> {
-        helper.assertTrue(context.row() == 0 && context.amount() == 1, "The original output callback changed its logical row");
+        helper.assertTrue(
+            context.row() == 0 && context.amount() == 1,
+            "The original output callback changed its logical row");
         ordinaryCallbacks.incrementAndGet();
         return item.copy();
       });
@@ -329,19 +394,36 @@ public final class StartupFluidBudgetGameTests {
       });
       try {
         var context = RecipeItemPreparation.context(ticket, RECIPE, Optional.empty(), 128);
-        try (var draft = FrozenRecipeFactory.beginPrepare(RECIPE, recipe, ticket.definitionEpoch(),
-            helper.getLevel().registryAccess(), ticket.allPorts(), helper.getLevel().getGameTime(),
-            UpgradeSnapshot.identity(0), InputGroup.SHARED, 128, Map.of(), context)) {
+        try (var draft = FrozenRecipeFactory.beginPrepare(
+            RECIPE,
+            recipe,
+            ticket.definitionEpoch(),
+            helper.getLevel().registryAccess(),
+            ticket.allPorts(),
+            helper.getLevel().getGameTime(),
+            UpgradeSnapshot.identity(0),
+            InputGroup.SHARED,
+            128,
+            Map.of(),
+            context)) {
           UUID id = draft.runId();
-          helper.assertTrue(draft.randomSeed() == SEED && draft.advance(0) == 0 && !draft.complete()
-                  && ordinaryCallbacks.get() == 0 && weightedRows.isEmpty(),
+          helper.assertTrue(
+              draft.randomSeed() == SEED
+                  && draft.advance(0) == 0
+                  && !draft.complete()
+                  && ordinaryCallbacks.get() == 0
+                  && weightedRows.isEmpty(),
               "Zero-work weighted startup published execution or ran callbacks");
           expectExecutionUnavailable(helper, draft);
           expectIncomplete(helper, draft);
           int work = 0;
           while (!draft.complete() && work < 5000) {
-            helper.assertTrue(draft.advance(0) == 0 && draft.advance(1) == 1
-                    && draft.runId().equals(id) && draft.randomSeed() == SEED && draft.callbacksCurrent(),
+            helper.assertTrue(
+                draft.advance(0) == 0
+                    && draft.advance(1) == 1
+                    && draft.runId().equals(id)
+                    && draft.randomSeed() == SEED
+                    && draft.callbacksCurrent(),
                 "Weighted startup refreshed identity, callback generation or its one-work allowance");
             work++;
             if (!draft.complete()) {
@@ -350,14 +432,22 @@ public final class StartupFluidBudgetGameTests {
             assertResources(helper, fixture, 0, 0);
           }
           long[] expected = originalWeightedAmounts(128);
-          helper.assertTrue(expected[0] == 0 && expected[1] > 0 && expected[2] > 0,
+          helper.assertTrue(
+              expected[0] == 0 && expected[1] > 0 && expected[2] > 0,
               "Weighted reference must exercise both live choices and the disabled choice");
-          helper.assertTrue(draft.complete() && work > 128 && ordinaryCallbacks.get() == 1
-                  && weightedRows.equals(List.of(1, 2)) && weightedAmounts.equals(List.of(expected[1], expected[2])),
+          helper.assertTrue(
+              draft.complete()
+                  && work > 128
+                  && ordinaryCallbacks.get() == 1
+                  && weightedRows.equals(List.of(1, 2))
+                  && weightedAmounts.equals(List.of(expected[1], expected[2])),
               "Weighted output callbacks were repeated or lost the selected output row and amount");
           var run = draft.result().run();
           var rows = run.definition().getList("outputs", Tag.TAG_COMPOUND);
-          helper.assertTrue(run.runId().equals(id) && run.randomSeed() == SEED && rows.size() == 3
+          helper.assertTrue(
+              run.runId().equals(id)
+                  && run.randomSeed() == SEED
+                  && rows.size() == 3
                   && rows.getCompound(0).getCompound("stack").getString("id").equals("minecraft:stone")
                   && rows.getCompound(0).getLong("amount") == 1
                   && rows.getCompound(1).getCompound("stack").getString("id").equals("minecraft:emerald")
@@ -366,7 +456,8 @@ public final class StartupFluidBudgetGameTests {
                   && rows.getCompound(2).getLong("amount") == expected[2]
                   && rows.getCompound(1).getBoolean("parallel_unaffected")
                   && rows.getCompound(2).getBoolean("parallel_unaffected")
-                  && !run.definition().contains("random_item_outputs") && draft.advance(1) == 0,
+                  && !run.definition().contains("random_item_outputs")
+                  && draft.advance(1) == 0,
               "Frozen weighted outputs changed original stream amounts, row order or fixed selected quantities");
           assertResources(helper, fixture, 0, 0);
         }
@@ -383,7 +474,8 @@ public final class StartupFluidBudgetGameTests {
     checked(helper, () -> {
       var fixture = build(helper, false);
       var ticket = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
-      var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(weightedDeclaration(), helper.getLevel().registryAccess()));
+      var recipe = MachineRecipeCompiler
+          .compile(RecipeTestDefinitions.decode(weightedDeclaration(), helper.getLevel().registryAccess()));
       var callbacks = new AtomicInteger();
       RecipeItemCallbackService.registerModifier(MODIFIER, (context, item) -> {
         callbacks.incrementAndGet();
@@ -395,28 +487,43 @@ public final class StartupFluidBudgetGameTests {
       });
       try {
         var context = RecipeItemPreparation.context(ticket, RECIPE, Optional.empty(), 128);
-        try (var draft = FrozenRecipeFactory.beginPrepare(RECIPE, recipe, ticket.definitionEpoch(),
-            helper.getLevel().registryAccess(), ticket.allPorts(), helper.getLevel().getGameTime(),
-            UpgradeSnapshot.identity(0), InputGroup.SHARED, 128, Map.of(), context)) {
-          helper.assertTrue(draft.advance(1) == 1 && !draft.complete() && draft.callbacksCurrent()
-                  && callbacks.get() == 0,
+        try (var draft = FrozenRecipeFactory.beginPrepare(
+            RECIPE,
+            recipe,
+            ticket.definitionEpoch(),
+            helper.getLevel().registryAccess(),
+            ticket.allPorts(),
+            helper.getLevel().getGameTime(),
+            UpgradeSnapshot.identity(0),
+            InputGroup.SHARED,
+            128,
+            Map.of(),
+            context)) {
+          helper.assertTrue(
+              draft.advance(1) == 1 && !draft.complete() && draft.callbacksCurrent() && callbacks.get() == 0,
               "Weighted startup did not remain unpublished before callback setup");
           expectExecutionUnavailable(helper, draft);
           RecipeItemCallbackService.invalidateModifier(WEIGHTED_MODIFIER);
-          helper.assertTrue(!draft.callbacksCurrent() && draft.advance(0) == 0,
+          helper.assertTrue(
+              !draft.callbacksCurrent() && draft.advance(0) == 0,
               "An invalidated callback generation remained current during weighted continuation");
           boolean stale = false;
           for (int work = 0; work < 5000 && !stale; work++) {
             try {
-              helper.assertTrue(draft.advance(1) == 1, "Stale weighted startup silently stopped without rejecting its generation");
+              helper.assertTrue(
+                  draft.advance(1) == 1,
+                  "Stale weighted startup silently stopped without rejecting its generation");
             } catch (UpgradeRecipeCheckHandlers.StaleException expected) {
               stale = true;
             }
-            helper.assertTrue(callbacks.get() == 0 && !draft.complete(),
+            helper.assertTrue(
+                callbacks.get() == 0 && !draft.complete(),
                 "A changed callback generation was invoked or published a startup result");
             assertResources(helper, fixture, 0, 0);
           }
-          helper.assertTrue(stale && callbacks.get() == 0, "Weighted continuation did not reject the obsolete callback generation");
+          helper.assertTrue(
+              stale && callbacks.get() == 0,
+              "Weighted continuation did not reject the obsolete callback generation");
           expectIncomplete(helper, draft);
           expectExecutionUnavailable(helper, draft);
         }
@@ -433,12 +540,24 @@ public final class StartupFluidBudgetGameTests {
       var fixture = build(helper, factory);
       helper.runAfterDelay(2, () -> checked(helper, () -> {
         settle(helper, fixture.owner());
-        helper.assertTrue(MachineRecipeService.catalogFor(fixture.owner()).orElseThrow().definition(RECIPE.toString()) != null,
+        helper.assertTrue(
+            MachineRecipeService.catalogFor(fixture.owner()).orElseThrow().definition(RECIPE.toString()) != null,
             "The real startup recipe was not published");
         if (factory) {
-          ((FactoryControllerBlockEntity) fixture.owner()).threadConfiguration().replaceThreads(List.of(new FactoryThreadState(
-              THREAD, MACHINE, RECIPE, true, 0, count, 0, FactoryThreadState.State.IDLE,
-              FactoryThreadState.Reason.NONE, 0, new UpgradeSnapshot(0, count, 1, 1, 1, 1, 1, 1))));
+          ((FactoryControllerBlockEntity) fixture.owner()).threadConfiguration().replaceThreads(
+              List.of(
+                  new FactoryThreadState(
+                      THREAD,
+                      MACHINE,
+                      RECIPE,
+                      true,
+                      0,
+                      count,
+                      0,
+                      FactoryThreadState.State.IDLE,
+                      FactoryThreadState.Reason.NONE,
+                      0,
+                      new UpgradeSnapshot(0, count, 1, 1, 1, 1, 1, 1))));
         }
         fixture.named().fluidTank().setFluid(namedWater(SENTINEL));
         fixture.other().fluidTank().setFluid(new FluidStack(Fluids.WATER, SENTINEL));
@@ -471,7 +590,8 @@ public final class StartupFluidBudgetGameTests {
 
   private static void pollCaller(GameTestHelper helper, Fixture fixture, int count, int instances, int full, int debit, int visits) {
     helper.runAfterDelay(1, () -> checked(helper, () -> {
-      helper.assertTrue(MachineConfig.RECIPE_OUTPUT_WORK.get() == WORK && MachineConfig.FACTORY_SEARCH_WORK.get() == WORK,
+      helper.assertTrue(
+          MachineConfig.RECIPE_OUTPUT_WORK.get() == WORK && MachineConfig.FACTORY_SEARCH_WORK.get() == WORK,
           "Startup continuation changed the original owner work allowance");
       var active = runs(fixture);
       if (active.isEmpty()) {
@@ -480,14 +600,17 @@ public final class StartupFluidBudgetGameTests {
         pollCaller(helper, fixture, count, instances, full, debit, visits + 1);
         return;
       }
-      helper.assertTrue(visits > 0 && active.size() == count
+      helper.assertTrue(
+          visits > 0
+              && active.size() == count
               && active.stream().allMatch(run -> run.parallelInstances() == instances && run.randomSeed() == SEED),
           "The actual startup caller skipped waiting or changed its frozen parallel/sample scope");
       assertResources(helper, fixture, full - debit, 0);
       var ids = active.stream().map(FrozenRecipeRun::runId).toList();
       helper.assertTrue(ids.stream().distinct().count() == count, "Independent factory starts share a run identity");
       helper.runAfterDelay(4, () -> checked(helper, () -> {
-        helper.assertTrue(runs(fixture).stream().map(FrozenRecipeRun::runId).toList().equals(ids),
+        helper.assertTrue(
+            runs(fixture).stream().map(FrozenRecipeRun::runId).toList().equals(ids),
             "A paid startup was recreated or removed before its long recipe completed");
         assertResources(helper, fixture, full - debit, 0);
         helper.succeed();
@@ -496,8 +619,8 @@ public final class StartupFluidBudgetGameTests {
   }
 
   private static List<FrozenRecipeRun> runs(Fixture fixture) {
-    return fixture.owner() instanceof FactoryControllerBlockEntity factory ? factory.runSet(THREAD).runs()
-        : ((MachineControllerBlockEntity) fixture.owner()).runningRecipe().stream().toList();
+    return fixture.owner() instanceof FactoryControllerBlockEntity factory ? factory.runSet(THREAD)
+        .runs() : ((MachineControllerBlockEntity) fixture.owner()).runningRecipe().stream().toList();
   }
 
   private static int sampled(int instances) {
@@ -551,7 +674,9 @@ public final class StartupFluidBudgetGameTests {
     return json;
   }
 
-  /** Original sequential stream, independent of the production sampling cursor. */
+  /**
+   * Original sequential stream, independent of the production sampling cursor.
+   */
   private static long[] originalWeightedAmounts(int instances) {
     var random = RandomSource.create(SEED ^ 0x696E677265646965L);
     double[] weights = {0, 0.75, 0.25};
@@ -608,16 +733,21 @@ public final class StartupFluidBudgetGameTests {
   }
 
   private static void assertResources(GameTestHelper helper, Fixture fixture, int feed, int items) {
-    helper.assertTrue(fixture.feed().fluidTank().getFluidAmount() == feed,
+    helper.assertTrue(
+        fixture.feed().fluidTank().getFluidAmount() == feed,
         "Startup preparation changed the exact selected Fluid balance: " + fixture.feed().fluidTank().getFluidAmount());
     var input = fixture.input().inventory().getStackInSlot(0);
-    helper.assertTrue(input.getCount() == items && (input.isEmpty() || input.is(Items.ECHO_SHARD)),
+    helper.assertTrue(
+        input.getCount() == items && (input.isEmpty() || input.is(Items.ECHO_SHARD)),
         "Startup preparation partially paid or repeated its ordinary item input");
-    helper.assertTrue(FluidStack.matches(fixture.named().fluidTank().getFluid(), namedWater(SENTINEL))
+    helper.assertTrue(
+        FluidStack.matches(fixture.named().fluidTank().getFluid(), namedWater(SENTINEL))
             && FluidStack.matches(fixture.other().fluidTank().getFluid(), new FluidStack(Fluids.WATER, SENTINEL)),
         "Startup borrowed another component identity or selector's stock");
     for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
-      helper.assertTrue(fixture.output().inventory().getStackInSlot(slot).isEmpty(), "Startup planning emitted final outputs");
+      helper.assertTrue(
+          fixture.output().inventory().getStackInSlot(slot).isEmpty(),
+          "Startup planning emitted final outputs");
     }
   }
 
@@ -630,9 +760,12 @@ public final class StartupFluidBudgetGameTests {
   private static Fixture build(GameTestHelper helper, boolean factory) {
     var level = helper.getLevel();
     var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-    level.setBlockAndUpdate(origin, factory
-        ? FactoryControllerBlock.withOrientation(MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY)
-        : MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+    level.setBlockAndUpdate(
+        origin,
+        factory ? FactoryControllerBlock.withOrientation(
+            MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(),
+            MachineOrientation.IDENTITY) : MachineControllerBlock
+                .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
     var ports = new ArrayList<MachinePortBlockEntity>();
     for (int index = 0; index < OFFSETS.length; index++) {
       var offset = OFFSETS[index];
@@ -665,8 +798,8 @@ public final class StartupFluidBudgetGameTests {
   }
 
   private static boolean ready(StructureService.StructureSubject owner) {
-    return owner instanceof FactoryControllerBlockEntity factory ? factory.canCommitStructure()
-        : ((MachineControllerBlockEntity) owner).canCommitProduction();
+    return owner instanceof FactoryControllerBlockEntity factory ? factory
+        .canCommitStructure() : ((MachineControllerBlockEntity) owner).canCommitProduction();
   }
 
   private static void checked(GameTestHelper helper, Runnable action) {

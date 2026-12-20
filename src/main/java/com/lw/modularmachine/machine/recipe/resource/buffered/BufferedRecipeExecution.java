@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.Optional;
 import java.util.List;
 import java.util.PriorityQueue;
 import java.util.Set;
@@ -286,7 +287,7 @@ public final class BufferedRecipeExecution<D> {
     private final Set<BufferedRecipeHatchBlockEntity> distinct = Collections.newSetFromMap(new IdentityHashMap<>());
     private Status status = Status.PENDING;
     private Iterator<? extends Block> blockTypes;
-    private Iterator<BlockPos> positions = Collections.emptyIterator();
+    private Iterator<Optional<BlockPos>> positions = Collections.emptyIterator();
     private Block block;
     private long remaining;
     private long demand;
@@ -462,11 +463,11 @@ public final class BufferedRecipeExecution<D> {
           return;
         }
         block = blockTypes.next();
-        positions = source.componentPositionCandidates(block);
+        positions = source.indexedComponentCandidates(block);
         return;
       }
-      var position = positions.next();
-      if (!selector.equals(source.componentSelector(position))) {
+      var position = positions.next().orElse(null);
+      if (position == null || !selector.equals(source.componentSelector(position))) {
         return;
       }
       var chunk = source.level().getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);

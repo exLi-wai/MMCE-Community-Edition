@@ -1,21 +1,13 @@
 package com.lw.modularmachine.machine.recipe;
 
-import com.lw.modularmachine.api.recipe.RecipeDecimals;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
-import com.mojang.serialization.JsonOps;
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /** Compiled (base + sum(add)) * product(multiply), with exact long bases. */
 public final class RecipeModifiers {
-  private static final Set<String> FIELDS = Set.of("target", "io", "operation", "value", "affect_chance");
   private final Map<Key, ModifierExpression> expressions;
 
   public RecipeModifiers(List<RecipeModifier> rules) {
@@ -36,60 +28,6 @@ public final class RecipeModifiers {
     for (var rule : rules) {
       var key = new Key(rule.target(), rule.io(), rule.affectChance());
       terms.computeIfAbsent(key, ignored -> new ModifierExpression.Builder()).include(rule, count);
-    }
-  }
-
-  public static List<RecipeModifier> parse(JsonElement source, String path) {
-    if (source == null || !source.isJsonArray()) {
-      throw new JsonParseException(path + ": Expected an array of modifiers");
-    }
-    var result = new ArrayList<RecipeModifier>();
-    int index = 0;
-    for (var element : source.getAsJsonArray()) {
-      String at = path + "[" + index++ + "]";
-      if (!element.isJsonObject() || !FIELDS.containsAll(element.getAsJsonObject().keySet())) {
-        throw new JsonParseException(at + ": Expected a modifier object with known fields");
-      }
-      var object = element.getAsJsonObject();
-      for (var field : List.of("target", "io", "operation")) {
-        var value = object.get(field);
-        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
-          throw new JsonParseException(at + "." + field + ": Expected a string");
-        }
-      }
-      var number = object.get("value");
-      if (number == null || !number.isJsonPrimitive() || !number.getAsJsonPrimitive().isNumber()) {
-        throw new JsonParseException(at + ".value: Expected a finite number");
-      }
-      var chance = object.get("affect_chance");
-      if (chance != null && (!chance.isJsonPrimitive() || !chance.getAsJsonPrimitive().isBoolean())) {
-        throw new JsonParseException(at + ".affect_chance: Expected a boolean");
-      }
-      try {
-        result.add(RecipeModifier.CODEC.parse(JsonOps.INSTANCE, element).getOrThrow());
-      } catch (RuntimeException invalid) {
-        String field = invalid.getMessage() != null && invalid.getMessage().startsWith("value ") ? ".value" : "";
-        throw new JsonParseException(at + field + ": " + invalid.getMessage(), invalid);
-      }
-    }
-    new RecipeModifiers(result);
-
-    return List.copyOf(result);
-  }
-
-  /** Validate before a resource codec has a chance to narrow the source. */
-  public static double probability(JsonObject row, String path) {
-    if (!row.has("chance")) {
-      return 1;
-    }
-    var number = row.get("chance");
-    if (!number.isJsonPrimitive() || !number.getAsJsonPrimitive().isNumber()) {
-      throw new JsonParseException(path + ".chance: Expected a JSON number");
-    }
-    try {
-      return RecipeDecimals.checked(number.getAsNumber(), true, path + ".chance");
-    } catch (IllegalArgumentException invalid) {
-      throw new JsonParseException(invalid.getMessage(), invalid);
     }
   }
 

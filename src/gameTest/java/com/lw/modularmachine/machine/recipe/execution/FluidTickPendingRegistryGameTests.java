@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
@@ -41,7 +41,7 @@ public final class FluidTickPendingRegistryGameTests {
     try {
       var owner = buildController(helper);
       var ticket = RecipeExecutionTicket.capture(owner).orElseThrow();
-      var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+      var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
           {"machine":"mmcece:test_tick_pending_fluids","duration":10,
            "inputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}],
            "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}],
@@ -80,15 +80,24 @@ public final class FluidTickPendingRegistryGameTests {
       var ticket = RecipeExecutionTicket.capture(owner).orElseThrow();
       int instances = 128;
       long seed = 918273;
-      var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+      var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
           {"machine":"mmcece:test_tick_pending_fluids","duration":10,"parallelized":true,"random_seed":918273,
            "inputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}],
            "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}],
            "fluid_per_tick_outputs":[{"id":"minecraft:water","amount":1,"chance":0.5}]}
           """).getAsJsonObject(), helper.getLevel().registryAccess()));
-      var run = FrozenRecipeFactory.prepare(RECIPE, recipe, ticket.definitionEpoch(), helper.getLevel().registryAccess(),
-          ticket.ports(), helper.getLevel().getGameTime(), UpgradeSnapshot.identity(0), InputGroup.SHARED,
-          instances, Map.of(), null).run();
+      var run = FrozenRecipeFactory.prepare(
+          RECIPE,
+          recipe,
+          ticket.definitionEpoch(),
+          helper.getLevel().registryAccess(),
+          ticket.ports(),
+          helper.getLevel().getGameTime(),
+          UpgradeSnapshot.identity(0),
+          InputGroup.SHARED,
+          instances,
+          Map.of(),
+          null).run();
       var reference = new Random(seed ^ 0x1162BACE5D729FD1L);
       int expected = 0;
       for (int draw = 0; draw < instances; draw++) {
@@ -96,13 +105,17 @@ public final class FluidTickPendingRegistryGameTests {
           expected++;
         }
       }
-      helper.assertTrue(expected > 0 && expected < instances && run.parallelInstances() == instances,
+      helper.assertTrue(
+          expected > 0 && expected < instances && run.parallelInstances() == instances,
           "The Fluid probability fixture did not freeze a distinguishable parallel sample");
       var first = RecipeResourceExecutionRegistry.prepareTick(owner, List.of(run));
-      helper.assertTrue(first.status() == RecipeResourceExecution.TickStatus.PENDING && first.prepared() == null,
+      helper.assertTrue(
+          first.status() == RecipeResourceExecution.TickStatus.PENDING && first.prepared() == null,
           "Fluid capture and probability draws bypassed the first owner allowance");
       var repeat = RecipeResourceExecutionRegistry.prepareTick(owner, List.of(run));
-      helper.assertTrue(repeat.status() == RecipeResourceExecution.TickStatus.PENDING && repeat.prepared() == null
+      helper.assertTrue(
+          repeat.status() == RecipeResourceExecution.TickStatus.PENDING
+              && repeat.prepared() == null
               && totalFluid(owner) == 0,
           "The same-tick Fluid probability visit reopened work or wrote a partial output");
       resumeProbability(helper, owner, run, expected, 0);
@@ -115,25 +128,32 @@ public final class FluidTickPendingRegistryGameTests {
     helper.runAfterDelay(1, () -> {
       try {
         var result = RecipeResourceExecutionRegistry.prepareTick(owner, List.of(run));
-        helper.assertTrue(totalFluid(owner) == 0 && run.progress() == 0 && owner.runningRecipe().isEmpty(),
+        helper.assertTrue(
+            totalFluid(owner) == 0 && run.progress() == 0 && owner.runningRecipe().isEmpty(),
             "A partial Fluid probability cursor wrote output or changed its run");
         if (result.status() == RecipeResourceExecution.TickStatus.PENDING) {
-          helper.assertTrue(result.prepared() == null && visits < 15,
+          helper.assertTrue(
+              result.prepared() == null && visits < 15,
               "Fluid probability capture exceeded the original 16-slice fixture bound");
           var repeat = RecipeResourceExecutionRegistry.prepareTick(owner, List.of(run));
-          helper.assertTrue(repeat.status() == RecipeResourceExecution.TickStatus.PENDING && repeat.prepared() == null,
+          helper.assertTrue(
+              repeat.status() == RecipeResourceExecution.TickStatus.PENDING && repeat.prepared() == null,
               "The pending same-tick Fluid visit reopened the shared owner work");
           resumeProbability(helper, owner, run, expected, visits + 1);
           return;
         }
-        helper.assertTrue(visits >= 2 && result.status() == RecipeResourceExecution.TickStatus.READY
-                && result.prepared() != null && result.prepared().current(),
+        helper.assertTrue(
+            visits >= 2
+                && result.status() == RecipeResourceExecution.TickStatus.READY
+                && result.prepared() != null
+                && result.prepared().current(),
             "Fluid probability capture did not retain its draws through fresh READY binding");
         var payment = result.prepared();
         payment.acquire();
         payment.resolve(true);
         payment.publish();
-        helper.assertTrue(totalFluid(owner) == expected,
+        helper.assertTrue(
+            totalFluid(owner) == expected,
             "Fluid output differs from the independent original Random sequence");
         boolean rejected = false;
         try {
@@ -141,7 +161,8 @@ public final class FluidTickPendingRegistryGameTests {
         } catch (IllegalStateException stale) {
           rejected = true;
         }
-        helper.assertTrue(rejected && totalFluid(owner) == expected,
+        helper.assertTrue(
+            rejected && totalFluid(owner) == expected,
             "The same Fluid probability participant committed twice");
         verifyProbabilityStable(helper, owner, expected, 0);
       } catch (RuntimeException | AssertionError error) {
@@ -152,7 +173,8 @@ public final class FluidTickPendingRegistryGameTests {
 
   private static void verifyProbabilityStable(GameTestHelper helper, MachineControllerBlockEntity owner, int expected, int visits) {
     helper.runAfterDelay(1, () -> {
-      helper.assertTrue(totalFluid(owner) == expected && owner.runningRecipe().isEmpty(),
+      helper.assertTrue(
+          totalFluid(owner) == expected && owner.runningRecipe().isEmpty(),
           "Fluid probability output replayed after commit");
       if (visits < 3) {
         verifyProbabilityStable(helper, owner, expected, visits + 1);
@@ -167,7 +189,7 @@ public final class FluidTickPendingRegistryGameTests {
     try {
       var owner = buildController(helper);
       var ticket = RecipeExecutionTicket.capture(owner).orElseThrow();
-      var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+      var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
           {"machine":"mmcece:test_tick_pending_fluids","duration":10,
            "inputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}],
            "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}],
@@ -190,9 +212,7 @@ public final class FluidTickPendingRegistryGameTests {
       helper.assertTrue(
           first.status() == RecipeResourceExecution.TickStatus.PENDING && first.prepared() == null,
           "The replacement fixture did not enter real Fluid tick planning");
-      var original = ticket.ports().stream()
-          .filter(port -> port.kind() == PortKind.FLUID_OUTPUT)
-          .findFirst()
+      var original = ticket.ports().stream().filter(port -> port.kind() == PortKind.FLUID_OUTPUT).findFirst()
           .orElseThrow();
       var level = helper.getLevel();
       var oldPort = (MachinePortBlockEntity) level.getBlockEntity(original.position());
@@ -212,8 +232,7 @@ public final class FluidTickPendingRegistryGameTests {
           var fresh = RecipeExecutionTicket.capture(owner).orElseThrow();
           var current = fresh.ports().stream()
               .filter(port -> port.kind() == PortKind.FLUID_OUTPUT && port.position().equals(original.position()))
-              .findFirst()
-              .orElseThrow();
+              .findFirst().orElseThrow();
           helper.assertTrue(
               !original.physicalIdentity().equals(current.physicalIdentity())
                   && current.revision() == resourceRevision
@@ -241,7 +260,7 @@ public final class FluidTickPendingRegistryGameTests {
       helper.runAfterDelay(2, () -> {
         try {
           var ticket = RecipeExecutionTicket.capture(owner).orElseThrow();
-          var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+          var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
               {"machine":"mmcece:test_tick_pending_fluids","duration":100,
                "inputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}],
                "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}],
@@ -257,12 +276,14 @@ public final class FluidTickPendingRegistryGameTests {
               helper.getLevel().getGameTime() - 1,
               UpgradeSnapshot.identity(0));
           var energy = energyInput(helper, owner);
-          helper.assertTrue(energy.energy().receiveEnergy(3, false) == 3,
+          helper.assertTrue(
+              energy.energy().receiveEnergy(3, false) == 3,
               "Could not seed the exact ordinary per-tick FE requirement");
           var saved = new CompoundTag();
           saved.put("run", run.save());
           owner.runState().load(saved, helper.getLevel().registryAccess());
-          helper.assertTrue(owner.runningRecipe().orElseThrow().runId().equals(run.runId()),
+          helper.assertTrue(
+              owner.runningRecipe().orElseThrow().runId().equals(run.runId()),
               "The ordinary controller rejected its frozen paid-run fixture");
           pollOrdinary(helper, owner, 0);
         } catch (RuntimeException | AssertionError error) {
@@ -275,7 +296,7 @@ public final class FluidTickPendingRegistryGameTests {
   }
 
   private static void pollOrdinary(GameTestHelper helper, MachineControllerBlockEntity owner, int observedPlanningTicks) {
-    var planningTicks = new int[] {observedPlanningTicks};
+    var planningTicks = new int[]{observedPlanningTicks};
     helper.runAfterDelay(1, () -> {
       try {
         var run = owner.runningRecipe().orElseThrow();
@@ -283,24 +304,26 @@ public final class FluidTickPendingRegistryGameTests {
         long energy = energyInput(helper, owner).energy().stored();
         long water = totalFluid(owner);
         if (run.progress() == 0) {
-          helper.assertTrue(energy == 3 && water == 0,
-              "An uncommitted ordinary tick changed FE or Fluid output");
+          helper.assertTrue(energy == 3 && water == 0, "An uncommitted ordinary tick changed FE or Fluid output");
           if (owner.recipeRunStatus() == RecipeRunStatus.RESOURCE_PLANNING) {
             planningTicks[0]++;
           }
-          helper.assertTrue(planningTicks[0] < 80,
+          helper.assertTrue(
+              planningTicks[0] < 80,
               "Ordinary Fluid output planning exceeded the bounded fixture poll count");
           pollOrdinary(helper, owner, planningTicks[0]);
           return;
         }
 
-        helper.assertTrue(planningTicks[0] >= 1,
+        helper.assertTrue(
+            planningTicks[0] >= 1,
             "The ordinary coordinator did not expose RESOURCE_PLANNING before commit");
-        helper.assertTrue(energy == 0 && water == 1,
-            "The ordinary Fluid/FE tick did not commit exactly once");
-        helper.assertTrue(run.progress() == 1 && run.lastProgressTick() <= helper.getLevel().getGameTime(),
-            "The ordinary paid run did not advance by exactly one committed tick: progress=" + run.progress()
-                + ", lastProgressTick=" + run.lastProgressTick() + ", gameTime=" + helper.getLevel().getGameTime());
+        helper.assertTrue(energy == 0 && water == 1, "The ordinary Fluid/FE tick did not commit exactly once");
+        helper.assertTrue(
+            run.progress() == 1 && run.lastProgressTick() <= helper.getLevel().getGameTime(),
+            "The ordinary paid run did not advance by exactly one committed tick: progress=" + run
+                .progress() + ", lastProgressTick=" + run
+                    .lastProgressTick() + ", gameTime=" + helper.getLevel().getGameTime());
         helper.succeed();
       } catch (RuntimeException | AssertionError error) {
         helper.fail("Ordinary Fluid PENDING coordinator failed: " + error);
@@ -317,7 +340,8 @@ public final class FluidTickPendingRegistryGameTests {
               resumed.resource() == null && resumed.prepared() != null && resumed.prepared().hasWork(),
               "The concrete fluid adapter returned an incomplete READY result");
           helper.assertTrue(totalFluid(owner) == 0, "A resumed plan wrote output before transaction resolution");
-          helper.assertTrue(resumed.prepared().current(), "The resumed fluid output did not bind to its current ticket");
+          helper
+              .assertTrue(resumed.prepared().current(), "The resumed fluid output did not bind to its current ticket");
           resumed.prepared().acquire();
           resumed.prepared().resolve(true);
           resumed.prepared().publish();
@@ -348,10 +372,17 @@ public final class FluidTickPendingRegistryGameTests {
     var origin = helper.absolutePos(new BlockPos(7, 5, 7));
     level.setBlockAndUpdate(
         origin,
-        MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
-    level.setBlockAndUpdate(origin.offset(-1, 0, 0), MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
-    level.setBlockAndUpdate(origin.offset(1, 0, 0), MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
-    level.setBlockAndUpdate(origin.offset(0, 1, 1), MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
+        MachineControllerBlock
+            .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+    level.setBlockAndUpdate(
+        origin.offset(-1, 0, 0),
+        MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+    level.setBlockAndUpdate(
+        origin.offset(1, 0, 0),
+        MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+    level.setBlockAndUpdate(
+        origin.offset(0, 1, 1),
+        MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
     for (int index = 0; index < 65; index++) {
       int x = index % 11 - 5;
       int z = index / 11 + 2;
@@ -373,9 +404,7 @@ public final class FluidTickPendingRegistryGameTests {
 
   private static long totalFluid(MachineControllerBlockEntity owner) {
     return RecipeExecutionTicket.capture(owner).orElseThrow().ports().stream()
-        .filter(port -> port.kind() == PortKind.FLUID_OUTPUT)
-        .mapToLong(port -> port.fluid().getAmount())
-        .sum();
+        .filter(port -> port.kind() == PortKind.FLUID_OUTPUT).mapToLong(port -> port.fluid().getAmount()).sum();
   }
 
   private static MachinePortBlockEntity energyInput(GameTestHelper helper, MachineControllerBlockEntity owner) {

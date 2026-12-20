@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
@@ -23,7 +23,10 @@ import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Prepared matcher branches prove physical rows even without static count aliases. */
+/**
+ * Prepared matcher branches prove physical rows even without static count
+ * aliases.
+ */
 @GameTestHolder("mmcece_adapter")
 @PrefixGameTestTemplate(false)
 public final class RecipePreparedMatcherGameTests {
@@ -66,16 +69,23 @@ public final class RecipePreparedMatcherGameTests {
     var declaration = source();
     var group = declaration.getAsJsonArray("ingredient_arrays").get(0).getAsJsonObject();
     group.addProperty("chance", 0);
-    helper.assertValueEqual(search(helper, controller, declaration, 1).status(), RecipePlanner.Status.NO_MATCH,
+    helper.assertValueEqual(
+        search(helper, controller, declaration, 1).status(),
+        RecipePlanner.Status.NO_MATCH,
         "Native and zero-chance rows cannot count the same iron twice");
     inventory.setStackInSlot(1, new ItemStack(Items.GOLD_INGOT, 2));
     var selected = search(helper, controller, declaration, 1).plan().orElseThrow();
     helper.assertValueEqual(selected.recipe().inputs().size(), 2, "Required zero-chance matcher stays in the plan");
     assertDeductions(helper, selected, Map.of(0, 1L));
     group.addProperty("selector", "other");
-    helper.assertValueEqual(search(helper, controller, declaration, 1).status(), RecipePlanner.Status.NO_MATCH,
+    helper.assertValueEqual(
+        search(helper, controller, declaration, 1).status(),
+        RecipePlanner.Status.NO_MATCH,
         "An uncaptured matcher alias does not bypass physical selector matching");
-    helper.assertValueEqual(inventory.getStackInSlot(0).getCount(), 1, "Capacity rejection leaves native input unchanged");
+    helper.assertValueEqual(
+        inventory.getStackInSlot(0).getCount(),
+        1,
+        "Capacity rejection leaves native input unchanged");
     helper.assertValueEqual(inventory.getStackInSlot(1).getCount(), 2, "Zero-chance input remains unconsumed");
     helper.assertTrue(controller.runningRecipe().isEmpty(), "Capacity proof installs no run");
     helper.succeed();
@@ -102,7 +112,9 @@ public final class RecipePreparedMatcherGameTests {
       invalidation = expected;
     }
     helper.assertTrue(invalidation != null, "A missing source proof must not become NO_MATCH");
-    helper.assertValueEqual(invalidation.stage(), RecipeSearchInvalidation.Stage.BRANCH_PREPARATION,
+    helper.assertValueEqual(
+        invalidation.stage(),
+        RecipeSearchInvalidation.Stage.BRANCH_PREPARATION,
         "Conditional source proof invalidates its branch");
     helper.assertValueEqual(inventory.getStackInSlot(0).getCount(), 1, "Lost source proof leaves iron unchanged");
     helper.assertValueEqual(inventory.getStackInSlot(1).getCount(), 2, "Lost source proof leaves gold unchanged");
@@ -124,10 +136,15 @@ public final class RecipePreparedMatcherGameTests {
 
   private static RecipeSearch.Result search(GameTestHelper helper, MachineControllerBlockEntity controller, JsonObject declaration, int budget) {
     var registries = helper.getLevel().registryAccess();
-    var definition = MachineRecipeCompiler.compile(MachineRecipeJson.decode(declaration, registries));
+    var definition = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(declaration, registries));
     var candidate = definition.compile(ID, registries);
-    var catalog = RecipeCatalog.fromDefinitions(controller.structureMachineId(), List.of(candidate),
-        Map.of(ID.toString(), definition), () -> true, null, List.of());
+    var catalog = RecipeCatalog.fromDefinitions(
+        controller.structureMachineId(),
+        List.of(candidate),
+        Map.of(ID.toString(), definition),
+        () -> true,
+        null,
+        List.of());
     var search = RecipeSearch.begin(controller, catalog).orElseThrow();
     var result = search.advance(0);
     helper.assertValueEqual(result.workUsed(), 0, "Empty search budget");

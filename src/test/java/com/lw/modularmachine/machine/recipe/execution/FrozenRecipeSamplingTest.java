@@ -44,7 +44,7 @@ class FrozenRecipeSamplingTest {
   }
 
   @Test
-  void fluidCursorPreservesBothOriginalDomainsAndNumericChanceEncoding() {
+  void fluidCursorPreservesBothOriginalDomains() {
     var cases = new Random(893312);
     double[] chances = {0, 0.15, 0.5, 0.85, 1};
     for (int sample = 0; sample < 500; sample++) {
@@ -59,14 +59,14 @@ class FrozenRecipeSamplingTest {
         row.putBoolean("parallel_unaffected", fixed);
         row.putInt("amount", (fixed ? 1 : instances) * (cases.nextInt(1000) + 1));
         if (index % 4 == 0) {
-          row.putFloat("chance", cases.nextBoolean() ? 0 : 1);
+          row.putDouble("chance", cases.nextBoolean() ? 0 : 1);
         } else {
           row.putDouble("chance", chances[cases.nextInt(chances.length)]);
         }
         rows.add(row);
       }
       var original = rows.copy();
-      for (boolean input : new boolean[] {false, true}) {
+      for (boolean input : new boolean[]{false, true}) {
         var expected = originalFluids(rows, seed, instances, input);
         try (var cursor = new FrozenRecipeSampling.FluidCursor(rows, seed, instances, input)) {
           drainSlices(cursor, cases);
@@ -110,7 +110,7 @@ class FrozenRecipeSamplingTest {
 
   @Test
   void certainFixedQuantitiesAndZeroChanceStayConstantForMaxIntInstances() {
-    for (double chance : new double[] {0, 1}) {
+    for (double chance : new double[]{0, 1}) {
       var items = new ListTag();
       var row = item(0);
       row.putLong("amount", 1);
@@ -143,7 +143,7 @@ class FrozenRecipeSamplingTest {
   }
 
   @Test
-  void longRangeOverflowAndDoubleOnlyItemChanceKeepTheOriginalInterpretation() {
+  void longRangeOverflowKeepsTheOriginalInterpretation() {
     var rows = new ListTag();
     var range = item(0);
     range.putLong("amount", Long.MAX_VALUE);
@@ -151,11 +151,18 @@ class FrozenRecipeSamplingTest {
     range.putLong("min_amount", 0);
     range.putBoolean("parallel_unaffected", true);
     rows.add(range);
-    var floatChance = item(1);
-    floatChance.putLong("amount", 2);
-    floatChance.putFloat("chance", 0);
-    rows.add(floatChance);
     assertEquals(originalItems(rows, 1917, 2), FrozenRecipeSampling.sampledOutputs(rows, 1917, 2));
+  }
+
+  @Test
+  void samplingNeverTreatsMalformedChanceAsGuaranteed() {
+    var rows = new ListTag();
+    var row = item(1);
+    row.putInt("amount", 4);
+    row.putFloat("chance", 0);
+    rows.add(row);
+    assertThrows(IllegalArgumentException.class, () -> FrozenRecipeSampling.sampledOutputs(rows, 0, 4));
+    assertThrows(IllegalArgumentException.class, () -> FrozenRecipeSampling.sampledFluids(rows, 0, 4, false));
   }
 
   @Test

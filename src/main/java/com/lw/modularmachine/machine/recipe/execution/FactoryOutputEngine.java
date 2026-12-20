@@ -105,7 +105,7 @@ public final class FactoryOutputEngine {
         // A changed structure invalidates the binding proof, not the frozen claims.
         if (bindingIndex <= runIndex && bindingIndex < set.runs().size()) {
           used++;
-          mismatched = !set.runs().get(bindingIndex++).matchesBindings(current.pattern);
+          mismatched = !set.runs().get(bindingIndex++).matchesBindings(current);
           continue;
         }
         var run = set.runs().get(runIndex);
@@ -552,7 +552,7 @@ public final class FactoryOutputEngine {
     if (registration == null || !factory.canCommitStructure()) {
       return false;
     }
-    return set.runs().stream().allMatch(run -> run.matchesBindings(registration.pattern));
+    return set.runs().stream().allMatch(run -> run.matchesBindings(registration));
   }
 
   private static void publishItem(MachinePortBlockEntity.ItemStartLease lease) {

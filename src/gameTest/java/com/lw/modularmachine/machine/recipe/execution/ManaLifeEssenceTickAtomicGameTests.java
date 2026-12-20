@@ -1,5 +1,9 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeCompatibility;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
+import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
+import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.breakinblocks.neovitae.api.soul.AnimaTicket;
 import com.breakinblocks.neovitae.common.datacomponent.Anima;
@@ -7,7 +11,6 @@ import com.breakinblocks.neovitae.common.datacomponent.Binding;
 import com.breakinblocks.neovitae.common.datacomponent.NVDataComponents;
 import com.breakinblocks.neovitae.common.item.BloodOrbItem;
 import com.breakinblocks.neovitae.util.helper.AnimaHelper;
-import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.BufferedRecipeHatchBlockEntity;
@@ -87,10 +90,21 @@ public final class ManaLifeEssenceTickAtomicGameTests {
       helper
           .assertTrue(Mods.BOTANIA.isLoaded() && Mods.NEO_VITAE.isLoaded(), "Use actual Botania and NeoVitae hatches");
       savedDefinitions = UpgradeCatalogService.snapshot().definitions();
-      var definition = UpgradeDefinition
-          .parse(ResourceLocation.parse("mmcece_test:scalar_tick_fee"), JsonParser.parseString("""
-              {"schema_version":1,"item":"minecraft:paper","tick_cost":{"consume":1,"durability":0}}
-              """));
+      var definition = new UpgradeDefinition(
+          ResourceLocation.parse("minecraft:paper"),
+          new UpgradeEntry(ResourceLocation.parse("mmcece_test:scalar_tick_fee"), 0, 1, 1, 1, 1, 1, 1),
+          UpgradeCompatibility.unrestricted(),
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          UpgradeRestrictions.NONE,
+          new UpgradeStartCost(0, 1),
+          null,
+          null);
       UpgradeCatalogService.replaceDefinitions(List.of(definition));
       var level = helper.getLevel();
       var origin = helper.absolutePos(new BlockPos(7, 5, 7));

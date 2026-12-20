@@ -1,5 +1,7 @@
 package com.lw.modularmachine.registry;
 
+import net.minecraft.core.registries.Registries;
+import net.neoforged.neoforge.registries.RegisterEvent;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.MachineCasingBlock;
@@ -62,8 +64,6 @@ final class MachineContentRegistration {
 
   static void registerVariants() {
     registerPatternItems();
-    registerBlueprints();
-    registerDedicatedControllers();
     registerBaseItems();
     registerParallelControllers();
     registerUpgradeBuses();
@@ -141,6 +141,13 @@ final class MachineContentRegistration {
       ITEMS.register(
           "me_pattern_mirror",
           () -> new PatternMirrorBlockItem(ME_PATTERN_MIRROR.get(), new Item.Properties()));
+    }
+  }
+
+  static void registerMachines(RegisterEvent event) {
+    if (event.getRegistryKey().equals(Registries.BLOCK)) {
+      registerBlueprints();
+      registerDedicatedControllers();
     }
   }
 

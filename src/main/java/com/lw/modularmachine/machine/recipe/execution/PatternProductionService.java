@@ -219,6 +219,7 @@ public final class PatternProductionService {
     }
     ServerThreadGuard.require(level, "Pattern gateway observation");
     if (!current(owner, level)) {
+      invalidate(owner);
       return;
     }
     var state = OWNERS.computeIfAbsent(owner, ignored -> new OwnerState());
@@ -442,14 +443,15 @@ public final class PatternProductionService {
       return false;
     }
     var gateways = new ArrayList<Gateway>();
-    for (int index = 0; index < registration.pattern.definition.parts().size(); index++) {
+    for (int index : registration.gatewayParts()) {
       var position = registration.pattern.position(index);
       if (position.equals(owner.structurePosition()) || !level.hasChunkAt(position)) {
         continue;
       }
       var entity = level.getBlockEntity(position);
-      if (entity instanceof PatternProviderBlockEntity || entity instanceof PatternMirrorBlockEntity) {
-        gateways.add(new Gateway(position, registration.pattern.definition.parts().get(index).selector()));
+      if ((entity instanceof PatternProviderBlockEntity || entity instanceof PatternMirrorBlockEntity)
+          && registration.roles().permits(index, level.getBlockState(position).getBlock())) {
+        gateways.add(new Gateway(position, registration.roles().part(index).selector()));
       }
     }
     detach(owner, state);

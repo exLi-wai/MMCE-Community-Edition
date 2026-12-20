@@ -17,7 +17,6 @@ import com.lw.modularmachine.machine.recipe.execution.RecipeIngredientArrayResol
 import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
-import com.mojang.serialization.JsonOps;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
@@ -881,9 +880,6 @@ public final class RecipeSearch implements AutoCloseable {
             .<String>empty();
         inputPreparation = RecipeItemCallbackService.beginInputs(
             definition,
-            () -> MachineRecipe.CODEC.codec()
-                .encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), definition).getOrThrow()
-                .getAsJsonObject(),
             RecipeItemPreparation.context(ticket, catalog.searchEntry(original.id()).id(), thread, 1),
             registries);
       }
@@ -1025,8 +1021,8 @@ public final class RecipeSearch implements AutoCloseable {
   }
 
   /**
-   * Native data-pack entry point. Returns no authority while catalogs are
-   * unvalidated or stale.
+   * Published machine catalog entry point. Returns no authority while catalogs
+   * are unvalidated or stale.
    */
   public static Optional<RecipeSearch> begin(MachineControllerBlockEntity controller) {
     return MachineRecipeService.catalogFor(controller).flatMap(catalog -> begin(controller, catalog));

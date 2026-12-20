@@ -11,6 +11,7 @@ import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.Optional;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.LinkedHashMap;
@@ -29,7 +30,7 @@ public final class ConstellationConditionPlanning implements ConditionRecipeExec
   private final LinkedHashSet<Condition> unique = new LinkedHashSet<>();
   private final List<Condition> active = new ArrayList<>();
   private Iterator<Condition> collecting = Collections.emptyIterator();
-  private Iterator<BlockPos> positions;
+  private Iterator<Optional<BlockPos>> positions;
   private final Map<String, Hatch> hatches = new LinkedHashMap<>();
   private Status status = Status.PENDING;
   private int row;
@@ -85,14 +86,14 @@ public final class ConstellationConditionPlanning implements ConditionRecipeExec
 
   private void captureHatch(String selector) {
     if (positions == null) {
-      positions = source.componentPositionCandidates(MachineRegistries.CONSTELLATION.get());
+      positions = source.indexedComponentCandidates(MachineRegistries.CONSTELLATION.get());
     }
     if (!positions.hasNext()) {
       rejectMissingHatch();
       return;
     }
-    var position = positions.next();
-    if (!selector.equals(source.componentSelector(position))) {
+    var position = positions.next().orElse(null);
+    if (position == null || !selector.equals(source.componentSelector(position))) {
       return;
     }
     var level = source.level();

@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -54,7 +54,10 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Two opt-in server processes retain actual block entities outside the GameTest template. */
+/**
+ * Two opt-in server processes retain actual block entities outside the GameTest
+ * template.
+ */
 @EventBusSubscriber(modid = "mmcece")
 @GameTestHolder("mmcece_restart_execution")
 @PrefixGameTestTemplate(false)
@@ -91,8 +94,11 @@ public final class JVMRestartExecutionGameTests {
       dedicatedStartTick = event.getServer().getTickCount() + 10;
       dedicatedStopTick = -1;
       dedicatedStarted = false;
-      ModularMachine.LOGGER.info("MMCE_DEDICATED_RESTART phase={} pid={} server={} awaitingTest=true",
-          phase(), ProcessHandle.current().pid(), event.getServer().getClass().getName());
+      ModularMachine.LOGGER.info(
+          "MMCE_DEDICATED_RESTART phase={} pid={} server={} awaitingTest=true",
+          phase(),
+          ProcessHandle.current().pid(),
+          event.getServer().getClass().getName());
     }
   }
 
@@ -110,7 +116,8 @@ public final class JVMRestartExecutionGameTests {
           "test run ordinary_and_factory_paid_runs_restore_from_world_files_in_another_jvm");
     }
     if (dedicatedStopTick < 0 && now > dedicatedStartTick + 800) {
-      ModularMachine.LOGGER.error("MMCE_DEDICATED_RESTART_RESULT phase={} passed=false reason=watchdogTimeout", phase());
+      ModularMachine.LOGGER
+          .error("MMCE_DEDICATED_RESTART_RESULT phase={} passed=false reason=watchdogTimeout", phase());
       dedicatedStopTick = now + 2;
     }
     if (dedicatedStopTick >= 0 && now >= dedicatedStopTick) {
@@ -122,7 +129,7 @@ public final class JVMRestartExecutionGameTests {
   @SubscribeEvent
   public static void register(RegisterMachineRecipesEvent event) {
     if (List.of(System.getProperty("neoforge.enabledGameTestNamespaces", "").split(",")).contains(NAMESPACE)) {
-      event.add(RECIPE, MachineRecipeJson.decode(declaration(phase().equals("restore")), event.registries()));
+      event.add(RECIPE, RecipeTestDefinitions.decode(declaration(phase().equals("restore")), event.registries()));
     }
   }
 
@@ -150,11 +157,14 @@ public final class JVMRestartExecutionGameTests {
       });
     }
     checked(helper, () -> {
-      helper.assertTrue(!dedicated() || helper.getLevel().getServer() instanceof DedicatedServer,
+      helper.assertTrue(
+          !dedicated() || helper.getLevel().getServer() instanceof DedicatedServer,
           "Dedicated acceptance must execute on an actual DedicatedServer");
-      helper.assertTrue(phase().equals("save") || phase().equals("restore"),
+      helper.assertTrue(
+          phase().equals("save") || phase().equals("restore"),
           "This opt-in test requires mmcece.restart.phase=save or restore");
-      helper.assertTrue(checkpoint().equals("output_pending") || runningCheckpoint(),
+      helper.assertTrue(
+          checkpoint().equals("output_pending") || runningCheckpoint(),
           "The restart checkpoint must be output_pending or running");
       installCallbacks();
       if (phase().equals("save")) {
@@ -170,8 +180,12 @@ public final class JVMRestartExecutionGameTests {
   }
 
   private static void dedicatedResult(GameTestHelper helper, boolean passed, String reason) {
-    ModularMachine.LOGGER.info("MMCE_DEDICATED_RESTART_RESULT phase={} pid={} passed={} reason={}",
-        phase(), ProcessHandle.current().pid(), passed, reason);
+    ModularMachine.LOGGER.info(
+        "MMCE_DEDICATED_RESTART_RESULT phase={} pid={} passed={} reason={}",
+        phase(),
+        ProcessHandle.current().pid(),
+        passed,
+        reason);
     dedicatedStopTick = helper.getLevel().getServer().getTickCount() + 2;
   }
 
@@ -195,7 +209,8 @@ public final class JVMRestartExecutionGameTests {
       var counters = COUNTERS.get(context.controllerPosition());
       if (counters != null) {
         boolean factory = context.controllerPosition().equals(FACTORY);
-        if (context.factory() != factory || factory && !context.threadId().filter(THREAD::equals).isPresent()
+        if (context.factory() != factory
+            || factory && !context.threadId().filter(THREAD::equals).isPresent()
             || !factory && context.threadId().isPresent()) {
           throw new IllegalStateException("Output callback lost its ordinary/factory thread identity");
         }
@@ -205,8 +220,12 @@ public final class JVMRestartExecutionGameTests {
       output.set(DataComponents.CUSTOM_NAME, Component.literal(FROZEN_NAME));
       return output;
     });
-    RecipeLifecycleEvents.register(OBSERVER,
-        EnumSet.of(RecipeLifecycleEvents.Type.STARTED, RecipeLifecycleEvents.Type.TICK, RecipeLifecycleEvents.Type.FINISHED),
+    RecipeLifecycleEvents.register(
+        OBSERVER,
+        EnumSet.of(
+            RecipeLifecycleEvents.Type.STARTED,
+            RecipeLifecycleEvents.Type.TICK,
+            RecipeLifecycleEvents.Type.FINISHED),
         context -> {
           var counters = COUNTERS.get(context.controllerPosition());
           if (counters == null || !context.machine().equals(MACHINE)) {
@@ -311,32 +330,47 @@ public final class JVMRestartExecutionGameTests {
       marker.replace(data);
       dirty(ordinary);
       dirty(factory);
-      ModularMachine.LOGGER.info("MMCE_RESTART phase=save pid={} ordinary={} factory={} trigger={} outputSample={} startupSample={} checkpoint={} progress={} tickFluid={}",
-          ProcessHandle.current().pid(), first.runId(), second.runId(), first.triggerProgress(), sample(SEED),
-          sample(SEED ^ 0x52AA06AB184ECB22L), checkpoint(), first.progress(), ordinary.other().fluidTank().getFluidAmount());
+      ModularMachine.LOGGER.info(
+          "MMCE_RESTART phase=save pid={} ordinary={} factory={} trigger={} outputSample={} startupSample={} checkpoint={} progress={} tickFluid={}",
+          ProcessHandle.current().pid(),
+          first.runId(),
+          second.runId(),
+          first.triggerProgress(),
+          sample(SEED),
+          sample(SEED ^ 0x52AA06AB184ECB22L),
+          checkpoint(),
+          first.progress(),
+          ordinary.other().fluidTank().getFluidAmount());
       helper.succeed();
     });
   }
 
   private static boolean atCheckpoint(FrozenRecipeRun run) {
-    return run != null && (runningCheckpoint()
-        ? !run.pendingOutput() && run.progress() == RUNNING_PROGRESS
-        : run.pendingOutput());
+    return run != null
+        && (runningCheckpoint() ? !run.pendingOutput() && run.progress() == RUNNING_PROGRESS : run.pendingOutput());
   }
 
   private static void assertSavedCheckpoint(GameTestHelper helper, Fixture fixture, FrozenRecipeRun run) {
     var counters = COUNTERS.get(fixture.origin());
     int progress = runningCheckpoint() ? RUNNING_PROGRESS : DURATION;
-    helper.assertTrue(atCheckpoint(run) && run.progress() == progress && run.triggerProgress() == progress
-            && run.parallelInstances() == 1 && run.randomSeed() == SEED,
+    helper.assertTrue(
+        atCheckpoint(run)
+            && run.progress() == progress
+            && run.triggerProgress() == progress
+            && run.parallelInstances() == 1
+            && run.randomSeed() == SEED,
         "The real paid run did not retain its checkpoint progress, trigger fence and frozen seed");
     assertInputBalances(helper, fixture, INITIAL_WATER - sample(SEED ^ 0x52AA06AB184ECB22L));
-    helper.assertTrue(counters.started == 1 && counters.finished == 0 && counters.ticks == progress && counters.callbacks == 1,
+    helper.assertTrue(
+        counters.started == 1 && counters.finished == 0 && counters.ticks == progress && counters.callbacks == 1,
         "Save-phase callbacks or committed lifecycle events repeated: " + counters);
     if (!runningCheckpoint()) {
       var outputs = run.outputClaims(helper.getLevel().registryAccess());
-      helper.assertTrue(outputs.stream().filter(output -> output.key().item() == Items.DIAMOND).mapToLong(output -> output.count()).sum() == 1
-              && outputs.stream().filter(output -> output.key().item() == Items.EMERALD).mapToLong(output -> output.count()).sum() == sample(SEED),
+      helper.assertTrue(
+          outputs.stream().filter(output -> output.key().item() == Items.DIAMOND).mapToLong(output -> output.count())
+              .sum() == 1
+              && outputs.stream().filter(output -> output.key().item() == Items.EMERALD)
+                  .mapToLong(output -> output.count()).sum() == sample(SEED),
           "Pending run sampling differs from the independent sequential completion stream");
     }
     assertBlocked(helper, fixture);
@@ -359,11 +393,14 @@ public final class JVMRestartExecutionGameTests {
 
   private static void restorePhase(GameTestHelper helper) {
     var data = marker(helper.getLevel()).data;
-    helper.assertTrue(data.getInt("schema") == 1 && data.getString("phase").equals("saved"),
+    helper.assertTrue(
+        data.getInt("schema") == 1 && data.getString("phase").equals("saved"),
         "The save process did not persist its world SavedData marker");
-    helper.assertTrue((data.contains("checkpoint") ? data.getString("checkpoint") : "output_pending").equals(checkpoint()),
+    helper.assertTrue(
+        (data.contains("checkpoint") ? data.getString("checkpoint") : "output_pending").equals(checkpoint()),
         "The save process used a different paid-run checkpoint");
-    helper.assertTrue(data.getLong("pid") != ProcessHandle.current().pid(),
+    helper.assertTrue(
+        data.getLong("pid") != ProcessHandle.current().pid(),
         "The restore phase must run in a different JVM process");
     // GameTestServer creates new PrimaryLevelData for every process. Only
     // that harness requires clock calibration; a real DedicatedServer must
@@ -371,17 +408,23 @@ public final class JVMRestartExecutionGameTests {
     var level = helper.getLevel();
     long initialTick = level.getGameTime();
     long savedTick = data.getLong("saved_tick");
-    helper.assertTrue(savedTick >= data.getCompound("ordinary").getCompound("run").getLong("last_progress_tick")
+    helper.assertTrue(
+        savedTick >= data.getCompound("ordinary").getCompound("run").getLong("last_progress_tick")
             && savedTick >= data.getCompound("factory").getCompound("run").getLong("last_progress_tick"),
         "The saved world clock precedes its committed paid-run progress");
     if (dedicated()) {
-      helper.assertTrue(level.getServer() instanceof DedicatedServer && initialTick >= savedTick,
+      helper.assertTrue(
+          level.getServer() instanceof DedicatedServer && initialTick >= savedTick,
           "DedicatedServer did not restore the real level.dat clock: initial=" + initialTick + ", saved=" + savedTick);
     } else {
       level.getServer().getWorldData().overworldData().setGameTime(Math.max(initialTick, Math.addExact(savedTick, 1)));
     }
-    ModularMachine.LOGGER.info("MMCE_RESTART_CLOCK initialTick={} savedTick={} restoredTick={} dedicated={}",
-        initialTick, savedTick, level.getGameTime(), dedicated());
+    ModularMachine.LOGGER.info(
+        "MMCE_RESTART_CLOCK initialTick={} savedTick={} restoredTick={} dedicated={}",
+        initialTick,
+        savedTick,
+        level.getGameTime(),
+        dedicated());
     forceFixtureChunks(helper.getLevel());
     var ordinary = existing(helper, ORDINARY, false);
     var factory = existing(helper, FACTORY, true);
@@ -402,28 +445,43 @@ public final class JVMRestartExecutionGameTests {
     var run = run(fixture);
     var counters = COUNTERS.get(fixture.origin());
     int progress = runningCheckpoint() ? RUNNING_PROGRESS : DURATION;
-    helper.assertTrue(expected.getLong("origin") == fixture.origin().asLong()
-            && expected.getInt("callback_count") == 1 && expected.getInt("started") == 1
-            && expected.getInt("ticks") == progress && expected.getInt("finished") == 0,
+    helper.assertTrue(
+        expected.getLong("origin") == fixture.origin().asLong()
+            && expected.getInt("callback_count") == 1
+            && expected.getInt("started") == 1
+            && expected.getInt("ticks") == progress
+            && expected.getInt("finished") == 0,
         "The persisted marker does not describe one actually paid checkpoint run");
-    helper.assertTrue(atCheckpoint(run) && run.save().equals(expected.getCompound("run")),
+    helper.assertTrue(
+        atCheckpoint(run) && run.save().equals(expected.getCompound("run")),
         "World loading changed the paid run identity, frozen definition, output draws or trigger fence");
     var liveDefinition = MachineRecipeService.catalogFor(fixture.owner()).orElseThrow().definition(RECIPE.toString());
-    helper.assertTrue(liveDefinition != null && liveDefinition.randomSeed() == SEED + 1 && run.randomSeed() == SEED,
+    helper.assertTrue(
+        liveDefinition != null && liveDefinition.randomSeed() == SEED + 1 && run.randomSeed() == SEED,
         "The restored catalog must publish the changed declaration while the paid run retains its original seed");
     assertInputBalances(helper, fixture, expected.getInt("water"));
     if (runningCheckpoint()) {
       var liveFluids = liveDefinition.fluidPerTickInputs();
-      var paidFluids = run.resourceData(helper.getLevel().registryAccess()).get(RecipeResourceDefinitions.FLUID).perTickInputs();
-      helper.assertTrue(liveFluids.size() == 1 && liveFluids.getFirst().stack().getAmount() == TICK_FLUID + 1
-              && liveFluids.getFirst().selector().equals("other") && paidFluids.size() == 1
-              && paidFluids.getFirst().stack().getAmount() == TICK_FLUID && paidFluids.getFirst().selector().equals("other"),
+      var paidFluids = run.resourceData(helper.getLevel().registryAccess()).get(RecipeResourceDefinitions.FLUID)
+          .perTickInputs();
+      helper.assertTrue(
+          liveFluids.size() == 1
+              && liveFluids.getFirst().stack().getAmount() == TICK_FLUID + 1
+              && liveFluids.getFirst().selector().equals("other")
+              && paidFluids.size() == 1
+              && paidFluids.getFirst().stack().getAmount() == TICK_FLUID
+              && paidFluids.getFirst().selector().equals("other"),
           "The changed live tick fee must remain distinct from the restored run's frozen fee");
-      helper.assertTrue(expected.getInt("tick_water") == 0 && fixture.other().fluidTank().getFluidAmount() == 0,
+      helper.assertTrue(
+          expected.getInt("tick_water") == 0 && fixture.other().fluidTank().getFluidAmount() == 0,
           "The running checkpoint was not paused by its exhausted real tick-fluid stock");
     }
-    helper.assertTrue(expected.getInt("trigger_reserve") == 5 && counters.callbacks == 0
-            && counters.started == 0 && counters.ticks == 0 && counters.finished == 0,
+    helper.assertTrue(
+        expected.getInt("trigger_reserve") == 5
+            && counters.callbacks == 0
+            && counters.started == 0
+            && counters.ticks == 0
+            && counters.finished == 0,
         "Restart repeated startup preparation or an already committed lifecycle event: " + counters);
     assertBlocked(helper, fixture);
   }
@@ -453,10 +511,16 @@ public final class JVMRestartExecutionGameTests {
         completed.putLong("restored_pid", ProcessHandle.current().pid());
         completed.putLong("restored_tick", helper.getLevel().getGameTime());
         marker.replace(completed);
-        ModularMachine.LOGGER.info("MMCE_RESTART phase=restore pid={} savedPid={} ordinary={} factory={} outputSample={} noRepeatedTriggers=true noRepeatedStarts=true checkpoint={} remainingTicks={} tickFluid={}",
-            ProcessHandle.current().pid(), saved.getLong("pid"), saved.getCompound("ordinary").getCompound("run").getUUID("run_id"),
-            saved.getCompound("factory").getCompound("run").getUUID("run_id"), sample(SEED), checkpoint(),
-            DURATION - saved.getCompound("ordinary").getInt("ticks"), ordinary.other().fluidTank().getFluidAmount());
+        ModularMachine.LOGGER.info(
+            "MMCE_RESTART phase=restore pid={} savedPid={} ordinary={} factory={} outputSample={} noRepeatedTriggers=true noRepeatedStarts=true checkpoint={} remainingTicks={} tickFluid={}",
+            ProcessHandle.current().pid(),
+            saved.getLong("pid"),
+            saved.getCompound("ordinary").getCompound("run").getUUID("run_id"),
+            saved.getCompound("factory").getCompound("run").getUUID("run_id"),
+            sample(SEED),
+            checkpoint(),
+            DURATION - saved.getCompound("ordinary").getInt("ticks"),
+            ordinary.other().fluidTank().getFluidAmount());
         helper.getLevel().setChunkForced(ORDINARY.getX() >> 4, ORDINARY.getZ() >> 4, false);
         helper.getLevel().setChunkForced(FACTORY.getX() >> 4, FACTORY.getZ() >> 4, false);
         helper.succeed();
@@ -469,16 +533,20 @@ public final class JVMRestartExecutionGameTests {
     assertInputBalances(helper, fixture, expected.getInt("water"));
     var counters = COUNTERS.get(fixture.origin());
     int remainingTicks = DURATION - expected.getInt("ticks");
-    helper.assertTrue(counters.callbacks == 0 && counters.started == 0 && counters.ticks == remainingTicks && counters.finished == 1,
+    helper.assertTrue(
+        counters.callbacks == 0 && counters.started == 0 && counters.ticks == remainingTicks && counters.finished == 1,
         "Restart produced duplicate notifications or reran a preparation callback: " + counters);
-    helper.assertTrue(count(fixture.output(), Items.DIAMOND) == 1 && count(fixture.output(), Items.EMERALD) == sample(SEED),
+    helper.assertTrue(
+        count(fixture.output(), Items.DIAMOND) == 1 && count(fixture.output(), Items.EMERALD) == sample(SEED),
         "Restored outputs differ from the original frozen callback and independent probability draws");
     for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
       var stack = fixture.output().inventory().getStackInSlot(slot);
-      helper.assertTrue(stack.isEmpty() || stack.is(Items.DIAMOND) || stack.is(Items.EMERALD),
+      helper.assertTrue(
+          stack.isEmpty() || stack.is(Items.DIAMOND) || stack.is(Items.EMERALD),
           "Restored output used the changed recipe/callback or retained a blockage item");
       if (stack.is(Items.DIAMOND)) {
-        helper.assertTrue(Component.literal(FROZEN_NAME).equals(stack.get(DataComponents.CUSTOM_NAME)),
+        helper.assertTrue(
+            Component.literal(FROZEN_NAME).equals(stack.get(DataComponents.CUSTOM_NAME)),
             "The frozen callback's exact output components changed after process restart");
       }
     }
@@ -493,9 +561,12 @@ public final class JVMRestartExecutionGameTests {
         }
       }
     }
-    level.setBlockAndUpdate(origin, factory
-        ? FactoryControllerBlock.withOrientation(MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY)
-        : MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+    level.setBlockAndUpdate(
+        origin,
+        factory ? FactoryControllerBlock.withOrientation(
+            MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(),
+            MachineOrientation.IDENTITY) : MachineControllerBlock
+                .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
     place(level, origin.offset(-1, 0, 1), "item_input_bus_reinforced");
     place(level, origin.offset(1, 0, 1), "item_output_bus_reinforced");
     place(level, origin.offset(0, 1, 1), "fluid_input_hatch_normal");
@@ -504,8 +575,20 @@ public final class JVMRestartExecutionGameTests {
     var fixture = existing(helper, origin, factory);
     if (fixture.owner() instanceof FactoryControllerBlockEntity controller) {
       controller.bindMachine(MACHINE);
-      controller.threadConfiguration().replaceThreads(List.of(new FactoryThreadState(THREAD, MACHINE, RECIPE,
-          true, 0, 1, 0, FactoryThreadState.State.IDLE, FactoryThreadState.Reason.NONE, 0, UpgradeSnapshot.identity(0))));
+      controller.threadConfiguration().replaceThreads(
+          List.of(
+              new FactoryThreadState(
+                  THREAD,
+                  MACHINE,
+                  RECIPE,
+                  true,
+                  0,
+                  1,
+                  0,
+                  FactoryThreadState.State.IDLE,
+                  FactoryThreadState.Reason.NONE,
+                  0,
+                  UpgradeSnapshot.identity(0))));
     } else {
       ((MachineControllerBlockEntity) fixture.owner()).bindMachine(MACHINE);
     }
@@ -515,11 +598,17 @@ public final class JVMRestartExecutionGameTests {
   private static Fixture existing(GameTestHelper helper, BlockPos origin, boolean factory) {
     var level = helper.getLevel();
     var blockEntity = level.getBlockEntity(origin);
-    helper.assertTrue(factory ? blockEntity instanceof FactoryControllerBlockEntity : blockEntity instanceof MachineControllerBlockEntity,
+    helper.assertTrue(
+        factory ? blockEntity instanceof FactoryControllerBlockEntity : blockEntity instanceof MachineControllerBlockEntity,
         "World loading did not restore the original controller block entity at " + origin);
-    return new Fixture(origin, (StructureService.StructureSubject) blockEntity,
-        port(helper, origin.offset(-1, 0, 1)), port(helper, origin.offset(1, 0, 1)),
-        port(helper, origin.offset(0, 1, 1)), port(helper, origin.offset(1, 1, 1)), port(helper, origin.offset(-1, 1, 1)));
+    return new Fixture(
+        origin,
+        (StructureService.StructureSubject) blockEntity,
+        port(helper, origin.offset(-1, 0, 1)),
+        port(helper, origin.offset(1, 0, 1)),
+        port(helper, origin.offset(0, 1, 1)),
+        port(helper, origin.offset(1, 1, 1)),
+        port(helper, origin.offset(-1, 1, 1)));
   }
 
   private static void seedInputs(Fixture fixture) {
@@ -530,37 +619,46 @@ public final class JVMRestartExecutionGameTests {
     var named = new FluidStack(Fluids.WATER, SENTINEL);
     named.set(DataComponents.CUSTOM_NAME, Component.literal("Restart exact sentinel"));
     fixture.named().fluidTank().setFluid(named);
-    fixture.other().fluidTank().setFluid(new FluidStack(Fluids.WATER,
-        runningCheckpoint() ? RUNNING_PROGRESS * TICK_FLUID : SENTINEL));
+    fixture.other().fluidTank()
+        .setFluid(new FluidStack(Fluids.WATER, runningCheckpoint() ? RUNNING_PROGRESS * TICK_FLUID : SENTINEL));
   }
 
   private static void start(GameTestHelper helper, Fixture fixture) {
-    var search = fixture.owner() instanceof FactoryControllerBlockEntity factory
-        ? RecipeSearch.beginFactory(factory, THREAD).orElseThrow()
-        : RecipeSearch.begin((MachineControllerBlockEntity) fixture.owner()).orElseThrow();
+    var search = fixture.owner() instanceof FactoryControllerBlockEntity factory ? RecipeSearch
+        .beginFactory(factory, THREAD)
+        .orElseThrow() : RecipeSearch.begin((MachineControllerBlockEntity) fixture.owner()).orElseThrow();
     try (search) {
       RecipeStartPlan plan = null;
       for (int attempt = 0; attempt < 200 && plan == null; attempt++) {
         var result = search.advance(65_536);
-        helper.assertTrue(result.status() != RecipePlanner.Status.NO_MATCH,
+        helper.assertTrue(
+            result.status() != RecipePlanner.Status.NO_MATCH,
             "The restart source recipe did not match its seeded real resources");
         plan = result.plan().orElse(null);
       }
       helper.assertTrue(plan != null, "Restart startup search did not produce a complete resource plan");
-      helper.assertTrue(plan.recipe().id().equals(RECIPE.toString()),
+      helper.assertTrue(
+          plan.recipe().id().equals(RECIPE.toString()),
           "Restart search selected another fixture's source recipe: " + plan.recipe().id());
-      helper.assertTrue(plan.validateForStart(),
+      helper.assertTrue(
+          plan.validateForStart(),
           "Restart search emitted a stale plan before its starter: " + plan.sourceInvalidation());
       if (fixture.owner() instanceof FactoryControllerBlockEntity factory) {
         var result = FactoryRecipeStarter.start(factory, THREAD, plan, 65_536);
-        helper.assertTrue(result == FactoryRecipeStarter.Result.STARTED,
-            "Factory restart run did not pay through its real starter: " + result + ", source=" + plan.sourceInvalidation());
+        helper.assertTrue(
+            result == FactoryRecipeStarter.Result.STARTED,
+            "Factory restart run did not pay through its real starter: " + result + ", source=" + plan
+                .sourceInvalidation());
       } else {
         var result = AtomicRecipeStarter.start(plan, 65_536);
-        helper.assertTrue(result.committed(),
-            "Ordinary restart run did not pay through its real starter: " + result + ", source=" + plan.sourceInvalidation());
+        helper.assertTrue(
+            result.committed(),
+            "Ordinary restart run did not pay through its real starter: " + result + ", source=" + plan
+                .sourceInvalidation());
       }
-      helper.assertTrue(run(fixture) != null && run(fixture).progress() == 0
+      helper.assertTrue(
+          run(fixture) != null
+              && run(fixture).progress() == 0
               && fixture.input().inventory().getStackInSlot(0).isEmpty(),
           "The starter did not atomically commit its real run and startup item input");
     }
@@ -568,15 +666,20 @@ public final class JVMRestartExecutionGameTests {
 
   private static void assertInputBalances(GameTestHelper helper, Fixture fixture, int water) {
     var input = fixture.input().inventory();
-    helper.assertTrue(input.getStackInSlot(0).isEmpty() && input.getStackInSlot(1).is(Items.REDSTONE)
-            && input.getStackInSlot(1).getCount() == 5 && input.getStackInSlot(2).is(Items.NETHERITE_INGOT)
-            && input.getStackInSlot(2).getCount() == 2 && fixture.feed().fluidTank().getFluidAmount() == water,
+    helper.assertTrue(
+        input.getStackInSlot(0).isEmpty()
+            && input.getStackInSlot(1).is(Items.REDSTONE)
+            && input.getStackInSlot(1).getCount() == 5
+            && input.getStackInSlot(2).is(Items.NETHERITE_INGOT)
+            && input.getStackInSlot(2).getCount() == 2
+            && fixture.feed().fluidTank().getFluidAmount() == water,
         "Restart repeated startup/trigger payment or changed an unrelated item reserve");
     var named = new FluidStack(Fluids.WATER, SENTINEL);
     named.set(DataComponents.CUSTOM_NAME, Component.literal("Restart exact sentinel"));
-    helper.assertTrue(FluidStack.matches(fixture.named().fluidTank().getFluid(), named)
-            && (runningCheckpoint() ? fixture.other().fluidTank().getFluid().isEmpty()
-                : FluidStack.matches(fixture.other().fluidTank().getFluid(), new FluidStack(Fluids.WATER, SENTINEL))),
+    helper.assertTrue(
+        FluidStack.matches(fixture.named().fluidTank().getFluid(), named)
+            && (runningCheckpoint() ? fixture.other().fluidTank().getFluid().isEmpty() : FluidStack
+                .matches(fixture.other().fluidTank().getFluid(), new FluidStack(Fluids.WATER, SENTINEL))),
         "Restart consumed another exact Fluid component key or selector's stock");
   }
 
@@ -591,9 +694,11 @@ public final class JVMRestartExecutionGameTests {
         StructureService.advance(helper.getLevel(), 1024, 128, 50_000_000L);
       }
       if (!proofReady(ordinary) || !proofReady(factory)) {
-        helper.assertTrue(visits < 180,
-            "The persistent restart structures did not obtain current definition proofs: ordinary="
-                + proofState(helper, ordinary) + ", factory=" + proofState(helper, factory));
+        helper.assertTrue(
+            visits < 180,
+            "The persistent restart structures did not obtain current definition proofs: ordinary=" + proofState(
+                helper,
+                ordinary) + ", factory=" + proofState(helper, factory));
         helper.runAfterDelay(1, () -> awaitProofs(helper, ordinary, factory, continuation, visits + 1));
         return;
       }
@@ -607,21 +712,20 @@ public final class JVMRestartExecutionGameTests {
 
   private static String proofState(GameTestHelper helper, Fixture fixture) {
     var owner = fixture.owner();
-    var state = owner instanceof FactoryControllerBlockEntity factory ? factory.verificationState()
-        : ((MachineControllerBlockEntity) owner).verificationState();
-    var failure = owner instanceof FactoryControllerBlockEntity factory ? factory.verificationFailure()
-        : ((MachineControllerBlockEntity) owner).verificationFailure();
-    return "position=" + fixture.origin() + ", state=" + state + ", failure=" + failure
-        + ", registration=" + (owner.structureRegistration() != null)
-        + ", definition=" + (StructureService.definition(owner.structureMachineId()) != null)
-        + ", catalog=" + MachineRecipeService.catalogFor(owner).isPresent()
-        + ", chunk=" + helper.getLevel().hasChunkAt(fixture.origin())
-        + ", liveBE=" + (helper.getLevel().getBlockEntity(fixture.origin()) == owner);
+    var state = owner instanceof FactoryControllerBlockEntity factory ? factory
+        .verificationState() : ((MachineControllerBlockEntity) owner).verificationState();
+    var failure = owner instanceof FactoryControllerBlockEntity factory ? factory
+        .verificationFailure() : ((MachineControllerBlockEntity) owner).verificationFailure();
+    return "position=" + fixture.origin() + ", state=" + state + ", failure=" + failure + ", registration=" + (owner
+        .structureRegistration() != null) + ", definition=" + (StructureService
+            .definition(owner.structureMachineId()) != null) + ", catalog=" + MachineRecipeService.catalogFor(owner)
+                .isPresent() + ", chunk=" + helper.getLevel().hasChunkAt(
+                    fixture.origin()) + ", liveBE=" + (helper.getLevel().getBlockEntity(fixture.origin()) == owner);
   }
 
   private static boolean ready(StructureService.StructureSubject owner) {
-    return owner instanceof FactoryControllerBlockEntity factory ? factory.canCommitStructure()
-        : ((MachineControllerBlockEntity) owner).canCommitProduction();
+    return owner instanceof FactoryControllerBlockEntity factory ? factory
+        .canCommitStructure() : ((MachineControllerBlockEntity) owner).canCommitProduction();
   }
 
   private static void forceFixtureChunks(ServerLevel level) {
@@ -632,8 +736,8 @@ public final class JVMRestartExecutionGameTests {
   }
 
   private static FrozenRecipeRun run(Fixture fixture) {
-    return fixture.owner() instanceof FactoryControllerBlockEntity factory ? factory.run(THREAD).orElse(null)
-        : ((MachineControllerBlockEntity) fixture.owner()).runningRecipe().orElse(null);
+    return fixture.owner() instanceof FactoryControllerBlockEntity factory ? factory.run(THREAD)
+        .orElse(null) : ((MachineControllerBlockEntity) fixture.owner()).runningRecipe().orElse(null);
   }
 
   private static void tick(Fixture fixture) {
@@ -657,7 +761,8 @@ public final class JVMRestartExecutionGameTests {
   }
 
   private static void assertBlocked(GameTestHelper helper, Fixture fixture) {
-    helper.assertTrue(count(fixture.output(), Items.STONE) == 64 * fixture.output().inventory().getSlots(),
+    helper.assertTrue(
+        count(fixture.output(), Items.STONE) == 64 * fixture.output().inventory().getSlots(),
         "The blocked-output fixture changed while retaining its pending run");
   }
 
@@ -688,7 +793,8 @@ public final class JVMRestartExecutionGameTests {
   }
 
   private static MachinePortBlockEntity port(GameTestHelper helper, BlockPos position) {
-    helper.assertTrue(helper.getLevel().getBlockEntity(position) instanceof MachinePortBlockEntity,
+    helper.assertTrue(
+        helper.getLevel().getBlockEntity(position) instanceof MachinePortBlockEntity,
         "World loading did not restore the actual restart resource port at " + position);
     return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(position);
   }

@@ -1,9 +1,6 @@
 package com.lw.modularmachine.machine.recipe;
 
-import com.lw.modularmachine.machine.recipe.execution.RecipeIngredientArrayResolution;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.lw.modularmachine.api.recipe.ItemPaymentData;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
 import com.lw.modularmachine.api.recipe.KeyedAmountRecipeData;
 import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRequirement;
@@ -55,10 +52,10 @@ class RecipeDeclarationBoundsTest {
     tag.put("ingredient_arrays", groups);
     var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
     try {
-      MachineRecipeJson.transformTooltipLines(tag, NbtText::encodeLines);
+      MachineRecipe.WireText.transformTooltipLines(tag, NbtText::encodeLines);
       buffer.writeNbt(tag);
       var restored = buffer.readNbt();
-      MachineRecipeJson.transformTooltipLines(restored, NbtText::decodeLines);
+      MachineRecipe.WireText.transformTooltipLines(restored, NbtText::decodeLines);
       assertEquals(options, RecipeScriptOptions.CODEC.codec().parse(NbtOps.INSTANCE, restored).getOrThrow());
       assertEquals(
           descriptions,
@@ -72,60 +69,13 @@ class RecipeDeclarationBoundsTest {
   }
 
   @Test
-  void javaAndJsonAcceptAdditionalGroups() {
-    var group = new IngredientArrayData.Group(List.of(chemicalChoice(1)), 1, false, "");
-    assertEquals(64, new IngredientArrayData(Collections.nCopies(64, group)).inputs().size());
-    assertEquals(65, new IngredientArrayData(Collections.nCopies(65, group)).inputs().size());
-    var groups = new JsonArray();
-    for (int index = 0; index < 64; index++) {
-      groups.add(groupJson(1));
-    }
-    assertDoesNotThrow(() -> RecipeIngredientArrayResolution.validate(groups));
-    groups.add(groupJson(1));
-    assertDoesNotThrow(() -> RecipeIngredientArrayResolution.validate(groups));
-  }
-
-  @Test
-  void additionalDirectRowsAreValidatedInBothDirections() {
-    for (var field : List.of("inputs", "outputs")) {
-      var recipe = recipe();
-      var rows = new JsonArray();
-      for (int index = 0; index < 256; index++) {
-        rows.add(JsonParser.parseString("{\"stack\":{\"id\":\"minecraft:iron_ingot\"},\"amount\":1}"));
-      }
-      recipe.add(field, rows);
-      assertDoesNotThrow(() -> MachineRecipeJson.validate(recipe), field);
-      rows.add(rows.get(0).deepCopy());
-      assertDoesNotThrow(() -> MachineRecipeJson.validate(recipe), field);
-      rows.get(256).getAsJsonObject().addProperty("amount", 0);
-      assertThrows(RuntimeException.class, () -> MachineRecipeJson.validate(recipe), field);
-    }
-  }
-
-  @Test
-  void largeNonuniformChoicesStayInListForm() {
+  void largeGroupsKeepEveryAlternative() {
     var choices = IntStream.rangeClosed(1, 257).mapToObj(RecipeDeclarationBoundsTest::chemicalChoice).toList();
-    assertEquals(257, new IngredientArrayData.Group(choices, 1, false, "").alternatives().size());
-    var groups = new JsonArray();
-    groups.add(groupJson(256));
-    assertDoesNotThrow(() -> RecipeIngredientArrayResolution.validate(groups));
-    groups.set(0, groupJson(257));
-    assertDoesNotThrow(() -> RecipeIngredientArrayResolution.validate(groups));
-    groups.set(0, groupJson(0));
-    assertThrows(IllegalArgumentException.class, () -> RecipeIngredientArrayResolution.validate(groups));
-  }
-
-  @Test
-  void compressedUniformItemsUseContentInsteadOfSize() {
-    for (int total : List.of(2, 256, 257, 16_385)) {
-      var groups = uniformGroups(total);
-      assertDoesNotThrow(() -> RecipeIngredientArrayResolution.validate(groups), "members=" + total);
-    }
-    assertThrows(IllegalArgumentException.class, () -> RecipeIngredientArrayResolution.validate(uniformGroups(1)));
-    var mixedRule = uniformGroups(257);
-    mixedRule.get(0).getAsJsonObject().getAsJsonObject("alternatives").getAsJsonObject("first")
-        .addProperty("match", "exact");
-    assertThrows(IllegalArgumentException.class, () -> RecipeIngredientArrayResolution.validate(mixedRule));
+    var group = new IngredientArrayData.Group(choices, 1, false, "");
+    assertEquals(257, group.alternatives().size());
+    assertEquals(65, new IngredientArrayData(Collections.nCopies(65, group)).inputs().size());
+    assertThrows(IllegalArgumentException.class, () -> new IngredientArrayData.Group(List.of(), 1, false, ""));
+    assertThrows(IllegalArgumentException.class, () -> chemicalChoice(0));
   }
 
   @Test
@@ -184,30 +134,20 @@ class RecipeDeclarationBoundsTest {
   }
   @Test
   void toolAndCallbackBindingsUseTheActualDirectionAndRow() {
-    var root = recipe();
-    var inputs = root.getAsJsonArray("inputs");
-    while (inputs.size() < 257) {
-      inputs.add(inputs.get(0).deepCopy());
-    }
-    root.add("item_callbacks", JsonParser.parseString("""
-        [{"io":"input","row":256,"checker":"kubejs:check","modifiers":["kubejs:edit"]}]
-        """));
-    root.add("item_payments", JsonParser.parseString("""
-        {"tools":[{"row":256,"durability":1}]}
-        """));
-    assertDoesNotThrow(() -> MachineRecipeJson.validate(root));
-    var callback = root.getAsJsonArray("item_callbacks").get(0).getAsJsonObject();
-    callback.addProperty("row", 257);
-    assertThrows(RuntimeException.class, () -> MachineRecipeJson.validate(root));
-    callback.addProperty("row", 256);
-    var tools = root.getAsJsonObject("item_payments").getAsJsonArray("tools");
-    tools.add(tools.get(0).deepCopy());
-    assertThrows(RuntimeException.class, () -> MachineRecipeJson.validate(root));
-    tools.remove(1);
-    tools.get(0).getAsJsonObject().addProperty("row", 257);
-    assertThrows(RuntimeException.class, () -> MachineRecipeJson.validate(root));
-    tools.get(0).getAsJsonObject().addProperty("row", 4294967296L);
-    assertThrows(RuntimeException.class, () -> MachineRecipeJson.validate(root));
+    var binding = new RecipeScriptOptions.ItemCallbacks(
+        RecipeModifier.Io.INPUT,
+        256,
+        Optional.of(ResourceLocation.parse("kubejs:check")),
+        List.of(ResourceLocation.parse("kubejs:edit")));
+    var options = new RecipeScriptOptions(List.of(), List.of(binding));
+    assertDoesNotThrow(() -> options.validateRows(257, 1));
+    assertThrows(IllegalArgumentException.class, () -> options.validateRows(256, 257));
+    var tool = new ItemPaymentData.Tool(256, 1);
+    assertThrows(IllegalArgumentException.class, () -> new ItemPaymentData(List.of(tool, tool)));
+    var tag = new CompoundTag();
+    tag.putLong("row", 4294967296L);
+    tag.putInt("durability", 1);
+    assertThrows(RuntimeException.class, () -> ItemPaymentData.Tool.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow());
   }
 
   @Test
@@ -260,36 +200,6 @@ class RecipeDeclarationBoundsTest {
         List.of());
   }
 
-  private static JsonObject groupJson(int alternatives) {
-    var group = new JsonObject();
-    var values = new JsonArray();
-    for (int index = 0; index < alternatives; index++) {
-      values.add(
-          JsonParser.parseString(
-              "{\"resource\":\"chemical\",\"chemical\":\"mekanism:hydrogen\",\"amount\":" + (index + 1) + "}"));
-    }
-    group.add("alternatives", values);
-    return group;
-  }
-
-  private static JsonArray uniformGroups(int total) {
-    var group = new JsonObject();
-    var uniform = new JsonObject();
-    uniform.add(
-        "first",
-        JsonParser.parseString(
-            "{\"resource\":\"item\",\"item\":{\"id\":\"minecraft:iron_ingot\"},\"amount\":1,\"match\":\"item\"}"));
-    var remaining = new JsonArray();
-    for (int index = 1; index < total; index++) {
-      remaining.add("mmcece_test:member_" + index);
-    }
-    uniform.add("remaining_items", remaining);
-    group.add("alternatives", uniform);
-    var groups = new JsonArray();
-    groups.add(group);
-    return groups;
-  }
-
   private static List<ResourceLocation> ids(int size) {
     return IntStream.range(0, size)
         .mapToObj(index -> ResourceLocation.fromNamespaceAndPath("mmcece_test", "member_" + index)).toList();
@@ -302,13 +212,5 @@ class RecipeDeclarationBoundsTest {
   private static ItemInputMatcher roundTrip(ItemInputMatcher source) {
     var encoded = ItemInputMatcher.CODEC.encodeStart(JsonOps.INSTANCE, source).getOrThrow();
     return ItemInputMatcher.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
-  }
-
-  private static JsonObject recipe() {
-    return JsonParser.parseString("""
-        {"type":"mmcece:machine","machine":"mmcece:processor","duration":20,
-         "inputs":[{"stack":{"id":"minecraft:iron_ingot"},"amount":1}],
-         "outputs":[{"stack":{"id":"minecraft:diamond"},"amount":1}]}
-        """).getAsJsonObject();
   }
 }

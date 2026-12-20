@@ -31,7 +31,7 @@ public final class FactoryRunResourceCommitter {
         || UpgradeLifecyclePublisher.isDispatching(factory)) {
       return FactoryRunResourceResult.STALE;
     }
-    if (!factory.canCommitStructure() || !run.matchesBindings(factory.registration().pattern)) {
+    if (!factory.canCommitStructure() || !run.matchesBindings(factory.registration())) {
       return FactoryRunResourceResult.STALE;
     }
     if (run.lastProgressTick() == level.getGameTime()) {
@@ -221,14 +221,7 @@ public final class FactoryRunResourceCommitter {
     return applyResourceFailure(factory, threadId, run, tick, waiting, resource, null);
   }
 
-  private static FactoryRunResourceResult applyResourceFailure(
-      FactoryControllerBlockEntity factory,
-      String threadId,
-      FrozenRecipeRun run,
-      long tick,
-      FactoryRunResourceResult waiting,
-      RecipeLifecycleEvents.ResourceFailure resource,
-      RecipeExecutionTicket energyProof) {
+  private static FactoryRunResourceResult applyResourceFailure(FactoryControllerBlockEntity factory, String threadId, FrozenRecipeRun run, long tick, FactoryRunResourceResult waiting, RecipeLifecycleEvents.ResourceFailure resource, RecipeExecutionTicket energyProof) {
     var decision = RecipeLifecyclePublisher.decideResourceFailure(factory, Optional.of(threadId), run, resource);
     if (!factory.canCommitStructure()
         || factory.runSet(threadId).find(run.runId()).orElse(null) != run
@@ -268,11 +261,7 @@ public final class FactoryRunResourceCommitter {
     return stillUnavailable(factory, run, resource, null);
   }
 
-  private static boolean stillUnavailable(
-      FactoryControllerBlockEntity factory,
-      FrozenRecipeRun run,
-      RecipeLifecycleEvents.ResourceFailure resource,
-      RecipeExecutionTicket energyProof) {
+  private static boolean stillUnavailable(FactoryControllerBlockEntity factory, FrozenRecipeRun run, RecipeLifecycleEvents.ResourceFailure resource, RecipeExecutionTicket energyProof) {
     if (resource.type() != ResourceType.ENERGY) {
       return RecipeResourceExecutionRegistry.stillUnavailable(factory, List.of(run), resource.type());
     }

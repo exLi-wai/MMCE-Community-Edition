@@ -1,5 +1,8 @@
 package com.lw.modularmachine.gametest;
 
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeCompatibility;
+import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeNotifications;
 import com.lw.modularmachine.api.controller.MachineEvents;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
@@ -65,10 +68,24 @@ public final class UpgradeNotificationGameTests {
             }
             events.add(context.type());
           });
-          var json = com.google.gson.JsonParser.parseString("""
-              {"schema_version":1,"item":"minecraft:paper","notification_handler":"mmcece:test_upgrade_notifications"}
-              """).getAsJsonObject();
-          UpgradeCatalogService.replaceDefinitions(List.of(UpgradeDefinition.parse(HANDLER, json)));
+          UpgradeCatalogService.replaceDefinitions(
+              List.of(
+                  new UpgradeDefinition(
+                      ResourceLocation.parse("minecraft:paper"),
+                      new UpgradeEntry(HANDLER, 0, 1, 1, 1, 1, 1, 1),
+                      UpgradeCompatibility.unrestricted(),
+                      null,
+                      null,
+                      null,
+                      null,
+                      null,
+                      null,
+                      null,
+                      UpgradeRestrictions.NONE,
+                      null,
+                      null,
+                      null,
+                      HANDLER)));
           var origin = helper.absolutePos(new BlockPos(7, 5, 7));
           var factory = UpgradeBusGameTests.buildUpgradeFactory(helper, origin, MACHINE);
           helper.getLevel().setBlockAndUpdate(

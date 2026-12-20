@@ -1,7 +1,5 @@
 package com.lw.modularmachine.gametest;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeCompatibility;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
@@ -38,13 +36,14 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class UpgradeComponentMatchGameTests {
   private static final ResourceLocation PAPER = ResourceLocation.fromNamespaceAndPath("minecraft", "paper");
   private static final ResourceLocation MACHINE = id("test_upgrade_bus_binding");
-  private static List<UpgradeDefinition> savedDefinitions;
+  private static UpgradeCatalogService.Snapshot savedCatalog;
 
   @AfterBatch(batch = "upgrade_component_matching")
   public static void cleanup(ServerLevel level) {
-    if (savedDefinitions != null) {
-      UpgradeCatalogService.replaceDefinitions(savedDefinitions);
-      savedDefinitions = null;
+    if (savedCatalog != null) {
+      UpgradeCatalogService
+          .replaceDefinitions(savedCatalog.definitions(), savedCatalog.types(), savedCatalog.supportedItems());
+      savedCatalog = null;
     }
   }
 
@@ -57,9 +56,9 @@ public final class UpgradeComponentMatchGameTests {
             helper.fail("Exact upgrade reload failed: " + failure);
             return;
           }
-          GameTestUpgradeFixtures.install();
-          savedDefinitions = UpgradeCatalogService.snapshot().definitions();
+          savedCatalog = UpgradeCatalogService.snapshot();
           try {
+            GameTestUpgradeFixtures.install();
             verify(helper);
             helper.succeed();
           } finally {
@@ -105,7 +104,11 @@ public final class UpgradeComponentMatchGameTests {
       helper.assertTrue(snapshot.byItem().get(PAPER).size() == 4, "Published component group was altered");
     }
     var namedDefinition = snapshot.match(named).orElseThrow();
-    namedDefinition.components().addProperty("minecraft:custom_name", "\"Mutated copy\"");
+    try {
+      namedDefinition.components().clear();
+      helper.fail("Published components were mutable");
+    } catch (UnsupportedOperationException expected) {
+    }
     assertEffect(helper, named, "test_component_named", 8);
     verifyRejectedCandidates(helper, snapshot);
 
@@ -171,8 +174,8 @@ public final class UpgradeComponentMatchGameTests {
 
   private static void verifyRejectedCandidates(GameTestHelper helper, UpgradeCatalogService.Snapshot snapshot) {
     var effect = new UpgradeEntry(id("component_conflict"), 1, 1, 1, 1, 1, 1, 1);
-    var unknown = new JsonObject();
-    unknown.add("mmcece:absent_component", new JsonObject());
+    var unknown = new java.util.HashMap<String, Object>();
+    unknown.put("mmcece:absent_component", new java.util.HashMap<String, Object>());
     var invalid = new UpgradeDefinition(PAPER, effect, UpgradeCompatibility.unrestricted(), unknown);
     var duplicate = snapshot.byItem().get(PAPER).getFirst();
     for (var definition : List.of(invalid, duplicate)) {
@@ -181,7 +184,7 @@ public final class UpgradeComponentMatchGameTests {
       try {
         UpgradeCatalogService.replaceDefinitions(definitions);
         helper.fail("Unknown component or duplicate upgrade matcher was published");
-      } catch (JsonParseException expected) {
+      } catch (IllegalArgumentException expected) {
         helper.assertTrue(
             UpgradeCatalogService.snapshot() == snapshot,
             "Rejected matcher partially replaced the catalog");
@@ -278,8 +281,8 @@ public final class UpgradeComponentMatchGameTests {
     var empty = absent.copy();
     empty.set(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
     var absentRule = withConsumeCost(snapshot.match(absent).orElseThrow(), 2);
-    var components = new JsonObject();
-    components.addProperty("minecraft:custom_data", "{}");
+    var components = new java.util.HashMap<String, Object>();
+    components.put("minecraft:custom_data", "{}");
     var emptyRule = withConsumeCost(
         new UpgradeDefinition(
             PAPER,

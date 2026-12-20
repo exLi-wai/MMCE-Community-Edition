@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
@@ -13,7 +14,6 @@ import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBloc
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
@@ -34,7 +34,10 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Real long buffers, multi-slice registry planning and single-use transaction witnesses. */
+/**
+ * Real long buffers, multi-slice registry planning and single-use transaction
+ * witnesses.
+ */
 @GameTestHolder("mmcece_i4_buffered_planning")
 @PrefixGameTestTemplate(false)
 public final class BufferedPlanningGameTests {
@@ -54,45 +57,54 @@ public final class BufferedPlanningGameTests {
         helper.assertValueEqual(hatch.receive(capacity, false), capacity, "Fill one physical input buffer");
       }
       var plan = BufferedRecipeResources.HEAT.inputs(source, new BufferedAmountRecipeData(total, 0));
-      helper.assertTrue(plan.status() == RecipeResourcePlanning.Status.PENDING
-          && plan.advance(0).workUsed() == 0 && plan.prepared(source) == null,
+      helper.assertTrue(
+          plan.status() == RecipeResourcePlanning.Status.PENDING
+              && plan.advance(0).workUsed() == 0
+              && plan.prepared(source) == null,
           "Zero-work startup cannot scan buffers or expose a participant");
-      helper.assertTrue(plan.advance(1).status() == RecipeResourcePlanning.Status.PENDING,
+      helper.assertTrue(
+          plan.advance(1).status() == RecipeResourcePlanning.Status.PENDING,
           "Frozen startup aggregation must retain its unfinished work");
       helper.runAfterDelay(1, () -> {
         finish(helper, plan);
         var fresh = source.refreshForPreparation().orElseThrow();
         var participant = plan.prepared(fresh);
-        helper.assertTrue(participant != null && participant.current() && total(inputs) == total,
+        helper.assertTrue(
+            participant != null && participant.current() && total(inputs) == total,
             "Fresh binding retains the chosen physical buffers without paying");
         participant.acquire();
         participant.resolve(false);
-        helper.assertTrue(total(inputs) == total && !participant.current(),
+        helper.assertTrue(
+            total(inputs) == total && !participant.current(),
             "A rolled-back long multi-buffer debit restores every buffer and consumes its witness");
         cannotAcquire(helper, participant);
 
         var start = frozen(helper, fresh, total, 0);
         var tooMany = RecipeResourceExecutionRegistry.prepareAdmission(fresh, start.startupResources(), 2);
-        helper.assertTrue(tooMany.advance(0).workUsed() == 0
-            && tooMany.status() == RecipeResourcePlanning.Status.PENDING,
+        helper.assertTrue(
+            tooMany.advance(0).workUsed() == 0 && tooMany.status() == RecipeResourcePlanning.Status.PENDING,
             "Insufficient buffered admission remains pending until it has actual work");
         int admissionVisits = 0;
         while (tooMany.status() == RecipeResourcePlanning.Status.PENDING && admissionVisits++ < 1024) {
           helper.assertTrue(tooMany.advance(1).workUsed() <= 1, "Buffered admission exceeded its owner slice");
         }
-        helper.assertTrue(tooMany.status() == RecipeResourcePlanning.Status.REJECTED
-            && admissionVisits > 65 && total(inputs) == total,
+        helper.assertTrue(
+            tooMany.status() == RecipeResourcePlanning.Status.REJECTED
+                && admissionVisits > 65
+                && total(inputs) == total,
             "A fully examined insufficient batch is rejected without paying its partial allocation");
         var starts = List.of(frozen(helper, fresh, capacity * 32, 0), frozen(helper, fresh, capacity * 33, 0));
         var progress = RecipeResourceExecutionRegistry.preparePaidStart(fresh, starts, null, 0);
-        helper.assertTrue(progress.status() == RecipeResourcePlanning.Status.PENDING && progress.prepared() == null,
+        helper.assertTrue(
+            progress.status() == RecipeResourcePlanning.Status.PENDING && progress.prepared() == null,
             "The actual registry keeps buffered startup pending with no owner work");
         int visits = 0;
         while (progress.status() == RecipeResourcePlanning.Status.PENDING && visits++ < 1024) {
           progress = RecipeResourceExecutionRegistry.preparePaidStart(fresh, starts, progress.continuation(), 1);
           helper.assertTrue(total(inputs) == total, "Pending registry planning cannot debit a buffer");
         }
-        helper.assertTrue(progress.status() == RecipeResourcePlanning.Status.READY && visits > 65,
+        helper.assertTrue(
+            progress.status() == RecipeResourcePlanning.Status.READY && visits > 65,
             "The registered buffered strategy must consume multiple one-work owner slices");
         var paid = progress.prepared();
         helper.assertTrue(paid != null && paid.current(), "The registry did not bind its ready startup witness");
@@ -124,15 +136,16 @@ public final class BufferedPlanningGameTests {
       }
       var preparedStart = frozen(helper, source, 0, 7);
       var planning = RecipeResourceExecutionRegistry.prepareOutputs(source, List.of(preparedStart.run()));
-      helper.assertTrue(planning.advance(0).workUsed() == 0
-          && planning.status() == RecipePlanner.Status.BUDGET_EXHAUSTED,
+      helper.assertTrue(
+          planning.advance(0).workUsed() == 0 && planning.status() == RecipePlanner.Status.BUDGET_EXHAUSTED,
           "The actual finish registry does no buffered work with zero owner budget");
       int visits = 0;
       while (planning.status() == RecipePlanner.Status.BUDGET_EXHAUSTED && visits++ < 1024) {
         helper.assertTrue(planning.advance(1).workUsed() <= 1, "Buffered finish exceeded its owner slice");
         helper.assertTrue(total(outputs) == before, "Output planning wrote a buffer before the transaction");
       }
-      helper.assertTrue(planning.status() == RecipePlanner.Status.SELECTED && visits > 65,
+      helper.assertTrue(
+          planning.status() == RecipePlanner.Status.SELECTED && visits > 65,
           "Finish must scan the full real output list before finding its last available buffer");
       var participant = planning.prepared(source);
       helper.assertTrue(participant.current(), "The finish registry did not preserve its output witness");
@@ -141,7 +154,8 @@ public final class BufferedPlanningGameTests {
       helper.assertTrue(total(outputs) == before, "Buffered output rollback left a credit behind");
       cannotAcquire(helper, participant);
 
-      var retry = (RecipeResourceExecution.Output) BufferedRecipeResources.HEAT.outputs(source, new BufferedAmountRecipeData(0, 7));
+      var retry = (RecipeResourceExecution.Output) BufferedRecipeResources.HEAT
+          .outputs(source, new BufferedAmountRecipeData(0, 7));
       finish(helper, retry);
       var stale = retry.prepared(source);
       helper.assertTrue(stale != null && stale.current(), "The output retry did not bind its selected hatch");
@@ -149,14 +163,18 @@ public final class BufferedPlanningGameTests {
       var position = selected.getBlockPos();
       var state = helper.getLevel().getBlockState(position);
       var replacement = ((EntityBlock) state.getBlock()).newBlockEntity(position, state);
-      helper.assertTrue(replacement != null && replacement != selected, "Create a distinct output BE at the same address");
+      helper.assertTrue(
+          replacement != null && replacement != selected,
+          "Create a distinct output BE at the same address");
       helper.getLevel().removeBlockEntity(position);
       helper.getLevel().setBlockEntity(replacement);
-      helper.assertTrue(!stale.current() && retry.prepared(source) == null,
+      helper.assertTrue(
+          !stale.current() && retry.prepared(source) == null,
           "A prepared output cannot silently select the replacement hatch");
       cannotAcquire(helper, stale);
       stale.resolve(false);
-      helper.assertTrue(((BufferedRecipeHatchBlockEntity) replacement).stored() == 0 && total(outputs) == before,
+      helper.assertTrue(
+          ((BufferedRecipeHatchBlockEntity) replacement).stored() == 0 && total(outputs) == before,
           "Stale output rejection cannot write either the replacement or original buffers");
       helper.succeed();
     });
@@ -170,17 +188,20 @@ public final class BufferedPlanningGameTests {
       var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipePorts(Set.of());
       var empty = BufferedRecipeResources.HEAT.inputs(source, new BufferedAmountRecipeData(7, 0));
       acrossTicks(helper, empty, 100, status -> {
-        helper.assertTrue(status == RecipeResourcePlanning.Status.REJECTED,
+        helper.assertTrue(
+            status == RecipeResourcePlanning.Status.REJECTED,
             "One-work visits must finish a stable 65-buffer miss without resetting on every tick");
         empty.close();
         var retry = BufferedRecipeResources.HEAT.inputs(source, new BufferedAmountRecipeData(7, 0));
-        helper.assertTrue(retry.advance(8).status() == RecipeResourcePlanning.Status.PENDING,
+        helper.assertTrue(
+            retry.advance(8).status() == RecipeResourcePlanning.Status.PENDING,
             "Capture the first zero buffer and leave the remaining candidates pending");
         helper.runAfterDelay(1, () -> {
           var first = firstCandidate(source, false);
           helper.assertValueEqual(first.receive(7, false), 7L, "Replenish only the already observed zero candidate");
           acrossTicks(helper, retry, 100, result -> {
-            helper.assertTrue(result == RecipeResourcePlanning.Status.READY && first.stored() == 7,
+            helper.assertTrue(
+                result == RecipeResourcePlanning.Status.READY && first.stored() == 7,
                 "A replenished earlier candidate must become READY without a stale insufficient result or debit");
             retry.close();
             helper.succeed();
@@ -240,8 +261,10 @@ public final class BufferedPlanningGameTests {
           lease.resolve(true);
         }
       }
-      var plan = (RecipeResourceExecution.Output) BufferedRecipeResources.HEAT.outputs(source, new BufferedAmountRecipeData(0, 7));
-      helper.assertTrue(plan.advance(8).status() == RecipeResourcePlanning.Status.PENDING,
+      var plan = (RecipeResourceExecution.Output) BufferedRecipeResources.HEAT
+          .outputs(source, new BufferedAmountRecipeData(0, 7));
+      helper.assertTrue(
+          plan.advance(8).status() == RecipeResourcePlanning.Status.PENDING,
           "The first full output must be observed before the owner yields");
       helper.runAfterDelay(1, () -> {
         var first = firstCandidate(source, true);
@@ -251,16 +274,20 @@ public final class BufferedPlanningGameTests {
         }
         long before = total(outputs);
         acrossTicks(helper, plan, 100, status -> {
-          helper.assertTrue(status == RecipeResourcePlanning.Status.READY,
+          helper.assertTrue(
+              status == RecipeResourcePlanning.Status.READY,
               "Recovered output space must not retain the earlier full-buffer miss");
           var fresh = source.refreshForPreparation().orElseThrow();
           var participant = plan.prepared(fresh);
           helper.assertTrue(participant != null && participant.current(), "Bind the recovered output witness");
           plan.close();
-          helper.assertTrue(participant.current(), "Closing planning cannot erase an already bound participant's changes");
+          helper.assertTrue(
+              participant.current(),
+              "Closing planning cannot erase an already bound participant's changes");
           participant.acquire();
           participant.resolve(false);
-          helper.assertTrue(total(outputs) == before,
+          helper.assertTrue(
+              total(outputs) == before,
               "The participant's independent immutable changes still roll back after planning closes");
           helper.succeed();
         });
@@ -277,15 +304,20 @@ public final class BufferedPlanningGameTests {
       var input = firstCandidate(source, false);
       var output = firstCandidate(source, true);
       var outputs = hatches(source, true);
-      helper.assertValueEqual(input.receive(input.capacity(), false), input.capacity(), "Fill one input before its turnover tick");
+      helper.assertValueEqual(
+          input.receive(input.capacity(), false),
+          input.capacity(),
+          "Fill one input before its turnover tick");
       helper.runAfterDelay(1, () -> {
         try (var lease = input.acquireRecipeBuffer()) {
-          helper.assertTrue(lease.extractExact(input.capacity()) && lease.receiveExternalExact(input.capacity()),
+          helper.assertTrue(
+              lease.extractExact(input.capacity()) && lease.receiveExternalExact(input.capacity()),
               "Restore input stock while exhausting its extraction allowance");
           lease.resolve(true);
         }
         try (var lease = output.acquireRecipeBuffer()) {
-          helper.assertTrue(lease.insertExact(output.capacity()) && lease.extractExternalExact(output.capacity()),
+          helper.assertTrue(
+              lease.insertExact(output.capacity()) && lease.extractExternalExact(output.capacity()),
               "Restore output space while exhausting its insertion allowance");
           lease.resolve(true);
         }
@@ -299,21 +331,25 @@ public final class BufferedPlanningGameTests {
             }
           }
         }
-        helper.assertTrue(input.available() == 0 && output.space() == 0,
+        helper.assertTrue(
+            input.available() == 0 && output.space() == 0,
             "Both observations must be limited by this tick's allowance, rather than stock or physical room");
         var debit = BufferedRecipeResources.HEAT.inputs(source, new BufferedAmountRecipeData(7, 0));
         var credit = BufferedRecipeResources.HEAT.outputs(source, new BufferedAmountRecipeData(0, 7));
-        helper.assertTrue(debit.advance(8).status() == RecipeResourcePlanning.Status.PENDING
-            && credit.advance(8).status() == RecipeResourcePlanning.Status.PENDING,
+        helper.assertTrue(
+            debit.advance(8).status() == RecipeResourcePlanning.Status.PENDING
+                && credit.advance(8).status() == RecipeResourcePlanning.Status.PENDING,
             "Capture zero allowances before crossing the tick boundary");
         helper.runAfterDelay(1, () -> {
-          helper.assertTrue(input.available() > 0 && output.space() > 0,
+          helper.assertTrue(
+              input.available() > 0 && output.space() > 0,
               "The actual input and output transfer allowances must recover on the following tick");
           long beforeInput = input.stored();
           long beforeOutput = output.stored();
           finish(helper, debit);
           finish(helper, credit);
-          helper.assertTrue(input.stored() == beforeInput && output.stored() == beforeOutput,
+          helper.assertTrue(
+              input.stored() == beforeInput && output.stored() == beforeOutput,
               "Observing natural allowance recovery never pays either side");
           debit.close();
           credit.close();
@@ -327,22 +363,36 @@ public final class BufferedPlanningGameTests {
     var declaration = JsonParser.parseString("""
         {"machine":"mmcece:test_buffered_planning","duration":40,"inputs":[],"outputs":[]}
         """).getAsJsonObject();
-    // A full recipe has both sides even when this test commits only its start or finish phase.
+    // A full recipe has both sides even when this test commits only its start or
+    // finish phase.
     declaration.addProperty("heat_input", Math.max(1, input));
     declaration.addProperty("heat_output", Math.max(1, output));
-    var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(declaration, helper.getLevel().registryAccess()));
-    return FrozenRecipeFactory.prepare(ResourceLocation.parse("mmcece:buffered_planning"), recipe,
-        ticket.definitionEpoch(), helper.getLevel().registryAccess(), ticket.ports(), helper.getLevel().getGameTime(),
-        UpgradeSnapshot.identity(0), InputGroup.SHARED, 1, Map.of(), null);
+    var recipe = MachineRecipeCompiler
+        .compile(RecipeTestDefinitions.decode(declaration, helper.getLevel().registryAccess()));
+    return FrozenRecipeFactory.prepare(
+        ResourceLocation.parse("mmcece:buffered_planning"),
+        recipe,
+        ticket.definitionEpoch(),
+        helper.getLevel().registryAccess(),
+        ticket.ports(),
+        helper.getLevel().getGameTime(),
+        UpgradeSnapshot.identity(0),
+        InputGroup.SHARED,
+        1,
+        Map.of(),
+        null);
   }
 
   private static StructureService.StructureSubject build(GameTestHelper helper, boolean factory) {
     helper.assertTrue(Mods.MEKANISM.isLoaded(), "The buffered integration fixture requires real Mekanism hatches");
     var level = helper.getLevel();
     var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-    level.setBlockAndUpdate(origin, factory ? FactoryControllerBlock.withOrientation(
-        MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY)
-        : MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+    level.setBlockAndUpdate(
+        origin,
+        factory ? FactoryControllerBlock.withOrientation(
+            MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(),
+            MachineOrientation.IDENTITY) : MachineControllerBlock
+                .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
     for (int index = 0; index < 65; index++) {
       int x = index % 13 - 6;
       int z = index / 13 + 1;
@@ -378,7 +428,8 @@ public final class BufferedPlanningGameTests {
 
   private static BufferedRecipeHatchBlockEntity firstCandidate(RecipeExecutionTicket ticket, boolean output) {
     var block = (output ? MachineRegistries.HEAT_OUTPUT : MachineRegistries.HEAT_INPUT).get();
-    return (BufferedRecipeHatchBlockEntity) ticket.level().getBlockEntity(ticket.componentPositionCandidates(block).next());
+    return (BufferedRecipeHatchBlockEntity) ticket.level()
+        .getBlockEntity(ticket.indexedComponentCandidates(block).next().orElseThrow());
   }
 
   private static void acrossTicks(GameTestHelper helper, RecipeResourcePlanning plan, int remaining, Consumer<RecipeResourcePlanning.Status> complete) {

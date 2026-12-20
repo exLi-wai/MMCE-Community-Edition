@@ -39,7 +39,10 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.apache.commons.io.FileUtils;
 
-/** Real four-source reloads run in their own batch, away from other publication tests. */
+/**
+ * Real four-source reloads run in their own batch, away from other publication
+ * tests.
+ */
 @GameTestHolder("mmcece_i1_source_reload")
 @PrefixGameTestTemplate(false)
 public final class RecipeSourceReloadGameTests {
@@ -51,7 +54,8 @@ public final class RecipeSourceReloadGameTests {
 
   @GameTest(template = "empty16", batch = "four_source_real_reload", timeoutTicks = 1600)
   public static void fourSourcesReloadTogetherWithoutReauthorizingOldPlansOrRepayingPaidRuns(GameTestHelper helper) {
-    helper.assertTrue(Boolean.getBoolean("mmcece.test.sourceRoundtrip"),
+    helper.assertTrue(
+        Boolean.getBoolean("mmcece.test.sourceRoundtrip"),
         "Use the dedicated source-roundtrip init and its actual KubeJS script");
     var check = new ReloadCheck(helper);
     try {
@@ -81,13 +85,21 @@ public final class RecipeSourceReloadGameTests {
       this.helper = helper;
       var server = helper.getLevel().getServer();
       originalPacks = List.copyOf(server.getPackRepository().getSelectedIds());
-      var adapter = new RecipeAdapterImport("source_roundtrip", SmeltingRecipeAdapter.ID,
-          List.of(ResourceLocation.parse("mmcece:i1_source_smelting")), false, 100, 0, 0);
+      var adapter = new RecipeAdapterImport(
+          "source_roundtrip",
+          SmeltingRecipeAdapter.ID,
+          List.of(ResourceLocation.parse("mmcece:i1_source_smelting")),
+          false,
+          100,
+          0,
+          0);
       var imported = new RecipeAdapterContext(MACHINE, adapter, helper.getLevel().registryAccess(), List.of())
           .importedId(ResourceLocation.parse("mmcece:i1_source_smelting"), "");
-      sources = List.of(ResourceLocation.parse("mmcece:mmcece/test_source_roundtrip_native"),
+      sources = List.of(
+          ResourceLocation.parse("mmcece:mmcece/test_source_roundtrip_native"),
           ResourceLocation.parse("mmcece_test:source_roundtrip_java"),
-          ResourceLocation.parse("kubejs:source_roundtrip"), imported);
+          ResourceLocation.parse("kubejs:source_roundtrip"),
+          imported);
     }
 
     private void prepare() {
@@ -100,7 +112,8 @@ public final class RecipeSourceReloadGameTests {
         if (oldCatalog == null) {
           oldCatalog = catalog;
         }
-        helper.assertTrue(catalog == oldCatalog && catalog.recipes().size() == 4,
+        helper.assertTrue(
+            catalog == oldCatalog && catalog.recipes().size() == 4,
             "The old publication must contain all four sources in one shared catalog");
         int source = index % 4;
         phase = "selecting controller " + index + " at " + controller.getBlockPos() + " for " + sources.get(source);
@@ -149,7 +162,8 @@ public final class RecipeSourceReloadGameTests {
             if (fresh == null) {
               fresh = current;
             }
-            helper.assertTrue(current == fresh && current != oldCatalog && current.isCurrent(),
+            helper.assertTrue(
+                current == fresh && current != oldCatalog && current.isCurrent(),
                 "The successful reload split or reused four-source publication authority");
             assertPublished(current, sources.get(index % 4), List.of(ResourceLocation.parse("minecraft:copper_ingot")));
             fillInput(controller, index % 4, true);
@@ -168,20 +182,19 @@ public final class RecipeSourceReloadGameTests {
       var server = helper.getLevel().getServer();
       var manager = server.getRecipeManager();
       var view = manager.getRecipes();
-      var definitions = sources.stream().map(id -> MachineRecipeService.definition(server, id)
-          .orElseThrow(() -> new IllegalStateException("Missing source before rejected reload: " + id))).toList();
+      var definitions = sources.stream()
+          .map(
+              id -> MachineRecipeService.definition(server, id)
+                  .orElseThrow(() -> new IllegalStateException("Missing source before rejected reload: " + id)))
+          .toList();
       long epoch = StructureService.definitionEpoch();
       var pack = createPack("mmcece-four-source-rejected-", "minecraft:quartz");
-      var recipes = Files.createDirectories(pack.resolve("data/mmcece/recipe/mmcece"));
-      Files.writeString(recipes.resolve("test_four_source_rejected.json"), """
-          {"type":"mmcece:machine","machine":"mmcece:missing_four_source_reload_machine","duration":1,
-           "inputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}],
-           "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}]}
-          """);
+      MachineRecipeFixtures.rejectMachine = "missing_four_source_reload_machine";
       var selected = new ArrayList<>(goodPacks);
       selected.add("file/" + pack.getFileName());
       reload(selected, failure -> {
         try {
+          MachineRecipeFixtures.rejectMachine = null;
           phase = "checking rejected four-source publication";
           boolean unknownMachine = false;
           for (var cause = failure; cause != null; cause = cause.getCause()) {
@@ -189,16 +202,24 @@ public final class RecipeSourceReloadGameTests {
                 && cause.getMessage().contains("Unknown machine mmcece:missing_four_source_reload_machine");
           }
           helper.assertTrue(unknownMachine, "Invalid four-source generation did not reject during staging: " + failure);
-          helper.assertTrue(server.getRecipeManager() == manager && manager.getRecipes() == view
-              && StructureService.definitionEpoch() == epoch && retainedCatalog.isCurrent(),
+          helper.assertTrue(
+              server.getRecipeManager() == manager
+                  && manager.getRecipes() == view
+                  && StructureService.definitionEpoch() == epoch
+                  && retainedCatalog.isCurrent(),
               "Rejected generation changed the manager, structure generation or old catalog authority");
           for (int index = 0; index < sources.size(); index++) {
-            helper.assertTrue(MachineRecipeService.definition(server, sources.get(index)).orElse(null) == definitions.get(index),
+            helper.assertTrue(
+                MachineRecipeService.definition(server, sources.get(index)).orElse(null) == definitions.get(index),
                 "Rejected generation replaced one of the four published definitions");
-            assertPublished(retainedCatalog, sources.get(index), List.of(ResourceLocation.parse("minecraft:copper_ingot")));
+            assertPublished(
+                retainedCatalog,
+                sources.get(index),
+                List.of(ResourceLocation.parse("minecraft:copper_ingot")));
           }
           for (var controller : controllers) {
-            helper.assertTrue(catalog(controller) == retainedCatalog,
+            helper.assertTrue(
+                catalog(controller) == retainedCatalog,
                 "Rejected reload split the retained four-source catalog");
           }
           assertPaid();
@@ -215,10 +236,12 @@ public final class RecipeSourceReloadGameTests {
       var pack = Files.createTempDirectory(server.getWorldPath(LevelResource.DATAPACK_DIR), prefix);
       temporaryPacks.add(pack);
       int format = SharedConstants.getCurrentVersion().getPackVersion(PackType.SERVER_DATA);
-      Files.writeString(pack.resolve("pack.mcmeta"),
+      Files.writeString(
+          pack.resolve("pack.mcmeta"),
           "{\"pack\":{\"pack_format\":" + format + ",\"description\":\"Four-source real reload fixture\"}}");
       var tags = Files.createDirectories(pack.resolve("data/mmcece_test/tags/item"));
-      Files.writeString(tags.resolve("source_roundtrip_members.json"),
+      Files.writeString(
+          tags.resolve("source_roundtrip_members.json"),
           "{\"replace\":true,\"values\":[\"" + member + "\"]}");
       return pack;
     }
@@ -232,7 +255,8 @@ public final class RecipeSourceReloadGameTests {
       poll[0] = () -> {
         if (!future.isDone()) {
           if (++visits[0] >= 250) {
-            completion.accept(new IllegalStateException("Four-source reload did not complete within 250 test ticks during " + phase));
+            completion.accept(
+                new IllegalStateException("Four-source reload did not complete within 250 test ticks during " + phase));
           } else {
             helper.runAfterDelay(1, poll[0]);
           }
@@ -253,30 +277,34 @@ public final class RecipeSourceReloadGameTests {
       var server = helper.getLevel().getServer();
       var published = MachineRecipeService.definition(server, id)
           .orElseThrow(() -> new IllegalStateException("Missing published reload source: " + id));
-      helper.assertTrue(catalog.definition(id.toString()).sameDefinition(published)
-          && server.getRecipeManager().byKey(id)
-              .orElseThrow(() -> new IllegalStateException("Missing installed reload source: " + id)).value() == published,
+      helper.assertTrue(
+          catalog.definition(id.toString()).sameDefinition(published)
+              && server.getRecipeManager().byKey(id)
+                  .orElseThrow(() -> new IllegalStateException("Missing installed reload source: " + id))
+                  .value() == published,
           "Four-source catalog and actual installed manager differ for " + id);
-      var matcher = published.inputs().isEmpty()
-          ? published.ingredientArrays().inputs().getFirst().alternatives().getFirst().itemMatcher()
-          : published.inputs().getFirst().matcher()
+      var matcher = published.inputs().isEmpty() ? published.ingredientArrays().inputs().getFirst().alternatives()
+          .getFirst().itemMatcher() : published.inputs().getFirst().matcher()
               .orElseThrow(() -> new IllegalStateException("Reload source input lost matcher: " + id));
-      helper.assertTrue(matcher instanceof ItemInputMatcher.Tag tag && tag.id().equals(TAG) && tag.members().equals(members),
+      helper.assertTrue(
+          matcher instanceof ItemInputMatcher.Tag tag && tag.id().equals(TAG) && tag.members().equals(members),
           "Source " + id + " did not publish precisely this reload's tag members");
     }
 
     private RecipeStartPlan select(MachineControllerBlockEntity controller, RecipeCatalog catalog, ResourceLocation id) {
-      var search = RecipeSearch.begin(controller, catalog, Set.of(id.toString()))
-          .orElseThrow(() -> new IllegalStateException("Cannot capture reload source " + id + " at " + controller.getBlockPos()));
+      var search = RecipeSearch.begin(controller, catalog, Set.of(id.toString())).orElseThrow(
+          () -> new IllegalStateException("Cannot capture reload source " + id + " at " + controller.getBlockPos()));
       searches.add(search);
       var result = search.advance(0);
-      helper.assertTrue(result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED,
+      helper.assertTrue(
+          result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED,
           "Zero budget completed a four-source reload search");
       for (int visit = 0; result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED && visit < 8192; visit++) {
         result = search.advance(1);
         helper.assertTrue(result.workUsed() <= 1, "Four-source reload search exceeded its owner work slice");
       }
-      helper.assertTrue(result.status() == RecipePlanner.Status.SELECTED,
+      helper.assertTrue(
+          result.status() == RecipePlanner.Status.SELECTED,
           "Four-source reload search failed for " + id + ": " + result.status());
       return result.plan().orElseThrow(() -> new IllegalStateException("Selected source has no plan: " + id));
     }
@@ -286,7 +314,8 @@ public final class RecipeSourceReloadGameTests {
       for (int visit = 0; result == AtomicRecipeStarter.Result.BUSY && visit < 1024; visit++) {
         result = plan.start(32);
       }
-      helper.assertTrue(result == AtomicRecipeStarter.Result.STARTED,
+      helper.assertTrue(
+          result == AtomicRecipeStarter.Result.STARTED,
           "A real source failed payment before the reload: " + result);
       helper.assertTrue(
           input(controller).inventory().getStackInSlot(0).isEmpty()
@@ -307,12 +336,16 @@ public final class RecipeSourceReloadGameTests {
       for (int index = 0; index < paid.size(); index++) {
         var controller = controllers.get(index);
         var before = paid.get(index);
-        var current = controller.runningRecipe()
-            .orElseThrow(() -> new IllegalStateException("Reload lost frozen paid run " + before.recipeId() + " at " + controller.getBlockPos()));
-        helper.assertTrue(current.runId().equals(before.runId()) && current.recipeId().equals(before.recipeId())
-            && current.randomSeed() == before.randomSeed() && current.definition().equals(frozenDefinitions.get(index))
-            && input(controller).inventory().getStackInSlot(0).isEmpty()
-            && input(controller).inventory().getStackInSlot(1).isEmpty(),
+        var current = controller.runningRecipe().orElseThrow(
+            () -> new IllegalStateException(
+                "Reload lost frozen paid run " + before.recipeId() + " at " + controller.getBlockPos()));
+        helper.assertTrue(
+            current.runId().equals(before.runId())
+                && current.recipeId().equals(before.recipeId())
+                && current.randomSeed() == before.randomSeed()
+                && current.definition().equals(frozenDefinitions.get(index))
+                && input(controller).inventory().getStackInSlot(0).isEmpty()
+                && input(controller).inventory().getStackInSlot(1).isEmpty(),
             "Reload changed or repaid a frozen four-source run " + index);
       }
     }
@@ -383,11 +416,18 @@ public final class RecipeSourceReloadGameTests {
 
   private static MachineControllerBlockEntity build(GameTestHelper helper, int index) {
     var level = helper.getLevel();
-    var position = helper.absolutePos(new BlockPos(index % 2 == 0 ? 4 : 11, index < 4 ? 4 : 10, index % 4 < 2 ? 4 : 11));
-    level.setBlockAndUpdate(position, MachineControllerBlock.withOrientation(
-        MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
-    level.setBlockAndUpdate(position.offset(-1, 0, 1), MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
-    level.setBlockAndUpdate(position.offset(1, 0, 1), MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+    var position = helper
+        .absolutePos(new BlockPos(index % 2 == 0 ? 4 : 11, index < 4 ? 4 : 10, index % 4 < 2 ? 4 : 11));
+    level.setBlockAndUpdate(
+        position,
+        MachineControllerBlock
+            .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+    level.setBlockAndUpdate(
+        position.offset(-1, 0, 1),
+        MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+    level.setBlockAndUpdate(
+        position.offset(1, 0, 1),
+        MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
     var controller = (MachineControllerBlockEntity) level.getBlockEntity(position);
     controller.bindMachine(MACHINE);
     return controller;

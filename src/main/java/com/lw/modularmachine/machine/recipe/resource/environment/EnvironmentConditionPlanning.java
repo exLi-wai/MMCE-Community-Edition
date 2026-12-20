@@ -10,6 +10,7 @@ import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.Optional;
 import java.util.LinkedHashSet;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -27,7 +28,7 @@ public final class EnvironmentConditionPlanning implements ConditionRecipeExecut
   private final List<Witness> selected = new ArrayList<>();
   private EnvironmentBiomeObservations observations = new EnvironmentBiomeObservations();
   private Iterator<EnvironmentRequirement> collecting = Collections.emptyIterator();
-  private Iterator<BlockPos> positions;
+  private Iterator<Optional<BlockPos>> positions;
   private Status status = Status.PENDING;
   private boolean captured;
   private boolean closed;
@@ -81,7 +82,7 @@ public final class EnvironmentConditionPlanning implements ConditionRecipeExecut
       } else if (requirements.isEmpty()) {
         complete(Status.READY);
       } else {
-        positions = source.componentPositionCandidates(MachineRegistries.ENVIRONMENT_HATCH.get());
+        positions = source.indexedComponentCandidates(MachineRegistries.ENVIRONMENT_HATCH.get());
       }
       return;
     }
@@ -92,7 +93,10 @@ public final class EnvironmentConditionPlanning implements ConditionRecipeExecut
       }
       return;
     }
-    var position = positions.next();
+    positions.next().ifPresent(this::captureHatch);
+  }
+
+  private void captureHatch(BlockPos position) {
     var level = source.level();
     var chunk = level.getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
     if (chunk != null && chunk.getBlockState(position).is(MachineRegistries.ENVIRONMENT_HATCH.get())) {

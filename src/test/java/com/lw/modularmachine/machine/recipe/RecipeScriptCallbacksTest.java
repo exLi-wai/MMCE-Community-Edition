@@ -1,6 +1,12 @@
 package com.lw.modularmachine.machine.recipe;
 
-import com.google.gson.JsonObject;
+import com.lw.modularmachine.api.recipe.TriggeredResourceData;
+import com.lw.modularmachine.api.recipe.IngredientArrayData;
+import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
+import com.lw.modularmachine.api.recipe.RecipeSelectors;
+import com.lw.modularmachine.api.recipe.resource.RecipeResources;
+import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
@@ -28,7 +34,7 @@ class RecipeScriptCallbacksTest {
   private static final ResourceLocation MACHINE = ResourceLocation.parse("mmcece:machine");
   private static final RecipeItemCallbacks.Checker CHECKER = (context, item) -> true;
 
-  private final Map<ResourceLocation, JsonObject> selected = new HashMap<>();
+  private final Map<ResourceLocation, MachineRecipeDeclaration> selected = new HashMap<>();
 
   @BeforeEach
   @AfterEach
@@ -156,11 +162,11 @@ class RecipeScriptCallbacksTest {
   }
 
   @Test
-  void onlyTheWinningSameIdDeclarationContributesCallbacksEvenWhenTheJsonIsEqual() {
+  void onlyTheWinningSameIdDeclarationContributesCallbacksEvenWhenTheValuesAreEqual() {
     long generation = RecipeScriptCallbacks.begin(selected::get);
-    var guarded = new JsonObject();
-    var other = guarded.deepCopy();
-    var unguarded = guarded.deepCopy();
+    var guarded = declaration();
+    var other = declaration();
+    var unguarded = declaration();
     var guard = preparationHandler(RECIPE);
     RecipeScriptCallbacks.capture(
         RECIPE,
@@ -243,8 +249,27 @@ class RecipeScriptCallbacksTest {
     assertSame(CHECKER, RecipeScriptCallbacks.snapshot(generation, Set.of(SKIPPED)).checkers().get(INLINE));
   }
 
+  private static MachineRecipeDeclaration declaration() {
+    return new MachineRecipeDeclaration(
+        MACHINE,
+        0,
+        1,
+        new RecipeResources(List.of()),
+        Optional.empty(),
+        Optional.empty(),
+        0,
+        List.of(),
+        RecipeSelectors.NONE,
+        RecipeExecutionOptions.NONE,
+        RecipeScriptOptions.NONE,
+        IngredientArrayData.NONE,
+        TriggeredResourceData.NONE,
+        List.of(),
+        false);
+  }
+
   private void captureSelected(ResourceLocation id, RecipeScriptCallbacks.Bindings bindings) {
-    var source = new JsonObject();
+    var source = declaration();
     RecipeScriptCallbacks.capture(id, source, bindings);
     selected.put(id, source);
   }

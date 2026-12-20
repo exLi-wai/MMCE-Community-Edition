@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -36,17 +36,20 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.crafting.Recipe;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Native resource freezing yields before publishing a complete owned-field replacement. */
+/**
+ * Native resource freezing yields before publishing a complete owned-field
+ * replacement.
+ */
 @GameTestHolder("mmcece_startup_fluid_budgeted")
 @PrefixGameTestTemplate(false)
 public final class ResourceDefinitionFreezeBudgetGameTests {
   private static final int ROWS = 65;
   private static final String[] CHEMICAL_TABLES = {"inputs", "outputs", "per_tick", "per_tick_outputs"};
-  private static final String[] KEYED_TABLES = {"essentia_input", "essentia_output", "starlight_input", "starlight_output"};
+  private static final String[] KEYED_TABLES = {"essentia_input", "essentia_output", "starlight_input",
+      "starlight_output"};
   private static final ResourceLocation MACHINE = ResourceLocation.parse("mmcece:test_startup_fluid_budgeted");
   private static final ResourceLocation RECIPE = ResourceLocation.parse("mmcece_test:resource_definition_freeze");
   private static final ResourceLocation MODIFIER = ResourceLocation.parse("mmcece_test:resource_freeze_callback");
@@ -62,26 +65,40 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
     var originalImage = original.copy();
     var synchronous = original.copy();
     RecipeResourceExecutionRegistry.freezeDefinition(synchronous, 3, helper.getLevel().registryAccess());
-    helper.assertTrue(synchronous.equals(legacyFreeze(helper, RecipeResourceDefinitions.CHEMICAL, original,
-            data -> ChemicalResourceExecution.freeze().freeze(data, 3))),
+    helper.assertTrue(
+        synchronous.equals(
+            legacyFreeze(
+                helper,
+                RecipeResourceDefinitions.CHEMICAL,
+                original,
+                data -> ChemicalResourceExecution.freeze().freeze(data, 3))),
         "Budgeted Chemical freezing differs from the old typed decode/freeze/encode pipeline");
-    for (int slice : new int[] {1, 7, 64}) {
+    for (int slice : new int[]{1, 7, 64}) {
       var definition = original.copy();
-      try (var freezing = RecipeResourceExecutionRegistry.beginFreezeDefinition(definition, 3, helper.getLevel().registryAccess())) {
-        helper.assertTrue(!freezing.complete() && freezing.advance(0) == 0 && definition.equals(original),
+      try (var freezing = RecipeResourceExecutionRegistry
+          .beginFreezeDefinition(definition, 3, helper.getLevel().registryAccess())) {
+        helper.assertTrue(
+            !freezing.complete() && freezing.advance(0) == 0 && definition.equals(original),
             "Constructing a resource freezer or zero work traversed the declaration or published fields");
         for (int visit = 0; visit < 64; visit++) {
-          helper.assertTrue(freezing.advance(1) == 1 && !freezing.complete()
+          helper.assertTrue(
+              freezing.advance(1) == 1
+                  && !freezing.complete()
                   && definition.getCompound("chemicals").equals(original.getCompound("chemicals")),
               "A partially decoded Chemical table replaced the owned fields");
         }
         int total = 64 + finish(helper, freezing, slice);
-        helper.assertTrue(total > ROWS * 4 && definition.equals(synchronous)
-                && freezing.advance(slice) == 0 && definition.getString("unowned_marker").equals("preserve"),
+        helper.assertTrue(
+            total > ROWS * 4
+                && definition.equals(synchronous)
+                && freezing.advance(slice) == 0
+                && definition.getString("unowned_marker").equals("preserve"),
             "Resource freezing changed synchronous values, repeated work or wrote another descriptor's field");
         assertChemicalAmounts(helper, definition, 3);
-        helper.assertTrue(!definition.getCompound("chemicals").contains("unknown_nested")
-                && !definition.getCompound("chemicals").getList("inputs", Tag.TAG_COMPOUND).getCompound(0).contains("unknown_row"),
+        helper.assertTrue(
+            !definition.getCompound("chemicals").contains("unknown_nested")
+                && !definition.getCompound("chemicals").getList("inputs", Tag.TAG_COMPOUND).getCompound(0)
+                    .contains("unknown_row"),
             "A nonempty Chemical replacement retained fields omitted by its native codec");
       }
     }
@@ -92,8 +109,11 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
     empty.put("chemicals", unknown);
     var emptyBefore = empty.copy();
     RecipeResourceExecutionRegistry.freezeDefinition(empty, 3, helper.getLevel().registryAccess());
-    helper.assertTrue(empty.equals(emptyBefore), "An empty Chemical declaration stopped preserving its original native fields");
-    var abandoned = RecipeResourceExecutionRegistry.beginFreezeDefinition(original.copy(), 3, helper.getLevel().registryAccess());
+    helper.assertTrue(
+        empty.equals(emptyBefore),
+        "An empty Chemical declaration stopped preserving its original native fields");
+    var abandoned = RecipeResourceExecutionRegistry
+        .beginFreezeDefinition(original.copy(), 3, helper.getLevel().registryAccess());
     abandoned.advance(1);
     abandoned.close();
     boolean refused = false;
@@ -108,15 +128,23 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
 
   @GameTest(template = "empty16", timeoutTicks = 100)
   public static void native_freeze_matches_legacy_codec_acceptance_and_canonical_fields(GameTestHelper helper) {
-    var chemicalArrays = List.<Tag>of(new ByteArrayTag(new byte[0]), new IntArrayTag(new int[0]),
-        new LongArrayTag(new long[0]), new ByteArrayTag(new byte[] {1}), new IntArrayTag(new int[] {1}),
-        new LongArrayTag(new long[] {1}), StringTag.valueOf("wrong-list"));
+    var chemicalArrays = List.<Tag>of(
+        new ByteArrayTag(new byte[0]),
+        new IntArrayTag(new int[0]),
+        new LongArrayTag(new long[0]),
+        new ByteArrayTag(new byte[]{1}),
+        new IntArrayTag(new int[]{1}),
+        new LongArrayTag(new long[]{1}),
+        StringTag.valueOf("wrong-list"));
     for (var value : chemicalArrays) {
       var definition = new CompoundTag();
       var chemicals = new CompoundTag();
       chemicals.put("inputs", value);
       definition.put("chemicals", chemicals);
-      assertParity(helper, RecipeResourceDefinitions.CHEMICAL, definition,
+      assertParity(
+          helper,
+          RecipeResourceDefinitions.CHEMICAL,
+          definition,
           data -> ChemicalResourceExecution.freeze().freeze(data, 3));
     }
     var wrongRow = new ListTag();
@@ -125,7 +153,10 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
     var rowChemicals = new CompoundTag();
     rowChemicals.put("inputs", wrongRow);
     rowDefinition.put("chemicals", rowChemicals);
-    assertParity(helper, RecipeResourceDefinitions.CHEMICAL, rowDefinition,
+    assertParity(
+        helper,
+        RecipeResourceDefinitions.CHEMICAL,
+        rowDefinition,
         data -> ChemicalResourceExecution.freeze().freeze(data, 3));
     for (boolean extraField : List.of(false, true)) {
       var wrapped = new CompoundTag();
@@ -139,12 +170,18 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
       wrappedChemicals.put("inputs", wrappedRows);
       var wrappedDefinition = new CompoundTag();
       wrappedDefinition.put("chemicals", wrappedChemicals);
-      assertParity(helper, RecipeResourceDefinitions.CHEMICAL, wrappedDefinition,
+      assertParity(
+          helper,
+          RecipeResourceDefinitions.CHEMICAL,
+          wrappedDefinition,
           data -> ChemicalResourceExecution.freeze().freeze(data, 3));
     }
     var wrongRoot = new CompoundTag();
     wrongRoot.putString("chemicals", "wrong-compound");
-    assertParity(helper, RecipeResourceDefinitions.CHEMICAL, wrongRoot,
+    assertParity(
+        helper,
+        RecipeResourceDefinitions.CHEMICAL,
+        wrongRoot,
         data -> ChemicalResourceExecution.freeze().freeze(data, 3));
     for (var type : List.of(RecipeResourceDefinitions.ESSENTIA, RecipeResourceDefinitions.STARLIGHT)) {
       String field = type.id().getPath() + "_input";
@@ -200,11 +237,14 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
     rows.add(chemicalRow(Long.MAX_VALUE / 2, "feed", true));
     tables.put("outputs", rows);
     ignored.put("chemicals", tables);
-    try (var freezing = RecipeResourceExecutionRegistry.beginFreezeDefinition(ignored, 2, helper.getLevel().registryAccess())) {
+    try (var freezing = RecipeResourceExecutionRegistry
+        .beginFreezeDefinition(ignored, 2, helper.getLevel().registryAccess())) {
       finish(helper, freezing, 1);
     }
     var frozen = ignored.getCompound("chemicals").getList("outputs", Tag.TAG_COMPOUND);
-    helper.assertTrue(frozen.size() == 2 && frozen.getCompound(0).getLong("amount") == Long.MAX_VALUE - 1
+    helper.assertTrue(
+        frozen.size() == 2
+            && frozen.getCompound(0).getLong("amount") == Long.MAX_VALUE - 1
             && frozen.getCompound(1).getLong("amount") == Long.MAX_VALUE - 1,
         "Completion-ignore rows were aggregated or escaped their own instance scaling");
     helper.succeed();
@@ -226,22 +266,27 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
     RecipeResourceExecutionRegistry.freezeDefinition(synchronous, 3, helper.getLevel().registryAccess());
     var legacy = legacyFreeze(helper, RecipeResourceDefinitions.ESSENTIA, original, data -> data.scaled(3));
     legacy = legacyFreeze(helper, RecipeResourceDefinitions.STARLIGHT, legacy, data -> data.scaled(3));
-    helper.assertTrue(synchronous.equals(legacy),
+    helper.assertTrue(
+        synchronous.equals(legacy),
         "Budgeted Keyed freezing differs from the old typed decode/scale/encode pipeline");
-    for (int slice : new int[] {1, 7, 64}) {
+    for (int slice : new int[]{1, 7, 64}) {
       var definition = original.copy();
-      try (var freezing = RecipeResourceExecutionRegistry.beginFreezeDefinition(definition, 3, helper.getLevel().registryAccess())) {
-        helper.assertTrue(freezing.advance(0) == 0 && definition.equals(original),
+      try (var freezing = RecipeResourceExecutionRegistry
+          .beginFreezeDefinition(definition, 3, helper.getLevel().registryAccess())) {
+        helper.assertTrue(
+            freezing.advance(0) == 0 && definition.equals(original),
             "Keyed freezing traversed resource maps without owner work");
         int work = finish(helper, freezing, slice);
-        helper.assertTrue(work > 64 * 4 && definition.equals(synchronous),
+        helper.assertTrue(
+            work > 64 * 4 && definition.equals(synchronous),
             "Keyed maps ran as one unit or changed the synchronous native replacement");
       }
       for (String field : KEYED_TABLES) {
         var amounts = definition.getCompound(field);
         helper.assertTrue(amounts.size() == 64, "Keyed freezing lost a distinct source key");
         for (int key = 0; key < 64; key++) {
-          helper.assertTrue(amounts.getLong("mmcece_test:key_" + key) == 3L * (key + 1),
+          helper.assertTrue(
+              amounts.getLong("mmcece_test:key_" + key) == 3L * (key + 1),
               "Keyed freezing skipped or repeated instance scaling");
         }
       }
@@ -260,11 +305,14 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
   @GameTest(template = "empty16", batch = "resource_definition_freeze", timeoutTicks = 100)
   public static void frozen_start_keeps_one_identity_and_defers_callbacks_until_all_chemical_rows_freeze(GameTestHelper helper) {
     var registries = helper.getLevel().registryAccess();
-    var json = JsonParser.parseString("""
-        {"machine":"mmcece:test_startup_fluid_budgeted","duration":100,"parallelized":true,"random_seed":918273,"inputs":[],
-         "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}],
-         "item_callbacks":[{"io":"output","row":0,"modifiers":["mmcece_test:resource_freeze_callback"]}]}
-        """).getAsJsonObject();
+    var json = JsonParser
+        .parseString(
+            """
+                {"machine":"mmcece:test_startup_fluid_budgeted","duration":100,"parallelized":true,"random_seed":918273,"inputs":[],
+                 "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}],
+                 "item_callbacks":[{"io":"output","row":0,"modifiers":["mmcece_test:resource_freeze_callback"]}]}
+                """)
+        .getAsJsonObject();
     var chemicalJson = new JsonObject();
     for (int category = 0; category < CHEMICAL_TABLES.length; category++) {
       var rows = new JsonArray();
@@ -282,14 +330,26 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
       chemicalJson.add(CHEMICAL_TABLES[category], rows);
     }
     json.add("chemicals", chemicalJson);
-    var definition = MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, registries));
+    var definition = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(json, registries));
     var ops = registries.createSerializationContext(NbtOps.INSTANCE);
-    var before = Recipe.CODEC.encodeStart(ops, definition).getOrThrow();
-    var ports = List.of(snapshot(helper, 1, "chemical_input_hatch_normal", "feed"),
+    var before = com.lw.modularmachine.machine.recipe.MachineRecipe.CODEC.codec().encodeStart(ops, definition)
+        .getOrThrow();
+    var ports = List.of(
+        snapshot(helper, 1, "chemical_input_hatch_normal", "feed"),
         snapshot(helper, 3, "chemical_output_hatch_normal", "product"),
         snapshot(helper, 5, "item_output_bus_normal", ""));
-    var context = new RecipeItemCallbacks.Context(helper.getLevel().dimension().location(), BlockPos.ZERO, MACHINE, RECIPE,
-        false, Optional.empty(), helper.getLevel().getGameTime(), 3, RecipeModifier.Io.OUTPUT, 0, 1,
+    var context = new RecipeItemCallbacks.Context(
+        helper.getLevel().dimension().location(),
+        BlockPos.ZERO,
+        MACHINE,
+        RECIPE,
+        false,
+        Optional.empty(),
+        helper.getLevel().getGameTime(),
+        3,
+        RecipeModifier.Io.OUTPUT,
+        0,
+        1,
         new ControllerOwnership(true, Optional.empty(), Optional.empty(), false));
     var callbacks = new AtomicInteger();
     RecipeItemCallbackService.registerModifier(MODIFIER, (callback, stack) -> {
@@ -297,34 +357,52 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
       return stack.copy();
     });
     try {
-      try (var draft = FrozenRecipeFactory.beginPrepare(RECIPE, definition, 0, registries, ports,
-          helper.getLevel().getGameTime(), UpgradeSnapshot.identity(0), InputGroup.SHARED, 3, Map.of(), context)) {
+      try (var draft = FrozenRecipeFactory.beginPrepare(
+          RECIPE,
+          definition,
+          0,
+          registries,
+          ports,
+          helper.getLevel().getGameTime(),
+          UpgradeSnapshot.identity(0),
+          InputGroup.SHARED,
+          3,
+          Map.of(),
+          context)) {
         var id = draft.runId();
-        helper.assertTrue(draft.advance(0) == 0 && callbacks.get() == 0 && draft.randomSeed() == SEED,
+        helper.assertTrue(
+            draft.advance(0) == 0 && callbacks.get() == 0 && draft.randomSeed() == SEED,
             "Constructing a frozen start executed callbacks or changed its seed");
         int work = 0;
         while (!draft.complete() && work < 20_000) {
           int used = draft.advance(1);
-          helper.assertTrue(used == 1 && draft.runId().equals(id) && draft.randomSeed() == SEED,
+          helper.assertTrue(
+              used == 1 && draft.runId().equals(id) && draft.randomSeed() == SEED,
               "Frozen resource continuation reopened its allowance or regenerated identity");
           work += used;
           if (work < 200) {
-            helper.assertTrue(callbacks.get() == 0 && !draft.complete(),
+            helper.assertTrue(
+                callbacks.get() == 0 && !draft.complete(),
                 "A partial four-table Chemical freeze invoked the output callback");
             expectNoRun(helper, draft);
           }
         }
-        helper.assertTrue(draft.complete() && work > ROWS * 4 && callbacks.get() == 1,
+        helper.assertTrue(
+            draft.complete() && work > ROWS * 4 && callbacks.get() == 1,
             "Frozen resource rows failed to resume or ran the output callback more than once");
         var start = draft.result();
-        helper.assertTrue(start.run().runId().equals(id) && start.run().randomSeed() == SEED
-                && draft.advance(64) == 0 && callbacks.get() == 1,
+        helper.assertTrue(
+            start.run().runId().equals(id)
+                && start.run().randomSeed() == SEED
+                && draft.advance(64) == 0
+                && callbacks.get() == 1,
             "Reading a completed start regenerated its resource freeze or callback");
         var data = start.startupResources().get(RecipeResourceDefinitions.CHEMICAL);
         for (var table : List.of(data.inputs(), data.outputs(), data.perTick(), data.perTickOutputs())) {
           helper.assertTrue(table.size() == ROWS, "Frozen startup resources lost Chemical rows");
           for (int row = 0; row < ROWS; row++) {
-            helper.assertTrue(table.get(row).amount() == 3L * (row + 1),
+            helper.assertTrue(
+                table.get(row).amount() == 3L * (row + 1),
                 "Frozen Chemical startup data applied instances more than once");
           }
         }
@@ -332,7 +410,9 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
     } finally {
       RecipeItemCallbackService.removeModifier(MODIFIER);
     }
-    helper.assertTrue(before.equals(Recipe.CODEC.encodeStart(ops, definition).getOrThrow()),
+    helper.assertTrue(
+        before.equals(
+            com.lw.modularmachine.machine.recipe.MachineRecipe.CODEC.codec().encodeStart(ops, definition).getOrThrow()),
         "Frozen preparation modified the original compiled recipe");
     helper.succeed();
   }
@@ -375,7 +455,8 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
     for (var table : List.of(data.inputs(), data.outputs(), data.perTick(), data.perTickOutputs())) {
       helper.assertTrue(table.size() == ROWS, "Chemical freezing lost declaration rows");
       for (int row = 0; row < ROWS; row++) {
-        helper.assertTrue(table.get(row).amount() == (long) instances * (row + 1)
+        helper.assertTrue(
+            table.get(row).amount() == (long) instances * (row + 1)
                 && table.get(row).selector().equals("row_" + row)
                 && table.get(row).chance() == (row % 3 == 0 ? 0 : 0.5),
             "Chemical freezing changed row identity, chance or instance scaling");
@@ -389,7 +470,8 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
     while (!freezing.complete() && visits++ < 20_000) {
       helper.assertTrue(freezing.advance(0) == 0, "Zero owner work resumed native resource freezing");
       int used = freezing.advance(slice);
-      helper.assertTrue(used > 0 && used <= slice, "Resource freezing reopened or failed to consume the owner allowance");
+      helper
+          .assertTrue(used > 0 && used <= slice, "Resource freezing reopened or failed to consume the owner allowance");
       work += used;
     }
     helper.assertTrue(freezing.complete(), "Resource definition freezing did not complete");
@@ -399,14 +481,17 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
   private static void expectOverflow(GameTestHelper helper, CompoundTag definition, int instances) {
     var original = definition.copy();
     boolean overflow = false;
-    try (var freezing = RecipeResourceExecutionRegistry.beginFreezeDefinition(definition, instances, helper.getLevel().registryAccess())) {
-      helper.assertTrue(freezing.advance(0) == 0 && definition.equals(original),
+    try (var freezing = RecipeResourceExecutionRegistry
+        .beginFreezeDefinition(definition, instances, helper.getLevel().registryAccess())) {
+      helper.assertTrue(
+          freezing.advance(0) == 0 && definition.equals(original),
           "Resource overflow was inspected before receiving owner work");
       finish(helper, freezing, 1);
     } catch (ArithmeticException expected) {
       overflow = true;
     }
-    helper.assertTrue(overflow && definition.equals(original),
+    helper.assertTrue(
+        overflow && definition.equals(original),
         "A failing resource freeze published partial fields or accepted an overflowing amount");
   }
 
@@ -444,12 +529,14 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
     var expected = attempt(() -> legacyFreeze(helper, type, original, transform));
     var actual = attempt(() -> {
       var definition = original.copy();
-      try (var freezing = RecipeResourceExecutionRegistry.beginFreezeDefinition(definition, 3, helper.getLevel().registryAccess())) {
+      try (var freezing = RecipeResourceExecutionRegistry
+          .beginFreezeDefinition(definition, 3, helper.getLevel().registryAccess())) {
         finish(helper, freezing, 1);
       }
       return definition;
     });
-    helper.assertTrue(expected.accepted() == actual.accepted()
+    helper.assertTrue(
+        expected.accepted() == actual.accepted()
             && (!expected.accepted() || expected.definition().equals(actual.definition())),
         "Native resource freeze differs from the old typed codec for " + type.id() + ": " + original);
   }

@@ -1,13 +1,17 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
+import java.util.List;
+import net.minecraft.nbt.ListTag;
+import com.lw.modularmachine.api.recipe.RecipeModifier;
+import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
+import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
+import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.api.recipe.RecipeRunState;
 import com.lw.modularmachine.api.recipe.RecipeSelectors;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
-import com.mojang.serialization.JsonOps;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.HolderLookup;
@@ -157,24 +161,21 @@ final class FrozenRecipeRunCodec {
         || definition.getByte("parallelized") > 1) {
       throw new IllegalArgumentException("Frozen recipe is missing resolved defaults");
     }
-    if (definition.contains("modifiers") || definition.contains("item_callbacks")) {
-      throw new IllegalArgumentException("Frozen recipe contains unresolved modifiers");
-    }
-    var declaration = NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, definition).getAsJsonObject();
-    MachineRecipeJson.restoreRowBooleans(declaration, definition);
-    declaration.addProperty("parallelized", definition.getBoolean("parallelized"));
-    var header = MachineRecipeJson.validatePaid(declaration);
-    RecipeSelectors selectors = header.selectors();
-    ChemicalRecipeData chemicals = declaration.has("chemicals") ? ChemicalRecipeData.CODEC
-        .parse(JsonOps.INSTANCE, declaration.get("chemicals")).getOrThrow() : ChemicalRecipeData.NONE;
-    bindings.validateResources(declaration, selectors, chemicals);
-    if (!definition.getString("type").equals(MachineRecipeJson.TYPE)
-        || !header.machine().equals(run.machineId().toString())
-        || header.duration() != run.duration()) {
+    if (!definition.getString("type").equals(MachineRecipe.TYPE_ID)
+        || !definition.getString("machine").equals(run.machineId().toString())
+        || integer(definition, "duration") != run.duration()) {
       throw new IllegalArgumentException("Run/definition mismatch");
     }
-    long energyPerTick = header.energyPerTick();
-    long energyOutputPerTick = header.energyOutputPerTick();
+    validatePaidRows(definition, run.duration());
+    var selectors = definition.contains("selectors") ? RecipeSelectors.CODEC
+        .parse(NbtOps.INSTANCE, definition.get("selectors"))
+        .getOrThrow(IllegalArgumentException::new) : RecipeSelectors.NONE;
+    var chemicals = definition.contains("chemicals") ? ChemicalRecipeData.CODEC
+        .parse(NbtOps.INSTANCE, definition.get("chemicals"))
+        .getOrThrow(IllegalArgumentException::new) : ChemicalRecipeData.NONE;
+    bindings.validateResources(definition, selectors, chemicals);
+    long energyPerTick = definition.getLong("energy_per_tick");
+    long energyOutputPerTick = definition.getLong("energy_output_per_tick");
     if (energyOutputPerTick > 0 && !source.contains("energy_output_progress", Tag.TAG_INT)
         || source.contains("energy_output_progress") && !source.contains("energy_output_progress", Tag.TAG_INT)) {
       throw new IllegalArgumentException("Missing or invalid energy output progress");
@@ -202,9 +203,9 @@ final class FrozenRecipeRunCodec {
         || !tickResourceOutputs && resourceOutputProgress != 0) {
       throw new IllegalArgumentException("Invalid tick resource output progress");
     }
-    RecipeExecutionOptions executionOptions = RecipeExecutionOptions.CODEC.parse(JsonOps.INSTANCE, declaration)
-        .getOrThrow();
-    RecipeFailureAction failureAction = RecipeFailureAction.parse(header.failureAction());
+    RecipeExecutionOptions executionOptions = RecipeExecutionOptions.CODEC.parse(NbtOps.INSTANCE, definition)
+        .getOrThrow(IllegalArgumentException::new);
+    RecipeFailureAction failureAction = RecipeFailureAction.parse(definition.getString("failure_action"));
     CompoundTag fluidPerTickData;
     FluidStack fluidPerTick;
     if (definition.contains("fluid_per_tick", Tag.TAG_COMPOUND)) {
@@ -226,6 +227,272 @@ final class FrozenRecipeRunCodec {
         chemicals,
         fluidPerTickData,
         fluidPerTick);
+  }
+
+  // Read paid data without resolving a live recipe or requiring an item registry.
+  // NBT numeric getters narrow silently, so check quantities before sampling or
+  // routing.
+  private static void validatePaidRows(CompoundTag data, int duration) {
+    if (!(data.get("inputs") instanceof ListTag inputs)
+        || !inputs.isEmpty()
+        || !data.contains("outputs", Tag.TAG_LIST)
+        || data.contains("ingredient_arrays")
+        || data.contains("random_item_outputs")
+        || data.contains("item_payments")
+        || data.contains("item_callbacks")
+        || data.contains("modifiers")) {
+      throw new IllegalArgumentException("Invalid paid recipe startup state");
+    }
+    for (var key : data.getAllKeys()) {
+      if (!PAID_FIELDS.contains(key) && !RecipeResourceDefinitions.Fields.contains(key)) {
+        throw new IllegalArgumentException("Unknown paid recipe field: " + key);
+      }
+    }
+    for (var field : List.of("energy_per_tick", "energy_output_per_tick", "random_seed", "max_threads")) {
+      if (data.contains(field) && integer(data, field) < 0) {
+        throw new IllegalArgumentException("Invalid paid recipe " + field);
+      }
+    }
+    if (data.contains("priority")) {
+      Math.toIntExact(integer(data, "priority"));
+    }
+    if (data.contains("max_threads")) {
+      Math.toIntExact(integer(data, "max_threads"));
+    }
+    flag(data, "load_jei");
+    if (data.contains("selectors")) {
+      requireFields(data.getCompound("selectors"), SELECTOR_FIELDS, "selectors");
+    }
+    if (data.contains("interface_inputs")) {
+      for (var value : rows(data, "interface_inputs")) {
+        requireFields((CompoundTag) value, INTERFACE_FIELDS, "interface_inputs");
+      }
+    }
+    if (data.contains("fluid_per_tick")) {
+      var fee = data.getCompound("fluid_per_tick");
+      if (data.contains("fluid_per_tick_inputs")
+          || integer(fee, "amount") <= 0
+          || fee.getLong("amount") > Integer.MAX_VALUE) {
+        throw new IllegalArgumentException("Invalid frozen fluid fee");
+      }
+      requireStack(fee, FLUID_STACK_FIELDS, "fluid_per_tick");
+    }
+    boolean output = data.getLong("energy_output_per_tick") > 0;
+    for (var key : List.of(
+        "outputs",
+        "fluid_inputs",
+        "fluid_outputs",
+        "fluid_per_tick_inputs",
+        "fluid_per_tick_outputs",
+        "triggered_resources")) {
+      if (!data.contains(key)) {
+        continue;
+      }
+      var rows = rows(data, key);
+      if (key.startsWith("fluid") && rows.isEmpty()) {
+        throw new IllegalArgumentException("Empty frozen fluid rows");
+      }
+      for (var value : rows) {
+        var row = (CompoundTag) value;
+        validateRow(row, key.equals("outputs") || key.equals("fluid_outputs"));
+        flag(row, "parallel_unaffected");
+        if (key.equals("outputs")) {
+          output = true;
+          requireFields(row, ITEM_OUTPUT_FIELDS, key);
+          requireStack(row.getCompound("stack"), ITEM_STACK_FIELDS, "stack");
+          if (row.contains("preview_stack")) {
+            requireStack(row.getCompound("preview_stack"), ITEM_STACK_FIELDS, "preview_stack");
+          }
+          if (row.contains("match") && !row.getString("match").equals("exact")
+              || (row.contains("min_amount") || row.contains("max_amount"))
+                  && (integer(row, "min_amount") < 0
+                      || integer(row, "max_amount") != row.getLong("amount")
+                      || row.getLong("min_amount") > row.getLong("amount"))) {
+            throw new IllegalArgumentException("Invalid frozen item output");
+          }
+        } else if (key.equals("triggered_resources")) {
+          output |= validateTrigger(row, duration) == RecipeModifier.Io.OUTPUT;
+        } else {
+          requireStack(row, FLUID_ROW_FIELDS, key);
+          if (row.getLong("amount") > Integer.MAX_VALUE
+              || key.startsWith("fluid_per_tick") && row.getBoolean("parallel_unaffected")) {
+            throw new IllegalArgumentException("Invalid frozen fluid row");
+          }
+          output |= key.endsWith("outputs");
+        }
+      }
+    }
+    if (data.contains("chemicals")) {
+      if (!(data.get("chemicals") instanceof CompoundTag chemicals)) {
+        throw new IllegalArgumentException("Invalid frozen chemicals");
+      }
+      for (var key : chemicals.getAllKeys()) {
+        if (!Set.of("inputs", "outputs", "per_tick", "per_tick_outputs").contains(key)) {
+          throw new IllegalArgumentException("Invalid frozen chemical phase");
+        }
+        for (var value : rows(chemicals, key)) {
+          var row = (CompoundTag) value;
+          requireFields(row, CHEMICAL_FIELDS, key);
+          validateRow(row, key.equals("outputs"));
+          output |= key.endsWith("outputs");
+        }
+      }
+    }
+    if (!output && !RecipeResourceDefinitions.Fields.hasExtensions(data.getAllKeys())) {
+      throw new IllegalArgumentException("Missing frozen recipe output");
+    }
+  }
+
+  private static final Set<String> PAID_FIELDS = Set.of(
+      "type",
+      "machine",
+      "duration",
+      "priority",
+      "random_seed",
+      "parallelized",
+      "failure_action",
+      "thread_name",
+      "max_threads",
+      "load_jei",
+      "selectors",
+      "interface_inputs",
+      "triggered_resources",
+      "inputs",
+      "outputs",
+      "energy_per_tick",
+      "energy_output_per_tick",
+      "fluid_per_tick",
+      "fluid_inputs",
+      "fluid_outputs",
+      "fluid_per_tick_inputs",
+      "fluid_per_tick_outputs",
+      "chemicals");
+
+  private static final Set<String> SELECTOR_FIELDS = Set
+      .of("fluid_input", "fluid_output", "energy_input", "fluid_per_tick", "energy_output");
+  private static final Set<String> INTERFACE_FIELDS = Set.of("type", "min", "max");
+  private static final Set<String> ITEM_STACK_FIELDS = Set.of("id", "components");
+  private static final Set<String> FLUID_STACK_FIELDS = Set.of("id", "amount", "components");
+  private static final Set<String> ITEM_OUTPUT_FIELDS = Set.of(
+      "stack",
+      "amount",
+      "chance",
+      "selector",
+      "match",
+      "preview_stack",
+      "parallel_unaffected",
+      "min_amount",
+      "max_amount",
+      "ignore_output_check");
+  private static final Set<String> FLUID_ROW_FIELDS = Set
+      .of("id", "amount", "components", "chance", "selector", "parallel_unaffected", "ignore_output_check");
+  private static final Set<String> CHEMICAL_FIELDS = Set
+      .of("chemical", "amount", "selector", "chance", "ignore_output_check");
+  private static final Set<String> TRIGGER_FIELDS = Set.of(
+      "resource",
+      "io",
+      "tick",
+      "repeatable",
+      "amount",
+      "chance",
+      "selector",
+      "item",
+      "fluid",
+      "chemical",
+      "parallel_unaffected",
+      "match");
+
+  private static RecipeModifier.Io validateTrigger(CompoundTag row, int duration) {
+    requireFields(row, TRIGGER_FIELDS, "triggered_resources");
+    flag(row, "repeatable");
+    long tick = integer(row, "tick");
+    String resource = row.getString("resource");
+    var io = RecipeModifier.Io.parse(row.getString("io"));
+    if (tick < 1
+        || tick > duration
+        || row.contains("item") != resource.equals("item")
+        || row.contains("fluid") != resource.equals("fluid")
+        || row.contains("chemical") != resource.equals("chemical")) {
+      throw new IllegalArgumentException("Invalid frozen trigger");
+    }
+    switch (resource) {
+      case "item" -> requireStack(row.getCompound("item"), ITEM_STACK_FIELDS, "item");
+      case "fluid" -> {
+        var fluid = row.getCompound("fluid");
+        requireStack(fluid, FLUID_STACK_FIELDS, "fluid");
+        if (integer(fluid, "amount") != 1 || row.getLong("amount") > Integer.MAX_VALUE) {
+          throw new IllegalArgumentException("Invalid frozen trigger fluid amount");
+        }
+      }
+      case "chemical" -> {
+        if (ResourceLocation.tryParse(row.getString("chemical")) == null || row.getBoolean("parallel_unaffected")) {
+          throw new IllegalArgumentException("Invalid frozen trigger chemical");
+        }
+      }
+      default -> throw new IllegalArgumentException("Unknown frozen trigger resource: " + resource);
+    }
+    return io;
+  }
+
+  private static void requireFields(CompoundTag row, Set<String> allowed, String path) {
+    for (String key : row.getAllKeys()) {
+      if (!allowed.contains(key)) {
+        throw new IllegalArgumentException("Unknown frozen recipe field: " + path + "." + key);
+      }
+    }
+  }
+
+  private static ListTag rows(CompoundTag data, String key) {
+    if (!(data.get(key) instanceof ListTag rows) || !rows.isEmpty() && rows.getElementType() != Tag.TAG_COMPOUND) {
+      throw new IllegalArgumentException("Invalid frozen rows: " + key);
+    }
+    return rows;
+  }
+
+  private static void requireStack(CompoundTag row, Set<String> allowed, String path) {
+    requireFields(row, allowed, path);
+    if (ResourceLocation.tryParse(row.getString("id")) == null
+        || row.contains("components") && !row.contains("components", Tag.TAG_COMPOUND)) {
+      throw new IllegalArgumentException("Invalid frozen resource stack");
+    }
+  }
+
+  private static void validateRow(CompoundTag row, boolean completion) {
+    flag(row, "ignore_output_check");
+    if (integer(row, "amount") <= 0
+        || !completion && row.getBoolean("ignore_output_check")
+        || row.contains("selector") && !row.contains("selector", Tag.TAG_STRING)) {
+      throw new IllegalArgumentException("Invalid frozen resource row");
+    }
+    ResourceSelector.require(row.getString("selector"));
+    chance(row);
+  }
+
+  static double chance(CompoundTag row) {
+    if (!row.contains("chance")) {
+      return 1.0D;
+    }
+    if (!row.contains("chance", Tag.TAG_DOUBLE)) {
+      throw new IllegalArgumentException("Expected double in frozen recipe: chance");
+    }
+    double chance = row.getDouble("chance");
+    if (!Double.isFinite(chance) || chance < 0 || chance > 1) {
+      throw new IllegalArgumentException("Frozen recipe chance must be within 0..1");
+    }
+    return chance;
+  }
+
+  private static void flag(CompoundTag row, String key) {
+    if (row.contains(key) && (!row.contains(key, Tag.TAG_BYTE) || row.getByte(key) < 0 || row.getByte(key) > 1)) {
+      throw new IllegalArgumentException("Invalid frozen flag: " + key);
+    }
+  }
+
+  private static long integer(CompoundTag data, String field) {
+    return switch (data.getTagType(field)) {
+      case Tag.TAG_BYTE, Tag.TAG_SHORT, Tag.TAG_INT, Tag.TAG_LONG -> data.getLong(field);
+      default -> throw new IllegalArgumentException("Expected integer in frozen recipe: " + field);
+    };
   }
 
   static void validateOutputs(CompoundTag source, Header header) {

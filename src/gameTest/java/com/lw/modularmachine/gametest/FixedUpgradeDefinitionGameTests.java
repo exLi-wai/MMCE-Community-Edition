@@ -1,6 +1,5 @@
 package com.lw.modularmachine.gametest;
 
-import com.google.gson.JsonParseException;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeCompatibility;
@@ -161,13 +160,13 @@ public final class FixedUpgradeDefinitionGameTests {
     try {
       UpgradeCatalogService.replaceDefinitions(List.of(replacement, replacement));
       helper.fail("Duplicate fixed item mapping was accepted");
-    } catch (JsonParseException expected) {
+    } catch (IllegalArgumentException expected) {
       helper.assertTrue(UpgradeCatalogService.snapshot() == published, "Failed compile partially published mappings");
     }
     try {
       UpgradeCatalogService.replaceDefinitions(List.of(new UpgradeDefinition(id("absent_item"), replacement.effect())));
       helper.fail("Unknown upgrade item was accepted");
-    } catch (JsonParseException expected) {
+    } catch (IllegalArgumentException expected) {
       helper.assertTrue(UpgradeCatalogService.snapshot() == published, "Unknown item replaced the last valid catalog");
     }
     boolean workerRejected = CompletableFuture.supplyAsync(() -> {

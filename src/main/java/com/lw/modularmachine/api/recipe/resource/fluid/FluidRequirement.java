@@ -46,7 +46,7 @@ public final class FluidRequirement {
       var encoded = FluidStack.CODEC.encodeStart(ops, value.stack);
       prefix.withErrorsFrom(encoded);
       encoded.result().ifPresent(
-          json -> ops.getMapValues(json).result()
+          fields -> ops.getMapValues(fields).result()
               .ifPresent(entries -> entries.forEach(entry -> prefix.add(entry.getFirst(), entry.getSecond()))));
       if (value.chance != 1) {
         prefix.add("chance", RecipeDecimals.PROBABILITY.encodeStart(ops, value.chance));

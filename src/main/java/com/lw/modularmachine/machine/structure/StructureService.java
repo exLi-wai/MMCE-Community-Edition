@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.structure;
 
+import java.util.Arrays;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionReloadListener;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
@@ -1045,8 +1046,10 @@ public final class StructureService {
     public final CompiledStructure pattern;
     public final IncrementalVerifier verifier;
     final StructureModifierTracker modifiers;
-    private final int[] interfaceParts;
-    private final int[] parallelParts;
+    private final int[] interfaceCandidates;
+    private int[] interfaceParts = new int[0];
+    private StructureRoles roles;
+    private final int[] parallelParts, gatewayParts, upgradeParts;
     private final Object2IntMap<BlockPos> interfaceIndices;
     final StructureAnchor owner;
     private final long epoch, generation;
@@ -1073,10 +1076,34 @@ public final class StructureService {
       sections = new LongArrayList(pattern.sections());
       verifier = prepared.verifier;
       modifiers = prepared.modifiers;
-      interfaceParts = prepared.interfaceParts;
+      roles = prepared.roles;
+      interfaceCandidates = prepared.interfaceParts;
       interfaceIndices = prepared.interfaceIndices;
-      interfacesReady = interfaceParts.length == 0;
+      interfacesReady = interfaceCandidates.length == 0;
       parallelParts = prepared.parallelParts;
+      gatewayParts = prepared.gatewayParts;
+      upgradeParts = prepared.upgradeParts;
+    }
+
+    public StructureRoles roles() {
+      return roles;
+    }
+
+    void publishRoles(StructureRoles next) {
+      roles = next;
+      if (interfaceCandidates.length != 0) {
+        invalidateInterfaces();
+        interfaceParts = Arrays.stream(interfaceCandidates)
+            .filter(index -> !roles.part(index).interfaceType().isEmpty()).toArray();
+      }
+    }
+
+    public int[] gatewayParts() {
+      return gatewayParts.clone();
+    }
+
+    public int[] upgradeParts() {
+      return upgradeParts.clone();
     }
 
     public int[] parallelParts() {
@@ -1093,7 +1120,11 @@ public final class StructureService {
     }
 
     void invalidateInterfaces() {
-      interfacesReady = interfaceParts.length == 0;
+      if (interfaceCandidates.length != 0) {
+        interfaceAssignments = Int2ObjectMaps.emptyMap();
+        interfaceParts = new int[0];
+        interfacesReady = false;
+      }
     }
 
     public long generation() {
@@ -1109,7 +1140,8 @@ public final class StructureService {
     }
 
     public int interfacePart(BlockPos position) {
-      return interfaceIndices.getOrDefault(position, -1);
+      int index = interfaceIndices.getOrDefault(position, -1);
+      return interfaceAssignments.containsKey(index) ? index : -1;
     }
 
     private void establishInterfaces(ServerLevel level) {
@@ -1122,7 +1154,7 @@ public final class StructureService {
             || !smart.schemaSupported()) {
           throw new IllegalStateException("Unavailable smart interface during type assignment");
         }
-        var part = pattern.definition.parts().get(index);
+        var part = roles.part(index);
         slots.add(
             new SmartInterfaceAssignment.Slot(
                 index,
@@ -1145,12 +1177,6 @@ public final class StructureService {
 
     public long epoch() {
       return epoch;
-    }
-
-    private CheckResult check(ServerLevel level, int index) {
-      var result = pattern.checkBase(level, index);
-
-      return result == CheckResult.MISMATCH && modifiers.allows(index) ? CheckResult.MATCH : result;
     }
 
     public List<RecipeModifier> activeRecipeModifiers(ServerLevel level) {
@@ -1180,7 +1206,7 @@ public final class StructureService {
           || reference.failure() != VerificationFailure.NONE) {
         return false;
       }
-      if (!reference.rules().equals(modifiers.rules())) {
+      if (!modifiers.sameGroups(reference) || !roles.matches(reference)) {
         var state = LEVELS.get(level);
         StructureChangeRouter.markDirty(state, this, -1, true, true, level.getGameTime());
         return false;

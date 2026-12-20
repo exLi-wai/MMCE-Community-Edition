@@ -1,6 +1,6 @@
 package com.lw.modularmachine.integration.kubejs.recipe;
 
-import com.google.gson.JsonObject;
+import com.mojang.serialization.JavaOps;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.CompressedAirRecipeData;
@@ -95,11 +95,13 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
    * Uses only a Java-installed descriptor and its complete owned native field
    * declaration.
    */
-  public B setResource(String resourceId, JsonObject declaration) {
+  public B setResource(String resourceId, Map<String, Object> declaration) {
     requireMutable();
     var id = KubeJSRecipeArguments.identifier(resourceId, "recipe resource");
     requireResourceOverride(id);
-    var entry = RecipeResourceBuilderDeclarations.decode(id, declaration, resourceRegistries());
+    var registries = resourceRegistries();
+    var entry = RecipeResourceBuilderDeclarations
+        .decode(id, declaration, registries.createSerializationContext(JavaOps.INSTANCE), registries);
     overrides.add(id);
     return putResource(entry);
   }

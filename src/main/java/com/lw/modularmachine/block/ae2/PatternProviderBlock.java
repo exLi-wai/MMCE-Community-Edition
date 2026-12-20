@@ -1,5 +1,6 @@
 package com.lw.modularmachine.block.ae2;
 
+import com.lw.modularmachine.api.component.ResourceSelectorBlock;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.mojang.serialization.MapCodec;
 import java.util.List;
@@ -21,7 +22,7 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
-public final class PatternProviderBlock extends BaseEntityBlock {
+public final class PatternProviderBlock extends BaseEntityBlock implements ResourceSelectorBlock {
   public static final MapCodec<PatternProviderBlock> CODEC = simpleCodec(PatternProviderBlock::new);
 
   public PatternProviderBlock(Properties properties) {
@@ -45,7 +46,9 @@ public final class PatternProviderBlock extends BaseEntityBlock {
 
   @Override
   protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-    if (player instanceof ServerPlayer server && level.getBlockEntity(pos) instanceof PatternProviderBlockEntity provider && provider.schemaSupported()) {
+    if (player instanceof ServerPlayer server
+        && level.getBlockEntity(pos) instanceof PatternProviderBlockEntity provider
+        && provider.schemaSupported()) {
       server.openMenu(provider, pos);
     }
     return InteractionResult.sidedSuccess(level.isClientSide);
@@ -54,7 +57,9 @@ public final class PatternProviderBlock extends BaseEntityBlock {
   @Override
   public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack) {
     super.setPlacedBy(level, pos, state, placer, stack);
-    if (!level.isClientSide && placer instanceof Player player && level.getBlockEntity(pos) instanceof PatternProviderBlockEntity provider) {
+    if (!level.isClientSide
+        && placer instanceof Player player
+        && level.getBlockEntity(pos) instanceof PatternProviderBlockEntity provider) {
       provider.connection().setOwningPlayer(player);
     }
   }
@@ -65,7 +70,8 @@ public final class PatternProviderBlock extends BaseEntityBlock {
     if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof PatternProviderBlockEntity provider) {
       for (var stack : drops) {
         if (stack.is(asItem())) {
-          BlockItem.setBlockEntityData(stack, provider.getType(), provider.portableData(params.getLevel().registryAccess()));
+          BlockItem
+              .setBlockEntityData(stack, provider.getType(), provider.portableData(params.getLevel().registryAccess()));
         }
       }
     }

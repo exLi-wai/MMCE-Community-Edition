@@ -1,5 +1,8 @@
 package com.lw.modularmachine.machine.structure;
 
+import java.util.function.Predicate;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import java.util.function.Supplier;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.controller.VerificationState;
@@ -30,6 +33,8 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectSets;
+import com.lw.modularmachine.block.MachinePortBlock;
+import com.lw.modularmachine.block.SmartInterfaceBlock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -299,6 +304,15 @@ public final class CompiledStructure {
       rotateProperties = new boolean[definition.parts().size()];
     }
 
+    private void indexBlocks(MachineDefinition.Rule rule) {
+      for (var alternative : rule.alternatives()) {
+        var indices = componentIndices.computeIfAbsent(alternative.block(), ignored -> new IntArrayList());
+        if (indices.isEmpty() || indices.getInt(indices.size() - 1) != cursor) {
+          indices.add(cursor);
+        }
+      }
+    }
+
     public boolean complete() {
       return data != null;
     }
@@ -328,7 +342,15 @@ public final class CompiledStructure {
       used += modifiers.advance(budget - used);
       while (used < budget && cursor < definition.parts().size()) {
         var part = definition.parts().get(cursor);
-        if (part.rule().port() != null || !part.interfaceType().isEmpty()) {
+        boolean recipeCandidate = part.rule().port() != null || !part.interfaceType().isEmpty();
+        indexBlocks(rules.result().get(cursor));
+        var plan = modifiers.result();
+        for (int conditionIndex : plan.replacements.getOrDefault(cursor, IntLists.emptyList())) {
+          var condition = plan.conditions.get(conditionIndex);
+          recipeCandidate |= condition.declaration().recipeCandidate();
+          indexBlocks(condition.rule());
+        }
+        if (recipeCandidate) {
           recipePartIndices.add(cursor);
         }
         if (watchesWorkingState(rules.result().get(cursor), part.scriptCondition())
@@ -345,12 +367,6 @@ public final class CompiledStructure {
           componentSelectors.put(position, part.selector());
           if (part.rule().port() == null) {
             componentSelectorBindings.put(part.id(), part.selector());
-          }
-        }
-        for (var alternative : part.rule().alternatives()) {
-          var indices = componentIndices.computeIfAbsent(alternative.block(), ignored -> new IntArrayList());
-          if (indices.isEmpty() || indices.getInt(indices.size() - 1) != cursor) {
-            indices.add(cursor);
           }
         }
         long section = SectionPos.asLong(position);
@@ -452,52 +468,44 @@ public final class CompiledStructure {
     if (part.scriptCondition() != null && !part.scriptCondition().matches(level, pos, level.getBlockState(pos))) {
       return CheckResult.MISMATCH;
     }
-    if (part.rule().port() != null) {
-      if (!(level.getBlockEntity(pos) instanceof MachinePortBlockEntity port)) {
-        return CheckResult.UNAVAILABLE;
-      }
-      if (!port.schemaSupported()) {
-        return CheckResult.UNSUPPORTED;
-      }
-    }
-    if (part.field() != null
-        && (!(level.getBlockEntity(pos) instanceof MachinePortBlockEntity port) || !part.field().matches(port))) {
-      return CheckResult.MISMATCH;
-    }
-    if (!part.interfaceType().isEmpty()) {
-      if (!(level.getBlockEntity(pos) instanceof SmartInterfaceBlockEntity smart)) {
-        return CheckResult.UNAVAILABLE;
-      }
-      if (!smart.schemaSupported()) {
-        return CheckResult.UNSUPPORTED;
-      }
-    }
-    if (state.getBlock() instanceof ParallelControllerBlock) {
-      if (!(level.getBlockEntity(pos) instanceof ParallelControllerBlockEntity parallel)) {
-        return CheckResult.UNAVAILABLE;
-      }
-      if (!parallel.schemaSupported()) {
-        return CheckResult.UNSUPPORTED;
-      }
-    }
+    return checkDetails(state, part, () -> level.getBlockEntity(pos));
+  }
 
-    if (state.getBlock() instanceof PatternProviderBlock) {
-      if (!(level.getBlockEntity(pos) instanceof PatternProviderBlockEntity provider)) {
+  static CheckResult checkDetails(BlockState state, MachineDefinition.Part part, Supplier<BlockEntity> entityAt) {
+    // These are the same entity/schema fences for base and replacement matches.
+    // Discovery and business behavior remain with each component's owner.
+    if (state.getBlock() instanceof MachinePortBlock block) {
+      if (!(entityAt.get() instanceof MachinePortBlockEntity port)) {
         return CheckResult.UNAVAILABLE;
       }
-      if (!provider.schemaSupported()) {
+      if (port.kind() != block.kind() || !port.schemaSupported()) {
         return CheckResult.UNSUPPORTED;
       }
+      return part.field() == null || part.field().matches(port) ? CheckResult.MATCH : CheckResult.MISMATCH;
     }
-    if (state.getBlock() instanceof PatternMirrorBlock) {
-      if (!(level.getBlockEntity(pos) instanceof PatternMirrorBlockEntity mirror)) {
-        return CheckResult.UNAVAILABLE;
-      }
-      if (!mirror.schemaSupported()) {
-        return CheckResult.UNSUPPORTED;
-      }
+    return switch (state.getBlock()) {
+      case SmartInterfaceBlock ignored ->
+        schema(entityAt.get(), SmartInterfaceBlockEntity.class, SmartInterfaceBlockEntity::schemaSupported);
+      case ParallelControllerBlock ignored ->
+        schema(entityAt.get(), ParallelControllerBlockEntity.class, ParallelControllerBlockEntity::schemaSupported);
+      case PatternProviderBlock ignored ->
+        schema(entityAt.get(), PatternProviderBlockEntity.class, PatternProviderBlockEntity::schemaSupported);
+      case PatternMirrorBlock ignored ->
+        schema(entityAt.get(), PatternMirrorBlockEntity.class, PatternMirrorBlockEntity::schemaSupported);
+      default -> CheckResult.MATCH;
+    };
+  }
+
+  private static <T> CheckResult schema(BlockEntity entity, Class<T> type, Predicate<T> supported) {
+    if (!type.isInstance(entity)) {
+      return CheckResult.UNAVAILABLE;
     }
-    return CheckResult.MATCH;
+    return supported.test(type.cast(entity)) ? CheckResult.MATCH : CheckResult.UNSUPPORTED;
+  }
+
+  CheckResult checkReplacement(ServerLevel level, int index) {
+    var pos = position(index);
+    return checkDetails(level.getBlockState(pos), definition.parts().get(index), () -> level.getBlockEntity(pos));
   }
 
   /**
@@ -506,10 +514,15 @@ public final class CompiledStructure {
    */
   public CheckResult check(ServerLevel level, int index) {
     var base = checkBase(level, index);
-    if (base != CheckResult.MISMATCH) {
+    if (!modifierPlan.replacements.containsKey(index)
+        || base == CheckResult.UNAVAILABLE
+        || base == CheckResult.UNSUPPORTED) {
       return base;
     }
     var reference = modifierReference(level);
+    if (reference.failure() == VerificationFailure.MISMATCH) {
+      return CheckResult.MISMATCH;
+    }
     if (reference.failure() == VerificationFailure.CHUNK_UNAVAILABLE) {
       return CheckResult.UNAVAILABLE;
     }
@@ -517,7 +530,8 @@ public final class CompiledStructure {
       throw new IllegalStateException("Structure modifier reference failed: " + reference.failure());
     }
 
-    return modifierPlan.allows(index, reference) ? CheckResult.MATCH : CheckResult.MISMATCH;
+    return base == CheckResult.MISMATCH
+        && modifierPlan.allows(index, reference) ? checkReplacement(level, index) : base;
   }
 
   StructureModifierTracker.Plan modifierPlan() {
@@ -563,7 +577,10 @@ public final class CompiledStructure {
       }
       while (!failed && modifiers.canCommit() && used < budget && index < definition.parts().size()) {
         CheckResult result = checkBase(level, index);
-        failed = result != CheckResult.MATCH && (result != CheckResult.MISMATCH || !modifiers.allows(index));
+        failed = result != CheckResult.MATCH
+            && (result != CheckResult.MISMATCH
+                || !modifiers.allows(index)
+                || checkReplacement(level, index) != CheckResult.MATCH);
         index++;
         used++;
       }
@@ -601,7 +618,8 @@ public final class CompiledStructure {
     var result = FullScanReference.scan(definition.parts().size(), index -> {
       var base = checkBase(level, index);
 
-      return base == CheckResult.MISMATCH && modifierPlan.allows(index, reference) ? CheckResult.MATCH : base;
+      return base == CheckResult.MISMATCH
+          && modifierPlan.allows(index, reference) ? checkReplacement(level, index) : base;
     });
 
     return new FullScanReference.Result(
@@ -636,7 +654,10 @@ public final class CompiledStructure {
     return positions.get(index);
   }
 
-  /** Typed resource ports and smart interfaces in definition order. */
+  /**
+   * Candidate resource ports and interfaces, once per position in definition
+   * order.
+   */
   public List<Integer> recipePartIndices() {
     return recipePartIndices;
   }
@@ -652,6 +673,16 @@ public final class CompiledStructure {
 
   boolean hasRecipePartAt(BlockPos pos) {
     return recipePartPositions.contains(pos);
+  }
+
+  public int[] componentIndices(Predicate<Block> accepts) {
+    var indices = new IntAVLTreeSet();
+    componentIndices.forEach((block, candidates) -> {
+      if (accepts.test(block)) {
+        indices.addAll(candidates);
+      }
+    });
+    return indices.toIntArray();
   }
 
   public List<Integer> componentIndices(Set<? extends Block> blocks) {

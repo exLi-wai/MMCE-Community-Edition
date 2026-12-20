@@ -77,7 +77,7 @@ final class MachinePartParser {
         JsonObject properties = part
             .has("properties") ? object(part.get("properties"), partPath + ".properties") : new JsonObject();
         var options = propertyOptions(properties, partPath + ".properties");
-        for (String name : blockNames(part, partPath)) {
+        for (String name : blockNames(part, partPath + ".block")) {
           ResourceLocation blockId = blockId(name, partPath);
           if (!snapshot.has(blockId)) {
             LOGGER.debug("{}: skipping unknown block {}", partPath, blockId);
@@ -175,17 +175,22 @@ final class MachinePartParser {
         "script_condition");
   }
 
-  static List<String> blockNames(JsonObject part, String path) {
+  static List<String> blockNames(JsonObject part, String blockPath) {
     if (part.get("block").isJsonPrimitive()) {
-      return List.of(string(part.get("block"), path + ".block"));
+      return List.of(string(part.get("block"), blockPath));
     }
-    JsonArray elements = array(part.get("block"), path + ".block");
+    JsonArray elements = array(part.get("block"), blockPath);
     if (elements.isEmpty()) {
-      throw error(path + ".block", "Expected at least one alternative");
+      throw error(blockPath, "Expected at least one alternative");
     }
     var result = new LinkedHashSet<String>();
     for (int i = 0; i < elements.size(); i++) {
-      result.add(string(elements.get(i), path + ".block[" + i + "]"));
+      String candidatePath = blockPath + "[" + i + "]";
+      String name = string(elements.get(i), candidatePath);
+      if (elements.size() > 1 && name.indexOf(':') < 0 && tryParsePort(name) != null) {
+        throw error(candidatePath, "Port alias '" + name + "' must be the only block candidate");
+      }
+      result.add(name);
     }
     return List.copyOf(result);
   }
@@ -270,6 +275,16 @@ final class MachinePartParser {
    */
   static final class AlternativeBudget {
     private long used;
+    private long parts;
+
+    private void countPart(JsonObject part, String path, String blockPath) {
+      checkPartCount(++parts, path);
+      if (!part.has("block") || candidatePort(part) != null) {
+        return;
+      }
+      var properties = part.has("properties") ? object(part.get("properties"), path + ".properties") : new JsonObject();
+      add(blockNames(part, blockPath).size(), propertyOptions(properties, path + ".properties"), path);
+    }
 
     int add(int blocks, Map<?, ? extends List<?>> options, String path) {
       long count = blocks;
@@ -290,7 +305,7 @@ final class MachinePartParser {
 
   record DefinitionCost(long parts, long alternatives) {
     DefinitionCost plus(DefinitionCost other, String path) {
-      checkPartCount(parts + other.parts, path);
+      checkPartCount(parts + other.parts, path + ".parts");
       if (alternatives + other.alternatives > ALTERNATIVE_RESOURCE_BUDGET) {
         throw error(path, "Reload exceeds 4194304 block alternatives");
       }
@@ -300,34 +315,40 @@ final class MachinePartParser {
 
   static DefinitionCost checkAlternativeBudget(Map<ResourceLocation, ? extends JsonElement> roots) {
     var budget = new AlternativeBudget();
-    long totalParts = 0;
+    visitDeclarations(roots, budget::countPart);
+    return new DefinitionCost(budget.parts, budget.used);
+  }
+
+  /**
+   * Keep the source location of each candidate through budget and registry
+   * checks.
+   */
+  @FunctionalInterface
+  interface PartVisitor {
+    void visit(JsonObject part, String path, String blockPath);
+
+    default void visitParts(JsonArray parts, String path) {
+      for (int index = 0; index < parts.size(); index++) {
+        String partPath = path + "[" + index + "]";
+        visit(object(parts.get(index), partPath), partPath, partPath + ".block");
+      }
+    }
+  }
+
+  static void visitDeclarations(Map<ResourceLocation, ? extends JsonElement> roots, PartVisitor visitor) {
     for (var entry : roots.entrySet()) {
       String path = entry.getKey() + ": $";
       var root = object(entry.getValue(), path);
       MachineDefinitionParser.header(root, path);
-      var declarations = new ArrayList<JsonElement>();
-      MachineDefinitionParser.parts(root, path).forEach(declarations::add);
-      declarations.addAll(StructureModifierDefinition.captureParts(root, path));
-      declarations.addAll(DynamicPatternDefinition.captureParts(root, path));
-      totalParts += declarations.size();
-      checkPartCount(totalParts, path);
-      for (int index = 0; index < declarations.size(); index++) {
-        String partPath = path + ".parts[" + index + "]";
-        var part = object(declarations.get(index), partPath);
-        if (!part.has("block") || candidatePort(part) != null) {
-          continue;
-        }
-        var properties = part
-            .has("properties") ? object(part.get("properties"), partPath + ".properties") : new JsonObject();
-        budget.add(blockNames(part, partPath).size(), propertyOptions(properties, partPath + ".properties"), partPath);
-      }
+      visitor.visitParts(MachineDefinitionParser.parts(root, path), path + ".parts");
+      StructureModifierDefinition.visitParts(entry.getKey(), root, path, visitor);
+      DynamicPatternDefinition.visitParts(root, path, visitor);
     }
-    return new DefinitionCost(totalParts, budget.used);
   }
 
   private static void checkPartCount(long count, String path) {
     if (count > 4_194_304L) {
-      throw error(path + ".parts", "Reload exceeds 4194304 total parts");
+      throw error(path, "Reload exceeds 4194304 total parts");
     }
   }
 

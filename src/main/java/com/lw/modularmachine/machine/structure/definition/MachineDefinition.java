@@ -1,9 +1,8 @@
 package com.lw.modularmachine.machine.structure.definition;
 
+import com.lw.modularmachine.api.component.ResourceSelectorBlock;
 import com.lw.modularmachine.machine.structure.StructureScriptChecks;
 import com.lw.modularmachine.block.MachinePortBlock;
-import com.lw.modularmachine.block.RecipeResourceHatchBlock;
-import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
 import com.lw.modularmachine.block.SmartInterfaceBlock;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
@@ -16,8 +15,6 @@ import com.lw.modularmachine.machine.orientation.OrientationPolicy;
 import com.lw.modularmachine.machine.orientation.PropertySpace;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
-import com.lw.modularmachine.machine.recipe.adapter.definition.RecipeAdapterDefinitions;
 import com.lw.modularmachine.machine.recipe.RecipeModifiers;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.lw.modularmachine.machine.smart.SmartInterfaceAssignment;
@@ -71,22 +68,14 @@ public record MachineDefinition(
     boolean hasFactory,
     boolean parallelizable,
     int maximumFactoryThreads,
-    List<RecipeAdapterImport> recipeAdapters,
     String prefix,
     RecipeFailureAction failureAction) {
-
-  public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, Map<String, SmartInterfaceType> interfaceTypes, int internalParallelism, int maxParallelism, boolean requiresBlueprint, boolean factoryOnly, int color, boolean hideComponentsWhenFormed, AABB controllerBoundingBox, List<DynamicPatternDefinition> dynamicPatterns, Map<String, Integer> dynamicLengths, MachineDefinition source, Set<MachineComponentType> hiddenComponentTypes, boolean hasFactory, boolean parallelizable, int maximumFactoryThreads, List<RecipeAdapterImport> recipeAdapters) {
-    this(id, translationKey, parts, energyPerTick, orientationPolicy, orientationCompilation, factoryPreset,
-        recipeModifiers, structureModifiers, interfaceTypes, internalParallelism, maxParallelism, requiresBlueprint,
-        factoryOnly, color, hideComponentsWhenFormed, controllerBoundingBox, dynamicPatterns, dynamicLengths, source,
-        hiddenComponentTypes, hasFactory, parallelizable, maximumFactoryThreads, recipeAdapters, "", null);
-  }
 
   public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, Map<String, SmartInterfaceType> interfaceTypes, int internalParallelism, int maxParallelism, boolean requiresBlueprint, boolean factoryOnly, int color, boolean hideComponentsWhenFormed, AABB controllerBoundingBox, List<DynamicPatternDefinition> dynamicPatterns, Map<String, Integer> dynamicLengths, MachineDefinition source, Set<MachineComponentType> hiddenComponentTypes, boolean hasFactory, boolean parallelizable, int maximumFactoryThreads) {
     this(id, translationKey, parts, energyPerTick, orientationPolicy, orientationCompilation, factoryPreset,
         recipeModifiers, structureModifiers, interfaceTypes, internalParallelism, maxParallelism, requiresBlueprint,
         factoryOnly, color, hideComponentsWhenFormed, controllerBoundingBox, dynamicPatterns, dynamicLengths, source,
-        hiddenComponentTypes, hasFactory, parallelizable, maximumFactoryThreads, List.of());
+        hiddenComponentTypes, hasFactory, parallelizable, maximumFactoryThreads, "", null);
   }
 
   public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, Map<String, SmartInterfaceType> interfaceTypes, int internalParallelism, int maxParallelism, boolean requiresBlueprint, boolean factoryOnly, int color, boolean hideComponentsWhenFormed, AABB controllerBoundingBox, List<DynamicPatternDefinition> dynamicPatterns, Map<String, Integer> dynamicLengths, MachineDefinition source, Set<MachineComponentType> hiddenComponentTypes, boolean hasFactory) {
@@ -172,8 +161,6 @@ public record MachineDefinition(
     if (prefix == null || prefix.length() > 512) {
       throw new IllegalArgumentException("Machine prefix exceeds 512 characters");
     }
-    recipeAdapters = List.copyOf(recipeAdapters);
-    RecipeAdapterDefinitions.validate(recipeAdapters);
     hiddenComponentTypes = Set.copyOf(hiddenComponentTypes);
     if ((color & ~0xFFFFFF) != 0) {
       throw new IllegalArgumentException("Machine color must be an RGB value");
@@ -205,8 +192,13 @@ public record MachineDefinition(
     if (interfaceTypes.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().id()))) {
       throw new IllegalArgumentException("Smart interface type key does not match its ID");
     }
-    var assignedInterfaces = new HashSet<String>();
-    var declaredParts = new ArrayList<>(parts);
+    var assignedInterfaces = new LinkedHashMap<String, Integer>();
+    for (int index = 0; index < parts.size(); index++) {
+      validateRole(parts.get(index), index, false, interfaceTypes, assignedInterfaces);
+    }
+    // Template IDs are local to each segment and section. Only replacements reuse a
+    // fixed index.
+    int templateIndex = parts.size();
     var dynamicIds = new HashSet<String>();
     long maximumParts = parts.size();
     for (var pattern : dynamicPatterns) {
@@ -215,7 +207,9 @@ public record MachineDefinition(
       }
       maximumParts += (long) pattern.start().size() + (long) pattern.maximum() * pattern.body().size() + pattern.end()
           .size();
-      declaredParts.addAll(pattern.declarationParts());
+      for (var part : pattern.declarationParts()) {
+        validateRole(part, templateIndex++, false, interfaceTypes, assignedInterfaces);
+      }
       if (pattern.maximum() > 1
           && pattern.body().stream().anyMatch(part -> !part.interfaceType().isEmpty() && !part.automaticInterface())) {
         throw new IllegalArgumentException("Repeated smart interfaces must use automatic interface roles");
@@ -223,29 +217,6 @@ public record MachineDefinition(
     }
     if (!dynamicPatterns.isEmpty() && maximumParts > DynamicPatternDefinition.MAX_EXPANDED_PARTS) {
       throw new IllegalArgumentException("Machine exceeds 4194304 expanded parts");
-    }
-    for (var part : declaredParts) {
-      if (!part.selector().isEmpty()
-          && part.rule().port() == null
-          && (part.rule().alternatives().isEmpty()
-              || part.rule().alternatives().stream()
-                  .anyMatch(alternative -> !(alternative.block() instanceof RecipeResourceHatchBlock)))) {
-        throw new IllegalArgumentException(
-            "Resource selectors require typed resource ports or recipe resource hatches");
-      }
-      if (!part.interfaceType().isEmpty()
-          && (part.rule().port() != null
-              || part.field() != null
-              || interfaceTypes.isEmpty()
-              || !part.automaticInterface()
-                  && (!interfaceTypes.containsKey(part.interfaceType())
-                      || !assignedInterfaces.add(part.interfaceType()))
-              || part.rule().alternatives().isEmpty()
-              || part.rule().alternatives().stream()
-                  .anyMatch(alternative -> !(alternative.block() instanceof SmartInterfaceBlock)))) {
-        throw new IllegalArgumentException(
-            "Smart interface roles require declared types and dedicated interface parts");
-      }
     }
     var modifierIds = new HashSet<String>();
     var structuralRules = new ArrayList<RecipeModifier>();
@@ -261,23 +232,55 @@ public record MachineDefinition(
         }
         var original = parts.get(partIndex);
         var condition = modifier.conditions().get(index);
-        if (original.rule().port() != null
-            || !original.interfaceType().isEmpty()
-            || original.rule().alternatives().stream()
-                .anyMatch(alternative -> alternative.block() instanceof ParallelControllerBlock)
-            || condition.rule().alternatives().stream()
-                .anyMatch(alternative -> alternative.block() instanceof ParallelControllerBlock)
-            || original.field() != null
+        if (modifier.allowReplacement()) {
+          validateRole(condition, partIndex, true, interfaceTypes, assignedInterfaces);
+        }
+        if (original.field() != null
+            || condition.field() != null
+            || original.offset().equals(BlockPos.ZERO)
             || !original.id().equals(condition.id())
             || !original.offset().equals(condition.offset())) {
           throw new IllegalArgumentException(
-              "Structure modifier cannot replace a resource/field part or move its dependency");
+              "Structure modifier cannot bypass a field, replace the origin or move its dependency");
         }
       }
     }
     new RecipeModifiers(structuralRules);
     if (parts.isEmpty() || energyPerTick < 0) {
       throw new IllegalArgumentException("Invalid fixed definition");
+    }
+  }
+
+  private static void validateRole(Part part, int position, boolean replacement, Map<String, SmartInterfaceType> interfaceTypes, Map<String, Integer> assignedInterfaces) {
+    var alternatives = part.rule().alternatives();
+    if (!part.selector().isEmpty()
+        && part.rule().port() == null
+        && (alternatives.isEmpty()
+            || alternatives.stream().anyMatch(
+                alternative -> !(alternative.block() instanceof ResourceSelectorBlock)
+                    && !(replacement && alternative.block() instanceof MachinePortBlock)))) {
+      throw new IllegalArgumentException("Selector requires a resource port, recipe hatch or pattern gateway");
+    }
+    String type = part.interfaceType();
+    if (type.isEmpty()) {
+      if (replacement && alternatives.stream().anyMatch(alt -> alt.block() instanceof SmartInterfaceBlock)) {
+        throw new IllegalArgumentException("Smart interface replacements require an interface role");
+      }
+      return;
+    }
+    if (part.rule().port() != null
+        || part.field() != null
+        || interfaceTypes.isEmpty()
+        || !part.automaticInterface() && !interfaceTypes.containsKey(type)
+        || alternatives.isEmpty()
+        || alternatives.stream().anyMatch(alt -> !(alt.block() instanceof SmartInterfaceBlock))) {
+      throw new IllegalArgumentException("Smart interface roles require declared types and dedicated interface parts");
+    }
+    if (!part.automaticInterface()) {
+      Integer previous = assignedInterfaces.putIfAbsent(type, position);
+      if (previous != null && previous != position) {
+        throw new IllegalArgumentException("Smart interface type '" + type + "' is assigned to multiple positions");
+      }
     }
   }
 
@@ -389,7 +392,6 @@ public record MachineDefinition(
         hasFactory,
         parallelizable,
         maximumFactoryThreads,
-        recipeAdapters,
         prefix,
         failureAction);
   }
@@ -468,6 +470,37 @@ public record MachineDefinition(
 
     public boolean automaticInterface() {
       return SmartInterfaceAssignment.AUTOMATIC.equals(interfaceType);
+    }
+
+    public boolean sameRole(Part other) {
+      return rule.port() == other.rule().port()
+          && selector.equals(other.selector)
+          && interfaceType.equals(other.interfaceType);
+    }
+
+    public boolean recipeCandidate() {
+      return rule.port() != null
+          || !interfaceType.isEmpty()
+          || rule.alternatives().stream().anyMatch(alt -> alt.block() instanceof MachinePortBlock);
+    }
+
+    /**
+     * Exact IDs retain their state predicate. Only the matched block supplies a
+     * native port kind.
+     */
+    public Part resolvePort(Block actual) {
+      if (rule.port() == null && actual instanceof MachinePortBlock port) {
+        return new Part(
+            id,
+            offset,
+            new Rule(port.kind(), List.of()),
+            field,
+            propertiesSpace,
+            selector,
+            interfaceType,
+            scriptCondition);
+      }
+      return this;
     }
   }
 

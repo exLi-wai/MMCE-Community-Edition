@@ -1,9 +1,9 @@
 package com.lw.modularmachine.machine.structure.definition;
 
+import static com.lw.modularmachine.machine.structure.definition.MachineDefinitionJson.*;
 import com.lw.modularmachine.api.DefinitionNames;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
 import com.lw.modularmachine.machine.orientation.OrientationCompilation;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import java.util.Objects;
 import net.minecraft.world.item.ItemStack;
@@ -46,9 +46,6 @@ public record StructureModifierDefinition(
   public StructureModifierDefinition(String id, List<Integer> partIndices, List<MachineDefinition.Part> conditions, OrientationCompilation compilation, boolean allowReplacement, List<RecipeModifier> modifiers) {
     this(id, partIndices, conditions, compilation, allowReplacement, modifiers, new Display("", "", ItemStack.EMPTY));
   }
-  private static final Set<String> FIELDS = Set.of("id", "parts", "modifiers", "allow_replacement", "script_display");
-  private static final Set<String> PART_FIELDS = Set
-      .of("part_id", "block", "properties", "properties_space", "script_condition");
 
   public StructureModifierDefinition {
     Objects.requireNonNull(display, "display");
@@ -60,155 +57,120 @@ public record StructureModifierDefinition(
         || partIndices.stream().anyMatch(index -> index < 0)
         || new HashSet<>(partIndices).size() != partIndices.size()
         || partIndices.size() != conditions.size()
-        || conditions.stream().anyMatch(part -> part.rule().port() != null || part.field() != null)
+        || conditions.stream().anyMatch(part -> part.field() != null)
         || compilation == null) {
       throw new IllegalArgumentException("Invalid structure modifier group");
     }
     new RecipeModifiers(modifiers);
   }
 
-  private record Source(String id, JsonArray parts, JsonArray modifiers, boolean replace, Display display) {
+  public record Group(String id, JsonArray parts, List<RecipeModifier> modifiers, boolean replace, Display display) {
+    public Group {
+      parts = parts.deepCopy();
+      modifiers = List.copyOf(modifiers);
+    }
+    @Override
+    public JsonArray parts() {
+      return parts.deepCopy();
+    }
   }
 
   public static List<StructureModifierDefinition> parse(ResourceLocation id, JsonObject root, List<MachineDefinition.Part> parts, StateOrientationAdapters.RegistrySnapshot snapshot) {
-    var indices = new HashMap<String, Integer>();
-    for (int index = 0; index < parts.size(); index++) {
-      indices.put(parts.get(index).id(), index);
+    String path = id + ": $";
+    var files = StructureModifierJson.read(root, path);
+    var scripts = MachineDefinitionScripts.groups(id);
+    if (files.isEmpty() && scripts.isEmpty()) {
+      return List.of();
     }
+    var indices = new HashMap<String, Integer>();
+    var positions = new HashMap<BlockPos, Integer>();
+    for (int index = 0; index < parts.size(); index++) {
+      var part = parts.get(index);
+      indices.put(part.id(), index);
+      if (root.has("modifiers")) {
+        positions.put(part.offset(), index);
+      }
+    }
+    var groups = new ArrayList<Group>();
+    for (var file : files) {
+      groups.add(file.compile());
+    }
+    groups.addAll(scripts);
+    var names = new HashSet<String>();
     var result = new ArrayList<StructureModifierDefinition>();
-    var allRules = new ArrayList<RecipeModifier>();
-    for (var source : sources(root, id + ": $")) {
-      var synthetic = new JsonObject();
-      synthetic.add("parts", source.parts().deepCopy());
-      if (root.has("orientation")) {
-        synthetic.add("orientation", root.get("orientation").deepCopy());
+    var policy = MachineDefinitionParser.orientationPolicy(root, path);
+    for (int index = 0; index < groups.size(); index++) {
+      var group = groups.get(index);
+      String at = index < files.size() ? files.get(index).path() : path + "." + group.id();
+      if (!DefinitionNames.validLocalId(group.id()) || !names.add(group.id())) {
+        throw error(at + ".id", "Invalid or duplicate structure modifier ID: " + group.id());
       }
-      final MachineDefinition compiled;
-      try {
-        compiled = MachineDefinitionParser.parse(id, synthetic, snapshot);
-      } catch (RuntimeException invalid) {
-        throw new JsonParseException(
-            id + ": $.structure_modifiers." + source.id() + ": " + invalid.getMessage(),
-            invalid);
+      var declared = group.parts();
+      if (declared.isEmpty()) {
+        throw error(at + ".parts", "Expected at least one condition");
       }
-      var rules = RecipeModifiers
-          .parse(source.modifiers(), id + ": $.structure_modifiers." + source.id() + ".modifiers");
-      allRules.addAll(rules);
-      var references = compiled.parts().stream().map(part -> indices.get(part.id())).toList();
+      var references = new ArrayList<Integer>();
+      var seen = new HashSet<Integer>();
+      for (int pos = 0; pos < declared.size(); pos++) {
+        String conditionPath = at + ".parts[" + pos + "]";
+        var condition = object(declared.get(pos), conditionPath);
+        Integer ref = condition.has("offset") ? positions
+            .get(MachinePartParser.offset(condition, conditionPath)) : indices
+                .get(string(condition.get("part_id"), conditionPath + ".part_id"));
+        if (ref == null || !seen.add(ref)) {
+          throw error(conditionPath, "Expected a distinct existing fixed part");
+        }
+        var target = parts.get(ref);
+        if (target.field() != null || !condition.has("block") || condition.has("field")) {
+          throw error(conditionPath, "Expected a fixed block condition without a port field");
+        }
+        if (!group.replace() && (condition.has("selector") || condition.has("interface"))) {
+          throw error(conditionPath, "Only replacement groups can assign component roles");
+        }
+        references.add(ref);
+        condition.addProperty("part_id", target.id());
+        var offset = new JsonArray();
+        offset.add(target.offset().getX());
+        offset.add(target.offset().getY());
+        offset.add(target.offset().getZ());
+        condition.add("offset", offset);
+        if (!condition.has("properties_space") && MachinePartParser.candidatePort(condition) == null) {
+          condition.addProperty("properties_space", target.propertiesSpace().serializedName());
+        }
+      }
+      var conditions = MachinePartParser.parse(id, declared, at + ".parts", snapshot, false);
+      // Missing optional blocks must never turn an all-of group into a weaker match.
+      if (conditions.size() != references.size()) {
+        throw error(at + ".parts", "A structure modifier condition has no available block");
+      }
+      var compilation = OrientationCompilation.compile(id, policy, conditions, List.of());
       result.add(
           new StructureModifierDefinition(
-              source.id(),
+              group.id(),
               references,
-              compiled.parts(),
-              compiled.orientationCompilation(),
-              source.replace(),
-              rules,
-              source.display()));
+              conditions,
+              compilation,
+              group.replace(),
+              group.modifiers(),
+              group.display()));
     }
-    new RecipeModifiers(allRules);
-
     return List.copyOf(result);
   }
 
   /**
-   * Reuse the ordinary block/property descriptor capture before any registry-free
-   * parsing.
+   * Collect alternatives for the common registry snapshot and the shared part
+   * budget.
    */
-  static List<JsonObject> captureParts(JsonObject root, String path) {
-    var result = new ArrayList<JsonObject>();
-    for (var source : sources(root, path)) {
-      for (var part : source.parts()) {
-        result.add(part.getAsJsonObject());
+  static void visitParts(ResourceLocation id, JsonObject root, String path, MachinePartParser.PartVisitor visitor) {
+    for (var group : StructureModifierJson.read(root, path)) {
+      if (group.source().has("elements")) {
+        visitor.visit(group.parts().get(0).getAsJsonObject(), group.path(), group.path() + ".elements");
+      } else {
+        visitor.visitParts(group.parts(), group.path() + ".parts");
       }
     }
-
-    return result;
-  }
-
-  private static List<Source> sources(JsonObject root, String path) {
-    if (!root.has("structure_modifiers")) {
-      return List.of();
+    for (var group : MachineDefinitionScripts.groups(id)) {
+      visitor.visitParts(group.parts(), path + "." + group.id() + ".parts");
     }
-    String at = path + ".structure_modifiers";
-    if (!root.get("structure_modifiers").isJsonArray()) {
-      throw new JsonParseException(at + ": Expected an array");
-    }
-    var groups = root.getAsJsonArray("structure_modifiers");
-    var original = new HashMap<String, JsonObject>();
-    for (var part : root.getAsJsonArray("parts")) {
-      if (part.isJsonObject() && part.getAsJsonObject().has("part_id")) {
-        var object = part.getAsJsonObject();
-        original.put(text(object, "part_id", path + ".parts"), object);
-      }
-    }
-    var names = new HashSet<String>();
-    var result = new ArrayList<Source>();
-    for (int index = 0; index < groups.size(); index++) {
-      String groupPath = at + "[" + index + "]";
-      if (!groups.get(index).isJsonObject()) {
-        throw new JsonParseException(groupPath + ": Expected object");
-      }
-      var group = groups.get(index).getAsJsonObject();
-      String name = text(group, "id", groupPath);
-      if (!FIELDS.containsAll(group.keySet())
-          || !DefinitionNames.validLocalId(name)
-          || !names.add(name)
-          || !group.has("parts")
-          || !group.get("parts").isJsonArray()
-          || !group.has("modifiers")
-          || !group.get("modifiers").isJsonArray()) {
-        throw new JsonParseException(groupPath + ": Invalid/duplicate group ID, fields, parts or modifiers");
-      }
-      boolean replace = true;
-      if (group.has("allow_replacement")) {
-        var value = group.get("allow_replacement");
-        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) {
-          throw new JsonParseException(groupPath + ".allow_replacement: Expected boolean");
-        }
-        replace = value.getAsBoolean();
-      }
-      var conditions = group.getAsJsonArray("parts");
-      if (conditions.isEmpty()) {
-        throw new JsonParseException(groupPath + ".parts: Expected at least one structure condition");
-      }
-      var normalized = new JsonArray();
-      var seen = new HashSet<String>();
-      for (var value : conditions) {
-        if (!value.isJsonObject()) {
-          throw new JsonParseException(groupPath + ".parts: Expected condition object");
-        }
-        var condition = value.getAsJsonObject();
-        String ref = text(condition, "part_id", groupPath + ".parts");
-        var target = original.get(ref);
-        if (!PART_FIELDS.containsAll(condition.keySet())
-            || !seen.add(ref)
-            || target == null
-            || target.has("field")
-            || target.has("interface")) {
-          throw new JsonParseException(
-              groupPath + ".parts: Conditions require distinct explicit non-port/non-field part IDs");
-        }
-        var part = condition.deepCopy();
-        part.add("offset", target.get("offset").deepCopy());
-        if (!part.has("properties_space") && target.has("properties_space")) {
-          part.add("properties_space", target.get("properties_space").deepCopy());
-        }
-        normalized.add(part);
-      }
-      var display = group.has("script_display") ? MachineDefinitionScripts
-          .display(text(group, "script_display", groupPath)) : new Display("", "", ItemStack.EMPTY);
-      result.add(new Source(name, normalized, group.getAsJsonArray("modifiers"), replace, display));
-    }
-
-    return result;
-  }
-
-  private static String text(JsonObject root, String field, String path) {
-    var value = root.get(field);
-    if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
-      throw new JsonParseException(path + "." + field + ": Expected string");
-    }
-
-    return value.getAsString();
   }
 }

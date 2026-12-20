@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.adapter.compilation;
 
+import com.mojang.serialization.JsonOps;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
@@ -29,6 +30,7 @@ public final class RecipeAdapterNativeResourcesGameTest {
     return RecipeResourceBuilderDeclarations.decode(
         ResourceLocation.parse("mmcece:" + id),
         JsonParser.parseString(fields).getAsJsonObject(),
+        helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE),
         helper.getLevel().registryAccess());
   }
 

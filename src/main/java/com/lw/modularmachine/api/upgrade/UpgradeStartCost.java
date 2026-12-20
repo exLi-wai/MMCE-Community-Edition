@@ -2,9 +2,7 @@ package com.lw.modularmachine.api.upgrade;
 
 import com.lw.modularmachine.util.math.ExactIntegers;
 import dev.latvian.mods.rhino.util.HideFromJS;
-import com.google.gson.JsonElement;
 import java.util.Objects;
-import java.util.Set;
 import net.minecraft.world.item.ItemStack;
 
 /** A per-run slot cost for either startup or a paid tick. */
@@ -23,32 +21,6 @@ public record UpgradeStartCost(int durability, int consume) {
 
   public boolean present() {
     return durability > 0 || consume > 0;
-  }
-
-  public static UpgradeStartCost parse(JsonElement value, String path) {
-    if (value == null) {
-      return new UpgradeStartCost(0, 0);
-    }
-    if (!value.isJsonObject()) {
-      throw new IllegalArgumentException(path + " must be an object");
-    }
-    var object = value.getAsJsonObject();
-    if (!Set.of("durability", "consume").containsAll(object.keySet())) {
-      throw new IllegalArgumentException(path + " has unknown fields");
-    }
-
-    return new UpgradeStartCost(parseAmount(object.get("durability"), path), parseAmount(object.get("consume"), path));
-  }
-
-  private static int parseAmount(JsonElement value, String path) {
-    if (value == null) {
-      return 0;
-    }
-    if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
-      throw new IllegalArgumentException(path + " must contain integer amounts");
-    }
-
-    return value.getAsBigDecimal().intValueExact();
   }
 
   public int maxRuns(ItemStack stack) {

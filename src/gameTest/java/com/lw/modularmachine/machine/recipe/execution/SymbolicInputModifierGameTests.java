@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
@@ -26,7 +26,10 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Real symbolic prototype selection feeds the existing unique start transaction. */
+/**
+ * Real symbolic prototype selection feeds the existing unique start
+ * transaction.
+ */
 @EventBusSubscriber(modid = "mmcece")
 @GameTestHolder("mmcece_i1_symbolic_modifier")
 @PrefixGameTestTemplate(false)
@@ -42,7 +45,7 @@ public final class SymbolicInputModifierGameTests {
   public static void register(RegisterMachineRecipesEvent event) {
     if (List.of(System.getProperty("neoforge.enabledGameTestNamespaces", "").split(","))
         .contains("mmcece_i1_symbolic_modifier")) {
-      event.add(RECIPE, MachineRecipeJson.decode(JsonParser.parseString("""
+      event.add(RECIPE, RecipeTestDefinitions.decode(JsonParser.parseString("""
           {"machine":"mmcece:test_recipe_resources","duration":5,
            "inputs":[{"ingredient":{"kind":"any_of","values":[
              {"kind":"item","id":"minecraft:iron_ingot"},
@@ -67,18 +70,27 @@ public final class SymbolicInputModifierGameTests {
   private static void checkStart(GameTestHelper helper, boolean factory) {
     var owner = RecipeResourceRegressionGameTests.build(helper, factory).owner();
     try {
-      var input = (MachinePortBlockEntity) helper.getLevel()
-          .getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
+      var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
       var inventory = input.inventory();
       int count = factory ? 2 : 1;
       inventory.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, count));
       inventory.setStackInSlot(1, namedGold("A", 1));
       inventory.setStackInSlot(2, namedGold("B", count * 2));
       if (factory) {
-        ((FactoryControllerBlockEntity) owner).threadConfiguration().replaceThreads(List.of(new FactoryThreadState(
-            THREAD, owner.structureMachineId(), RECIPE, true, 0, 2, 0,
-            FactoryThreadState.State.IDLE, FactoryThreadState.Reason.NONE, 0,
-            new UpgradeSnapshot(0, 2, 1, 1, 1, 1, 1, 1))));
+        ((FactoryControllerBlockEntity) owner).threadConfiguration().replaceThreads(
+            List.of(
+                new FactoryThreadState(
+                    THREAD,
+                    owner.structureMachineId(),
+                    RECIPE,
+                    true,
+                    0,
+                    2,
+                    0,
+                    FactoryThreadState.State.IDLE,
+                    FactoryThreadState.Reason.NONE,
+                    0,
+                    new UpgradeSnapshot(0, 2, 1, 1, 1, 1, 1, 1))));
       }
       var seen = new ArrayList<String>();
       RecipeItemCallbackService.registerInputModifier(MODIFIER, (context, prototype) -> {
@@ -91,17 +103,21 @@ public final class SymbolicInputModifierGameTests {
           .orElseThrow(() -> new IllegalStateException("Published symbolic modifier catalog is unavailable"));
       if (factory) {
         var controller = (FactoryControllerBlockEntity) owner;
-        helper.assertTrue(controller.scheduler().channel(THREAD) != null,
+        helper.assertTrue(
+            controller.scheduler().channel(THREAD) != null,
             "Configured symbolic factory thread remains installed");
-        helper.assertTrue(MachineRecipeService.catalogForFactory(controller, THREAD, catalog).isPresent(),
+        helper.assertTrue(
+            MachineRecipeService.catalogForFactory(controller, THREAD, catalog).isPresent(),
             "Configured symbolic factory thread has a current effective catalog");
-        helper.assertTrue(RecipeExecutionTicket.captureForSearch(owner).isPresent(),
+        helper.assertTrue(
+            RecipeExecutionTicket.captureForSearch(owner).isPresent(),
             "Configured symbolic factory retains a fresh structure/resource capture");
       }
-      var search = factory ? RecipeSearch.beginFactory((FactoryControllerBlockEntity) owner, THREAD, catalog,
-          Set.of(RECIPE.toString())).orElseThrow(() -> new IllegalStateException("Factory symbolic modifier search is unavailable"))
-          : RecipeSearch.begin(owner, catalog, Set.of(RECIPE.toString()))
-              .orElseThrow(() -> new IllegalStateException("Ordinary symbolic modifier search is unavailable"));
+      var search = factory ? RecipeSearch
+          .beginFactory((FactoryControllerBlockEntity) owner, THREAD, catalog, Set.of(RECIPE.toString())).orElseThrow(
+              () -> new IllegalStateException("Factory symbolic modifier search is unavailable")) : RecipeSearch
+                  .begin(owner, catalog, Set.of(RECIPE.toString()))
+                  .orElseThrow(() -> new IllegalStateException("Ordinary symbolic modifier search is unavailable"));
       var result = search.advance(0);
       for (int visit = 0; result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED && visit < 65_536; visit++) {
         result = search.advance(1);
@@ -109,16 +125,24 @@ public final class SymbolicInputModifierGameTests {
         helper.assertValueEqual(inventory.getStackInSlot(0).getCount(), count, "Search never pays iron");
         helper.assertValueEqual(inventory.getStackInSlot(2).getCount(), count * 2, "Search never pays selected gold");
       }
-      helper.assertValueEqual(result.status(), RecipePlanner.Status.SELECTED, "Symbolic input modifier remains searchable");
+      helper.assertValueEqual(
+          result.status(),
+          RecipePlanner.Status.SELECTED,
+          "Symbolic input modifier remains searchable");
       var plan = result.plan().orElseThrow(() -> new IllegalStateException("Selected symbolic search has no plan"));
       var effective = plan.preparedInputDefinition()
-          .orElseThrow(() -> new IllegalStateException("Selected symbolic plan has no prepared definition")).inputs().getFirst();
-      helper.assertTrue(effective.matcher().isEmpty()
-          && ItemStack.isSameItemSameComponents(effective.ingredientStack(), namedGold("B", 1))
-          && effective.amount() == 2, "Modifier receives and freezes the actual payable component key");
-      helper.assertTrue(seen.contains("modifier candidate A") && seen.contains("modifier candidate B"),
+          .orElseThrow(() -> new IllegalStateException("Selected symbolic plan has no prepared definition")).inputs()
+          .getFirst();
+      helper.assertTrue(
+          effective.matcher().isEmpty()
+              && ItemStack.isSameItemSameComponents(effective.ingredientStack(), namedGold("B", 1))
+              && effective.amount() == 2,
+          "Modifier receives and freezes the actual payable component key");
+      helper.assertTrue(
+          seen.contains("modifier candidate A") && seen.contains("modifier candidate B"),
           "An insufficient earlier component key yields to the next physical candidate");
-      helper.assertTrue(catalog.definition(RECIPE.toString()).inputs().getFirst().matcher().isPresent(),
+      helper.assertTrue(
+          catalog.definition(RECIPE.toString()).inputs().getFirst().matcher().isPresent(),
           "Branch preparation leaves the published symbolic source unchanged");
       if (factory) {
         var controller = (FactoryControllerBlockEntity) owner;
@@ -126,7 +150,10 @@ public final class SymbolicInputModifierGameTests {
         for (int visit = 0; started == FactoryParallelStarter.Result.CHECK_PENDING && visit < 1024; visit++) {
           started = FactoryParallelStarter.commit(controller, THREAD, plan, 2, 32);
         }
-        helper.assertValueEqual(started, FactoryParallelStarter.Result.STARTED, "Factory commits both exact-key payments atomically");
+        helper.assertValueEqual(
+            started,
+            FactoryParallelStarter.Result.STARTED,
+            "Factory commits both exact-key payments atomically");
         helper.assertValueEqual(controller.runSet(THREAD).runs().size(), 2, "Both independent paid runs are installed");
       } else {
         var started = AtomicRecipeStarter.Result.BUSY;
@@ -134,12 +161,18 @@ public final class SymbolicInputModifierGameTests {
           started = AtomicRecipeStarter.start(plan, 32);
         }
         helper.assertValueEqual(started, AtomicRecipeStarter.Result.STARTED, "Ordinary exact-key payment commits");
-        helper.assertValueEqual(AtomicRecipeStarter.start(plan, 32), AtomicRecipeStarter.Result.ALREADY_RUNNING,
+        helper.assertValueEqual(
+            AtomicRecipeStarter.start(plan, 32),
+            AtomicRecipeStarter.Result.ALREADY_RUNNING,
             "Reusing the selected branch cannot pay twice");
       }
-      helper.assertTrue(inventory.getStackInSlot(0).isEmpty() && inventory.getStackInSlot(2).isEmpty(),
+      helper.assertTrue(
+          inventory.getStackInSlot(0).isEmpty() && inventory.getStackInSlot(2).isEmpty(),
           "Only the complete modified demand and the independent exact row are paid");
-      helper.assertValueEqual(inventory.getStackInSlot(1).getCount(), 1, "Insufficient earlier component key remains untouched");
+      helper.assertValueEqual(
+          inventory.getStackInSlot(1).getCount(),
+          1,
+          "Insufficient earlier component key remains untouched");
     } finally {
       helper.getLevel().removeBlock(owner.structurePosition(), false);
       RecipeItemCallbackService.removeInputModifier(MODIFIER);

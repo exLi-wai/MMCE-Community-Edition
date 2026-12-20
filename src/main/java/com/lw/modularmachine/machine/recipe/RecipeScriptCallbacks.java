@@ -1,8 +1,7 @@
 package com.lw.modularmachine.machine.recipe;
 
 import com.lw.modularmachine.machine.recipe.execution.RecipeItemCallbackService;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
+import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import java.util.ArrayList;
@@ -20,7 +19,7 @@ import net.minecraft.resources.ResourceLocation;
  * successfully staged catalog.
  */
 public final class RecipeScriptCallbacks {
-  private record Declaration(ResourceLocation id, JsonObject source, Bindings bindings) {
+  private record Declaration(ResourceLocation id, MachineRecipeDeclaration source, Bindings bindings) {
   }
 
   private static final List<Declaration> INLINE = new ArrayList<>();
@@ -29,7 +28,7 @@ public final class RecipeScriptCallbacks {
   private static final Map<ResourceLocation, RecipeItemCallbacks.InputModifier> ADAPTER_INPUT_MODIFIERS = new LinkedHashMap<>();
   private static final Map<ResourceLocation, RecipePreparationEvents.Handler> ADAPTER_PREPARATION = new LinkedHashMap<>();
   private static long generation;
-  private static Function<ResourceLocation, JsonElement> selectedDeclaration;
+  private static Function<ResourceLocation, MachineRecipeDeclaration> selectedDeclaration;
   private static boolean initialized;
 
   /** All inline functions from a single recipe declaration. */
@@ -74,7 +73,7 @@ public final class RecipeScriptCallbacks {
   private RecipeScriptCallbacks() {
   }
 
-  static synchronized long begin(Function<ResourceLocation, JsonElement> selected) {
+  static synchronized long begin(Function<ResourceLocation, MachineRecipeDeclaration> selected) {
     generation = Math.incrementExact(generation);
     initialized = true;
     clearInlineCallbacks();
@@ -82,7 +81,7 @@ public final class RecipeScriptCallbacks {
     return generation;
   }
 
-  public static synchronized void capture(ResourceLocation recipe, JsonObject source, Bindings bindings) {
+  public static synchronized void capture(ResourceLocation recipe, MachineRecipeDeclaration source, Bindings bindings) {
     if (bindings.checkers().isEmpty()
         && bindings.modifiers().isEmpty()
         && bindings.inputModifiers().isEmpty()
@@ -126,10 +125,6 @@ public final class RecipeScriptCallbacks {
     }
   }
 
-  /**
-   * An ID restored from a native source does not admit its skipped script's
-   * callbacks.
-   */
   static synchronized Snapshot snapshot(long callbackGeneration, Set<ResourceLocation> acceptedRecipes) {
     return snapshot(callbackGeneration, acceptedRecipes, List.of());
   }

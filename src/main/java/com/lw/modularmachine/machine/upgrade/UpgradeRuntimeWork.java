@@ -97,7 +97,7 @@ public final class UpgradeRuntimeWork implements MachineComponent {
     if (registration == null
         || !owner.canCommitStructure()
         || runs.stream()
-            .anyMatch(run -> !run.matchesBindings(registration.pattern) || !PatternRunSources.available(owner, run))) {
+            .anyMatch(run -> !run.matchesBindings(registration) || !PatternRunSources.available(owner, run))) {
       return RecipeTickPreparation.Status.STALE;
     }
     beginBudget(level);

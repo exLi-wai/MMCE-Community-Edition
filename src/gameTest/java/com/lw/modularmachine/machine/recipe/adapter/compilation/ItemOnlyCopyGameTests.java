@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.adapter.compilation;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
@@ -14,7 +15,6 @@ import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBloc
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.execution.AtomicRecipeStarter;
 import com.lw.modularmachine.machine.recipe.execution.RecipeItemCallbackService;
@@ -306,12 +306,12 @@ public final class ItemOnlyCopyGameTests {
     var nativeJson = json.deepCopy();
     nativeJson.addProperty("machine", TARGET.toString());
     var nativeRecipe = MachineRecipeCompiler
-        .compile(MachineRecipeJson.decode(nativeJson, helper.getLevel().registryAccess()));
+        .compile(RecipeTestDefinitions.decode(nativeJson, helper.getLevel().registryAccess()));
     return List.of(nativeRecipe, copy(helper, json, RecipeAdapterCustomization.NONE), copy(helper, json, TOOLTIP));
   }
 
   private static MachineRecipe copy(GameTestHelper helper, JsonObject json, RecipeAdapterCustomization customization) {
-    var source = MachineRecipeJson.decode(json, helper.getLevel().registryAccess());
+    var source = RecipeTestDefinitions.decode(json, helper.getLevel().registryAccess());
     var settings = new RecipeAdapterImport("copy", source.machineId(), List.of(), true, 0, 0, 0, customization);
     return MachineRecipeCompiler.compile(
         MachineRecipeCopies.copy(source, TARGET, settings, new RecipeAdapterCustomizations(settings.customization())));

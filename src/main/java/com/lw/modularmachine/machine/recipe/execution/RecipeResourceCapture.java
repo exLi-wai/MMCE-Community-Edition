@@ -134,10 +134,9 @@ final class RecipeResourceCapture {
     var interfaces = new ArrayList<SmartSnapshot>();
     var groups = new ArrayList<RecipeTicketProof.GroupStamp>();
     var positions = new HashSet<BlockPos>();
-    var definition = registration.pattern.definition;
     List<Integer> indices = mode == CaptureMode.COMPONENTS ? List.of() : registration.pattern.recipePartIndices();
     for (int index : indices) {
-      var part = definition.parts().get(index);
+      var part = registration.roles().part(index);
       if (mode == CaptureMode.ALL && !part.interfaceType().isEmpty()) {
         var position = registration.pattern.position(index);
         if (!level.hasChunkAt(position)

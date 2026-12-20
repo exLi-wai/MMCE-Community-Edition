@@ -191,14 +191,18 @@ public record DynamicPatternDefinition(
     return List.copyOf(result);
   }
 
-  static List<JsonElement> captureParts(JsonObject root, String path) {
-    var result = new ArrayList<JsonElement>();
-    for (var source : sources(root, path)) {
-      partArray(alias(source, "parts_start", "parts-start", path), false, path + ".parts_start").forEach(result::add);
-      partArray(source.get("parts"), true, path + ".parts").forEach(result::add);
-      partArray(alias(source, "parts_end", "parts-end", path), false, path + ".parts_end").forEach(result::add);
+  static void visitParts(JsonObject root, String path, MachinePartParser.PartVisitor visitor) {
+    String prefix = path + (root.has("dynamic-patterns") ? ".dynamic-patterns" : ".dynamic_patterns");
+    var patterns = sources(root, path);
+    for (int index = 0; index < patterns.size(); index++) {
+      var source = patterns.get(index);
+      String at = prefix + "[" + index + "]";
+      String start = at + (source.has("parts-start") ? ".parts-start" : ".parts_start");
+      String end = at + (source.has("parts-end") ? ".parts-end" : ".parts_end");
+      visitor.visitParts(partArray(alias(source, "parts_start", "parts-start", at), false, start), start);
+      visitor.visitParts(partArray(source.get("parts"), true, at + ".parts"), at + ".parts");
+      visitor.visitParts(partArray(alias(source, "parts_end", "parts-end", at), false, end), end);
     }
-    return result;
   }
 
   static List<JsonObject> sources(JsonObject root, String path) {

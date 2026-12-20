@@ -1,6 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
+import java.util.List;
+import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
@@ -18,8 +19,6 @@ import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.Locale;
-import com.mojang.serialization.JsonOps;
-import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.StringTag;
 
 public class FrozenRecipeRunTest {
@@ -65,7 +64,7 @@ public class FrozenRecipeRunTest {
   /** Shared persisted-run fixture for recipe and factory codec tests. */
   public static CompoundTag valid() {
     var definition = new CompoundTag();
-    definition.putString("type", MachineRecipeJson.TYPE);
+    definition.putString("type", MachineRecipe.TYPE_ID);
     definition.putString("machine", "mmcece:test");
     definition.putInt("duration", 20);
     definition.putString("failure_action", "still");
@@ -392,20 +391,86 @@ public class FrozenRecipeRunTest {
     var inputs = valid();
     inputs.getCompound("definition").getList("inputs", Tag.TAG_COMPOUND).add(requirement("minecraft:dirt"));
     assertThrows(IllegalArgumentException.class, () -> FrozenRecipeRun.read(inputs));
-    for (var field : Map.of(
-        "ingredient_arrays",
-        "[{\"alternatives\":[{\"resource\":\"item\",\"item\":{\"id\":\"minecraft:diamond\"},\"amount\":1}]}]",
-        "item_payments",
-        "{\"tools\":[{\"row\":0,\"durability\":1}]}",
-        "item_callbacks",
-        "[{\"io\":\"input\",\"row\":0,\"checker\":\"test:checker\"}]",
-        "modifiers",
-        "[{\"target\":\"duration\",\"operation\":\"addition\",\"value\":1}]").entrySet()) {
+    for (var field : List
+        .of("ingredient_arrays", "item_payments", "item_callbacks", "modifiers", "random_item_outputs")) {
       var source = valid();
-      source.getCompound("definition")
-          .put(field.getKey(), JsonOps.INSTANCE.convertTo(NbtOps.INSTANCE, JsonParser.parseString(field.getValue())));
-      assertThrows(IllegalArgumentException.class, () -> FrozenRecipeRun.read(source), field.getKey());
+      source.getCompound("definition").put(field, new ListTag());
+      assertThrows(IllegalArgumentException.class, () -> FrozenRecipeRun.read(source), field);
     }
+  }
+
+  @Test
+  void paidParallelOutputsRejectTyposAndNonDoubleChanceBeforeSampling() {
+    var source = valid();
+    source.putInt("parallel_instances", 4);
+    source.putInt("progress", 19);
+    var row = source.getCompound("definition").getList("outputs", Tag.TAG_COMPOUND).getCompound(0);
+    row.putBoolean("parallel_unaffecte", true);
+    assertThrows(IllegalArgumentException.class, () -> FrozenRecipeRun.read(source));
+    row.remove("parallel_unaffecte");
+    row.putBoolean("parallel_unaffected", true);
+    var fixed = FrozenRecipeRun.read(source).advanced(20).finished().save();
+    assertEquals(2, fixed.getList("outputs", Tag.TAG_COMPOUND).getCompound(0).getLong("amount"));
+    assertEquals(fixed, FrozenRecipeRun.read(fixed).save());
+    row.remove("parallel_unaffected");
+    row.putFloat("chance", 0);
+    assertThrows(IllegalArgumentException.class, () -> FrozenRecipeRun.read(source));
+    row.putDouble("chance", 0);
+    var zero = FrozenRecipeRun.read(source).advanced(20).finished().save();
+    assertTrue(zero.getList("outputs", Tag.TAG_COMPOUND).isEmpty());
+    assertEquals(zero, FrozenRecipeRun.read(zero).save());
+  }
+
+  @Test
+  void rejectsUnknownFieldsWithinPaidRowsAndStacks() {
+    var source = valid();
+    var definition = source.getCompound("definition");
+    var stack = definition.getList("outputs", Tag.TAG_COMPOUND).getCompound(0).getCompound("stack");
+    var fluid = new CompoundTag();
+    fluid.putString("id", "minecraft:water");
+    fluid.putInt("amount", 40);
+    var fluids = new ListTag();
+    fluids.add(fluid);
+    definition.put("fluid_outputs", fluids);
+    addPort(source, PortKind.FLUID_OUTPUT);
+    var chemical = new CompoundTag();
+    chemical.putString("chemical", "mekanism:oxygen");
+    chemical.putLong("amount", 1);
+    var outputs = new ListTag();
+    outputs.add(chemical);
+    var chemicals = new CompoundTag();
+    chemicals.put("outputs", outputs);
+    definition.put("chemicals", chemicals);
+    addPort(source, PortKind.CHEMICAL_OUTPUT);
+    var trigger = new CompoundTag();
+    trigger.putString("resource", "item");
+    trigger.putString("io", "output");
+    trigger.putInt("tick", 2);
+    trigger.putLong("amount", 1);
+    trigger.put("item", stack.copy());
+    var triggers = new ListTag();
+    triggers.add(trigger);
+    definition.put("triggered_resources", triggers);
+    source.putInt("trigger_progress", 0);
+    assertEquals(source, FrozenRecipeRun.read(source).save());
+    for (var row : List.of(stack, fluid, chemical, trigger, trigger.getCompound("item"))) {
+      row.putDouble("chanc", 0);
+      assertThrows(IllegalArgumentException.class, () -> FrozenRecipeRun.read(source));
+      row.remove("chanc");
+    }
+  }
+
+  @Test
+  void rejectsLossyPaidQuantitiesAndAmbiguousFlags() {
+    var source = valid();
+    var row = source.getCompound("definition").getList("outputs", Tag.TAG_COMPOUND).getCompound(0);
+    row.putDouble("amount", 1.5);
+    assertThrows(IllegalArgumentException.class, () -> FrozenRecipeRun.read(source));
+    row.putLong("amount", 9007199254740993L);
+    row.putByte("ignore_output_check", (byte) 2);
+    assertThrows(IllegalArgumentException.class, () -> FrozenRecipeRun.read(source));
+    row.putBoolean("ignore_output_check", false);
+    assertEquals(source, FrozenRecipeRun.read(source).save());
   }
 
   @Test

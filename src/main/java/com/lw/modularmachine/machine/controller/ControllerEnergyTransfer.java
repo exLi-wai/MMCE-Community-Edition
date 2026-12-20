@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.controller;
 
+import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
 import net.minecraft.server.level.ServerLevel;
@@ -46,10 +47,16 @@ public final class ControllerEnergyTransfer {
   }
 
   public void advance(ServerLevel server, StructureService.Registration ticket, long amount) {
-    if (!(server.getBlockEntity(ticket.pattern.energyInputPosition()) instanceof MachinePortBlockEntity foundInput)
-        || !(server.getBlockEntity(ticket.pattern.energyOutputPosition()) instanceof MachinePortBlockEntity foundOutput)
+    var roles = ticket.roles();
+    if (roles.energyInput() == null
+        || roles.energyOutput() == null
+        || !(server.getBlockEntity(roles.energyInput()) instanceof MachinePortBlockEntity foundInput)
+        || !(server.getBlockEntity(ticket.roles().energyOutput()) instanceof MachinePortBlockEntity foundOutput)
+        || foundInput.kind() != PortKind.ENERGY_INPUT
+        || foundOutput.kind() != PortKind.ENERGY_OUTPUT
         || !foundInput.schemaSupported()
         || !foundOutput.schemaSupported()) {
+      detach();
       return;
     }
     if (input != foundInput || output != foundOutput) {
@@ -72,10 +79,11 @@ public final class ControllerEnergyTransfer {
     if (!host.revalidateProduction(ticket)) {
       return;
     }
-    if (host.registration() != ticket
+    if (ticket.roles() != roles
+        || host.registration() != ticket
         || !host.canCommitProduction()
-        || server.getBlockEntity(ticket.pattern.energyInputPosition()) != source
-        || server.getBlockEntity(ticket.pattern.energyOutputPosition()) != target) {
+        || server.getBlockEntity(ticket.roles().energyInput()) != source
+        || server.getBlockEntity(ticket.roles().energyOutput()) != target) {
       return;
     }
     if (source.energy().transferExactTo(target.energy(), amount)) {

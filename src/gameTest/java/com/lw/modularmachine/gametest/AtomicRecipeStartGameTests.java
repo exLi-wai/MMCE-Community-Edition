@@ -1,5 +1,6 @@
 package com.lw.modularmachine.gametest;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
@@ -8,7 +9,6 @@ import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.recipe.execution.AtomicRecipeStarter;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
-import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
@@ -17,7 +17,6 @@ import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.mojang.authlib.GameProfile;
 import com.google.gson.JsonParser;
-import com.mojang.serialization.JsonOps;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -258,15 +257,11 @@ public final class AtomicRecipeStartGameTests {
   }
 
   private static void checkCoalLimits(GameTestHelper helper, MachineControllerBlockEntity controller, MachinePortBlockEntity input) {
-    var definition = MachineRecipe.CODEC.codec()
-        .parse(
-            helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE),
-            JsonParser.parseString("""
-                 {"machine":"mmcece:test_recipe_resources","duration":1,
-                 "inputs":[{"stack":{"id":"minecraft:coal"},"amount":1}],
-                 "outputs":[{"stack":{"id":"minecraft:iron_ingot"},"amount":1}]}
-                """))
-        .getOrThrow();
+    var definition = RecipeTestDefinitions.compile(JsonParser.parseString("""
+         {"machine":"mmcece:test_recipe_resources","duration":1,
+         "inputs":[{"stack":{"id":"minecraft:coal"},"amount":1}],
+         "outputs":[{"stack":{"id":"minecraft:iron_ingot"},"amount":1}]}
+        """), helper.getLevel().registryAccess());
     var candidate = definition.compile(ResourceLocation.parse("mmcece:coal_limit"), helper.getLevel().registryAccess());
     var catalog = RecipeCatalog.fromDefinitions(
         controller.structureMachineId(),

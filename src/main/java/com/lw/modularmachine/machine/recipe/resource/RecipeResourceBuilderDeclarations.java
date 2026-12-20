@@ -1,9 +1,11 @@
 package com.lw.modularmachine.machine.recipe.resource;
 
-import com.google.gson.JsonObject;
+import java.util.Collection;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
+import com.mojang.serialization.DynamicOps;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
-import com.mojang.serialization.JsonOps;
 import java.util.Objects;
 import java.util.Set;
 import net.minecraft.core.HolderLookup;
@@ -27,17 +29,16 @@ public final class RecipeResourceBuilderDeclarations {
     return entry;
   }
 
-  public static RecipeResources.Entry<?> decode(ResourceLocation id, JsonObject declaration, HolderLookup.Provider registries) {
+  public static <T> RecipeResources.Entry<?> decode(ResourceLocation id, T declaration, DynamicOps<T> ops, HolderLookup.Provider registries) {
     var type = RecipeResourceDefinitions.find(Objects.requireNonNull(id, "id"))
         .orElseThrow(() -> new IllegalArgumentException("Unknown recipe resource definition: " + id));
-
-    return decodeType(type, Objects.requireNonNull(declaration, "declaration").deepCopy(), registries);
+    return decodeType(type, Objects.requireNonNull(declaration, "declaration"), ops, registries);
   }
 
-  private static <D> RecipeResources.Entry<D> decodeType(RecipeResourceType<D> type, JsonObject declaration, HolderLookup.Provider registries) {
-    requireFields(type, declaration);
-    var ops = Objects.requireNonNull(registries, "registries").createSerializationContext(JsonOps.INSTANCE);
-    var parsed = capture(type, type.nativeCodec().codec().parse(ops, declaration).getOrThrow());
+  private static <D, T> RecipeResources.Entry<D> decodeType(RecipeResourceType<D> type, T declaration, DynamicOps<T> ops, HolderLookup.Provider registries) {
+    var fields = ops.getMap(declaration).getOrThrow();
+    requireFields(type, fields.entries().map(field -> ops.getStringValue(field.getFirst()).getOrThrow()).toList());
+    var parsed = capture(type, type.nativeCodec().decode(ops, fields).getOrThrow());
     return snapshot(parsed, registries);
   }
 
@@ -49,22 +50,22 @@ public final class RecipeResourceBuilderDeclarations {
     return roundTrip(entry, registries).entry();
   }
 
-  public static <D> JsonObject encode(RecipeResources.Entry<D> entry, HolderLookup.Provider registries) {
+  public static <D> CompoundTag encode(RecipeResources.Entry<D> entry, HolderLookup.Provider registries) {
     return roundTrip(entry, registries).fields();
   }
 
-  private record Validated<D>(RecipeResources.Entry<D> entry, JsonObject fields) {
+  private record Validated<D>(RecipeResources.Entry<D> entry, CompoundTag fields) {
   }
 
   private static <D> Validated<D> roundTrip(RecipeResources.Entry<D> entry, HolderLookup.Provider registries) {
     var type = entry.type();
     capture(type, entry.data());
-    var ops = Objects.requireNonNull(registries, "registries").createSerializationContext(JsonOps.INSTANCE);
-    var declaration = type.nativeCodec().codec().encodeStart(ops, entry.data()).getOrThrow().getAsJsonObject();
-    requireFields(type, declaration);
-    var restored = capture(type, type.nativeCodec().codec().parse(ops, declaration.deepCopy()).getOrThrow());
-    var normalized = type.nativeCodec().codec().encodeStart(ops, restored.data()).getOrThrow().getAsJsonObject();
-    requireFields(type, normalized);
+    var ops = Objects.requireNonNull(registries, "registries").createSerializationContext(NbtOps.INSTANCE);
+    var declaration = (CompoundTag) type.nativeCodec().codec().encodeStart(ops, entry.data()).getOrThrow();
+    requireFields(type, declaration.getAllKeys());
+    var restored = capture(type, type.nativeCodec().codec().parse(ops, declaration.copy()).getOrThrow());
+    var normalized = (CompoundTag) type.nativeCodec().codec().encodeStart(ops, restored.data()).getOrThrow();
+    requireFields(type, normalized.getAllKeys());
     if (!declaration.equals(normalized)) {
       throw new IllegalArgumentException("Lossy resource declaration codec: " + type.id());
     }
@@ -72,12 +73,12 @@ public final class RecipeResourceBuilderDeclarations {
     return new Validated<>(restored, normalized);
   }
 
-  private static void requireFields(RecipeResourceType<?> type, JsonObject declaration) {
+  private static void requireFields(RecipeResourceType<?> type, Collection<String> declaration) {
     Set<String> owned = RecipeResourceDefinitions.fields(type);
-    if (declaration.size() == 0) {
+    if (declaration.isEmpty()) {
       throw new IllegalArgumentException("Resource declaration cannot be empty: " + type.id());
     }
-    for (var field : declaration.keySet()) {
+    for (var field : declaration) {
       if (!owned.contains(field)) {
         throw new IllegalArgumentException("Field is not owned by recipe resource " + type.id() + ": " + field);
       }

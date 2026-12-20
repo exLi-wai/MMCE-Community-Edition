@@ -1,5 +1,6 @@
 package com.lw.modularmachine.api.recipe.resource;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -53,6 +54,21 @@ public final class RecipeResources {
     }
 
     return type.empty();
+  }
+
+  /**
+   * Replaces one descriptor's rows without changing the order or identity of the
+   * other entries.
+   */
+  public <D> RecipeResources with(RecipeResourceType<D> type, D data) {
+    var updated = new ArrayList<>(entries);
+    for (int i = 0; i < updated.size(); i++) {
+      if (updated.get(i).type() == type) {
+        updated.set(i, new Entry<>(type, data));
+        return new RecipeResources(updated);
+      }
+    }
+    throw new IllegalArgumentException("Missing resource descriptor: " + type.id());
   }
 
   public boolean hasInputs() {

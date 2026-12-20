@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
@@ -34,7 +34,10 @@ import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** The last paid tick waits for its frozen completion draws before acquiring fees. */
+/**
+ * The last paid tick waits for its frozen completion draws before acquiring
+ * fees.
+ */
 @GameTestHolder("mmcece_completion_budgeted")
 @PrefixGameTestTemplate(false)
 public final class LastTickCompletionBudgetGameTests {
@@ -82,22 +85,33 @@ public final class LastTickCompletionBudgetGameTests {
           var runs = new ArrayList<FrozenRecipeRun>();
           long tick = helper.getLevel().getGameTime() - 1;
           for (int index = 0; index < count; index++) {
-            runs.add(FrozenRecipeFactory.freeze(RECIPE, recipe, ticket.definitionEpoch(),
-                helper.getLevel().registryAccess(), ticket.ports(), tick, UpgradeSnapshot.identity(0),
-                InputGroup.SHARED, INSTANCES, Map.of()));
+            runs.add(
+                FrozenRecipeFactory.freeze(
+                    RECIPE,
+                    recipe,
+                    ticket.definitionEpoch(),
+                    helper.getLevel().registryAccess(),
+                    ticket.ports(),
+                    tick,
+                    UpgradeSnapshot.identity(0),
+                    InputGroup.SHARED,
+                    INSTANCES,
+                    Map.of()));
           }
           int fee = paid ? 3 * INSTANCES * count : 0;
           int initial = RESERVE_FE + fee;
-          helper.assertTrue(fixture.energy().energy().receiveEnergy(initial, false) == initial,
+          helper.assertTrue(
+              fixture.energy().energy().receiveEnergy(initial, false) == initial,
               "The reinforced fixture input could not hold one exact final fee plus its reserve");
           install(helper, fixture, runs);
           var ids = currentRuns(fixture).stream().map(FrozenRecipeRun::runId).toList();
-          helper.assertTrue(ids.size() == count && ids.stream().distinct().count() == count,
+          helper.assertTrue(
+              ids.size() == count && ids.stream().distinct().count() == count,
               "The actual loader rejected or merged completed-tick test identities");
           int itemSample = sample(SEED, 0.125);
           int fluidSample = sample(SEED ^ 0x73BFE15FD01F13B7L, 0.5);
-          helper.assertTrue(itemSample > 0 && itemSample * count <= 64
-                  && fluidSample > 0 && fluidSample < INSTANCES,
+          helper.assertTrue(
+              itemSample > 0 && itemSample * count <= 64 && fluidSample > 0 && fluidSample < INSTANCES,
               "The independent samples must fit the unchanged output bus and distinguish full from sampled production");
           assertResources(helper, fixture, initial, 0, 0);
           poll(helper, fixture, ids, initial, count * itemSample, count * fluidSample, 0, 0);
@@ -132,29 +146,37 @@ public final class LastTickCompletionBudgetGameTests {
           verifyNoReplay(helper, fixture, items, fluid, 0);
           return;
         }
-        helper.assertTrue(runs.stream().map(FrozenRecipeRun::runId).toList().equals(ids),
+        helper.assertTrue(
+            runs.stream().map(FrozenRecipeRun::runId).toList().equals(ids),
             "Completion sampling replaced or partially removed the paid run set");
-        helper.assertTrue(runs.stream().allMatch(run -> run.progress() == runs.getFirst().progress()
-                && run.pendingOutput() == runs.getFirst().pendingOutput()),
+        helper.assertTrue(
+            runs.stream().allMatch(
+                run -> run.progress() == runs.getFirst().progress()
+                    && run.pendingOutput() == runs.getFirst().pendingOutput()),
             "A factory batch committed only a subset of the final paid ticks");
         if (!runs.getFirst().pendingOutput()) {
-          helper.assertTrue(runs.stream().allMatch(run -> run.progress() == 0),
+          helper.assertTrue(
+              runs.stream().allMatch(run -> run.progress() == 0),
               "A pending completion sampler advanced its run before the final transaction");
           assertResources(helper, fixture, initial, 0, 0);
           boolean planning;
           if (fixture.owner() instanceof FactoryControllerBlockEntity controller) {
             var channel = controller.threadConfiguration().scheduler().channel(THREAD);
             planning = channel.reason() == FactoryThreadState.Reason.RESOURCE_PLANNING;
-            helper.assertTrue(!planning || channel.state() == FactoryThreadState.State.WAITING,
+            helper.assertTrue(
+                !planning || channel.state() == FactoryThreadState.State.WAITING,
                 "The factory did not expose completion sampling as WAITING");
           } else {
-            planning = ((MachineControllerBlockEntity) fixture.owner()).recipeRunStatus() == RecipeRunStatus.RESOURCE_PLANNING;
+            planning = ((MachineControllerBlockEntity) fixture.owner())
+                .recipeRunStatus() == RecipeRunStatus.RESOURCE_PLANNING;
           }
           observedPlanning += planning ? 1 : 0;
         } else {
-          helper.assertTrue(runs.stream().allMatch(run -> run.progress() == 1 && run.duration() == 1),
+          helper.assertTrue(
+              runs.stream().allMatch(run -> run.progress() == 1 && run.duration() == 1),
               "Completion did not preserve its one-tick frozen duration");
-          helper.assertTrue(observedPlanning > 0, "Final fees were charged without any budgeted completion continuation");
+          helper
+              .assertTrue(observedPlanning > 0, "Final fees were charged without any budgeted completion continuation");
           assertResources(helper, fixture, RESERVE_FE, 0, 0);
         }
         helper.assertTrue(visits < MAX_POLLS, "A bounded final-tick completion stream did not finish");
@@ -168,7 +190,9 @@ public final class LastTickCompletionBudgetGameTests {
   private static void verifyNoReplay(GameTestHelper helper, Fixture fixture, int items, int fluid, int visits) {
     helper.runAfterDelay(1, () -> {
       try {
-        helper.assertTrue(currentRuns(fixture).isEmpty(), "The finished run reappeared without a registered startup recipe");
+        helper.assertTrue(
+            currentRuns(fixture).isEmpty(),
+            "The finished run reappeared without a registered startup recipe");
         assertResources(helper, fixture, RESERVE_FE, items, fluid);
         if (visits < 3) {
           verifyNoReplay(helper, fixture, items, fluid, visits + 1);
@@ -182,7 +206,8 @@ public final class LastTickCompletionBudgetGameTests {
   }
 
   private static void assertResources(GameTestHelper helper, Fixture fixture, int energy, int items, int fluid) {
-    helper.assertTrue(fixture.energy().energy().stored() == energy,
+    helper.assertTrue(
+        fixture.energy().energy().stored() == energy,
         "Completion planning or replay changed final-tick FE: " + fixture.energy().energy().stored());
     int found = 0;
     for (int slot = 0; slot < fixture.items().inventory().getSlots(); slot++) {
@@ -191,8 +216,11 @@ public final class LastTickCompletionBudgetGameTests {
       found += stack.getCount();
     }
     var stack = fixture.fluid().fluidTank().getFluid();
-    helper.assertTrue(stack.isEmpty() || stack.getFluid() == Fluids.WATER, "Completion emitted a different fluid identity");
-    helper.assertTrue(found == items && stack.getAmount() == fluid,
+    helper.assertTrue(
+        stack.isEmpty() || stack.getFluid() == Fluids.WATER,
+        "Completion emitted a different fluid identity");
+    helper.assertTrue(
+        found == items && stack.getAmount() == fluid,
         "Completion output differs from independent original streams: item=" + found + ", fluid=" + stack.getAmount());
   }
 
@@ -204,7 +232,7 @@ public final class LastTickCompletionBudgetGameTests {
          "fluid_outputs":[{"id":"minecraft:water","amount":1,"chance":0.5}]}
         """).getAsJsonObject();
     json.addProperty("energy_per_tick", paid ? 3 : 0);
-    return MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, helper.getLevel().registryAccess()));
+    return MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(json, helper.getLevel().registryAccess()));
   }
 
   private static List<FrozenRecipeRun> currentRuns(Fixture fixture) {
@@ -218,9 +246,20 @@ public final class LastTickCompletionBudgetGameTests {
     var saved = new CompoundTag();
     if (fixture.owner() instanceof FactoryControllerBlockEntity controller) {
       var upgrades = new UpgradeSnapshot(0, runs.size(), 1, 1, 1, 1, 1, 1);
-      controller.threadConfiguration().replaceThreads(List.of(new FactoryThreadState(
-          THREAD, MACHINE, RECIPE, true, 0, runs.size(), 0, FactoryThreadState.State.IDLE,
-          FactoryThreadState.Reason.NONE, 0, upgrades)));
+      controller.threadConfiguration().replaceThreads(
+          List.of(
+              new FactoryThreadState(
+                  THREAD,
+                  MACHINE,
+                  RECIPE,
+                  true,
+                  0,
+                  runs.size(),
+                  0,
+                  FactoryThreadState.State.IDLE,
+                  FactoryThreadState.Reason.NONE,
+                  0,
+                  upgrades)));
       var entry = new CompoundTag();
       entry.putString("thread", THREAD);
       entry.put("set", FactoryRunSetCodec.write(FactoryRunSet.ofRuns(runs)));
@@ -237,9 +276,12 @@ public final class LastTickCompletionBudgetGameTests {
   private static Fixture build(GameTestHelper helper, boolean factory) {
     var level = helper.getLevel();
     var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-    level.setBlockAndUpdate(origin, factory
-        ? FactoryControllerBlock.withOrientation(MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY)
-        : MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+    level.setBlockAndUpdate(
+        origin,
+        factory ? FactoryControllerBlock.withOrientation(
+            MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(),
+            MachineOrientation.IDENTITY) : MachineControllerBlock
+                .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
     var ports = new ArrayList<MachinePortBlockEntity>();
     for (int index = 0; index < PORTS.length; index++) {
       var offset = OFFSETS[index];
@@ -261,8 +303,8 @@ public final class LastTickCompletionBudgetGameTests {
   }
 
   private static boolean ready(StructureService.StructureSubject owner) {
-    return owner instanceof FactoryControllerBlockEntity controller
-        ? controller.canCommitStructure() : ((MachineControllerBlockEntity) owner).canCommitProduction();
+    return owner instanceof FactoryControllerBlockEntity controller ? controller
+        .canCommitStructure() : ((MachineControllerBlockEntity) owner).canCommitProduction();
   }
 
   private record Fixture(

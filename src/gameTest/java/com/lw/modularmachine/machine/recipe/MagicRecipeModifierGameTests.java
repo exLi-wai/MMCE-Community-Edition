@@ -35,7 +35,7 @@ import net.minecraft.nbt.ListTag;
 public final class MagicRecipeModifierGameTests {
   private static CompoundTag frozenOutputFixture() {
     var definition = new CompoundTag();
-    definition.putString("type", MachineRecipeJson.TYPE);
+    definition.putString("type", MachineRecipe.TYPE_ID);
     definition.putString("machine", "mmcece:test");
     definition.putInt("duration", 20);
     definition.putString("failure_action", "still");

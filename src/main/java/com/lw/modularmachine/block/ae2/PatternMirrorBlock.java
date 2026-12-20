@@ -1,5 +1,6 @@
 package com.lw.modularmachine.block.ae2;
 
+import com.lw.modularmachine.api.component.ResourceSelectorBlock;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.mojang.serialization.MapCodec;
 import java.util.List;
@@ -13,7 +14,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 
-public final class PatternMirrorBlock extends BaseEntityBlock {
+public final class PatternMirrorBlock extends BaseEntityBlock implements ResourceSelectorBlock {
   public static final MapCodec<PatternMirrorBlock> CODEC = simpleCodec(PatternMirrorBlock::new);
   public PatternMirrorBlock(Properties properties) {
     super(properties);
@@ -40,7 +41,10 @@ public final class PatternMirrorBlock extends BaseEntityBlock {
     if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof PatternMirrorBlockEntity mirror) {
       for (var stack : drops) {
         if (stack.is(asItem())) {
-          BlockItem.setBlockEntityData(stack, mirror.getType(), mirror.saveWithoutMetadata(params.getLevel().registryAccess()));
+          BlockItem.setBlockEntityData(
+              stack,
+              mirror.getType(),
+              mirror.saveWithoutMetadata(params.getLevel().registryAccess()));
         }
       }
     }

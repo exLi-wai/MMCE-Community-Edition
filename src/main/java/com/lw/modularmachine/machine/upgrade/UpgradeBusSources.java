@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.upgrade;
 
+import com.lw.modularmachine.machine.structure.StructureRoles;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.UpgradeBusBlock;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
@@ -25,6 +26,7 @@ public final class UpgradeBusSources {
   private static final UpgradeRestrictions.Result NO_CONFLICT = UpgradeRestrictions.evaluate(List.of());
   private final UpgradeBusOwner owner;
   private StructureService.Registration registration;
+  private StructureRoles roles;
   private UpgradeBusParts parts = EMPTY;
   private long discoveryTick = Long.MIN_VALUE;
   private long discoveryRevision = -1;
@@ -76,6 +78,7 @@ public final class UpgradeBusSources {
   public void clear() {
     UpgradeNotificationPublisher.forget(owner);
     registration = null;
+    roles = null;
     parts = EMPTY;
     discoveryTick = Long.MIN_VALUE;
     discoveryRevision = -1;
@@ -96,8 +99,9 @@ public final class UpgradeBusSources {
 
   public UpgradeBusParts parts() {
     var current = owner.structureRegistration();
-    if (current != registration) {
+    if (current != registration || current != null && current.roles() != roles) {
       registration = current;
+      roles = current == null ? null : current.roles();
       parts = current == null ? EMPTY : UpgradeBusParts.compile(current);
       discoveryTick = Long.MIN_VALUE;
       discoveryRevision = -1;

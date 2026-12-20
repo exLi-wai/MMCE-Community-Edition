@@ -19,6 +19,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.Optional;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
@@ -81,7 +82,7 @@ public final class MeteorExecution {
     private boolean aggregating = true;
     private long total;
     private Block block;
-    private Iterator<BlockPos> positions;
+    private Iterator<Optional<BlockPos>> positions;
     private int launchIndex;
     private int needed;
     private boolean dirty;
@@ -157,7 +158,10 @@ public final class MeteorExecution {
         unwatch();
         return;
       }
-      var position = positions.next();
+      positions.next().ifPresent(this::selectAt);
+    }
+
+    private void selectAt(BlockPos position) {
       var launch = launches.get(launchIndex);
       if (!launch.selector().equals(source.componentSelector(position))) {
         return;
@@ -189,7 +193,7 @@ public final class MeteorExecution {
 
     private void nextLaunch() {
       needed = launches.get(launchIndex).count();
-      positions = source.componentPositionCandidates(block);
+      positions = source.indexedComponentCandidates(block);
     }
 
     private void ready() {

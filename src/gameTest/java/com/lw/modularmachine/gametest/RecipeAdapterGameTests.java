@@ -18,7 +18,6 @@ import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -149,11 +148,9 @@ public final class RecipeAdapterGameTests {
         goldInputs.equals(expected.stream().map(item -> "minecraft:" + item).collect(Collectors.toSet())),
         "Vanilla gold recycling must retain all ten ordinary OR inputs");
     for (var builder : gold) {
-      var json = builder.toJson(registries);
-      var output = json.getAsJsonArray("outputs").get(0).getAsJsonObject();
+      var output = MachineRecipeCompiler.compile(builder.build(registries)).outputs().getFirst();
       helper.assertTrue(
-          output.getAsJsonObject("stack").get("id").getAsString().equals("minecraft:gold_nugget")
-              && output.get("amount").getAsInt() == 1,
+          output.ingredientStack().is(Items.GOLD_NUGGET) && output.amount() == 1,
           "Gold recycling output must remain one nugget");
     }
     var vanilla = new ArrayList<RecipeHolder<?>>();
@@ -230,7 +227,7 @@ public final class RecipeAdapterGameTests {
   }
 
   @GameTest(template = "empty16")
-  public static void large_smelting_tag_retains_all_members_in_json_and_network(GameTestHelper helper) {
+  public static void large_smelting_tag_retains_all_members_in_declaration_and_network(GameTestHelper helper) {
     var registries = helper.getLevel().registryAccess();
     var machine = ResourceLocation.parse("mmcece:adapter_smoke");
     var id = ResourceLocation.parse("mmcece_test:large_tag_source");
@@ -252,15 +249,15 @@ public final class RecipeAdapterGameTests {
     var recipes = new SmeltingRecipeAdapter().adapt(context);
     helper.assertValueEqual(recipes.size(), 1, "One native large tag recipe");
     var source = recipes.getFirst().build(registries);
-    var json = MachineRecipeJson.decode(MachineRecipeJson.encode(source, registries), registries);
     var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), registries);
     try {
-      MachineRecipe.STREAM_CODEC.encode(buffer, MachineRecipeCompiler.compile(json));
+      MachineRecipe.STREAM_CODEC.encode(buffer, MachineRecipeCompiler.compile(source));
       var synced = MachineRecipe.STREAM_CODEC.decode(buffer);
-      for (var arrays : List.of(source.ingredientArrays(), json.ingredientArrays(), synced.ingredientArrays())) {
+      for (var arrays : List.of(source.ingredientArrays(), synced.ingredientArrays())) {
         helper.assertValueEqual(arrays.inputs().size(), 1, "Each representation retains one group");
         var choice = arrays.inputs().getFirst().alternatives().getFirst();
-        helper.assertTrue(choice.itemMatcher() instanceof ItemInputMatcher.Tag,
+        helper.assertTrue(
+            choice.itemMatcher() instanceof ItemInputMatcher.Tag,
             "Large source must retain its symbolic tag identity");
         var matcher = (ItemInputMatcher.Tag) choice.itemMatcher();
         helper.assertValueEqual(matcher.id(), tag.location(), "Large source tag identity");
@@ -492,26 +489,33 @@ public final class RecipeAdapterGameTests {
     helper.assertValueEqual(alternatives.size(), 1, "One symbolic matcher retains the source OR condition");
     var choice = alternatives.getFirst();
     helper.assertTrue(
-        choice.resource().equals("item") && choice.match().equals("item") && choice.amount() == 1
-            && choice.chance() == 1 && group.chance() == 1
+        choice.resource().equals("item")
+            && choice.match().equals("item")
+            && choice.amount() == 1
+            && choice.chance() == 1
+            && group.chance() == 1
             && choice.allocation().effective(false) == ItemAllocationMode.MIXED,
         "Furnace source retains one required item with ordinary mixed allocation");
     var matcher = choice.itemMatcher();
     if (matcher instanceof ItemInputMatcher.AnyOf union) {
-      helper.assertValueEqual((long) union.values().size(), union.values().stream().distinct().count(),
+      helper.assertValueEqual(
+          (long) union.values().size(),
+          union.values().stream().distinct().count(),
           "Repeated source OR leaves are deduplicated");
-      helper.assertTrue(union.values().stream().noneMatch(value -> value instanceof ItemInputMatcher.AnyOf),
+      helper.assertTrue(
+          union.values().stream().noneMatch(value -> value instanceof ItemInputMatcher.AnyOf),
           "Nested source OR leaves are flattened");
     }
-    var ids = matcher.candidates().stream()
-        .map(stack -> BuiltInRegistries.ITEM.getKey(stack.getItem()).toString())
+    var ids = matcher.candidates().stream().map(stack -> BuiltInRegistries.ITEM.getKey(stack.getItem()).toString())
         .collect(Collectors.toSet());
     for (var item : BuiltInRegistries.ITEM) {
       var id = BuiltInRegistries.ITEM.getKey(item).toString();
       var stack = new ItemStack(item);
       if (!stack.isEmpty()) {
         stack.set(DataComponents.CUSTOM_NAME, Component.literal("smelting source component probe"));
-        helper.assertValueEqual(matcher.matches(stack), ids.contains(id),
+        helper.assertValueEqual(
+            matcher.matches(stack),
+            ids.contains(id),
             "Source matcher membership and component-insensitive matching for " + id);
       }
     }

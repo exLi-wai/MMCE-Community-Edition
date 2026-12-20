@@ -1,22 +1,18 @@
 package com.lw.modularmachine.gametest;
 
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeCompatibility;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
+import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
-import com.google.gson.JsonParser;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.registry.MachineRegistries;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.AfterBatch;
@@ -24,13 +20,10 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.packs.PackType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.RotatedPillarBlock;
-import net.minecraft.world.level.storage.LevelResource;
-import org.apache.commons.io.FileUtils;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -38,7 +31,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class EmptyFactoryCatalogGameTest {
   private static final String BATCH = "empty_factory_catalog_reload";
-  private static Path pack;
   private static List<String> originalPacks;
 
   @GameTest(template = "empty16", batch = BATCH, timeoutTicks = 600)
@@ -165,10 +157,18 @@ public final class EmptyFactoryCatalogGameTest {
       try {
         UpgradeCatalogService.replaceDefinitions(
             List.of(
-                UpgradeDefinition
-                    .parse(ResourceLocation.parse("mmcece:test_limited_upgrade"), JsonParser.parseString("""
-                        {"schema_version":1,"item":"minecraft:amethyst_shard","max_count":1}
-                        """))));
+                new UpgradeDefinition(
+                    ResourceLocation.parse("minecraft:amethyst_shard"),
+                    new UpgradeEntry(ResourceLocation.parse("mmcece:test_limited_upgrade"), 0, 1, 1, 1, 1, 1, 1),
+                    UpgradeCompatibility.unrestricted(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    new UpgradeRestrictions(java.util.Set.of(), java.util.Optional.empty(), 1))));
         MachineConfig.FACTORY_THREADS_PER_TICK.set(1);
         checkConflictingLocks(helper, empty, emptyBus, true);
         checkConflictingLocks(helper, active, activeBus, false);
@@ -224,37 +224,15 @@ public final class EmptyFactoryCatalogGameTest {
     var server = level.getServer();
     var repository = server.getPackRepository();
     originalPacks = List.copyOf(repository.getSelectedIds());
-    try {
-      pack = Files.createTempDirectory(server.getWorldPath(LevelResource.DATAPACK_DIR), "mmcece-first-factory-recipe-");
-      int format = SharedConstants.getCurrentVersion().getPackVersion(PackType.SERVER_DATA);
-      Files.writeString(
-          pack.resolve("pack.mcmeta"),
-          "{\"pack\":{\"pack_format\":" + format + ",\"description\":\"First factory recipe test\"}}");
-      var recipes = Files.createDirectories(pack.resolve("data/mmcece/recipe/mmcece"));
-      Files.writeString(recipes.resolve("first_factory_recipe.json"), """
-          {
-            "type": "mmcece:machine", "machine": "mmcece:test_axis", "duration": 1,
-            "inputs": [{"stack": {"id": "minecraft:stone"}, "amount": 1}],
-            "outputs": [{"stack": {"id": "minecraft:dirt"}, "amount": 1}]
-          }
-          """);
-      var selected = new ArrayList<>(originalPacks);
-      repository.reload();
-      selected.add("file/" + pack.getFileName());
-      server.reloadResources(selected).join();
-    } catch (IOException failure) {
-      throw new UncheckedIOException(failure);
-    }
+    com.lw.modularmachine.machine.recipe.MachineRecipeFixtures.firstFactoryRecipe = true;
+    server.reloadResources(originalPacks).join();
   }
 
   @AfterBatch(batch = BATCH)
-  public static void restorePacks(ServerLevel level) throws IOException {
-    if (pack != null) {
-      FileUtils.deleteDirectory(pack.toFile());
-      pack = null;
-      var server = level.getServer();
-      server.getPackRepository().reload();
-      server.reloadResources(originalPacks).join();
+  public static void restorePacks(ServerLevel level) {
+    if (originalPacks != null) {
+      com.lw.modularmachine.machine.recipe.MachineRecipeFixtures.firstFactoryRecipe = false;
+      level.getServer().reloadResources(originalPacks).join();
       originalPacks = null;
     }
   }

@@ -1,11 +1,6 @@
 package com.lw.modularmachine.machine.factory.thread;
 
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.config.MachineConfig;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -89,70 +84,6 @@ public record FactoryThreadPreset(List<Thread> threads, int maximumExtraThreads)
     return threads.stream().map(thread -> thread.instantiate(machine)).toList();
   }
 
-  public static FactoryThreadPreset parse(JsonElement source, String path) {
-    return parse(source, path, MachineConfig.defaultFactoryMaxThreads());
-  }
-
-  public static FactoryThreadPreset parse(JsonElement source, String path, int defaultMaximumThreads) {
-    try {
-      if (source == null || !source.isJsonObject()) {
-        throw new IllegalArgumentException("Expected factory object");
-      }
-      var root = source.getAsJsonObject();
-      if (!Set.of("threads", "maximum_threads", "maximum_extra_threads").containsAll(root.keySet())
-          || root.has("threads") && !root.get("threads").isJsonArray()) {
-        throw new IllegalArgumentException("factory accepts a threads array and maximum_threads");
-      }
-      int maximumThreads = integer(root, "maximum_threads", defaultMaximumThreads);
-      if (maximumThreads < 0) {
-        throw new IllegalArgumentException("Factory business thread limit is outside the supported range");
-      }
-      if (!root.has("threads")) {
-        return root.has("maximum_extra_threads")
-            && integer(root, "maximum_extra_threads", -1) == 0 ? new FactoryThreadPreset(
-                List.of(),
-                0) : new FactoryThreadPreset(defaults().threads(), integer(root, "maximum_extra_threads", -1));
-      }
-      if (root.getAsJsonArray("threads").size() > maximumThreads) {
-        throw new IllegalArgumentException("Too many factory thread presets");
-      }
-      var result = new ArrayList<Thread>();
-      for (var element : root.getAsJsonArray("threads")) {
-        if (!element.isJsonObject()) {
-          throw new IllegalArgumentException("Expected factory thread object");
-        }
-        var thread = element.getAsJsonObject();
-        if (!Set.of("id", "locked_recipe", "enabled", "priority", "parallel_limit", "allowed_recipes", "core")
-            .containsAll(thread.keySet())) {
-          throw new IllegalArgumentException("Unknown factory thread field");
-        }
-        var recipe = thread.get("locked_recipe");
-        var allowed = new HashSet<ResourceLocation>();
-        if (thread.has("allowed_recipes")) {
-          if (!thread.get("allowed_recipes").isJsonArray()) {
-            throw new IllegalArgumentException("Expected an allowed_recipes array");
-          }
-          for (var value : thread.getAsJsonArray("allowed_recipes")) {
-            allowed.add(ResourceLocation.parse(string(value)));
-          }
-        }
-        result.add(
-            new Thread(
-                string(thread.get("id")),
-                recipe == null || recipe.isJsonNull() ? null : ResourceLocation.parse(string(recipe)),
-                bool(thread, "enabled", true),
-                integer(thread, "priority", 0),
-                integer(thread, "parallel_limit", 1),
-                allowed,
-                bool(thread, "core", thread.has("allowed_recipes"))));
-      }
-
-      return new FactoryThreadPreset(result, integer(root, "maximum_extra_threads", -1));
-    } catch (RuntimeException invalid) {
-      throw new JsonParseException(path + ": " + invalid.getMessage(), invalid);
-    }
-  }
-
   /** Definition-owned core allowlists intersect user locks at every new start. */
   public static Set<String> allowedRecipes(ResourceLocation machine, String threadId, ResourceLocation lockedRecipe) {
     var preset = corePreset(machine, threadId);
@@ -224,35 +155,4 @@ public record FactoryThreadPreset(List<Thread> threads, int maximumExtraThreads)
     return occupiedSlots < limit;
   }
 
-  private static String string(JsonElement value) {
-    if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
-      throw new IllegalArgumentException("Expected string identifier");
-    }
-
-    return value.getAsString();
-  }
-
-  private static int integer(JsonObject root, String field, int fallback) {
-    if (!root.has(field)) {
-      return fallback;
-    }
-    var value = root.get(field);
-    if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
-      throw new IllegalArgumentException(field + " must be an integer");
-    }
-
-    return value.getAsBigDecimal().intValueExact();
-  }
-
-  private static boolean bool(JsonObject root, String field, boolean fallback) {
-    if (!root.has(field)) {
-      return fallback;
-    }
-    var value = root.get(field);
-    if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) {
-      throw new IllegalArgumentException(field + " must be a boolean");
-    }
-
-    return value.getAsBoolean();
-  }
 }

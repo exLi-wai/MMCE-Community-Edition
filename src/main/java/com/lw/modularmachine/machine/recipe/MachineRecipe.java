@@ -1,5 +1,10 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.lw.modularmachine.machine.recipe.resource.data.FluidRecipeData;
+import com.lw.modularmachine.machine.recipe.resource.data.ItemRecipeData;
+import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources;
+import java.util.function.UnaryOperator;
+import net.minecraft.nbt.ListTag;
 import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources.Timing;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.ingredient.StackIdentity;
@@ -20,11 +25,7 @@ import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.TriggeredResourceData;
 import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.DataResult;
-import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.MapCodec;
-import com.mojang.serialization.MapLike;
-import com.mojang.serialization.RecordBuilder;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.handler.codec.DecoderException;
 import java.util.HashMap;
@@ -59,6 +60,7 @@ import net.minecraft.network.FriendlyByteBuf;
  * or bypass machine admission.
  */
 public final class MachineRecipe implements Recipe<RecipeInput> {
+  public static final String TYPE_ID = "mmcece:machine";
   private static final int WIRE_VERSION = 26;
 
   private record Extras(
@@ -87,7 +89,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
       Objects.requireNonNull(scriptOptions, "scriptOptions");
     }
   }
-  private static final MapCodec<MachineRecipe> BASE = RecordCodecBuilder.mapCodec(
+  public static final MapCodec<MachineRecipe> CODEC = RecordCodecBuilder.mapCodec(
       instance -> instance.group(
           ResourceLocation.CODEC.fieldOf("machine").forGetter(MachineRecipe::machineId),
           Codec.INT.optionalFieldOf("priority", 0).forGetter(MachineRecipe::priority),
@@ -100,26 +102,6 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
               .forGetter(MachineRecipe::interfaceInputs),
           RecipeSelectors.CODEC.optionalFieldOf("selectors", RecipeSelectors.NONE).forGetter(MachineRecipe::selectors),
           Extras.CODEC.forGetter(value -> value.extras)).apply(instance, MachineRecipe::new));
-  public static final MapCodec<MachineRecipe> CODEC = new MapCodec<>() {
-    @Override
-    public <T> Stream<T> keys(DynamicOps<T> ops) {
-      return MachineRecipeJson.fields().stream().map(ops::createString);
-    }
-
-    @Override
-    public <T> DataResult<MachineRecipe> decode(DynamicOps<T> ops, MapLike<T> input) {
-      try {
-        return DataResult.success(MachineRecipeCompiler.compile(MachineRecipeJson.decode(ops, input)));
-      } catch (RuntimeException invalid) {
-        return DataResult.error(() -> "Invalid machine recipe: " + invalid.getMessage());
-      }
-    }
-
-    @Override
-    public <T> RecordBuilder<T> encode(MachineRecipe value, DynamicOps<T> ops, RecordBuilder<T> prefix) {
-      return BASE.encode(value, ops, prefix);
-    }
-  };
   public static final StreamCodec<RegistryFriendlyByteBuf, MachineRecipe> STREAM_CODEC = StreamCodec
       .of(MachineRecipe::write, MachineRecipe::read);
   private final ResourceLocation machineId;
@@ -151,6 +133,36 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
     if (resources == resourceData && groups == extras.ingredientArrays() && triggers == extras.triggeredResources()) {
       return this;
     }
+    return withResourceData(resources, groups, triggers, extras.scriptOptions());
+  }
+
+  /**
+   * Expand a selected branch without reapplying modifiers or losing source
+   * trigger positions.
+   */
+  public MachineRecipe withPreparedInputs(List<ItemAmount> items, List<FluidRequirement> fluids, List<ChemicalRequirement> chemicalInputs, List<RecipeScriptOptions.ItemCallbacks> callbacks) {
+    var resources = resourceData
+        .with(RecipeResourceDefinitions.ITEM, new ItemRecipeData(items, outputs(), itemPayments()));
+    if (fluids != fluidInputRequirements()) {
+      resources = resources.with(
+          RecipeResourceDefinitions.FLUID,
+          new FluidRecipeData(fluids, fluidOutputRequirements(), fluidPerTickInputs(), fluidPerTickOutputs()));
+    }
+    var chemicals = chemicals();
+    if (chemicalInputs != chemicals.inputs()) {
+      resources = resources.with(
+          RecipeResourceDefinitions.CHEMICAL,
+          new ChemicalRecipeData(chemicalInputs, chemicals.outputs(), chemicals.perTick(), chemicals.perTickOutputs()));
+    }
+    var options = new RecipeScriptOptions(scriptOptions().tooltips(), callbacks, scriptOptions().loadJei());
+    return withResourceData(
+        resources,
+        new IngredientArrayData(List.of(), ingredientArrays().randomOutputs()),
+        triggeredResources(),
+        options);
+  }
+
+  private MachineRecipe withResourceData(RecipeResources resources, IngredientArrayData groups, TriggeredResourceData triggers, RecipeScriptOptions options) {
     return new MachineRecipe(
         machineId,
         priority,
@@ -161,7 +173,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
         randomSeed,
         interfaceInputs,
         selectors,
-        new Extras(extras.executionOptions(), extras.scriptOptions(), groups, triggers, extras.timing()));
+        new Extras(extras.executionOptions(), options, groups, triggers, extras.timing()));
   }
 
   private MachineRecipe(ResourceLocation machineId, int priority, int duration, RecipeResources resourceData, String failureAction, boolean parallelized, long randomSeed, List<SmartNumberRequirement> interfaceInputs, RecipeSelectors selectors, Extras extras) {
@@ -193,12 +205,30 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
         || chemicals().perTickOutputs().stream().anyMatch(ChemicalRequirement::ignoreOutputCheck)) {
       throw new IllegalArgumentException("Ignored output capacity is supported only by completion output rows");
     }
+    RecipeTriggeredResources.validate(extras.triggeredResources(), duration);
+    if (fluidPerTickInputs().stream().anyMatch(FluidRequirement::parallelUnaffected)
+        || fluidPerTickOutputs().stream().anyMatch(FluidRequirement::parallelUnaffected)) {
+      throw new IllegalArgumentException("Per-tick fluids scale with every parallel instance");
+    }
     validateResourceIo(resourceData, extras.ingredientArrays(), extras.triggeredResources());
     if (outputs().stream().anyMatch(ItemAmount::ignoresComponents)
         || outputs().stream().anyMatch(value -> value.matcher().isPresent())) {
       throw new IllegalArgumentException("Item outputs require exact matching");
     }
     requiredPorts = RecipeResourceRequirements.declared(this);
+  }
+
+  /**
+   * Stored executions and upgrade checks need the type marker used by their NBT
+   * readers.
+   */
+  public CompoundTag saveDefinition(HolderLookup.Provider registries) {
+    var encoded = CODEC.codec().encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), this).getOrThrow();
+    if (!(encoded instanceof CompoundTag definition)) {
+      throw new IllegalArgumentException("Machine recipe did not encode as a compound");
+    }
+    definition.putString("type", TYPE_ID);
+    return definition;
   }
 
   public List<RecipeResourceRequirements.RequiredPort> requiredPorts() {
@@ -225,7 +255,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
     return resourceData.get(RecipeResourceDefinitions.ITEM).payments();
   }
 
-  private static void validateAmounts(List<ItemAmount> values) {
+  public static void validateAmounts(List<ItemAmount> values) {
     var totals = new HashMap<StackIdentity, Long>();
     for (var value : values) {
       // Matcher members are alternatives, so their display prototype is not a
@@ -426,13 +456,32 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
             && BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace().equals(ResourceLocation.DEFAULT_NAMESPACE);
   }
 
+  static final class WireText {
+    private WireText() {
+    }
+
+    static void transformTooltipLines(CompoundTag tag, UnaryOperator<ListTag> transform) {
+      if (tag.get("recipe_tooltips") instanceof ListTag lines) {
+        tag.put("recipe_tooltips", transform.apply(lines));
+      }
+      if (tag.get("ingredient_arrays") instanceof ListTag groups) {
+        for (var value : groups) {
+          if (value instanceof CompoundTag group && group.get("tooltips") instanceof ListTag lines) {
+            group.put("tooltips", transform.apply(lines));
+          }
+        }
+      }
+    }
+
+  }
+
   private static void write(RegistryFriendlyByteBuf buffer, MachineRecipe value) {
     var ops = buffer.registryAccess().createSerializationContext(NbtOps.INSTANCE);
     var encoded = CODEC.codec().encodeStart(ops, value).getOrThrow();
     if (!(encoded instanceof CompoundTag tag)) {
       throw new IllegalArgumentException("Machine recipe codec did not produce a compound");
     }
-    MachineRecipeJson.transformTooltipLines(tag, NbtText::encodeLines);
+    WireText.transformTooltipLines(tag, NbtText::encodeLines);
     buffer.writeVarInt(WIRE_VERSION);
     // NeoForge splits the enclosing recipe packet. Frame each declaration so
     // its decoder cannot consume the following recipe or use its byte budget.
@@ -477,7 +526,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
       }
       var ops = buffer.registryAccess().createSerializationContext(NbtOps.INSTANCE);
 
-      MachineRecipeJson.transformTooltipLines(encoded, NbtText::decodeLines);
+      WireText.transformTooltipLines(encoded, NbtText::decodeLines);
       return CODEC.codec().parse(ops, encoded).getOrThrow();
     } catch (RuntimeException invalid) {
       throw new DecoderException("Invalid machine recipe packet", invalid);
@@ -529,10 +578,20 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
     return MachineRecipeRegistries.ITEM_TYPE.get();
   }
 
+  /**
+   * Minecraft requires a registered serializer for client recipe synchronization.
+   */
   public static final class Serializer implements RecipeSerializer<MachineRecipe> {
+    private static final MapCodec<MachineRecipe> UNSUPPORTED_DATA_PACK = MapCodec.of(
+        com.mojang.serialization.Encoder.<MachineRecipe>error("Machine recipes cannot be exported to data packs")
+            .fieldOf("machine"),
+        com.mojang.serialization.Decoder
+            .<MachineRecipe>error("Use RecipeBuilder or RegisterMachineRecipesEvent for machine recipes")
+            .fieldOf("machine"));
+
     @Override
     public MapCodec<MachineRecipe> codec() {
-      return CODEC;
+      return UNSUPPORTED_DATA_PACK;
     }
 
     @Override

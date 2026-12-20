@@ -63,7 +63,7 @@ public final class MachineRecipeDeclarationGameTests {
   public static void selectedCatalystIsCheckedBeforeStartAndOmittedFromPaidRunRestore(GameTestHelper helper) {
     var ticket = RecipeResourceRegressionGameTests.build(helper, false);
     var registries = helper.getLevel().registryAccess();
-    var source = MachineRecipeJson.decode(
+    var source = RecipeTestDefinitions.decode(
         JsonParser
             .parseString(
                 """
@@ -78,16 +78,12 @@ public final class MachineRecipeDeclarationGameTests {
         MachineRecipeCompiler.compile(source),
         List.of(new RecipeIngredientArrayResolution.Selection(0, Optional.empty())),
         registries);
-    var selectedSource = MachineRecipeJson.decode(selected, registries);
-    assertSelectedCatalystRows(helper, selectedSource.resources().get(RecipeResourceDefinitions.ITEM).inputs());
-    helper.assertTrue(selectedSource.ingredientArrays().isEmpty(), "Selected source has no unresolved catalyst group");
-    var compiled = MachineRecipeCompiler.compile(selectedSource);
-    assertSelectedCatalystRows(helper, compiled.inputs());
-    var resolved = MachineRecipeJson.compileResolved(selected, registries.createSerializationContext(JsonOps.INSTANCE));
-    helper.assertTrue(compiled.sameDefinition(resolved), "Ordinary and selected-input compilation agree");
+    assertSelectedCatalystRows(helper, selected.inputs());
+    helper
+        .assertTrue(selected.ingredientArrays().inputs().isEmpty(), "Selected source has no unresolved catalyst group");
     var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), registries);
     try {
-      MachineRecipe.STREAM_CODEC.encode(buffer, resolved);
+      MachineRecipe.STREAM_CODEC.encode(buffer, selected);
       assertSelectedCatalystRows(helper, MachineRecipe.STREAM_CODEC.decode(buffer).inputs());
     } finally {
       buffer.release();
@@ -104,7 +100,7 @@ public final class MachineRecipeDeclarationGameTests {
     tag.getCompound("mmcece").put("items", inventory.serializeNBT(registries));
     input.loadWithComponents(tag, registries);
     ticket = RecipeExecutionTicket.capture(ticket.owner()).orElseThrow();
-    var allocation = RecipeItemInputAllocation.capture(resolved, ticket, 1, true).orElseThrow();
+    var allocation = RecipeItemInputAllocation.capture(selected, ticket, 1, true).orElseThrow();
     var deductions = RecipeDeclarationExecutionFixture.deductions(allocation, new long[]{2, 0});
     helper.assertTrue(
         deductions.size() == 1
@@ -117,7 +113,7 @@ public final class MachineRecipeDeclarationGameTests {
             && input.inventory().getStackInSlot(1).is(Items.DIAMOND)
             && input.inventory().getStackInSlot(1).getCount() == 1,
         "Read-only catalyst preparation preserves the complete physical stock");
-    var run = RecipeDeclarationExecutionFixture.freeze(JAVA_ID, resolved, 0, registries, ticket.ports(), -1);
+    var run = RecipeDeclarationExecutionFixture.freeze(JAVA_ID, selected, 0, registries, ticket.ports(), -1);
     var restored = FrozenRecipeRun.read(run.save(), registries);
     helper.assertValueEqual(restored.save().getInt("schema"), 5, "Paid run schema");
     var items = restored.resourceData(registries).get(RecipeResourceDefinitions.ITEM);
@@ -197,7 +193,7 @@ public final class MachineRecipeDeclarationGameTests {
     coolant.set(DataComponents.CUSTOM_NAME, Component.literal("Coolant"));
     var source = MachineRecipeBuilder.create(JAVA_ID, ResourceLocation.parse("typed_test:machine"), 20).energyPerTick(1)
         .fluidOutput(coolant).build(registries);
-    var decoded = MachineRecipeJson.decode(MachineRecipeJson.encode(source, registries), registries);
+    var decoded = MachineRecipeCompiler.capture(source, registries);
     var defaults = MachineRecipeCompiler.currentDefaults();
     var rules = List.of(
         new RecipeModifier(
@@ -252,7 +248,7 @@ public final class MachineRecipeDeclarationGameTests {
         row.getAsJsonObject(row.get("resource").getAsString()).add("components", components.deepCopy());
       }
     }
-    var declaration = MachineRecipeJson.decode(json, registries);
+    var declaration = RecipeTestDefinitions.decode(json, registries);
     var template = new RecipeModifierTemplate(declaration, List.of(), null);
     var recipe = MachineRecipeCompiler.compile(declaration);
     var rules = List.of(
@@ -291,14 +287,14 @@ public final class MachineRecipeDeclarationGameTests {
     var registries = helper.getLevel().registryAccess();
     var group = source.getAsJsonArray("random_item_outputs").get(0).getAsJsonObject();
     var item = group.getAsJsonArray("alternatives").get(0).getAsJsonObject().getAsJsonObject("item");
-    var shared = MachineRecipeCompiler.compile(MachineRecipeJson.decode(source, registries));
+    var shared = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(source, registries));
     helper.assertValueEqual(
         RecipeDeclarationExecutionFixture.randomOutputLimit(shared, 2, true),
         1,
         "Same key combines fixed and random amounts");
 
     group.addProperty("selector", "other");
-    var routed = MachineRecipeCompiler.compile(MachineRecipeJson.decode(source, registries));
+    var routed = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(source, registries));
     helper.assertValueEqual(
         RecipeDeclarationExecutionFixture.randomOutputLimit(routed, 2, true),
         2,
@@ -306,7 +302,7 @@ public final class MachineRecipeDeclarationGameTests {
 
     group.addProperty("selector", "");
     item.add("components", JsonParser.parseString("{\"minecraft:custom_model_data\":7}"));
-    var decorated = MachineRecipeCompiler.compile(MachineRecipeJson.decode(source, registries));
+    var decorated = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(source, registries));
     helper.assertValueEqual(
         RecipeDeclarationExecutionFixture.randomOutputLimit(decorated, 2, true),
         2,
@@ -337,14 +333,11 @@ public final class MachineRecipeDeclarationGameTests {
     var input = recipe.fluidInputRequirements().getFirst().stack();
     helper.assertTrue(input.getFluid() == Fluids.LAVA && input.getAmount() == 250, "Replacement fluid and amount");
     helper.assertTrue(recipe.fluidOutputRequirements().isEmpty(), "Only the explicit resource supplies fluid rows");
-    var exported = MachineRecipeJson.decode(builder.toJson(registries), registries);
-    helper
-        .assertTrue(recipe.sameDefinition(MachineRecipeCompiler.compile(exported)), "Export retained the replacement");
     helper.succeed();
   }
 
   @GameTest(template = "empty16")
-  public static void java_kubejs_and_data_pack_publish_equivalent_recipes(GameTestHelper helper) {
+  public static void java_and_kubejs_publish_equivalent_recipes(GameTestHelper helper) {
     if (!Boolean.getBoolean("mmcece.adapter.kubejsSmoke")) {
       helper.succeed();
       return;

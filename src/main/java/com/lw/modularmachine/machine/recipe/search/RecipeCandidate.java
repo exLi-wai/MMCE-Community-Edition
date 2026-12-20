@@ -27,7 +27,7 @@ public record RecipeCandidate<K>(
   }
 
   /**
-   * Internal capacity placement for an already-paid run. Native recipe JSON still
+   * Internal capacity placement for an already-paid run. New recipe starts still
    * requires positive inputs.
    */
   public static <K> RecipeCandidate<K> outputOnly(String id, List<Output<K>> outputs) {

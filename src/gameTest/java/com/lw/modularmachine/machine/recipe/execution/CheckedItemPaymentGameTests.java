@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.google.gson.JsonParser;
@@ -14,7 +14,6 @@ import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
-import com.mojang.serialization.JsonOps;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -59,12 +58,12 @@ public final class CheckedItemPaymentGameTests {
                  "outputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}]}
                 """)
         .getAsJsonObject();
-    event.add(ID, MachineRecipeJson.decode(json, event.registries()));
+    event.add(ID, RecipeTestDefinitions.decode(json, event.registries()));
     json.getAsJsonArray("item_callbacks").get(0).getAsJsonObject().addProperty("checker", PASS_CHECKER.toString());
-    event.add(PASS, MachineRecipeJson.decode(json, event.registries()));
+    event.add(PASS, RecipeTestDefinitions.decode(json, event.registries()));
     json.remove("item_callbacks");
-    event.add(PLAIN, MachineRecipeJson.decode(json, event.registries()));
-    event.add(FIXED, MachineRecipeJson.decode(fixedRecipeJson(), event.registries()));
+    event.add(PLAIN, RecipeTestDefinitions.decode(json, event.registries()));
+    event.add(FIXED, RecipeTestDefinitions.decode(fixedRecipeJson(), event.registries()));
   }
 
   private static JsonObject fixedRecipeJson() {
@@ -93,7 +92,7 @@ public final class CheckedItemPaymentGameTests {
     json.remove("ingredient_arrays");
     var input = json.getAsJsonArray("inputs").get(0).getAsJsonObject();
     input.addProperty("amount", 2);
-    var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, registries));
+    var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(json, registries));
     var large = RecipeItemInputAllocation.capture(recipe, ticket, 1, true).orElseThrow();
     var cursor = RecipeItemInputAllocation.begin(recipe, ticket, 1, true);
     helper.assertValueEqual(cursor.advance(0), 0, "Empty canonical allocation budget");
@@ -132,7 +131,7 @@ public final class CheckedItemPaymentGameTests {
     }
 
     input.addProperty("allocation", "single_key");
-    var single = MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, registries));
+    var single = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(json, registries));
     helper.assertTrue(
         RecipeItemInputAllocation.capture(single, ticket, 1, true).isEmpty(),
         "Explicit single-key allocation still rejects distinct component keys");
@@ -142,7 +141,7 @@ public final class CheckedItemPaymentGameTests {
     input.add("ingredient", JsonParser.parseString("""
         {"kind":"item","id":"minecraft:iron_ingot"}
         """));
-    var matcher = MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, registries));
+    var matcher = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(json, registries));
     helper.assertTrue(
         RecipeItemInputAllocation.capture(matcher, ticket, 1, true).isEmpty(),
         "Logical matcher callbacks do not inherit the native canonical exemption");
@@ -151,12 +150,12 @@ public final class CheckedItemPaymentGameTests {
     input.addProperty("match", "item");
     var callback = json.getAsJsonArray("item_callbacks").get(0).getAsJsonObject();
     callback.add("modifiers", JsonParser.parseString("[\"typed_test:canonical_modifier\"]"));
-    var modified = MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, registries));
+    var modified = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(json, registries));
     helper.assertTrue(
         RecipeItemInputAllocation.capture(modified, ticket, 1, true).isEmpty(),
         "Input modifiers do not inherit the native checker-only exemption");
     input.addProperty("allocation", "mixed");
-    var mixed = MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, registries));
+    var mixed = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(json, registries));
     boolean rejected = false;
     try {
       RecipeItemInputAllocation.begin(mixed, ticket, 1, true);
@@ -316,11 +315,9 @@ public final class CheckedItemPaymentGameTests {
     }
     var ticket = RecipeExecutionTicket.capture(initial.owner()).orElseThrow();
     var registries = helper.getLevel().registryAccess();
-    var source = MachineRecipeCompiler.compile(MachineRecipeJson.decode(fixedRecipeJson(), registries));
-    var selected = RecipeIngredientArrayResolution
+    var source = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(fixedRecipeJson(), registries));
+    var effective = RecipeIngredientArrayResolution
         .resolve(source, List.of(new RecipeIngredientArrayResolution.Selection(0, Optional.empty())), registries);
-    var effective = MachineRecipeJson
-        .compileResolved(selected, registries.createSerializationContext(JsonOps.INSTANCE));
     var slices = RecipeIngredientArrayResolution.checkerSlices(effective, ticket, 2).orElseThrow();
     helper.assertValueEqual(
         slices.stream().map(s -> s.item().getHoverName().getString()).toList(),

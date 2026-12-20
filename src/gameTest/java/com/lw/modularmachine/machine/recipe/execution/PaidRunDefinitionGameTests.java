@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
@@ -27,7 +27,7 @@ public final class PaidRunDefinitionGameTests {
   public static void preparedStartupKeepsToolsAndFluidBeforePaidItemCleanup(GameTestHelper helper) {
     var ticket = RecipeResourceRegressionGameTests.build(helper, false);
     var registries = helper.getLevel().registryAccess();
-    var declaration = MachineRecipeJson.decode(JsonParser.parseString("""
+    var declaration = RecipeTestDefinitions.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":5,"random_seed":42,
          "inputs":[{"ingredient":{"kind":"item","id":"minecraft:iron_ingot"},"amount":300},
                    {"stack":{"id":"minecraft:diamond_pickaxe"},"amount":1}],
@@ -97,7 +97,7 @@ public final class PaidRunDefinitionGameTests {
   public static void paidFreezeRejectsAnUnresolvedMaterialGroup(GameTestHelper helper) {
     var ticket = RecipeResourceRegressionGameTests.build(helper, false);
     var registries = helper.getLevel().registryAccess();
-    var declaration = MachineRecipeJson.decode(JsonParser.parseString("""
+    var declaration = RecipeTestDefinitions.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":5,"inputs":[],
          "ingredient_arrays":[{"alternatives":[{"resource":"item","item":{"id":"minecraft:diamond"},"amount":1}]}],
          "outputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}]}

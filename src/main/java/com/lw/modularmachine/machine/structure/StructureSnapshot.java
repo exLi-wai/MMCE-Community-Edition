@@ -1,24 +1,13 @@
 package com.lw.modularmachine.machine.structure;
 
-import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.api.controller.VerificationFailure;
-import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
-import com.lw.modularmachine.block.ae2.PatternProviderBlock;
-import com.lw.modularmachine.block.ae2.PatternMirrorBlock;
-import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
-import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.BitSet;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.concurrent.CancellationException;
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 
@@ -30,7 +19,11 @@ public final class StructureSnapshot {
   private StructureSnapshot() {
   }
 
-  public record Result(VerificationFailure failure, int failedIndex, StructureModifierTracker.Reference modifiers) {
+  public record Result(
+      VerificationFailure failure,
+      int failedIndex,
+      StructureModifierTracker.Reference modifiers,
+      StructureRoles roles) {
     public boolean matched() {
       return failure == VerificationFailure.NONE;
     }
@@ -38,8 +31,8 @@ public final class StructureSnapshot {
 
   public static final class Capture {
     private final CompiledStructure pattern;
+    private final StructureRoles previous;
     private final int[] checks;
-    private final int[] captureIndices;
     private final BlockState[] states;
     private final BlockState[] baseStates;
     private final CheckResult[] details;
@@ -49,8 +42,12 @@ public final class StructureSnapshot {
     private int modifierCursor;
 
     public Capture(CompiledStructure pattern, int[] checks) {
+      this(pattern, checks, null);
+    }
+
+    Capture(CompiledStructure pattern, int[] checks, StructureRoles previous) {
+      this.previous = previous;
       this.pattern = pattern;
-      this.checks = checks.clone();
       var required = new BitSet();
       for (int index : checks) {
         required.set(index);
@@ -58,7 +55,7 @@ public final class StructureSnapshot {
       for (var condition : pattern.modifierPlan().conditions) {
         required.set(condition.part());
       }
-      captureIndices = required.stream().toArray();
+      this.checks = required.stream().toArray();
       states = new BlockState[pattern.definition.parts().size()];
       baseStates = new BlockState[states.length];
       details = new CheckResult[states.length];
@@ -66,7 +63,7 @@ public final class StructureSnapshot {
     }
 
     public boolean complete() {
-      return cursor == captureIndices.length && modifierCursor == modifierScripts.length;
+      return cursor == checks.length && modifierCursor == modifierScripts.length;
     }
 
     public int advance(ServerLevel level, int batch) {
@@ -75,8 +72,8 @@ public final class StructureSnapshot {
       // remain reachable through a capture spanning multiple server ticks.
       chunks.clear();
       int used = 0;
-      while (used < batch && cursor < captureIndices.length) {
-        int index = captureIndices[cursor++];
+      while (used < batch && cursor < checks.length) {
+        int index = checks[cursor++];
         var pos = pattern.position(index);
         long key = ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4);
         LevelChunk chunk = null;
@@ -89,11 +86,12 @@ public final class StructureSnapshot {
           }
         }
         if (chunk != null) {
+          var capturedChunk = chunk;
           var state = chunk.getBlockState(pos);
           states[index] = state;
           baseStates[index] = pattern.snapshotState(index, state);
           var part = pattern.definition.parts().get(index);
-          details[index] = captureDetails(chunk, pos, state, part);
+          details[index] = CompiledStructure.checkDetails(state, part, () -> capturedChunk.getBlockEntity(pos));
           if (details[index] == CheckResult.MATCH
               && part.scriptCondition() != null
               && !part.scriptCondition().matches(level, pos, state)) {
@@ -120,66 +118,11 @@ public final class StructureSnapshot {
       return used;
     }
 
-    private static CheckResult captureDetails(LevelChunk chunk, BlockPos pos, BlockState state, MachineDefinition.Part part) {
-      boolean needsEntity = part.rule().port() != null
-          || part.field() != null
-          || !part.interfaceType().isEmpty()
-          || state.getBlock() instanceof ParallelControllerBlock
-          || state.getBlock() instanceof PatternProviderBlock
-          || state.getBlock() instanceof PatternMirrorBlock;
-      BlockEntity entity = needsEntity ? chunk.getBlockEntity(pos) : null;
-      if (part.rule().port() != null) {
-        if (!(entity instanceof MachinePortBlockEntity port)) {
-          return CheckResult.UNAVAILABLE;
-        }
-        if (!port.schemaSupported()) {
-          return CheckResult.UNSUPPORTED;
-        }
-      }
-      if (part.field() != null && (!(entity instanceof MachinePortBlockEntity port) || !part.field().matches(port))) {
-        return CheckResult.MISMATCH;
-      }
-      if (!part.interfaceType().isEmpty()) {
-        if (!(entity instanceof SmartInterfaceBlockEntity smart)) {
-          return CheckResult.UNAVAILABLE;
-        }
-        if (!smart.schemaSupported()) {
-          return CheckResult.UNSUPPORTED;
-        }
-      }
-      if (state.getBlock() instanceof ParallelControllerBlock) {
-        if (!(entity instanceof ParallelControllerBlockEntity parallel)) {
-          return CheckResult.UNAVAILABLE;
-        }
-        if (!parallel.schemaSupported()) {
-          return CheckResult.UNSUPPORTED;
-        }
-      }
-
-      if (state.getBlock() instanceof PatternProviderBlock) {
-        if (!(entity instanceof PatternProviderBlockEntity provider)) {
-          return CheckResult.UNAVAILABLE;
-        }
-        if (!provider.schemaSupported()) {
-          return CheckResult.UNSUPPORTED;
-        }
-      }
-      if (state.getBlock() instanceof PatternMirrorBlock) {
-        if (!(entity instanceof PatternMirrorBlockEntity mirror)) {
-          return CheckResult.UNAVAILABLE;
-        }
-        if (!mirror.schemaSupported()) {
-          return CheckResult.UNSUPPORTED;
-        }
-      }
-      return CheckResult.MATCH;
-    }
-
     public Detached finish() {
       if (!complete()) {
         throw new IllegalStateException("Structure snapshot is incomplete");
       }
-      return new Detached(pattern, checks, states, baseStates, details, modifierScripts);
+      return new Detached(pattern, checks, states, baseStates, details, modifierScripts, previous);
     }
   }
 
@@ -192,7 +135,10 @@ public final class StructureSnapshot {
     private final CheckResult[] details;
     private final boolean[] modifierScripts;
 
-    private Detached(CompiledStructure pattern, int[] checks, BlockState[] states, BlockState[] baseStates, CheckResult[] details, boolean[] modifierScripts) {
+    private final StructureRoles previous;
+
+    private Detached(CompiledStructure pattern, int[] checks, BlockState[] states, BlockState[] baseStates, CheckResult[] details, boolean[] modifierScripts, StructureRoles previous) {
+      this.previous = previous;
       this.pattern = pattern;
       this.checks = checks;
       this.states = states;
@@ -205,7 +151,7 @@ public final class StructureSnapshot {
       var plan = pattern.modifierPlan();
       var modifiers = plan.referenceSnapshot(index -> states[index], index -> modifierScripts[index]);
       if (modifiers.failure() != VerificationFailure.NONE) {
-        return new Result(modifiers.failure(), modifiers.failedPart(), modifiers);
+        return new Result(modifiers.failure(), modifiers.failedPart(), modifiers, null);
       }
       for (int index : checks) {
         if (Thread.currentThread().isInterrupted()) {
@@ -213,7 +159,7 @@ public final class StructureSnapshot {
         }
         var result = pattern.matchSnapshot(index, baseStates[index], details[index]);
         if (result == CheckResult.MISMATCH && plan.allows(index, modifiers)) {
-          result = CheckResult.MATCH;
+          result = details[index] == CheckResult.MISMATCH ? CheckResult.MATCH : details[index];
         }
         if (result != CheckResult.MATCH) {
           var failure = switch (result) {
@@ -221,11 +167,12 @@ public final class StructureSnapshot {
             case UNSUPPORTED -> VerificationFailure.UNSUPPORTED_SCHEMA;
             default -> VerificationFailure.MISMATCH;
           };
-          return new Result(failure, index, modifiers);
+          return new Result(failure, index, modifiers, null);
         }
       }
 
-      return new Result(VerificationFailure.NONE, -1, modifiers);
+      var roles = previous == null ? null : previous.resolve(modifiers);
+      return new Result(VerificationFailure.NONE, -1, modifiers, roles);
     }
   }
 }

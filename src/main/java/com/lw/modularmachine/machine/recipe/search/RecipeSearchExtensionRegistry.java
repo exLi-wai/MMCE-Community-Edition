@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.recipe.search;
 
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchExtensionId;
@@ -11,8 +13,6 @@ import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.recipe.search.index.item.ItemRecipeIndex;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.JsonOps;
-import com.google.gson.JsonElement;
 import net.minecraft.core.registries.BuiltInRegistries;
 import java.util.Set;
 import java.util.ArrayList;
@@ -106,9 +106,9 @@ public final class RecipeSearchExtensionRegistry {
     RecipeSearchExtension compile(RecipeSearchExtensionId<D> type, D declaration, CompiledRecipeSet<ItemResourceKey> recipes, Map<String, MachineRecipe> definitions);
   }
 
-  record Registration<D>(RecipeSearchExtensionId<D> type, JsonElement declaration, Factory<D> factory) {
+  record Registration<D>(RecipeSearchExtensionId<D> type, Tag declaration, Factory<D> factory) {
     RecipeSearchExtension compile(CompiledRecipeSet<ItemResourceKey> recipes, Map<String, MachineRecipe> definitions) {
-      D decoded = type.codec().parse(JsonOps.INSTANCE, declaration.deepCopy()).getOrThrow();
+      D decoded = type.codec().parse(NbtOps.INSTANCE, declaration.copy()).getOrThrow();
       return factory.compile(type, decoded, recipes, definitions);
     }
   }
@@ -236,12 +236,12 @@ public final class RecipeSearchExtensionRegistry {
       if (frozen != null) {
         throw new IllegalStateException("Recipe search extension registration is closed");
       }
-      var encoded = type.codec().encodeStart(JsonOps.INSTANCE, Objects.requireNonNull(declaration, "declaration"))
+      var encoded = type.codec().encodeStart(NbtOps.INSTANCE, Objects.requireNonNull(declaration, "declaration"))
           .getOrThrow();
       if (encoded.toString().length() > 65_536) {
         throw new IllegalArgumentException("Search extension declaration exceeds codec size limit");
       }
-      if (registrations.putIfAbsent(type.id(), new Registration<>(type, encoded.deepCopy(), factory)) != null) {
+      if (registrations.putIfAbsent(type.id(), new Registration<>(type, encoded.copy(), factory)) != null) {
         throw new IllegalArgumentException("Duplicate recipe search extension: " + type.id());
       }
     }

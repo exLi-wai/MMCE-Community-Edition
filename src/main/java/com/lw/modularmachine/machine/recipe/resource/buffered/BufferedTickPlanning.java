@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.Optional;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,7 +51,7 @@ final class BufferedTickPlanning implements TickOutputWork.TicketPlan {
   private final Set<UUID> distinct = new HashSet<>();
   private Iterator<Amount> rows = Collections.emptyIterator();
   private Iterator<? extends Block> blocks;
-  private Iterator<BlockPos> positions = Collections.emptyIterator();
+  private Iterator<Optional<BlockPos>> positions = Collections.emptyIterator();
   private Iterator<Map.Entry<Key, Long>> claims;
   private Key claim;
   private Block block;
@@ -163,7 +164,10 @@ final class BufferedTickPlanning implements TickOutputWork.TicketPlan {
     }
     if (stage == 1) {
       if (positions.hasNext()) {
-        var position = positions.next();
+        var position = positions.next().orElse(null);
+        if (position == null) {
+          return;
+        }
         var chunk = fresh.level().getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
         if (chunk == null
             || !chunk.getBlockState(position).is(block)
@@ -181,7 +185,7 @@ final class BufferedTickPlanning implements TickOutputWork.TicketPlan {
                 fresh.componentSelector(position)));
       } else if (blocks.hasNext()) {
         block = blocks.next();
-        positions = fresh.componentPositionCandidates(block);
+        positions = fresh.indexedComponentCandidates(block);
       } else if (!output) {
         output = true;
         blocks = outputs.iterator();

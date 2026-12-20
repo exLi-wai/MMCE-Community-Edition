@@ -79,8 +79,7 @@ class CompiledStructurePreparationTest {
         {"orientation":{"policy":"all_24"},"parts":[
         {"part_id":"marker","offset":[2,3,5],"block":"item_input"},
         {"part_id":"source","offset":[1,0,1],"block":"energy_input"},
-        {"part_id":"target","offset":[-1,0,1],"block":"energy_output"}],
-        "operation":{"type":"energy_transfer","energy_per_tick":128}}
+        {"part_id":"target","offset":[-1,0,1],"block":"energy_output"}]}
         """).getAsJsonObject();
     if (legacy) {
       root.remove("orientation");

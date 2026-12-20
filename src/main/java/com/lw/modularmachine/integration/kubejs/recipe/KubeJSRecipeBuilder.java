@@ -10,7 +10,6 @@ import com.lw.modularmachine.integration.kubejs.recipe.KubeJSRecipeRows.ItemRow;
 import com.lw.modularmachine.integration.kubejs.recipe.KubeJSRecipeRows.FluidRow;
 import com.lw.modularmachine.integration.kubejs.recipe.KubeJSRecipeRows.ChemicalRow;
 import com.lw.modularmachine.machine.recipe.RecipeScriptCallbacks;
-import com.google.gson.JsonElement;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
@@ -35,8 +34,6 @@ import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemStackSnapshots;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.JsonOps;
 import dev.latvian.mods.kubejs.recipe.RecipesKubeEvent;
 import dev.latvian.mods.kubejs.script.KubeJSContext;
 import dev.latvian.mods.kubejs.script.ScriptType;
@@ -692,13 +689,7 @@ public final class KubeJSRecipeBuilder {
       if (fluid == null || fluid.isEmpty()) {
         throw new IllegalArgumentException("Machine recipe fluid requirement must not be empty");
       }
-      var copy = FluidStack.CODEC.parse(
-          event.registries.access().createSerializationContext(JsonOps.INSTANCE),
-          encode(FluidStack.CODEC, fluid).deepCopy()).getOrThrow();
-      if (!FluidStack.matches(fluid, copy)) {
-        throw new IllegalArgumentException("Lossy fluid components cannot be used in a recipe requirement");
-      }
-      return copy;
+      return new FluidRequirement(fluid, 1).capture(event.registries.access()).stack();
     }
 
     public RecipeBuilder setParallelized(boolean enabled) {
@@ -1303,7 +1294,7 @@ public final class KubeJSRecipeBuilder {
       var bindings = callbacks();
       built = true;
       var registration = ((MachineItemRecipeKubeJSSources.RecipeEvent) event).MMCECE$registration();
-      registration.submit(context, event, id, declaration, bindings);
+      registration.submit(id, declaration, bindings);
     }
 
     private MachineRecipeDeclaration declaration() {
@@ -1454,11 +1445,6 @@ public final class KubeJSRecipeBuilder {
         }
       }
       return new TriggeredResourceData(rows);
-    }
-
-    private <T> JsonElement encode(Codec<T> codec, T value) {
-      return codec.encodeStart(event.registries.access().createSerializationContext(JsonOps.INSTANCE), value)
-          .getOrThrow();
     }
   }
 }

@@ -67,7 +67,7 @@ public final class MMCECEKubeJSPlugin implements KubeJSPlugin {
 
   @Override
   public void beforeRecipeLoading(RecipesKubeEvent event, RecipeManagerKJS manager, Map<ResourceLocation, JsonElement> recipes) {
-    KubeJSRecipeLoading.beforeRecipeLoading(event, (RecipeManager) manager, recipes);
+    KubeJSRecipeLoading.beforeRecipeLoading(event, (RecipeManager) manager);
   }
 
   @Override

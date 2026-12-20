@@ -1,9 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.recipe.RecipeModifiers;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
-import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
-import com.google.gson.JsonObject;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
@@ -20,7 +17,6 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -34,20 +30,6 @@ import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
  * tick demands; resource participants retain all world reads and writes.
  */
 public final class RecipeTriggeredResources {
-  private static final Set<String> ROW_FIELDS = Set.of(
-      "resource",
-      "io",
-      "tick",
-      "repeatable",
-      "amount",
-      "chance",
-      "selector",
-      "item",
-      "fluid",
-      "chemical",
-      "parallel_unaffected",
-      "match");
-
   private RecipeTriggeredResources() {
   }
 
@@ -88,18 +70,6 @@ public final class RecipeTriggeredResources {
   }
 
   /** Internal cross-package access for recipe orchestration. */
-  public static void validate(JsonObject root, int duration) {
-    if (!root.has("triggered_resources")) {
-      return;
-    }
-    var rows = root.getAsJsonArray("triggered_resources");
-    int index = 0;
-    for (var value : rows) {
-      validateRow(value.getAsJsonObject(), duration, index++);
-    }
-  }
-
-  /** Internal cross-package access for recipe orchestration. */
   public static void validate(TriggeredResourceData data, int duration) {
     for (var row : data.rows()) {
       if (row.tick() > duration) {
@@ -108,40 +78,6 @@ public final class RecipeTriggeredResources {
     }
   }
 
-  /**
-   * Structural validation also serves NBT reads before registry-backed codecs.
-   */
-  private static void validateRow(JsonObject row, int duration, int index) {
-    if (!ROW_FIELDS.containsAll(row.keySet())
-        || !row.keySet().containsAll(Set.of("resource", "io", "tick", "amount"))) {
-      throw new IllegalArgumentException("Missing or unsupported trigger declaration fields");
-    }
-    int tick = row.get("tick").getAsBigDecimal().intValueExact();
-    long amount = row.get("amount").getAsBigDecimal().longValueExact();
-    String resource = row.get("resource").getAsString();
-    var io = RecipeModifier.Io.parse(row.get("io").getAsString());
-    if (tick < 1 || tick > duration || amount < 1 || !List.of("item", "fluid", "chemical").contains(resource)) {
-      throw new IllegalArgumentException("Invalid trigger declaration or position outside duration");
-    }
-    RecipeModifiers.probability(row, "$.triggered_resources[" + index + "]");
-    if (row.has("repeatable") && !row.get("repeatable").getAsJsonPrimitive().isBoolean()
-        || row.has("parallel_unaffected") && !row.get("parallel_unaffected").getAsJsonPrimitive().isBoolean()) {
-      throw new IllegalArgumentException("Invalid trigger probability or flags");
-    }
-    String match = row.has("match") ? row.get("match").getAsString() : "exact";
-    if (!row.has(resource)
-        || List.of("item", "fluid", "chemical").stream().anyMatch(other -> !other.equals(resource) && row.has(other))
-        || resource.equals("fluid") && amount > Integer.MAX_VALUE
-        || !(match.equals("exact") || resource.equals("item") && io == RecipeModifier.Io.INPUT && match.equals("item"))
-        || resource.equals("chemical")
-            && row.has("parallel_unaffected")
-            && row.get("parallel_unaffected").getAsBoolean()) {
-      throw new IllegalArgumentException("Invalid trigger resource prototype, quantity or match rule");
-    }
-    ResourceSelector.require(row.has("selector") ? row.get("selector").getAsString() : "");
-  }
-
-  /** Internal cross-package access for recipe orchestration. */
   public static void validateRegistry(TriggeredResourceData data) {
     for (var row : data.rows()) {
       if (row.resource().equals("chemical")
@@ -149,13 +85,6 @@ public final class RecipeTriggeredResources {
         throw new IllegalArgumentException("Triggered Chemical IO requires a known chemical and its integration");
       }
     }
-  }
-
-  /** Internal cross-package access for recipe orchestration. */
-  public static boolean has(JsonObject root, RecipeModifier.Io io) {
-    return root.has("triggered_resources")
-        && root.getAsJsonArray("triggered_resources").asList().stream()
-            .anyMatch(value -> value.getAsJsonObject().get("io").getAsString().equals(io.serialized()));
   }
 
   /**

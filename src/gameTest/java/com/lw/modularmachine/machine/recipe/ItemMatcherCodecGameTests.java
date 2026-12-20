@@ -42,7 +42,7 @@ public final class ItemMatcherCodecGameTests {
   @GameTest(template = "empty16")
   public static void symbolicInputHasNoPlaceholderAndExportsOnlyItsMatcher(GameTestHelper helper) {
     var registries = helper.getLevel().registryAccess();
-    var source = MachineRecipeJson.decode(JsonParser.parseString("""
+    var source = RecipeTestDefinitions.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":5,
          "inputs":[{"ingredient":{"kind":"tag","id":"typed_test:codec_members"},
                     "amount":4,"allocation":"single_key"}],
@@ -52,13 +52,15 @@ public final class ItemMatcherCodecGameTests {
     helper.assertTrue(
         row.ingredientStack().isEmpty() && row.displayStack().isEmpty(),
         "An unresolved tag must not invent an execution or display item");
-    var encoded = MachineRecipeJson.encode(source, registries);
+    var encoded = RecipeResourceDefinitions.CODEC.codec()
+        .encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), source.resources()).getOrThrow()
+        .getAsJsonObject();
     var encodedRow = encoded.getAsJsonArray("inputs").get(0).getAsJsonObject();
     helper.assertTrue(
         encodedRow.has("ingredient") && !encodedRow.has("stack") && !encodedRow.has("match"),
         "A matcher input must export exactly one matching authority");
-    var copy = MachineRecipeJson.decode(encoded, registries);
-    helper.assertTrue(copy.resources().equals(source.resources()), "Symbolic export changed the source declaration");
+    var copy = MachineRecipeCompiler.capture(source, registries);
+    helper.assertTrue(copy.resources().equals(source.resources()), "Component capture changed the source declaration");
     var resolved = RecipeItemMatcherCompilation
         .resolve(copy, new RecipeAdapterTags(Map.of(TAG, List.of(Items.OAK_PLANKS, Items.BIRCH_PLANKS))));
     var recipe = MachineRecipeCompiler.compile(resolved);

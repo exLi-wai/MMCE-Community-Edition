@@ -39,7 +39,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.Arrays;
 
 /**
- * One real published generation carries native, Java, KubeJS and imported
+ * One real published generation carries fixture, Java, KubeJS and imported
  * sources.
  */
 @EventBusSubscriber(modid = "mmcece")

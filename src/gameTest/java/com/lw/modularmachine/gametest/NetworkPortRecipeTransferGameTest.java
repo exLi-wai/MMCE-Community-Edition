@@ -1,5 +1,6 @@
 package com.lw.modularmachine.gametest;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -8,13 +9,11 @@ import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
 import com.lw.modularmachine.machine.network.NetworkPortRecipePlan;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
-import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.menu.network.NetworkPortMenu;
 import com.lw.modularmachine.network.port.NetworkPortPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.mojang.authlib.GameProfile;
-import com.mojang.serialization.JsonOps;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -39,11 +38,12 @@ public final class NetworkPortRecipeTransferGameTest {
   public static void smelting_input_with_any_components_configures_its_declared_sword(GameTestHelper helper) {
     var sword = new ItemStack(Items.IRON_SWORD);
     var oxygen = ResourceLocation.parse("mekanism:oxygen");
-    var source = MachineRecipeBuilder
-        .create(ResourceLocation.parse("mmcece:mmcece/test_sword"), ResourceLocation.parse("mmcece:ae"), 20)
-        .itemInputIgnoringComponents(sword, 1).chemicalInput(oxygen, 1000)
-        .itemOutput(new ItemStack(Items.IRON_NUGGET), 1).toJson(helper.getLevel().registryAccess());
-    var items = plan(helper, source, ResourceType.ITEM);
+    var source = com.lw.modularmachine.machine.recipe.MachineRecipeCompiler.compile(
+        MachineRecipeBuilder
+            .create(ResourceLocation.parse("mmcece:mmcece/test_sword"), ResourceLocation.parse("mmcece:ae"), 20)
+            .itemInputIgnoringComponents(sword, 1).chemicalInput(oxygen, 1000)
+            .itemOutput(new ItemStack(Items.IRON_NUGGET), 1).build(helper.getLevel().registryAccess()));
+    var items = NetworkPortRecipePlan.forRecipe(source, ResourceType.ITEM);
     var pos = helper.absolutePos(new BlockPos(2, 2, 2));
     var level = helper.getLevel();
     level.setBlockAndUpdate(pos, MachineRegistries.NETWORK_PORTS.get("me_item_input_bus").get().defaultBlockState());
@@ -53,7 +53,7 @@ public final class NetworkPortRecipeTransferGameTest {
     helper.assertTrue(
         row.target() == 1 && new NetworkPortResource.Item(sword).equals(row.configured()),
         "ME bus must request exactly one declared sword");
-    var chemicals = plan(helper, source, ResourceType.CHEMICAL);
+    var chemicals = NetworkPortRecipePlan.forRecipe(source, ResourceType.CHEMICAL);
     helper.assertTrue(
         chemicals.targets()
             .equals(List.of(new NetworkPortRecipePlan.Target(new NetworkPortResource.Chemical(oxygen), 1000))),
@@ -311,7 +311,7 @@ public final class NetworkPortRecipeTransferGameTest {
   }
 
   private static NetworkPortRecipePlan plan(GameTestHelper helper, JsonObject source, ResourceType kind) {
-    var operations = helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE);
-    return NetworkPortRecipePlan.forRecipe(MachineRecipe.CODEC.codec().parse(operations, source).getOrThrow(), kind);
+    return NetworkPortRecipePlan
+        .forRecipe(RecipeTestDefinitions.compile(source, helper.getLevel().registryAccess()), kind);
   }
 }

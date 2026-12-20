@@ -1,8 +1,9 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.resource.data.ItemRecipeData;
+import com.lw.modularmachine.api.recipe.ItemAmount;
 import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources.Timing;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
@@ -10,7 +11,6 @@ import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.mojang.serialization.JsonOps;
 import java.util.EnumSet;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -24,7 +24,6 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.crafting.Recipe;
 import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
@@ -122,12 +121,7 @@ final class FrozenRecipeFactory {
     if (!recipe.ingredientArrays().inputs().isEmpty()) {
       throw new IllegalArgumentException("Startup ingredient groups must be resolved before freezing a paid run");
     }
-    var encodedDefinition = Recipe.CODEC.encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), recipe)
-        .getOrThrow();
-    if (!(encodedDefinition instanceof CompoundTag)) {
-      throw new IllegalArgumentException("Machine recipe did not encode as a compound");
-    }
-    var definition = ((CompoundTag) encodedDefinition).copy();
+    var definition = recipe.saveDefinition(registries);
     UUID runId = UUID.randomUUID();
     long seed = recipe.randomSeed() == 0 ? (runId.getMostSignificantBits() ^ runId
         .getLeastSignificantBits()) & Long.MAX_VALUE : recipe.randomSeed();
@@ -379,24 +373,24 @@ final class FrozenRecipeFactory {
 
     private void prepareExecution() {
       long callbackEpoch = -1;
+      var ops = registries.createSerializationContext(NbtOps.INSTANCE);
+      resources = RecipeResourceDefinitions.CODEC.codec().parse(ops, definition).getOrThrow();
       var frozenOptions = RecipeScriptOptions.CODEC.codec().parse(NbtOps.INSTANCE, definition).getOrThrow();
       if (!frozenOptions.itemCallbacks().isEmpty()) {
         if (callbackContext == null) {
           throw new IllegalArgumentException("Item callback recipes require a prepared controller context");
         }
-        var declaration = NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, definition).getAsJsonObject();
-        MachineRecipeJson.restoreRowBooleans(declaration, definition);
-        declaration.addProperty("parallelized", definition.getBoolean("parallelized"));
-        var prepared = RecipeItemCallbackService.prepareOutputs(declaration, frozenOptions, callbackContext, registries)
+        var items = resources.get(RecipeResourceDefinitions.ITEM);
+        var prepared = RecipeItemCallbackService.prepareOutputs(items, frozenOptions, callbackContext, registries)
             .orElseThrow(() -> new IllegalStateException("Item callback preparation rejected the recipe"));
-        definition = (CompoundTag) Recipe.CODEC
-            .encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), prepared.definition()).getOrThrow();
+        resources = resources.with(
+            RecipeResourceDefinitions.ITEM,
+            new ItemRecipeData(items.inputs(), prepared.rows(), items.payments()));
+        definition.put("outputs", ItemAmount.CODEC.listOf().encodeStart(ops, prepared.rows()).getOrThrow());
         callbackEpoch = prepared.epoch();
       }
       // Startup claims and the paid execution come from this one selected and
       // scaled declaration. Pure continuation never reruns the callbacks.
-      resources = RecipeResourceDefinitions.CODEC.codec()
-          .parse(registries.createSerializationContext(NbtOps.INSTANCE), definition).getOrThrow();
       var fluidRows = definition.getList("fluid_inputs", Tag.TAG_COMPOUND);
       definition.put("inputs", new ListTag());
       // Keep display-only text in the recipe catalog.

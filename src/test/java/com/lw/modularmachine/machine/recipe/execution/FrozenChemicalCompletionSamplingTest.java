@@ -2,7 +2,6 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
-import com.mojang.serialization.JsonOps;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -45,7 +44,8 @@ class FrozenChemicalCompletionSamplingTest {
   @Test
   void savedPartialCompletionRestartsDeterministicallyWithDifferentSlices() {
     int instances = 64;
-    var rows = List.of(new ChemicalRequirement(HYDROGEN, 192, "product", 0.25),
+    var rows = List.of(
+        new ChemicalRequirement(HYDROGEN, 192, "product", 0.25),
         new ChemicalRequirement(OXYGEN, 320, "product", 0.75, true),
         new ChemicalRequirement(HYDROGEN, 128, "product", 0),
         new ChemicalRequirement(OXYGEN, 448, "product", 1));
@@ -85,11 +85,16 @@ class FrozenChemicalCompletionSamplingTest {
     assertTrue(empty.chemicalOutputsReady());
     assertEquals(0, empty.advanceChemicalOutputs(1));
     assertTrue(empty.chemicalOutputs().isEmpty());
-    var deterministic = pending(List.of(new ChemicalRequirement(HYDROGEN, Integer.MAX_VALUE, "product", 0),
-        new ChemicalRequirement(OXYGEN, Integer.MAX_VALUE, "product", 1)), Integer.MAX_VALUE, 1);
+    var deterministic = pending(
+        List.of(
+            new ChemicalRequirement(HYDROGEN, Integer.MAX_VALUE, "product", 0),
+            new ChemicalRequirement(OXYGEN, Integer.MAX_VALUE, "product", 1)),
+        Integer.MAX_VALUE,
+        1);
     assertEquals(5, deterministic.advanceChemicalOutputs(5));
     assertTrue(deterministic.chemicalOutputsReady());
-    assertEquals(List.of(new ChemicalRequirement(OXYGEN, Integer.MAX_VALUE, "product", 1)),
+    assertEquals(
+        List.of(new ChemicalRequirement(OXYGEN, Integer.MAX_VALUE, "product", 1)),
         deterministic.chemicalOutputs());
   }
 
@@ -111,8 +116,8 @@ class FrozenChemicalCompletionSamplingTest {
     source.putInt("parallel_instances", instances);
     source.putLong("random_seed", seed);
     var chemicals = new ChemicalRecipeData(List.of(), rows, List.of(), List.of());
-    source.getCompound("definition").put("chemicals", JsonOps.INSTANCE.convertTo(NbtOps.INSTANCE,
-        ChemicalRecipeData.CODEC.encodeStart(JsonOps.INSTANCE, chemicals).getOrThrow()));
+    source.getCompound("definition")
+        .put("chemicals", ChemicalRecipeData.CODEC.encodeStart(NbtOps.INSTANCE, chemicals).getOrThrow());
     var port = new CompoundTag();
     port.putString("id", "chemical_product");
     port.putString("kind", "CHEMICAL_OUTPUT");
@@ -134,8 +139,13 @@ class FrozenChemicalCompletionSamplingTest {
         }
       }
       if (successes > 0) {
-        sampled.add(new ChemicalRequirement(row.chemical(), row.amount() / instances * successes,
-            row.selector(), 1, row.ignoreOutputCheck()));
+        sampled.add(
+            new ChemicalRequirement(
+                row.chemical(),
+                row.amount() / instances * successes,
+                row.selector(),
+                1,
+                row.ignoreOutputCheck()));
       }
     }
     return sampled;

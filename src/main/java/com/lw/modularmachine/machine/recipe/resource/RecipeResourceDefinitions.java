@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.resource;
 
+import net.minecraft.nbt.NbtOps;
 import com.lw.modularmachine.machine.recipe.resource.data.EnergyRecipeData;
 import com.lw.modularmachine.machine.recipe.resource.data.FluidRecipeData;
 import com.lw.modularmachine.machine.recipe.resource.data.ItemRecipeData;
@@ -19,7 +20,6 @@ import com.lw.modularmachine.api.recipe.resource.RecipeResources;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
-import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.MapLike;
 import com.mojang.serialization.RecordBuilder;
@@ -55,8 +55,6 @@ public final class RecipeResourceDefinitions {
       "recipe_tooltips",
       "load_jei",
       "item_callbacks",
-      "neoforge:conditions",
-      "_kubejs_changed_marker",
       "controller_command_actions");
   private static final Map<ResourceLocation, RecipeResourceType<?>> REGISTERED = new LinkedHashMap<>();
   private static final Map<ResourceLocation, Set<String>> FIELDS_BY_TYPE = new HashMap<>();
@@ -300,6 +298,10 @@ public final class RecipeResourceDefinitions {
       }
     }
 
+    public static synchronized boolean contains(String field) {
+      return OWNERS.containsKey(field);
+    }
+
     public static synchronized Set<String> names() {
       return Set.copyOf(OWNERS.keySet());
     }
@@ -330,7 +332,7 @@ public final class RecipeResourceDefinitions {
     }
     // MapCodec keys describe possible fields; composed encoder/decoder codecs
     // can enumerate the same field more than once.
-    var fields = type.nativeCodec().keys(JsonOps.INSTANCE).map(value -> value.getAsString()).distinct().toList();
+    var fields = type.nativeCodec().keys(NbtOps.INSTANCE).map(value -> value.getAsString()).distinct().toList();
     if (fields.isEmpty()) {
       throw new IllegalArgumentException("Resource codec needs native fields: " + type.id());
     }

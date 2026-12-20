@@ -1,7 +1,6 @@
 package com.lw.modularmachine.integration.kubejs.machine;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import java.util.LinkedHashSet;
 import net.minecraft.resources.ResourceLocation;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
@@ -12,11 +11,20 @@ public final class KubeJSFactoryRecipeThread {
   private final String name;
   private final LinkedHashSet<ResourceLocation> recipes = new LinkedHashSet<>();
 
+  private ResourceLocation lockedRecipe;
+  private boolean enabled = true;
+  private int priority;
+  private int parallelLimit = 1;
+
   private KubeJSFactoryRecipeThread(String name) {
     if (!RecipeExecutionOptions.validThreadName(name)) {
       throw new IllegalArgumentException("Invalid core thread name");
     }
     this.name = name;
+  }
+
+  public static KubeJSFactoryRecipeThread createThread(String name) {
+    return new KubeJSFactoryRecipeThread(name);
   }
 
   public static KubeJSFactoryRecipeThread createCoreThread(String name) {
@@ -36,14 +44,34 @@ public final class KubeJSFactoryRecipeThread {
     }
   }
 
-  JsonObject capture() {
+  public KubeJSFactoryRecipeThread setLockedRecipe(String recipe) {
     mutable();
-    var result = new JsonObject();
-    result.addProperty("id", name);
-    result.addProperty("core", true);
-    var allowed = new JsonArray();
-    recipes.forEach(recipe -> allowed.add(recipe.toString()));
-    result.add("allowed_recipes", allowed);
-    return result;
+    lockedRecipe = KubeJSMachineBuilder.identifier(recipe);
+    return this;
+  }
+
+  public KubeJSFactoryRecipeThread setEnabled(boolean enabled) {
+    mutable();
+    this.enabled = enabled;
+    return this;
+  }
+
+  public KubeJSFactoryRecipeThread setPriority(int priority) {
+    mutable();
+    this.priority = priority;
+    return this;
+  }
+
+  public KubeJSFactoryRecipeThread setParallelLimit(int limit) {
+    mutable();
+    parallelLimit = limit;
+    return this;
+  }
+
+  FactoryThreadPreset.Thread capture(boolean core) {
+    mutable();
+    if (!core && !recipes.isEmpty())
+      throw new IllegalArgumentException("Recipe allowlists require a core thread");
+    return new FactoryThreadPreset.Thread(name, lockedRecipe, enabled, priority, parallelLimit, recipes, core);
   }
 }

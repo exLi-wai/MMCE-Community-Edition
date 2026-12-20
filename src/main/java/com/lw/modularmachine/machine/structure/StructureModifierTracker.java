@@ -25,6 +25,9 @@ import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import it.unimi.dsi.fastutil.ints.IntSets;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+import net.minecraft.world.level.block.Block;
 import java.util.function.IntFunction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
@@ -35,7 +38,10 @@ import java.util.function.IntPredicate;
  * mismatches mean inactive, not invalid.
  */
 public final class StructureModifierTracker {
-  record Condition(int part, int group, MachineDefinition.Rule rule, StructureScriptChecks.Condition script) {
+  record Condition(int part, int group, MachineDefinition.Rule rule, MachineDefinition.Part declaration) {
+    StructureScriptChecks.Condition script() {
+      return declaration.scriptCondition();
+    }
   }
 
   static final class Plan {
@@ -61,11 +67,10 @@ public final class StructureModifierTracker {
       contentParts = IntSets.unmodifiable(content);
       workingSensitiveParts = IntSets.unmodifiable(working);
       var mutable = new Int2ObjectOpenHashMap<IntList>();
-      for (int group = 0; group < groups.size(); group++) {
-        if (groups.get(group).allowReplacement()) {
-          for (int part : groups.get(group).partIndices()) {
-            mutable.computeIfAbsent(part, ignored -> new IntArrayList()).add(group);
-          }
+      for (int index = 0; index < conditions.size(); index++) {
+        var condition = conditions.get(index);
+        if (condition.rule() != null && groups.get(condition.group()).allowReplacement()) {
+          mutable.computeIfAbsent(condition.part(), ignored -> new IntArrayList()).add(index);
         }
       }
       mutable.replaceAll((part, indices) -> new IntImmutableList(indices));
@@ -86,29 +91,14 @@ public final class StructureModifierTracker {
     }
 
     Reference reference(ServerLevel level, CompiledStructure pattern) {
-      var active = new boolean[groups.size()];
-      Arrays.fill(active, true);
-      int checks = 0;
-      for (var condition : conditions) {
-        CheckResult result;
-        try {
-          result = read(level, pattern, condition);
-        } catch (RuntimeException invalid) {
-          return new Reference(this, active, List.of(), VerificationFailure.CHECK_ERROR, condition.part(), checks + 1);
-        }
-        checks++;
-        if (result == CheckResult.UNAVAILABLE) {
-          return new Reference(
-              this,
-              active,
-              List.of(),
-              VerificationFailure.CHUNK_UNAVAILABLE,
-              condition.part(),
-              checks);
-        }
-        active[condition.group()] &= result == CheckResult.MATCH;
-      }
-      return activeReference(active, checks);
+      return referenceSnapshot(index -> {
+        var pos = pattern.position(index);
+        return level.isOutsideBuildHeight(pos) || !level.hasChunkAt(pos) ? null : level.getBlockState(pos);
+      }, index -> {
+        var condition = conditions.get(index);
+        var position = pattern.position(condition.part());
+        return condition.script().matches(level, position, level.getBlockState(position));
+      });
     }
 
     Reference referenceSnapshot(IntFunction<BlockState> states) {
@@ -118,41 +108,84 @@ public final class StructureModifierTracker {
     Reference referenceSnapshot(IntFunction<BlockState> states, IntPredicate scripts) {
       var active = new boolean[groups.size()];
       Arrays.fill(active, true);
-      int checks = 0;
+      var blocks = new HashMap<Integer, Block>();
       for (int index = 0; index < conditions.size(); index++) {
         var condition = conditions.get(index);
-        var state = states.apply(condition.part());
-        checks++;
-        if (state == null) {
+        try {
+          var state = states.apply(condition.part());
+          if (state == null) {
+            return new Reference(
+                this,
+                active,
+                List.of(),
+                VerificationFailure.CHUNK_UNAVAILABLE,
+                condition.part(),
+                index + 1,
+                Map.of(),
+                Map.of());
+          }
+          if (replacements.containsKey(condition.part())) {
+            blocks.put(condition.part(), state.getBlock());
+          }
+          active[condition.group()] &= condition.rule() != null
+              && condition.rule().matches(state)
+              && (condition.script() == null || scripts.test(index));
+        } catch (RuntimeException invalid) {
           return new Reference(
               this,
               active,
               List.of(),
-              VerificationFailure.CHUNK_UNAVAILABLE,
+              VerificationFailure.CHECK_ERROR,
               condition.part(),
-              checks);
+              index + 1,
+              Map.of(),
+              Map.of());
         }
-        active[condition.group()] &= condition.rule() != null
-            && condition.rule().matches(state)
-            && (condition.script() == null || scripts.test(index));
       }
-      return activeReference(active, checks);
-    }
-
-    private Reference activeReference(boolean[] active, int checks) {
       var rules = new ArrayList<RecipeModifier>();
+      var selected = new HashMap<Integer, MachineDefinition.Part>();
       for (int index = 0; index < groups.size(); index++) {
         if (active[index]) {
           rules.addAll(groups.get(index).modifiers());
         }
       }
+      for (var entry : replacements.int2ObjectEntrySet()) {
+        int part = entry.getIntKey();
+        for (int index : entry.getValue()) {
+          var condition = conditions.get(index);
+          if (!active[condition.group()]) {
+            continue;
+          }
+          var role = condition.declaration().resolvePort(blocks.get(part));
+          var previous = selected.putIfAbsent(part, role);
+          if (previous != null && !previous.sameRole(role)) {
+            return new Reference(
+                this,
+                active,
+                List.of(),
+                VerificationFailure.MISMATCH,
+                part,
+                conditions.size(),
+                Map.of(),
+                Map.of());
+          }
+        }
+      }
 
-      return new Reference(this, active, List.copyOf(rules), VerificationFailure.NONE, -1, checks);
+      return new Reference(
+          this,
+          active,
+          List.copyOf(rules),
+          VerificationFailure.NONE,
+          -1,
+          conditions.size(),
+          Map.copyOf(selected),
+          Map.copyOf(blocks));
     }
 
     boolean allows(int part, boolean[] active) {
-      for (int group : replacements.getOrDefault(part, IntLists.emptyList())) {
-        if (active[group]) {
+      for (int index : replacements.getOrDefault(part, IntLists.emptyList())) {
+        if (active[conditions.get(index).group()]) {
           return true;
         }
       }
@@ -165,7 +198,7 @@ public final class StructureModifierTracker {
         throw new IllegalArgumentException("Reference belongs to a different structure");
       }
 
-      return allows(part, reference.active);
+      return reference.failure() == VerificationFailure.NONE && reference.selected.containsKey(part);
     }
   }
 
@@ -177,8 +210,12 @@ public final class StructureModifierTracker {
     private final VerificationFailure failure;
     private final int failedPart;
     private final int checks;
+    final Map<Integer, MachineDefinition.Part> selected;
+    final Map<Integer, Block> blocks;
 
-    private Reference(Plan source, boolean[] active, List<RecipeModifier> rules, VerificationFailure failure, int failedPart, int checks) {
+    private Reference(Plan source, boolean[] active, List<RecipeModifier> rules, VerificationFailure failure, int failedPart, int checks, Map<Integer, MachineDefinition.Part> selected, Map<Integer, Block> blocks) {
+      this.selected = selected;
+      this.blocks = blocks;
       this.source = source;
       this.active = active;
       this.rules = rules;
@@ -244,7 +281,7 @@ public final class StructureModifierTracker {
                 current.partIndices().get(part),
                 group,
                 supported ? preparation.result().get(part) : null,
-                current.conditions().get(part).scriptCondition()));
+                current.conditions().get(part)));
         used++;
         if (++part == current.partIndices().size()) {
           part = 0;
@@ -401,6 +438,10 @@ public final class StructureModifierTracker {
   int failedPart() {
     return verifier == null || verifier.failurePosition() < 0 ? -1 : plan.conditions.get(verifier.failurePosition())
         .part();
+  }
+
+  boolean sameGroups(Reference reference) {
+    return Arrays.equals(active, reference.active);
   }
 
   boolean allows(int part) {

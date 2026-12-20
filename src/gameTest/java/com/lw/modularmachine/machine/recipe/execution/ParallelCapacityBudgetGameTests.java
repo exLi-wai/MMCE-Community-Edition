@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.google.gson.JsonArray;
@@ -33,7 +34,10 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Real captured capacity bounds yield without paying or bypassing the exact admission gate. */
+/**
+ * Real captured capacity bounds yield without paying or bypassing the exact
+ * admission gate.
+ */
 @GameTestHolder("mmcece_parallel_capacity_budget")
 @PrefixGameTestTemplate(false)
 public final class ParallelCapacityBudgetGameTests {
@@ -61,21 +65,34 @@ public final class ParallelCapacityBudgetGameTests {
         fixture.output().inventory().setStackInSlot(slot, new ItemStack(Items.IRON_INGOT, 54));
       }
       fixture.output().inventory().setStackInSlot(0, namedIron(54));
-      var definition = definition(helper, List.of(itemRow(helper, namedIron(1), 2, true),
-          itemRow(helper, namedIron(1), 4, false)), List.of());
+      var definition = definition(
+          helper,
+          List.of(itemRow(helper, namedIron(1), 2, true), itemRow(helper, namedIron(1), 4, false)),
+          List.of());
       var plan = plan(fixture, definition);
       var before = image(fixture);
-      helper.assertTrue(outputLimit(helper, fixture, plan, before) == 2,
+      helper.assertTrue(
+          outputLimit(helper, fixture, plan, before) == 2,
           "Item bound mixed plain components into exact output space or multiplied its fixed row");
       for (int repeat = 0; repeat < 16; repeat++) {
         var cached = plan.prepareOutputLimit(0);
-        helper.assertTrue(cached.complete() && cached.maximum() == 2 && cached.workUsed() == 0,
+        helper.assertTrue(
+            cached.complete() && cached.maximum() == 2 && cached.workUsed() == 0,
             "Completed Item output bound did not answer from its existing plan cache");
       }
       var candidate = plan.recipe();
-      var other = new RecipeCandidate<>(candidate.id() + "/other", 0, candidate.inputs(),
-          candidate.outputs().stream().map(row -> new RecipeCandidate.Output<>(
-              row.key().withSelector("other"), row.count(), row.parallelUnaffected(), row.ignoreOutputCheck())).toList());
+      var other = new RecipeCandidate<>(
+          candidate.id() + "/other",
+          0,
+          candidate.inputs(),
+          candidate.outputs().stream()
+              .map(
+                  row -> new RecipeCandidate.Output<>(
+                      row.key().withSelector("other"),
+                      row.count(),
+                      row.parallelUnaffected(),
+                      row.ignoreOutputCheck()))
+              .toList());
       var otherSelector = new RecipeItemOutputLimit(plan.source(), other, true);
       finishItemLimit(helper, fixture, before, otherSelector);
       helper.assertTrue(otherSelector.maximum() == 0, "An unrelated output selector borrowed feed capacity");
@@ -85,13 +102,19 @@ public final class ParallelCapacityBudgetGameTests {
         fixture.output().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
       }
       fixture.output().inventory().setStackInSlot(fixture.output().inventory().getSlots() - 1, ItemStack.EMPTY);
-      var shared = definition(helper, List.of(itemRow(helper, new ItemStack(Items.IRON_INGOT), 40, false),
-          itemRow(helper, new ItemStack(Items.GOLD_INGOT), 40, false)), List.of());
+      var shared = definition(
+          helper,
+          List.of(
+              itemRow(helper, new ItemStack(Items.IRON_INGOT), 40, false),
+              itemRow(helper, new ItemStack(Items.GOLD_INGOT), 40, false)),
+          List.of());
       var sharedPlan = plan(fixture, shared);
       var sharedBefore = image(fixture);
-      helper.assertTrue(outputLimit(helper, fixture, sharedPlan, sharedBefore) == 1,
+      helper.assertTrue(
+          outputLimit(helper, fixture, sharedPlan, sharedBefore) == 1,
           "Coarse per-key capacity should retain the candidate that shares one empty slot");
-      helper.assertTrue(parallelLimit(helper, fixture, sharedPlan, shared, 1, sharedBefore) == 0,
+      helper.assertTrue(
+          parallelLimit(helper, fixture, sharedPlan, shared, 1, sharedBefore) == 0,
           "Coarse output capacity bypassed the exact two-key/one-empty-slot admission gate");
       helper.succeed();
     });
@@ -105,13 +128,14 @@ public final class ParallelCapacityBudgetGameTests {
       var before = image(fixture);
       var ordinary = new RecipeFluidInputLimit(ticket, definition, 8, true);
       finishFluidLimit(helper, fixture, before, ordinary);
-      helper.assertTrue(ordinary.maximum() == 2,
+      helper.assertTrue(
+          ordinary.maximum() == 2,
           "Ordinary Fluid bound lost 3+4 exact feed stock, mixed named/other stock, or multiplied fixed rows");
       var factory = new RecipeFluidInputLimit(ticket, definition, 8, false);
       finishFluidLimit(helper, fixture, before, factory);
-      helper.assertTrue(factory.maximum() == 1,
-          "Independent factory runs shared the fixed-per-run Fluid row");
-      helper.assertTrue(factory.advance(0) == 0 && factory.advance(1) == 0 && factory.maximum() == 1,
+      helper.assertTrue(factory.maximum() == 1, "Independent factory runs shared the fixed-per-run Fluid row");
+      helper.assertTrue(
+          factory.advance(0) == 0 && factory.advance(1) == 0 && factory.maximum() == 1,
           "Completed Fluid capacity repeated captured-port work");
       assertUnchanged(helper, fixture, before);
       helper.succeed();
@@ -126,14 +150,18 @@ public final class ParallelCapacityBudgetGameTests {
       var key = plan.recipe().outputs().getFirst().key();
       var before = image(fixture);
       for (boolean fixed : List.of(false, true)) {
-        var candidate = RecipeCandidate.outputOnly("mmcece_test:capacity_beyond_long/" + fixed,
-            List.of(new RecipeCandidate.Output<>(key, Long.MAX_VALUE, fixed),
+        var candidate = RecipeCandidate.outputOnly(
+            "mmcece_test:capacity_beyond_long/" + fixed,
+            List.of(
+                new RecipeCandidate.Output<>(key, Long.MAX_VALUE, fixed),
                 new RecipeCandidate.Output<>(key, 1, fixed)));
         var limit = new RecipeItemOutputLimit(plan.source(), candidate, true);
         finishItemLimit(helper, fixture, before, limit);
-        helper.assertTrue(limit.maximum() == 0,
+        helper.assertTrue(
+            limit.maximum() == 0,
             "An exact output demand above long range overflowed or admitted finite output space");
-        helper.assertTrue(limit.advance(0) == 0 && limit.advance(1) == 0 && limit.maximum() == 0,
+        helper.assertTrue(
+            limit.advance(0) == 0 && limit.advance(1) == 0 && limit.maximum() == 0,
             "Completed overlong output capacity repeated its captured work");
       }
       assertUnchanged(helper, fixture, before);
@@ -148,18 +176,18 @@ public final class ParallelCapacityBudgetGameTests {
         fixture.output().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
       }
       fixture.output().inventory().setStackInSlot(0, namedIron(54));
-      var definition = definition(helper, List.of(itemRow(helper, namedIron(1), 2, true),
-          itemRow(helper, namedIron(1), 4, false)), List.of());
+      var definition = definition(
+          helper,
+          List.of(itemRow(helper, namedIron(1), 2, true), itemRow(helper, namedIron(1), 4, false)),
+          List.of());
       var plan = plan(fixture, definition);
       var before = image(fixture);
       var ordinary = new RecipeItemOutputLimit(plan.source(), plan.recipe(), true);
       finishItemLimit(helper, fixture, before, ordinary);
-      helper.assertTrue(ordinary.maximum() == 2,
-          "Ordinary aggregate output bound multiplied its fixed output row");
+      helper.assertTrue(ordinary.maximum() == 2, "Ordinary aggregate output bound multiplied its fixed output row");
       var factory = new RecipeItemOutputLimit(plan.source(), plan.recipe(), false);
       finishItemLimit(helper, fixture, before, factory);
-      helper.assertTrue(factory.maximum() == 1,
-          "Independent factory runs shared a fixed-per-run output row");
+      helper.assertTrue(factory.maximum() == 1, "Independent factory runs shared a fixed-per-run output row");
       assertUnchanged(helper, fixture, before);
       helper.succeed();
     });
@@ -169,17 +197,27 @@ public final class ParallelCapacityBudgetGameTests {
   public static void item_output_capacity_captures_slots_once_for_all_exact_keys(GameTestHelper helper) {
     withFixture(helper, "item_output_bus_ludicrous", fixture -> {
       var registries = helper.getLevel().registryAccess();
-      var stacks = List.of(new ItemStack(Items.IRON_INGOT), namedIron(1), new ItemStack(Items.GOLD_INGOT),
-          new ItemStack(Items.COPPER_INGOT), new ItemStack(Items.REDSTONE), new ItemStack(Items.COAL),
-          new ItemStack(Items.DIAMOND), new ItemStack(Items.EMERALD), new ItemStack(Items.LAPIS_LAZULI),
-          new ItemStack(Items.AMETHYST_SHARD), new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.WOODEN_PICKAXE));
+      var stacks = List.of(
+          new ItemStack(Items.IRON_INGOT),
+          namedIron(1),
+          new ItemStack(Items.GOLD_INGOT),
+          new ItemStack(Items.COPPER_INGOT),
+          new ItemStack(Items.REDSTONE),
+          new ItemStack(Items.COAL),
+          new ItemStack(Items.DIAMOND),
+          new ItemStack(Items.EMERALD),
+          new ItemStack(Items.LAPIS_LAZULI),
+          new ItemStack(Items.AMETHYST_SHARD),
+          new ItemStack(Items.IRON_PICKAXE),
+          new ItemStack(Items.WOODEN_PICKAXE));
       var keys = stacks.stream().map(stack -> ItemResourceKey.of(stack, registries).withSelector("feed")).toList();
       var random = new Random(12062026L);
       for (int sample = 0; sample < 20; sample++) {
         int slots = fixture.output().inventory().getSlots();
         for (int slot = 0; slot < slots; slot++) {
           var stack = stacks.get(random.nextInt(stacks.size()));
-          fixture.output().inventory().setStackInSlot(slot,
+          fixture.output().inventory().setStackInSlot(
+              slot,
               slot >= slots / 2 ? ItemStack.EMPTY : stack.copyWithCount(1 + random.nextInt(stack.getMaxStackSize())));
         }
         var rows = new ArrayList<RecipeCandidate.Output<ItemResourceKey>>();
@@ -196,8 +234,9 @@ public final class ParallelCapacityBudgetGameTests {
             for (int slot = 0; slot < slots; slot++) {
               var stack = fixture.output().inventory().getStackInSlot(slot);
               if (stack.isEmpty() || key.matches(stack)) {
-                capacity += Math.max(0, Math.min(fixture.output().inventory().getSlotLimit(slot), key.maxStackSize())
-                    - stack.getCount());
+                capacity += Math.max(
+                    0,
+                    Math.min(fixture.output().inventory().getSlotLimit(slot), key.maxStackSize()) - stack.getCount());
               }
             }
             long fixed = 0;
@@ -222,10 +261,12 @@ public final class ParallelCapacityBudgetGameTests {
             work++;
             assertUnchanged(helper, fixture, before);
           }
-          helper.assertTrue(limit.complete() && limit.maximum() == expected,
+          helper.assertTrue(
+              limit.complete() && limit.maximum() == expected,
               "Indexed capacity differs from the independent per-key physical-slot reference");
           int ceiling = rows.size() + ticket.ports().size() + slots + keys.size() * 6 + 8;
-          helper.assertTrue(work <= ceiling,
+          helper.assertTrue(
+              work <= ceiling,
               "Output capacity repeated a physical-slot scan for each output key: " + work + " > " + ceiling);
         }
       }
@@ -239,15 +280,19 @@ public final class ParallelCapacityBudgetGameTests {
       var definition = fluidDefinition(helper);
       var plan = plan(fixture, definition);
       var before = image(fixture);
-      helper.assertTrue(plan.prepareParallel(definition, 8, 0) < 0 && plan.parallelBudgetRemaining() == 0,
+      helper.assertTrue(
+          plan.prepareParallel(definition, 8, 0) < 0 && plan.parallelBudgetRemaining() == 0,
           "Zero work turned incomplete parallel capacity into a shortage or admission");
-      helper.assertTrue(plan.prepareParallel(definition, 8, 1) < 0 && plan.parallelBudgetRemaining() == 0,
+      helper.assertTrue(
+          plan.prepareParallel(definition, 8, 1) < 0 && plan.parallelBudgetRemaining() == 0,
           "The first capacity work failed to leave real parallel admission pending");
       long capturedTick = helper.getLevel().getGameTime();
       helper.runAfterDelay(1, () -> {
-        helper.assertTrue(helper.getLevel().getGameTime() > capturedTick,
+        helper.assertTrue(
+            helper.getLevel().getGameTime() > capturedTick,
             "Parallel capacity did not cross an actual game tick before resuming");
-        helper.assertTrue(parallelLimit(helper, fixture, plan, definition, 8, before) == 2,
+        helper.assertTrue(
+            parallelLimit(helper, fixture, plan, definition, 8, before) == 2,
             "Real ordinary parallel admission changed the exact Fluid maximum after yielding");
         helper.succeed();
       });
@@ -259,7 +304,8 @@ public final class ParallelCapacityBudgetGameTests {
     withFixture(helper, fixture -> {
       var definition = fluidDefinition(helper);
       var plan = plan(fixture, definition);
-      helper.assertTrue(plan.prepareParallel(definition, 8, 1) < 0,
+      helper.assertTrue(
+          plan.prepareParallel(definition, 8, 1) < 0,
           "The stamp fixture did not leave capacity preparation pending");
       fixture.fluids().getFirst().fluidTank().setFluid(new FluidStack(Fluids.WATER, 2));
       var changed = image(fixture);
@@ -277,7 +323,8 @@ public final class ParallelCapacityBudgetGameTests {
 
   private static int outputLimit(GameTestHelper helper, Fixture fixture, RecipeStartPlan plan, Image before) {
     var result = plan.prepareOutputLimit(0);
-    helper.assertTrue(!result.complete() && result.maximum() == 0 && result.workUsed() == 0,
+    helper.assertTrue(
+        !result.complete() && result.maximum() == 0 && result.workUsed() == 0,
         "Zero work exposed an unproved Item output maximum");
     for (int visit = 0; !result.complete() && visit < 8192; visit++) {
       helper.assertTrue(result.maximum() == 0, "Pending Item bound exposed a partial maximum");
@@ -312,7 +359,8 @@ public final class ParallelCapacityBudgetGameTests {
     int result = -1;
     for (int visit = 0; result < 0 && visit < 8192; visit++) {
       result = plan.prepareParallel(definition, request, 1);
-      helper.assertTrue(plan.parallelBudgetRemaining() >= 0 && plan.parallelBudgetRemaining() <= 1,
+      helper.assertTrue(
+          plan.parallelBudgetRemaining() >= 0 && plan.parallelBudgetRemaining() <= 1,
           "Parallel admission reopened a nested capacity/planner work allowance");
       assertUnchanged(helper, fixture, before);
     }
@@ -324,8 +372,13 @@ public final class ParallelCapacityBudgetGameTests {
   private static RecipeStartPlan plan(Fixture fixture, MachineRecipe definition) {
     var ticket = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
     var candidate = definition.compile(RECIPE, ticket.level().registryAccess());
-    var catalog = RecipeCatalog.fromDefinitions(MACHINE, List.of(candidate), Map.of(RECIPE.toString(), definition),
-        () -> true, null, List.of());
+    var catalog = RecipeCatalog.fromDefinitions(
+        MACHINE,
+        List.of(candidate),
+        Map.of(RECIPE.toString(), definition),
+        () -> true,
+        null,
+        List.of());
 
     return RecipeStartPlan.prepared(ticket, catalog, candidate, List.of(), List.of(), 918273, null);
   }
@@ -356,14 +409,14 @@ public final class ParallelCapacityBudgetGameTests {
       json.add("fluid_inputs", fluidRows);
     }
 
-    return MachineRecipe.CODEC.codec().parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE),
-        json).getOrThrow();
+    return RecipeTestDefinitions.compile(json, helper.getLevel().registryAccess());
   }
 
   private static JsonObject itemRow(GameTestHelper helper, ItemStack stack, long amount, boolean fixed) {
     var row = new JsonObject();
-    var encoded = ItemStack.CODEC.encodeStart(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE),
-        stack).getOrThrow().getAsJsonObject();
+    var encoded = ItemStack.CODEC
+        .encodeStart(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), stack)
+        .getOrThrow().getAsJsonObject();
     encoded.remove("count");
     row.add("stack", encoded);
     row.addProperty("amount", amount);
@@ -374,8 +427,9 @@ public final class ParallelCapacityBudgetGameTests {
   }
 
   private static JsonObject fluidRow(GameTestHelper helper, FluidStack stack, boolean fixed) {
-    var row = FluidStack.CODEC.encodeStart(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE),
-        stack).getOrThrow().getAsJsonObject();
+    var row = FluidStack.CODEC
+        .encodeStart(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), stack)
+        .getOrThrow().getAsJsonObject();
     row.addProperty("parallel_unaffected", fixed);
 
     return row;
@@ -419,15 +473,18 @@ public final class ParallelCapacityBudgetGameTests {
     var after = image(fixture);
     helper.assertTrue(before.revisions().equals(after.revisions()), "Read-only capacity changed a resource revision");
     for (int bus = 0; bus < before.items().size(); bus++) {
-      helper.assertTrue(before.items().get(bus).size() == after.items().get(bus).size(),
+      helper.assertTrue(
+          before.items().get(bus).size() == after.items().get(bus).size(),
           "Read-only capacity changed the physical bus size");
       for (int slot = 0; slot < before.items().get(bus).size(); slot++) {
-        helper.assertTrue(ItemStack.matches(before.items().get(bus).get(slot), after.items().get(bus).get(slot)),
+        helper.assertTrue(
+            ItemStack.matches(before.items().get(bus).get(slot), after.items().get(bus).get(slot)),
             "Read-only capacity changed an Item stack or its components");
       }
     }
     for (int tank = 0; tank < before.fluids().size(); tank++) {
-      helper.assertTrue(FluidStack.matches(before.fluids().get(tank), after.fluids().get(tank)),
+      helper.assertTrue(
+          FluidStack.matches(before.fluids().get(tank), after.fluids().get(tank)),
           "Read-only capacity changed a Fluid amount or its components");
     }
     helper.assertTrue(fixture.owner().runningRecipe().isEmpty(), "Read-only capacity installed a paid run");
@@ -440,16 +497,20 @@ public final class ParallelCapacityBudgetGameTests {
   private static void withFixture(GameTestHelper helper, String outputPort, Consumer<Fixture> test) {
     var level = helper.getLevel();
     var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-    level.setBlockAndUpdate(origin, MachineControllerBlock.withOrientation(
-        MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
-    level.setBlockAndUpdate(origin.offset(-1, 0, 1),
+    level.setBlockAndUpdate(
+        origin,
+        MachineControllerBlock
+            .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+    level.setBlockAndUpdate(
+        origin.offset(-1, 0, 1),
         MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
-    level.setBlockAndUpdate(origin.offset(1, 0, 1),
-        MachineRegistries.PORTS.get(outputPort).get().defaultBlockState());
+    level.setBlockAndUpdate(origin.offset(1, 0, 1), MachineRegistries.PORTS.get(outputPort).get().defaultBlockState());
     var fluids = new ArrayList<MachinePortBlockEntity>();
     for (var offset : FLUID_OFFSETS) {
       var position = origin.offset(offset[0], offset[1], offset[2]);
-      level.setBlockAndUpdate(position, MachineRegistries.PORTS.get("fluid_input_hatch_normal").get().defaultBlockState());
+      level.setBlockAndUpdate(
+          position,
+          MachineRegistries.PORTS.get("fluid_input_hatch_normal").get().defaultBlockState());
       fluids.add((MachinePortBlockEntity) level.getBlockEntity(position));
     }
     var owner = (MachineControllerBlockEntity) level.getBlockEntity(origin);

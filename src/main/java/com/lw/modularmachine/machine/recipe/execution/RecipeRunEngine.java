@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.structure.StructureRoles;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.api.component.ResourceType;
@@ -23,7 +24,6 @@ import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData.Phase;
 import com.lw.modularmachine.machine.upgrade.UpgradeStartCosts;
 import com.lw.modularmachine.machine.upgrade.UpgradeTickCosts.Status;
-import com.lw.modularmachine.machine.structure.StructureService;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -47,7 +47,7 @@ public final class RecipeRunEngine {
   private RecipeRunStatus status = RecipeRunStatus.IDLE;
   private Work work;
   private UUID bindingRun;
-  private StructureService.Registration binding;
+  private StructureRoles binding;
   private boolean compatible;
   private String warned;
 
@@ -438,10 +438,10 @@ public final class RecipeRunEngine {
         || controller.registration() != current) {
       return false;
     }
-    if (binding != current || !run.runId().equals(bindingRun)) {
-      binding = current;
+    if (binding != current.roles() || !run.runId().equals(bindingRun)) {
+      binding = current.roles();
       bindingRun = run.runId();
-      compatible = run.matchesBindings(current.pattern);
+      compatible = run.matchesBindings(current);
     }
     return compatible;
   }

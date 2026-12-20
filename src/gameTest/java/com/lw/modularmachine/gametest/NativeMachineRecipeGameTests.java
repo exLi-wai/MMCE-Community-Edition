@@ -1,5 +1,7 @@
 package com.lw.modularmachine.gametest;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
+import com.lw.modularmachine.machine.recipe.MachineRecipeFixtures;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
@@ -22,11 +24,9 @@ import com.mojang.serialization.JsonOps;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.DecoderException;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
-import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -36,7 +36,6 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.PackType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Recipe;
@@ -45,10 +44,8 @@ import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.Fluids;
-import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import org.apache.commons.io.FileUtils;
 
 @GameTestHolder("mmcece")
 @PrefixGameTestTemplate(false)
@@ -63,13 +60,28 @@ public final class NativeMachineRecipeGameTests {
         .getAsJsonObject();
   }
 
+  @GameTest(templateNamespace = "mmcece_typed_reload", template = "empty16")
+  public static void registered_serializer_rejects_data_pack_recipes(GameTestHelper helper) {
+    var ops = helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE);
+    var stored = decode(helper, root()).saveDefinition(helper.getLevel().registryAccess());
+    helper.assertTrue(
+        stored.getString("type").equals("mmcece:machine") && stored.getInt("duration") == 40,
+        "Internal execution state lost the type marker or duration");
+    helper.assertTrue(
+        Recipe.CODEC.parse(ops, root()).error().isPresent(),
+        "The registered serializer must not accept machine recipes from a resource pack");
+    helper.assertTrue(
+        Recipe.CODEC.encodeStart(ops, decode(helper, root())).error().isPresent(),
+        "The registered serializer must not export machine recipe declarations");
+    helper.succeed();
+  }
+
   private static MachineRecipe decode(GameTestHelper helper, JsonObject root) {
-    return (MachineRecipe) Recipe.CODEC
-        .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), root).getOrThrow();
+    return RecipeTestDefinitions.compile(root, helper.getLevel().registryAccess());
   }
 
   @GameTest(template = "empty16", timeoutTicks = 80)
-  public static void registered_json_codec_roundtrips_components_long_amounts_and_defensive_previews(GameTestHelper helper) {
+  public static void internal_definition_roundtrips_components_long_amounts_and_defensive_previews(GameTestHelper helper) {
     var root = root();
     root.addProperty("energy_per_tick", 128);
     root.add("fluid_per_tick", JsonParser.parseString("{\"id\":\"minecraft:water\",\"amount\":250}"));
@@ -87,10 +99,10 @@ public final class NativeMachineRecipeGameTests {
             .getOrThrow());
     root.getAsJsonArray("inputs").get(0).getAsJsonObject().addProperty("amount", Long.MAX_VALUE);
     var recipe = decode(helper, root);
-    var encoded = Recipe.CODEC
+    var encoded = MachineRecipe.CODEC.codec()
         .encodeStart(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), recipe)
         .getOrThrow();
-    var copy = (MachineRecipe) Recipe.CODEC
+    var copy = (MachineRecipe) MachineRecipe.CODEC.codec()
         .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), encoded).getOrThrow();
     helper.assertTrue(
         copy.inputs().getFirst().amount() == Long.MAX_VALUE
@@ -141,8 +153,9 @@ public final class NativeMachineRecipeGameTests {
     cases.add(overflow);
     for (var bad : cases) {
       helper.assertTrue(
-          Recipe.CODEC.parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), bad)
-              .error().isPresent(),
+          MachineRecipe.CODEC.codec()
+              .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), bad).error()
+              .isPresent(),
           "Invalid native definition accepted: " + bad);
     }
     helper.succeed();
@@ -414,7 +427,8 @@ public final class NativeMachineRecipeGameTests {
       manager.replaceRecipes(changed);
       helper.assertTrue(MachineRecipeService.catalogFor(factory).isEmpty(), "A missing machine recipe was accepted");
       var ops = level.registryAccess().createSerializationContext(JsonOps.INSTANCE);
-      var copy = Recipe.CODEC.parse(ops, Recipe.CODEC.encodeStart(ops, recipe).getOrThrow()).getOrThrow();
+      var copy = MachineRecipe.CODEC.codec()
+          .parse(ops, MachineRecipe.CODEC.codec().encodeStart(ops, recipe).getOrThrow()).getOrThrow();
       changed.add(new RecipeHolder<>(recipeId, copy));
       manager.replaceRecipes(changed);
       helper.assertTrue(
@@ -450,21 +464,8 @@ public final class NativeMachineRecipeGameTests {
     var original = MachineRecipeService.catalogFor(controller).orElseThrow();
     var edited = id("mmcece/test_incremental_edit");
     var deleted = id("mmcece/test_incremental_delete");
-    var pack = Files.createTempDirectory(server.getWorldPath(LevelResource.DATAPACK_DIR), "mmcece-recipe-delta-");
     try {
-      int format = SharedConstants.getCurrentVersion().getPackVersion(PackType.SERVER_DATA);
-      Files.writeString(
-          pack.resolve("pack.mcmeta"),
-          "{\"pack\":{\"pack_format\":" + format + ",\"description\":\"MMCE recipe delta test\"}}");
-      var directory = Files.createDirectories(pack.resolve("data/mmcece/recipe/mmcece"));
-      var editedFile = directory.resolve("test_incremental_edit.json");
-      var deletedFile = directory.resolve("test_incremental_delete.json");
-      var recipe = root();
-      recipe.addProperty("machine", "mmcece:test_recipe_reentrant");
-      Files.writeString(editedFile, recipe.toString());
-      Files.writeString(deletedFile, recipe.toString());
-      repository.reload();
-      selected.add("file/" + pack.getFileName());
+      MachineRecipeFixtures.incrementalDuration = 40;
       server.reloadResources(selected).join();
 
       var afterAdd = MachineRecipeService
@@ -477,9 +478,7 @@ public final class NativeMachineRecipeGameTests {
               && server.getRecipeManager().byKey(deleted).isPresent(),
           "New recipes were not visible after reload");
 
-      recipe.addProperty("duration", 63);
-      Files.writeString(editedFile, recipe.toString());
-      Files.delete(deletedFile);
+      MachineRecipeFixtures.incrementalDuration = 63;
       server.reloadResources(selected).join();
 
       var afterChanges = MachineRecipeService
@@ -493,8 +492,7 @@ public final class NativeMachineRecipeGameTests {
               && server.getRecipeManager().byKey(deleted).isEmpty(),
           "Edited or deleted recipes remained in the old state after reload");
     } finally {
-      FileUtils.deleteDirectory(pack.toFile());
-      repository.reload();
+      MachineRecipeFixtures.incrementalDuration = 0;
       server.reloadResources(originalPacks).join();
     }
     helper.succeed();

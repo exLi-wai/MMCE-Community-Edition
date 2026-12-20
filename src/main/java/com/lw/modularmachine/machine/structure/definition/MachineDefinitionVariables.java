@@ -75,6 +75,23 @@ final class MachineDefinitionVariables {
     if (copy.has("parts") && copy.get("parts").isJsonArray()) {
       expandParts(copy.getAsJsonArray("parts"), source + ": $.parts", budget);
     }
+    if (copy.has("structure_modifiers") && copy.get("structure_modifiers").isJsonArray()) {
+      var groups = copy.getAsJsonArray("structure_modifiers");
+      for (int index = 0; index < groups.size(); index++) {
+        var group = groups.get(index);
+        if (group.isJsonObject()
+            && group.getAsJsonObject().has("parts")
+            && group.getAsJsonObject().get("parts").isJsonArray()) {
+          expandParts(
+              group.getAsJsonObject().getAsJsonArray("parts"),
+              source + ": $.structure_modifiers[" + index + "].parts",
+              budget);
+        }
+      }
+    }
+    if (copy.has("modifiers") && copy.get("modifiers").isJsonArray()) {
+      expandParts(copy.getAsJsonArray("modifiers"), source + ": $.modifiers", "elements", budget);
+    }
     var patterns = DynamicPatternDefinition.sources(copy, source + ": $");
     for (int patternIndex = 0; patternIndex < patterns.size(); patternIndex++) {
       var pattern = patterns.get(patternIndex);
@@ -90,21 +107,26 @@ final class MachineDefinitionVariables {
   }
 
   private void expandParts(JsonArray parts, String path, ExpansionBudget budget) {
+    expandParts(parts, path, "block", budget);
+  }
+
+  private void expandParts(JsonArray parts, String path, String field, ExpansionBudget budget) {
     for (int index = 0; index < parts.size(); index++) {
       if (!parts.get(index).isJsonObject()) {
         continue;
       }
       JsonObject part = parts.get(index).getAsJsonObject();
-      if (!part.has("block")) {
+      if (!part.has(field)) {
         continue;
       }
-      JsonElement block = part.get("block");
-      if (block.isJsonPrimitive() && block.getAsJsonPrimitive().isString() && values.containsKey(block.getAsString())) {
-        part.add("block", expandCandidates(block, path + "[" + index + "].block", budget));
-      } else if (block.isJsonArray()) {
-        part.add("block", expandCandidates(block, path + "[" + index + "].block", budget));
+      JsonElement block = part.get(field);
+      if (block.isJsonArray()
+          || block.isJsonPrimitive()
+              && block.getAsJsonPrimitive().isString()
+              && values.containsKey(block.getAsString())) {
+        part.add(field, expandCandidates(block, path + "[" + index + "]." + field, budget));
       } else if (!block.isJsonPrimitive() || !block.getAsJsonPrimitive().isString()) {
-        throw new JsonParseException(path + "[" + index + "].block must be a string or string array");
+        throw new JsonParseException(path + "[" + index + "]." + field + " must be a string or string array");
       } else {
         budget.take(path);
       }

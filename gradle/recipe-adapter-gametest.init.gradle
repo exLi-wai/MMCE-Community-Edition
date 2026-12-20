@@ -7,7 +7,7 @@ allprojects {
             configurations.named('localRuntime') {
                 withDependencies { dependencies ->
                     dependencies.removeAll { dependency ->
-                        dependency.group == 'curse.maven' && (dependency.name == 'apptt-1718689' || (!adapterResources && dependency.name == 'thaumaturge-1628024'))
+                        dependency.group == 'curse.maven' && dependency.name == 'apptt-1718689'
                     }
                 }
             }

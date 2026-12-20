@@ -1,12 +1,13 @@
 package com.lw.modularmachine.machine.structure.definition;
 
+import java.util.Set;
+import java.util.List;
 import com.lw.modularmachine.machine.structure.StructureScriptChecks;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
 import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
-import com.google.gson.JsonParser;
 import java.util.function.Supplier;
 
 /**
@@ -14,26 +15,47 @@ import java.util.function.Supplier;
  * capture.
  */
 public final class MachineDefinitionScripts {
-  public record Snapshot(
-      long generation,
-      Map<ResourceLocation, String> declarations,
-      Map<String, StructureScriptChecks.Condition> conditions,
-      Map<String, StructureModifierDefinition.Display> displays) {
-    public Snapshot {
-      declarations = Map.copyOf(declarations);
-      conditions = Map.copyOf(conditions);
-      displays = Map.copyOf(displays);
+  public record Declaration(
+      JsonObject structure,
+      Set<String> removed,
+      MachineSettings.Overrides settings,
+      List<StructureModifierDefinition.Group> groups) {
+    public Declaration {
+      structure = structure.deepCopy();
+      removed = Set.copyOf(removed);
+      groups = List.copyOf(groups);
+      java.util.Objects.requireNonNull(settings);
+    }
+
+    @Override
+    public JsonObject structure() {
+      return structure.deepCopy();
+    }
+
+    void apply(JsonObject root) {
+      removed.forEach(root::remove);
+      structure.entrySet().forEach(field -> root.add(field.getKey(), field.getValue().deepCopy()));
     }
   }
 
-  private static volatile Snapshot current = new Snapshot(0, Map.of(), Map.of(), Map.of());
+  public record Snapshot(
+      long generation,
+      Map<ResourceLocation, Declaration> declarations,
+      Map<String, StructureScriptChecks.Condition> conditions) {
+    public Snapshot {
+      declarations = Map.copyOf(declarations);
+      conditions = Map.copyOf(conditions);
+    }
+  }
+
+  private static volatile Snapshot current = new Snapshot(0, Map.of(), Map.of());
   private static final ThreadLocal<Snapshot> COMPILING = new ThreadLocal<>();
 
   private MachineDefinitionScripts() {
   }
 
-  public static synchronized void stage(Map<ResourceLocation, String> declarations, Map<String, StructureScriptChecks.Condition> conditions, Map<String, StructureModifierDefinition.Display> displays) {
-    current = new Snapshot(Math.incrementExact(current.generation()), declarations, conditions, displays);
+  public static synchronized void stage(Map<ResourceLocation, Declaration> declarations, Map<String, StructureScriptChecks.Condition> conditions) {
+    current = new Snapshot(Math.incrementExact(current.generation()), declarations, conditions);
   }
 
   public static Snapshot snapshot() {
@@ -52,18 +74,12 @@ public final class MachineDefinitionScripts {
       if (source == null || !source.isJsonObject()) {
         throw new IllegalArgumentException("Script machine requires a configuration definition: " + entry.getKey());
       }
-      applyPatch(source.getAsJsonObject(), entry.getValue());
+      entry.getValue().apply(source.getAsJsonObject());
     }
   }
 
-  private static void applyPatch(JsonObject root, String declaration) {
-    var patch = JsonParser.parseString(declaration).getAsJsonObject();
-    patch.getAsJsonArray("remove").forEach(field -> root.remove(field.getAsString()));
-    patch.getAsJsonObject("set").entrySet().forEach(field -> root.add(field.getKey(), field.getValue()));
-  }
-
   public static synchronized void clear() {
-    current = new Snapshot(Math.incrementExact(current.generation()), Map.of(), Map.of(), Map.of());
+    current = new Snapshot(Math.incrementExact(current.generation()), Map.of(), Map.of());
   }
 
   public static <T> T compile(Snapshot snapshot, Supplier<T> operation) {
@@ -80,13 +96,16 @@ public final class MachineDefinitionScripts {
     }
   }
 
-  static StructureModifierDefinition.Display display(String key) {
+  static MachineSettings.Overrides overrides(ResourceLocation id) {
     var snapshot = COMPILING.get();
-    var result = snapshot == null ? null : snapshot.displays().get(key);
-    if (result == null) {
-      throw new IllegalArgumentException("Unknown script modifier display " + key);
-    }
-    return result;
+    var declaration = snapshot == null ? null : snapshot.declarations().get(id);
+    return declaration == null ? MachineSettings.Overrides.EMPTY : declaration.settings();
+  }
+
+  static List<StructureModifierDefinition.Group> groups(ResourceLocation id) {
+    var snapshot = COMPILING.get();
+    var declaration = snapshot == null ? null : snapshot.declarations().get(id);
+    return declaration == null ? List.of() : declaration.groups();
   }
 
   public static void requireRegistered(ResourceLocation id) {

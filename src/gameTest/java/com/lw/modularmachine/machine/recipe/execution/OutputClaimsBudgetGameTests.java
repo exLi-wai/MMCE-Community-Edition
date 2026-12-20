@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
@@ -33,7 +33,10 @@ import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Real Finish callers retain paid identities and delay notifications through declaration capture. */
+/**
+ * Real Finish callers retain paid identities and delay notifications through
+ * declaration capture.
+ */
 @GameTestHolder("mmcece_output_claims_budgeted")
 @PrefixGameTestTemplate(false)
 public final class OutputClaimsBudgetGameTests {
@@ -82,7 +85,7 @@ public final class OutputClaimsBudgetGameTests {
       var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
       input.inventory().setStackInSlot(0, ItemStack.EMPTY);
       var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(1, 0, 1));
-      var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+      var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
           {"machine":"mmcece:test_recipe_resources","duration":1,
            "inputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}],
            "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}]}
@@ -90,8 +93,17 @@ public final class OutputClaimsBudgetGameTests {
       var runs = new ArrayList<FrozenRecipeRun>();
       long now = helper.getLevel().getGameTime();
       for (int index = 0; index < count; index++) {
-        var run = FrozenRecipeFactory.freeze(RECIPE, recipe, ticket.definitionEpoch(), helper.getLevel().registryAccess(),
-            ticket.ports(), now - 2, UpgradeSnapshot.identity(0), InputGroup.SHARED, 1, Map.of());
+        var run = FrozenRecipeFactory.freeze(
+            RECIPE,
+            recipe,
+            ticket.definitionEpoch(),
+            helper.getLevel().registryAccess(),
+            ticket.ports(),
+            now - 2,
+            UpgradeSnapshot.identity(0),
+            InputGroup.SHARED,
+            1,
+            Map.of());
         runs.add(run.advanced(now - 1).finished());
       }
       var notifications = new int[2];
@@ -122,13 +134,15 @@ public final class OutputClaimsBudgetGameTests {
           verifyNoReplay(helper, fixture, 0);
           return;
         }
-        helper.assertTrue(runs.stream().map(FrozenRecipeRun::runId).toList().equals(fixture.runs())
+        helper.assertTrue(
+            runs.stream().map(FrozenRecipeRun::runId).toList().equals(fixture.runs())
                 && runs.stream().allMatch(FrozenRecipeRun::pendingOutput),
             "Budgeted declaration capture replaced, advanced or partially removed a paid run");
         assertResult(helper, fixture, 0, 0);
-        boolean planning = fixture.owner() instanceof FactoryControllerBlockEntity factory
-            ? factory.scheduler().channel(THREAD).reason() == FactoryThreadState.Reason.OUTPUT_PLANNING
-            : ((MachineControllerBlockEntity) fixture.owner()).recipeRunStatus() == RecipeRunStatus.OUTPUT_PLANNING;
+        boolean planning = fixture.owner() instanceof FactoryControllerBlockEntity factory ? factory.scheduler()
+            .channel(THREAD)
+            .reason() == FactoryThreadState.Reason.OUTPUT_PLANNING : ((MachineControllerBlockEntity) fixture.owner())
+                .recipeRunStatus() == RecipeRunStatus.OUTPUT_PLANNING;
         helper.assertTrue(visits < 600, "The one-work Finish capture failed to resume");
         poll(helper, fixture, visits + 1, waits + (planning ? 1 : 0));
       } catch (RuntimeException | AssertionError failure) {
@@ -160,22 +174,35 @@ public final class OutputClaimsBudgetGameTests {
       helper.assertTrue(stack.isEmpty() || stack.is(Items.STONE), "Finish selected a different item key");
       found += stack.getCount();
     }
-    helper.assertTrue(found == expected && fixture.notifications()[0] == notifications
+    helper.assertTrue(
+        found == expected
+            && fixture.notifications()[0] == notifications
             && fixture.notifications()[1] == (notifications == 0 ? 0 : fixture.runs().size()),
         "Outputs and resolve-after notifications did not share one complete commit");
   }
 
   private static List<FrozenRecipeRun> currentRuns(StructureService.StructureSubject owner) {
-    return owner instanceof FactoryControllerBlockEntity factory ? factory.runSet(THREAD).runs()
-        : ((MachineControllerBlockEntity) owner).runningRecipe().stream().toList();
+    return owner instanceof FactoryControllerBlockEntity factory ? factory.runSet(THREAD)
+        .runs() : ((MachineControllerBlockEntity) owner).runningRecipe().stream().toList();
   }
 
   private static void install(GameTestHelper helper, StructureService.StructureSubject owner, List<FrozenRecipeRun> runs) {
     var saved = new CompoundTag();
     if (owner instanceof FactoryControllerBlockEntity factory) {
-      factory.threadConfiguration().replaceThreads(List.of(new FactoryThreadState(
-          THREAD, MACHINE, RECIPE, true, 0, runs.size(), 0, FactoryThreadState.State.IDLE,
-          FactoryThreadState.Reason.NONE, 0, new UpgradeSnapshot(0, runs.size(), 1, 1, 1, 1, 1, 1))));
+      factory.threadConfiguration().replaceThreads(
+          List.of(
+              new FactoryThreadState(
+                  THREAD,
+                  MACHINE,
+                  RECIPE,
+                  true,
+                  0,
+                  runs.size(),
+                  0,
+                  FactoryThreadState.State.IDLE,
+                  FactoryThreadState.Reason.NONE,
+                  0,
+                  new UpgradeSnapshot(0, runs.size(), 1, 1, 1, 1, 1, 1))));
       var entry = new CompoundTag();
       entry.putString("thread", THREAD);
       entry.put("set", FactoryRunSetCodec.write(FactoryRunSet.ofRuns(runs)));
@@ -189,6 +216,10 @@ public final class OutputClaimsBudgetGameTests {
     }
   }
 
-  private record Fixture(StructureService.StructureSubject owner, MachinePortBlockEntity output, List<UUID> runs, int[] notifications) {
+  private record Fixture(
+      StructureService.StructureSubject owner,
+      MachinePortBlockEntity output,
+      List<UUID> runs,
+      int[] notifications) {
   }
 }

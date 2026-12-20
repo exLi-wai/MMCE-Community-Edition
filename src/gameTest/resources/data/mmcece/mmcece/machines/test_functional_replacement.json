@@ -1,0 +1,17 @@
+{
+  "interfaces": [{"id": "dial"}],
+  "parts": [
+    {"part_id": "slot", "offset": [1,0,0], "block": "minecraft:stone"},
+    {"part_id": "key", "offset": [2,0,0], "block": ["minecraft:stone", "minecraft:gold_block"]}
+  ],
+  "structure_modifiers": [
+    {"id":"bus","parts":[{"part_id":"slot","block":"item_input","selector":"feed"},{"part_id":"key","block":"minecraft:gold_block"}],"modifiers":[]},
+    {"id":"exact","parts":[{"part_id":"slot","block":"mmcece:item_input_bus_normal","selector":"feed"},{"part_id":"key","block":"minecraft:gold_block"}],"modifiers":[]},
+    {"id":"weather","parts":[{"part_id":"slot","block":"mmcece:environment_hatch"}],"modifiers":[]},
+    {"id":"weather_again","parts":[{"part_id":"slot","block":"mmcece:environment_hatch"}],"modifiers":[]},
+    {"id":"hardware","parts":[{"part_id":"slot","block":["mmcece:parallel_controller_normal","mmcece:upgrade_bus_normal","mmcece:me_pattern_provider","mmcece:me_pattern_mirror"]}],"modifiers":[]},
+    {"id":"hardware_again","parts":[{"part_id":"slot","block":["mmcece:parallel_controller_normal","mmcece:upgrade_bus_normal"]}],"modifiers":[]},
+    {"id":"routed","parts":[{"part_id":"slot","block":["mmcece:item_output_bus_normal","mmcece:heat_input_hatch"],"selector":"side"}],"modifiers":[]},
+    {"id":"interface","parts":[{"part_id":"slot","block":"mmcece:smart_interface","interface":"dial"}],"modifiers":[]}
+  ]
+}

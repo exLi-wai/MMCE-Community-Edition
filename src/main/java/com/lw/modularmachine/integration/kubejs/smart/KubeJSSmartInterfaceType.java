@@ -1,9 +1,7 @@
 package com.lw.modularmachine.integration.kubejs.smart;
 
 import dev.latvian.mods.rhino.util.HideFromJS;
-import com.google.gson.JsonObject;
 import com.lw.modularmachine.machine.smart.SmartInterfaceType;
-import com.google.gson.JsonArray;
 
 /**
  * Original chainable numerical interface declaration; machines capture values
@@ -11,12 +9,24 @@ import com.google.gson.JsonArray;
  */
 public final class KubeJSSmartInterfaceType {
   private final Thread owner = Thread.currentThread();
-  private final JsonObject declaration = new JsonObject();
+  private final String type;
+  private final double defaultValue;
+  private double minimum = -Double.MAX_VALUE, maximum = Double.MAX_VALUE;
+  private String header = "", valueLabel = "", footer = "", notEqualMessage = "", jeiTooltip = "";
+  private int priority, jeiTooltipArgs = 2;
 
   private KubeJSSmartInterfaceType(String type, double defaultValue) {
-    declaration.addProperty("id", type);
-    declaration.addProperty("default", defaultValue);
-    validate();
+    this.type = type;
+    this.defaultValue = defaultValue;
+    capture();
+  }
+
+  public KubeJSSmartInterfaceType setRange(double minimum, double maximum) {
+    mutable();
+    this.minimum = minimum;
+    this.maximum = maximum;
+    capture();
+    return this;
   }
 
   public static KubeJSSmartInterfaceType create(String type, double defaultValue) {
@@ -24,41 +34,44 @@ public final class KubeJSSmartInterfaceType {
   }
 
   public KubeJSSmartInterfaceType setHeaderInfo(String text) {
-    return text("header", text);
+    header = text(text);
+    return this;
   }
 
   public KubeJSSmartInterfaceType setValueInfo(String text) {
-    return text("value_label", text);
+    valueLabel = text(text);
+    return this;
   }
 
   public KubeJSSmartInterfaceType setFooterInfo(String text) {
-    return text("footer", text);
+    footer = text(text);
+    return this;
   }
 
   public KubeJSSmartInterfaceType setNotEqualMessage(String text) {
-    return text("not_equal_message", text);
+    notEqualMessage = text(text);
+    return this;
   }
 
   public KubeJSSmartInterfaceType setPriority(int priority) {
     mutable();
-    declaration.addProperty("priority", priority);
+    this.priority = priority;
     return this;
   }
 
   public KubeJSSmartInterfaceType setJeiTooltip(String text, int argsCount) {
-    text("jei_tooltip", text);
-    declaration.addProperty("jei_tooltip_args", argsCount);
-    validate();
+    jeiTooltip = text(text);
+    jeiTooltipArgs = argsCount;
+    capture();
     return this;
   }
 
-  private KubeJSSmartInterfaceType text(String name, String text) {
+  private String text(String text) {
     mutable();
     if (text == null || text.length() > 256) {
       throw new IllegalArgumentException("Smart interface text exceeds 256 characters");
     }
-    declaration.addProperty(name, text);
-    return this;
+    return text;
   }
 
   private void mutable() {
@@ -67,17 +80,20 @@ public final class KubeJSSmartInterfaceType {
     }
   }
 
-  private void validate() {
-    var values = new JsonArray();
-    values.add(declaration.deepCopy());
-    SmartInterfaceType.parse(values, "SmartInterfaceType");
-  }
-
-  /** Internal integration bridge; unavailable to scripts. */
   @HideFromJS
-  public JsonObject capture() {
+  public SmartInterfaceType capture() {
     mutable();
-    validate();
-    return declaration.deepCopy();
+    return new SmartInterfaceType(
+        type,
+        defaultValue,
+        minimum,
+        maximum,
+        header,
+        valueLabel,
+        footer,
+        priority,
+        notEqualMessage,
+        jeiTooltip,
+        jeiTooltipArgs);
   }
 }

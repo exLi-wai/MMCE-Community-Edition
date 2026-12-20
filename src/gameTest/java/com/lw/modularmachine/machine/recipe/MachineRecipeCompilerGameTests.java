@@ -3,7 +3,6 @@ package com.lw.modularmachine.machine.recipe;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
-import com.mojang.serialization.JsonOps;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -20,18 +19,28 @@ public final class MachineRecipeCompilerGameTests {
         {"type":"mmcece:machine","machine":"mmcece:test","duration":20,"inputs":[],"outputs":[],"laser_input":100,
          "modifiers":[{"target":"energy","io":"output","operation":"add","value":10}]}
         """).getAsJsonObject();
-    var ops = helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE);
-    var codec = MachineRecipe.CODEC.codec();
-    helper.assertValueEqual(codec.parse(ops, json).getOrThrow().energyOutputPerTick(), 10L, "FE/t with laser input");
+    var registries = helper.getLevel().registryAccess();
+    helper.assertValueEqual(
+        RecipeTestDefinitions.compile(json, registries).energyOutputPerTick(),
+        10L,
+        "FE/t with laser input");
 
     json.remove("laser_input");
     json.add("inputs", JsonParser.parseString("""
         [{"stack":{"id":"minecraft:coal"},"amount":1}]
         """));
-    helper.assertValueEqual(codec.parse(ops, json).getOrThrow().energyOutputPerTick(), 10L, "FE/t with item input");
+    helper.assertValueEqual(
+        RecipeTestDefinitions.compile(json, registries).energyOutputPerTick(),
+        10L,
+        "FE/t with item input");
 
     json.getAsJsonArray("modifiers").get(0).getAsJsonObject().addProperty("value", 0);
-    helper.assertTrue(codec.parse(ops, json).error().isPresent(), "A recipe still needs an effective output");
+    try {
+      RecipeTestDefinitions.compile(json, registries);
+      helper.fail("A recipe still needs an effective output");
+    } catch (IllegalArgumentException expected) {
+      helper.assertTrue(expected.getMessage().contains("input and output"), "Unexpected rejection");
+    }
     helper.succeed();
   }
 
@@ -48,11 +57,8 @@ public final class MachineRecipeCompilerGameTests {
                 """)
         .getAsJsonObject();
     var registries = helper.getLevel().registryAccess();
-    var declaration = MachineRecipeJson.decode(json, registries);
+    var declaration = RecipeTestDefinitions.decode(json, registries);
     var recipe = MachineRecipeCompiler.compile(declaration);
-    var exported = MachineRecipeJson.encode(declaration, registries);
-    var restored = MachineRecipeCompiler.compile(MachineRecipeJson.decode(exported, registries));
-    helper.assertTrue(recipe.sameDefinition(restored), "Data-pack export changed quantity bounds or catalyst flags");
     var ops = registries.createSerializationContext(NbtOps.INSTANCE);
     var encoded = MachineRecipe.CODEC.codec().encodeStart(ops, recipe).getOrThrow();
     helper.assertTrue(
@@ -70,7 +76,7 @@ public final class MachineRecipeCompilerGameTests {
           "per_tick":[{"chemical":"mekanism:hydrogen","amount":2147483648,"selector":"feed"}]},
          "modifiers":[{"target":"chemical","io":"input","operation":"add","value":1}]}
         """).getAsJsonObject();
-    var source = MachineRecipeJson.decode(json, helper.getLevel().registryAccess());
+    var source = RecipeTestDefinitions.decode(json, helper.getLevel().registryAccess());
     var chemical = MachineRecipeCompiler.compile(source).chemicals();
     helper.assertTrue(chemical.inputs().getFirst().amount() == 9007199254740994L, "Input modifier lost precision");
     helper.assertTrue(chemical.perTick().getFirst().amount() == 2147483649L, "Per-tick input lost precision");
@@ -89,7 +95,7 @@ public final class MachineRecipeCompilerGameTests {
          "ingredient_arrays":[{"alternatives":[{"resource":"item","item":{"id":"minecraft:iron_ore"},"amount":5,
          "min_amount":2,"max_amount":5,"chance":0.5}]}]}
         """).getAsJsonObject();
-    var source = MachineRecipeJson.decode(json, helper.getLevel().registryAccess());
+    var source = RecipeTestDefinitions.decode(json, helper.getLevel().registryAccess());
     var modifiers = List.of(
         new RecipeModifier(
             RecipeModifier.Target.ITEM,

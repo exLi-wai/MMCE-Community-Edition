@@ -1,7 +1,0 @@
-{
-  "type": "mmcece:machine",
-  "machine": "mmcece:test_recipe_lifecycle",
-  "duration": 8,
-  "inputs": [{"stack": {"id": "minecraft:gravel"}, "amount": 1}],
-  "outputs": [{"stack": {"id": "minecraft:iron_ingot"}, "amount": 70}]
-}

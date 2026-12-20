@@ -1,50 +1,23 @@
 package com.lw.modularmachine.machine.recipe;
 
-import com.google.gson.JsonElement;
+import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 import java.util.IdentityHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.function.LongFunction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeManager;
 
-/**
- * Reload-scoped declarations; integrations normalize their live maps at the
- * native apply barrier.
- */
+/** Internal declarations scoped to one prospective recipe manager. */
 public final class RecipeScriptSources {
   public static final long NO_CALLBACK_GENERATION = 0;
 
-  public record Snapshot(
-      Map<ResourceLocation, JsonElement> declarations,
-      Set<ResourceLocation> removedNativeIds,
-      Set<ResourceLocation> correctedStackPrototypes,
-      Set<ResourceLocation> skippedIds,
-      Map<ResourceLocation, ResourceLocation> skippedMachines,
-      Map<ResourceLocation, JsonElement> ordinaryFallbacks,
-      List<ResourceLocation> recipeOrder,
-      long callbackGeneration) {
-    private static final Snapshot EMPTY = new Snapshot(
-        Map.of(),
-        Set.of(),
-        Set.of(),
-        Set.of(),
-        Map.of(),
-        Map.of(),
-        List.of(),
-        NO_CALLBACK_GENERATION);
+  public record Snapshot(Map<ResourceLocation, MachineRecipeDeclaration> declarations, long callbackGeneration) {
+    private static final Snapshot EMPTY = new Snapshot(Map.of(), NO_CALLBACK_GENERATION);
 
     public Snapshot {
       declarations = Map.copyOf(declarations);
-      removedNativeIds = Set.copyOf(removedNativeIds);
-      correctedStackPrototypes = Set.copyOf(correctedStackPrototypes);
-      skippedIds = Set.copyOf(skippedIds);
-      skippedMachines = Map.copyOf(skippedMachines);
-      ordinaryFallbacks = Map.copyOf(ordinaryFallbacks);
-      recipeOrder = List.copyOf(recipeOrder);
     }
   }
 
@@ -64,7 +37,7 @@ public final class RecipeScriptSources {
    * Called by the platform recipe hook; no snapshot is taken before its recipe
    * event.
    */
-  public static synchronized void capture(RecipeManager manager, Function<ResourceLocation, JsonElement> selectedDeclaration, LongFunction<Snapshot> source, Runnable release) {
+  public static synchronized void capture(RecipeManager manager, Function<ResourceLocation, MachineRecipeDeclaration> selectedDeclaration, LongFunction<Snapshot> source, Runnable release) {
     Objects.requireNonNull(manager, "manager");
     Objects.requireNonNull(source, "source");
     var previous = CAPTURED.put(

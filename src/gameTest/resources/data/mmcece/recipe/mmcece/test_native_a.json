@@ -1,8 +1,0 @@
-{
-  "type": "mmcece:machine",
-  "machine": "mmcece:test_recipe_resources",
-  "priority": 100,
-  "duration": 40,
-  "inputs": [{"stack": {"id": "minecraft:dirt"}, "amount": 2}],
-  "outputs": [{"stack": {"id": "minecraft:iron_ingot"}, "amount": 1}]
-}

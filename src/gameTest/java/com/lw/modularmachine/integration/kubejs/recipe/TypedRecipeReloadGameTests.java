@@ -6,7 +6,6 @@ import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
-import dev.latvian.mods.kubejs.recipe.RecipesKubeEvent;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -34,7 +33,7 @@ public final class TypedRecipeReloadGameTests {
   private static final ResourceLocation WINNER = ResourceLocation.parse("mmcece_reload:winner");
   private static final ResourceLocation NATIVE = ResourceLocation.parse("mmcece:mmcece/test_missing_resource_energy");
   private static final ResourceLocation ORDINARY = ResourceLocation.parse("minecraft:stick");
-  private static final ResourceLocation REPLACED = ResourceLocation.parse("mmcece:mmcece/test_fluid_row_routes");
+  private static final ResourceLocation REPLACED = ResourceLocation.parse("mmcece_reload:replacement");
   private static final ResourceLocation CONDITIONAL = ResourceLocation.parse("mmcece_reload:disabled");
   private static final ResourceLocation EDITED = ResourceLocation.parse("mmcece_reload:edited");
   private static final ResourceLocation EDITED_DISABLED = ResourceLocation.parse("mmcece_reload:edited_disabled");
@@ -43,18 +42,6 @@ public final class TypedRecipeReloadGameTests {
   private static final Map<RecipeManager, Map<ResourceLocation, Integer>> EARLY_DURATIONS = Collections
       .synchronizedMap(new WeakHashMap<>());
   private static int generations;
-
-  /**
-   * Called during the KubeJS event, before Rhino wraps any of its added recipes.
-   */
-  public static int addedRecipeDuration(RecipesKubeEvent event, String id) {
-    for (var entry : event.addedRecipes) {
-      if (entry.getId().equals(id)) {
-        return entry.json.get("duration").getAsInt();
-      }
-    }
-    throw new IllegalArgumentException("Missing KubeJS recipe " + id);
-  }
 
   @SubscribeEvent
   public static void register(RegisterMachineRecipesEvent event) {
@@ -115,12 +102,9 @@ public final class TypedRecipeReloadGameTests {
     var guardedWinner = RecipePreparationHandlers.has(MACHINE, WINNER, RecipePreparationEvents.Type.PRE_CHECK);
     var early = EARLY_DURATIONS.remove(server.getRecipeManager());
     helper.assertTrue(early != null, "The early reload listener must observe the installed manager");
-    helper.assertValueEqual(
-        early,
-        Map.of(WINNER, guardedWinner ? 41 : 42, EDITED, 80),
-        "Selected machine recipes visible immediately after RecipeManager.apply");
-    var durations = Map
-        .of(JAVA, generations, WINNER, guardedWinner ? 41 : 42, NATIVE, 20, ORDINARY, 31, REPLACED, 32, EDITED, 80);
+    helper.assertTrue(early.isEmpty(), "Typed declarations escaped before catalog staging");
+    helper.assertFalse(guardedWinner, "The earlier build leaked its handler");
+    var durations = Map.of(JAVA, generations, WINNER, 42, NATIVE, 20, ORDINARY, 31, REPLACED, 32, EDITED, 80);
     for (var entry : durations.entrySet()) {
       var id = entry.getKey();
       var recipe = MachineRecipeService.definition(server, id).orElseThrow();

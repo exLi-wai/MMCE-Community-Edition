@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
@@ -62,7 +62,7 @@ public final class PatternMatcherVectorGameTests {
   @GameTest(template = "empty16")
   public static void declarationProofRetainsOneWorkSlicesAndDistinguishesUnsupported(GameTestHelper helper) {
     var registries = helper.getLevel().registryAccess();
-    var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+    var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":5,
          "inputs":[{"ingredient":{"kind":"item","id":"minecraft:iron_ingot"},"amount":4}],
          "outputs":[{"stack":{"id":"minecraft:diamond"},"amount":1}]}
@@ -88,7 +88,7 @@ public final class PatternMatcherVectorGameTests {
     } finally {
       proof.close();
     }
-    var unsupported = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+    var unsupported = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":5,
          "inputs":[{"stack":{"id":"minecraft:iron_ingot"},"amount":2,"chance":0.5}],
          "outputs":[{"stack":{"id":"minecraft:diamond"},"amount":1}]}
@@ -116,7 +116,7 @@ public final class PatternMatcherVectorGameTests {
         Map.of(copper, 1L),
         Map.of(diamond, 1L));
     for (String members : List.of("[]", "[\"minecraft:air\"]", "[\"minecraft:air\",\"minecraft:iron_ingot\"]")) {
-      var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+      var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
           {"machine":"mmcece:test_recipe_resources","duration":5,
            "inputs":[{"stack":{"id":"minecraft:copper_ingot"},"amount":1},
                      {"ingredient":{"kind":"tag","id":"test:remainder","members":%s},"amount":2}],
@@ -172,7 +172,7 @@ public final class PatternMatcherVectorGameTests {
       lease.resolve(true);
     }
     provider.publishResourceChange();
-    var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+    var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":5,
          "inputs":[{"ingredient":{"kind":"item","id":"minecraft:iron_ingot"},"amount":2},
            {"stack":{"id":"minecraft:iron_pickaxe"},"amount":1}],
@@ -308,7 +308,7 @@ public final class PatternMatcherVectorGameTests {
       lease.resolve(true);
     }
     provider.independentItems().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 64));
-    var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+    var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":5,
          "inputs":[{"ingredient":{"kind":"item","id":"minecraft:iron_ingot"},"amount":4,"allocation":"mixed"}],
          "outputs":[{"stack":{"id":"minecraft:diamond"},"amount":1}]}

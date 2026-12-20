@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
@@ -53,17 +53,17 @@ public final class ResourceSearchContinuationGameTests {
     if (!List.of(System.getProperty("neoforge.enabledGameTestNamespaces", "").split(",")).contains(NAMESPACE)) {
       return;
     }
-    event.add(MAIN, MachineRecipeJson.decode(JsonParser.parseString("""
+    event.add(MAIN, RecipeTestDefinitions.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":5,"parallelized":false,"priority":1000,
          "inputs":[{"stack":{"id":"minecraft:quartz"},"amount":2}],
          "outputs":[{"stack":{"id":"minecraft:redstone"},"amount":1}]}
         """).getAsJsonObject(), event.registries()));
-    event.add(FALLBACK, MachineRecipeJson.decode(JsonParser.parseString("""
+    event.add(FALLBACK, RecipeTestDefinitions.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":5,"parallelized":false,"priority":999,
          "inputs":[{"stack":{"id":"minecraft:lapis_lazuli"},"amount":2}],
          "outputs":[{"stack":{"id":"minecraft:emerald"},"amount":1}]}
         """).getAsJsonObject(), event.registries()));
-    event.add(FLUID_ARRAY, MachineRecipeJson.decode(JsonParser.parseString("""
+    event.add(FLUID_ARRAY, RecipeTestDefinitions.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":5,"parallelized":false,"priority":998,
          "inputs":[],
          "ingredient_arrays":[{"alternatives":[
@@ -179,8 +179,7 @@ public final class ResourceSearchContinuationGameTests {
       boolean preselected = false;
       for (int visit = 0; visit < 512; visit++) {
         var result = scenario.unpaused(() -> search.advance(SEARCH_WORK));
-        if (result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED
-            && activeCandidateRecipeId(search) != null) {
+        if (result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED && activeCandidateRecipeId(search) != null) {
           preselected = true;
           break;
         }

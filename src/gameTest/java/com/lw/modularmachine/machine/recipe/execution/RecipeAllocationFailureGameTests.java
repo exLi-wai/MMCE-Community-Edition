@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
@@ -21,7 +22,6 @@ import com.lw.modularmachine.machine.recipe.search.RecipeSearchInvalidation;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.registry.MachineRegistries;
-import com.mojang.serialization.JsonOps;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -192,8 +192,7 @@ public final class RecipeAllocationFailureGameTests {
       source.add("inputs", JsonParser.parseString("""
           [{"stack":{"id":"minecraft:coal"},"amount":2}]
           """));
-      var definition = MachineRecipe.CODEC.codec()
-          .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), source).getOrThrow();
+      var definition = RecipeTestDefinitions.compile(source, helper.getLevel().registryAccess());
       var candidate = definition.compile(RECIPE, helper.getLevel().registryAccess());
       var catalog = RecipeCatalog.fromDefinitions(
           MACHINE,
@@ -351,8 +350,7 @@ public final class RecipeAllocationFailureGameTests {
       source.add("item_callbacks", JsonParser.parseString("""
           [{"io":"input","row":0,"modifiers":["test:dynamic_input"]}]
           """));
-      var definition = MachineRecipe.CODEC.codec()
-          .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), source).getOrThrow();
+      var definition = RecipeTestDefinitions.compile(source, helper.getLevel().registryAccess());
       var failure = failCursor(
           helper,
           RecipeItemPayments.beginSelectedAllocation(
@@ -623,8 +621,7 @@ public final class RecipeAllocationFailureGameTests {
     source.add("inputs", JsonParser.parseString("""
         [{"stack":{"id":"minecraft:coal"},"amount":2,"parallel_unaffected":true}]
         """));
-    var definition = MachineRecipe.CODEC.codec()
-        .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), source).getOrThrow();
+    var definition = RecipeTestDefinitions.compile(source, helper.getLevel().registryAccess());
     var candidate = definition.compile(RECIPE, helper.getLevel().registryAccess());
     var catalog = RecipeCatalog.fromDefinitions(
         MACHINE,
@@ -645,8 +642,7 @@ public final class RecipeAllocationFailureGameTests {
       settle(helper, original.owner());
       var ticket = RecipeExecutionTicket.captureForSearch(original.owner()).orElseThrow();
       var source = coalRecipeSource();
-      var definition = MachineRecipe.CODEC.codec()
-          .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), source).getOrThrow();
+      var definition = RecipeTestDefinitions.compile(source, helper.getLevel().registryAccess());
       var candidate = definition.compile(RECIPE, helper.getLevel().registryAccess());
       var catalog = RecipeCatalog.fromDefinitions(
           MACHINE,
@@ -681,8 +677,7 @@ public final class RecipeAllocationFailureGameTests {
       settle(helper, original.owner());
       var ticket = RecipeExecutionTicket.captureForSearch(original.owner()).orElseThrow();
       var source = boundedStaticToolRecipeSource(subsetConflict);
-      var definition = MachineRecipe.CODEC.codec()
-          .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), source).getOrThrow();
+      var definition = RecipeTestDefinitions.compile(source, helper.getLevel().registryAccess());
       var candidate = definition.compile(RECIPE, helper.getLevel().registryAccess());
       var catalog = RecipeCatalog.fromDefinitions(
           MACHINE,

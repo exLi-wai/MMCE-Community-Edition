@@ -1,15 +1,12 @@
 package com.lw.modularmachine.machine.recipe;
 
 import com.lw.modularmachine.machine.recipe.execution.RecipeIngredientArrayResolution;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -22,42 +19,21 @@ class IngredientArrayContractTest {
       0.5,
       false);
 
-  private static JsonObject recipe() {
-    return JsonParser.parseString("""
-        {"type":"mmcece:machine","machine":"mmcece:processor","duration":20,
-         "inputs":[],"outputs":[{"stack":{"id":"minecraft:iron_ingot"},"amount":1}],
-         "ingredient_arrays":[{"alternatives":[
-           {"resource":"item","item":{"id":"minecraft:iron_ore"},"amount":5},
-           {"resource":"item","item":{"id":"minecraft:raw_iron"},"amount":3}]}]}
-        """).getAsJsonObject();
-  }
-
   @Test
-  void requiredAlternativesCanSupplyTheOnlyInputButOptionalCatalystsCannot() {
-    var source = recipe();
-    assertDoesNotThrow(() -> MachineRecipeJson.validate(source));
-    source.getAsJsonArray("ingredient_arrays").get(0).getAsJsonObject().addProperty("optional", true);
-    assertThrows(RuntimeException.class, () -> MachineRecipeJson.validate(source));
-    source.addProperty("energy_per_tick", 1);
-    assertDoesNotThrow(() -> MachineRecipeJson.validate(source));
-  }
-
-  @Test
-  void mixedResourcesAndNonItemQuantityRangesAreRejected() {
-    var source = recipe();
-    var alternatives = source.getAsJsonArray("ingredient_arrays").get(0).getAsJsonObject()
-        .getAsJsonArray("alternatives");
-    alternatives
-        .set(1, JsonParser.parseString("{\"resource\":\"chemical\",\"chemical\":\"mekanism:hydrogen\",\"amount\":3}"));
+  void nonItemQuantityRangesAreRejected() {
     assertThrows(
         IllegalArgumentException.class,
-        () -> RecipeIngredientArrayResolution.validate(source.get("ingredient_arrays")));
-    alternatives.remove(0);
-    alternatives.get(0).getAsJsonObject().addProperty("min_amount", 1);
-    alternatives.get(0).getAsJsonObject().addProperty("max_amount", 3);
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> RecipeIngredientArrayResolution.validate(source.get("ingredient_arrays")));
+        () -> new IngredientArrayData.Choice(
+            "chemical",
+            Optional.empty(),
+            Optional.empty(),
+            Optional.of(ResourceLocation.parse("mekanism:hydrogen")),
+            3,
+            1,
+            Optional.empty(),
+            List.of(),
+            1,
+            3));
   }
 
   @Test
@@ -71,6 +47,9 @@ class IngredientArrayContractTest {
         1,
         Optional.empty(),
         List.of());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new IngredientArrayData.Group(List.of(choice), 1, false, "", false, List.of(), List.of(SPEED)));
     var catalyst = new IngredientArrayData.Group(
         List.of(choice),
         1,
@@ -86,17 +65,5 @@ class IngredientArrayContractTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> RecipeIngredientArrayResolution.selectedRules(required, new int[]{-1}));
-  }
-
-  @Test
-  void conditionalRulesCannotBeAttachedToRequiredGroups() {
-    var source = recipe();
-    source.getAsJsonArray("ingredient_arrays").get(0).getAsJsonObject().add(
-        "recipe_modifiers",
-        JsonParser
-            .parseString("[{\"target\":\"duration\",\"io\":\"input\",\"operation\":\"multiply\",\"value\":0.5}]"));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> RecipeIngredientArrayResolution.validate(source.get("ingredient_arrays")));
   }
 }

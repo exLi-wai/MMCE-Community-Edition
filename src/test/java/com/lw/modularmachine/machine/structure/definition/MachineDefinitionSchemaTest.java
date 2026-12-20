@@ -144,7 +144,7 @@ class MachineDefinitionSchemaTest {
     root.getAsJsonArray("parts").get(0).getAsJsonObject()
         .add("field", json("{\"name\":\"energy_stored\",\"min\":9,\"max\":20}"));
     root.add("operation", json("{\"type\":\"energy_transfer\",\"energy_per_tick\":128}"));
-    var definition = MachineDefinitionParser.parse(ID, root, EMPTY);
+    var definition = parse(root);
     assertSame(OrientationPolicy.HORIZONTAL, definition.orientationPolicy());
     assertEquals(0x1111, definition.allowedOrientationMask());
     assertEquals("offset:1,0,0", definition.parts().getFirst().id());
@@ -204,6 +204,142 @@ class MachineDefinitionSchemaTest {
     assertEquals(1, definition.factoryPreset().maximumExtraThreads());
     assertFalse(definition.factoryPreset().isCore("extra"));
     assertTrue(definition.factoryPreset().isCore("core"));
+  }
+
+  @Test
+  void machineSettingsUseFileValuesAndOnlyExplicitScriptOverrides() {
+    var root = json(PORTS);
+    root.addProperty("has_factory", true);
+    root.addProperty("parallelizable", false);
+    root.addProperty("requires_blueprint", true);
+    root.addProperty("prefix", "demo");
+    root.add("parallel", json("{\"internal\":2,\"maximum\":9}"));
+    root.add("factory", json("""
+        {"maximum_extra_threads":1,"threads":[{"id":"core","allowed_recipes":["mmcece:one"]}]}
+        """));
+    root.add("operation", json("{\"type\":\"energy_transfer\",\"energy_per_tick\":128}"));
+    root.add("interfaces", JsonParser.parseString("[{\"id\":\"heat\",\"default\":5}]"));
+    var loaded = parse(root);
+    assertTrue(loaded.hasFactory());
+    assertFalse(loaded.parallelizable());
+    assertTrue(loaded.requiresBlueprint());
+    assertEquals(9, loaded.maxParallelism());
+    assertEquals(2, loaded.maximumFactoryThreads());
+    assertEquals(128, loaded.energyPerTick());
+    assertTrue(loaded.interfaceTypes().containsKey("heat"));
+    var overrides = new MachineSettings.Overrides(
+        null,
+        0,
+        15,
+        null,
+        -1,
+        false,
+        List.of(),
+        List.of(),
+        Map.of(),
+        false,
+        null,
+        null,
+        null);
+    var declaration = new MachineDefinitionScripts.Declaration(new JsonObject(), Set.of(), overrides, List.of());
+    var scripts = new MachineDefinitionScripts.Snapshot(1, Map.of(ID, declaration), Map.of());
+    var updated = MachineDefinitionScripts.compile(scripts, () -> parse(root));
+    assertFalse(updated.parallelizable());
+    assertFalse(updated.requiresBlueprint());
+    assertEquals(15, updated.maxParallelism());
+    assertEquals(0, updated.internalParallelism());
+    assertEquals("demo", updated.prefix());
+    assertTrue(updated.factoryPreset().isCore("core"));
+    assertEquals(9, parse(root).maxParallelism());
+  }
+
+  @Test
+  void machineRolesAcceptLegacyNamesAndRejectAmbiguousOrInvalidSettings() {
+    var root = json(PORTS);
+    root.addProperty("has-factory", true);
+    root.addProperty("factory-only", true);
+    assertTrue(parse(root).factoryOnly());
+    assertTrue(parse(root).hasFactory());
+    root.addProperty("has_factory", true);
+    assertPath(root, "Use only one");
+    root.remove("has-factory");
+    root.addProperty("has_factory", "true");
+    assertPath(root, "$.has_factory");
+    root.remove("has_factory");
+    root.addProperty("parallelizable", 0);
+    assertPath(root, "$.parallelizable");
+  }
+
+  @Test
+  void structuresRejectRecipeDeclarations() {
+    for (var key : List.of("recipe_modifiers", "recipe_adapters")) {
+      var root = json(PORTS);
+      root.add(key, new JsonObject());
+      assertPath(root, "$." + key);
+    }
+  }
+
+  @Test
+  void structureBonusesCaptureVariablesAtNamedAndCoordinatePositions() {
+    var root = json("""
+        {"parts":[{"part_id":"shell","offset":[0,1,0],"block":"minecraft:stone"}],
+         "structure_modifiers":[{"id":"fast","parts":[{"part_id":"shell","block":"fast_blocks"}],
+           "modifiers":[{"target":"duration","io":"input","operation":"multiply","value":0.75}]}],
+         "modifiers":[{"x":0,"y":1,"z":0,"elements":["rich_blocks","minecraft:gold_block"],
+           "modifier":{"target":"modularmachinery:item","io":"output","operation":1,"multiplier":2}}]}
+        """);
+    var variables = MachineDefinitionVariables.parse(json("""
+        {"fast_blocks":"minecraft:iron_block","rich_blocks":["minecraft:gold_block","minecraft:diamond_block"]}
+        """), "bonuses.var.json");
+    var expanded = variables.expandParts(root, "machine.json");
+    var references = MachineDefinitionParser.blockReferences(Map.of(ID, expanded));
+    assertEquals(
+        List.of("minecraft:stone", "minecraft:iron_block", "minecraft:gold_block", "minecraft:diamond_block"),
+        references.stream().map(reference -> reference.id().toString()).toList());
+    var groups = StructureModifierJson.read(expanded, "$");
+    assertEquals(2, groups.size());
+    assertEquals(0.75, groups.getFirst().rules().getFirst().value());
+    var bonus = groups.getLast().rules().getFirst();
+    assertEquals("item", bonus.target().serialized());
+    assertEquals("output", bonus.io().serialized());
+    assertEquals("multiply", bonus.operation().serialized());
+    assertEquals(2.0, bonus.value());
+  }
+
+  @Test
+  void mixedPortAliasesIdentifyTheirSourceAfterVariableExpansion() {
+    var root = json("""
+        {"parts":[{"offset":[1,0,0],"block":"minecraft:stone"}],
+         "modifiers":[{"x":1,"y":0,"z":0,"elements":"inputs","modifiers":[]}],
+         "dynamic-patterns":[{"id":"line","maximum":1,"step":[1,0,0],"parts-start":[
+           {"offset":[2,0,0],"block":"inputs"}],"parts":[{"offset":[3,0,0],"block":"minecraft:stone"}]}]}
+        """);
+    var variables = MachineDefinitionVariables
+        .from(Map.of("inputs", List.of("mmcece:laser_input_hatch", "item_input")));
+    var expanded = variables.expandParts(root, "machine.json");
+    var coordinate = assertThrows(
+        JsonParseException.class,
+        () -> MachineDefinitionParser.blockReferences(Map.of(ID, expanded)));
+    assertTrue(coordinate.getMessage().contains("$.modifiers[0].elements[1]"), coordinate.getMessage());
+    expanded.remove("modifiers");
+    var dynamic = assertThrows(JsonParseException.class, () -> parse(expanded));
+    assertTrue(dynamic.getMessage().contains("$.dynamic-patterns[0].parts-start[0].block[1]"), dynamic.getMessage());
+  }
+
+  @Test
+  void coordinateBonusRejectsInvalidRulesAndMissingBlocks() {
+    var root = json(PORTS);
+    root.add("modifiers", JsonParser.parseString("""
+        [{"x":1,"y":0,"z":0,"elements":"minecraft:gold_block",
+          "modifier":{"target":"modularmachinery:item","io":"output","operation":2,"multiplier":2}}]
+        """));
+    assertPath(root, "$.modifiers[0].modifier.operation");
+    var group = root.getAsJsonArray("modifiers").get(0).getAsJsonObject();
+    group.getAsJsonObject("modifier").addProperty("operation", 1);
+    group.getAsJsonObject("modifier").add("multiplier", JsonParser.parseString("0.1234567890123456789"));
+    assertPath(root, "loses decimal precision");
+    group.remove("elements");
+    assertPath(root, "$.modifiers[0].elements");
   }
 
   @Test
@@ -336,7 +472,7 @@ class MachineDefinitionSchemaTest {
     assertPath(root, "$.parts[0].field");
     part.remove("field");
     root.add("operation", json("{\"type\":\"energy_transfer\",\"energy_per_tick\":0}"));
-    assertPath(root, "$.operation.energy_per_tick");
+    assertPath(root, "$.operation");
   }
 
   @Test

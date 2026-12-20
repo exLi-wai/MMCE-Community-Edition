@@ -48,7 +48,7 @@ public final class AdapterPreparationPublicationGameTests {
       for (var id : List.of(SOURCE, INTERMEDIATE, TARGET)) {
         machines.put(id, machine(id));
       }
-      var source = MachineRecipeJson.decode(JsonParser.parseString("""
+      var source = RecipeTestDefinitions.decode(JsonParser.parseString("""
           {"machine":"test:source","duration":20,
            "inputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}],
            "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}]}
@@ -58,9 +58,7 @@ public final class AdapterPreparationPublicationGameTests {
           machines,
           helper.getLevel().registryAccess(),
           RecipeAdapterTags.from(helper.getLevel().registryAccess()),
-          Map.of(ORIGINAL, source),
-          Set.of(),
-          Map.of());
+          Map.of(ORIGINAL, source));
       helper.assertValueEqual(generated.recipes().size(), 2, "Both actual machine copies are generated");
       var finalRecipe = generated.recipes().entrySet().stream()
           .filter(entry -> entry.getValue().machineId().equals(TARGET)).findFirst().orElseThrow().getKey();

@@ -28,8 +28,7 @@ import java.util.List;
 import net.minecraft.core.HolderLookup;
 
 /**
- * Common compilation of original declarations from data packs, Java and
- * scripts.
+ * Common compilation of Java and script declarations.
  */
 public final class MachineRecipeCompiler {
   private MachineRecipeCompiler() {
@@ -54,10 +53,7 @@ public final class MachineRecipeCompiler {
   }
 
   static MachineRecipe compile(MachineRecipeDeclaration source, List<RecipeModifier> inherited, boolean durationMultiplier, Defaults defaults) {
-    return compileResolved(source, inherited, durationMultiplier, defaults, Timing.DIRECT);
-  }
-
-  static MachineRecipe compileResolved(MachineRecipeDeclaration source, List<RecipeModifier> inherited, boolean durationMultiplier, Defaults defaults, Timing timing) {
+    var timing = Timing.DIRECT;
     var resources = canonicalResources(source.resources());
     var groups = source.ingredientArrays();
     var triggers = source.triggeredResources();
@@ -145,11 +141,8 @@ public final class MachineRecipeCompiler {
       groups = new IngredientArrayData(
           groups(groups.inputs(), Io.INPUT, modifiers),
           groups(groups.randomOutputs(), Io.OUTPUT, modifiers));
-      if (timing == Timing.DIRECT) {
-        timing = Timing.capture(triggers, source.duration(), duration);
-      }
+      timing = Timing.capture(triggers, source.duration(), duration);
       triggers = triggers(triggers, modifiers, source.duration(), duration);
-      RecipeTriggeredResources.validate(triggers, duration);
     }
     return MachineRecipe.effective(
         source,

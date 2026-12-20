@@ -98,7 +98,12 @@ final class EnergyTickPlanning {
   }
 
   private static Result pending() {
-    return new Result(true, EnergyOutputTransactions.prepared(EnergyOutputTransactions.Status.READY, null, List.of()), null, List.of(), InputStatus.NONE);
+    return new Result(
+        true,
+        EnergyOutputTransactions.prepared(EnergyOutputTransactions.Status.READY, null, List.of()),
+        null,
+        List.of(),
+        InputStatus.NONE);
   }
 
   private static Result stale() {
@@ -110,7 +115,14 @@ final class EnergyTickPlanning {
         InputStatus.STALE);
   }
 
-  private record PortImage(Object address, PortKind kind, String selector, long extractable, long receivable, long debit, long credit) {
+  private record PortImage(
+      Object address,
+      PortKind kind,
+      String selector,
+      long extractable,
+      long receivable,
+      long debit,
+      long credit) {
     private static PortImage capture(RecipePortSnapshot port) {
       return new PortImage(
           port.detachedPhysicalIdentity(),
@@ -198,7 +210,8 @@ final class EnergyTickPlanning {
     }
 
     private boolean needsStructure() {
-      return phase != Phase.RUNS && phase != Phase.DONE
+      return phase != Phase.RUNS
+          && phase != Phase.DONE
           && (!outputRequirements.isEmpty() || !inputRequirements.isEmpty());
     }
 
@@ -215,9 +228,8 @@ final class EnergyTickPlanning {
       if (!outputRequirements.isEmpty() && !inputRequirements.isEmpty()) {
         return RecipeResourceCapture.CaptureMode.ENERGY_IO;
       }
-      return outputRequirements.isEmpty()
-          ? RecipeResourceCapture.CaptureMode.ENERGY_INPUTS
-          : RecipeResourceCapture.CaptureMode.ENERGY_OUTPUTS;
+      return outputRequirements
+          .isEmpty() ? RecipeResourceCapture.CaptureMode.ENERGY_INPUTS : RecipeResourceCapture.CaptureMode.ENERGY_OUTPUTS;
     }
 
     private void attach(StructureService.StructureSubject owner, ServerLevel level, StructureService.Registration fresh) {
@@ -234,7 +246,8 @@ final class EnergyTickPlanning {
         structureRevision = fresh.verifier.revision();
         definitionEpoch = fresh.epoch();
         generation = fresh.generation();
-      } else if (registration == null || registration.get() != fresh
+      } else if (registration == null
+          || registration.get() != fresh
           || structureRevision != fresh.verifier.revision()
           || definitionEpoch != fresh.epoch()
           || generation != fresh.generation()) {
@@ -291,9 +304,8 @@ final class EnergyTickPlanning {
       imageMismatch = false;
       // A shortage must still cover the entire failed selector's demand. The
       // partial debit plan cannot prove failure after its empty ports are refilled.
-      validationInputRemaining = inputStatus == InputStatus.INSUFFICIENT
-          ? inputRequirements.get(inputSelectors.get(selectorIndex))
-          : 0;
+      validationInputRemaining = inputStatus == InputStatus.INSUFFICIENT ? inputRequirements
+          .get(inputSelectors.get(selectorIndex)) : 0;
     }
 
     @Override
@@ -407,7 +419,7 @@ final class EnergyTickPlanning {
         return false;
       }
       int index = indices.get(partScanIndex++);
-      var part = attachedRegistration.pattern.definition.parts().get(index);
+      var part = attachedRegistration.roles().part(index);
       var kind = part.rule().port();
       if (kind != null && captureMode().includes(kind)) {
         energyParts.add(index);
@@ -463,7 +475,7 @@ final class EnergyTickPlanning {
         return false;
       }
       int index = energyParts.get(portIndex);
-      var part = attachedRegistration.pattern.definition.parts().get(index);
+      var part = attachedRegistration.roles().part(index);
       var kind = part.rule().port();
       var position = attachedRegistration.pattern.position(index);
       if (tankIndex == 0 && !positions.add(position.immutable())) {
@@ -552,7 +564,8 @@ final class EnergyTickPlanning {
       }
       selectorIndex++;
       portIndex = 0;
-      remaining = selectorIndex < outputSelectors.size() ? outputRequirements.get(outputSelectors.get(selectorIndex)) : 0;
+      remaining = selectorIndex < outputSelectors.size() ? outputRequirements
+          .get(outputSelectors.get(selectorIndex)) : 0;
       found = false;
     }
 

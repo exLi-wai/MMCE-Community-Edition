@@ -17,7 +17,7 @@ public final class MachineRecipeRegistries {
       .register("machine", () -> new RecipeType<>() {
         @Override
         public String toString() {
-          return MachineRecipeJson.TYPE;
+          return MachineRecipe.TYPE_ID;
         }
       });
   public static final DeferredHolder<RecipeSerializer<?>, MachineRecipe.Serializer> ITEM_SERIALIZER = SERIALIZERS

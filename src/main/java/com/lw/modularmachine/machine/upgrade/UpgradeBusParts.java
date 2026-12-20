@@ -20,10 +20,9 @@ public record UpgradeBusParts(List<BlockPos> positions, Set<BlockPos> membership
 
   public static UpgradeBusParts compile(StructureService.Registration registration) {
     var positions = new ArrayList<BlockPos>();
-    for (int index = 0; index < registration.pattern.definition.parts().size(); index++) {
-      var rule = registration.pattern.definition.parts().get(index).rule();
-      if (rule.alternatives().stream().anyMatch(alternative -> alternative.block() instanceof UpgradeBusBlock)) {
-        positions.add(registration.pattern.position(index).immutable());
+    for (int index : registration.upgradeParts()) {
+      if (registration.roles().permits(index, UpgradeBusBlock.class::isInstance)) {
+        positions.add(registration.pattern.position(index));
       }
     }
 

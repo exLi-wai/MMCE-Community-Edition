@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.assembly;
 
+import com.lw.modularmachine.block.MachinePortBlock;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.PropertySpace;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
@@ -122,7 +123,7 @@ public final class ProjectionRules {
     var selected = new HashSet<>(normalized);
     var constraints = new LinkedHashMap<Integer, MachineDefinition.Rule>();
     var replacements = new HashSet<Integer>();
-    var requireBasic = new HashSet<Integer>();
+    var roles = new HashMap<Integer, MachineDefinition.Part>();
     var lastGroup = new HashMap<Integer, String>();
     var budget = new Budget();
     for (var group : definition.sourceDefinition().structureModifiers()) {
@@ -141,7 +142,7 @@ public final class ProjectionRules {
         var rule = rules.get(index);
         budget.use(1 + rule.alternatives().size());
         budget.alternatives(rule.alternatives().size());
-        if (rule.port() != null || rule.alternatives().isEmpty()) {
+        if (rule.port() == null && rule.alternatives().isEmpty()) {
           throw failure(Failure.CONFLICT, group.id(), partId);
         }
         var previous = constraints.get(part);
@@ -152,8 +153,13 @@ public final class ProjectionRules {
         lastGroup.put(part, group.id());
         if (group.allowReplacement()) {
           replacements.add(part);
-        } else {
-          requireBasic.add(part);
+          var role = group.conditions().get(index);
+          var priorRole = roles.putIfAbsent(part, role);
+          if (priorRole != null
+              && (!priorRole.selector().equals(role.selector())
+                  || !priorRole.interfaceType().equals(role.interfaceType()))) {
+            throw failure(Failure.CONFLICT, group.id(), partId);
+          }
         }
       }
     }
@@ -161,7 +167,7 @@ public final class ProjectionRules {
     for (int index = 0; index < basic.size(); index++) {
       var basePart = definition.parts().get(index);
       var constraint = constraints.get(index);
-      boolean needsBasic = constraint == null || !replacements.contains(index) || requireBasic.contains(index);
+      boolean needsBasic = constraint == null || !replacements.contains(index);
       budget.use(1);
       var rule = basic.get(index);
       if (needsBasic) {
@@ -192,7 +198,19 @@ public final class ProjectionRules {
 
   private static MachineDefinition.Rule intersect(MachineDefinition.Rule left, MachineDefinition.Rule right, String group, String part, Budget budget) {
     if (left.port() != null || right.port() != null) {
-      throw failure(Failure.CONFLICT, group, part);
+      if (left.port() == right.port()) {
+        return left;
+      }
+      var port = left.port() == null ? right : left;
+      var exact = left.port() == null ? left : right;
+      budget.use(exact.alternatives().size());
+      var matches = exact.alternatives().stream()
+          .filter(alt -> alt.block() instanceof MachinePortBlock block && block.kind() == port.port()).toList();
+      if (matches.isEmpty()) {
+        throw failure(Failure.CONFLICT, group, part);
+      }
+      budget.alternatives(matches.size());
+      return new MachineDefinition.Rule(null, matches);
     }
     var alternatives = new LinkedHashSet<MachineDefinition.Alternative>();
     var byBlock = new IdentityHashMap<Block, List<MachineDefinition.Alternative>>();

@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe;
 
+import com.mojang.serialization.JavaOps;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import com.lw.modularmachine.machine.recipe.execution.RecipeIngredientArrayResolution;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
@@ -8,9 +9,6 @@ import com.lw.modularmachine.api.recipe.RecipeModifier.Io;
 import com.lw.modularmachine.api.recipe.RecipeModifier.Operation;
 import com.lw.modularmachine.api.recipe.RecipeModifier.Target;
 import java.math.BigDecimal;
-import com.google.gson.JsonParser;
-import com.google.gson.JsonParseException;
-import com.mojang.serialization.JsonOps;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
@@ -152,16 +150,12 @@ class RecipeModifiersTest {
 
   @Test
   void strictDecimalCodecRejectsLossAndPreservesOrdinaryDecimalValues() {
-    var json = JsonParser.parseString("""
-        [{"target":"energy","io":"input","operation":"add","value":0.100}]
-        """);
-    var row = json.getAsJsonArray().get(0).getAsJsonObject();
-    assertEquals(0.1, RecipeModifiers.parse(json, "$.modifiers").getFirst().value());
+    var row = new java.util.HashMap<String, Object>(
+        java.util.Map.of("target", "energy", "io", "input", "operation", "add", "value", new BigDecimal("0.100")));
+    assertEquals(0.1, RecipeModifier.CODEC.parse(JavaOps.INSTANCE, row).getOrThrow().value());
     for (String invalid : List.of("0.49999999999999999", "9007199254740993", "-1e-400", "1e-400", "1e999999999")) {
-      row.add("value", JsonParser.parseString(invalid));
-      var failure = assertThrows(JsonParseException.class, () -> RecipeModifiers.parse(json, "$.modifiers"));
-      assertTrue(failure.getMessage().contains("$.modifiers[0].value"));
-      assertTrue(RecipeModifier.CODEC.parse(JsonOps.INSTANCE, row).error().isPresent());
+      row.put("value", new BigDecimal(invalid));
+      assertTrue(RecipeModifier.CODEC.parse(JavaOps.INSTANCE, row).error().isPresent());
     }
   }
 

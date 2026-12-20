@@ -1,15 +1,12 @@
 package com.lw.modularmachine.integration.kubejs.recipe;
 
 import dev.latvian.mods.rhino.util.HideFromJS;
-import com.google.gson.JsonElement;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
 import dev.latvian.mods.kubejs.recipe.NamespaceFunction;
 import dev.latvian.mods.kubejs.recipe.RecipeTypeFunction;
 import dev.latvian.mods.kubejs.recipe.RecipesKubeEvent;
 import dev.latvian.mods.kubejs.recipe.schema.RecipeNamespace;
 import java.util.LinkedHashMap;
-import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeManager;
 
 /**
@@ -23,9 +20,9 @@ public final class KubeJSRecipeLoading {
 
   /** Internal integration bridge; unavailable to scripts. */
   @HideFromJS
-  public static void beforeRecipeLoading(RecipesKubeEvent event, RecipeManager manager, Map<ResourceLocation, JsonElement> recipes) {
+  public static void beforeRecipeLoading(RecipesKubeEvent event, RecipeManager manager) {
     hideMachineRecipeFunction(event);
-    ((MachineItemRecipeKubeJSSources.RecipeEvent) event).MMCECE$registration().begin(manager, recipes);
+    ((MachineItemRecipeKubeJSSources.RecipeEvent) event).MMCECE$registration().begin(manager);
   }
 
   private static void hideMachineRecipeFunction(RecipesKubeEvent event) {
@@ -36,7 +33,7 @@ public final class KubeJSRecipeLoading {
     }
     // KubeJSRecipesEventMixin filters the script-facing flat map. Omit the
     // namespace function too, while preserving the schema namespace and internal
-    // type lookup for native JSON parsing and typed script additions.
+    // type lookup used by the platform.
     var visibleNamespace = new RecipeNamespace(namespace.storage, namespace.name);
     var functions = new LinkedHashMap<String, RecipeTypeFunction>();
     for (var entry : namespace.entrySet()) {

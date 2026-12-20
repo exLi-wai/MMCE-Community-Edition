@@ -1,27 +1,23 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources.Timing;
+import java.util.ArrayList;
+import com.lw.modularmachine.machine.recipe.resource.data.ItemRecipeData;
+import com.lw.modularmachine.api.recipe.ItemAmount;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemStackSnapshots;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonArray;
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.api.recipe.ItemAllocationMode;
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.util.callback.ServerCallbackRegistry;
-import com.mojang.serialization.JsonOps;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Supplier;
 import java.util.Set;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
@@ -51,8 +47,8 @@ public final class RecipeItemCallbackService {
 
   /** Owner-budgeted input transformation over one frozen declaration. */
   public static final class InputPreparation {
-    private final Timing timing;
-    private final JsonObject result;
+    private final MachineRecipe source;
+    private final List<ItemAmount> inputs;
     private final RecipeItemCallbacks.Context base;
     private final HolderLookup.Provider registries;
     private final List<RecipeScriptOptions.ItemCallbacks> bindings;
@@ -63,19 +59,16 @@ public final class RecipeItemCallbackService {
     private boolean rejected, complete;
     private MachineRecipe definition;
 
-    private InputPreparation(Supplier<JsonObject> declaration, MachineRecipe validated, RecipeScriptOptions options, RecipeItemCallbacks.Context base, HolderLookup.Provider registries) {
-      timing = validated == null ? Timing.DIRECT : validated.triggerTiming();
+    private InputPreparation(MachineRecipe source, RecipeItemCallbacks.Context base, HolderLookup.Provider registries) {
+      this.source = source;
       this.base = base;
       this.registries = registries;
       capturedEpoch = epoch;
-      bindings = options.itemCallbacks().stream()
+      bindings = source.scriptOptions().itemCallbacks().stream()
           .filter(binding -> binding.io() == RecipeModifier.Io.INPUT && !binding.modifiers().isEmpty()).toList();
-      if (validated != null && bindings.isEmpty()) {
-        definition = validated;
-        result = null;
-      } else {
-        result = declaration.get();
-        options.validateRows(result.getAsJsonArray("inputs").size(), result.getAsJsonArray("outputs").size());
+      inputs = bindings.isEmpty() ? source.inputs() : new ArrayList<>(source.inputs());
+      if (bindings.isEmpty()) {
+        definition = source;
       }
     }
 
@@ -111,29 +104,18 @@ public final class RecipeItemCallbackService {
         return;
       }
       ResourceLocation activeHandler = null;
-      var ops = registries.createSerializationContext(JsonOps.INSTANCE);
       preparing = true;
       try {
         while (rowCursor < bindings.size() && workUsed < budget) {
           var binding = bindings.get(rowCursor);
-          var row = result.getAsJsonArray("inputs").get(binding.row()).getAsJsonObject();
+          var row = inputs.get(binding.row());
           if (item == null) {
-            amount = row.get("amount").getAsBigDecimal().longValueExact();
-            ItemAllocationMode.parse(row.has("allocation") ? row.get("allocation").getAsString() : "auto")
-                .effective(true);
-            if (row.has("ingredient")) {
-              var matcher = ItemInputMatcher.CODEC.parse(ops, row.get("ingredient")).getOrThrow();
-              if (!(matcher instanceof ItemInputMatcher.Exact exact)) {
-                // Ordinary symbolic rows have no selected physical prototype at
-                // this stage. Ingredient-array preparation selects one before
-                // invoking modifiers; a display member cannot substitute for it.
-                throw new IllegalArgumentException(
-                    "Ordinary symbolic input modifiers require a selected exact item; use an ingredient array");
-              }
-              item = exact.prototype().item().orElseThrow();
-            } else {
-              item = ItemStack.SINGLE_ITEM_CODEC.parse(ops, row.get("stack")).getOrThrow();
+            amount = row.amount();
+            row.allocation().effective(true);
+            if (row.matcher().isPresent() && !(row.matcher().orElseThrow() instanceof ItemInputMatcher.Exact)) {
+              throw new IllegalArgumentException("Input modifiers require a selected exact item");
             }
+            item = row.ingredientStack();
           }
           if (modifierCursor < binding.modifiers().size()) {
             activeHandler = binding.modifiers().get(modifierCursor++);
@@ -167,39 +149,36 @@ public final class RecipeItemCallbackService {
             continue;
           }
           workUsed++;
-          row.add("stack", ItemStack.SINGLE_ITEM_CODEC.encodeStart(ops, item).getOrThrow());
-          if (row.has("ingredient")) {
-            row.remove("ingredient");
-            row.remove("match");
-          }
-          row.addProperty("amount", amount);
-          row.remove("min_amount");
-          row.remove("max_amount");
+          inputs.set(
+              binding.row(),
+              new ItemAmount(
+                  item,
+                  amount,
+                  row.chance(),
+                  row.selector(),
+                  row.match(),
+                  row.previewStack(),
+                  row.parallelUnaffected(),
+                  0,
+                  0,
+                  false).withAllocation(row.allocation()).capture(registries));
           rowCursor++;
           modifierCursor = 0;
           item = null;
         }
         if (rowCursor == bindings.size() && workUsed < budget) {
           workUsed++;
-          if (result.has("item_callbacks")) {
-            var retained = new JsonArray();
-            for (var element : result.getAsJsonArray("item_callbacks")) {
-              var binding = element.getAsJsonObject().deepCopy();
-              if (binding.get("io").getAsString().equals("input")) {
-                binding.remove("modifiers");
-                if (!binding.has("checker")) {
-                  continue;
-                }
-              }
+          var retained = new ArrayList<RecipeScriptOptions.ItemCallbacks>();
+          for (var binding : source.scriptOptions().itemCallbacks()) {
+            if (binding.io() == RecipeModifier.Io.OUTPUT) {
               retained.add(binding);
-            }
-            if (retained.isEmpty()) {
-              result.remove("item_callbacks");
-            } else {
-              result.add("item_callbacks", retained);
+            } else if (binding.checker().isPresent()) {
+              retained.add(
+                  new RecipeScriptOptions.ItemCallbacks(binding.io(), binding.row(), binding.checker(), List.of()));
             }
           }
-          definition = MachineRecipeJson.compileResolved(result, ops, timing);
+          definition = source
+              .withPreparedInputs(inputs, source.fluidInputRequirements(), source.chemicals().inputs(), retained);
           complete = capturedEpoch == epoch;
           rejected = !complete;
         }
@@ -212,18 +191,9 @@ public final class RecipeItemCallbackService {
     }
   }
 
-  public static InputPreparation beginInputs(JsonObject declaration, RecipeScriptOptions options, RecipeItemCallbacks.Context context, HolderLookup.Provider registries) {
+  public static InputPreparation beginInputs(MachineRecipe source, RecipeItemCallbacks.Context context, HolderLookup.Provider registries) {
     ServerCallbackRegistry.requireServer();
-    return new InputPreparation(declaration::deepCopy, null, options, context, registries);
-  }
-
-  /**
-   * The caller supplies a fresh private declaration only when modifiers must
-   * write input rows.
-   */
-  public static InputPreparation beginInputs(MachineRecipe validated, Supplier<JsonObject> declaration, RecipeItemCallbacks.Context context, HolderLookup.Provider registries) {
-    ServerCallbackRegistry.requireServer();
-    return new InputPreparation(declaration, validated, validated.scriptOptions(), context, registries);
+    return new InputPreparation(source, context, registries);
   }
 
   public static RecipeCandidate<ItemResourceKey> compilePrepared(MachineRecipe definition, ResourceLocation id, HolderLookup.Provider registries) {
@@ -349,12 +319,16 @@ public final class RecipeItemCallbackService {
    * Converts required inputs before any planner sees the candidate; inventories
    * remain untouched.
    */
-  public static Optional<Prepared> prepareInputs(JsonObject original, RecipeScriptOptions options, RecipeItemCallbacks.Context base, HolderLookup.Provider registries) {
-    var preparation = beginInputs(original, options, base, registries);
+  public static Optional<Prepared> prepareInputs(MachineRecipe original, RecipeItemCallbacks.Context base, HolderLookup.Provider registries) {
+    var preparation = beginInputs(original, base, registries);
     preparation.advance(Integer.MAX_VALUE);
     return preparation.prepared();
   }
-  public static Optional<Prepared> prepareOutputs(JsonObject original, RecipeScriptOptions options, RecipeItemCallbacks.Context base, HolderLookup.Provider registries) {
+
+  record PreparedOutputs(List<ItemAmount> rows, long epoch) {
+  }
+
+  static Optional<PreparedOutputs> prepareOutputs(ItemRecipeData original, RecipeScriptOptions options, RecipeItemCallbacks.Context base, HolderLookup.Provider registries) {
     ServerCallbackRegistry.requireServer();
     Objects.requireNonNull(original, "original");
     Objects.requireNonNull(options, "options");
@@ -364,10 +338,10 @@ public final class RecipeItemCallbackService {
       return Optional.empty();
     }
     long capturedEpoch = epoch;
-    var result = original.deepCopy();
+    var result = new ArrayList<>(original.outputs());
     ResourceLocation activeHandler = null;
     try {
-      options.validateRows(result.getAsJsonArray("inputs").size(), result.getAsJsonArray("outputs").size());
+      options.validateRows(original.inputs().size(), result.size());
       // Even input-only checks must be resolvable before output preparation can
       // produce a candidate with a frozen callback generation.
       for (var binding : options.itemCallbacks()) {
@@ -381,15 +355,13 @@ public final class RecipeItemCallbackService {
         }
       }
       preparing = true;
-      var ops = registries.createSerializationContext(JsonOps.INSTANCE);
       for (var binding : options.itemCallbacks()) {
         if (binding.io() != RecipeModifier.Io.OUTPUT) {
           continue;
         }
-        var row = result.getAsJsonArray("outputs").get(binding.row()).getAsJsonObject();
-        long amount = row.get("amount").getAsBigDecimal().longValueExact();
-        var context = base.withRow(RecipeModifier.Io.OUTPUT, binding.row(), amount);
-        var item = ItemStack.SINGLE_ITEM_CODEC.parse(ops, row.get("stack")).getOrThrow();
+        var row = result.get(binding.row());
+        var context = base.withRow(RecipeModifier.Io.OUTPUT, binding.row(), row.amount());
+        var item = row.ingredientStack();
         for (var id : binding.modifiers()) {
           activeHandler = id;
           var proposal = Objects.requireNonNull(
@@ -401,14 +373,23 @@ public final class RecipeItemCallbackService {
           }
           item = ItemStackSnapshots.detached(proposal, registries);
         }
-        row.add("stack", ItemStack.SINGLE_ITEM_CODEC.encodeStart(ops, item).getOrThrow());
+        result.set(
+            binding.row(),
+            new ItemAmount(
+                item,
+                row.amount(),
+                row.chance(),
+                row.selector(),
+                "exact",
+                row.previewStack(),
+                row.parallelUnaffected(),
+                row.minAmount(),
+                row.maxAmount(),
+                row.ignoreOutputCheck()).capture(registries));
       }
-      // A paid run stores prepared values. Functions and row IDs are used only
-      // by the unstarted candidate and may never execute again on restore.
-      result.remove("item_callbacks");
-      var definition = MachineRecipeJson.compileResolved(result, ops);
-
-      return capturedEpoch == epoch ? Optional.of(new Prepared(definition, capturedEpoch)) : Optional.empty();
+      MachineRecipe.validateAmounts(result);
+      return capturedEpoch == epoch ? Optional.of(new PreparedOutputs(List.copyOf(result), capturedEpoch)) : Optional
+          .empty();
     } catch (RuntimeException invalid) {
       report(activeHandler, base, invalid);
 

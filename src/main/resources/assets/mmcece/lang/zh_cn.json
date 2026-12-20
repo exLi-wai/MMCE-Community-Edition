@@ -136,7 +136,7 @@
   "block.mmcece.will_input_hatch": "恶魔意志输入仓",
   "block.mmcece.will_output_hatch": "恶魔意志输出仓",
 
-  "commands.mmcece.controllers.restart_required": "启动注册配置、机器控制器开关或controllers.json已变化；新增、删除或更换控制器/蓝图须完整重启客户端与服务器。",
+  "commands.mmcece.controllers.restart_required": "机器结构或控制器启动注册设置已变化。新增、删除或更换控制器/蓝图须完整重启客户端与服务器。",
   "commands.mmcece.diagnose.header": "MMCE %s | 结构：%s | 原因：%s",
   "commands.mmcece.diagnose.input_shortage": "缺少 %s 个 %s（已有 %s / 需要 %s）",
   "commands.mmcece.diagnose.inputs_ready": "所需物品输入已满足",

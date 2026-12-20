@@ -3,7 +3,6 @@ package com.lw.modularmachine.machine.upgrade;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeScriptType;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
-import com.google.gson.JsonParseException;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -227,12 +226,12 @@ public final class UpgradeCatalogService {
     identifiers.addAll(types.keySet());
     for (var entry : types.entrySet()) {
       if (!entry.getKey().equals(entry.getValue().type().id())) {
-        throw new JsonParseException("Upgrade type identity disagrees with its catalog key");
+        throw new IllegalArgumentException("Upgrade type identity disagrees with its catalog key");
       }
     }
     for (var item : supportedItems) {
       if (!BuiltInRegistries.ITEM.containsKey(item) || BuiltInRegistries.ITEM.get(item) == Items.AIR) {
-        throw new JsonParseException("Unknown supported upgrade item: " + item);
+        throw new IllegalArgumentException("Unknown supported upgrade item: " + item);
       }
     }
     for (var definition : ordered) {
@@ -241,7 +240,7 @@ public final class UpgradeCatalogService {
           || BuiltInRegistries.ITEM.get(definition.item()) == Items.AIR
           || !identifiers.add(definition.effect().id()) && type == null
           || type != null && !definition.equals(type.template().forItem(definition.item(), definition.components()))) {
-        throw new JsonParseException("Unknown item or duplicate fixed upgrade ID: " + definition.item());
+        throw new IllegalArgumentException("Unknown item or duplicate fixed upgrade ID: " + definition.item());
       }
       grouped.computeIfAbsent(definition.item(), ignored -> new ArrayList<>()).add(definition);
     }
@@ -250,7 +249,8 @@ public final class UpgradeCatalogService {
     for (var definition : effects) {
       for (var incompatible : definition.restrictions().incompatible()) {
         if (!identifiers.contains(incompatible)) {
-          throw new JsonParseException(definition.effect().id() + ": Unknown incompatible upgrade " + incompatible);
+          throw new IllegalArgumentException(
+              definition.effect().id() + ": Unknown incompatible upgrade " + incompatible);
         }
       }
     }
@@ -266,11 +266,11 @@ public final class UpgradeCatalogService {
             var key = definition.compileMatcher(registries);
             matches = exact.computeIfAbsent(key, ignored -> new ArrayList<>());
           } catch (RuntimeException invalid) {
-            throw new JsonParseException(definition.effect().id() + ": Invalid exact upgrade matcher", invalid);
+            throw new IllegalArgumentException(definition.effect().id() + ": Invalid exact upgrade matcher", invalid);
           }
         }
         if (!seen.computeIfAbsent(matches, ignored -> new HashSet<>()).add(definition.effect().id())) {
-          throw new JsonParseException("Duplicate upgrade binding: " + definition.effect().id());
+          throw new IllegalArgumentException("Duplicate upgrade binding: " + definition.effect().id());
         }
         matches.add(definition);
       }

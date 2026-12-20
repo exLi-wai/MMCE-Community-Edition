@@ -1,13 +1,11 @@
 package com.lw.modularmachine.machine.recipe.search;
 
-import com.google.gson.JsonElement;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.recipe.execution.PatternCompatibilityProof;
@@ -22,8 +20,6 @@ import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeStartCosts;
-import com.mojang.serialization.DynamicOps;
-import com.mojang.serialization.JsonOps;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.HolderLookup;
@@ -141,9 +137,8 @@ final class RecipeIngredientArrayPreparation {
       }
     }
     var registries = ticket.level().registryAccess();
-    var ops = registries.createSerializationContext(JsonOps.INSTANCE);
     while (!finished() && workUsed < budget) {
-      if (!advanceCurrentBranch(budget, registries, ops)) {
+      if (!advanceCurrentBranch(budget, registries)) {
         return;
       }
     }
@@ -154,7 +149,7 @@ final class RecipeIngredientArrayPreparation {
    * yield points; a completed step may still advance its successor with zero
    * remaining work before returning to the caller's branch budget gate.
    */
-  private boolean advanceCurrentBranch(int budget, HolderLookup.Provider registries, DynamicOps<JsonElement> ops) {
+  private boolean advanceCurrentBranch(int budget, HolderLookup.Provider registries) {
     // Every branch only compares detached declarations. Resource changes must
     // not discard its enumeration; startup rebuilds and binds its full demand.
     if (branchTicket != null && inputAllocation == null && !branchTicket.preparationContextCurrent()) {
@@ -164,7 +159,7 @@ final class RecipeIngredientArrayPreparation {
     }
     do {
       boolean canContinue = switch (stage) {
-        case BRANCH -> beginBranch(registries, ops);
+        case BRANCH -> beginBranch(registries);
         case INPUT_MODIFIERS -> advanceInputModifiers(budget, registries);
         case PATTERN_PROOF -> advancePatternProof(budget, registries);
         case ITEM_INPUTS -> advanceItemInputs(budget);
@@ -184,10 +179,10 @@ final class RecipeIngredientArrayPreparation {
     return true;
   }
 
-  private boolean beginBranch(HolderLookup.Provider registries, DynamicOps<JsonElement> ops) {
+  private boolean beginBranch(HolderLookup.Provider registries) {
     workUsed++;
     try {
-      beginInputModifiers(registries, ops);
+      beginInputModifiers(registries);
       stage = Stage.INPUT_MODIFIERS;
     } catch (UpgradeRecipeCheckHandlers.StaleException stale) {
       throw stale;
@@ -394,7 +389,7 @@ final class RecipeIngredientArrayPreparation {
     return limit;
   }
 
-  private void beginInputModifiers(HolderLookup.Provider registries, DynamicOps<JsonElement> ops) {
+  private void beginInputModifiers(HolderLookup.Provider registries) {
     var selectedChoices = expansion.selected(choices);
     var sourceIndices = selectedChoices.stream().mapToInt(RecipeIngredientArrayResolution.Selection::choice).toArray();
     var rules = RecipeIngredientArrayResolution.selectedRules(source.ingredientArrays(), sourceIndices);
@@ -404,10 +399,9 @@ final class RecipeIngredientArrayPreparation {
           .resolveIngredientSource(ticket.owner(), catalog, ResourceLocation.parse(original.id()), rules)
           .orElseThrow(() -> new RecipeSearchInvalidation(RecipeSearchInvalidation.Stage.BRANCH_PREPARATION, ticket));
     }
-    var declaration = RecipeIngredientArrayResolution
+    var selected = RecipeIngredientArrayResolution
         .resolve(contextual, selectedChoices, expansion.ordinarySelections(choices), registries);
-    var selected = MachineRecipeJson.compileResolved(declaration, ops, contextual.triggerTiming());
-    modifiers = RecipeItemCallbackService.beginInputs(selected, () -> declaration, callbackContext(1), registries);
+    modifiers = RecipeItemCallbackService.beginInputs(selected, callbackContext(1), registries);
   }
 
   private boolean prepareItemInputs(HolderLookup.Provider registries) {

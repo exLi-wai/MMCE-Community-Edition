@@ -47,7 +47,7 @@ public final class RecipeSearchLivenessGameTests {
          "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}]}
         """).getAsJsonObject();
     var registries = helper.getLevel().registryAccess();
-    var source = MachineRecipeJson.decode(json, registries);
+    var source = RecipeTestDefinitions.decode(json, registries);
     var members = new RecipeAdapterTags(Map.of(ResourceLocation.parse("test:search_input"), List.of(Items.DIRT)));
     var resolved = RecipeItemMatcherCompilation.resolve(source, members);
     var input = resolved.resources().get(RecipeResourceDefinitions.ITEM).inputs().getFirst();
@@ -89,7 +89,7 @@ public final class RecipeSearchLivenessGameTests {
          "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}]}
         """).getAsJsonObject();
     var registries = helper.getLevel().registryAccess();
-    var declaration = MachineRecipeJson.decode(json, registries);
+    var declaration = RecipeTestDefinitions.decode(json, registries);
     var stagedTags = new RecipeAdapterTags(
         Map.of(ResourceLocation.parse("test:search_index_input"), List.of(Items.DIRT, Items.STONE)));
     var definition = MachineRecipeCompiler.compile(RecipeItemMatcherCompilation.resolve(declaration, stagedTags));
@@ -129,7 +129,7 @@ public final class RecipeSearchLivenessGameTests {
          "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}]}
         """).getAsJsonObject();
     var registries = helper.getLevel().registryAccess();
-    var definition = MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, registries));
+    var definition = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(json, registries));
     var catalog = RecipeCatalog.fromDefinitions(
         definition.machineId(),
         List.of(definition.compile(id, registries)),
@@ -184,7 +184,7 @@ public final class RecipeSearchLivenessGameTests {
     var input = port(helper, ticket, PortKind.ITEM_INPUT);
     input.inventory().setStackInSlot(0, ItemStack.EMPTY);
     var registries = helper.getLevel().registryAccess();
-    var definition = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+    var definition = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":20,
          "inputs":[{"stack":{"id":"minecraft:diamond"},"amount":1}],
          "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}]}

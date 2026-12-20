@@ -1,5 +1,8 @@
 package com.lw.modularmachine.integration.kubejs.machine;
 
+import com.lw.modularmachine.machine.smart.SmartInterfaceType;
+import com.lw.modularmachine.machine.structure.definition.MachineSettings;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import dev.latvian.mods.rhino.util.HideFromJS;
 import com.lw.modularmachine.integration.kubejs.smart.KubeJSSmartInterfaceType;
 import com.google.gson.JsonArray;
@@ -36,8 +39,17 @@ public final class KubeJSMachineBuilder {
   private final JsonObject source;
   private final JsonObject original;
   private final KubeJSBlockArrayBuilder array;
-  private final JsonArray modifiers;
-  private final JsonArray interfaces;
+  private final List<RecipeModifier> modifiers = new ArrayList<>();
+  private final Map<String, SmartInterfaceType> interfaces = new LinkedHashMap<>();
+  private final List<FactoryThreadPreset.Thread> threads = new ArrayList<>();
+  private Boolean parallelizable;
+  private Integer maximumParallelism, threadLimit;
+  private Integer internalParallelism, energyTransfer;
+  private int extraThreads = -1;
+  private boolean explicitThreads;
+  private Boolean requiresBlueprint;
+  private RecipeFailureAction failureAction;
+  private String prefix;
   private final List<KubeJSMultiBlockModifierBuilder> addedModifiers = new ArrayList<>();
   private KubeJSBlockArrayBuilder lastModifier;
   private boolean built;
@@ -48,9 +60,6 @@ public final class KubeJSMachineBuilder {
     this.source = source.deepCopy();
     original = source.deepCopy();
     array = new KubeJSBlockArrayBuilder(this, source.getAsJsonArray("parts"));
-    modifiers = source.has("structure_modifiers") ? source.getAsJsonArray("structure_modifiers")
-        .deepCopy() : new JsonArray();
-    interfaces = source.has("interfaces") ? source.getAsJsonArray("interfaces").deepCopy() : new JsonArray();
   }
 
   /** Internal integration bridge; unavailable to scripts. */
@@ -111,7 +120,7 @@ public final class KubeJSMachineBuilder {
 
   public KubeJSMachineBuilder setParallelizable(boolean value) {
     mutable();
-    source.addProperty("parallelizable", value);
+    parallelizable = value;
     return this;
   }
 
@@ -119,8 +128,8 @@ public final class KubeJSMachineBuilder {
     if (value < 1) {
       throw new IllegalArgumentException("Maximum parallelism must be positive");
     }
-    object("parallel").addProperty("maximum", value);
-    source.remove("max-parallelism");
+    mutable();
+    maximumParallelism = value;
     return this;
   }
 
@@ -128,7 +137,8 @@ public final class KubeJSMachineBuilder {
     if (value < 0) {
       throw new IllegalArgumentException("Internal parallelism cannot be negative");
     }
-    object("parallel").addProperty("internal", value);
+    mutable();
+    internalParallelism = value;
     return this;
   }
 
@@ -136,37 +146,83 @@ public final class KubeJSMachineBuilder {
     if (value < 0) {
       throw new IllegalArgumentException("Maximum threads outside supported range");
     }
-    object("factory").addProperty("maximum_extra_threads", value);
-    object("factory").remove("maximum_threads");
-    source.remove("max-threads");
+    mutable();
+    extraThreads = value;
+    threadLimit = null;
+    return this;
+  }
+
+  public KubeJSMachineBuilder setMaximumTotalThreads(int value) {
+    mutable();
+    if (value < 0)
+      throw new IllegalArgumentException("Maximum threads cannot be negative");
+    threadLimit = value;
+    extraThreads = -1;
+    return this;
+  }
+
+  public KubeJSMachineBuilder setEnergyTransfer(int value) {
+    mutable();
+    if (value < 1)
+      throw new IllegalArgumentException("Energy transfer must be positive");
+    energyTransfer = value;
+    return this;
+  }
+
+  public KubeJSMachineBuilder addModifier(RecipeModifier... rules) {
+    mutable();
+    modifiers.addAll(List.of(rules));
+    return this;
+  }
+
+  public KubeJSMachineBuilder clearThreads() {
+    mutable();
+    threads.clear();
+    explicitThreads = true;
     return this;
   }
 
   public KubeJSMachineBuilder addCoreThread(KubeJSFactoryRecipeThread thread) {
-    var factory = object("factory");
-    if (!factory.has("threads")) {
-      factory.add("threads", new JsonArray());
+    return addThread(thread, true);
+  }
+
+  public KubeJSMachineBuilder addThread(KubeJSFactoryRecipeThread thread) {
+    return addThread(thread, false);
+  }
+
+  private KubeJSMachineBuilder addThread(KubeJSFactoryRecipeThread thread, boolean core) {
+    mutable();
+    var captured = thread.capture(core);
+    if (threads.stream().anyMatch(existing -> existing.id().equals(captured.id()))) {
+      throw new IllegalArgumentException("Duplicate factory thread " + captured.id());
     }
-    var captured = Objects.requireNonNull(thread, "thread").capture();
-    for (var current : factory.getAsJsonArray("threads")) {
-      if (current.getAsJsonObject().get("id").equals(captured.get("id"))) {
-        throw new IllegalArgumentException("Duplicate core thread " + captured.get("id"));
-      }
-    }
-    factory.getAsJsonArray("threads").add(captured);
+    threads.add(captured);
     return this;
   }
 
   public KubeJSMachineBuilder addSmartInterfaceType(KubeJSSmartInterfaceType type) {
     mutable();
-    var captured = Objects.requireNonNull(type, "type").capture();
-    for (var current : interfaces) {
-      if (current.getAsJsonObject().get("id").equals(captured.get("id"))) {
-        throw new IllegalArgumentException("Duplicate smart interface type " + captured.get("id"));
-      }
-    }
-    interfaces.add(captured);
+    var captured = type.capture();
+    if (interfaces.putIfAbsent(captured.id(), captured) != null)
+      throw new IllegalArgumentException("Duplicate smart interface type " + captured.id());
     return this;
+  }
+
+  private MachineSettings.Overrides settings() {
+    return new MachineSettings.Overrides(
+        parallelizable,
+        internalParallelism,
+        maximumParallelism,
+        threadLimit,
+        extraThreads,
+        explicitThreads,
+        threads,
+        modifiers,
+        interfaces,
+        requiresBlueprint,
+        failureAction,
+        prefix,
+        energyTransfer);
   }
 
   public KubeJSMachineBuilder addSingleBlockModifier(int x, int y, int z, Object block, String description, RecipeModifier... rules) {
@@ -207,14 +263,13 @@ public final class KubeJSMachineBuilder {
 
   public KubeJSMachineBuilder setRequiresBlueprint(boolean value) {
     mutable();
-    source.addProperty("requires_blueprint", value);
+    requiresBlueprint = value;
     return this;
   }
 
   public KubeJSMachineBuilder setFailureAction(String action) {
     mutable();
-    RecipeFailureAction.parse(action);
-    source.addProperty("failure_action", action);
+    failureAction = RecipeFailureAction.parse(action);
     return this;
   }
 
@@ -232,10 +287,8 @@ public final class KubeJSMachineBuilder {
     mutable();
     if (registration().hasFactory() != value) {
       throw new IllegalArgumentException(
-          "Factory registration is fixed at startup; change has_factory in the machinery configuration and restart both sides");
+          "Factory registration is fixed at startup; change the machine file or ControllerBuilder.setRoles in startup_scripts and restart both sides");
     }
-    source.addProperty("has_factory", value);
-    source.remove("has-factory");
     return this;
   }
 
@@ -243,10 +296,8 @@ public final class KubeJSMachineBuilder {
     mutable();
     if (registration().factoryOnly() != value) {
       throw new IllegalArgumentException(
-          "Controller registration is fixed at startup; change factory_only in the machinery configuration and restart both sides");
+          "Controller registration is fixed at startup; change the machine file or ControllerBuilder.setRoles in startup_scripts and restart both sides");
     }
-    source.addProperty("factory_only", value);
-    source.remove("factory-only");
     return this;
   }
 
@@ -266,12 +317,12 @@ public final class KubeJSMachineBuilder {
     return this;
   }
 
-  KubeJSMachineBuilder setMachinePrefix(String value) {
+  public KubeJSMachineBuilder setMachinePrefix(String value) {
     mutable();
     if (value == null || value.length() > 512) {
       throw new IllegalArgumentException("Machine prefix exceeds 512 characters");
     }
-    source.addProperty("prefix", value);
+    prefix = value;
     return this;
   }
 
@@ -289,14 +340,6 @@ public final class KubeJSMachineBuilder {
     }
   }
 
-  private JsonObject object(String key) {
-    mutable();
-    if (!source.has(key)) {
-      source.add(key, new JsonObject());
-    }
-    return source.getAsJsonObject(key);
-  }
-
   String partId(BlockPos offset) {
     return array.partId(offset);
   }
@@ -312,9 +355,8 @@ public final class KubeJSMachineBuilder {
     private final Thread owner = Thread.currentThread();
     private final String conditionPrefix = UUID.randomUUID().toString();
     private final Map<ResourceLocation, KubeJSMachineBuilder> builders = new LinkedHashMap<>();
-    private final Map<ResourceLocation, String> declarations = new LinkedHashMap<>();
+    private final Map<ResourceLocation, MachineDefinitionScripts.Declaration> declarations = new LinkedHashMap<>();
     private final Map<String, StructureScriptChecks.Condition> conditions = new LinkedHashMap<>();
-    private final Map<String, StructureModifierDefinition.Display> displays = new LinkedHashMap<>();
     private Map<ResourceLocation, JsonObject> configurations;
     private boolean closed;
 
@@ -379,25 +421,15 @@ public final class KubeJSMachineBuilder {
       return key;
     }
 
-    String display(StructureModifierDefinition.Display display) {
-      requireOpen();
-      String key = conditionPrefix + "/display/" + displays.size();
-      displays.put(key, display);
-      return key;
-    }
-
     private void capture(KubeJSMachineBuilder builder) {
       var result = builder.source.deepCopy();
-      var groups = builder.modifiers.deepCopy();
+      var groups = new ArrayList<StructureModifierDefinition.Group>();
       for (var modifier : builder.addedModifiers) {
         groups.add(modifier.capture(builder, this, groups.size()));
       }
       result.add("parts", builder.array.capture(this));
-      result.add("interfaces", builder.interfaces.deepCopy());
-      result.add("structure_modifiers", groups);
-      var patch = new JsonObject();
       var changed = new JsonObject();
-      var removed = new JsonArray();
+      var removed = new java.util.HashSet<String>();
       for (var entry : result.entrySet()) {
         if (!entry.getValue().equals(builder.original.get(entry.getKey()))) {
           changed.add(entry.getKey(), entry.getValue().deepCopy());
@@ -408,9 +440,8 @@ public final class KubeJSMachineBuilder {
           removed.add(key);
         }
       }
-      patch.add("set", changed);
-      patch.add("remove", removed);
-      declarations.put(builder.id, patch.toString());
+      declarations
+          .put(builder.id, new MachineDefinitionScripts.Declaration(changed, removed, builder.settings(), groups));
     }
 
     /** Internal integration bridge; unavailable to scripts. */
@@ -422,7 +453,7 @@ public final class KubeJSMachineBuilder {
           capture(builder);
         }
       }
-      MachineDefinitionScripts.stage(declarations, conditions, displays);
+      MachineDefinitionScripts.stage(declarations, conditions);
       closed = true;
       ACTIVE.remove();
     }

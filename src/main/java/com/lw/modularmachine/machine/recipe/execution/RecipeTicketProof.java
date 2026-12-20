@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.structure.StructureRoles;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
@@ -37,6 +38,7 @@ final class RecipeTicketProof {
   final StructureService.StructureSubject owner;
   final ServerLevel level;
   final StructureService.Registration registration;
+  final StructureRoles roles;
   final long structureRevision;
   final long scriptRevision;
   final long capturedTick;
@@ -53,6 +55,7 @@ final class RecipeTicketProof {
     controller = owner instanceof MachineControllerBlockEntity ordinary ? ordinary : null;
     this.level = level;
     this.registration = registration;
+    roles = registration.roles();
     structureRevision = registration.verifier.revision();
     scriptRevision = mode == CaptureMode.ALL ? MachineControllerScriptDataService.revision(owner) : -1;
     capturedTick = level.getGameTime();
@@ -81,6 +84,7 @@ final class RecipeTicketProof {
     controller = source.controller;
     level = source.level;
     registration = source.registration;
+    roles = source.roles;
     structureRevision = source.structureRevision;
     scriptRevision = source.scriptRevision;
     capturedTick = tick;

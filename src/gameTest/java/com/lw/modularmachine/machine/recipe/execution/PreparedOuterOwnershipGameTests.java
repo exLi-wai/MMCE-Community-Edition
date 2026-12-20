@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.recipe.MachineRecipe;
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
@@ -22,7 +22,6 @@ import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.Replenis
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
-import com.mojang.serialization.JsonOps;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -38,8 +37,8 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * Real outer finish engines with a test keyed adapter. These are lifecycle fault
- * injection checks, not validation of the installed Thaumaturge adapter.
+ * Real outer finish engines with a test keyed adapter. These are lifecycle
+ * fault injection checks, not validation of the installed Thaumaturge adapter.
  */
 @GameTestHolder("mmcece_prepared_outer_ownership")
 @PrefixGameTestTemplate(false)
@@ -95,8 +94,19 @@ public final class PreparedOuterOwnershipGameTests {
         FactoryRunSet set = null;
         if (fixture.owner() instanceof FactoryControllerBlockEntity controller) {
           controller.threadConfiguration().replaceThreads(
-              List.of(new FactoryThreadState(THREAD, MACHINE, RECIPE, true, 0, 1, 0,
-                  FactoryThreadState.State.IDLE, FactoryThreadState.Reason.NONE, 0, UpgradeSnapshot.identity(0))));
+              List.of(
+                  new FactoryThreadState(
+                      THREAD,
+                      MACHINE,
+                      RECIPE,
+                      true,
+                      0,
+                      1,
+                      0,
+                      FactoryThreadState.State.IDLE,
+                      FactoryThreadState.Reason.NONE,
+                      0,
+                      UpgradeSnapshot.identity(0))));
           var saved = new CompoundTag();
           var entry = new CompoundTag();
           entry.putString("thread", THREAD);
@@ -123,40 +133,51 @@ public final class PreparedOuterOwnershipGameTests {
         long energy = fixture.energy().energy().stored();
         if (fixture.owner() instanceof FactoryControllerBlockEntity controller) {
           var result = new FactoryOutputEngine().advance(controller, THREAD, set);
-          helper.assertTrue(result == FactoryOutputEngine.Result.STALE,
+          helper.assertTrue(
+              result == FactoryOutputEngine.Result.STALE,
               "Factory finish did not reject the injected transferred participant");
-          helper.assertTrue(controller.runSet(THREAD) == expectedSet,
+          helper.assertTrue(
+              controller.runSet(THREAD) == expectedSet,
               "Rejected factory finish replaced or cleared its paid batch");
         } else {
           var controller = (MachineControllerBlockEntity) fixture.owner();
           var result = new RecipeRunEngine().tick(controller, helper.getLevel());
-          helper.assertTrue(result == (fault == Fault.THROW || fault == Fault.ACQUIRE_UPDATE
-                  ? RecipeRunStatus.ERROR : RecipeRunStatus.STALE),
+          helper.assertTrue(
+              result == (fault == Fault.THROW
+                  || fault == Fault.ACQUIRE_UPDATE ? RecipeRunStatus.ERROR : RecipeRunStatus.STALE),
               "Ordinary finish did not reject the injected transferred participant");
           var retainedRun = controller.runningRecipe().orElse(null);
-          boolean sameRun = fault == Fault.ACQUIRE_UPDATE
-              ? retainedRun != expectedRun && retainedRun != null && retainedRun.save().equals(expectedRun.save())
-              : retainedRun == expectedRun;
-          helper.assertTrue(sameRun && !controller.runState().busy(),
+          boolean sameRun = fault == Fault.ACQUIRE_UPDATE ? retainedRun != expectedRun
+              && retainedRun != null
+              && retainedRun.save().equals(expectedRun.save()) : retainedRun == expectedRun;
+          helper.assertTrue(
+              sameRun && !controller.runState().busy(),
               "Rejected ordinary finish replaced its paid run or retained an owner lease");
         }
-        helper.assertTrue(output.faultHits == 1 && output.outerCurrentChecks > 0
-            && output.detachedAtFault > 0 && output.liveAtFault,
+        helper.assertTrue(
+            output.faultHits == 1 && output.outerCurrentChecks > 0 && output.detachedAtFault > 0 && output.liveAtFault,
             "The fault did not occur after the outer current check with detached observations still live");
-        helper.assertTrue(output.proofs.size() >= 2 && output.proofs.stream().noneMatch(ReplenishmentProof::current)
-            && output.invalidated == output.proofs.size(),
+        helper.assertTrue(
+            output.proofs.size() >= 2
+                && output.proofs.stream().noneMatch(ReplenishmentProof::current)
+                && output.invalidated == output.proofs.size(),
             "Outer finish leaked a planning or independently detached keyed observation");
-        helper.assertTrue(fixture.input().available(AIR) == 8 && output.available(AIR) == 0
-            && fixture.input().acquireCalls == 0
-            && output.acquireCalls == (fault == Fault.ADDITIONAL_RESOURCE_ACQUIRE ? 1 : 0)
-            && fixture.input().published == 0 && output.published == 0,
+        helper.assertTrue(
+            fixture.input().available(AIR) == 8
+                && output.available(AIR) == 0
+                && fixture.input().acquireCalls == 0
+                && output.acquireCalls == (fault == Fault.ADDITIONAL_RESOURCE_ACQUIRE ? 1 : 0)
+                && fixture.input().published == 0
+                && output.published == 0,
             "Rejected finish acquired, wrote or published keyed stock");
-        helper.assertTrue(fixture.items().resourceRevision() == itemRevision
-            && fixture.energy().resourceRevision() == energyRevision
-            && fixture.energy().energy().stored() == energy,
+        helper.assertTrue(
+            fixture.items().resourceRevision() == itemRevision
+                && fixture.energy().resourceRevision() == energyRevision
+                && fixture.energy().energy().stored() == energy,
             "Rejected finish changed the item output or FE source");
         for (int slot = 0; slot < fixture.items().inventory().getSlots(); slot++) {
-          helper.assertTrue(fixture.items().inventory().getStackInSlot(slot).isEmpty(),
+          helper.assertTrue(
+              fixture.items().inventory().getStackInSlot(slot).isEmpty(),
               "Rejected finish partially emitted its native item output");
         }
         helper.succeed();
@@ -177,8 +198,7 @@ public final class PreparedOuterOwnershipGameTests {
          "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}],
          "essentia_input":{"thaumaturge:aer":5},"essentia_output":{"thaumaturge:aer":3}}
         """).getAsJsonObject();
-    var recipe = MachineRecipe.CODEC.codec()
-        .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), json).getOrThrow();
+    var recipe = RecipeTestDefinitions.compile(json, helper.getLevel().registryAccess());
     long tick = helper.getLevel().getGameTime();
     return FrozenRecipeFactory.freeze(RECIPE, recipe, 0, helper.getLevel().registryAccess(), ticket.ports(), tick - 2)
         .advanced(tick - 1).finished();
@@ -187,13 +207,20 @@ public final class PreparedOuterOwnershipGameTests {
   private static Fixture build(GameTestHelper helper, boolean factory) {
     var level = helper.getLevel();
     var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-    level.setBlockAndUpdate(origin, factory
-        ? FactoryControllerBlock.withOrientation(MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY)
-        : MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+    level.setBlockAndUpdate(
+        origin,
+        factory ? FactoryControllerBlock.withOrientation(
+            MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(),
+            MachineOrientation.IDENTITY) : MachineControllerBlock
+                .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
     var input = proxy(helper, origin.offset(-1, 0, 1), MachineRegistries.ESSENTIA_INPUT.get().defaultBlockState());
     var output = proxy(helper, origin.offset(1, 0, 1), MachineRegistries.ESSENTIA_OUTPUT.get().defaultBlockState());
-    level.setBlockAndUpdate(origin.offset(0, -1, 1), MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
-    level.setBlockAndUpdate(origin.offset(0, 1, 1), MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
+    level.setBlockAndUpdate(
+        origin.offset(0, -1, 1),
+        MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+    level.setBlockAndUpdate(
+        origin.offset(0, 1, 1),
+        MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
     var items = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, -1, 1));
     var energy = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, 1, 1));
     helper.assertTrue(energy.energy().receiveEnergy(64, false) == 64, "FE fixture could not receive stock");
@@ -281,7 +308,8 @@ public final class PreparedOuterOwnershipGameTests {
       if (inOuterCurrent) {
         outerCurrentChecks++;
       }
-      if (fault != null && inOuterCurrent
+      if (fault != null
+          && inOuterCurrent
           && (fault == Fault.REJECT || fault == Fault.THROW || fault == Fault.ACQUIRE_UPDATE)) {
         var action = fault;
         fault = null;
@@ -308,8 +336,9 @@ public final class PreparedOuterOwnershipGameTests {
     private boolean inOuterPrepared(String method) {
       return StackWalker.getInstance().walk(frames -> {
         var stack = frames.toList();
-        return stack.stream().anyMatch(frame -> frame.getClassName().equals(RecipeResourceExecutionRegistry.Prepared.class.getName())
-            && frame.getMethodName().equals(method))
+        return stack.stream().anyMatch(
+            frame -> frame.getClassName().equals(RecipeResourceExecutionRegistry.Prepared.class.getName())
+                && frame.getMethodName().equals(method))
             && stack.stream().anyMatch(frame -> frame.getClassName().equals(outerClass));
       });
     }
@@ -338,8 +367,10 @@ public final class PreparedOuterOwnershipGameTests {
       if (observing && !proofs.contains(proof)) {
         proofs.add(proof);
         proof.onInvalidation(this, () -> invalidated++);
-        if (StackWalker.getInstance().walk(frames -> frames.anyMatch(frame ->
-            frame.getClassName().endsWith("KeyedRecipeExecution$Observation") && frame.getMethodName().equals("detached")))) {
+        if (StackWalker.getInstance().walk(
+            frames -> frames.anyMatch(
+                frame -> frame.getClassName().endsWith("KeyedRecipeExecution$Observation")
+                    && frame.getMethodName().equals("detached")))) {
           detached.add(proof);
         }
       }

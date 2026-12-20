@@ -74,6 +74,9 @@ public final class ParallelCapacity {
         throw new IllegalStateException("Unloaded parallel controller position");
       }
       var state = level.getBlockState(position);
+      if (!registration.roles().permits(index, state.getBlock())) {
+        throw new IllegalStateException("Parallel controller proof changed");
+      }
       ParallelControllerBlockEntity parallel = null;
       if (state.getBlock() instanceof ParallelControllerBlock) {
         if (!(level.getBlockEntity(position) instanceof ParallelControllerBlockEntity found)

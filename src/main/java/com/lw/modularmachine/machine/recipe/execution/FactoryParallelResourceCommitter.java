@@ -42,7 +42,7 @@ public final class FactoryParallelResourceCommitter {
       return FactoryRunResourceResult.STALE;
     }
     if (!factory.canCommitStructure()
-        || activeRuns.stream().anyMatch(run -> !run.matchesBindings(factory.registration().pattern))) {
+        || activeRuns.stream().anyMatch(run -> !run.matchesBindings(factory.registration()))) {
       return FactoryRunResourceResult.STALE;
     }
     if (activeRuns.stream().anyMatch(run -> !PatternRunSources.available(factory, run))) {
@@ -235,15 +235,7 @@ public final class FactoryParallelResourceCommitter {
     return applyFailure(factory, threadId, set, activeRuns, tick, result, resource, null);
   }
 
-  private static FactoryRunResourceResult applyFailure(
-      FactoryControllerBlockEntity factory,
-      String threadId,
-      FactoryRunSet set,
-      List<FrozenRecipeRun> activeRuns,
-      long tick,
-      FactoryRunResourceResult result,
-      RecipeLifecycleEvents.ResourceFailure resource,
-      RecipeExecutionTicket energyProof) {
+  private static FactoryRunResourceResult applyFailure(FactoryControllerBlockEntity factory, String threadId, FactoryRunSet set, List<FrozenRecipeRun> activeRuns, long tick, FactoryRunResourceResult result, RecipeLifecycleEvents.ResourceFailure resource, RecipeExecutionTicket energyProof) {
     var replacements = new HashMap<UUID, FrozenRecipeRun>();
     var discarded = new HashSet<UUID>();
     boolean notify = RecipeLifecyclePublisher.hasListeners(RecipeLifecycleEvents.Type.RESOURCE_FAILURE);
@@ -271,9 +263,8 @@ public final class FactoryParallelResourceCommitter {
     }
     if (factory.runSet(threadId) != set
         || !factory.canCommitStructure()
-        || !(resource == RecipeLifecycleEvents.ResourceFailure.ENERGY
-            ? energyProof != null && RecipeCommitGuard.validate(energyProof)
-            : resourceStillUnavailable(factory, activeRuns, resource))) {
+        || !(resource == RecipeLifecycleEvents.ResourceFailure.ENERGY ? energyProof != null
+            && RecipeCommitGuard.validate(energyProof) : resourceStillUnavailable(factory, activeRuns, resource))) {
       return FactoryRunResourceResult.STALE;
     }
     if (replacements.isEmpty() && discarded.isEmpty()) {

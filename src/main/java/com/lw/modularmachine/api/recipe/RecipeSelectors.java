@@ -1,12 +1,8 @@
 package com.lw.modularmachine.api.recipe;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonParseException;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import java.util.Set;
 
 /**
  * Default port groups for fluid rows and port groups for energy phases.
@@ -22,7 +18,8 @@ public record RecipeSelectors(
     this(fluidInput, fluidOutput, energyInput, fluidPerTick, "");
   }
   public static final Codec<RecipeSelectors> CODEC = RecordCodecBuilder.create(
-      instance -> instance.group(
+      instance -> instance
+          .group(
               Codec.STRING.optionalFieldOf("fluid_input", "").forGetter(RecipeSelectors::fluidInput),
               Codec.STRING.optionalFieldOf("fluid_output", "").forGetter(RecipeSelectors::fluidOutput),
               Codec.STRING.optionalFieldOf("energy_input", "").forGetter(RecipeSelectors::energyInput),
@@ -36,18 +33,5 @@ public record RecipeSelectors(
     ResourceSelector.require(energyInput);
     ResourceSelector.require(fluidPerTick);
     ResourceSelector.require(energyOutput);
-  }
-
-  public static RecipeSelectors parse(JsonElement source, String path) {
-    if (!source.isJsonObject() || !Set.of("fluid_input", "fluid_output", "energy_input", "fluid_per_tick", "energy_output").containsAll(source.getAsJsonObject().keySet())) {
-      throw new JsonParseException(path + ": Invalid phase selector fields");
-    }
-    for (var entry : source.getAsJsonObject().entrySet()) {
-      if (!entry.getValue().isJsonPrimitive() || !entry.getValue().getAsJsonPrimitive().isString()) {
-        throw new JsonParseException(path + "." + entry.getKey() + ": Expected selector string");
-      }
-    }
-
-    return CODEC.parse(JsonOps.INSTANCE, source).getOrThrow();
   }
 }

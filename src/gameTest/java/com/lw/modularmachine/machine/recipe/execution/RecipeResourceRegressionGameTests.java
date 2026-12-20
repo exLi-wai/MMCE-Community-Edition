@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -366,10 +366,10 @@ public final class RecipeResourceRegressionGameTests {
     var defaults = new RecipeSelectors("feed", "waste", "", "coolant");
     var source = MachineRecipeBuilder.create(ResourceLocation.parse("mmcece:mmcece/routed_fluid"), MACHINE, 5)
         .selectors(defaults).fluidInput(water).fluidInput(water, 1, "").fluidInput(water, 1, "rinse").fluidOutput(water)
-        .fluidOutput(water, 0.5, "").fluidOutput(water, 1, "steam").fluidPerTickInput(water).toJson(registries);
+        .fluidOutput(water, 0.5, "").fluidOutput(water, 1, "steam").fluidPerTickInput(water).build(registries);
     var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), registries);
     try {
-      MachineRecipe.STREAM_CODEC.encode(buffer, decode(helper, source));
+      MachineRecipe.STREAM_CODEC.encode(buffer, MachineRecipeCompiler.compile(source));
       var recipe = MachineRecipe.STREAM_CODEC.decode(buffer);
       helper.assertTrue(
           recipe.fluidInputRequirements().stream().map(row -> row.selector(defaults.fluidInput())).toList()
@@ -598,8 +598,7 @@ public final class RecipeResourceRegressionGameTests {
   }
 
   private static MachineRecipe decode(GameTestHelper helper, JsonObject source) {
-    return MachineRecipe.CODEC.codec()
-        .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), source).getOrThrow();
+    return RecipeTestDefinitions.compile(source, helper.getLevel().registryAccess());
   }
 
   private static MachinePortBlockEntity input(GameTestHelper helper, RecipeExecutionTicket ticket) {
@@ -616,11 +615,9 @@ public final class RecipeResourceRegressionGameTests {
     json.getAsJsonArray("ingredient_arrays").get(0).getAsJsonObject().getAsJsonArray("alternatives").get(0)
         .getAsJsonObject().addProperty("checker", "test:group_iron");
     var registries = helper.getLevel().registryAccess();
-    var source = MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, registries));
+    var source = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(json, registries));
     var selected = List.of(new RecipeIngredientArrayResolution.Selection(0, Optional.empty()));
-    var resolved = MachineRecipeJson.compileResolved(
-        RecipeIngredientArrayResolution.resolve(source, selected, registries),
-        registries.createSerializationContext(JsonOps.INSTANCE));
+    var resolved = RecipeIngredientArrayResolution.resolve(source, selected, registries);
     var slices = RecipeIngredientArrayResolution
         .checkerSlices(resolved, RecipeExecutionTicket.capture(controller).orElseThrow(), 1).orElseThrow();
     helper.assertValueEqual(slices.size(), 2, "One physical slice per checker");

@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.upgrade.definition;
 
-import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -89,43 +88,6 @@ public record UpgradeRestrictions(
   }
 
   private record Pair(ResourceLocation first, ResourceLocation second) {
-  }
-
-  public static UpgradeRestrictions parse(JsonObject root, ResourceLocation self) {
-    var incompatible = new TreeSet<ResourceLocation>();
-    if (root.has("incompatible_upgrades")) {
-      var values = root.get("incompatible_upgrades");
-      if (!values.isJsonArray()) {
-        throw new IllegalArgumentException("incompatible_upgrades must be an identifier list");
-      }
-      for (var value : values.getAsJsonArray()) {
-        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
-          throw new IllegalArgumentException("incompatible_upgrades contains a non-string identifier");
-        }
-        var id = ResourceLocation.parse(value.getAsString());
-        if (id.equals(self) || !incompatible.add(id)) {
-          throw new IllegalArgumentException("Duplicate/self upgrade conflict; use max_count for quantity limits");
-        }
-      }
-    }
-    Optional<ResourceLocation> group = Optional.empty();
-    if (root.has("exclusive_group")) {
-      var value = root.get("exclusive_group");
-      if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
-        throw new IllegalArgumentException("exclusive_group must be an identifier");
-      }
-      group = Optional.of(ResourceLocation.parse(value.getAsString()));
-    }
-    int maximum = Integer.MAX_VALUE;
-    if (root.has("max_count")) {
-      var value = root.get("max_count");
-      if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
-        throw new IllegalArgumentException("max_count must be a positive int");
-      }
-      maximum = value.getAsBigDecimal().intValueExact();
-    }
-
-    return new UpgradeRestrictions(incompatible, group, maximum);
   }
 
   public static Result evaluate(Collection<Installed> installed) {

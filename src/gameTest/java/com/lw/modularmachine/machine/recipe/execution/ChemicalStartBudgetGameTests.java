@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.component.ChemicalStackData;
@@ -37,7 +37,10 @@ import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Real Chemical admission, frozen startup continuation and ordinary startup caller. */
+/**
+ * Real Chemical admission, frozen startup continuation and ordinary startup
+ * caller.
+ */
 @GameTestHolder("mmcece_chemical_start_budgeted")
 @PrefixGameTestTemplate(false)
 public final class ChemicalStartBudgetGameTests {
@@ -75,20 +78,23 @@ public final class ChemicalStartBudgetGameTests {
         var source = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
         var zeroDraw = prepared(helper, source, 4, 0);
         try (var admission = RecipeResourceExecutionRegistry.prepareAdmission(source, zeroDraw.startupResources(), 1)) {
-          helper.assertTrue(admission.advance(0).workUsed() == 0
-                  && admission.status() == RecipeResourcePlanning.Status.PENDING,
+          helper.assertTrue(
+              admission.advance(0).workUsed() == 0 && admission.status() == RecipeResourcePlanning.Status.PENDING,
               "Zero-work Chemical admission completed without examining the full demand");
           int visits = 0;
           while (admission.status() == RecipeResourcePlanning.Status.PENDING && visits++ < 1024) {
-            helper.assertTrue(admission.advance(1).workUsed() <= 1,
+            helper.assertTrue(
+                admission.advance(1).workUsed() <= 1,
                 "Chemical input admission exceeded its one-work allowance");
             assertUnpaid(helper, fixture, 0);
           }
-          helper.assertTrue(visits > 64 && admission.status() == RecipeResourcePlanning.Status.REJECTED,
+          helper.assertTrue(
+              visits > 64 && admission.status() == RecipeResourcePlanning.Status.REJECTED,
               "Chance-zero Chemical input bypassed full selector-qualified availability");
         }
         var rejected = finishPaidInOneTick(helper, source, List.of(zeroDraw), fixture, 0);
-        helper.assertTrue(rejected.status() == RecipeResourcePlanning.Status.REJECTED && rejected.prepared() == null,
+        helper.assertTrue(
+            rejected.status() == RecipeResourcePlanning.Status.REJECTED && rejected.prepared() == null,
             "Chance-zero paid startup accepted Chemical stock from another selector");
         rejected.continuation().close();
 
@@ -97,8 +103,10 @@ public final class ChemicalStartBudgetGameTests {
         var funded = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
         var fundedZero = prepared(helper, funded, 4, 0);
         var zeroReady = finishPaidInOneTick(helper, funded, List.of(fundedZero), fixture, 4);
-        helper.assertTrue(zeroReady.status() == RecipeResourcePlanning.Status.READY
-                && zeroReady.prepared() != null && zeroReady.prepared().current(),
+        helper.assertTrue(
+            zeroReady.status() == RecipeResourcePlanning.Status.READY
+                && zeroReady.prepared() != null
+                && zeroReady.prepared().current(),
             "A fully funded chance-zero Chemical start did not bind its empty debit");
         var zeroPayment = zeroReady.prepared();
         zeroPayment.acquire();
@@ -110,10 +118,12 @@ public final class ChemicalStartBudgetGameTests {
 
         var origin = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
         var starts = List.of(prepared(helper, origin, 2, 1), prepared(helper, origin, 2, 1));
-        helper.assertTrue(!starts.getFirst().run().runId().equals(starts.getLast().run().runId()),
+        helper.assertTrue(
+            !starts.getFirst().run().runId().equals(starts.getLast().run().runId()),
             "The two frozen Chemical starts unexpectedly share an identity");
         var pending = RecipeResourceExecutionRegistry.preparePaidStart(origin, starts, null, 0);
-        helper.assertTrue(pending.status() == RecipeResourcePlanning.Status.PENDING && pending.prepared() == null,
+        helper.assertTrue(
+            pending.status() == RecipeResourcePlanning.Status.PENDING && pending.prepared() == null,
             "Zero-work paid preparation exposed a usable Chemical participant");
         continuePaid(helper, fixture, origin, starts, pending.continuation(), 0);
       }));
@@ -123,7 +133,8 @@ public final class ChemicalStartBudgetGameTests {
   @GameTest(template = "empty16", batch = CALLER_BATCH, timeoutTicks = 200)
   public static void ordinary_startup_caller_keeps_item_and_chemical_payment_atomic_while_pending(GameTestHelper helper) {
     checked(helper, "Ordinary Chemical startup setup", () -> {
-      helper.assertTrue(MachineConfig.RECIPE_OUTPUT_WORK.get() == 64,
+      helper.assertTrue(
+          MachineConfig.RECIPE_OUTPUT_WORK.get() == 64,
           "The isolated ordinary startup fixture did not receive its bounded work budget");
       var fixture = build(helper);
       helper.runAfterDelay(2, () -> checked(helper, "Ordinary Chemical startup stock", () -> {
@@ -151,7 +162,8 @@ public final class ChemicalStartBudgetGameTests {
             sampled++;
           }
         }
-        helper.assertTrue(sampled > 0 && sampled < instances,
+        helper.assertTrue(
+            sampled > 0 && sampled < instances,
             "The probabilistic fixture must distinguish full supply from a nonzero sampled debit");
         fixture.other().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 9));
         var last = lastFeed(helper, fixture.owner());
@@ -159,17 +171,20 @@ public final class ChemicalStartBudgetGameTests {
         var shortTicket = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
         var shortStart = prepared(helper, shortTicket, 1, chance, instances);
         var rejected = finishPaidInOneTick(helper, shortTicket, List.of(shortStart), fixture, sampled);
-        helper.assertTrue(rejected.status() == RecipeResourcePlanning.Status.REJECTED && rejected.prepared() == null,
+        helper.assertTrue(
+            rejected.status() == RecipeResourcePlanning.Status.REJECTED && rejected.prepared() == null,
             "A sampled debit fitting the tank bypassed the complete parallel Chemical demand");
         rejected.continuation().close();
 
         last.chemicalTank().setStack(new ChemicalStackData(HYDROGEN, instances));
         var funded = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
         var start = prepared(helper, funded, 1, chance, instances);
-        helper.assertTrue(start.run().parallelInstances() == instances && start.run().randomSeed() == SEED,
+        helper.assertTrue(
+            start.run().parallelInstances() == instances && start.run().randomSeed() == SEED,
             "The actual startup freeze changed the parallel sampling scope");
         var pending = RecipeResourceExecutionRegistry.preparePaidStart(funded, List.of(start), null, 0);
-        helper.assertTrue(pending.status() == RecipeResourcePlanning.Status.PENDING && pending.prepared() == null,
+        helper.assertTrue(
+            pending.status() == RecipeResourcePlanning.Status.PENDING && pending.prepared() == null,
             "Zero work exposed a probabilistic Chemical payment participant");
         continueProbabilisticPaid(helper, fixture, funded, start, pending.continuation(), instances, sampled, 0);
       }));
@@ -190,7 +205,8 @@ public final class ChemicalStartBudgetGameTests {
             sampled++;
           }
         }
-        helper.assertTrue(sampled > 0 && sampled < instances,
+        helper.assertTrue(
+            sampled > 0 && sampled < instances,
             "Tick input fixture must distinguish its complete supply proof from the sampled debit");
         fixture.other().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 9));
         lastFeed(helper, fixture.owner()).chemicalTank().setStack(new ChemicalStackData(HYDROGEN, sampled));
@@ -201,12 +217,23 @@ public final class ChemicalStartBudgetGameTests {
              "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}],
              "chemicals":{"per_tick":[{"chemical":"mekanism:hydrogen","amount":1,"selector":"feed","chance":0.5}]}}
             """).getAsJsonObject();
-        var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, helper.getLevel().registryAccess()));
-        var run = FrozenRecipeFactory.prepare(RECIPE, recipe, ticket.definitionEpoch(), helper.getLevel().registryAccess(),
-            ticket.ports(), helper.getLevel().getGameTime(), UpgradeSnapshot.identity(0), InputGroup.SHARED,
-            instances, Map.of(), null).run();
+        var recipe = MachineRecipeCompiler
+            .compile(RecipeTestDefinitions.decode(json, helper.getLevel().registryAccess()));
+        var run = FrozenRecipeFactory.prepare(
+            RECIPE,
+            recipe,
+            ticket.definitionEpoch(),
+            helper.getLevel().registryAccess(),
+            ticket.ports(),
+            helper.getLevel().getGameTime(),
+            UpgradeSnapshot.identity(0),
+            InputGroup.SHARED,
+            instances,
+            Map.of(),
+            null).run();
         var first = RecipeResourceExecutionRegistry.prepareTick(fixture.owner(), List.of(run));
-        helper.assertTrue(first.status() == RecipeResourceExecution.TickStatus.PENDING && first.prepared() == null,
+        helper.assertTrue(
+            first.status() == RecipeResourceExecution.TickStatus.PENDING && first.prepared() == null,
             "Chemical tick input capture/128 draws bypassed one shared owner slice");
         pollProbabilityTickInput(helper, fixture, run, instances, sampled, false, 0);
       }));
@@ -225,20 +252,25 @@ public final class ChemicalStartBudgetGameTests {
         return;
       }
       if (!funded) {
-        helper.assertTrue(result.status() == RecipeResourceExecution.TickStatus.INSUFFICIENT && result.prepared() == null,
+        helper.assertTrue(
+            result.status() == RecipeResourceExecution.TickStatus.INSUFFICIENT && result.prepared() == null,
             "Chemical tick accepted the sampled quantity without proving its full parallel requirement");
-        helper.assertTrue(RecipeResourceExecutionRegistry.stillUnavailable(
-                fixture.owner(), List.of(run), RecipeResourceDefinitions.CHEMICAL),
+        helper.assertTrue(
+            RecipeResourceExecutionRegistry
+                .stillUnavailable(fixture.owner(), List.of(run), RecipeResourceDefinitions.CHEMICAL),
             "An unchanged completed shortage could not be rechecked within the same owner tick");
         lastFeed(helper, fixture.owner()).chemicalTank().setStack(new ChemicalStackData(HYDROGEN, full));
-        helper.assertTrue(!RecipeResourceExecutionRegistry.stillUnavailable(
-                fixture.owner(), List.of(run), RecipeResourceDefinitions.CHEMICAL),
+        helper.assertTrue(
+            !RecipeResourceExecutionRegistry
+                .stillUnavailable(fixture.owner(), List.of(run), RecipeResourceDefinitions.CHEMICAL),
             "A replenished input retained an old shortage proof for failure policy");
         pollProbabilityTickInput(helper, fixture, run, full, sampled, true, visits + 1);
         return;
       }
-      helper.assertTrue(result.status() == RecipeResourceExecution.TickStatus.READY
-              && result.prepared() != null && result.prepared().current(),
+      helper.assertTrue(
+          result.status() == RecipeResourceExecution.TickStatus.READY
+              && result.prepared() != null
+              && result.prepared().current(),
           "A replenished Chemical tick did not bind its sampled debit to fresh input tanks");
       var payment = result.prepared();
       payment.acquire();
@@ -259,11 +291,14 @@ public final class ChemicalStartBudgetGameTests {
       var fresh = origin.refreshForPreparation().orElseThrow();
       var starts = List.of(start.atStartTick(helper.getLevel().getGameTime()));
       var zero = RecipeResourceExecutionRegistry.preparePaidStart(fresh, starts, continuation, 0);
-      helper.assertTrue(zero.continuation() == continuation && zero.status() == RecipeResourcePlanning.Status.PENDING
+      helper.assertTrue(
+          zero.continuation() == continuation
+              && zero.status() == RecipeResourcePlanning.Status.PENDING
               && zero.prepared() == null,
           "A zero-work rebinding advanced or replaced the retained probabilistic cursor");
       var progress = RecipeResourceExecutionRegistry.preparePaidStart(fresh, starts, continuation, 1);
-      helper.assertTrue(progress.continuation() == continuation,
+      helper.assertTrue(
+          progress.continuation() == continuation,
           "Changing only the commit tick reset the probabilistic sampling sequence");
       assertUnpaid(helper, fixture, fullAmount);
       if (progress.status() == RecipeResourcePlanning.Status.PENDING) {
@@ -271,10 +306,14 @@ public final class ChemicalStartBudgetGameTests {
         continueProbabilisticPaid(helper, fixture, origin, start, continuation, fullAmount, sampledAmount, visits + 1);
         return;
       }
-      helper.assertTrue(visits > 64 && progress.status() == RecipeResourcePlanning.Status.READY
-              && progress.prepared() != null && progress.prepared().current(),
+      helper.assertTrue(
+          visits > 64
+              && progress.status() == RecipeResourcePlanning.Status.READY
+              && progress.prepared() != null
+              && progress.prepared().current(),
           "Funded probabilistic Chemical startup did not finish with a fresh exact payment witness");
-      helper.assertTrue(!RecipeCommitGuard.validate(origin), "The first capture retained authority across startup ticks");
+      helper
+          .assertTrue(!RecipeCommitGuard.validate(origin), "The first capture retained authority across startup ticks");
       var payment = progress.prepared();
       payment.acquire();
       payment.resolve(true);
@@ -298,24 +337,33 @@ public final class ChemicalStartBudgetGameTests {
       for (int index = 0; index < starts.size(); index++) {
         var original = starts.get(index).run();
         var current = currentStarts.get(index).run();
-        helper.assertTrue(current != original && current.runId().equals(original.runId())
-                && current.randomSeed() == original.randomSeed() && current.lastProgressTick() == tick,
+        helper.assertTrue(
+            current != original
+                && current.runId().equals(original.runId())
+                && current.randomSeed() == original.randomSeed()
+                && current.lastProgressTick() == tick,
             "Updating the final startup tick changed the frozen run's sampling identity");
       }
       var progress = RecipeResourceExecutionRegistry.preparePaidStart(fresh, currentStarts, continuation, 1);
-      helper.assertTrue(progress.continuation() == continuation,
+      helper.assertTrue(
+          progress.continuation() == continuation,
           "Changing only atStartTick discarded the retained Chemical paid-start cursor");
       assertUnpaid(helper, fixture, 4);
       if (progress.status() == RecipeResourcePlanning.Status.PENDING) {
-        helper.assertTrue(progress.prepared() == null,
+        helper.assertTrue(
+            progress.prepared() == null,
             "An unfinished Chemical paid-start allocation exposed a participant");
         continuePaid(helper, fixture, origin, starts, continuation, visits + 1);
         return;
       }
-      helper.assertTrue(visits > 64 && progress.status() == RecipeResourcePlanning.Status.READY
-              && progress.prepared() != null && progress.prepared().current(),
+      helper.assertTrue(
+          visits > 64
+              && progress.status() == RecipeResourcePlanning.Status.READY
+              && progress.prepared() != null
+              && progress.prepared().current(),
           "Two full Chemical demands did not retain their multi-tick selection and fresh commit binding");
-      helper.assertTrue(!RecipeCommitGuard.validate(origin), "The original tick unexpectedly retained payment authority");
+      helper
+          .assertTrue(!RecipeCommitGuard.validate(origin), "The original tick unexpectedly retained payment authority");
       var payment = progress.prepared();
       payment.acquire();
       payment.resolve(true);
@@ -332,20 +380,23 @@ public final class ChemicalStartBudgetGameTests {
 
   private static RecipeResourceExecutionRegistry.PaidStartProgress finishPaidInOneTick(GameTestHelper helper, RecipeExecutionTicket source, List<PreparedRecipeStart> starts, Fixture fixture, long expectedFeed) {
     var progress = RecipeResourceExecutionRegistry.preparePaidStart(source, starts, null, 0);
-    helper.assertTrue(progress.status() == RecipeResourcePlanning.Status.PENDING && progress.prepared() == null,
+    helper.assertTrue(
+        progress.status() == RecipeResourcePlanning.Status.PENDING && progress.prepared() == null,
         "Zero-work Chemical startup should retain only planning state");
     var continuation = progress.continuation();
     for (int visits = 0; progress.status() == RecipeResourcePlanning.Status.PENDING && visits < 1024; visits++) {
       var current = starts.stream().map(start -> start.atStartTick(helper.getLevel().getGameTime())).toList();
       progress = RecipeResourceExecutionRegistry.preparePaidStart(source, current, progress.continuation(), 1);
-      helper.assertTrue(progress.continuation() == continuation,
+      helper.assertTrue(
+          progress.continuation() == continuation,
           "The Chemical registry discarded unchanged startup data and sampling identity");
       if (progress.status() == RecipeResourcePlanning.Status.PENDING) {
         helper.assertTrue(progress.prepared() == null, "Pending Chemical startup exposed a debit participant");
       }
       assertUnpaid(helper, fixture, expectedFeed);
     }
-    helper.assertTrue(progress.status() != RecipeResourcePlanning.Status.PENDING,
+    helper.assertTrue(
+        progress.status() != RecipeResourcePlanning.Status.PENDING,
         "The real Chemical startup strategy did not finish its bounded one-work visits");
 
     return progress;
@@ -356,17 +407,19 @@ public final class ChemicalStartBudgetGameTests {
       var run = fixture.owner().runningRecipe().orElse(null);
       if (run == null) {
         helper.assertTrue(waiting < 150, "The ordinary startup caller failed to finish retained Chemical planning");
-        helper.assertTrue(fixture.itemsIn().inventory().getStackInSlot(0).is(Items.DIRT)
+        helper.assertTrue(
+            fixture.itemsIn().inventory().getStackInSlot(0).is(Items.DIRT)
                 && fixture.itemsIn().inventory().getStackInSlot(0).getCount() == 1,
             "Pending Chemical startup consumed its item input before the shared commit");
         assertBalances(helper, fixture, 2);
         pollCaller(helper, fixture, waiting + 1);
         return;
       }
-      helper.assertTrue(waiting > 0 && run.recipeId().equals(RECIPE) && run.randomSeed() == SEED
-              && run.parallelInstances() == 1,
+      helper.assertTrue(
+          waiting > 0 && run.recipeId().equals(RECIPE) && run.randomSeed() == SEED && run.parallelInstances() == 1,
           "The actual ordinary caller changed the frozen recipe, sampling identity or instance count");
-      helper.assertTrue(fixture.itemsIn().inventory().getStackInSlot(0).isEmpty(),
+      helper.assertTrue(
+          fixture.itemsIn().inventory().getStackInSlot(0).isEmpty(),
           "Chemical startup committed without its ordinary item input");
       assertBalances(helper, fixture, 0);
       verifyCallerNoReplay(helper, fixture, run.runId(), 0);
@@ -375,7 +428,8 @@ public final class ChemicalStartBudgetGameTests {
 
   private static void verifyCallerNoReplay(GameTestHelper helper, Fixture fixture, UUID runId, int visits) {
     helper.runAfterDelay(1, () -> checked(helper, "Ordinary Chemical startup replay guard", () -> {
-      helper.assertTrue(fixture.owner().runningRecipe().orElseThrow().runId().equals(runId)
+      helper.assertTrue(
+          fixture.owner().runningRecipe().orElseThrow().runId().equals(runId)
               && fixture.itemsIn().inventory().getStackInSlot(0).isEmpty(),
           "The ordinary caller replaced or repaid its newly started run");
       assertBalances(helper, fixture, 0);
@@ -399,16 +453,27 @@ public final class ChemicalStartBudgetGameTests {
          "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}],
          "chemicals":{"inputs":[{"chemical":"mekanism:hydrogen","amount":%s,
            "selector":"feed","chance":%s}]}}
-        """.formatted(Boolean.toString(instances > 1), Long.toString(amount), Double.toString(chance))).getAsJsonObject();
-    var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(json, helper.getLevel().registryAccess()));
+        """.formatted(Boolean.toString(instances > 1), Long.toString(amount), Double.toString(chance)))
+        .getAsJsonObject();
+    var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(json, helper.getLevel().registryAccess()));
 
-    return FrozenRecipeFactory.prepare(RECIPE, recipe, ticket.definitionEpoch(), helper.getLevel().registryAccess(),
-        ticket.ports(), helper.getLevel().getGameTime(), UpgradeSnapshot.identity(0), InputGroup.SHARED, instances, Map.of(), null);
+    return FrozenRecipeFactory.prepare(
+        RECIPE,
+        recipe,
+        ticket.definitionEpoch(),
+        helper.getLevel().registryAccess(),
+        ticket.ports(),
+        helper.getLevel().getGameTime(),
+        UpgradeSnapshot.identity(0),
+        InputGroup.SHARED,
+        instances,
+        Map.of(),
+        null);
   }
 
   private static void assertUnpaid(GameTestHelper helper, Fixture fixture, long feed) {
-    helper.assertTrue(fixture.owner().runningRecipe().isEmpty()
-            && fixture.itemsIn().inventory().getStackInSlot(0).isEmpty(),
+    helper.assertTrue(
+        fixture.owner().runningRecipe().isEmpty() && fixture.itemsIn().inventory().getStackInSlot(0).isEmpty(),
         "Resource-only registry planning changed the owner's run or ordinary item input");
     assertBalances(helper, fixture, feed);
   }
@@ -416,15 +481,19 @@ public final class ChemicalStartBudgetGameTests {
   private static void assertBalances(GameTestHelper helper, Fixture fixture, long feed) {
     for (var port : fixture.feeds()) {
       var stack = port.chemicalTank().getStack();
-      helper.assertTrue(stack.isEmpty() || stack.chemical().equals(HYDROGEN),
+      helper.assertTrue(
+          stack.isEmpty() || stack.chemical().equals(HYDROGEN),
           "Chemical startup changed a selected input's exact resource identity");
     }
-    helper.assertTrue(fixture.feeds().stream().mapToLong(port -> port.chemicalTank().getAmount()).sum() == feed,
+    helper.assertTrue(
+        fixture.feeds().stream().mapToLong(port -> port.chemicalTank().getAmount()).sum() == feed,
         "Chemical preparation paid partially, lost stock, or repeated its sampled debit");
-    helper.assertTrue(fixture.other().chemicalTank().getStack().equals(new ChemicalStackData(HYDROGEN, 9)),
+    helper.assertTrue(
+        fixture.other().chemicalTank().getStack().equals(new ChemicalStackData(HYDROGEN, 9)),
         "Chemical preparation used or changed another selector's stock");
     for (int slot = 0; slot < fixture.itemsOut().inventory().getSlots(); slot++) {
-      helper.assertTrue(fixture.itemsOut().inventory().getStackInSlot(slot).isEmpty(),
+      helper.assertTrue(
+          fixture.itemsOut().inventory().getStackInSlot(slot).isEmpty(),
           "An unfinished startup fixture emitted final item output");
     }
   }
@@ -449,19 +518,28 @@ public final class ChemicalStartBudgetGameTests {
   }
 
   private static Fixture build(GameTestHelper helper) {
-    helper.assertTrue(ChemicalPlatform.available() && ChemicalPlatform.contains(HYDROGEN),
+    helper.assertTrue(
+        ChemicalPlatform.available() && ChemicalPlatform.contains(HYDROGEN),
         "Chemical startup planning requires actual Mekanism hydrogen");
     var level = helper.getLevel();
     var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-    level.setBlockAndUpdate(origin, MachineControllerBlock.withOrientation(
-        MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
-    level.setBlockAndUpdate(origin.offset(-1, 0, 0), MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
-    level.setBlockAndUpdate(origin.offset(1, 0, 0), MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+    level.setBlockAndUpdate(
+        origin,
+        MachineControllerBlock
+            .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+    level.setBlockAndUpdate(
+        origin.offset(-1, 0, 0),
+        MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+    level.setBlockAndUpdate(
+        origin.offset(1, 0, 0),
+        MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
     var feeds = new ArrayList<MachinePortBlockEntity>();
     MachinePortBlockEntity other = null;
     for (int index = 0; index < 65; index++) {
       var position = origin.offset(index % 11 - 5, 0, index / 11 + 2);
-      level.setBlockAndUpdate(position, MachineRegistries.PORTS.get("chemical_input_hatch_normal").get().defaultBlockState());
+      level.setBlockAndUpdate(
+          position,
+          MachineRegistries.PORTS.get("chemical_input_hatch_normal").get().defaultBlockState());
       var port = (MachinePortBlockEntity) level.getBlockEntity(position);
       if (index < 64) {
         feeds.add(port);
@@ -473,8 +551,12 @@ public final class ChemicalStartBudgetGameTests {
     owner.bindMachine(MACHINE);
     settle(helper, owner);
 
-    return new Fixture(owner, (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 0)),
-        (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 0)), List.copyOf(feeds), other);
+    return new Fixture(
+        owner,
+        (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 0)),
+        (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 0)),
+        List.copyOf(feeds),
+        other);
   }
 
   private static void settle(GameTestHelper helper, MachineControllerBlockEntity owner) {
@@ -492,7 +574,11 @@ public final class ChemicalStartBudgetGameTests {
     }
   }
 
-  private record Fixture(MachineControllerBlockEntity owner, MachinePortBlockEntity itemsIn,
-      MachinePortBlockEntity itemsOut, List<MachinePortBlockEntity> feeds, MachinePortBlockEntity other) {
+  private record Fixture(
+      MachineControllerBlockEntity owner,
+      MachinePortBlockEntity itemsIn,
+      MachinePortBlockEntity itemsOut,
+      List<MachinePortBlockEntity> feeds,
+      MachinePortBlockEntity other) {
   }
 }

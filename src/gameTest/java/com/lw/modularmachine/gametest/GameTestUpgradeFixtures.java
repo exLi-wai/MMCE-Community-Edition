@@ -1,51 +1,94 @@
 package com.lw.modularmachine.gametest;
 
+import java.util.Set;
+import java.util.Map;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeCompatibility;
+import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
+import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import net.minecraft.resources.ResourceLocation;
-import com.google.gson.JsonParser;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Loads upgrade fixtures explicitly; production datapacks do not register
- * upgrades.
- */
 final class GameTestUpgradeFixtures {
-  private static final List<String> FILES = List.of(
-      "test_component_damage.json",
-      "test_component_data.json",
-      "test_component_default.json",
-      "test_component_fallback.json",
-      "test_component_named.json",
-      "test_dynamic_charge.json",
-      "test_fixed_parallel.json",
-      "test_lifecycle_upgrade.json",
-      "test_recipe_check_upgrade.json",
-      "test_upgrade_bus_data.json",
-      "test_upgrade_item_data.json");
-
   private GameTestUpgradeFixtures() {
+  }
+  private static ResourceLocation id(String value) {
+    return ResourceLocation.parse(value);
   }
 
   static void install() {
-    var definitions = new ArrayList<UpgradeDefinition>();
-    for (var file : FILES) {
-      var resource = GameTestUpgradeFixtures.class.getResourceAsStream("/data/mmcece/mmcece/upgrades/" + file);
-      if (resource == null) {
-        throw new IllegalStateException("Missing upgrade fixture " + file);
-      }
-      try (var reader = new InputStreamReader(resource, StandardCharsets.UTF_8)) {
-        var id = file.substring(0, file.length() - ".json".length());
-        definitions.add(
-            UpgradeDefinition
-                .parse(ResourceLocation.fromNamespaceAndPath("mmcece", id), JsonParser.parseReader(reader)));
-      } catch (Exception failure) {
-        throw new IllegalStateException("Invalid upgrade fixture " + file, failure);
-      }
-    }
-    UpgradeCatalogService.replaceDefinitions(List.copyOf(definitions));
+    UpgradeCatalogService.replaceDefinitions(
+        List.of(
+            new UpgradeDefinition(
+                id("minecraft:iron_pickaxe"),
+                new UpgradeEntry(id("mmcece:test_component_damage"), 6, 1, 1, 1, 1, 1, 1),
+                UpgradeCompatibility.unrestricted(),
+                Map.<String, Object>of("minecraft:damage", 4)),
+            new UpgradeDefinition(
+                id("minecraft:paper"),
+                new UpgradeEntry(id("mmcece:test_component_data"), 2, 1, 1, 1, 1, 1, 1),
+                UpgradeCompatibility.unrestricted(),
+                Map.<String, Object>of("minecraft:custom_data", "{variant:1}")),
+            new UpgradeDefinition(
+                id("minecraft:paper"),
+                new UpgradeEntry(id("mmcece:test_component_default"), 3, 1, 1, 1, 1, 1, 1),
+                UpgradeCompatibility.unrestricted(),
+                Map.<String, Object>of()),
+            new UpgradeDefinition(
+                id("minecraft:paper"),
+                new UpgradeEntry(id("mmcece:test_component_fallback"), 1, 1, 1, 1, 1, 1, 1),
+                UpgradeCompatibility.unrestricted()),
+            new UpgradeDefinition(
+                id("minecraft:paper"),
+                new UpgradeEntry(id("mmcece:test_component_named"), 4, 1, 1, 1, 1, 1, 1),
+                UpgradeCompatibility.unrestricted(),
+                Map.<String, Object>of("minecraft:custom_name", "{\"text\":\"Exact Upgrade\"}")),
+            new UpgradeDefinition(
+                id("minecraft:blaze_powder"),
+                new UpgradeEntry(id("mmcece:test_dynamic_charge"), 1, 1, 1, 1, 1, 1, 1),
+                new UpgradeCompatibility(Set.of(id("mmcece:test_upgrade_bus_binding")), Set.of()),
+                null,
+                id("mmcece:test_dynamic_effect")),
+            new UpgradeDefinition(
+                id("minecraft:amethyst_shard"),
+                new UpgradeEntry(id("mmcece:test_fixed_parallel"), 2, 1, 1, 3, 2, 1, 2),
+                UpgradeCompatibility.unrestricted()),
+            new UpgradeDefinition(
+                id("minecraft:glowstone_dust"),
+                new UpgradeEntry(id("mmcece:test_lifecycle_upgrade"), 0, 1, 1, 1, 1, 1, 1),
+                new UpgradeCompatibility(Set.of(id("mmcece:test_upgrade_compatibility_run")), Set.of()),
+                null,
+                null,
+                id("mmcece:test_upgrade_observer")),
+            new UpgradeDefinition(
+                id("minecraft:sugar"),
+                new UpgradeEntry(id("mmcece:test_recipe_check_upgrade"), 1, 1, 1, 1, 1, 1, 1),
+                new UpgradeCompatibility(Set.of(id("mmcece:test_upgrade_recipe_checks")), Set.of()),
+                null,
+                null,
+                null,
+                id("mmcece:test_upgrade_recipe_gate")),
+            new UpgradeDefinition(
+                id("minecraft:glow_ink_sac"),
+                new UpgradeEntry(id("mmcece:test_upgrade_bus_data"), 1, 1, 1, 1, 1, 1, 1),
+                new UpgradeCompatibility(Set.of(id("mmcece:test_upgrade_start_costs")), Set.of()),
+                null,
+                id("mmcece:test_bus_data_effect"),
+                null,
+                null,
+                new UpgradeStartCost(0, 1),
+                id("mmcece:test_bus_item_data"),
+                id("mmcece:test_upgrade_bus_data")),
+            new UpgradeDefinition(
+                id("minecraft:echo_shard"),
+                new UpgradeEntry(id("mmcece:test_upgrade_item_data"), 1, 1, 1, 1, 1, 1, 1),
+                new UpgradeCompatibility(Set.of(id("mmcece:test_upgrade_start_costs")), Set.of()),
+                null,
+                id("mmcece:test_item_data_effect"),
+                null,
+                null,
+                new UpgradeStartCost(0, 1),
+                id("mmcece:test_upgrade_item_data"))));
   }
 }

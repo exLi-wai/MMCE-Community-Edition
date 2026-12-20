@@ -1,14 +1,16 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 
-/** Test-only access to the same frozen declaration builder used by paid starts. */
+/**
+ * Test-only access to the same frozen declaration builder used by paid starts.
+ */
 public final class MeteorRunFixtures {
   private MeteorRunFixtures() {
   }
@@ -17,7 +19,7 @@ public final class MeteorRunFixtures {
     if (!ticket.ports().isEmpty()) {
       throw new IllegalArgumentException("The external-only meteor fixture must have no native logical ports");
     }
-    var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+    var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_meteor_budgeted_output","duration":1,
          "inputs":[],"outputs":[],"meteor_output":{"catalyst":"minecraft:iron_block","count":1}}
         """).getAsJsonObject(), ticket.level().registryAccess()));

@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
@@ -24,15 +24,27 @@ public final class ConstellationRunFixtures {
     var active = new JsonArray();
     active.add(constellation.toString());
     declaration.add("constellations", active);
-    var definition = MachineRecipeCompiler.compile(MachineRecipeJson.decode(declaration, source.level().registryAccess()));
+    var definition = MachineRecipeCompiler
+        .compile(RecipeTestDefinitions.decode(declaration, source.level().registryAccess()));
     var nativePorts = RecipeExecutionTicket.capture(source.owner())
-        .orElseThrow(() -> new IllegalStateException("Constellation run fixture could not capture its actual native item ports"))
+        .orElseThrow(
+            () -> new IllegalStateException("Constellation run fixture could not capture its actual native item ports"))
         .ports();
     if (nativePorts.stream().noneMatch(port -> port.kind() == PortKind.ITEM_OUTPUT)) {
-      throw new IllegalStateException("Constellation run fixture definition did not declare a typed logical item output bus");
+      throw new IllegalStateException(
+          "Constellation run fixture definition did not declare a typed logical item output bus");
     }
-    return FrozenRecipeFactory.prepare(ResourceLocation.parse("mmcece:constellation_planning"), definition,
-        source.definitionEpoch(), source.level().registryAccess(), nativePorts, source.level().getGameTime(),
-        UpgradeSnapshot.identity(0), InputGroup.SHARED, 1, Map.of(), null).run();
+    return FrozenRecipeFactory.prepare(
+        ResourceLocation.parse("mmcece:constellation_planning"),
+        definition,
+        source.definitionEpoch(),
+        source.level().registryAccess(),
+        nativePorts,
+        source.level().getGameTime(),
+        UpgradeSnapshot.identity(0),
+        InputGroup.SHARED,
+        1,
+        Map.of(),
+        null).run();
   }
 }

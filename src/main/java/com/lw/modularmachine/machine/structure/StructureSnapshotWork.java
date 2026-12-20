@@ -64,7 +64,10 @@ final class StructureSnapshotWork {
         return 0;
       }
       captureRevision = registration.verifier.revision();
-      capture = new StructureSnapshot.Capture(registration.pattern, registration.verifier.pendingIndices());
+      capture = new StructureSnapshot.Capture(
+          registration.pattern,
+          registration.verifier.pendingIndices(),
+          registration.roles());
     }
     var currentCapture = capture;
     int used = currentCapture.advance(level, budget);
@@ -104,11 +107,12 @@ final class StructureSnapshotWork {
   }
 
   private void applyMatchResult(StructureSnapshot.Result result, long now) {
-    if (result.matched()) {
-      registration.modifiers.acceptSnapshot(result.modifiers());
-    }
     boolean accepted = registration.verifier
         .applySnapshot(captureRevision, result.failure(), result.failedIndex(), now);
+    if (accepted && result.matched() && registration.verifier.canCommit()) {
+      registration.modifiers.acceptSnapshot(result.modifiers());
+      registration.publishRoles(result.roles());
+    }
     if (accepted && result.failure() == VerificationFailure.MISMATCH) {
       StructureService.definiteStructureMismatch(registration.controller);
     }

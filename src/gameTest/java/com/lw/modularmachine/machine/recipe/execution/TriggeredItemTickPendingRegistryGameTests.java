@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
@@ -44,7 +44,7 @@ public final class TriggeredItemTickPendingRegistryGameTests {
     try {
       var owner = buildController(helper);
       var ticket = RecipeExecutionTicket.capture(owner).orElseThrow();
-      var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+      var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
           {"machine":"mmcece:test_tick_pending_triggered_items","duration":10,
            "inputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}],
            "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}],
@@ -82,7 +82,7 @@ public final class TriggeredItemTickPendingRegistryGameTests {
     try {
       var owner = buildController(helper);
       var ticket = RecipeExecutionTicket.capture(owner).orElseThrow();
-      var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+      var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
           {"machine":"mmcece:test_tick_pending_triggered_items","duration":10,"parallelized":true,"random_seed":918273,
            "inputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}],
            "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}],
@@ -91,9 +91,18 @@ public final class TriggeredItemTickPendingRegistryGameTests {
              {"resource":"item","io":"output","tick":1,"amount":1,"chance":0,"item":{"id":"minecraft:iron_ingot"}},
              {"resource":"item","io":"output","tick":1,"amount":1,"chance":0.5,"item":{"id":"minecraft:iron_ingot"}}]}
           """).getAsJsonObject(), helper.getLevel().registryAccess()));
-      var run = FrozenRecipeFactory.prepare(RECIPE, recipe, ticket.definitionEpoch(), helper.getLevel().registryAccess(),
-          ticket.ports(), helper.getLevel().getGameTime(), UpgradeSnapshot.identity(0), InputGroup.SHARED,
-          128, Map.of(), null).run();
+      var run = FrozenRecipeFactory.prepare(
+          RECIPE,
+          recipe,
+          ticket.definitionEpoch(),
+          helper.getLevel().registryAccess(),
+          ticket.ports(),
+          helper.getLevel().getGameTime(),
+          UpgradeSnapshot.identity(0),
+          InputGroup.SHARED,
+          128,
+          Map.of(),
+          null).run();
       var original = new Random(918273 ^ 0x5AF1B012A357FC11L ^ (1L << 32) ^ 1);
       int expected = 0;
       for (int draw = 0; draw < 128; draw++) {
@@ -101,12 +110,16 @@ public final class TriggeredItemTickPendingRegistryGameTests {
           expected++;
         }
       }
-      helper.assertTrue(expected > 0 && expected < 128,
+      helper.assertTrue(
+          expected > 0 && expected < 128,
           "The trigger sample must distinguish the original due-row stream");
       var first = RecipeResourceExecutionRegistry.prepareTick(owner, List.of(run));
       var repeat = RecipeResourceExecutionRegistry.prepareTick(owner, List.of(run));
-      helper.assertTrue(first.status() == RecipeResourceExecution.TickStatus.PENDING && first.prepared() == null
-              && repeat.status() == RecipeResourceExecution.TickStatus.PENDING && repeat.prepared() == null
+      helper.assertTrue(
+          first.status() == RecipeResourceExecution.TickStatus.PENDING
+              && first.prepared() == null
+              && repeat.status() == RecipeResourceExecution.TickStatus.PENDING
+              && repeat.prepared() == null
               && triggeredIron(owner) == 0,
           "Trigger capture and 128 draws bypassed or reopened the first shared owner allowance");
       resumeProbability(helper, owner, run, expected, 0);
@@ -119,25 +132,31 @@ public final class TriggeredItemTickPendingRegistryGameTests {
     helper.runAfterDelay(1, () -> {
       try {
         var result = RecipeResourceExecutionRegistry.prepareTick(owner, List.of(run));
-        helper.assertTrue(triggeredIron(owner) == 0 && run.progress() == 0 && owner.runningRecipe().isEmpty(),
+        helper.assertTrue(
+            triggeredIron(owner) == 0 && run.progress() == 0 && owner.runningRecipe().isEmpty(),
             "A partial trigger probability cursor wrote output or installed/advanced a paid run");
         if (result.status() == RecipeResourceExecution.TickStatus.PENDING) {
-          helper.assertTrue(result.prepared() == null && visits < 15,
+          helper.assertTrue(
+              result.prepared() == null && visits < 15,
               "The probability trigger exceeded the existing 16-slice continuation bound");
           var repeat = RecipeResourceExecutionRegistry.prepareTick(owner, List.of(run));
-          helper.assertTrue(repeat.status() == RecipeResourceExecution.TickStatus.PENDING && repeat.prepared() == null,
+          helper.assertTrue(
+              repeat.status() == RecipeResourceExecution.TickStatus.PENDING && repeat.prepared() == null,
               "A repeated trigger probability visit reopened same-tick work");
           resumeProbability(helper, owner, run, expected, visits + 1);
           return;
         }
-        helper.assertTrue(result.status() == RecipeResourceExecution.TickStatus.READY && result.prepared() != null
+        helper.assertTrue(
+            result.status() == RecipeResourceExecution.TickStatus.READY
+                && result.prepared() != null
                 && result.prepared().current(),
             "The completed trigger probability cursor did not bind its current physical witness");
         var payment = result.prepared();
         payment.acquire();
         payment.resolve(true);
         payment.publish();
-        helper.assertTrue(triggeredIron(owner) == expected,
+        helper.assertTrue(
+            triggeredIron(owner) == expected,
             "Trigger probability used a declaration/global/IO index instead of the original due-item index");
         boolean rejected = false;
         try {
@@ -145,7 +164,9 @@ public final class TriggeredItemTickPendingRegistryGameTests {
         } catch (IllegalStateException stale) {
           rejected = true;
         }
-        helper.assertTrue(rejected && triggeredIron(owner) == expected, "A resolved trigger probability participant replayed");
+        helper.assertTrue(
+            rejected && triggeredIron(owner) == expected,
+            "A resolved trigger probability participant replayed");
         helper.runAfterDelay(4, () -> {
           helper.assertTrue(triggeredIron(owner) == expected, "Trigger probability output replayed after four ticks");
           helper.succeed();
@@ -163,7 +184,7 @@ public final class TriggeredItemTickPendingRegistryGameTests {
       helper.runAfterDelay(2, () -> {
         try {
           var ticket = RecipeExecutionTicket.capture(owner).orElseThrow();
-          var recipe = MachineRecipeCompiler.compile(MachineRecipeJson.decode(JsonParser.parseString("""
+          var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
               {"machine":"mmcece:test_tick_pending_triggered_items","duration":100,
                "inputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}],
                "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}],
@@ -180,12 +201,14 @@ public final class TriggeredItemTickPendingRegistryGameTests {
               helper.getLevel().getGameTime() - 1,
               UpgradeSnapshot.identity(0));
           var energy = energyInput(helper, owner);
-          helper.assertTrue(energy.energy().receiveEnergy(3, false) == 3,
+          helper.assertTrue(
+              energy.energy().receiveEnergy(3, false) == 3,
               "Could not seed the exact triggered-item per-tick FE requirement");
           var saved = new CompoundTag();
           saved.put("run", run.save());
           owner.runState().load(saved, helper.getLevel().registryAccess());
-          helper.assertTrue(owner.runningRecipe().orElseThrow().runId().equals(run.runId()),
+          helper.assertTrue(
+              owner.runningRecipe().orElseThrow().runId().equals(run.runId()),
               "The ordinary controller rejected its frozen triggered-item paid run");
           pollOrdinary(helper, owner, 0, run.runId());
         } catch (RuntimeException | AssertionError error) {
@@ -198,31 +221,34 @@ public final class TriggeredItemTickPendingRegistryGameTests {
   }
 
   private static void pollOrdinary(GameTestHelper helper, MachineControllerBlockEntity owner, int observedPlanningTicks, UUID paidRunId) {
-    var planningTicks = new int[] {observedPlanningTicks};
+    var planningTicks = new int[]{observedPlanningTicks};
     helper.runAfterDelay(1, () -> {
       try {
         var run = owner.runningRecipe().orElseThrow();
-        helper.assertTrue(run.runId().equals(paidRunId) && run.progress() <= 1,
+        helper.assertTrue(
+            run.runId().equals(paidRunId) && run.progress() <= 1,
             "The ordinary controller changed or advanced the triggered paid run more than once");
         long energy = energyInput(helper, owner).energy().stored();
         long iron = triggeredIron(owner);
         if (run.progress() == 0) {
-          helper.assertTrue(energy == 3 && iron == 0,
-              "An uncommitted triggered-item tick changed FE or its output bus");
+          helper
+              .assertTrue(energy == 3 && iron == 0, "An uncommitted triggered-item tick changed FE or its output bus");
           if (owner.recipeRunStatus() == RecipeRunStatus.RESOURCE_PLANNING) {
             planningTicks[0]++;
           }
-          helper.assertTrue(planningTicks[0] < 80,
+          helper.assertTrue(
+              planningTicks[0] < 80,
               "Triggered item output planning exceeded the bounded ordinary-controller poll count");
           pollOrdinary(helper, owner, planningTicks[0], paidRunId);
           return;
         }
 
-        helper.assertTrue(planningTicks[0] >= 1,
+        helper.assertTrue(
+            planningTicks[0] >= 1,
             "The ordinary coordinator did not expose triggered-item RESOURCE_PLANNING before commit");
-        helper.assertTrue(energy == 0 && iron == 1,
-            "The ordinary triggered-item/FE tick did not commit exactly once");
-        helper.assertTrue(run.progress() == 1 && run.lastProgressTick() <= helper.getLevel().getGameTime(),
+        helper.assertTrue(energy == 0 && iron == 1, "The ordinary triggered-item/FE tick did not commit exactly once");
+        helper.assertTrue(
+            run.progress() == 1 && run.lastProgressTick() <= helper.getLevel().getGameTime(),
             "The ordinary triggered paid run did not advance by exactly one committed tick");
         helper.succeed();
       } catch (RuntimeException | AssertionError error) {
@@ -271,9 +297,14 @@ public final class TriggeredItemTickPendingRegistryGameTests {
     var origin = helper.absolutePos(new BlockPos(7, 5, 7));
     level.setBlockAndUpdate(
         origin,
-        MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
-    level.setBlockAndUpdate(origin.offset(-1, 0, 0), MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
-    level.setBlockAndUpdate(origin.offset(0, 1, 1), MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
+        MachineControllerBlock
+            .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+    level.setBlockAndUpdate(
+        origin.offset(-1, 0, 0),
+        MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+    level.setBlockAndUpdate(
+        origin.offset(0, 1, 1),
+        MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
     for (int index = 0; index < 65; index++) {
       int x = index % 11 - 5;
       int z = index / 11 + 2;
@@ -297,14 +328,13 @@ public final class TriggeredItemTickPendingRegistryGameTests {
     return RecipeExecutionTicket.captureTickItems(owner).orElseThrow().ports().stream()
         .filter(port -> port.kind() == PortKind.ITEM_OUTPUT)
         .flatMap(port -> IntStream.range(0, port.itemSlotCount()).mapToObj(slot -> Map.entry(port, slot)))
-        .filter(entry -> entry.getKey().itemKey(entry.getValue()) != null
-            && entry.getKey().itemKey(entry.getValue()).item() == Items.IRON_INGOT)
-        .mapToLong(entry -> entry.getKey().itemAmount(entry.getValue()))
-        .sum();
+        .filter(
+            entry -> entry.getKey().itemKey(entry.getValue()) != null
+                && entry.getKey().itemKey(entry.getValue()).item() == Items.IRON_INGOT)
+        .mapToLong(entry -> entry.getKey().itemAmount(entry.getValue())).sum();
   }
 
   private static MachinePortBlockEntity energyInput(GameTestHelper helper, MachineControllerBlockEntity owner) {
-    return (MachinePortBlockEntity) helper.getLevel()
-        .getBlockEntity(owner.getBlockPos().offset(0, 1, 1));
+    return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.getBlockPos().offset(0, 1, 1));
   }
 }

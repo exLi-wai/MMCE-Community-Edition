@@ -158,7 +158,7 @@ public final class CompressedAirRecipeExecution {
     private Stage stage = Stage.AGGREGATE;
     private Status status = Status.PENDING;
     private Block block;
-    private Iterator<BlockPos> positions;
+    private Iterator<Optional<BlockPos>> positions;
     private Iterator<Map.Entry<AirClaim, Long>> claims;
     private Iterator<Amount> rows = Collections.emptyIterator();
     private String selector = "";
@@ -256,7 +256,7 @@ public final class CompressedAirRecipeExecution {
             status = Status.REJECTED;
           } else {
             block = registered.get();
-            positions = source.componentPositionCandidates(block);
+            positions = source.indexedComponentCandidates(block);
           }
           return;
         }
@@ -264,7 +264,10 @@ public final class CompressedAirRecipeExecution {
           finishCapture();
           return;
         }
-        var position = positions.next();
+        var position = positions.next().orElse(null);
+        if (position == null) {
+          return;
+        }
         var chunk = source.level().getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
         if (chunk == null
             || !chunk.getBlockState(position).is(block)

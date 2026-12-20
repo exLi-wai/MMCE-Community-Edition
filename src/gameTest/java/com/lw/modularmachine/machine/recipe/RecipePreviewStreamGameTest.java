@@ -79,8 +79,7 @@ public final class RecipePreviewStreamGameTest {
 
   private static MachineRecipe roundTrip(GameTestHelper helper, JsonObject source) {
     var registries = helper.getLevel().registryAccess();
-    var recipe = MachineRecipe.CODEC.codec().parse(registries.createSerializationContext(JsonOps.INSTANCE), source)
-        .getOrThrow();
+    var recipe = RecipeTestDefinitions.compile(source, registries);
     var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), registries);
     try {
       Recipe.STREAM_CODEC.encode(buffer, recipe);
@@ -139,8 +138,7 @@ public final class RecipePreviewStreamGameTest {
 
   @GameTest(template = "empty16", timeoutTicks = 80)
   public static void viewer_item_parts_select_declared_side_and_row(GameTestHelper helper) {
-    var recipe = MachineRecipe.CODEC.codec()
-        .parse(helper.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), root()).getOrThrow();
+    var recipe = RecipeTestDefinitions.compile(root(), helper.getLevel().registryAccess());
     long[] inputs = {3_000_000_000L, 2, 4};
     long[] outputs = {3, 5};
     for (boolean input : new boolean[]{true, false}) {
@@ -366,7 +364,7 @@ public final class RecipePreviewStreamGameTest {
     saved.putLong("random_seed", 0);
     var definition = (CompoundTag) MachineRecipe.CODEC.codec()
         .encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), recipe).getOrThrow();
-    definition.putString("type", MachineRecipeJson.TYPE);
+    definition.putString("type", MachineRecipe.TYPE_ID);
     definition.put("inputs", new ListTag());
     saved.put("definition", definition);
     var ports = new ListTag();

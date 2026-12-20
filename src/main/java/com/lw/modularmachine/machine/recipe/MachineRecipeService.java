@@ -1,9 +1,9 @@
 package com.lw.modularmachine.machine.recipe;
 
+import java.util.stream.Stream;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.MapMaker;
-import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
 import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources;
@@ -15,7 +15,6 @@ import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegi
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterTags;
-import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
@@ -31,11 +30,9 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -57,7 +54,6 @@ import net.neoforged.neoforge.server.ServerLifecycleHooks;
 public final class MachineRecipeService {
   private static final Map<RecipeManager, Prepared> PREPARED = new IdentityHashMap<>();
   private static final Map<MinecraftServer, Published> ACTIVE = new IdentityHashMap<>();
-  private static volatile MachineRecipeReloadListener.SourceCache nativeSources = new MachineRecipeReloadListener.SourceCache();
 
   private record Prepared(
       long structureEpoch,
@@ -67,9 +63,7 @@ public final class MachineRecipeService {
       Map<ResourceLocation, RecipeModifierTemplate> templates,
       MachineRecipeCompiler.Defaults defaults,
       long recipeAdapterScriptRevision,
-      RecipeScriptCallbacks.Snapshot itemCallbacks,
-      Map<ResourceLocation, ResourceLocation> nativeOwners,
-      Map<ResourceLocation, ResourceLocation> scriptOwners) {
+      RecipeScriptCallbacks.Snapshot itemCallbacks) {
   }
 
   /**
@@ -99,13 +93,7 @@ public final class MachineRecipeService {
   private MachineRecipeService() {
   }
 
-  record DeclaredRecipe(MachineRecipeDeclaration source, MachineRecipe definition) {
-    static DeclaredRecipe compile(MachineRecipeDeclaration source) {
-      return new DeclaredRecipe(source, MachineRecipeCompiler.compile(source));
-    }
-  }
-
-  static void stage(RecipeManager manager, Map<ResourceLocation, DeclaredRecipe> resourceRecipes, HolderLookup.Provider registries, RecipeAdapterTags tags, RecipeDeclarationOwners nativeOwners, RecipeDeclarationOwners scriptOwners, Map<ResourceLocation, RecipeHolder<?>> ordinaryFallbacks, List<ResourceLocation> recipeOrder, long callbackGeneration, Set<ResourceLocation> acceptedScriptIds, Set<ResourceLocation> suppliedHolders) {
+  static void stage(RecipeManager manager, RecipeScriptSources.Snapshot scripts, HolderLookup.Provider registries, RecipeAdapterTags tags) {
     var defaults = MachineRecipeCompiler.currentDefaults();
     var server = ServerLifecycleHooks.getCurrentServer();
     if (server != null) {
@@ -116,82 +104,45 @@ public final class MachineRecipeService {
     var previous = server == null ? null : ACTIVE.get(server);
     var previousCatalogs = previous == null ? Map.<ResourceLocation, RecipeCatalog>of() : previous.prepared.catalogs();
     var originalRecipes = manager.getRecipes();
-    // Machine copies still need to know about the skipped declaration when
-    // another source supplied a valid holder with the same recipe ID.
-    var skippedDeclarations = new LinkedHashSet<>(nativeOwners.skipped());
-    skippedDeclarations.addAll(scriptOwners.skipped());
-    var skippedIds = new LinkedHashSet<>(skippedDeclarations);
-    // Existing script holders are compared against their validated declarations
-    // below.
-    skippedIds.removeAll(acceptedScriptIds);
-    skippedIds.addAll(suppliedHolders);
-    var recipeCandidates = recipeCandidates(
-        originalRecipes,
-        resourceRecipes,
-        skippedIds,
-        ordinaryFallbacks,
-        recipeOrder);
-    var actual = validateNativeCandidates(recipeCandidates, resourceRecipes);
-    var sources = new LinkedHashMap<ResourceLocation, MachineRecipeDeclaration>();
-    resourceRecipes.forEach((id, entry) -> sources.put(id, entry.source()));
+    var sources = new LinkedHashMap<>(scripts.declarations());
     var javaRecipes = RegisterMachineRecipesEvent.collect(registries, NeoForge.EVENT_BUS::post);
-    if (!javaRecipes.isEmpty()) {
-      var usedIds = new LinkedHashSet<ResourceLocation>();
-      recipeCandidates.forEach(holder -> usedIds.add(holder.id()));
-      var combined = new ArrayList<>(recipeCandidates);
-      javaRecipes.forEach((id, source) -> {
-        if (!usedIds.add(id)) {
-          throw new IllegalArgumentException(id + ": Java machine recipe collides with an existing recipe");
-        }
-        var recipe = MachineRecipeCompiler.compile(source);
-        combined.add(new RecipeHolder<>(id, recipe));
-        sources.put(id, source);
-        actual.put(id, recipe);
-      });
-      recipeCandidates = combined;
-    }
-    var machines = StructureService.definitionsSnapshot(manager);
-    var omittedMachines = new LinkedHashMap<ResourceLocation, Set<ResourceLocation>>();
-    var resolvedNative = nativeOwners
-        .resolve(machines.keySet(), previous == null ? Map.of() : previous.prepared.nativeOwners(), omittedMachines);
-    var resolvedScripts = scriptOwners
-        .resolve(machines.keySet(), previous == null ? Map.of() : previous.prepared.scriptOwners(), omittedMachines);
-    var unattributed = new LinkedHashSet<ResourceLocation>();
-    nativeOwners.skipped().stream().filter(id -> !resolvedNative.containsKey(id)).forEach(unattributed::add);
-    scriptOwners.skipped().stream().filter(id -> !resolvedScripts.containsKey(id)).forEach(unattributed::add);
-    var imports = RecipeAdapterImports.generate(
-        recipeCandidates,
-        machines,
-        registries,
-        tags,
-        sources,
-        skippedDeclarations,
-        omittedMachines,
-        unattributed);
-    for (var entry : imports.recipes().entrySet()) {
-      if (actual.putIfAbsent(entry.getKey(), entry.getValue()) != null) {
-        throw new IllegalArgumentException(entry.getKey() + ": Imported recipe collides with a native declaration");
+    javaRecipes.forEach((id, source) -> {
+      if (sources.putIfAbsent(id, source) != null || manager.byKey(id).isPresent()) {
+        throw new IllegalArgumentException(id + ": Java machine recipe collides with an existing recipe");
       }
-      sources.put(entry.getKey(), imports.sources().get(entry.getKey()));
+    });
+    var machines = StructureService.definitionsSnapshot(manager);
+    // KubeJS may explicitly replace an ordinary recipe by ID. Only the staged
+    // view changes until all declarations, adapters and callbacks are valid.
+    var recipeCandidates = new ArrayList<RecipeHolder<?>>(originalRecipes.size() + sources.size());
+    for (var holder : originalRecipes) {
+      if (holder.value().getType() == MachineRecipeRegistries.ITEM_TYPE.get()) {
+        throw new IllegalArgumentException(holder.id() + ": Unregistered machine recipe holder");
+      }
+      if (!scripts.declarations().containsKey(holder.id())) {
+        recipeCandidates.add(holder);
+      }
     }
-    // Resolve against this reload's tags before templates and indexes are built.
-    // Serialized tag IDs alone are insufficient to reuse a previous generation.
-    for (var entry : sources.entrySet()) {
-      var resolved = RecipeItemMatcherCompilation.resolve(entry.getValue(), tags);
-      entry.setValue(resolved);
-      actual.put(entry.getKey(), MachineRecipeCompiler.compile(resolved));
-    }
+    sources.forEach((id, source) -> {
+      if (!machines.containsKey(source.machineId())) {
+        throw new IllegalArgumentException(id + ": Unknown machine " + source.machineId());
+      }
+      recipeCandidates.add(new RecipeHolder<>(id, MachineRecipeCompiler.compile(source)));
+    });
+    var imports = RecipeAdapterImports.generate(recipeCandidates, machines, registries, tags, sources);
+    sources.putAll(imports.sources());
     var candidates = new HashMap<ResourceLocation, List<RecipeCandidate<ItemResourceKey>>>();
     var effective = new LinkedHashMap<ResourceLocation, MachineRecipe>();
     var templates = new LinkedHashMap<ResourceLocation, RecipeModifierTemplate>();
-    for (var entry : actual.entrySet()) {
-      var original = entry.getValue();
+    for (var entry : sources.entrySet()) {
+      // Resolve against this reload's tags before templates and indexes are built.
+      var source = RecipeItemMatcherCompilation.resolve(entry.getValue(), tags);
+      var original = MachineRecipeCompiler.compile(source);
       var machine = machines.get(original.machineId());
       if (machine == null) {
         throw new IllegalArgumentException(entry.getKey() + ": Unknown machine " + original.machineId());
       }
       var recipe = original;
-      var source = sources.get(entry.getKey());
       var template = new RecipeModifierTemplate(source, machine.recipeModifiers(), machine.failureAction());
       templates.put(entry.getKey(), template);
       var inheritedFailure = machine.failureAction() == null ? defaults.failureAction() : machine.failureAction();
@@ -220,34 +171,15 @@ public final class MachineRecipeService {
     // A validated machine with no recipes still has a published catalog.
     machines.keySet().forEach(machine -> candidates.putIfAbsent(machine, List.of()));
     var catalogs = prepareCatalogs(candidates, effective, previousCatalogs, registries);
-    boolean changed = recipeCandidates != originalRecipes
-        || !imports.recipes().isEmpty()
-        || recipeCandidates.stream().anyMatch(holder -> {
-          // Staged matcher resolution also replaces native definitions in actual.
-          // Compare against the holders that would otherwise remain installed.
-          var replacement = effective.get(holder.id());
-          return replacement != null && replacement != holder.value();
-        });
     if (!RecipeAdapterScriptSources.isCurrent(imports.scriptRevision())) {
       throw new IllegalStateException("Recipe adapter scripts changed before recipe publication");
     }
-    var itemCallbacks = RecipeScriptCallbacks.snapshot(callbackGeneration, acceptedScriptIds, imports.preparation());
-    if (changed) {
-      var replacements = new ArrayList<RecipeHolder<?>>();
-      var installed = new LinkedHashSet<ResourceLocation>();
-      for (var holder : recipeCandidates) {
-        var replacement = effective.get(holder.id());
-        replacements.add(replacement == null ? holder : new RecipeHolder<>(holder.id(), replacement));
-        installed.add(holder.id());
-      }
-      for (var entry : effective.entrySet()) {
-        if (installed.add(entry.getKey())) {
-          replacements.add(new RecipeHolder<>(entry.getKey(), entry.getValue()));
-        }
-      }
-      // This is the prospective reload manager. Preserve all other recipe types and
-      // publish once after validation.
-      manager.replaceRecipes(replacements);
+    var itemCallbacks = RecipeScriptCallbacks
+        .snapshot(scripts.callbackGeneration(), scripts.declarations().keySet(), imports.preparation());
+    if (!effective.isEmpty()) {
+      recipeCandidates.removeIf(holder -> holder.value() instanceof MachineRecipe);
+      effective.forEach((id, recipe) -> recipeCandidates.add(new RecipeHolder<>(id, recipe)));
+      manager.replaceRecipes(recipeCandidates);
     }
     var candidate = new Prepared(
         StructureService.definitionEpoch(manager),
@@ -257,95 +189,11 @@ public final class MachineRecipeService {
         Map.copyOf(templates),
         defaults,
         imports.scriptRevision(),
-        itemCallbacks,
-        resolvedNative,
-        resolvedScripts);
+        itemCallbacks);
     PREPARED.entrySet().removeIf(
         entry -> entry.getKey() != manager
             && ACTIVE.values().stream().noneMatch(active -> active.manager == entry.getKey()));
     PREPARED.put(manager, candidate);
-  }
-
-  /**
-   * The same candidate view feeds strict validation, adapter imports and
-   * publication.
-   */
-  private static Collection<RecipeHolder<?>> recipeCandidates(Collection<RecipeHolder<?>> originals, Map<ResourceLocation, DeclaredRecipe> expected, Set<ResourceLocation> skippedIds, Map<ResourceLocation, RecipeHolder<?>> ordinaryFallbacks, List<ResourceLocation> recipeOrder) {
-    if (skippedIds.isEmpty()) {
-      return originals;
-    }
-    // A skipped machine holder may still occupy the ID. Keep ordinary holders
-    // supplied by the manager.
-    var candidates = new LinkedHashMap<ResourceLocation, RecipeHolder<?>>();
-    for (var holder : originals) {
-      var id = holder.id();
-      if (skippedIds.contains(id) && holder.value() instanceof MachineRecipe) {
-        continue;
-      }
-      candidates.put(id, holder);
-    }
-    // Refill a shadowed ID only if it no longer has a valid holder.
-    for (var id : skippedIds) {
-      if (candidates.containsKey(id)) {
-        continue;
-      }
-      var nativeRecipe = expected.get(id);
-      if (nativeRecipe != null) {
-        candidates.put(id, new RecipeHolder<>(id, nativeRecipe.definition()));
-      } else {
-        var fallback = ordinaryFallbacks.get(id);
-        if (fallback != null) {
-          candidates.put(id, fallback);
-        }
-      }
-    }
-
-    if (ordinaryFallbacks.isEmpty()) {
-      return candidates.values();
-    }
-
-    // A failed decode has no holder to replace in place. Replay the JSON encounter
-    // order so
-    // a restored recipe keeps its priority over other recipes matching the same
-    // input.
-    var ordered = new ArrayList<RecipeHolder<?>>(candidates.size());
-    for (var id : recipeOrder) {
-      var holder = candidates.remove(id);
-      if (holder != null) {
-        ordered.add(holder);
-      }
-    }
-    ordered.addAll(candidates.values());
-    return ordered;
-  }
-
-  private static Map<ResourceLocation, MachineRecipe> validateNativeCandidates(Collection<RecipeHolder<?>> candidates, Map<ResourceLocation, DeclaredRecipe> expected) {
-    var actual = new LinkedHashMap<ResourceLocation, MachineRecipe>();
-    var machineType = MachineRecipeRegistries.ITEM_TYPE.get();
-    for (var holder : candidates) {
-      if (holder.value().getType() != machineType) {
-        continue;
-      }
-      var declaration = expected.get(holder.id());
-      if (!(holder.value() instanceof MachineRecipe machine) || declaration == null) {
-        throw new IllegalArgumentException(
-            holder.id() + ": Machine recipes require a validated native resource or script declaration");
-      }
-      if (!declaration.definition().sameDefinition(machine)) {
-        throw new IllegalArgumentException(holder.id() + ": Native recipe differs from validated declaration");
-      }
-      actual.put(holder.id(), machine);
-    }
-    if (!actual.keySet().equals(expected.keySet())) {
-      var missing = new LinkedHashSet<>(expected.keySet());
-      missing.removeAll(actual.keySet());
-      var unexpected = new LinkedHashSet<>(actual.keySet());
-      unexpected.removeAll(expected.keySet());
-      throw new IllegalArgumentException(
-          "Native machine recipe set is incomplete or contains an unvalidated recipe: missing " + missing + ", unvalidated " + unexpected);
-    }
-
-    return actual;
   }
 
   public static Optional<RecipeCatalog> catalogFor(MachineControllerBlockEntity controller) {
@@ -419,7 +267,11 @@ public final class MachineRecipeService {
   static void validatePorts(ResourceLocation id, MachineRecipe recipe, MachineDefinition machine) {
     for (var requirement : recipe.interfaceInputs()) {
       if (!machine.interfaceTypes().containsKey(requirement.type())
-          || machine.declarationParts().stream()
+          || Stream
+              .concat(
+                  machine.declarationParts().stream(),
+                  machine.structureModifiers().stream().filter(group -> group.allowReplacement())
+                      .flatMap(group -> group.conditions().stream()))
               .noneMatch(part -> part.automaticInterface() || part.interfaceType().equals(requirement.type()))) {
         throw new IllegalArgumentException(id + ": Missing declared smart interface type/part " + requirement.type());
       }
@@ -790,11 +642,7 @@ public final class MachineRecipeService {
 
   @SubscribeEvent
   public static void addReloadListener(AddReloadListenerEvent event) {
-    event.addListener(
-        new MachineRecipeReloadListener(
-            event.getServerResources().getRecipeManager(),
-            nativeSources,
-            RecipeResourceDefinitions.fieldNames()));
+    event.addListener(new MachineRecipeReloadListener(event.getServerResources().getRecipeManager()));
   }
 
   @SubscribeEvent
@@ -811,7 +659,6 @@ public final class MachineRecipeService {
   public static void stopped(ServerStoppedEvent event) {
     ACTIVE.remove(event.getServer());
     PREPARED.clear();
-    nativeSources = new MachineRecipeReloadListener.SourceCache();
     RecipeScriptSources.clear();
     RecipeScriptCallbacks.reset();
     RecipeAdapterScriptSources.clear();

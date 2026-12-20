@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
@@ -21,15 +21,27 @@ public final class EnvironmentRunFixtures {
          "outputs":[{"stack":{"id":"minecraft:diamond"},"amount":1}],
          "environment":[{"type":"time","begin":0,"end":12000}]}
         """).getAsJsonObject();
-    var definition = MachineRecipeCompiler.compile(MachineRecipeJson.decode(declaration, source.level().registryAccess()));
+    var definition = MachineRecipeCompiler
+        .compile(RecipeTestDefinitions.decode(declaration, source.level().registryAccess()));
     var nativePorts = RecipeExecutionTicket.capture(source.owner())
-        .orElseThrow(() -> new IllegalStateException("Environment run fixture could not capture its actual native item ports"))
+        .orElseThrow(
+            () -> new IllegalStateException("Environment run fixture could not capture its actual native item ports"))
         .ports();
     if (nativePorts.stream().noneMatch(port -> port.kind() == PortKind.ITEM_OUTPUT)) {
-      throw new IllegalStateException("Environment run fixture definition did not declare a typed logical item output bus");
+      throw new IllegalStateException(
+          "Environment run fixture definition did not declare a typed logical item output bus");
     }
-    return FrozenRecipeFactory.prepare(ResourceLocation.parse("mmcece:environment_planning"), definition,
-        source.definitionEpoch(), source.level().registryAccess(), nativePorts, source.level().getGameTime(),
-        UpgradeSnapshot.identity(0), InputGroup.SHARED, 1, Map.of(), null).run();
+    return FrozenRecipeFactory.prepare(
+        ResourceLocation.parse("mmcece:environment_planning"),
+        definition,
+        source.definitionEpoch(),
+        source.level().registryAccess(),
+        nativePorts,
+        source.level().getGameTime(),
+        UpgradeSnapshot.identity(0),
+        InputGroup.SHARED,
+        1,
+        Map.of(),
+        null).run();
   }
 }

@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.adapter.compilation;
 
+import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.google.gson.JsonParser;
-import com.mojang.serialization.JsonOps;
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.api.recipe.ItemAmount;
 import com.lw.modularmachine.api.recipe.ItemPaymentData;
@@ -11,7 +11,6 @@ import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterContext;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterCustomization;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
-import com.lw.modularmachine.machine.recipe.MachineRecipeJson;
 import com.lw.modularmachine.machine.recipe.execution.RecipeIngredientArrayResolution;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
@@ -38,7 +37,7 @@ public final class MachineRecipeCopiesGameTests {
   private static final ResourceLocation SOURCE = ResourceLocation.parse("test:b");
 
   private static MachineRecipeDeclaration decode(GameTestHelper helper, String source) {
-    return MachineRecipeJson
+    return RecipeTestDefinitions
         .decode(JsonParser.parseString(source).getAsJsonObject(), helper.getLevel().registryAccess());
   }
 
@@ -185,12 +184,8 @@ public final class MachineRecipeCopiesGameTests {
     var registries = helper.getLevel().registryAccess();
     var skipped = new RecipeIngredientArrayResolution.Selection(-1, Optional.empty());
     var selected = new RecipeIngredientArrayResolution.Selection(0, Optional.empty());
-    var without = MachineRecipeCompiler.compile(
-        MachineRecipeJson
-            .decode(RecipeIngredientArrayResolution.resolve(copied, List.of(skipped), registries), registries));
-    var with = MachineRecipeCompiler.compile(
-        MachineRecipeJson
-            .decode(RecipeIngredientArrayResolution.resolve(copied, List.of(selected), registries), registries));
+    var without = RecipeIngredientArrayResolution.resolve(copied, List.of(skipped), registries);
+    var with = RecipeIngredientArrayResolution.resolve(copied, List.of(selected), registries);
     helper.assertValueEqual(without.inputs().size(), 1, "Skipped diamond");
     helper.assertValueEqual(with.inputs().size(), 2, "Selected diamond");
     helper.assertTrue(with.inputs().get(1).ingredientStack().is(Items.DIAMOND), "Catalyst input");
@@ -225,8 +220,7 @@ public final class MachineRecipeCopiesGameTests {
     helper
         .assertValueEqual(copied.ingredientArrays(), source.ingredientArrays(), "An added output retains input groups");
     var selected = List.of(new RecipeIngredientArrayResolution.Selection(0, Optional.empty()));
-    var expanded = RecipeIngredientArrayResolution.resolve(copied, selected, registries);
-    var resolved = MachineRecipeJson.compileResolved(expanded, registries.createSerializationContext(JsonOps.INSTANCE));
+    var resolved = RecipeIngredientArrayResolution.resolve(copied, selected, registries);
     helper.assertValueEqual(resolved.inputs().size(), 2, "Expanded item rows");
     helper.assertTrue(resolved.inputs().get(1).ingredientStack().is(Items.COAL), "Selected coal alternative");
     var ironInput = resolved.inputs().getFirst();

@@ -7,11 +7,8 @@ import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.item.crafting.Recipe;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents;
 import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks.Checker;
 import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks.Context;
@@ -199,11 +196,7 @@ public final class UpgradeRecipeCheckHandlers {
         try {
           var recipe = MachineRecipeService.definitionForStart(scope.factory, plan).orElseThrow();
           var level = (ServerLevel) scope.factory.getLevel();
-          var encoded = Recipe.CODEC
-              .encodeStart(level.registryAccess().createSerializationContext(NbtOps.INSTANCE), recipe).getOrThrow();
-          if (!(encoded instanceof CompoundTag definition)) {
-            throw new IllegalArgumentException("Recipe check definition did not encode as a compound");
-          }
+          var definition = recipe.saveDefinition(level.registryAccess());
           prepared = new Context(
               scope.machine,
               ResourceLocation.parse(plan.recipe().id()),

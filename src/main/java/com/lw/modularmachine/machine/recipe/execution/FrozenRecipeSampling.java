@@ -3,7 +3,6 @@ package com.lw.modularmachine.machine.recipe.execution;
 import java.util.Random;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 
 /** Deterministic frozen output streams, resumed without changing draw order. */
 final class FrozenRecipeSampling {
@@ -79,6 +78,7 @@ final class FrozenRecipeSampling {
               row = null;
             } else {
               row = source.getCompound(index++);
+              chance = FrozenRecipeRunCodec.chance(row);
               attempts = row.getBoolean("parallel_unaffected") ? 1 : instances;
               attempt = 0;
               beginRow();
@@ -135,7 +135,6 @@ final class FrozenRecipeSampling {
 
     @Override
     void beginRow() {
-      chance = row.contains("chance", Tag.TAG_DOUBLE) ? row.getDouble("chance") : 1.0D;
       maximum = row.getLong("amount");
       minimum = row.getLong("max_amount") > 0 ? row.getLong("min_amount") : maximum;
       total = 0;
@@ -203,7 +202,6 @@ final class FrozenRecipeSampling {
 
     @Override
     void beginRow() {
-      chance = row.contains("chance", Tag.TAG_ANY_NUMERIC) ? row.getDouble("chance") : 1;
       successes = chance >= 1 ? attempts : 0;
       phase = chance > 0 && chance < 1 ? Phase.DRAW : Phase.EMIT;
     }

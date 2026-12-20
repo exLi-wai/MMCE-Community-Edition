@@ -12,7 +12,7 @@ import net.neoforged.bus.api.Event;
 /**
  * Posted on the NeoForge game event bus once per server recipe reload,
  * including initial load. Add declarations synchronously. IDs are shared with
- * data packs, scripts and adapters and must be unique.
+ * ordinary recipes, scripts and adapters and must be unique.
  */
 public final class RegisterMachineRecipesEvent extends Event {
   private final HolderLookup.Provider registries;

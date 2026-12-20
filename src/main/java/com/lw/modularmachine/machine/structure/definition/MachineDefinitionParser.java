@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.structure.definition;
 
+import com.lw.modularmachine.machine.controller.registration.MachineControllerRegistrationFlags;
+import com.lw.modularmachine.machine.controller.registration.ControllerStartup;
 import static com.lw.modularmachine.machine.structure.definition.MachineDefinitionJson.*;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParseException;
@@ -7,16 +9,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.appearance.MachineComponentType;
-import com.lw.modularmachine.machine.controller.registration.MachineControllerRegistrationFlags;
-import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import com.lw.modularmachine.machine.orientation.OrientationCompilation;
 import com.lw.modularmachine.machine.orientation.OrientationPolicy;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
-import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.machine.recipe.adapter.definition.RecipeAdapterDefinitions;
-import com.lw.modularmachine.machine.recipe.RecipeModifiers;
-import com.lw.modularmachine.machine.smart.SmartInterfaceType;
 import java.util.ArrayList;
+import java.util.HashSet;
+import com.lw.modularmachine.block.MachinePortBlock;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +24,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition.Part;
 import static com.lw.modularmachine.machine.structure.definition.MachineDefinition.validBox;
-import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 
 /**
  * JSON validation, reference capture and snapshot-only compilation of machine
@@ -72,13 +69,14 @@ public final class MachineDefinitionParser {
     Objects.requireNonNull(defaults, "defaults");
     String path = id + ": $";
     header(root, path);
+    var settings = MachineSettingsJson.resolve(root, path, MachineDefinitionScripts.overrides(id));
     String translation = translationKey(id, root);
     MachinePartParser.checkAlternativeBudget(Map.of(id, root));
     OrientationPolicy policy = orientationPolicy(root, path);
     List<Part> parts = MachinePartParser.parse(id, parts(root, path), path + ".parts", snapshot, false);
     var dynamicPatterns = DynamicPatternDefinition.parse(id, root, policy, snapshot);
-    long transfer = energyTransfer(root, path, parts, dynamicPatterns);
     var structureModifiers = StructureModifierDefinition.parse(id, root, parts, snapshot);
+    validateTransfer(settings.energyTransfer(), id, parts, dynamicPatterns, structureModifiers);
     var compilation = OrientationCompilation.compile(id, policy, parts, structureModifiers);
     int allowedMask = compilation.allowedMask();
     for (var pattern : dynamicPatterns) {
@@ -88,15 +86,6 @@ public final class MachineDefinitionParser {
       throw error(path + ".dynamic_patterns", "No common representable orientation for all dynamic templates");
     }
     compilation = compilation.restrict(allowedMask);
-    int maximumFactoryThreads = maximumFactoryThreads(root, path, defaults.maximumFactoryThreads());
-    var factory = root.has("factory") ? FactoryThreadPreset
-        .parse(root.get("factory"), path + ".factory", maximumFactoryThreads) : FactoryThreadPreset.defaults();
-
-    var modifiers = root.has("recipe_modifiers") ? RecipeModifiers
-        .parse(root.get("recipe_modifiers"), path + ".recipe_modifiers") : List.<RecipeModifier>of();
-    var parallel = parallelism(root, path, defaults);
-    var interfaceTypes = root.has("interfaces") ? SmartInterfaceType
-        .parse(root.get("interfaces"), path + ".interfaces") : Map.<String, SmartInterfaceType>of();
     boolean hideComponentsWhenFormed = booleanAlias(
         root,
         "hide_components_when_formed",
@@ -104,22 +93,22 @@ public final class MachineDefinitionParser {
         false,
         path);
     AABB controllerBoundingBox = boundingBoxAlias(root, "controller_bounding_box", "controller-bounding-box", path);
-    var registrationFlags = MachineControllerRegistrationFlags.parse(root, path);
+    var registrationFlags = ControllerStartup.roles(id, MachineControllerRegistrationFlags.parse(root, path));
 
     return new MachineDefinition(
         id,
         translation,
         parts,
-        transfer,
+        settings.energyTransfer(),
         policy,
         compilation,
-        factory,
-        modifiers,
+        settings.factory(),
+        settings.modifiers(),
         structureModifiers,
-        interfaceTypes,
-        parallel.internal(),
-        parallel.maximum(),
-        root.has("requires_blueprint") && bool(root.get("requires_blueprint"), path + ".requires_blueprint"),
+        settings.interfaces(),
+        settings.internalParallelism(),
+        settings.maximum(defaults),
+        settings.requiresBlueprint(),
         registrationFlags.factoryOnly(),
         machineColor(root, path, defaults.casingColor()),
         hideComponentsWhenFormed,
@@ -129,13 +118,10 @@ public final class MachineDefinitionParser {
         null,
         hiddenComponentTypes(root, path),
         registrationFlags.hasFactory(),
-        root.has("parallelizable") ? bool(root.get("parallelizable"), path + ".parallelizable") : defaults
-            .parallelizable(),
-        maximumFactoryThreads,
-        RecipeAdapterDefinitions.parse(root, path),
-        root.has("prefix") ? string(root.get("prefix"), path + ".prefix") : "",
-        root.has("failure_action") ? RecipeFailureAction
-            .parse(string(root.get("failure_action"), path + ".failure_action")) : null);
+        settings.parallelizable() == null ? defaults.parallelizable() : settings.parallelizable(),
+        settings.maximumThreads(defaults),
+        settings.prefix(),
+        settings.failureAction());
   }
 
   /**
@@ -154,47 +140,33 @@ public final class MachineDefinitionParser {
   static ReferenceCollection collectReferences(Map<ResourceLocation, ? extends JsonElement> roots) {
     var cost = MachinePartParser.checkAlternativeBudget(roots);
     List<StateOrientationAdapters.BlockReference> result = new ArrayList<>();
-    for (var entry : roots.entrySet()) {
-      String path = entry.getKey() + ": $";
-      JsonObject root = object(entry.getValue(), path);
-      var declared = parts(root, path);
-      var parts = new ArrayList<JsonElement>();
-      declared.forEach(parts::add);
-      parts.addAll(StructureModifierDefinition.captureParts(root, path));
-      parts.addAll(DynamicPatternDefinition.captureParts(root, path));
-      for (int index = 0; index < parts.size(); index++) {
-        String partPath = path + ".parts[" + index + "]";
-        JsonObject part = object(parts.get(index), partPath);
-        MachinePartParser.partFields(part, partPath);
-        if (!part.has("block")) {
-          continue;
-        }
-        if (MachinePartParser.candidatePort(part) != null) {
-          continue;
-        }
-        JsonObject required = part
-            .has("properties") ? object(part.get("properties"), partPath + ".properties") : new JsonObject();
-        var requested = new ArrayList<StateOrientationAdapters.PropertyReference>();
-        for (var property : MachinePartParser.propertyOptions(required, partPath + ".properties").entrySet()) {
-          for (String literal : property.getValue()) {
-            requested.add(
-                new StateOrientationAdapters.PropertyReference(
-                    property.getKey(),
-                    literal,
-                    partPath + ".properties." + property.getKey()));
-          }
-        }
-        var literals = List.copyOf(requested);
-        for (String name : MachinePartParser.blockNames(part, partPath)) {
-          ResourceLocation blockId = MachinePartParser.blockId(name, partPath + ".block");
-          result.add(new StateOrientationAdapters.BlockReference(blockId, partPath, literals));
+    MachinePartParser.visitDeclarations(roots, (part, partPath, blockPath) -> {
+      MachinePartParser.partFields(part, partPath);
+      if (!part.has("block") || MachinePartParser.candidatePort(part) != null) {
+        return;
+      }
+      JsonObject required = part
+          .has("properties") ? object(part.get("properties"), partPath + ".properties") : new JsonObject();
+      var requested = new ArrayList<StateOrientationAdapters.PropertyReference>();
+      for (var property : MachinePartParser.propertyOptions(required, partPath + ".properties").entrySet()) {
+        for (String literal : property.getValue()) {
+          requested.add(
+              new StateOrientationAdapters.PropertyReference(
+                  property.getKey(),
+                  literal,
+                  partPath + ".properties." + property.getKey()));
         }
       }
-    }
+      var literals = List.copyOf(requested);
+      for (String name : MachinePartParser.blockNames(part, blockPath)) {
+        ResourceLocation blockId = MachinePartParser.blockId(name, blockPath);
+        result.add(new StateOrientationAdapters.BlockReference(blockId, partPath, literals));
+      }
+    });
     return new ReferenceCollection(List.copyOf(result), cost);
   }
 
-  private static OrientationPolicy orientationPolicy(JsonObject root, String path) {
+  static OrientationPolicy orientationPolicy(JsonObject root, String path) {
     OrientationPolicy policy = OrientationPolicy.HORIZONTAL;
     if (root.has("orientation")) {
       JsonObject orientation = object(root.get("orientation"), path + ".orientation");
@@ -208,55 +180,41 @@ public final class MachineDefinitionParser {
     return policy;
   }
 
-  private static long energyTransfer(JsonObject root, String path, List<Part> parts, List<DynamicPatternDefinition> dynamicPatterns) {
-    long transfer = 0;
-    if (root.has("operation")) {
-      JsonObject operation = object(root.get("operation"), path + ".operation");
-      fields(operation, path + ".operation", "type", "energy_per_tick");
-      if (!string(operation.get("type"), path + ".operation.type").equals("energy_transfer")) {
-        throw error(path + ".operation.type", "Unsupported operation");
-      }
-      transfer = integer(operation.get("energy_per_tick"), path + ".operation.energy_per_tick");
-      if (transfer <= 0 || transfer > Integer.MAX_VALUE) {
-        throw error(path + ".operation.energy_per_tick", "Invalid transfer amount");
-      }
+  private static void validateTransfer(int transfer, ResourceLocation id, List<Part> parts, List<DynamicPatternDefinition> dynamicPatterns, List<StructureModifierDefinition> modifiers) {
+    if (transfer > 0) {
+      var positions = new HashSet<String>();
       for (PortKind kind : new PortKind[]{PortKind.ENERGY_INPUT, PortKind.ENERGY_OUTPUT}) {
-        if (parts.stream().filter(p -> p.rule().port() == kind).count() != 1) {
-          throw error(path + ".operation", "Energy transfer needs exactly one input and output port");
+        var fixed = parts.stream().filter(part -> part.rule().port() == kind).toList();
+        if (fixed.size() > 1) {
+          throw new IllegalArgumentException(id + ": Energy transfer allows only one base port of each kind");
         }
+        var candidates = new HashSet<String>();
+        fixed.forEach(part -> candidates.add(part.id()));
+        for (var modifier : modifiers) {
+          if (modifier.allowReplacement()) {
+            for (var part : modifier.conditions()) {
+              if (part.rule().port() == kind
+                  || part.rule().alternatives().stream()
+                      .anyMatch(alt -> alt.block() instanceof MachinePortBlock block && block.kind() == kind)) {
+                candidates.add(part.id());
+              }
+            }
+          }
+        }
+        if (candidates.isEmpty()) {
+          throw new IllegalArgumentException(id + ": Energy transfer needs a fixed candidate for " + kind);
+        }
+        positions.addAll(candidates);
+      }
+      if (positions.size() < 2) {
+        throw new IllegalArgumentException(id + ": Energy transfer requires distinct input and output positions");
       }
       if (dynamicPatterns.stream().flatMap(pattern -> pattern.declarationParts().stream()).anyMatch(
           part -> part.rule().port() == PortKind.ENERGY_INPUT || part.rule().port() == PortKind.ENERGY_OUTPUT)) {
-        throw error(path + ".operation", "Energy transfer requires its single input and output in fixed parts");
+        throw new IllegalArgumentException(
+            id + ": Energy transfer requires its single input and output in fixed parts");
       }
     }
-    return transfer;
-  }
-
-  private record Parallelism(int internal, int maximum) {
-  }
-
-  private static Parallelism parallelism(JsonObject root, String path, MachineDefinitionDefaults defaults) {
-    int internalParallelism = 0;
-    int maxParallelism = defaults.maximumParallelism();
-    if (root.has("parallel")) {
-      var parallel = object(root.get("parallel"), path + ".parallel");
-      fields(parallel, path + ".parallel", "internal", "maximum");
-      internalParallelism = Math.toIntExact(optionalInteger(parallel, "internal", 0, path + ".parallel"));
-      maxParallelism = Math.toIntExact(optionalInteger(parallel, "maximum", maxParallelism, path + ".parallel"));
-      if (root.has("max-parallelism") && parallel.has("maximum")) {
-        throw error(path, "Use only one of parallel.maximum or max-parallelism");
-      }
-    }
-    if (root.has("max-parallelism")) {
-      maxParallelism = Math.toIntExact(integer(root.get("max-parallelism"), path + ".max-parallelism"));
-    }
-    if (internalParallelism > maxParallelism
-        && !root.has("max-parallelism")
-        && (!root.has("parallel") || !root.getAsJsonObject("parallel").has("maximum"))) {
-      maxParallelism = internalParallelism;
-    }
-    return new Parallelism(internalParallelism, maxParallelism);
   }
 
   static int header(JsonObject root, String path) {
@@ -267,25 +225,24 @@ public final class MachineDefinitionParser {
         "translation_key",
         "prefix",
         "failure_action",
-        "parts",
         "operation",
-        "orientation",
-        "factory",
-        "recipe_modifiers",
-        "recipe_adapters",
-        "structure_modifiers",
-        "dynamic_patterns",
-        "dynamic-patterns",
-        "interfaces",
-        "parallel",
         "parallelizable",
+        "parallel",
         "max-parallelism",
+        "factory",
         "max-threads",
+        "interfaces",
         "requires_blueprint",
-        "factory_only",
-        "factory-only",
         "has_factory",
         "has-factory",
+        "factory_only",
+        "factory-only",
+        "parts",
+        "structure_modifiers",
+        "modifiers",
+        "orientation",
+        "dynamic_patterns",
+        "dynamic-patterns",
         "hide_components_when_formed",
         "hide-components-when-formed",
         "hide_component_types",
@@ -294,43 +251,6 @@ public final class MachineDefinitionParser {
         "color",
         "machine_color");
     return 2;
-  }
-
-  private static int maximumFactoryThreads(JsonObject root, String path, int fallback) {
-    JsonObject factory = root.has("factory") ? object(root.get("factory"), path + ".factory") : null;
-    if (root.has("max-threads") && factory != null && factory.has("maximum_threads")) {
-      throw error(path, "Use only one of factory.maximum_threads or max-threads");
-    }
-    long maximum = fallback;
-    if (root.has("max-threads")) {
-      maximum = integer(root.get("max-threads"), path + ".max-threads");
-    } else if (factory != null && factory.has("maximum_threads")) {
-      maximum = integer(factory.get("maximum_threads"), path + ".factory.maximum_threads");
-    }
-    if (factory != null && factory.has("maximum_extra_threads")) {
-      if (factory.has("maximum_threads") || root.has("max-threads")) {
-        throw error(path + ".factory", "Use either maximum_extra_threads or total maximum_threads");
-      }
-      maximum = integer(factory.get("maximum_extra_threads"), path + ".factory.maximum_extra_threads");
-      if (maximum < 0 || maximum > Integer.MAX_VALUE) {
-        throw error(path + ".factory.maximum_extra_threads", "Invalid extra thread limit");
-      }
-      if (factory.has("threads")) {
-        for (var value : array(factory.get("threads"), path + ".factory.threads")) {
-          var thread = object(value, path + ".factory.threads");
-          boolean core = thread.has("core") ? bool(thread.get("core"), path + ".factory.threads.core") : thread
-              .has("allowed_recipes");
-          if (core) {
-            maximum++;
-          }
-        }
-      }
-    }
-    if (maximum < 0 || maximum > Integer.MAX_VALUE) {
-      throw error(path + ".factory.maximum_threads", "Factory thread limit must fit a non-negative int");
-    }
-
-    return (int) maximum;
   }
 
   private static Set<MachineComponentType> hiddenComponentTypes(JsonObject root, String path) {
@@ -365,7 +285,7 @@ public final class MachineDefinitionParser {
     return parts;
   }
 
-  private static boolean bool(JsonElement element, String path) {
+  static boolean bool(JsonElement element, String path) {
     if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isBoolean()) {
       throw error(path, "Expected boolean");
     }
