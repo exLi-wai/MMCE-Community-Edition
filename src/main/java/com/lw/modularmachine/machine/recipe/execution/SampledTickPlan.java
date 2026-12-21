@@ -4,6 +4,10 @@ import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.Tic
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.TickStatus;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import java.util.List;
+import java.util.function.IntFunction;
+import java.util.function.IntUnaryOperator;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * Internal lifecycle of a sampled batch. Capture and allocation can span ticks,
@@ -16,6 +20,7 @@ public abstract class SampledTickPlan<R> implements TickOutputWork.TicketPlan {
   protected List<R> runs;
   protected TickStatus status = TickStatus.PENDING;
   private boolean closed;
+  private IntUnaryOperator activeStep;
 
   protected RecipeExecutionTicket freshInputs;
   protected RecipeExecutionTicket freshOutputs;
@@ -79,7 +84,12 @@ public abstract class SampledTickPlan<R> implements TickOutputWork.TicketPlan {
     int used = 0;
     try {
       while (pending() && used < budget) {
-        used += advanceStep(budget - used);
+        if (activeStep != null) {
+          used += activeStep.applyAsInt(budget - used);
+        } else {
+          captureStep();
+          used++;
+        }
       }
       return used;
     } catch (RuntimeException | Error failure) {
@@ -88,10 +98,60 @@ public abstract class SampledTickPlan<R> implements TickOutputWork.TicketPlan {
     }
   }
 
-  /** A deterministic draw may advance the phase without spending work. */
-  protected abstract int advanceStep(int budget);
+  /** One typed capture or emission, including construction of a new sampler. */
+  protected abstract void captureStep();
 
-  protected final boolean inputsReady(TickInputAllocation.Status result) {
+  /**
+   * A deterministic draw may complete without spending work. Resume at the
+   * emitter.
+   */
+  protected final void sample(IntUnaryOperator draw, BooleanSupplier complete) {
+    activeStep = budget -> {
+      int used = draw.applyAsInt(budget);
+      if (complete.getAsBoolean()) {
+        activeStep = null;
+      }
+      return used;
+    };
+  }
+
+  protected abstract void openInputs();
+
+  protected abstract void openOutputs();
+
+  /** Opening each stage spends one unit, even when no rows require allocation. */
+  protected final void beginAllocation() {
+    activeStep = budget -> {
+      activeStep = this::startOutputs;
+      openInputs();
+      return 1;
+    };
+  }
+
+  protected final void allocate(IntUnaryOperator advance, Supplier<TickInputAllocation.Status> result) {
+    activeStep = budget -> {
+      int used = advance.applyAsInt(budget);
+      if (inputsReady(result.get())) {
+        activeStep = this::startOutputs;
+      }
+      return used;
+    };
+  }
+
+  private int startOutputs(int budget) {
+    activeStep = null;
+    openOutputs();
+    if (activeStep == null) {
+      status = TickStatus.READY;
+    }
+    return 1;
+  }
+
+  protected final void planOutputs(IntFunction<RecipePlanner.SearchResult<?>> advance) {
+    activeStep = budget -> outputProgress(advance.apply(budget));
+  }
+
+  private boolean inputsReady(TickInputAllocation.Status result) {
     switch (result) {
       case READY -> {
         return true;
@@ -104,7 +164,7 @@ public abstract class SampledTickPlan<R> implements TickOutputWork.TicketPlan {
     return false;
   }
 
-  protected final int outputProgress(RecipePlanner.SearchResult<?> result) {
+  private int outputProgress(RecipePlanner.SearchResult<?> result) {
     status = switch (result.status()) {
       case SELECTED -> TickStatus.READY;
       case NO_MATCH -> TickStatus.OUTPUT_BLOCKED;
@@ -137,6 +197,7 @@ public abstract class SampledTickPlan<R> implements TickOutputWork.TicketPlan {
   @Override
   public void close() {
     closed = true;
+    activeStep = null;
     detach();
     runs = List.of();
   }

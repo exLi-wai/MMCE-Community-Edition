@@ -1,6 +1,7 @@
 package com.lw.modularmachine.blockentity;
 
 import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.storage.energy.LongEnergyBuffer;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
@@ -19,7 +20,8 @@ import net.minecraft.world.level.block.state.BlockState;
  * Owns one local buffer. Adapter units, direction and capacities are supplied
  * by the hatch role.
  */
-public abstract class BufferedRecipeHatchBlockEntity extends MachineCasingBlockEntity {
+public abstract class BufferedRecipeHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable {
+  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
   private final LongEnergyBuffer buffer;
   private final java.util.UUID recipeBufferIdentity = java.util.UUID.randomUUID();
   private final String nbtKey;
@@ -38,7 +40,7 @@ public abstract class BufferedRecipeHatchBlockEntity extends MachineCasingBlockE
   }
 
   protected BufferedRecipeHatchBlockEntity(BlockEntityType<?> type, BlockPos position, BlockState state, long capacity, String nbtKey, boolean input) {
-    super(type, position, state);
+    super(type, position, state, ClientSync.VISUAL);
     this.nbtKey = nbtKey;
     buffer = new LongEnergyBuffer(
         capacity,
@@ -47,6 +49,11 @@ public abstract class BufferedRecipeHatchBlockEntity extends MachineCasingBlockE
         () -> level == null ? 0L : level.getGameTime(),
         this::requireMutation,
         this::setChanged);
+  }
+
+  @Override
+  public final MachineColorable.Tint machineTint() {
+    return colorState.tint();
   }
 
   public final java.util.UUID recipeBufferIdentity() {
@@ -187,12 +194,5 @@ public abstract class BufferedRecipeHatchBlockEntity extends MachineCasingBlockE
 
   protected long savedAmountLimit() {
     return Long.MAX_VALUE;
-  }
-
-  @Override
-  public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-    var tag = new CompoundTag();
-    MachineColorable.save(this, tag, machineColor());
-    return tag;
   }
 }

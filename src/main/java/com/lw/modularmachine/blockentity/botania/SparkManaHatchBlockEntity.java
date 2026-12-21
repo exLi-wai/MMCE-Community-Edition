@@ -31,7 +31,8 @@ public final class SparkManaHatchBlockEntity extends BufferedRecipeHatchBlockEnt
   private int lastSyncedMana = -1;
 
   public SparkManaHatchBlockEntity(BlockPos position, BlockState state) {
-    super(MachineRegistries.SPARK_MANA_ENTITY.get(), position, state, MachineConfig.sparkManaCapacity(), MANA, state.is(MachineRegistries.SPARK_MANA_INPUT.get()));
+    super(MachineRegistries.SPARK_MANA_ENTITY.get(), position, state, MachineConfig.sparkManaCapacity(), MANA,
+        state.is(MachineRegistries.SPARK_MANA_INPUT.get()));
     input = state.is(MachineRegistries.SPARK_MANA_INPUT.get());
   }
 
@@ -179,6 +180,11 @@ public final class SparkManaHatchBlockEntity extends BufferedRecipeHatchBlockEnt
   @Override
   protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.loadAdditional(tag, registries);
+    readClientData(tag, registries);
+  }
+
+  @Override
+  protected void readClientData(CompoundTag tag, HolderLookup.Provider registries) {
     binding = tag.contains(BINDING) ? BlockPos.of(tag.getLong(BINDING)) : Bound.UNBOUND_POS;
     displayedMana = (int) Math.clamp(tag.getLong(MANA), 0, savedAmountLimit());
   }
@@ -189,13 +195,11 @@ public final class SparkManaHatchBlockEntity extends BufferedRecipeHatchBlockEnt
   }
 
   @Override
-  public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-    var tag = super.getUpdateTag(registries);
+  protected void writeClientData(CompoundTag tag, HolderLookup.Provider registries) {
     tag.putLong(MANA, getCurrentMana());
     if (!binding.equals(Bound.UNBOUND_POS)) {
       tag.putLong(BINDING, binding.asLong());
     }
-    return tag;
   }
 
   @Override

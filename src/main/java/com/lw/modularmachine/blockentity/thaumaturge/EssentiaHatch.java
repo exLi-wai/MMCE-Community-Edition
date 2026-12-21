@@ -4,10 +4,11 @@ import com.leclowndu93150.thaumaturge.api.aspect.IAspect;
 import com.leclowndu93150.thaumaturge.content.essentia.item.ComponentEssentia;
 import com.leclowndu93150.thaumaturge.content.item.PhialItem;
 import com.leclowndu93150.thaumaturge.registry.TTSounds;
-import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.block.TickingRecipeHatchBlock;
-import com.lw.modularmachine.blockentity.MachineCasingBlockEntity;
+import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedRequestObservers;
 import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedResourcePort;
@@ -31,7 +32,8 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Internal shared essentia hatch state and block interaction entry points. */
-public abstract class EssentiaHatch extends MachineCasingBlockEntity implements TickingRecipeHatchBlock.ServerTicking, KeyedResourcePort {
+public abstract class EssentiaHatch extends MMBaseBlockEntity implements MachineColorable, TickingRecipeHatchBlock.ServerTicking, KeyedResourcePort {
+  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
   protected static final int CAPACITY = 4096;
   protected final KeyedStock stock;
   protected final boolean input;
@@ -41,10 +43,15 @@ public abstract class EssentiaHatch extends MachineCasingBlockEntity implements 
   private final KeyedRequestObservers requestObservers = new KeyedRequestObservers();
 
   protected EssentiaHatch(BlockEntityType<?> type, BlockPos position, BlockState state, boolean input, int capacity, int pollInterval) {
-    super(type, position, state);
+    super(type, position, state, ClientSync.VISUAL);
     this.input = input;
     stock = new KeyedStock(capacity);
     demands = new EssentiaRequests(pollInterval);
+  }
+
+  @Override
+  public final MachineColorable.Tint machineTint() {
+    return colorState.tint();
   }
 
   @Override
@@ -394,12 +401,4 @@ public abstract class EssentiaHatch extends MachineCasingBlockEntity implements 
   protected int savedAmountLimit() {
     return CAPACITY;
   }
-
-  @Override
-  public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-    var tag = new CompoundTag();
-    MachineColorable.save(this, tag, machineColor());
-    return tag;
-  }
-
 }

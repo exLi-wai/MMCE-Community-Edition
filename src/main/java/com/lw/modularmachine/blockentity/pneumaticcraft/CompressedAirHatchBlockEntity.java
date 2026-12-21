@@ -2,7 +2,9 @@ package com.lw.modularmachine.blockentity.pneumaticcraft;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.block.TickingRecipeHatchBlock;
-import com.lw.modularmachine.blockentity.MachineCasingBlockEntity;
+import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.recipe.resource.pneumatic.CompressedAirPort;
 import com.lw.modularmachine.menu.port.LegacyHatchMenu;
@@ -28,8 +30,12 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Internal pneumatic hatch state, block interactions and capability entry points. */
-public final class CompressedAirHatchBlockEntity extends MachineCasingBlockEntity implements TickingRecipeHatchBlock.ServerTicking, CompressedAirPort {
+/**
+ * Internal pneumatic hatch state, block interactions and capability entry
+ * points.
+ */
+public final class CompressedAirHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, TickingRecipeHatchBlock.ServerTicking, CompressedAirPort {
+  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
   private static final String AIR = "pneumatic_air";
   private static final int BASE_VOLUME = 16_000;
   private static final int SLOT_LIMIT = 16;
@@ -40,10 +46,15 @@ public final class CompressedAirHatchBlockEntity extends MachineCasingBlockEntit
   private boolean reserved;
 
   public CompressedAirHatchBlockEntity(BlockPos position, BlockState state) {
-    super(MachineRegistries.COMPRESSED_AIR_ENTITY.get(), position, state);
+    super(MachineRegistries.COMPRESSED_AIR_ENTITY.get(), position, state, ClientSync.FULL);
     input = state.is(MachineRegistries.COMPRESSED_AIR_INPUT.get());
     handler.setConnectableFaces(List.of(Direction.values()));
     upgrades.addListener(ignored -> updateUpgrades());
+  }
+
+  @Override
+  public final MachineColorable.Tint machineTint() {
+    return colorState.tint();
   }
 
   public void openMenu(Player player) {

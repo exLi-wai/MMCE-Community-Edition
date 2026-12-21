@@ -1,5 +1,6 @@
 package com.lw.modularmachine.blockentity.astralsorcery;
 
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.integration.astral.StarlightOutputNode;
 import com.lw.modularmachine.integration.astral.AstralIntegration;
 import com.lw.modularmachine.api.component.MachineColorable;
@@ -46,8 +47,7 @@ public abstract class StarlightHatch<N extends TransmissionNode> extends TileEnt
   private final boolean input;
   protected final KeyedStock stock;
   private final int capacity;
-  private int color = MachineConfig.defaultCasingColor();
-  private boolean assigned;
+  private final MachineColorState colorState = new MachineColorState(this);
   private int leases;
 
   private StarlightHatch(TileRegistryObject<?> type, BlockPos position, BlockState state, boolean input) {
@@ -210,29 +210,14 @@ public abstract class StarlightHatch<N extends TransmissionNode> extends TileEnt
   }
 
   @Override
-  public final int machineColor() {
-    return color;
-  }
-
-  @Override
-  public final boolean machineColorAssigned() {
-    return assigned;
-  }
-
-  @Override
-  public final void setMachineColor(int value) {
-    int next = value & 0xFFFFFF;
-    if (!assigned || color != next) {
-      assigned = true;
-      color = next;
-      MachineColorable.update(this);
-    }
+  public final MachineColorable.Tint machineTint() {
+    return colorState.tint();
   }
 
   @Override
   protected final void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.saveAdditional(tag, registries);
-    MachineColorable.save(this, tag, color);
+    colorState.save(tag);
     tag.put("starlight", stock.save());
   }
 
@@ -245,23 +230,21 @@ public abstract class StarlightHatch<N extends TransmissionNode> extends TileEnt
       }
     }
     super.loadAdditional(tag, registries);
-    color = MachineColorable.load(tag);
-    assigned = tag.contains(MachineColorable.COLOR_TAG);
+    colorState.restore(tag);
     stock.load(tag.getCompound("starlight"), input ? Integer.MAX_VALUE : capacity);
   }
 
   @Override
   public final CompoundTag getUpdateTag(HolderLookup.Provider registries) {
     var tag = super.getUpdateTag(registries);
-    MachineColorable.save(this, tag, color);
+    colorState.save(tag);
     return tag;
   }
 
   @Override
   public final void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
     super.handleUpdateTag(tag, registries);
-    color = MachineColorable.load(tag);
-    assigned = tag.contains(MachineColorable.COLOR_TAG);
+    colorState.restore(tag);
   }
 
   private static final class InitialData extends Data {

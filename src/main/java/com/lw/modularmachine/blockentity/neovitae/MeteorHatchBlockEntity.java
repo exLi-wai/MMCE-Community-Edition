@@ -3,10 +3,11 @@ package com.lw.modularmachine.blockentity.neovitae;
 import com.lw.modularmachine.integration.neovitae.MeteorLaunchQueue;
 import com.breakinblocks.neovitae.common.entity.projectile.EntityMeteor;
 import com.breakinblocks.neovitae.common.recipe.meteor.MeteorRecipeHelper;
-import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.block.TickingRecipeHatchBlock;
-import com.lw.modularmachine.blockentity.MachineCasingBlockEntity;
+import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.recipe.resource.world.MeteorPort;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -25,7 +26,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 
-public final class MeteorHatchBlockEntity extends MachineCasingBlockEntity implements TickingRecipeHatchBlock.ServerTicking, MeteorPort {
+public final class MeteorHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, TickingRecipeHatchBlock.ServerTicking, MeteorPort {
+  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
   private static final String LAUNCH = "meteor_launch";
   private Launch launch;
   private boolean reserved;
@@ -34,7 +36,12 @@ public final class MeteorHatchBlockEntity extends MachineCasingBlockEntity imple
   private final Set<Runnable> readinessObservers = Collections.newSetFromMap(new WeakHashMap<>());
 
   public MeteorHatchBlockEntity(BlockPos position, BlockState state) {
-    super(MachineRegistries.METEOR_ENTITY.get(), position, state);
+    super(MachineRegistries.METEOR_ENTITY.get(), position, state, ClientSync.VISUAL);
+  }
+
+  @Override
+  public final MachineColorable.Tint machineTint() {
+    return colorState.tint();
   }
 
   @Override
@@ -206,7 +213,8 @@ public final class MeteorHatchBlockEntity extends MachineCasingBlockEntity imple
     super.loadAdditional(tag, registries);
     var value = tag.getCompound(LAUNCH);
     var catalyst = ResourceLocation.tryParse(value.getString("catalyst"));
-    launch = catalyst != null && value.hasUUID("id") ? new Launch(catalyst, value.getUUID("id"), value.getBoolean("spawned")) : null;
+    launch = catalyst != null
+        && value.hasUUID("id") ? new Launch(catalyst, value.getUUID("id"), value.getBoolean("spawned")) : null;
     readinessChanged();
   }
 
@@ -226,13 +234,6 @@ public final class MeteorHatchBlockEntity extends MachineCasingBlockEntity imple
   public void onChunkUnloaded() {
     readinessChanged();
     super.onChunkUnloaded();
-  }
-
-  @Override
-  public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-    var tag = new CompoundTag();
-    MachineColorable.save(this, tag, machineColor());
-    return tag;
   }
 
   private record Launch(ResourceLocation catalyst, UUID id, boolean spawned) {

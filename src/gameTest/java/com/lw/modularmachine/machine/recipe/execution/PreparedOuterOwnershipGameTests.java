@@ -9,7 +9,9 @@ import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachineCasingBlockEntity;
+import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
@@ -271,7 +273,8 @@ public final class PreparedOuterOwnershipGameTests {
       MachinePortBlockEntity energy) {
   }
 
-  private static final class RecordingKeyedHatch extends MachineCasingBlockEntity implements KeyedResourcePort {
+  private static final class RecordingKeyedHatch extends MMBaseBlockEntity implements MachineColorable, KeyedResourcePort {
+    private final MachineColorState colorState = addVisualState(new MachineColorState(this));
     private final KeyedStock stock = new KeyedStock(64);
     private final List<ReplenishmentProof> proofs = new ArrayList<>();
     private final List<ReplenishmentProof> detached = new ArrayList<>();
@@ -290,7 +293,12 @@ public final class PreparedOuterOwnershipGameTests {
     private int published;
 
     private RecordingKeyedHatch(BlockPos position, BlockState state) {
-      super(MachineRegistries.PIPE_ESSENTIA_ENTITY.get(), position, state);
+      super(MachineRegistries.PIPE_ESSENTIA_ENTITY.get(), position, state, ClientSync.FULL);
+    }
+
+    @Override
+    public MachineColorable.Tint machineTint() {
+      return colorState.tint();
     }
 
     private void arm(Fault fault, boolean factory, StructureService.StructureSubject owner, FrozenRecipeRun run, HolderLookup.Provider registries) {

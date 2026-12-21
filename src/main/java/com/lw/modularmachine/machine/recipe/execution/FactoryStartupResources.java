@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
@@ -113,8 +114,14 @@ final class FactoryStartupResources {
     factory.setChanged();
     UpgradeStartCosts.publish(factory, upgradeLeases);
     UpgradeLifecyclePublisher.recipeStarted(factory, threadId, factory.runSet(threadId).runs());
-    leases.forEach(MachinePortBlockEntity.ItemStartLease::publish);
-    fluidLeases.values().forEach(MachinePortBlockEntity.FluidStartLease::publish);
+    RecipeResourceTransaction.publishAll(
+        leases,
+        MachinePortBlockEntity.ItemStartLease::publish,
+        failure -> ModularMachine.LOGGER.warn("Factory startup item notification failed", failure));
+    RecipeResourceTransaction.publishAll(
+        fluidLeases.values(),
+        MachinePortBlockEntity.FluidStartLease::publish,
+        failure -> ModularMachine.LOGGER.warn("Factory startup fluid notification failed", failure));
 
   }
 }

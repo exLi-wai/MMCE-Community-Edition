@@ -1,5 +1,6 @@
 package com.lw.modularmachine.network.port;
 
+import com.lw.modularmachine.network.MenuPayloads;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.network.NetworkPortRecipePlan.Target;
@@ -175,21 +176,13 @@ public final class NetworkPortPayloads {
         .playToServer(
             ACTION,
             StreamCodec.of(NetworkPortPayloads::writeAction, NetworkPortPayloads::readAction),
-            (payload, context) -> context.enqueueWork(() -> {
-              if (context.player() instanceof ServerPlayer player
-                  && player.containerMenu instanceof NetworkPortMenu menu) {
-                menu.apply(player, payload);
-              }
-            }))
+            (payload, context) -> MenuPayloads
+                .dispatch(context, NetworkPortMenu.class, (menu, player) -> menu.apply(player, payload)))
         .playToServer(
             GHOST_ACTION,
             StreamCodec.of(NetworkPortPayloads::writeGhostAction, NetworkPortPayloads::readGhostAction),
-            (payload, context) -> context.enqueueWork(() -> {
-              if (context.player() instanceof ServerPlayer player
-                  && player.containerMenu instanceof NetworkPortMenu menu) {
-                menu.apply(player, payload);
-              }
-            }))
+            (payload, context) -> MenuPayloads
+                .dispatch(context, NetworkPortMenu.class, (menu, player) -> menu.apply(player, payload)))
         .playToServer(
             RECIPE_ACTION,
             StreamCodec.of(NetworkPortPayloads::writeRecipeAction, NetworkPortPayloads::readRecipeAction),
@@ -210,9 +203,7 @@ public final class NetworkPortPayloads {
   }
 
   private static void writeStatus(RegistryFriendlyByteBuf buffer, Status value) {
-    buffer.writeVarInt(value.containerId());
-    buffer.writeBlockPos(value.position());
-    buffer.writeUUID(value.session());
+    MenuPayloads.write(buffer, value.containerId(), value.position(), value.session());
     buffer.writeVarLong(value.sequence());
     buffer.writeBoolean(value.editable());
     var snapshot = value.snapshot();
@@ -231,9 +222,10 @@ public final class NetworkPortPayloads {
   }
 
   private static Status readStatus(RegistryFriendlyByteBuf buffer) {
-    int containerId = buffer.readVarInt();
-    var position = buffer.readBlockPos();
-    var session = buffer.readUUID();
+    var header = MenuPayloads.read(buffer);
+    int containerId = header.containerId();
+    var position = header.position();
+    var session = header.identity();
     long sequence = buffer.readVarLong();
     boolean editable = buffer.readBoolean();
     var resource = ResourceType.read(buffer);
@@ -276,9 +268,7 @@ public final class NetworkPortPayloads {
   }
 
   private static void writeAction(RegistryFriendlyByteBuf buffer, Action value) {
-    buffer.writeVarInt(value.containerId());
-    buffer.writeBlockPos(value.position());
-    buffer.writeUUID(value.session());
+    MenuPayloads.write(buffer, value.containerId(), value.position(), value.session());
     buffer.writeVarLong(value.revision());
     buffer.writeEnum(value.operation());
     buffer.writeVarInt(value.slot());
@@ -286,10 +276,11 @@ public final class NetworkPortPayloads {
   }
 
   private static Action readAction(RegistryFriendlyByteBuf buffer) {
+    var header = MenuPayloads.read(buffer);
     return new Action(
-        buffer.readVarInt(),
-        buffer.readBlockPos(),
-        buffer.readUUID(),
+        header.containerId(),
+        header.position(),
+        header.identity(),
         buffer.readVarLong(),
         buffer.readEnum(Operation.class),
         buffer.readVarInt(),
@@ -297,28 +288,25 @@ public final class NetworkPortPayloads {
   }
 
   private static void writeGhostAction(RegistryFriendlyByteBuf buffer, GhostAction value) {
-    buffer.writeVarInt(value.containerId());
-    buffer.writeBlockPos(value.position());
-    buffer.writeUUID(value.session());
+    MenuPayloads.write(buffer, value.containerId(), value.position(), value.session());
     buffer.writeVarLong(value.revision());
     buffer.writeVarInt(value.slot());
     NetworkPortResource.STREAM_CODEC.encode(buffer, value.resource());
   }
 
   private static GhostAction readGhostAction(RegistryFriendlyByteBuf buffer) {
+    var header = MenuPayloads.read(buffer);
     return new GhostAction(
-        buffer.readVarInt(),
-        buffer.readBlockPos(),
-        buffer.readUUID(),
+        header.containerId(),
+        header.position(),
+        header.identity(),
         buffer.readVarLong(),
         buffer.readVarInt(),
         NetworkPortResource.STREAM_CODEC.decode(buffer));
   }
 
   private static void writeRecipeAction(RegistryFriendlyByteBuf buffer, RecipeAction value) {
-    buffer.writeVarInt(value.containerId());
-    buffer.writeBlockPos(value.position());
-    buffer.writeUUID(value.session());
+    MenuPayloads.write(buffer, value.containerId(), value.position(), value.session());
     buffer.writeVarLong(value.revision());
     buffer.writeResourceLocation(value.recipeId());
     buffer.writeVarInt(value.transferId());
@@ -330,9 +318,10 @@ public final class NetworkPortPayloads {
   }
 
   private static RecipeAction readRecipeAction(RegistryFriendlyByteBuf buffer) {
-    int containerId = buffer.readVarInt();
-    var position = buffer.readBlockPos();
-    var session = buffer.readUUID();
+    var header = MenuPayloads.read(buffer);
+    int containerId = header.containerId();
+    var position = header.position();
+    var session = header.identity();
     long revision = buffer.readVarLong();
     var recipeId = buffer.readResourceLocation();
     int transferId = buffer.readVarInt();

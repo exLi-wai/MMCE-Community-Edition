@@ -1,5 +1,6 @@
 package com.lw.modularmachine.network.port;
 
+import com.lw.modularmachine.network.MenuPayloads;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderState;
@@ -14,7 +15,6 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 /**
@@ -145,18 +145,12 @@ public final class PatternProviderPayloads {
         .playToServer(
             ACTION,
             StreamCodec.of(PatternProviderPayloads::writeAction, PatternProviderPayloads::readAction),
-            (payload, context) -> context.enqueueWork(() -> {
-              if (context.player() instanceof ServerPlayer player
-                  && player.containerMenu instanceof PatternProviderMenu menu) {
-                menu.apply(player, payload);
-              }
-            }));
+            (payload, context) -> MenuPayloads
+                .dispatch(context, PatternProviderMenu.class, (menu, player) -> menu.apply(player, payload)));
   }
 
   private static void writeStatus(RegistryFriendlyByteBuf buffer, Status value) {
-    buffer.writeVarInt(value.containerId());
-    buffer.writeBlockPos(value.position());
-    buffer.writeUUID(value.session());
+    MenuPayloads.write(buffer, value.containerId(), value.position(), value.session());
     buffer.writeVarLong(value.sequence());
     buffer.writeBoolean(value.editable());
     var snapshot = value.snapshot();
@@ -182,9 +176,10 @@ public final class PatternProviderPayloads {
   }
 
   private static Status readStatus(RegistryFriendlyByteBuf buffer) {
-    int id = buffer.readVarInt();
-    var position = buffer.readBlockPos();
-    var session = buffer.readUUID();
+    var header = MenuPayloads.read(buffer);
+    int id = header.containerId();
+    var position = header.position();
+    var session = header.identity();
     long sequence = buffer.readVarLong();
     boolean editable = buffer.readBoolean();
     long revision = buffer.readVarLong();
@@ -225,9 +220,7 @@ public final class PatternProviderPayloads {
   }
 
   private static void writeAction(RegistryFriendlyByteBuf buffer, Action value) {
-    buffer.writeVarInt(value.containerId());
-    buffer.writeBlockPos(value.position());
-    buffer.writeUUID(value.session());
+    MenuPayloads.write(buffer, value.containerId(), value.position(), value.session());
     buffer.writeVarLong(value.revision());
     buffer.writeVarInt(value.slot());
     buffer.writeVarLong(value.generation());
@@ -236,10 +229,11 @@ public final class PatternProviderPayloads {
   }
 
   private static Action readAction(RegistryFriendlyByteBuf buffer) {
+    var header = MenuPayloads.read(buffer);
     return new Action(
-        buffer.readVarInt(),
-        buffer.readBlockPos(),
-        buffer.readUUID(),
+        header.containerId(),
+        header.position(),
+        header.identity(),
         buffer.readVarLong(),
         buffer.readVarInt(),
         buffer.readVarLong(),

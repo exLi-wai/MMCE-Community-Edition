@@ -13,7 +13,6 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import net.minecraft.core.NonNullList;
@@ -173,98 +172,64 @@ public final class ItemOutputLayout {
     return new Planning(() -> outputs.prepare(snapshot()), false);
   }
 
-  public final class Planning {
+  public final class Planning extends OutputPlanningSession<ItemResourceKey> {
     private Supplier<RecipePlanner.Session<ItemResourceKey>> preparation;
-    private final boolean empty;
-    private RecipePlanner.Session<ItemResourceKey> session;
-    private RecipePlanner.Status status;
-    private RecipePlan<ItemResourceKey> selected;
     private Map<String, List<SlotAddition>> pendingAdditions;
     private Map<String, List<SlotAddition>> additions;
     private Set<Integer> claimedSlots;
     private Iterator<Map.Entry<String, List<SlotAddition>>> additionGroups;
-    private int additionCursor;
 
     private Planning(Supplier<RecipePlanner.Session<ItemResourceKey>> preparation, boolean empty) {
+      super(empty);
       this.preparation = empty ? null : preparation;
-      this.empty = empty;
-      status = empty ? RecipePlanner.Status.SELECTED : RecipePlanner.Status.BUDGET_EXHAUSTED;
       additions = empty ? Map.of() : null;
     }
 
-    public RecipePlanner.Status status() {
-      return status;
+    @Override
+    int captureInputs(int budget) {
+      return capture.advance(budget);
     }
 
-    public RecipePlanner.SearchResult<ItemResourceKey> advance(int budget) {
-      if (budget < 0) {
-        throw new IllegalArgumentException("Negative item output planning budget");
-      }
-      if (empty) {
-        throw new IllegalStateException("Empty item output needs no planning");
-      }
-      if (status != RecipePlanner.Status.BUDGET_EXHAUSTED) {
-        return result(0);
-      }
-      int used = capture.advance(budget);
-      if (!capture.complete() || session == null && used == budget) {
-        return new RecipePlanner.SearchResult<>(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
-      }
-      if (session == null) {
-        session = preparation.get();
-        preparation = null;
-        used++;
-      }
-      if (selected == null) {
-        var planned = session.advance(budget - used);
-        used += planned.workUsed();
-        if (planned.status() != RecipePlanner.Status.SELECTED) {
-          status = planned.status();
-          return result(used);
-        }
-        selected = planned.plan().orElseThrow();
-        pendingAdditions = new LinkedHashMap<>();
-        claimedSlots = new HashSet<>();
-      }
-      while (used < budget && additionCursor < selected.insertions().size()) {
-        used++;
-        var insertion = selected.insertions().get(additionCursor++);
-        if (!claimedSlots.add(insertion.slot())) {
-          throw new IllegalArgumentException("Output slot claimed twice");
-        }
-        var slot = capture.refs.get(insertion.slot());
-        pendingAdditions.computeIfAbsent(slot.part(), ignored -> new ArrayList<>())
-            .add(new SlotAddition(insertion.slot(), slot.index(), insertion.key(), insertion.count()));
-      }
-      if (additionCursor == selected.insertions().size()) {
-        if (additionGroups == null) {
-          additionGroups = pendingAdditions.entrySet().iterator();
-        }
-        while (used < budget && additionGroups.hasNext()) {
-          used++;
-          var group = additionGroups.next();
-          group.setValue(Collections.unmodifiableList(group.getValue()));
-        }
-        if (used < budget && !additionGroups.hasNext()) {
-          used++;
-          // Every typed addition and bus group has spent this owner's remaining
-          // work. These private collections are never changed after publication.
-          additions = Collections.unmodifiableMap(pendingAdditions);
-          pendingAdditions = null;
-          claimedSlots = null;
-          additionGroups = null;
-          status = RecipePlanner.Status.SELECTED;
-        }
-      }
-
-      return result(used);
+    @Override
+    boolean captureComplete() {
+      return capture.complete();
     }
 
-    private RecipePlanner.SearchResult<ItemResourceKey> result(int used) {
-      return new RecipePlanner.SearchResult<>(
-          status,
-          status == RecipePlanner.Status.SELECTED ? Optional.of(selected) : Optional.empty(),
-          used);
+    @Override
+    RecipePlanner.Session<ItemResourceKey> openSession() {
+      pendingAdditions = new LinkedHashMap<>();
+      claimedSlots = new HashSet<>();
+      var result = preparation.get();
+      preparation = null;
+      return result;
+    }
+
+    @Override
+    void add(RecipePlan.Insertion<ItemResourceKey> insertion) {
+      if (!claimedSlots.add(insertion.slot())) {
+        throw new IllegalArgumentException("Output slot claimed twice");
+      }
+      var slot = capture.refs.get(insertion.slot());
+      pendingAdditions.computeIfAbsent(slot.part(), ignored -> new ArrayList<>())
+          .add(new SlotAddition(insertion.slot(), slot.index(), insertion.key(), insertion.count()));
+    }
+
+    @Override
+    boolean freezeStep() {
+      if (additionGroups == null) {
+        additionGroups = pendingAdditions.entrySet().iterator();
+      }
+      if (additionGroups.hasNext()) {
+        var group = additionGroups.next();
+        group.setValue(Collections.unmodifiableList(group.getValue()));
+        return false;
+      }
+      claimedSlots = null;
+      additionGroups = null;
+      additions = Collections.unmodifiableMap(pendingAdditions);
+      pendingAdditions = null;
+
+      return true;
     }
 
     public Set<String> targetParts() {
@@ -274,20 +239,16 @@ public final class ItemOutputLayout {
       return additions.keySet();
     }
 
-    public Set<ItemResourceKey> discardedOverflow() {
-      return session == null ? Set.of() : session.discardedOverflow();
-    }
-
     public Map<String, Replacement> prepare(RecipeExecutionTicket fresh) {
       fresh.requireServerThread();
       if (additions == null) {
         throw new IllegalStateException("Item output metadata has not been planned");
       }
-      if (empty) {
+      if (selected() == null) {
         return Map.of();
       }
       var snapshot = snapshot();
-      if (selected.sourceRevision() != snapshot.revision() || fresh.structureRevision() != snapshot.revision()) {
+      if (selected().sourceRevision() != snapshot.revision() || fresh.structureRevision() != snapshot.revision()) {
         throw new UpgradeRecipeCheckHandlers.StaleException();
       }
       var ports = new HashMap<String, RecipePortSnapshot>();

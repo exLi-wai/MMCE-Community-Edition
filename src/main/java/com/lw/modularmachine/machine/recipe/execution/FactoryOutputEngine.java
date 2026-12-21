@@ -11,9 +11,7 @@ import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
-import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
@@ -23,7 +21,6 @@ import com.lw.modularmachine.machine.upgrade.UpgradeStartCosts;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.server.level.ServerLevel;
@@ -436,12 +433,9 @@ public final class FactoryOutputEngine {
       }
       checkedResources = refreshedExtension.orElseThrow();
     }
-    var itemLeases = new LinkedHashMap<String, MachinePortBlockEntity.ItemStartLease>();
-    var fluidLeases = new LinkedHashMap<String, MachinePortBlockEntity.FluidStartLease>();
     var upgradeLeases = new ArrayList<UpgradeBusBlockEntity.StartCostLease>();
     var resourceTransaction = new RecipeResourceTransaction();
-    var itemResources = resourceTransaction.phase();
-    var fluidResources = resourceTransaction.phase();
+    var writes = new RecipeOutputWrites(resourceTransaction, RecipeOutputWrites.Scope.PLANNED_TARGETS);
     resourceTransaction.phase().track(upgradeLeases, UpgradeBusBlockEntity.StartCostLease::resolve);
     var additionalResourcePhase = resourceTransaction.phase();
     var patternPhase = resourceTransaction.phase();
@@ -467,34 +461,8 @@ public final class FactoryOutputEngine {
       patternRelease.acquire();
       runtime.acquireInto(upgradeLeases);
       additionalResources.acquire();
-      for (var port : checked.orElseThrow().ports()) {
-        if (replacements.containsKey(port.partId())) {
-          itemLeases.put(
-              port.partId(),
-              itemResources.enlist(
-                  port.identity().acquireItemStart(port.revision()),
-                  MachinePortBlockEntity.ItemStartLease::resolve));
-        }
-        if (additions.containsKey(port.partId())) {
-          fluidLeases.put(
-              port.partId(),
-              fluidResources.enlist(
-                  port.identity().acquireFluidOutputStart(port.revision(), port.tankIndex()),
-                  MachinePortBlockEntity.FluidStartLease::resolve));
-        }
-      }
-      for (var replacement : replacements.entrySet()) {
-        var lease = itemLeases.get(replacement.getKey());
-        if (lease == null) {
-          return Result.STALE;
-        }
-        lease.replacePrepared(replacement.getValue().items());
-      }
-      for (var addition : additions.entrySet()) {
-        var lease = fluidLeases.get(addition.getKey());
-        if (lease == null || !lease.fillExact(addition.getValue().stack())) {
-          return Result.STALE;
-        }
+      if (!writes.apply(checked.orElseThrow(), replacements, additions)) {
+        return Result.STALE;
       }
       if (!factory.runState().removeRunSetIfSame(threadId, set)) {
         return Result.STALE;
@@ -514,9 +482,7 @@ public final class FactoryOutputEngine {
     UpgradeStartCosts.publish(factory, upgradeLeases);
     factory.setChanged();
     UpgradeLifecyclePublisher.recipeFinished(factory, threadId, set.runs());
-    itemLeases.values().forEach(FactoryOutputEngine::publishItem);
-    fluidLeases.values().forEach(FactoryOutputEngine::publishFluid);
-
+    writes.publish();
     return Result.COMMITTED;
   }
 
@@ -553,21 +519,5 @@ public final class FactoryOutputEngine {
       return false;
     }
     return set.runs().stream().allMatch(run -> run.matchesBindings(registration));
-  }
-
-  private static void publishItem(MachinePortBlockEntity.ItemStartLease lease) {
-    try {
-      lease.publish();
-    } catch (RuntimeException failure) {
-      ModularMachine.LOGGER.warn("Factory item output notification failed", failure);
-    }
-  }
-
-  private static void publishFluid(MachinePortBlockEntity.FluidStartLease lease) {
-    try {
-      lease.publish();
-    } catch (RuntimeException failure) {
-      ModularMachine.LOGGER.warn("Factory fluid output notification failed", failure);
-    }
   }
 }

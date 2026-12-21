@@ -33,14 +33,10 @@ final class FluidTickPlanning extends SampledTickPlan<Run<FluidRecipeData>> {
     RUN,
     INPUT_PORTS,
     INPUT_ROW,
-    INPUT_SAMPLE,
     INPUT_EMIT,
     OUTPUT_ROW,
-    OUTPUT_SAMPLE,
     OUTPUT_EMIT,
-    OUTPUT_CLAIMS,
-    INPUT_ALLOCATION,
-    OUTPUT_LAYOUT
+    OUTPUT_CLAIMS
   }
 
   private record Tank(
@@ -84,32 +80,28 @@ final class FluidTickPlanning extends SampledTickPlan<Run<FluidRecipeData>> {
   }
 
   @Override
-  protected int advanceStep(int budget) {
-    if (phase == Phase.INPUT_SAMPLE || phase == Phase.OUTPUT_SAMPLE) {
-      int used = sampling.advance(budget);
-      if (sampling.complete()) {
-        phase = phase == Phase.INPUT_SAMPLE ? Phase.INPUT_EMIT : Phase.OUTPUT_EMIT;
-      }
-
-      return used;
+  protected void openInputs() {
+    if (!demands.isEmpty()) {
+      inputs = new TickInputAllocation<>(
+          structureRevision,
+          definitionEpoch,
+          runs.stream().map(Run::run).toList(),
+          sources.stream().map(source -> source.supplies).toList(),
+          demands);
+      allocate(inputs::advance, inputs::status);
     }
-    if (phase == Phase.INPUT_ALLOCATION && inputs != null) {
-      int used = inputs.advance(budget);
-      if (inputsReady(inputs.status())) {
-        phase = Phase.OUTPUT_LAYOUT;
-      }
-
-      return used;
-    }
-    if (phase == Phase.OUTPUT_LAYOUT && outputs != null) {
-      return outputProgress(outputs.advance(budget));
-    }
-    step();
-
-    return 1;
   }
 
-  private void step() {
+  @Override
+  protected void openOutputs() {
+    if (!outputClaims.isEmpty()) {
+      outputs = new FluidOutputLayout(structureRevision, tanks, registries).planClaims(outputClaims);
+      planOutputs(outputs::advance);
+    }
+  }
+
+  @Override
+  protected void captureStep() {
     switch (phase) {
       case OUTPUT_PORTS -> captureOutputPort();
       case RUN -> beginRun();
@@ -119,25 +111,6 @@ final class FluidTickPlanning extends SampledTickPlan<Run<FluidRecipeData>> {
       case OUTPUT_ROW -> beginOutputRow();
       case OUTPUT_EMIT -> emitOutput();
       case OUTPUT_CLAIMS -> captureOutputClaim();
-      case INPUT_ALLOCATION -> {
-        if (demands.isEmpty()) {
-          phase = Phase.OUTPUT_LAYOUT;
-        } else {
-          inputs = new TickInputAllocation<>(
-              structureRevision,
-              definitionEpoch,
-              runs.stream().map(Run::run).toList(),
-              sources.stream().map(source -> source.supplies).toList(),
-              demands);
-        }
-      }
-      case OUTPUT_LAYOUT -> {
-        if (outputClaims.isEmpty()) {
-          status = TickStatus.READY;
-        } else {
-          outputs = new FluidOutputLayout(structureRevision, tanks, registries).planClaims(outputClaims);
-        }
-      }
       default -> throw new IllegalStateException("Invalid Fluid tick planning phase");
     }
   }
@@ -236,7 +209,8 @@ final class FluidTickPlanning extends SampledTickPlan<Run<FluidRecipeData>> {
         RecipeModifier.Io.INPUT,
         value.run().progress(),
         rowIndex);
-    phase = Phase.INPUT_SAMPLE;
+    sample(sampling::advance, sampling::complete);
+    phase = Phase.INPUT_EMIT;
   }
 
   private void emitInput() {
@@ -276,7 +250,8 @@ final class FluidTickPlanning extends SampledTickPlan<Run<FluidRecipeData>> {
         RecipeModifier.Io.OUTPUT,
         value.run().progress(),
         rowIndex);
-    phase = Phase.OUTPUT_SAMPLE;
+    sample(sampling::advance, sampling::complete);
+    phase = Phase.OUTPUT_EMIT;
   }
 
   private void emitOutput() {
@@ -295,7 +270,7 @@ final class FluidTickPlanning extends SampledTickPlan<Run<FluidRecipeData>> {
     if (!outputEntries.hasNext()) {
       outputEntries = null;
       outputTotals = Map.of();
-      phase = Phase.INPUT_ALLOCATION;
+      beginAllocation();
       return;
     }
     var entry = outputEntries.next();

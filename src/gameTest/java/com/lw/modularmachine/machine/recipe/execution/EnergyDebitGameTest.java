@@ -2,7 +2,6 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.registry.MachineRegistries;
-import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -33,21 +32,32 @@ public final class EnergyDebitGameTest {
     var otherPort = snapshot(unlabelled, "");
     var outputPort = snapshot(output, "line");
     var secondPort = snapshot(second, "line");
-    var ports = List.of(otherPort, outputPort, firstPort, secondPort);
     helper.assertTrue(firstPort.energy() > 50 && firstPort.energyExtractable() == 30, "Missing throughput fixture");
+    var line = new EnergyTickPlanning.InputAllocation("line", 50);
+    helper.assertTrue(take(line, otherPort) == 0 && take(line, outputPort) == 0, "Wrong selector or direction");
     helper.assertTrue(
-        List.of(new EnergyDebit(firstPort, 30), new EnergyDebit(secondPort, 20))
-            .equals(EnergyDebit.plan(ports, "line", 50)),
+        take(line, firstPort) == 30
+            && take(line, secondPort) == 20
+            && line.status() == EnergyTickPlanning.InputStatus.READY,
         "Fee did not split 30 + 20 in capture order");
-    helper.assertTrue(
-        List.of(new EnergyDebit(otherPort, 50)).equals(EnergyDebit.plan(ports, "", 50)),
-        "Empty selector did not select only unlabelled hatches");
+    var plain = new EnergyTickPlanning.InputAllocation("", 50);
+    helper.assertTrue(take(plain, firstPort) == 0 && take(plain, otherPort) == 50, "Empty selector leaked");
     second.energy().load(19);
-    var shortPorts = List.of(otherPort, outputPort, firstPort, snapshot(second, "line"));
-    helper.assertTrue(EnergyDebit.plan(shortPorts, "line", 50) == null, "30 + 19 incorrectly covered a 50 FE fee");
+    var shortage = new EnergyTickPlanning.InputAllocation("line", 50);
+    helper.assertTrue(
+        take(shortage, firstPort) == 30
+            && take(shortage, snapshot(second, "line")) == 19
+            && shortage.status() == EnergyTickPlanning.InputStatus.INSUFFICIENT,
+        "30 + 19 incorrectly covered a 50 FE fee");
     helper.assertTrue(second.energy().stored() == 19 && energy.extractableNow() == 30, "Planning changed live hatches");
-    helper.assertTrue(EnergyDebit.plan(List.of(), "", 0).isEmpty(), "Zero fee required an energy hatch");
+    helper.assertTrue(
+        new EnergyTickPlanning.InputAllocation("", 0).status() == EnergyTickPlanning.InputStatus.READY,
+        "Zero fee required an energy hatch");
     helper.succeed();
+  }
+
+  private static long take(EnergyTickPlanning.InputAllocation allocation, RecipePortSnapshot port) {
+    return allocation.take(port.kind(), port.selector(), port.energyExtractable());
   }
 
   private static MachinePortBlockEntity hatch(GameTestHelper helper, int x, String path) {

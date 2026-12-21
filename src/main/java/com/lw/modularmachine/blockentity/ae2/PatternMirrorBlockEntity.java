@@ -1,8 +1,9 @@
 package com.lw.modularmachine.blockentity.ae2;
 
-import com.lw.modularmachine.machine.structure.StructureChangeRouter;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
+import com.lw.modularmachine.machine.structure.StructureChangeRouter;
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
@@ -18,24 +19,30 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * Internal reference-only machine component. It owns no AE node or physical
  * cache.
  */
-public final class PatternMirrorBlockEntity extends BlockEntity implements MachineColorable {
+public final class PatternMirrorBlockEntity extends MMBaseBlockEntity implements MachineColorable {
+  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
+
   public static final String DATA_TAG = "pattern_mirror";
   private final UUID instance = UUID.randomUUID();
   private PatternProviderReference target;
   private long bindingRevision;
   private Tag opaque;
-  private final MachineColorState colorState = new MachineColorState();
 
   public PatternMirrorBlockEntity(BlockPos position, BlockState state) {
-    super(MachineRegistries.PATTERN_MIRROR_ENTITY.get(), position, state);
+    super(MachineRegistries.PATTERN_MIRROR_ENTITY.get(), position, state, ClientSync.VISUAL);
   }
+
+  @Override
+  public final MachineColorable.Tint machineTint() {
+    return colorState.tint();
+  }
+
   public UUID instanceId() {
     return instance;
   }
@@ -117,23 +124,6 @@ public final class PatternMirrorBlockEntity extends BlockEntity implements Machi
   }
 
   @Override
-  public int machineColor() {
-    return colorState.color();
-  }
-
-  @Override
-  public boolean machineColorAssigned() {
-    return colorState.assigned();
-  }
-
-  @Override
-  public void setMachineColor(int color) {
-    if (colorState.assign(color)) {
-      MachineColorable.update(this);
-    }
-  }
-
-  @Override
   public void onLoad() {
     super.onLoad();
     notifyStructure();
@@ -184,7 +174,6 @@ public final class PatternMirrorBlockEntity extends BlockEntity implements Machi
   @Override
   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.saveAdditional(tag, registries);
-    MachineColorable.save(this, tag, machineColor());
     if (opaque != null) {
       tag.put(DATA_TAG, opaque.copy());
       return;
@@ -213,7 +202,6 @@ public final class PatternMirrorBlockEntity extends BlockEntity implements Machi
         && level.hasChunkAt(worldPosition)
         && level.getBlockEntity(worldPosition) == this;
     var previous = live ? resolveProvider().orElse(null) : null;
-    colorState.restore(tag);
     if (level != null && level.isClientSide) {
       return;
     }
@@ -250,11 +238,5 @@ public final class PatternMirrorBlockEntity extends BlockEntity implements Machi
     if (live) {
       notifyProviders(previous);
     }
-  }
-  @Override
-  public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-    var tag = new CompoundTag();
-    MachineColorable.save(this, tag, machineColor());
-    return tag;
   }
 }

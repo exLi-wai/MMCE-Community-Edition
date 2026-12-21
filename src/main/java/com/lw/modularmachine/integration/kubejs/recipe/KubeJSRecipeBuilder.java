@@ -269,17 +269,7 @@ public final class KubeJSRecipeBuilder {
     @HideFromJS
     public RecipeBuilder addCatalystInput(KubeJSIngredientArrayBuilder.IngredientArrayPrimer ingredients, List<String> hints, List<RecipeModifier> rules) {
       addIngredientArrayInput(ingredients);
-      var group = ingredientArrays.getLast();
-      ingredientArrays.set(
-          ingredientArrays.size() - 1,
-          new IngredientArrayData.Group(
-              group.alternatives(),
-              group.chance(),
-              !group.resource().equals("chemical"),
-              group.selector(),
-              true,
-              hints,
-              rules));
+      KubeJSIngredientArrayBuilder.makeLastGroupCatalyst(ingredientArrays, hints, rules);
 
       return this;
     }
@@ -1146,20 +1136,7 @@ public final class KubeJSRecipeBuilder {
       requireMutable();
       var mode = ItemAllocationMode.parse(allocation);
       if (last == LastRequirement.INGREDIENT_ARRAY) {
-        var group = ingredientArrays.getLast();
-        if (!group.resource().equals("item")) {
-          throw new IllegalStateException("Allocation policy requires an item input");
-        }
-        ingredientArrays.set(
-            ingredientArrays.size() - 1,
-            new IngredientArrayData.Group(
-                group.alternatives().stream().map(choice -> choice.withAllocation(mode)).toList(),
-                group.chance(),
-                group.parallelUnaffected(),
-                group.selector(),
-                group.optional(),
-                group.tooltips(),
-                group.recipeModifiers()));
+        KubeJSIngredientArrayBuilder.setLastGroupAllocation(ingredientArrays, mode, IllegalStateException::new);
       } else if (last == LastRequirement.ITEM
           && lastItem != null
           && inputs.contains(lastItem)

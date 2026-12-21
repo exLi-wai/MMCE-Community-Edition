@@ -1,11 +1,11 @@
 package com.lw.modularmachine.blockentity;
 
+import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.structure.StructureChangeRouter;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.component.PortResourceAccess;
 import com.lw.modularmachine.machine.component.PortAutoTransfer;
-import com.lw.modularmachine.api.component.MachineColorable;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.block.MachinePortBlock;
 import com.lw.modularmachine.config.MachineConfig;
@@ -39,7 +39,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.energy.IEnergyStorage;
@@ -50,7 +49,9 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
-public class MachinePortBlockEntity extends BlockEntity implements MenuProvider, MachineColorable {
+public class MachinePortBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable {
+  private final MachineColorState colorState = addVisualState(new MachineColorState(this, this::onMachineColorChanged));
+
   private static final int ALL_AUTO_IO_FACES = 0x3F;
   private final PortKind kind;
   private final HatchTier tier;
@@ -71,14 +72,17 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
   private int preferredInputGroup = 1;
   private int autoIoMask;
   private CompoundTag unsupportedData;
-  private final MachineColorState colorState = new MachineColorState();
 
   public MachinePortBlockEntity(BlockPos pos, BlockState state) {
     this(MachineRegistries.PORT_ENTITY.get(), pos, state);
   }
 
   protected MachinePortBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
-    super(type, pos, state);
+    this(type, pos, state, ClientSync.FULL);
+  }
+
+  protected MachinePortBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, ClientSync sync) {
+    super(type, pos, state, sync);
     MachinePortBlock block = (MachinePortBlock) state.getBlock();
     kind = block.kind();
     tier = block.tier();
@@ -273,6 +277,11 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
 
   }
 
+  @Override
+  public final MachineColorable.Tint machineTint() {
+    return colorState.tint();
+  }
+
   protected void changed() {
     if (level instanceof ServerLevel server) {
       if (!server.getServer().isSameThread()) {
@@ -436,96 +445,104 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     return new ChemicalStartLease(chemicalTank(tankIndex).acquire());
   }
 
-  public final class ChemicalStartLease implements AutoCloseable {
-    private final TransactionalChemicalTank.Lease storage;
-    private boolean resolved, modified, notify, published;
+  /**
+   * Internal. Each acquisition owns its storage and a single publication
+   * decision.
+   */
+  public abstract class StartLease implements AutoCloseable {
+    private boolean resolved;
+    private boolean modified;
+    private boolean pendingNotification;
 
-    private ChemicalStartLease(TransactionalChemicalTank.Lease storage) {
-      this.storage = storage;
+    private StartLease() {
     }
 
-    public boolean drainExact(ChemicalStackData required) {
+    final void requireOpen() {
       assertMutationThread();
       if (resolved) {
-        throw new IllegalStateException("Resolved chemical lease");
+        throw new IllegalStateException("Resolved port lease");
       }
-      boolean drained = storage.drainExact(required);
-      modified |= drained;
-
-      return drained;
     }
 
-    public boolean fillExact(ChemicalStackData required) {
-      assertMutationThread();
-      if (resolved) {
-        throw new IllegalStateException("Resolved chemical lease");
-      }
-      boolean filled = storage.fillExact(required);
-      modified |= filled;
-
-      return filled;
+    final boolean changed(boolean success) {
+      modified |= success;
+      return success;
     }
 
-    public void resolve(boolean commit) {
-      assertMutationThread();
-      if (resolved) {
-        throw new IllegalStateException("Resolved chemical transaction");
-      }
-      storage.resolve(commit);
+    abstract void resolveStorage(boolean commit);
+
+    public final void resolve(boolean commit) {
+      requireOpen();
+      resolveStorage(commit);
+      resolved = true;
       if (commit && modified) {
         resourceRevision++;
-        notify = true;
+        pendingNotification = true;
       }
-      resolved = true;
     }
 
-    public void publish() {
+    public final void publish() {
       assertMutationThread();
       if (!resolved) {
-        throw new IllegalStateException("Unresolved chemical transaction");
+        throw new IllegalStateException("Unresolved port transaction");
       }
-      if (notify && !published) {
-        published = true;
+      if (pendingNotification) {
+        pendingNotification = false;
         setChanged();
         StructureChangeRouter.resourceChanged((ServerLevel) level, MachinePortBlockEntity.this);
       }
     }
 
     @Override
-    public void close() {
+    public final void close() {
       if (!resolved) {
         resolve(false);
       }
     }
   }
 
-  public final class EnergyStartLease implements AutoCloseable {
+  public final class ChemicalStartLease extends StartLease {
+    private final TransactionalChemicalTank.Lease storage;
+
+    private ChemicalStartLease(TransactionalChemicalTank.Lease storage) {
+      this.storage = storage;
+    }
+
+    public boolean drainExact(ChemicalStackData required) {
+      requireOpen();
+      boolean drained = storage.drainExact(required);
+      return changed(drained);
+    }
+
+    public boolean fillExact(ChemicalStackData required) {
+      requireOpen();
+      boolean filled = storage.fillExact(required);
+      return changed(filled);
+    }
+
+    @Override
+    void resolveStorage(boolean commit) {
+      storage.resolve(commit);
+    }
+  }
+
+  public final class EnergyStartLease extends StartLease {
     private final LongEnergyBuffer.Lease storage;
-    private boolean resolved, modified, notify, published;
 
     private EnergyStartLease(LongEnergyBuffer.Lease storage) {
       this.storage = storage;
     }
 
     public boolean extractExact(long amount) {
-      assertMutationThread();
-      if (resolved) {
-        throw new IllegalStateException("Resolved energy lease");
-      }
+      requireOpen();
       boolean extracted = storage.extractExact(amount);
-      modified |= extracted;
-
-      return extracted;
+      return changed(extracted);
     }
 
     public boolean insertExact(long amount) {
-      assertMutationThread();
-      if (resolved) {
-        throw new IllegalStateException("Resolved energy lease");
-      }
+      requireOpen();
       boolean inserted = storage.insertExact(amount);
-      modified |= inserted;
-      return inserted;
+      return changed(inserted);
     }
 
     public boolean transferExternalExact(long amount) {
@@ -533,49 +550,20 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     }
 
     public boolean transferExternalExact(EnergyAmount amount) {
-      assertMutationThread();
+      requireOpen();
       boolean transferred = kind.isInput() ? storage.receiveExternalExact(amount) : storage
           .extractExternalExact(amount);
-      modified |= transferred;
-      return transferred;
-    }
-
-    public void resolve(boolean commit) {
-      assertMutationThread();
-      if (resolved) {
-        throw new IllegalStateException("Resolved energy transaction");
-      }
-      storage.resolve(commit);
-      if (commit && modified) {
-        resourceRevision++;
-        notify = true;
-      }
-      resolved = true;
-    }
-
-    public void publish() {
-      assertMutationThread();
-      if (!resolved) {
-        throw new IllegalStateException("Unresolved energy transaction");
-      }
-      if (notify && !published) {
-        published = true;
-        setChanged();
-        StructureChangeRouter.resourceChanged((ServerLevel) level, MachinePortBlockEntity.this);
-      }
+      return changed(transferred);
     }
 
     @Override
-    public void close() {
-      if (!resolved) {
-        resolve(false);
-      }
+    void resolveStorage(boolean commit) {
+      storage.resolve(commit);
     }
   }
 
-  public final class FluidStartLease implements AutoCloseable {
+  public final class FluidStartLease extends StartLease {
     private final TransactionalFluidTank.Lease storage;
-    private boolean resolved, modified, notify, published;
 
     private FluidStartLease(TransactionalFluidTank.Lease storage) {
       this.storage = storage;
@@ -583,121 +571,51 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
 
     /** Internal callback-free commit after an external network transfer. */
     public void replacePrepared(FluidStack prepared) {
-      assertMutationThread();
-      if (resolved) {
-        throw new IllegalStateException("Resolved fluid lease");
-      }
+      requireOpen();
       storage.replacePrepared(prepared);
-      modified = true;
+      changed(true);
     }
 
     public boolean drainExact(FluidStack required) {
-      assertMutationThread();
-      if (resolved) {
-        throw new IllegalStateException("Resolved fluid lease");
-      }
+      requireOpen();
       boolean drained = storage.drainExact(required);
-      modified |= drained;
-
-      return drained;
+      return changed(drained);
     }
 
     public boolean fillExact(FluidStack required) {
-      assertMutationThread();
-      if (resolved) {
-        throw new IllegalStateException("Resolved fluid lease");
-      }
+      requireOpen();
       boolean filled = storage.fillExact(required);
-      modified |= filled;
-      return filled;
-    }
-
-    public void resolve(boolean commit) {
-      assertMutationThread();
-      if (resolved) {
-        throw new IllegalStateException("Resolved fluid transaction");
-      }
-      storage.resolve(commit);
-      if (commit && modified) {
-        resourceRevision++;
-        notify = true;
-      }
-      resolved = true;
-    }
-
-    public void publish() {
-      assertMutationThread();
-      if (!resolved) {
-        throw new IllegalStateException("Unresolved fluid transaction");
-      }
-      if (notify && !published) {
-        published = true;
-        setChanged();
-        StructureChangeRouter.resourceChanged((ServerLevel) level, MachinePortBlockEntity.this);
-      }
+      return changed(filled);
     }
 
     @Override
-    public void close() {
-      if (!resolved) {
-        resolve(false);
-      }
+    void resolveStorage(boolean commit) {
+      storage.resolve(commit);
     }
   }
 
-  public final class ItemStartLease implements AutoCloseable {
+  public final class ItemStartLease extends StartLease {
     private final TransactionalItemStackHandler.Lease storage;
-    private boolean resolved, modified, notify, published;
 
     private ItemStartLease(TransactionalItemStackHandler.Lease storage) {
       this.storage = storage;
     }
 
     public void replacePrepared(NonNullList<ItemStack> contents) {
-      assertMutationThread();
-      if (resolved) {
-        throw new IllegalStateException("Resolved item lease");
-      }
+      requireOpen();
       storage.replacePrepared(contents);
-      modified = true;
+      changed(true);
     }
 
     public void replaceSlot(int slot, ItemStack stack) {
-      assertMutationThread();
+      requireOpen();
       storage.replaceSlot(slot, stack);
-      modified = true;
-    }
-
-    public void resolve(boolean commit) {
-      assertMutationThread();
-      if (resolved) {
-        throw new IllegalStateException("Resolved item lease");
-      }
-      storage.resolve(commit);
-      if (commit && modified) {
-        resourceRevision++;
-        notify = true;
-      }
-      resolved = true;
-    }
-
-    public void publish() {
-      assertMutationThread();
-      if (!resolved) {
-        throw new IllegalStateException("Unresolved item transaction");
-      }
-      if (notify && !published) {
-        published = true;
-        setChanged();
-        StructureChangeRouter.resourceChanged((ServerLevel) level, MachinePortBlockEntity.this);
-      }
+      changed(true);
     }
 
     @Override
-    public void close() {
-      if (!resolved) {
-        resolve(false);
-      }
+    void resolveStorage(boolean commit) {
+      storage.resolve(commit);
     }
   }
 
@@ -937,23 +855,9 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
     return longEnergyCapability;
   }
 
-  @Override
-  public int machineColor() {
-    return colorState.color();
-  }
-
-  @Override
-  public boolean machineColorAssigned() {
-    return colorState.assigned();
-  }
-
-  @Override
-  public void setMachineColor(int color) {
-    if (colorState.assign(color)) {
-      MachineColorable.update(this);
-      if (level instanceof ServerLevel server) {
-        StructureChangeRouter.resourceChanged(server, this);
-      }
+  private void onMachineColorChanged() {
+    if (level instanceof ServerLevel server) {
+      StructureChangeRouter.resourceChanged(server, this);
     }
   }
 
@@ -980,7 +884,6 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
   @Override
   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.saveAdditional(tag, registries);
-    MachineColorable.save(this, tag, machineColor());
     if (unsupportedData != null) {
       tag.put("mmcece", unsupportedData.copy());
       return;
@@ -1023,7 +926,6 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
       throw new IllegalStateException("Cannot reload a leased input/output port");
     }
     super.loadAdditional(tag, registries);
-    colorState.restore(tag);
     boolean previouslySupported = schemaSupported();
     CompoundTag data = tag.getCompound("mmcece");
     if (data.getInt("schema") > (kind.resource() == ResourceType.ENERGY ? 2 : 1)
@@ -1136,11 +1038,6 @@ public class MachinePortBlockEntity extends BlockEntity implements MenuProvider,
       }
     }
 
-  }
-
-  @Override
-  public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-    return saveWithoutMetadata(registries);
   }
 
   public Component statusMessage() {

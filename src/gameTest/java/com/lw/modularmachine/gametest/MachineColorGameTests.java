@@ -2,6 +2,7 @@ package com.lw.modularmachine.gametest;
 
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.server.level.ServerLevel;
+import com.lw.modularmachine.api.component.BlockEntityVisualState;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
@@ -37,6 +38,8 @@ public final class MachineColorGameTests {
     var neighbor = (MachinePortBlockEntity) level.getBlockEntity(pos.east());
     var registries = level.registryAccess();
     int defaultColor = port.machineColor();
+    helper
+        .assertFalse(port.machineTint() instanceof BlockEntityVisualState, "Public tint exposes snapshot restoration");
     helper.assertFalse(port.machineColorAssigned(), "New port color already explicit");
     helper.assertFalse(
         port.saveWithFullMetadata(registries).contains(MachineColorable.COLOR_TAG),

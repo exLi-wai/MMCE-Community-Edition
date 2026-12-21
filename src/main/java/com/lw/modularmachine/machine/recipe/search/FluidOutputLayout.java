@@ -10,7 +10,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.Optional;
 import java.util.Objects;
 import java.util.function.Supplier;
 import net.minecraft.core.HolderLookup;
@@ -25,7 +24,9 @@ public final class FluidOutputLayout {
     this(new Capture(ticket, registries));
   }
 
-  /** Already detached tick images; no ticket or live port survives in the cursor. */
+  /**
+   * Already detached tick images; no ticket or live port survives in the cursor.
+   */
   public interface Tank {
     String part();
     String selector();
@@ -34,7 +35,10 @@ public final class FluidOutputLayout {
     long capacity();
   }
 
-  /** Immutable output quantity; materializing a stack always returns a fresh value. */
+  /**
+   * Immutable output quantity; materializing a stack always returns a fresh
+   * value.
+   */
   public record Addition(FluidResourceKey key, int amount) {
     public Addition {
       Objects.requireNonNull(key, "key");
@@ -90,8 +94,12 @@ public final class FluidOutputLayout {
           var port = ports.get(index++);
           if (port.kind() == PortKind.FLUID_OUTPUT) {
             var stored = port.fluid();
-            add(port.partId(), stored.isEmpty() ? null : new FluidResourceKey(stored, registries),
-                port.selector(), stored.getAmount(), port.capacity());
+            add(
+                port.partId(),
+                stored.isEmpty() ? null : new FluidResourceKey(stored, registries),
+                port.selector(),
+                stored.getAmount(),
+                port.capacity());
           }
         } else {
           var tank = tanks.get(index++);
@@ -109,9 +117,12 @@ public final class FluidOutputLayout {
 
     private void add(String part, FluidResourceKey stored, String selector, long amount, long capacity) {
       ids.add(part);
-      spaces.add(new ResourceSnapshot.OutputSlot<>(
-          stored == null ? null : stored.withSelector(selector), amount, capacity,
-          (key, limit) -> selector.equals(key.selector()) ? limit : 0));
+      spaces.add(
+          new ResourceSnapshot.OutputSlot<>(
+              stored == null ? null : stored.withSelector(selector),
+              amount,
+              capacity,
+              (key, limit) -> selector.equals(key.selector()) ? limit : 0));
     }
 
     public boolean complete() {
@@ -129,8 +140,9 @@ public final class FluidOutputLayout {
 
   public Planning planClaims(List<RecipeCandidate.Output<FluidResourceKey>> claims) {
     var frozen = List.copyOf(claims);
-    return new Planning(() -> RecipePlanner.prepareOutputs(
-        capture.snapshot, RecipeCandidate.outputOnly("fluid_outputs", frozen)), frozen.isEmpty());
+    return new Planning(
+        () -> RecipePlanner.prepareOutputs(capture.snapshot, RecipeCandidate.outputOnly("fluid_outputs", frozen)),
+        frozen.isEmpty());
   }
 
   public Planning planPaidOutputs(RecipePlanner.PaidOutputs<FluidResourceKey> outputs) {
@@ -141,24 +153,18 @@ public final class FluidOutputLayout {
     return new Planning(List.copyOf(requirements), selector);
   }
 
-  public final class Planning {
+  public final class Planning extends OutputPlanningSession<FluidResourceKey> {
     private Supplier<RecipePlanner.Session<FluidResourceKey>> preparation;
     private List<FluidRequirement> requirements;
     private String requirementSelector;
     private List<RecipeCandidate.Output<FluidResourceKey>> requirementClaims;
     private int requirementIndex;
-    private RecipePlanner.Session<FluidResourceKey> session;
-    private final boolean empty;
-    private RecipePlan<FluidResourceKey> selected;
-    private RecipePlanner.Status status;
     private Map<String, Addition> pendingAdditions;
     private Map<String, Addition> additions;
-    private int additionCursor;
 
     private Planning(Supplier<RecipePlanner.Session<FluidResourceKey>> preparation, boolean empty) {
+      super(empty);
       this.preparation = empty ? null : preparation;
-      this.empty = empty;
-      status = empty ? RecipePlanner.Status.SELECTED : RecipePlanner.Status.BUDGET_EXHAUSTED;
       additions = empty ? Map.of() : null;
     }
 
@@ -169,84 +175,63 @@ public final class FluidOutputLayout {
       requirementClaims = new ArrayList<>();
     }
 
-    public RecipePlanner.Status status() {
-      return status;
-    }
-
-    public RecipePlanner.SearchResult<FluidResourceKey> advance(int budget) {
-      if (budget < 0) {
-        throw new IllegalArgumentException("Negative fluid output planning budget");
-      }
-      if (empty) {
-        throw new IllegalStateException("Empty fluid output needs no planning");
-      }
-      if (status != RecipePlanner.Status.BUDGET_EXHAUSTED) {
-        return result(0);
-      }
+    @Override
+    int captureInputs(int budget) {
       int used = 0;
       if (requirements != null) {
         while (requirementIndex < requirements.size() && used < budget) {
           used++;
           var requirement = requirements.get(requirementIndex++);
           var stack = requirement.stack();
-          requirementClaims.add(new RecipeCandidate.Output<>(
-              new FluidResourceKey(stack, registries).withSelector(requirement.selector(requirementSelector)),
-              stack.getAmount(), false, requirement.ignoreOutputCheck()));
+          requirementClaims.add(
+              new RecipeCandidate.Output<>(
+                  new FluidResourceKey(stack, registries).withSelector(requirement.selector(requirementSelector)),
+                  stack.getAmount(),
+                  false,
+                  requirement.ignoreOutputCheck()));
         }
         if (requirementIndex < requirements.size() || used == budget) {
-          return result(used);
+          return used;
         }
         // FluidRequirement owns its stack prototype. Only this completed list
         // transfers to the exact planner, after every key conversion used work.
         var frozen = Collections.unmodifiableList(requirementClaims);
-        preparation = () -> RecipePlanner.prepareOutputs(
-            capture.snapshot, RecipeCandidate.outputOnly("fluid_outputs", frozen));
+        preparation = () -> RecipePlanner
+            .prepareOutputs(capture.snapshot, RecipeCandidate.outputOnly("fluid_outputs", frozen));
         requirements = null;
         requirementSelector = null;
         requirementClaims = null;
       }
-      used += capture.advance(budget - used);
-      if (!capture.complete() || session == null && used == budget) {
-        return new RecipePlanner.SearchResult<>(RecipePlanner.Status.BUDGET_EXHAUSTED, Optional.empty(), used);
-      }
-      if (session == null) {
-        session = preparation.get();
-        preparation = null;
-        used++;
-      }
-      if (selected == null) {
-        var planned = session.advance(budget - used);
-        used += planned.workUsed();
-        if (planned.status() != RecipePlanner.Status.SELECTED) {
-          status = planned.status();
-          return result(used);
-        }
-        selected = planned.plan().orElseThrow();
-        pendingAdditions = new LinkedHashMap<>();
-      }
-      while (used < budget && additionCursor < selected.insertions().size()) {
-        used++;
-        var insertion = selected.insertions().get(additionCursor++);
-        var part = capture.ids.get(insertion.slot());
-        if (pendingAdditions.put(part, new Addition(insertion.key(), Math.toIntExact(insertion.count()))) != null) {
-          throw new IllegalArgumentException("Fluid output tank claimed twice");
-        }
-      }
-      if (used < budget && additionCursor == selected.insertions().size()) {
-        used++;
-        // This privately built map has no mutable stack values. Transfer it only
-        // after every insertion has spent the same planning allowance.
-        additions = Collections.unmodifiableMap(pendingAdditions);
-        pendingAdditions = null;
-        status = RecipePlanner.Status.SELECTED;
-      }
-
-      return result(used);
+      return used + capture.advance(budget - used);
     }
 
-    private RecipePlanner.SearchResult<FluidResourceKey> result(int used) {
-      return new RecipePlanner.SearchResult<>(status,
-          status == RecipePlanner.Status.SELECTED ? Optional.of(selected) : Optional.empty(), used);
+    @Override
+    boolean captureComplete() {
+      return capture.complete();
+    }
+
+    @Override
+    RecipePlanner.Session<FluidResourceKey> openSession() {
+      pendingAdditions = new LinkedHashMap<>();
+      var result = preparation.get();
+      preparation = null;
+      return result;
+    }
+
+    @Override
+    void add(RecipePlan.Insertion<FluidResourceKey> insertion) {
+      var part = capture.ids.get(insertion.slot());
+      if (pendingAdditions.put(part, new Addition(insertion.key(), Math.toIntExact(insertion.count()))) != null) {
+        throw new IllegalArgumentException("Fluid output tank claimed twice");
+      }
+    }
+
+    @Override
+    boolean freezeStep() {
+      additions = Collections.unmodifiableMap(pendingAdditions);
+      pendingAdditions = null;
+
+      return true;
     }
 
     public Map<String, Addition> additions() {
@@ -254,10 +239,6 @@ public final class FluidOutputLayout {
         throw new IllegalStateException("Fluid outputs have not been planned");
       }
       return additions;
-    }
-
-    public Set<FluidResourceKey> discardedOverflow() {
-      return session == null ? Set.of() : session.discardedOverflow();
     }
 
     public Set<String> targetParts() {

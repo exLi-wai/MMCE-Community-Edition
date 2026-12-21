@@ -40,15 +40,11 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
     INPUT_RUN,
     INPUT_PORTS,
     INPUT_ROWS,
-    INPUT_SAMPLE,
     INPUT_SAMPLED,
     INPUT_DEMANDS,
     OUTPUT_RUN,
     OUTPUT_ROWS,
-    OUTPUT_SAMPLE,
-    OUTPUT_SAMPLED,
-    INPUT_ALLOCATION,
-    OUTPUT_LAYOUT
+    OUTPUT_SAMPLED
   }
 
   private record Tank(
@@ -104,32 +100,31 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
   }
 
   @Override
-  protected int advanceStep(int budget) {
-    if (phase == Phase.INPUT_SAMPLE || phase == Phase.OUTPUT_SAMPLE) {
-      int used = sampling.advance(budget);
-      if (sampling.complete()) {
-        phase = phase == Phase.INPUT_SAMPLE ? Phase.INPUT_SAMPLED : Phase.OUTPUT_SAMPLED;
-      }
-
-      return used;
+  protected void openInputs() {
+    if (inputsRequired) {
+      inputs = new TickInputAllocation<>(
+          structureRevision,
+          definitionEpoch,
+          runs.stream().map(Run::run).toList(),
+          sources.stream().map(source -> source.supplies).toList(),
+          demands);
+      allocate(inputs::advance, inputs::status);
     }
-    if (phase == Phase.INPUT_ALLOCATION && inputs != null) {
-      int used = inputs.advance(budget);
-      if (inputsReady(inputs.status())) {
-        phase = Phase.OUTPUT_LAYOUT;
-      }
-
-      return used;
-    }
-    if (phase == Phase.OUTPUT_LAYOUT && outputs != null) {
-      return outputProgress(outputs.advance(budget));
-    }
-    step();
-
-    return 1;
   }
 
-  private void step() {
+  @Override
+  protected void openOutputs() {
+    if (outputsRequired) {
+      outputs = new ChemicalOutputLayout(structureRevision, tanks).planClaims(outputClaims.freeze());
+      if (outputs.status() == RecipePlanner.Status.SELECTED) {
+        return;
+      }
+      planOutputs(outputs::advance);
+    }
+  }
+
+  @Override
+  protected void captureStep() {
     switch (phase) {
       case RUNS -> captureRunRoles();
       case OUTPUT_PORTS -> captureOutputPort();
@@ -141,28 +136,6 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
       case OUTPUT_RUN -> beginOutputRun();
       case OUTPUT_ROWS -> captureOutputRow();
       case OUTPUT_SAMPLED -> captureSampledOutput();
-      case INPUT_ALLOCATION -> {
-        if (inputsRequired) {
-          inputs = new TickInputAllocation<>(
-              structureRevision,
-              definitionEpoch,
-              runs.stream().map(Run::run).toList(),
-              sources.stream().map(source -> source.supplies).toList(),
-              demands);
-        } else {
-          phase = Phase.OUTPUT_LAYOUT;
-        }
-      }
-      case OUTPUT_LAYOUT -> {
-        if (outputsRequired) {
-          outputs = new ChemicalOutputLayout(structureRevision, tanks).planClaims(outputClaims.freeze());
-          if (outputs.status() == RecipePlanner.Status.SELECTED) {
-            status = TickStatus.READY;
-          }
-        } else {
-          status = TickStatus.READY;
-        }
-      }
       default -> throw new IllegalStateException("Invalid Chemical tick capture phase");
     }
   }
@@ -266,7 +239,8 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
           value.run().parallelInstances(),
           RecipeModifier.Io.INPUT,
           value.run().progress());
-      phase = Phase.INPUT_SAMPLE;
+      sample(sampling::advance, sampling::complete);
+      phase = Phase.INPUT_SAMPLED;
       return;
     }
     var row = value.data().perTick().get(rowIndex++);
@@ -312,7 +286,7 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
 
   private void beginOutputRun() {
     if (runIndex == runs.size()) {
-      phase = Phase.INPUT_ALLOCATION;
+      beginAllocation();
       return;
     }
     var value = runs.get(runIndex);
@@ -333,7 +307,8 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
           value.run().parallelInstances(),
           RecipeModifier.Io.OUTPUT,
           value.run().progress());
-      phase = Phase.OUTPUT_SAMPLE;
+      sample(sampling::advance, sampling::complete);
+      phase = Phase.OUTPUT_SAMPLED;
       return;
     }
     if (!outputSelectors.contains(value.data().perTickOutputs().get(rowIndex++).selector())) {

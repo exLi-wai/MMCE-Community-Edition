@@ -1,8 +1,9 @@
 package com.lw.modularmachine.blockentity.mmcece.controller;
 
-import com.lw.modularmachine.machine.structure.StructureChangeRouter;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
+import com.lw.modularmachine.machine.structure.StructureChangeRouter;
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
 import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
@@ -22,24 +23,29 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * Parallel contribution; editable tiers use server configuration, fixed tiers
  * retain their declared value.
  */
-public final class ParallelControllerBlockEntity extends BlockEntity implements MenuProvider, MachineColorable {
+public final class ParallelControllerBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable {
+  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
+
   private final ParallelControllerTier tier;
-  private final MachineColorState colorState = new MachineColorState();
   private UUID instance = UUID.randomUUID();
   private Integer configured;
   private long revision;
   private Tag opaque;
 
   public ParallelControllerBlockEntity(BlockPos position, BlockState state) {
-    super(MachineRegistries.PARALLEL_CONTROLLER_ENTITY.get(), position, state);
+    super(MachineRegistries.PARALLEL_CONTROLLER_ENTITY.get(), position, state, ClientSync.FULL);
     tier = ((ParallelControllerBlock) state.getBlock()).tier();
+  }
+
+  @Override
+  public final MachineColorable.Tint machineTint() {
+    return colorState.tint();
   }
 
   public ParallelControllerTier tier() {
@@ -64,23 +70,6 @@ public final class ParallelControllerBlockEntity extends BlockEntity implements 
 
   public int parallelism() {
     return !tier.configurable() || configured == null ? maximum() : Math.min(configured, maximum());
-  }
-
-  @Override
-  public int machineColor() {
-    return colorState.color();
-  }
-
-  @Override
-  public boolean machineColorAssigned() {
-    return colorState.assigned();
-  }
-
-  @Override
-  public void setMachineColor(int color) {
-    if (colorState.assign(color)) {
-      MachineColorable.update(this);
-    }
   }
 
   public boolean update(Player player, long expectedRevision, int value) {
@@ -142,7 +131,6 @@ public final class ParallelControllerBlockEntity extends BlockEntity implements 
   @Override
   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.saveAdditional(tag, registries);
-    MachineColorable.save(this, tag, colorState.color());
     if (opaque != null) {
       tag.put("parallel_controller", opaque.copy());
       return;
@@ -166,7 +154,6 @@ public final class ParallelControllerBlockEntity extends BlockEntity implements 
       }
     }
     super.loadAdditional(tag, registries);
-    colorState.restore(tag);
     configured = null;
     opaque = null;
     revision = 0;
@@ -193,19 +180,14 @@ public final class ParallelControllerBlockEntity extends BlockEntity implements 
   }
 
   @Override
-  public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-    return saveWithoutMetadata(registries);
-  }
-
-  @Override
   public Component getDisplayName() {
     return getBlockState().getBlock().getName();
   }
 
   @Override
   public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
-    return !player.isSpectator() && tier.configurable() && schemaSupported()
-        ? new ParallelControllerMenu(id, inventory, this)
-        : null;
+    return !player.isSpectator()
+        && tier.configurable()
+        && schemaSupported() ? new ParallelControllerMenu(id, inventory, this) : null;
   }
 }

@@ -31,11 +31,8 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
     INPUT_PORTS,
     INPUT_SLOTS,
     ROW,
-    SAMPLE,
     EMIT,
-    OUTPUT_CLAIMS,
-    INPUT_ALLOCATION,
-    OUTPUT_LAYOUT
+    OUTPUT_CLAIMS
   }
 
   private static final class DueRun {
@@ -178,32 +175,24 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
   }
 
   @Override
-  protected int advanceStep(int budget) {
-    if (phase == Phase.SAMPLE) {
-      int used = sampling.advance(budget);
-      if (sampling.complete()) {
-        phase = Phase.EMIT;
-      }
-
-      return used;
+  protected void openInputs() {
+    if (!demands.isEmpty()) {
+      inputs = new TriggeredItemInputPlanning(sources.stream().map(source -> source.supplies).toList(), demands);
+      allocate(inputs::advance, inputs::status);
     }
-    if (phase == Phase.INPUT_ALLOCATION && inputs != null) {
-      int used = inputs.advance(budget);
-      if (inputsReady(inputs.status())) {
-        phase = Phase.OUTPUT_LAYOUT;
-      }
-
-      return used;
-    }
-    if (phase == Phase.OUTPUT_LAYOUT && outputs != null) {
-      return outputProgress(outputs.advance(budget));
-    }
-    step();
-
-    return 1;
   }
 
-  private void step() {
+  @Override
+  protected void openOutputs() {
+    if (!claims.isEmpty()) {
+      outputs = new ItemOutputLayout(structureRevision, buses, outputKeys)
+          .plan(RecipeCandidate.outputOnly("triggered_items", claims));
+      planOutputs(outputs::advance);
+    }
+  }
+
+  @Override
+  protected void captureStep() {
     switch (phase) {
       case DECLARATIONS -> captureDeclaration();
       case OUTPUT_PORTS -> captureOutputPort();
@@ -214,21 +203,6 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
       case ROW -> beginRow();
       case EMIT -> emitRow();
       case OUTPUT_CLAIMS -> captureOutputClaim();
-      case INPUT_ALLOCATION -> {
-        if (demands.isEmpty()) {
-          phase = Phase.OUTPUT_LAYOUT;
-        } else {
-          inputs = new TriggeredItemInputPlanning(sources.stream().map(source -> source.supplies).toList(), demands);
-        }
-      }
-      case OUTPUT_LAYOUT -> {
-        if (claims.isEmpty()) {
-          status = TickStatus.READY;
-        } else {
-          outputs = new ItemOutputLayout(structureRevision, buses, outputKeys)
-              .plan(RecipeCandidate.outputOnly("triggered_items", claims));
-        }
-      }
       default -> throw new IllegalStateException("Unexpected trigger preparation phase");
     }
   }
@@ -392,7 +366,8 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
     }
     var run = runs.get(due.run);
     sampling = TickRowSampling.triggeredItem(run, row, rowIndex);
-    phase = Phase.SAMPLE;
+    sample(sampling::advance, sampling::complete);
+    phase = Phase.EMIT;
   }
 
   private void emitRow() {
@@ -418,7 +393,7 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
     if (!outputEntries.hasNext()) {
       outputEntries = null;
       totals = Map.of();
-      phase = Phase.INPUT_ALLOCATION;
+      beginAllocation();
       return;
     }
     var entry = outputEntries.next();

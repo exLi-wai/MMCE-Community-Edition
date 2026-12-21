@@ -40,10 +40,6 @@ final class EnergyTickPlanning {
   private EnergyTickPlanning() {
   }
 
-  static Result prepare(StructureService.StructureSubject owner, List<FrozenRecipeRun> runs) {
-    return prepare(owner, runs.getFirst(), runs);
-  }
-
   static Result prepare(StructureService.StructureSubject owner, Object runContext, List<FrozenRecipeRun> runs) {
     if (!(owner.structureLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) {
       throw new IllegalStateException("FE tick planning outside server thread");
@@ -113,6 +109,35 @@ final class EnergyTickPlanning {
         null,
         List.of(),
         InputStatus.STALE);
+  }
+
+  /** One selector's detached demand. Each visit inspects at most one port. */
+  static final class InputAllocation {
+    private final String selector;
+    private long remaining;
+    private boolean found;
+
+    InputAllocation(String selector, long amount) {
+      this.selector = selector;
+      remaining = amount;
+    }
+
+    long take(PortKind kind, String label, long extractable) {
+      if (kind != PortKind.ENERGY_INPUT || !selector.equals(label)) {
+        return 0;
+      }
+      found = true;
+      long amount = Math.min(remaining, extractable);
+      remaining -= amount;
+      return amount;
+    }
+
+    InputStatus status() {
+      if (remaining == 0) {
+        return InputStatus.READY;
+      }
+      return found ? InputStatus.INSUFFICIENT : InputStatus.MISSING_PORT;
+    }
   }
 
   private record PortImage(
@@ -195,6 +220,7 @@ final class EnergyTickPlanning {
     private long definitionEpoch = Long.MIN_VALUE;
     private long generation = Long.MIN_VALUE;
     private long remaining;
+    private InputAllocation input;
     private boolean found;
     private boolean inputOverflow;
     private boolean imageMismatch;
@@ -470,7 +496,6 @@ final class EnergyTickPlanning {
         } else {
           phase = Phase.INPUTS;
           selectorIndex = 0;
-          remaining = inputRequirements.get(inputSelectors.getFirst());
         }
         return false;
       }
@@ -525,7 +550,6 @@ final class EnergyTickPlanning {
           phase = Phase.INPUTS;
           selectorIndex = 0;
           portIndex = 0;
-          remaining = inputRequirements.get(inputSelectors.getFirst());
         }
         return false;
       }
@@ -575,43 +599,28 @@ final class EnergyTickPlanning {
         phase = Phase.DONE;
         return false;
       }
-      var selector = inputSelectors.get(selectorIndex);
+      if (input == null) {
+        var selector = inputSelectors.get(selectorIndex);
+        input = new InputAllocation(selector, inputRequirements.get(selector));
+      }
       if (portIndex >= ports.size()) {
-        finishInputSelector();
+        inputStatus = input.status();
+        phase = Phase.DONE;
         return false;
       }
-      var port = ports.get(portIndex);
       int currentPort = portIndex++;
-      if (port.kind() == PortKind.ENERGY_INPUT && port.selector().equals(selector)) {
-        found = true;
-        long amount = Math.min(remaining, port.extractable());
-        if (amount > 0) {
-          debits.add(new Allocation(currentPort, amount));
-          ports.set(currentPort, port.withDebit(amount));
-          remaining -= amount;
-        }
+      var port = ports.get(currentPort);
+      long amount = input.take(port.kind(), port.selector(), port.extractable());
+      if (amount > 0) {
+        debits.add(new Allocation(currentPort, amount));
+        ports.set(currentPort, port.withDebit(amount));
       }
-      if (found && remaining == 0) {
-        finishInputSelector();
+      if (input.status() == InputStatus.READY) {
+        selectorIndex++;
+        portIndex = 0;
+        input = null;
       }
       return true;
-    }
-
-    private void finishInputSelector() {
-      if (!found) {
-        inputStatus = InputStatus.MISSING_PORT;
-        phase = Phase.DONE;
-        return;
-      }
-      if (remaining > 0) {
-        inputStatus = InputStatus.INSUFFICIENT;
-        phase = Phase.DONE;
-        return;
-      }
-      selectorIndex++;
-      portIndex = 0;
-      remaining = selectorIndex < inputSelectors.size() ? inputRequirements.get(inputSelectors.get(selectorIndex)) : 0;
-      found = false;
     }
 
     private static void merge(Map<String, Long> values, List<String> keys, String key, long amount) {

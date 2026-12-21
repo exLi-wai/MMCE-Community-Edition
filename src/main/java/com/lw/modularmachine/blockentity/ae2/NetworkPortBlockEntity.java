@@ -3,7 +3,6 @@ package com.lw.modularmachine.blockentity.ae2;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.component.ChemicalStackData;
-import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
 import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
 import com.lw.modularmachine.machine.network.NetworkPortRecipePlan;
@@ -100,7 +99,9 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
         Buffered<NetworkPortResource.Item> read(NetworkPortBlockEntity port, int index) {
           var stack = port.inventory().getStackInSlot(index);
 
-          return stack.isEmpty() ? new Buffered<>(null, 0) : new Buffered<>(new NetworkPortResource.Item(stack), stack.getCount());
+          return stack.isEmpty() ? new Buffered<>(null, 0) : new Buffered<>(
+              new NetworkPortResource.Item(stack),
+              stack.getCount());
         }
 
         @Override
@@ -115,7 +116,9 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
         Buffered<NetworkPortResource.Fluid> read(NetworkPortBlockEntity port, int index) {
           var stack = port.fluidTank(index).getFluid();
 
-          return stack.isEmpty() ? new Buffered<>(null, 0) : new Buffered<>(new NetworkPortResource.Fluid(stack), stack.getAmount());
+          return stack.isEmpty() ? new Buffered<>(null, 0) : new Buffered<>(
+              new NetworkPortResource.Fluid(stack),
+              stack.getAmount());
         }
 
         @Override
@@ -125,12 +128,18 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
 
         @Override
         void initializeExtra(NetworkPortBlockEntity port) {
-          port.fluids.add(new TransactionalFluidTank(Integer.MAX_VALUE, port::assertMutationThread, port::beforeResourceWrite, port::changed));
+          port.fluids.add(
+              new TransactionalFluidTank(
+                  Integer.MAX_VALUE,
+                  port::assertMutationThread,
+                  port::beforeResourceWrite,
+                  port::changed));
         }
 
         @Override
         void restoreExtra(NetworkPortBlockEntity port, int index, NetworkPortSnapshot.Row buffer) {
-          var stored = buffer.buffered() == null ? FluidStack.EMPTY : NetworkPortResource.Fluid.class.cast(buffer.buffered()).stack().copyWithAmount((int) buffer.stored());
+          var stored = buffer.buffered() == null ? FluidStack.EMPTY : NetworkPortResource.Fluid.class
+              .cast(buffer.buffered()).stack().copyWithAmount((int) buffer.stored());
           port.fluidTank(index).setFluid(stored);
         }
 
@@ -142,17 +151,24 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
           if (!saved.contains("Fluid", Tag.TAG_COMPOUND)) {
             throw new IllegalArgumentException("Invalid physical fluid network buffer");
           }
-          FluidStack.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), saved.getCompound("Fluid")).getOrThrow();
+          FluidStack.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), saved.getCompound("Fluid"))
+              .getOrThrow();
         }
       },
       ResourceType.CHEMICAL,
-      new BufferAdapter<NetworkPortResource.Chemical>(NetworkPortResource.Chemical.class, "chemical", true, Long.MAX_VALUE) {
+      new BufferAdapter<NetworkPortResource.Chemical>(
+          NetworkPortResource.Chemical.class,
+          "chemical",
+          true,
+          Long.MAX_VALUE) {
 
         @Override
         Buffered<NetworkPortResource.Chemical> read(NetworkPortBlockEntity port, int index) {
           var stack = port.chemicalTank(index).getStack();
 
-          return stack.isEmpty() ? new Buffered<>(null, 0) : new Buffered<>(new NetworkPortResource.Chemical(stack.chemical()), stack.amount());
+          return stack.isEmpty() ? new Buffered<>(null, 0) : new Buffered<>(
+              new NetworkPortResource.Chemical(stack.chemical()),
+              stack.amount());
         }
 
         @Override
@@ -162,16 +178,19 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
 
         @Override
         void initializeExtra(NetworkPortBlockEntity port) {
-          port.chemicals.add(new TransactionalChemicalTank(Integer.MAX_VALUE,
+          port.chemicals.add(
+              new TransactionalChemicalTank(
+                  Integer.MAX_VALUE,
                   port::assertMutationThread,
                   port::beforeResourceWrite,
-                  port::changed)
-          );
+                  port::changed));
         }
 
         @Override
         void restoreExtra(NetworkPortBlockEntity port, int index, NetworkPortSnapshot.Row buffer) {
-          var stored = buffer.buffered() == null ? ChemicalStackData.EMPTY : new ChemicalStackData(NetworkPortResource.Chemical.class.cast(buffer.buffered()).id(), buffer.stored());
+          var stored = buffer.buffered() == null ? ChemicalStackData.EMPTY : new ChemicalStackData(
+              NetworkPortResource.Chemical.class.cast(buffer.buffered()).id(),
+              buffer.stored());
           port.chemicalTank(index).load(stored.save());
         }
 
@@ -202,7 +221,7 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
   private CompoundTag unsupportedNetwork;
 
   public NetworkPortBlockEntity(BlockPos pos, BlockState state) {
-    super(MachineRegistries.NETWORK_PORT_ENTITY.get(), pos, state);
+    super(MachineRegistries.NETWORK_PORT_ENTITY.get(), pos, state, ClientSync.VISUAL);
     rows = kind().isInput() ? 9 : 36;
     fluids.add(super.fluidTank());
     chemicals.add(super.chemicalTank());
@@ -316,7 +335,8 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
         || slot < 0
         || slot >= 9
         || expectedRevision != configRevision
-        || resource != null && (resource.kind() != kind().resource() || amount < 1 || !bufferAdapter().accepts(resource))
+        || resource != null
+            && (resource.kind() != kind().resource() || amount < 1 || !bufferAdapter().accepts(resource))
         || resource == null && amount != 0) {
       return false;
     }
@@ -422,8 +442,7 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
         kind().isInput() ? copyResource(configured[index], registries) : null,
         kind().isInput() ? targets[index] : 0,
         copyResource(buffered.resource(), registries),
-        buffered.amount()
-    );
+        buffered.amount());
 
   }
 
@@ -524,10 +543,13 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
   private void transferFluid(int index, NetworkPortResource.Fluid resource, int stored, long maximum, boolean extracting, long expectedRevision) {
     var prototype = resource.stack();
     var prepared = prototype.copyWithAmount(stored);
-    try (var lease = kind().isInput() ? acquireFluidStart(expectedRevision, index) : acquireFluidOutputStart(expectedRevision, index)) {
+    try (var lease = kind()
+        .isInput() ? acquireFluidStart(expectedRevision, index) : acquireFluidOutputStart(expectedRevision, index)) {
       externalCall = true;
       try {
-        int actual = actual(extracting ? connection().extractFluid(prototype, maximum) : connection().insertFluid(prototype, maximum), maximum);
+        int actual = actual(
+            extracting ? connection().extractFluid(prototype, maximum) : connection().insertFluid(prototype, maximum),
+            maximum);
         if (actual > 0) {
           prepared.setAmount(extracting ? stored + actual : stored - actual);
           lease.replacePrepared(prepared.isEmpty() ? FluidStack.EMPTY : prepared);
@@ -542,13 +564,18 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
 
   private void transferChemical(int index, NetworkPortResource.Chemical resource, long maximum, boolean extracting) {
     var prototype = new ChemicalStackData(resource.id(), 1);
-    try (var lease = kind().isInput() ? acquireChemicalStart(resourceRevision(), index) : acquireChemicalOutputStart(resourceRevision(), index)) {
+    try (var lease = kind().isInput() ? acquireChemicalStart(resourceRevision(), index) : acquireChemicalOutputStart(
+        resourceRevision(),
+        index)) {
       externalCall = true;
       try {
         int actual = actual(
-            extracting ? connection().extractChemical(prototype, maximum) : connection().insertChemical(prototype, maximum),
+            extracting ? connection().extractChemical(prototype, maximum) : connection()
+                .insertChemical(prototype, maximum),
             maximum);
-        if (actual > 0 && !(extracting ? lease.fillExact(prototype.withAmount(actual)) : lease.drainExact(prototype.withAmount(actual)))) {
+        if (actual > 0
+            && !(extracting ? lease.fillExact(prototype.withAmount(actual)) : lease
+                .drainExact(prototype.withAmount(actual)))) {
           throw new IllegalStateException("Leased chemical buffer changed during network transfer");
         }
         lease.resolve(true);
@@ -601,7 +628,7 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
     }
     if (unsupportedNetwork != null) {
       tag.merge(unsupportedNetwork.copy());
-      MachineColorable.save(this, tag, machineColor());
+      saveVisualState(tag);
       return;
     }
     super.saveAdditional(tag, registries);
@@ -769,11 +796,8 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
   }
 
   @Override
-  public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-    var tag = new CompoundTag();
-    MachineColorable.save(this, tag, machineColor());
+  protected void writeClientData(CompoundTag tag, HolderLookup.Provider registries) {
     tag.putBoolean("network_client", true);
-    return tag;
   }
 
   @Override

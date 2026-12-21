@@ -1,5 +1,7 @@
 package com.lw.modularmachine.integration.kubejs.recipe;
 
+import com.lw.modularmachine.api.recipe.RecipeModifier;
+import java.util.function.Function;
 import com.lw.modularmachine.integration.kubejs.KubeJSNumbers;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
@@ -46,6 +48,38 @@ public final class KubeJSIngredientArrayBuilder {
 
   public static IngredientArrayPrimer newBuilder() {
     return new IngredientArrayPrimer();
+  }
+
+  static void makeLastGroupCatalyst(List<IngredientArrayData.Group> groups, List<String> hints, List<RecipeModifier> rules) {
+    var group = groups.getLast();
+    groups.set(
+        groups.size() - 1,
+        new IngredientArrayData.Group(
+            group.alternatives(),
+            group.chance(),
+            !group.resource().equals("chemical"),
+            group.selector(),
+            true,
+            hints,
+            rules));
+  }
+
+  static void setLastGroupAllocation(List<IngredientArrayData.Group> groups, ItemAllocationMode mode, Function<String, RuntimeException> reject) {
+    var group = groups.getLast();
+    if (!group.resource().equals("item")) {
+      throw reject.apply("Allocation policy requires an item input");
+    }
+    var alternatives = group.alternatives().stream().map(choice -> choice.withAllocation(mode)).toList();
+    groups.set(
+        groups.size() - 1,
+        new IngredientArrayData.Group(
+            alternatives,
+            group.chance(),
+            group.parallelUnaffected(),
+            group.selector(),
+            group.optional(),
+            group.tooltips(),
+            group.recipeModifiers()));
   }
 
   static void setLastGroupChance(List<IngredientArrayData.Group> groups, double chance) {

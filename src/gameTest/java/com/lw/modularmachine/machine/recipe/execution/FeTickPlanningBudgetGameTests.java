@@ -44,7 +44,7 @@ public final class FeTickPlanningBudgetGameTests {
         Padding::new);
     helper.assertTrue(!padding.pending() && work.remainingWork() == 0, "Fixture did not consume the owner work slice");
 
-    var deferred = EnergyTickPlanning.prepare(controller, List.of(run));
+    var deferred = EnergyTickPlanning.prepare(controller, run, List.of(run));
     helper.assertTrue(deferred.pending(), "FE planning did not yield after the shared budget was exhausted");
     helper.assertTrue(
         controller.runningRecipe().orElse(null) == run
@@ -56,37 +56,35 @@ public final class FeTickPlanningBudgetGameTests {
     awaitCommit(helper, controller, run, input, output, helper.getLevel().getGameTime() + 5);
   }
 
-  private static void awaitCommit(
-      GameTestHelper helper,
-      MachineControllerBlockEntity controller,
-      FrozenRecipeRun run,
-      MachinePortBlockEntity input,
-      MachinePortBlockEntity output,
-      long deadline) {
+  private static void awaitCommit(GameTestHelper helper, MachineControllerBlockEntity controller, FrozenRecipeRun run, MachinePortBlockEntity input, MachinePortBlockEntity output, long deadline) {
     helper.runAfterDelay(1, () -> {
       try {
         controller.serverTick();
         var current = controller.runningRecipe().orElse(null);
-        if (current != null && current.runId().equals(run.runId()) && current.progress() == 1
-            && input.energy().stored() == 0 && output.energy().stored() == 80) {
+        if (current != null
+            && current.runId().equals(run.runId())
+            && current.progress() == 1
+            && input.energy().stored() == 0
+            && output.energy().stored() == 80) {
           helper.succeed();
           return;
         }
         if (helper.getLevel().getGameTime() < deadline
-            && current != null && current.runId().equals(run.runId()) && current.progress() == 0
-            && input.energy().stored() == 100 && output.energy().stored() == 0) {
+            && current != null
+            && current.runId().equals(run.runId())
+            && current.progress() == 0
+            && input.energy().stored() == 100
+            && output.energy().stored() == 0) {
           awaitCommit(helper, controller, run, input, output, deadline);
           return;
         }
         helper.fail(
-            "The FE plan did not resume and commit exactly once: progress="
-                + (current == null ? "missing" : current.progress())
-                + ", sameRun=" + (current != null && current.runId().equals(run.runId()))
-                + ", input=" + input.energy().stored()
-                + ", output=" + output.energy().stored()
-                + ", status=" + controller.recipeRunStatus()
-                + ", now=" + helper.getLevel().getGameTime()
-                + ", started=" + run.lastProgressTick());
+            "The FE plan did not resume and commit exactly once: progress=" + (current == null ? "missing" : current
+                .progress()) + ", sameRun=" + (current != null
+                    && current.runId().equals(run.runId())) + ", input=" + input.energy()
+                        .stored() + ", output=" + output.energy().stored() + ", status=" + controller
+                            .recipeRunStatus() + ", now=" + helper.getLevel()
+                                .getGameTime() + ", started=" + run.lastProgressTick());
       } catch (RuntimeException | AssertionError failure) {
         helper.fail("Budgeted FE tick planning failed: " + failure);
       }

@@ -1,14 +1,9 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
-import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
-import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.TickStatus;
-import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity.StartCostLease;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData.Phase;
@@ -69,86 +64,22 @@ public final class FactoryParallelResourceCommitter {
     if (tickCosts.status() != UpgradeTickCosts.Status.READY) {
       return FactoryRunResourceResult.UPGRADE_ERROR;
     }
-    var energyPlanning = EnergyTickPlanning.prepare(factory, set, activeRuns);
-    if (energyPlanning.pending()) {
-      return FactoryRunResourceResult.RESOURCE_PLANNING;
-    }
-    var energyOutputs = energyPlanning.outputs();
-    if (energyOutputs.status() != EnergyOutputTransactions.Status.READY) {
-      return switch (energyOutputs.status()) {
-        case MISSING_PORT -> FactoryRunResourceResult.MISSING_ENERGY_OUTPUT;
-        case BLOCKED -> FactoryRunResourceResult.OUTPUT_BLOCKED;
-        default -> FactoryRunResourceResult.STALE;
-      };
-    }
-    var hasEnergyInput = energyPlanning.inputStatus() != EnergyTickPlanning.InputStatus.NONE;
-    var energyTicket = hasEnergyInput ? energyPlanning.ticket() : null;
-    if (hasEnergyInput) {
-      switch (energyPlanning.inputStatus()) {
-        case UNAVAILABLE -> {
-          return FactoryRunResourceResult.WAITING_ENERGY;
-        }
-        case MISSING_PORT -> {
-          return FactoryRunResourceResult.MISSING_ENERGY_INPUT;
-        }
-        case INSUFFICIENT -> {
-          return applyFailure(
-              factory,
-              threadId,
-              set,
-              activeRuns,
-              level.getGameTime(),
-              FactoryRunResourceResult.WAITING_ENERGY,
-              RecipeLifecycleEvents.ResourceFailure.ENERGY,
-              energyTicket);
-        }
-        case STALE -> {
-          return FactoryRunResourceResult.STALE;
-        }
-        case NONE, READY -> {
-        }
+    var resources = RecipeTickResources.prepare(factory, set, activeRuns);
+    if (resources.status() != RecipeTickResources.Status.READY) {
+      var result = FactoryRunResourceResult.from(resources.status());
+      if (resources.shortage() != null) {
+        return applyFailure(factory, threadId, set, activeRuns, level.getGameTime(), result, resources);
       }
+      return result;
     }
-    var energyDebits = energyPlanning.debits();
-    var resourceTick = RecipeResourceExecutionRegistry.prepareTick(factory, activeRuns);
-    if (resourceTick.status() == TickStatus.PENDING) {
-      return FactoryRunResourceResult.RESOURCE_PLANNING;
-    }
-    if (resourceTick.status() == TickStatus.STALE) {
-      return FactoryRunResourceResult.STALE;
-    }
-    if (resourceTick.status() == TickStatus.MISSING_INPUT) {
-      if (resourceTick.resource() == RecipeResourceDefinitions.FLUID) {
-        return FactoryRunResourceResult.MISSING_FLUID_INPUT;
-      }
-      return resourceTick
-          .resource() == RecipeResourceDefinitions.CHEMICAL ? FactoryRunResourceResult.MISSING_CHEMICAL_INPUT : FactoryRunResourceResult.MISSING_RESOURCE_INPUT;
-    }
-    if (resourceTick.status() == TickStatus.MISSING_OUTPUT || resourceTick.status() == TickStatus.OUTPUT_BLOCKED) {
-      return FactoryRunResourceResult.OUTPUT_BLOCKED;
-    }
-    if (resourceTick.status() == TickStatus.INSUFFICIENT) {
-      var waiting = resourceTick
-          .resource() == RecipeResourceDefinitions.CHEMICAL ? FactoryRunResourceResult.WAITING_CHEMICAL : FactoryRunResourceResult.WAITING_RESOURCE;
-      if (resourceTick.resource() == RecipeResourceDefinitions.FLUID) {
-        waiting = FactoryRunResourceResult.WAITING_FLUID;
-      }
-      return applyFailure(
-          factory,
-          threadId,
-          set,
-          activeRuns,
-          level.getGameTime(),
-          waiting,
-          RecipeLifecycleEvents.ResourceFailure.of(resourceTick.resource().resourceType()));
-    }
-    var additionalResources = resourceTick.prepared();
-    var energyLeases = new ArrayList<MachinePortBlockEntity.EnergyStartLease>();
+    var energyTicket = resources.inputTicket();
+    var energyOutputs = resources.energy().outputs();
+    var additionalResources = resources.additional();
     var patterns = new PatternInputTransaction();
     var tickCostLeases = new ArrayList<StartCostLease>();
     var resourceTransaction = new RecipeResourceTransaction();
     resourceTransaction.phase().enlist(energyOutputs);
-    var energyResources = resourceTransaction.phase();
+    var inputs = new RecipeTickResources.EnergyInputs(resourceTransaction.phase());
     resourceTransaction.phase().track(tickCostLeases, StartCostLease::resolve);
     resourceTransaction.phase().enlist(additionalResources);
     resourceTransaction.phase().enlist(patterns);
@@ -162,22 +93,12 @@ public final class FactoryParallelResourceCommitter {
           || !tickCosts.versionsCurrent()) {
         return FactoryRunResourceResult.STALE;
       }
-      if (additionalResources != null) {
-        additionalResources.addPatterns(patterns);
-      }
+      additionalResources.addPatterns(patterns);
       patterns.acquire();
       tickCosts.acquireInto(tickCostLeases);
-      if (additionalResources != null) {
-        additionalResources.acquire();
-      }
-      for (var debit : energyDebits) {
-        var lease = energyResources.enlist(
-            debit.port().identity().acquireEnergyStart(debit.port().revision()),
-            MachinePortBlockEntity.EnergyStartLease::resolve);
-        energyLeases.add(lease);
-        if (!lease.extractExact(debit.amount())) {
-          return FactoryRunResourceResult.STALE;
-        }
+      additionalResources.acquire();
+      if (!inputs.pay(resources.energy().debits(), RecipeTickResources.DebitOrder.ONE_AT_A_TIME)) {
+        return FactoryRunResourceResult.STALE;
       }
       energyOutputs.acquire();
       var replacements = new HashMap<UUID, FrozenRecipeRun>();
@@ -207,35 +128,21 @@ public final class FactoryParallelResourceCommitter {
       if (committed) {
         energyOutputs.publish();
         patterns.publish();
-        if (additionalResources != null) {
-          additionalResources.publish();
-        }
+        additionalResources.publish();
         factory.upgradeRuntimeWork().clear(Phase.TICK, threadId);
         UpgradeStartCosts.publish(factory, tickCostLeases);
         if (!advancedRuns.isEmpty()) {
           RecipeLifecyclePublisher.advanced(factory, threadId, activeRuns, advancedRuns);
         }
-        energyLeases.forEach(FactoryParallelResourceCommitter::publishEnergy);
+        inputs.publish();
         factory.setChanged();
       }
     }
     return FactoryRunResourceResult.ADVANCED;
   }
 
-  private static FactoryRunResourceResult applyFailure(FactoryControllerBlockEntity factory, String threadId, FactoryRunSet set, List<FrozenRecipeRun> activeRuns, long tick, FactoryRunResourceResult result) {
-    var resource = switch (result) {
-      case WAITING_ENERGY -> RecipeLifecycleEvents.ResourceFailure.ENERGY;
-      case WAITING_CHEMICAL -> RecipeLifecycleEvents.ResourceFailure.CHEMICAL;
-      default -> RecipeLifecycleEvents.ResourceFailure.FLUID;
-    };
-    return applyFailure(factory, threadId, set, activeRuns, tick, result, resource);
-  }
-
-  private static FactoryRunResourceResult applyFailure(FactoryControllerBlockEntity factory, String threadId, FactoryRunSet set, List<FrozenRecipeRun> activeRuns, long tick, FactoryRunResourceResult result, RecipeLifecycleEvents.ResourceFailure resource) {
-    return applyFailure(factory, threadId, set, activeRuns, tick, result, resource, null);
-  }
-
-  private static FactoryRunResourceResult applyFailure(FactoryControllerBlockEntity factory, String threadId, FactoryRunSet set, List<FrozenRecipeRun> activeRuns, long tick, FactoryRunResourceResult result, RecipeLifecycleEvents.ResourceFailure resource, RecipeExecutionTicket energyProof) {
+  private static FactoryRunResourceResult applyFailure(FactoryControllerBlockEntity factory, String threadId, FactoryRunSet set, List<FrozenRecipeRun> activeRuns, long tick, FactoryRunResourceResult result, RecipeTickResources resources) {
+    var resource = resources.shortage();
     var replacements = new HashMap<UUID, FrozenRecipeRun>();
     var discarded = new HashSet<UUID>();
     boolean notify = RecipeLifecyclePublisher.hasListeners(RecipeLifecycleEvents.Type.RESOURCE_FAILURE);
@@ -263,8 +170,7 @@ public final class FactoryParallelResourceCommitter {
     }
     if (factory.runSet(threadId) != set
         || !factory.canCommitStructure()
-        || !(resource == RecipeLifecycleEvents.ResourceFailure.ENERGY ? energyProof != null
-            && RecipeCommitGuard.validate(energyProof) : resourceStillUnavailable(factory, activeRuns, resource))) {
+        || !resources.stillUnavailable(factory, activeRuns)) {
       return FactoryRunResourceResult.STALE;
     }
     if (replacements.isEmpty() && discarded.isEmpty()) {
@@ -296,19 +202,4 @@ public final class FactoryParallelResourceCommitter {
     }
     return result;
   }
-
-  private static boolean resourceStillUnavailable(FactoryControllerBlockEntity factory, List<FrozenRecipeRun> runs, RecipeLifecycleEvents.ResourceFailure resource) {
-    if (resource.type() != ResourceType.ENERGY) {
-      return RecipeResourceExecutionRegistry.stillUnavailable(factory, runs, resource.type());
-    }
-    return false;
-  }
-
-  private static void publishEnergy(MachinePortBlockEntity.EnergyStartLease lease) {
-    try {
-      lease.publish();
-    } catch (RuntimeException ignored) {
-    }
-  }
-
 }

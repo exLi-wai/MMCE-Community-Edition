@@ -1,8 +1,9 @@
 package com.lw.modularmachine.blockentity.ae2;
 
-import com.lw.modularmachine.machine.structure.StructureChangeRouter;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
+import com.lw.modularmachine.machine.structure.StructureChangeRouter;
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.network.pattern.PatternDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternNetworkPlatform;
@@ -29,7 +30,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidUtil;
@@ -40,7 +40,9 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
  * Internal physical pattern generations, independent storage and optional AE
  * endpoint.
  */
-public final class PatternProviderBlockEntity extends BlockEntity implements MenuProvider, MachineColorable {
+public final class PatternProviderBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable {
+  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
+
   public static final String DATA_TAG = "pattern_provider";
   public static final String CONNECTION_TAG = "pattern_connection";
   private PatternProviderState state = new PatternProviderState(this::checkThread, this::beforeWrite);
@@ -59,7 +61,6 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
   private final PatternNetworkPlatform.Connection connection = PatternNetworkPlatform.create(this);
   private final NonNullList<ItemStack> clientPatterns = NonNullList.withSize(36, ItemStack.EMPTY);
   private final IItemHandlerModifiable patterns = new PatternInventory();
-  private final MachineColorState colorState = new MachineColorState();
   private boolean loading;
   private Tag opaque;
   private long resourceRevision;
@@ -76,7 +77,12 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
   }
 
   public PatternProviderBlockEntity(BlockPos position, BlockState blockState) {
-    super(MachineRegistries.PATTERN_PROVIDER_ENTITY.get(), position, blockState);
+    super(MachineRegistries.PATTERN_PROVIDER_ENTITY.get(), position, blockState, ClientSync.VISUAL);
+  }
+
+  @Override
+  public final MachineColorable.Tint machineTint() {
+    return colorState.tint();
   }
 
   public PatternProviderState state() {
@@ -237,23 +243,6 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
   }
 
   @Override
-  public int machineColor() {
-    return colorState.color();
-  }
-
-  @Override
-  public boolean machineColorAssigned() {
-    return colorState.assigned();
-  }
-
-  @Override
-  public void setMachineColor(int color) {
-    if (colorState.assign(color)) {
-      MachineColorable.update(this);
-    }
-  }
-
-  @Override
   public void onLoad() {
     super.onLoad();
     connection.onLoad();
@@ -288,7 +277,6 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
   @Override
   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.saveAdditional(tag, registries);
-    MachineColorable.save(this, tag, machineColor());
     if (opaque != null) {
       tag.put(DATA_TAG, opaque.copy());
     } else {
@@ -359,7 +347,6 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
       throw new IllegalStateException("Cannot reload provider during a read-only callback");
     }
     super.loadAdditional(tag, registries);
-    colorState.restore(tag);
     if (level != null && level.isClientSide) {
       return;
     }
@@ -406,13 +393,6 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
     if (schemaSupported()) {
       tag.getCompound(DATA_TAG).put("state", state.portableSave());
     }
-    return tag;
-  }
-
-  @Override
-  public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-    var tag = new CompoundTag();
-    MachineColorable.save(this, tag, machineColor());
     return tag;
   }
 
@@ -507,5 +487,4 @@ public final class PatternProviderBlockEntity extends BlockEntity implements Men
       return stack;
     }
   }
-
 }

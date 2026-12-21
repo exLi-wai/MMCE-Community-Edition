@@ -12,14 +12,37 @@ import net.minecraft.server.level.ServerLevel;
 public interface MachineColorable {
   String COLOR_TAG = "machine_color";
 
-  int machineColor();
+  /** Only exposes normal tint edits. Snapshot restoration belongs to the host. */
+  interface Tint {
+    int color();
+
+    boolean assigned();
+
+    void assign(int rgb);
+  }
 
   /**
-   * Whether this block entity already has an explicit persisted/runtime color.
+   * Return a live view of this component's color. The view must not implement
+   * {@link BlockEntityVisualState} or otherwise expose snapshot restoration.
+   * Implementors of the former three-method contract must provide this method and
+   * recompile. The default accessors delegate to the view.
    */
-  boolean machineColorAssigned();
+  Tint machineTint();
 
-  void setMachineColor(int color);
+  default int machineColor() {
+    return machineTint().color();
+  }
+
+  /**
+   * Explicitly assigning the configured default still counts as an assignment.
+   */
+  default boolean machineColorAssigned() {
+    return machineTint().assigned();
+  }
+
+  default void setMachineColor(int color) {
+    machineTint().assign(color);
+  }
 
   static void save(BlockEntity entity, CompoundTag tag, int color) {
     if (entity instanceof MachineColorable colorable && colorable.machineColorAssigned()) {

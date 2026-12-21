@@ -1,5 +1,6 @@
 package com.lw.modularmachine.network.smart;
 
+import com.lw.modularmachine.network.MenuPayloads;
 import com.lw.modularmachine.api.smart.SmartInterfaceBinding;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
@@ -16,7 +17,6 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 public final class SmartInterfacePayloads {
@@ -89,10 +89,8 @@ public final class SmartInterfacePayloads {
         .playToServer(
             ACTION,
             StreamCodec.of(SmartInterfacePayloads::writeAction, SmartInterfacePayloads::readAction),
-            (payload, context) -> context.enqueueWork(() -> {
-              if (context.player() instanceof ServerPlayer player
-                  && player.containerMenu instanceof SmartInterfaceMenu menu
-                  && menu.containerId == payload.containerId()
+            (payload, context) -> MenuPayloads.dispatch(context, SmartInterfaceMenu.class, (menu, player) -> {
+              if (menu.containerId == payload.containerId()
                   && menu.stillValid(player)
                   && menu.smart().getBlockPos().equals(payload.position())
                   && menu.smart().instance().equals(payload.instance())) {
@@ -104,9 +102,7 @@ public final class SmartInterfacePayloads {
   }
 
   private static void write(RegistryFriendlyByteBuf buffer, Status value) {
-    buffer.writeVarInt(value.containerId());
-    buffer.writeBlockPos(value.position());
-    buffer.writeUUID(value.instance());
+    MenuPayloads.write(buffer, value.containerId(), value.position(), value.instance());
     buffer.writeVarLong(value.revision());
     buffer.writeBoolean(value.valid());
     buffer.writeVarInt(value.entries().size());
@@ -125,9 +121,10 @@ public final class SmartInterfacePayloads {
   }
 
   private static Status read(RegistryFriendlyByteBuf buffer) {
-    int container = buffer.readVarInt();
-    var position = buffer.readBlockPos();
-    var instance = buffer.readUUID();
+    var header = MenuPayloads.read(buffer);
+    int container = header.containerId();
+    var position = header.position();
+    var instance = header.identity();
     long revision = buffer.readVarLong();
     boolean valid = buffer.readBoolean();
     int size = buffer.readVarInt();
@@ -154,9 +151,7 @@ public final class SmartInterfacePayloads {
   }
 
   private static void writeAction(RegistryFriendlyByteBuf buffer, Action value) {
-    buffer.writeVarInt(value.containerId());
-    buffer.writeBlockPos(value.position());
-    buffer.writeUUID(value.instance());
+    MenuPayloads.write(buffer, value.containerId(), value.position(), value.instance());
     buffer.writeBlockPos(value.controller());
     buffer.writeUtf(value.interfaceType(), ResourceSelector.MAX_LENGTH);
     buffer.writeVarLong(value.revision());
@@ -195,10 +190,11 @@ public final class SmartInterfacePayloads {
   }
 
   private static Action readAction(RegistryFriendlyByteBuf buffer) {
+    var header = MenuPayloads.read(buffer);
     return new Action(
-        buffer.readVarInt(),
-        buffer.readBlockPos(),
-        buffer.readUUID(),
+        header.containerId(),
+        header.position(),
+        header.identity(),
         buffer.readBlockPos(),
         buffer.readUtf(ResourceSelector.MAX_LENGTH),
         buffer.readVarLong(),

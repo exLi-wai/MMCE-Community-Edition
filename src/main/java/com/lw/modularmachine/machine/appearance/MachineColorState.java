@@ -1,6 +1,8 @@
 package com.lw.modularmachine.machine.appearance;
 
+import com.lw.modularmachine.api.component.BlockEntityVisualState;
 import com.lw.modularmachine.api.component.MachineColorable;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import net.minecraft.nbt.CompoundTag;
 
@@ -8,30 +10,63 @@ import net.minecraft.nbt.CompoundTag;
  * A component can have an explicit color even when it matches the configured
  * default.
  */
-public final class MachineColorState {
+public final class MachineColorState implements BlockEntityVisualState {
+  private final BlockEntity owner;
+  private final Runnable afterChange;
+  private final MachineColorable.Tint tint = new TintView();
   private int color = MachineConfig.defaultCasingColor();
   private boolean assigned;
 
-  public int color() {
-    return color;
+  public <T extends BlockEntity & MachineColorable> MachineColorState(T owner) {
+    this(owner, () -> {
+    });
   }
 
-  public boolean assigned() {
-    return assigned;
+  public <T extends BlockEntity & MachineColorable> MachineColorState(T owner, Runnable afterChange) {
+    this.owner = owner;
+    this.afterChange = java.util.Objects.requireNonNull(afterChange);
   }
 
-  public boolean assign(int rgb) {
+  public MachineColorable.Tint tint() {
+    return tint;
+  }
+
+  private void assign(int rgb) {
     int normalized = rgb & 0xFFFFFF;
     if (assigned && color == normalized) {
-      return false;
+      return;
     }
     color = normalized;
     assigned = true;
-    return true;
+    MachineColorable.update(owner);
+    afterChange.run();
   }
 
+  @Override
+  public void save(CompoundTag tag) {
+    MachineColorable.save(owner, tag, color);
+  }
+
+  @Override
   public void restore(CompoundTag tag) {
     assigned = tag.contains(MachineColorable.COLOR_TAG);
     color = MachineColorable.load(tag);
+  }
+
+  private final class TintView implements MachineColorable.Tint {
+    @Override
+    public int color() {
+      return color;
+    }
+
+    @Override
+    public boolean assigned() {
+      return assigned;
+    }
+
+    @Override
+    public void assign(int rgb) {
+      MachineColorState.this.assign(rgb);
+    }
   }
 }

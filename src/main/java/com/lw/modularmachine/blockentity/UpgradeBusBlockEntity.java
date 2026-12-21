@@ -1,12 +1,12 @@
 package com.lw.modularmachine.blockentity;
 
+import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.upgrade.UpgradeRuntimeDataHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusDataHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeItemDataHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
-import com.lw.modularmachine.api.component.MachineColorable;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.block.UpgradeBusBlock;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
@@ -52,7 +52,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
@@ -60,12 +59,13 @@ import net.neoforged.neoforge.items.ItemStackHandler;
  * Multiple binding intents and catalog interpretations, but exactly one
  * physical inventory.
  */
-public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProvider, MachineColorable {
+public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable {
+  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
+
   public static final String DATA_KEY = "mmcece_upgrade_bus";
   public static final int DATA_SCHEMA = 2;
   private final UpgradeBusTier tier;
   private final int slots;
-  private final MachineColorState colorState = new MachineColorState();
   private final TransactionalItemStackHandler inventory;
   private final Map<BlockPos, UpgradeBusBinding> bindings = new LinkedHashMap<>();
   // Transient notification proofs retain ABA history only while their owner is
@@ -85,7 +85,7 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
   private CompoundTag unsupportedData;
 
   public UpgradeBusBlockEntity(BlockPos pos, BlockState state) {
-    super(MachineRegistries.UPGRADE_BUS_ENTITY.get(), pos, state);
+    super(MachineRegistries.UPGRADE_BUS_ENTITY.get(), pos, state, ClientSync.FULL);
     tier = ((UpgradeBusBlock) state.getBlock()).tier();
     slots = MachineConfig.upgradeBusSlots(tier);
     inventory = new TransactionalItemStackHandler(
@@ -94,6 +94,11 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
         this::beforeInventoryChange,
         this::onInventoryChanged);
     rebuildContexts();
+  }
+
+  @Override
+  public final MachineColorable.Tint machineTint() {
+    return colorState.tint();
   }
 
   private record OwnerLink(WeakReference<UpgradeBusOwner> reference, boolean published) {
@@ -120,23 +125,6 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
 
   public boolean schemaSupported() {
     return unsupportedData == null;
-  }
-
-  @Override
-  public int machineColor() {
-    return colorState.color();
-  }
-
-  @Override
-  public boolean machineColorAssigned() {
-    return colorState.assigned();
-  }
-
-  @Override
-  public void setMachineColor(int color) {
-    if (colorState.assign(color)) {
-      MachineColorable.update(this);
-    }
   }
 
   public long upgradeRevision() {
@@ -1084,7 +1072,6 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
   @Override
   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.saveAdditional(tag, registries);
-    MachineColorable.save(this, tag, machineColor());
     if (!schemaSupported()) {
       tag.merge(unsupportedData.copy());
       return;
@@ -1109,7 +1096,6 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     long previousRevision = upgradeRevision;
     long previousBindingRevision = bindingRevision;
     super.loadAdditional(tag, registries);
-    colorState.restore(tag);
     withdrawAll();
     unsupportedData = null;
     bindings.clear();
@@ -1194,11 +1180,6 @@ public final class UpgradeBusBlockEntity extends BlockEntity implements MenuProv
     if (level instanceof ServerLevel) {
       refreshBinding();
     }
-  }
-
-  @Override
-  public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-    return saveWithoutMetadata(registries);
   }
 
   private static long advanceRestoredRevision(long previous, long restored) {

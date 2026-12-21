@@ -34,14 +34,15 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * Server-owned independent values per controller/type. Reads never establish or
  * mutate a binding.
  */
-public final class SmartInterfaceBlockEntity extends BlockEntity implements MenuProvider, MachineColorable {
+public final class SmartInterfaceBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable {
+  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
+
   public record Entry(
       SmartInterfaceBinding binding,
       String machineName,
@@ -73,10 +74,14 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
   private long revision;
   private boolean valid = true;
   private CompoundTag opaque;
-  private final MachineColorState colorState = new MachineColorState();
 
   public SmartInterfaceBlockEntity(BlockPos pos, BlockState state) {
-    super(MachineRegistries.SMART_INTERFACE_ENTITY.get(), pos, state);
+    super(MachineRegistries.SMART_INTERFACE_ENTITY.get(), pos, state, ClientSync.FULL);
+  }
+
+  @Override
+  public final MachineColorable.Tint machineTint() {
+    return colorState.tint();
   }
 
   public boolean schemaSupported() {
@@ -89,23 +94,6 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
 
   public long revision() {
     return revision;
-  }
-
-  @Override
-  public int machineColor() {
-    return colorState.color();
-  }
-
-  @Override
-  public boolean machineColorAssigned() {
-    return colorState.assigned();
-  }
-
-  @Override
-  public void setMachineColor(int color) {
-    if (colorState.assign(color)) {
-      MachineColorable.update(this);
-    }
   }
 
   private ServerLevel server() {
@@ -416,7 +404,6 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
   @Override
   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.saveAdditional(tag, registries);
-    MachineColorable.save(this, tag, colorState.color());
     if (!valid && opaque != null) {
       tag.merge(opaque);
       return;
@@ -448,7 +435,6 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
       }
     }
     super.loadAdditional(tag, registries);
-    colorState.restore(tag);
     valid = false;
     bindings.clear();
     memberships.clear();
@@ -499,10 +485,5 @@ public final class SmartInterfaceBlockEntity extends BlockEntity implements Menu
         }
       }
     }
-  }
-
-  @Override
-  public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-    return saveWithoutMetadata(registries);
   }
 }
