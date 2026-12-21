@@ -30,6 +30,7 @@ import net.minecraft.resources.ResourceLocation;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
 import com.lw.modularmachine.machine.upgrade.UpgradeScriptHandlers;
 import net.minecraft.world.item.ItemStack;
+import java.util.EnumMap;
 
 /**
  * Script-only parsing and mutable builders; publishes a closed upgrade-domain
@@ -90,7 +91,7 @@ public final class KubeJSUpgradeDeclarations {
     private final List<String> descriptions = new ArrayList<>();
     private UpgradeDescriptions.Handler descriptionHandler;
     private UpgradeDescriptions.Handler busDescriptionHandler;
-    private final Map<UpgradeNotifications.Type, List<UpgradeNotifications.Listener>> notifications = new java.util.EnumMap<>(
+    private final Map<UpgradeNotifications.Type, List<UpgradeNotifications.Listener>> notifications = new EnumMap<>(
         UpgradeNotifications.Type.class);
 
     private FixedUpgradeBuilder(String id, String item) {
@@ -258,7 +259,7 @@ public final class KubeJSUpgradeDeclarations {
       if (notifications.isEmpty()) {
         return;
       }
-      var captured = new java.util.EnumMap<UpgradeNotifications.Type, List<UpgradeNotifications.Listener>>(
+      var captured = new EnumMap<UpgradeNotifications.Type, List<UpgradeNotifications.Listener>>(
           UpgradeNotifications.Type.class);
       notifications.forEach((type, listeners) -> captured.put(type, List.copyOf(listeners)));
       var id = notificationHandler;

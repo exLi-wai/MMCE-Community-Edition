@@ -1,5 +1,7 @@
 package com.lw.modularmachine.registry;
 
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightInputHatch;
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightOutputHatch;
 import net.neoforged.bus.api.EventPriority;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
@@ -23,7 +25,6 @@ import com.lw.modularmachine.blockentity.neovitae.MeteorHatchBlockEntity;
 import com.lw.modularmachine.blockentity.thaumaturge.PipeEssentiaHatch;
 import com.lw.modularmachine.block.thaumaturge.EssentiaHatchBlock;
 import com.lw.modularmachine.blockentity.appliedthaumaturge.MeEssentiaHatch;
-import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
 import com.lw.modularmachine.blockentity.pneumaticcraft.CompressedAirHatchBlockEntity;
 import com.lw.modularmachine.block.pneumaticcraft.CompressedAirHatchBlock;
 import com.lw.modularmachine.blockentity.mekanism.LaserInputHatchBlockEntity;
@@ -82,9 +83,12 @@ public final class MachineRegistries {
 
   public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(ModularMachine.MODID);
   public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(ModularMachine.MODID);
-  public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, ModularMachine.MODID);
-  public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, ModularMachine.MODID);
-  public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ModularMachine.MODID);
+  public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister
+      .create(Registries.BLOCK_ENTITY_TYPE, ModularMachine.MODID);
+  public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister
+      .create(Registries.MENU, ModularMachine.MODID);
+  public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister
+      .create(Registries.CREATIVE_MODE_TAB, ModularMachine.MODID);
   public static final Map<String, DeferredBlock<MachineControllerBlock>> DEDICATED_CONTROLLERS = new LinkedHashMap<>();
   public static final Map<String, DeferredBlock<FactoryControllerBlock>> DEDICATED_FACTORIES = new LinkedHashMap<>();
   public static final Map<ResourceLocation, DeferredItem<MachineBlueprintItem>> BLUEPRINTS = new LinkedHashMap<>();
@@ -190,20 +194,18 @@ public final class MachineRegistries {
       .registerStarlightHatch("starlight_input_hatch_brilliant", true);
   public static final DeferredBlock<TickingRecipeHatchBlock> STARLIGHT_OUTPUT = MachineContentRegistration
       .registerStarlightHatch("starlight_output_hatch", false);
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<StarlightHatch.Input>> STARLIGHT_INPUT_ENTITY = STARLIGHT_INPUT == null ? null : BLOCK_ENTITIES
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<StarlightInputHatch>> STARLIGHT_INPUT_ENTITY = STARLIGHT_INPUT == null ? null : BLOCK_ENTITIES
       .register(
           "starlight_input_hatch",
           () -> BlockEntityType.Builder.of(
-              StarlightHatch.Input::new,
+              StarlightInputHatch::new,
               STARLIGHT_INPUT.get(),
               STARLIGHT_INPUT_TRAIT.get(),
-              STARLIGHT_INPUT_BRILLIANT.get()).build(null)
-      );
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<StarlightHatch.Output>> STARLIGHT_OUTPUT_ENTITY = STARLIGHT_OUTPUT == null ? null : BLOCK_ENTITIES
+              STARLIGHT_INPUT_BRILLIANT.get()).build(null));
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<StarlightOutputHatch>> STARLIGHT_OUTPUT_ENTITY = STARLIGHT_OUTPUT == null ? null : BLOCK_ENTITIES
       .register(
           "starlight_output_hatch",
-          () -> BlockEntityType.Builder.of(StarlightHatch.Output::new, STARLIGHT_OUTPUT.get()).build(null)
-      );
+          () -> BlockEntityType.Builder.of(StarlightOutputHatch::new, STARLIGHT_OUTPUT.get()).build(null));
   public static final DeferredBlock<TickingRecipeHatchBlock> ESSENTIA_INPUT = Mods.THAUMATURGE
       .isLoaded() ? MachineContentRegistration.registerTickingHatch(
           "essentia_input_hatch",

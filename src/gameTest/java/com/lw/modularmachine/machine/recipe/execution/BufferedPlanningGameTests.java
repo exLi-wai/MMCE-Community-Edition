@@ -9,7 +9,7 @@ import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.BufferedRecipeHatchBlockEntity;
+import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
@@ -50,11 +50,14 @@ public final class BufferedPlanningGameTests {
       settle(helper, owner);
       var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipePorts(Set.of());
       var inputs = hatches(source, false);
-      long capacity = inputs.getFirst().capacity();
+      long capacity = inputs.getFirst().recipeBuffer().capacity();
       long total = Math.multiplyExact(capacity, inputs.size());
       helper.assertTrue(total > Integer.MAX_VALUE, "The real input fixture must exercise long totals");
       for (var hatch : inputs) {
-        helper.assertValueEqual(hatch.receive(capacity, false), capacity, "Fill one physical input buffer");
+        helper.assertValueEqual(
+            hatch.recipeBuffer().receive(capacity, false),
+            capacity,
+            "Fill one physical input buffer");
       }
       var plan = BufferedRecipeResources.HEAT.inputs(source, new BufferedAmountRecipeData(total, 0));
       helper.assertTrue(
@@ -125,10 +128,10 @@ public final class BufferedPlanningGameTests {
       settle(helper, owner);
       var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipePorts(Set.of());
       var outputs = hatches(source, true);
-      long capacity = outputs.getFirst().capacity();
+      long capacity = outputs.getFirst().recipeBuffer().capacity();
       long before = 0;
       for (int index = 0; index < outputs.size() - 1; index++) {
-        try (var lease = outputs.get(index).acquireRecipeBuffer()) {
+        try (var lease = outputs.get(index).recipeBuffer().acquireRecipeBuffer()) {
           helper.assertTrue(lease.insertExact(capacity), "Fill one real output buffer");
           lease.resolve(true);
         }
@@ -160,7 +163,7 @@ public final class BufferedPlanningGameTests {
       var stale = retry.prepared(source);
       helper.assertTrue(stale != null && stale.current(), "The output retry did not bind its selected hatch");
       var selected = outputs.getLast();
-      var position = selected.getBlockPos();
+      var position = selected.recipeBuffer().owner().getBlockPos();
       var state = helper.getLevel().getBlockState(position);
       var replacement = ((EntityBlock) state.getBlock()).newBlockEntity(position, state);
       helper.assertTrue(
@@ -174,7 +177,7 @@ public final class BufferedPlanningGameTests {
       cannotAcquire(helper, stale);
       stale.resolve(false);
       helper.assertTrue(
-          ((BufferedRecipeHatchBlockEntity) replacement).stored() == 0 && total(outputs) == before,
+          ((RecipeBufferComponent.Host) replacement).recipeBuffer().stored() == 0 && total(outputs) == before,
           "Stale output rejection cannot write either the replacement or original buffers");
       helper.succeed();
     });
@@ -198,10 +201,13 @@ public final class BufferedPlanningGameTests {
             "Capture the first zero buffer and leave the remaining candidates pending");
         helper.runAfterDelay(1, () -> {
           var first = firstCandidate(source, false);
-          helper.assertValueEqual(first.receive(7, false), 7L, "Replenish only the already observed zero candidate");
+          helper.assertValueEqual(
+              first.recipeBuffer().receive(7, false),
+              7L,
+              "Replenish only the already observed zero candidate");
           acrossTicks(helper, retry, 100, result -> {
             helper.assertTrue(
-                result == RecipeResourcePlanning.Status.READY && first.stored() == 7,
+                result == RecipeResourcePlanning.Status.READY && first.recipeBuffer().stored() == 7,
                 "A replenished earlier candidate must become READY without a stale insufficient result or debit");
             retry.close();
             helper.succeed();
@@ -228,8 +234,14 @@ public final class BufferedPlanningGameTests {
       helper.assertTrue(
           plan.advance(inputs.size() + 4).status() == RecipeResourcePlanning.Status.PENDING,
           "Yield immediately after exhausting the zero-buffer scan");
-      helper.assertValueEqual(inputs.get(0).receive(1, false), 1L, "Queue a still-insufficient first update");
-      helper.assertValueEqual(inputs.get(1).receive(10, false), 10L, "Queue enough stock in a later update");
+      helper.assertValueEqual(
+          inputs.get(0).recipeBuffer().receive(1, false),
+          1L,
+          "Queue a still-insufficient first update");
+      helper.assertValueEqual(
+          inputs.get(1).recipeBuffer().receive(10, false),
+          10L,
+          "Queue enough stock in a later update");
 
       var progress = plan.advance(1);
       helper.assertTrue(
@@ -256,8 +268,8 @@ public final class BufferedPlanningGameTests {
       var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipePorts(Set.of());
       var outputs = hatches(source, true);
       for (var hatch : outputs) {
-        try (var lease = hatch.acquireRecipeBuffer()) {
-          helper.assertTrue(lease.insertExact(hatch.capacity()), "Fill each real output buffer");
+        try (var lease = hatch.recipeBuffer().acquireRecipeBuffer()) {
+          helper.assertTrue(lease.insertExact(hatch.recipeBuffer().capacity()), "Fill each real output buffer");
           lease.resolve(true);
         }
       }
@@ -268,7 +280,7 @@ public final class BufferedPlanningGameTests {
           "The first full output must be observed before the owner yields");
       helper.runAfterDelay(1, () -> {
         var first = firstCandidate(source, true);
-        try (var lease = first.acquireRecipeBuffer()) {
+        try (var lease = first.recipeBuffer().acquireRecipeBuffer()) {
           helper.assertTrue(lease.extractExternalExact(7), "Free only an already observed output");
           lease.resolve(true);
         }
@@ -305,19 +317,21 @@ public final class BufferedPlanningGameTests {
       var output = firstCandidate(source, true);
       var outputs = hatches(source, true);
       helper.assertValueEqual(
-          input.receive(input.capacity(), false),
-          input.capacity(),
+          input.recipeBuffer().receive(input.recipeBuffer().capacity(), false),
+          input.recipeBuffer().capacity(),
           "Fill one input before its turnover tick");
       helper.runAfterDelay(1, () -> {
-        try (var lease = input.acquireRecipeBuffer()) {
+        try (var lease = input.recipeBuffer().acquireRecipeBuffer()) {
           helper.assertTrue(
-              lease.extractExact(input.capacity()) && lease.receiveExternalExact(input.capacity()),
+              lease.extractExact(input.recipeBuffer().capacity())
+                  && lease.receiveExternalExact(input.recipeBuffer().capacity()),
               "Restore input stock while exhausting its extraction allowance");
           lease.resolve(true);
         }
-        try (var lease = output.acquireRecipeBuffer()) {
+        try (var lease = output.recipeBuffer().acquireRecipeBuffer()) {
           helper.assertTrue(
-              lease.insertExact(output.capacity()) && lease.extractExternalExact(output.capacity()),
+              lease.insertExact(output.recipeBuffer().capacity())
+                  && lease.extractExternalExact(output.recipeBuffer().capacity()),
               "Restore output space while exhausting its insertion allowance");
           lease.resolve(true);
         }
@@ -325,14 +339,15 @@ public final class BufferedPlanningGameTests {
         // the preceding tick would otherwise prefill the endpoint under test.
         for (var hatch : outputs) {
           if (hatch != output) {
-            try (var lease = hatch.acquireRecipeBuffer()) {
-              helper.assertTrue(lease.insertExact(hatch.capacity()), "Block the other output candidates");
+            try (var lease = hatch.recipeBuffer().acquireRecipeBuffer()) {
+              helper
+                  .assertTrue(lease.insertExact(hatch.recipeBuffer().capacity()), "Block the other output candidates");
               lease.resolve(true);
             }
           }
         }
         helper.assertTrue(
-            input.available() == 0 && output.space() == 0,
+            input.recipeBuffer().available() == 0 && output.recipeBuffer().space() == 0,
             "Both observations must be limited by this tick's allowance, rather than stock or physical room");
         var debit = BufferedRecipeResources.HEAT.inputs(source, new BufferedAmountRecipeData(7, 0));
         var credit = BufferedRecipeResources.HEAT.outputs(source, new BufferedAmountRecipeData(0, 7));
@@ -342,14 +357,14 @@ public final class BufferedPlanningGameTests {
             "Capture zero allowances before crossing the tick boundary");
         helper.runAfterDelay(1, () -> {
           helper.assertTrue(
-              input.available() > 0 && output.space() > 0,
+              input.recipeBuffer().available() > 0 && output.recipeBuffer().space() > 0,
               "The actual input and output transfer allowances must recover on the following tick");
-          long beforeInput = input.stored();
-          long beforeOutput = output.stored();
+          long beforeInput = input.recipeBuffer().stored();
+          long beforeOutput = output.recipeBuffer().stored();
           finish(helper, debit);
           finish(helper, credit);
           helper.assertTrue(
-              input.stored() == beforeInput && output.stored() == beforeOutput,
+              input.recipeBuffer().stored() == beforeInput && output.recipeBuffer().stored() == beforeOutput,
               "Observing natural allowance recovery never pays either side");
           debit.close();
           credit.close();
@@ -420,15 +435,15 @@ public final class BufferedPlanningGameTests {
     helper.fail("The 130-buffer fixture did not become structurally ready");
   }
 
-  private static List<BufferedRecipeHatchBlockEntity> hatches(RecipeExecutionTicket ticket, boolean output) {
+  private static List<RecipeBufferComponent.Host> hatches(RecipeExecutionTicket ticket, boolean output) {
     var block = (output ? MachineRegistries.HEAT_OUTPUT : MachineRegistries.HEAT_INPUT).get();
     return ticket.componentPositions(block).stream()
-        .map(position -> (BufferedRecipeHatchBlockEntity) ticket.level().getBlockEntity(position)).toList();
+        .map(position -> (RecipeBufferComponent.Host) ticket.level().getBlockEntity(position)).toList();
   }
 
-  private static BufferedRecipeHatchBlockEntity firstCandidate(RecipeExecutionTicket ticket, boolean output) {
+  private static RecipeBufferComponent.Host firstCandidate(RecipeExecutionTicket ticket, boolean output) {
     var block = (output ? MachineRegistries.HEAT_OUTPUT : MachineRegistries.HEAT_INPUT).get();
-    return (BufferedRecipeHatchBlockEntity) ticket.level()
+    return (RecipeBufferComponent.Host) ticket.level()
         .getBlockEntity(ticket.indexedComponentCandidates(block).next().orElseThrow());
   }
 
@@ -443,8 +458,8 @@ public final class BufferedPlanningGameTests {
     }
   }
 
-  private static long total(List<BufferedRecipeHatchBlockEntity> hatches) {
-    return hatches.stream().mapToLong(BufferedRecipeHatchBlockEntity::stored).sum();
+  private static long total(List<RecipeBufferComponent.Host> hatches) {
+    return hatches.stream().mapToLong(hatch -> hatch.recipeBuffer().stored()).sum();
   }
 
   private static void finish(GameTestHelper helper, RecipeResourcePlanning plan) {

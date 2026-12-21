@@ -44,7 +44,7 @@ import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import com.lw.modularmachine.blockentity.thaumaturge.EssentiaHatch;
+import com.lw.modularmachine.blockentity.thaumaturge.EssentiaComponent;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -149,7 +149,7 @@ public final class WaitingQueueAcceptanceGameTests {
     }
 
     private void beginSearch() {
-      input.inventory().setStackInSlot(
+      input.resources().inventory().setStackInSlot(
           0,
           new ItemStack(prefix.contains("keyed") ? Items.PAPER : Items.DIRT, prefix.contains("keyed") ? 3 : 1));
       helper.assertTrue(
@@ -198,8 +198,8 @@ public final class WaitingQueueAcceptanceGameTests {
       helper.assertTrue(
           result.status() == RecipePlanner.Status.SELECTED,
           "The16-work owner search is still computing: status=" + result
-              .status() + ", slices=" + slices + ", totalWork=" + search.totalWork() + ", inputs=" + input.inventory()
-                  .serializeNBT(helper.getLevel().registryAccess()) + ", missingRole=" + search
+              .status() + ", slices=" + slices + ", totalWork=" + search.totalWork() + ", inputs=" + input.resources()
+                  .inventory().serializeNBT(helper.getLevel().registryAccess()) + ", missingRole=" + search
                       .missingResource() + ", contextCurrent=" + search.dependenciesCurrent());
       selected = result.plan().orElseThrow();
       helper.assertTrue(
@@ -242,8 +242,8 @@ public final class WaitingQueueAcceptanceGameTests {
 
     protected int count(Item item) {
       int count = 0;
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        var stack = output.inventory().getStackInSlot(slot);
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        var stack = output.resources().inventory().getStackInSlot(slot);
         count += stack.is(item) ? stack.getCount() : 0;
       }
       return count;
@@ -371,7 +371,11 @@ public final class WaitingQueueAcceptanceGameTests {
       supply = (PipeEssentiaHatch) helper.getLevel().getBlockEntity(inputPosition.north());
       hatch.request(TERRA, 7, null);
       helper.assertValueEqual(
-          hatch.insert(EssentiaHatch.resolveAspect(helper.getLevel().registryAccess(), TERRA), 7, Direction.UP, false),
+          hatch.insert(
+              EssentiaComponent.resolveAspect(helper.getLevel().registryAccess(), TERRA),
+              7,
+              Direction.UP,
+              false),
           7,
           "Stock exactly seven actual terra units before searching");
     }
@@ -452,7 +456,7 @@ public final class WaitingQueueAcceptanceGameTests {
       helper.assertTrue(
           waiterSlices > 2
               && controller.runningRecipe().isEmpty()
-              && input.inventory().getStackInSlot(0).getCount() == 2
+              && input.resources().inventory().getStackInSlot(0).getCount() == 2
               && hatch.available(AER) == 0
               && hatch.available(IGNIS) == 0
               && hatch.available(TERRA) == 0
@@ -473,7 +477,7 @@ public final class WaitingQueueAcceptanceGameTests {
     private void allFinished() {
       helper.assertTrue(
           controller.runningRecipe().isEmpty()
-              && input.inventory().getStackInSlot(0).isEmpty()
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
               && count(Items.REDSTONE) == 1
               && count(Items.DIAMOND) == 1
               && count(Items.EMERALD) == 1
@@ -482,10 +486,13 @@ public final class WaitingQueueAcceptanceGameTests {
               && hatch.available(TERRA) == 0
               && hatch.outstandingRequest(AER, null) == 0
               && hatch.outstandingRequest(IGNIS, null) == 0
-              && supply
-                  .extract(EssentiaHatch.resolveAspect(helper.getLevel().registryAccess(), AER), 100, null, true) == 0
               && supply.extract(
-                  EssentiaHatch.resolveAspect(helper.getLevel().registryAccess(), IGNIS),
+                  EssentiaComponent.resolveAspect(helper.getLevel().registryAccess(), AER),
+                  100,
+                  null,
+                  true) == 0
+              && supply.extract(
+                  EssentiaComponent.resolveAspect(helper.getLevel().registryAccess(), IGNIS),
                   100,
                   null,
                   true) == 0,

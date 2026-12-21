@@ -11,6 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
+import java.util.List;
 
 /** Shared original-style labels for the controller status panels. */
 final class ControllerStatusLabels {
@@ -83,7 +84,7 @@ final class ControllerStatusLabels {
     return ControllerStatusFormat.menuRecipeStatus(status.recipeStatus(), !status.recipeId().isEmpty());
   }
 
-  static Component factoryState(MachinePayloads.FactoryStatusPayload status, java.util.List<MachinePayloads.FactoryStatusThread> threads) {
+  static Component factoryState(MachinePayloads.FactoryStatusPayload status, List<MachinePayloads.FactoryStatusThread> threads) {
     if (!"CONFIRMED".equals(status.structureState())) {
       return unconfirmedStructure(status.structureState());
     }

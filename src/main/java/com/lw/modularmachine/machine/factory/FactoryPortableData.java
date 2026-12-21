@@ -25,6 +25,7 @@ import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.core.component.DataComponents;
 
 /** Internal server-side transport for a factory drop. */
 public final class FactoryPortableData {
@@ -141,7 +142,7 @@ public final class FactoryPortableData {
   }
 
   static boolean requiresServerStack(ItemStack stack) {
-    var envelope = stack.get(net.minecraft.core.component.DataComponents.BLOCK_ENTITY_DATA);
+    var envelope = stack.get(DataComponents.BLOCK_ENTITY_DATA);
     return envelope != null && envelope.contains(CARRIED);
   }
 

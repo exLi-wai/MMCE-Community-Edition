@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import java.util.ArrayList;
 
 class UpgradeSnapshotTest {
   @Test
@@ -52,7 +53,7 @@ class UpgradeSnapshotTest {
   }
 
   private static UpgradeSnapshot energyProduct(int divisor, int... factors) {
-    var entries = new java.util.ArrayList<UpgradeEntry>();
+    var entries = new ArrayList<UpgradeEntry>();
     for (int factor : factors) {
       entries.add(new UpgradeEntry(ResourceLocation.parse("test:factor"), 0, 1, 1, factor, divisor, 1, 1));
       divisor = 1;

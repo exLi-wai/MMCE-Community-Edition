@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.recipe.resource.keyed;
 
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightComponent;
 import com.lw.modularmachine.api.recipe.KeyedAmountRecipeData;
-import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
-import com.lw.modularmachine.blockentity.thaumaturge.EssentiaHatch;
+import com.lw.modularmachine.blockentity.thaumaturge.EssentiaComponent;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
@@ -39,7 +39,7 @@ public final class KeyedRecipeResources {
         throw new IllegalArgumentException("Essentia requires Thaumaturge");
       }
       Stream.concat(data.input().keySet().stream(), data.output().keySet().stream()).forEach(key -> {
-        if (EssentiaHatch.resolveAspect(registries, key) == null) {
+        if (EssentiaComponent.resolveAspect(registries, key) == null) {
           throw new IllegalArgumentException("Unknown essentia aspect: " + key);
         }
       });
@@ -50,14 +50,14 @@ public final class KeyedRecipeResources {
       }
       data.input().keySet().forEach(key -> {
         if (!KeyedAmountRecipeData.ANY_STARLIGHT.equals(key)
-            && !StarlightHatch.SKY.equals(key)
-            && !StarlightHatch.UNATTUNED.equals(key)
-            && StarlightHatch.constellation(key) == null) {
+            && !StarlightComponent.SKY.equals(key)
+            && !StarlightComponent.UNATTUNED.equals(key)
+            && StarlightComponent.constellation(key) == null) {
           throw new IllegalArgumentException("Unknown starlight source: " + key);
         }
       });
       data.output().keySet().forEach(key -> {
-        if (!StarlightHatch.UNATTUNED.equals(key) && StarlightHatch.constellation(key) == null) {
+        if (!StarlightComponent.UNATTUNED.equals(key) && StarlightComponent.constellation(key) == null) {
           throw new IllegalArgumentException("Unknown starlight output source: " + key);
         }
       });

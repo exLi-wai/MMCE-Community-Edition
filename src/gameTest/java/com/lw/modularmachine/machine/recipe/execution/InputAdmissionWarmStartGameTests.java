@@ -116,7 +116,7 @@ public final class InputAdmissionWarmStartGameTests {
     int[] before = {3, 4, 3, 1};
     for (int slot = 0; slot < before.length; slot++) {
       helper.assertValueEqual(
-          (long) fixture.input().inventory().getStackInSlot(slot).getCount(),
+          (long) fixture.input().resources().inventory().getStackInSlot(slot).getCount(),
           before[slot] - paid.getOrDefault(slot, 0L),
           "Committed exact physical deduction");
     }
@@ -127,7 +127,7 @@ public final class InputAdmissionWarmStartGameTests {
         "Recovered payment cannot be submitted a second time");
     for (int slot = 0; slot < before.length; slot++) {
       helper.assertValueEqual(
-          (long) fixture.input().inventory().getStackInSlot(slot).getCount(),
+          (long) fixture.input().resources().inventory().getStackInSlot(slot).getCount(),
           before[slot] - paid.getOrDefault(slot, 0L),
           "Repeated submission preserves the first payment");
     }
@@ -153,7 +153,7 @@ public final class InputAdmissionWarmStartGameTests {
     var plan = inputPlan(fixture);
     var pending = plan.prepareInputLimit(7, 1);
     helper.assertTrue(!pending.complete() && pending.maximum() == 0, "Source test leaves a probe pending");
-    fixture.input().inventory().setStackInSlot(0, namedIron("A", 2));
+    fixture.input().resources().inventory().setStackInSlot(0, namedIron("A", 2));
     try {
       plan.prepareInputLimit(7, 32);
       helper.fail("A changed source resumed the retained old capacity proof");
@@ -161,7 +161,7 @@ public final class InputAdmissionWarmStartGameTests {
       // The owner must capture a fresh ticket after a physical source change.
     }
     helper.assertValueEqual(
-        fixture.input().inventory().getStackInSlot(0).getCount(),
+        fixture.input().resources().inventory().getStackInSlot(0).getCount(),
         2,
         "Rejected old proof leaves replacement stock unchanged");
     helper.assertTrue(
@@ -199,7 +199,7 @@ public final class InputAdmissionWarmStartGameTests {
   private static Fixture fixture(GameTestHelper helper, boolean factory, boolean blockOutputs) {
     var owner = RecipeResourceRegressionGameTests.build(helper, factory).owner();
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
-    int slotCount = Math.max(4, input.inventory().getSlots());
+    int slotCount = Math.max(4, input.resources().inventory().getSlots());
     var saved = new ItemStackHandler(slotCount);
     saved.setStackInSlot(0, namedIron("A", 3));
     saved.setStackInSlot(1, namedIron("B", 4));
@@ -209,12 +209,14 @@ public final class InputAdmissionWarmStartGameTests {
     var tag = input.saveWithFullMetadata(registries);
     tag.getCompound("mmcece").put("items", saved.serializeNBT(registries));
     input.loadWithComponents(tag, registries);
-    helper
-        .assertValueEqual(input.inventory().getSlots(), slotCount, "Configured slots and occupied tail stay readable");
+    helper.assertValueEqual(
+        input.resources().inventory().getSlots(),
+        slotCount,
+        "Configured slots and occupied tail stay readable");
     if (blockOutputs) {
       var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(1, 0, 1));
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        output.inventory().setStackInSlot(slot, new ItemStack(Items.COBBLESTONE, 64));
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.COBBLESTONE, 64));
       }
     }
 
@@ -334,11 +336,11 @@ public final class InputAdmissionWarmStartGameTests {
               && !deduction.key().logicalMatcher()
               && !deduction.key().ignoresComponents()
               && deduction.key().selector().isEmpty()
-              && deduction.key().matches(fixture.input().inventory().getStackInSlot(slot)),
+              && deduction.key().matches(fixture.input().resources().inventory().getStackInSlot(slot)),
           "Warm witness authorizes only actual exact component keys in its selector");
       debits.merge(slot, deduction.count(), Math::addExact);
       helper.assertTrue(
-          debits.get(slot) <= fixture.input().inventory().getStackInSlot(slot).getCount(),
+          debits.get(slot) <= fixture.input().resources().inventory().getStackInSlot(slot).getCount(),
           "Warm rows share each physical capacity only once");
       total += deduction.count();
     }
@@ -353,14 +355,14 @@ public final class InputAdmissionWarmStartGameTests {
   private static void assertUnpaid(GameTestHelper helper, Fixture fixture) {
     for (int slot = 0; slot < 3; slot++) {
       var expected = namedIron(String.valueOf((char) ('A' + slot)), slot == 1 ? 4 : 3);
-      var actual = fixture.input().inventory().getStackInSlot(slot);
+      var actual = fixture.input().resources().inventory().getStackInSlot(slot);
       helper.assertTrue(
           ItemStack.isSameItemSameComponents(actual, expected) && actual.getCount() == expected.getCount(),
           "Warm proof leaves physical named iron unchanged");
     }
     helper.assertTrue(
-        fixture.input().inventory().getStackInSlot(3).is(Items.GOLD_INGOT)
-            && fixture.input().inventory().getStackInSlot(3).getCount() == 1,
+        fixture.input().resources().inventory().getStackInSlot(3).is(Items.GOLD_INGOT)
+            && fixture.input().resources().inventory().getStackInSlot(3).getCount() == 1,
         "Warm proof leaves fixed gold unchanged");
     if (fixture.ticket().owner() instanceof MachineControllerBlockEntity ordinary) {
       helper.assertTrue(ordinary.runningRecipe().isEmpty(), "Read-only warm admission installs no ordinary run");

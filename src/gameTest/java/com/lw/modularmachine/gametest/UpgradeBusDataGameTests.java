@@ -112,18 +112,19 @@ public final class UpgradeBusDataGameTests {
       if (context.type() == UpgradeEvents.Type.STARTED) {
         long value = stats.current.b().upgradeCustomData(DEFINITION_B).getLong("runs");
         helper.assertTrue(
-            upgrade.busData().getLong("runs") == value && stats.current.input().inventory().getStackInSlot(0).isEmpty(),
+            upgrade.busData().getLong("runs") == value
+                && stats.current.input().resources().inventory().getStackInSlot(0).isEmpty(),
             "Observer saw a partial bus/inventory commit");
         stats.observations.add(value);
       }
     });
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     fixture.factory().serverTick();
     helper.assertTrue(
         fixture.factory().run(THREAD).isEmpty()
             && fixture.factory().scheduler().channels().getFirst().reason() == FactoryThreadState.Reason.CHECK_ERROR,
         "Missing bus data handler did not close startup eligibility");
-    fixture.input().inventory().setStackInSlot(0, ItemStack.EMPTY);
+    fixture.input().resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
     UpgradeBusData.register(BUS_HANDLER, (context, data) -> {
       stats.groups.add(context);
       helper.assertTrue(
@@ -143,7 +144,7 @@ public final class UpgradeBusDataGameTests {
       UpgradeBusPayloads.capture(7, fixture.a());
     }
     helper.assertTrue(stats.items == 0 && stats.groups.isEmpty(), "Idle/menu refresh ran startup data handlers");
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
     helper.assertTrue(
         FactoryParallelStarter.commit(
             fixture.factory(),
@@ -151,7 +152,7 @@ public final class UpgradeBusDataGameTests {
             Collections.nCopies(3, plan(fixture))) == FactoryParallelStarter.Result.UPGRADE_COST_MISSING
             && stats.groups.isEmpty(),
         "Unpayable costs executed grouped bus preparation");
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     var plan = plan(fixture);
     long revisionA = fixture.a().upgradeRevision();
     long revisionB = fixture.b().upgradeRevision();
@@ -231,7 +232,7 @@ public final class UpgradeBusDataGameTests {
             && runs(fixture.b(), DEFINITION_B) == 2
             && itemUses(moved) == 2,
         "Moving an item moved bus-owned data or deleted retained definition data");
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
     helper.assertTrue(
         FactoryRecipeStarter.start(fixture.factory(), THREAD, plan(fixture)) == FactoryRecipeStarter.Result.STARTED
             && fixture.b().inventory().getStackInSlot(0).isEmpty()
@@ -249,7 +250,7 @@ public final class UpgradeBusDataGameTests {
     UpgradeBusData.register(BUS_HANDLER, (context, data) -> new UpgradeBusData.Update(data));
     synchronize(helper, fixture);
     long before = fixture.b().upgradeRevision();
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
     helper.assertTrue(
         FactoryRecipeStarter.start(fixture.factory(), THREAD, plan(fixture)) == FactoryRecipeStarter.Result.STARTED
             && fixture.b().upgradeRevision() == before
@@ -260,7 +261,7 @@ public final class UpgradeBusDataGameTests {
       UpgradeBusData.register(BUS_HANDLER, (context, data) -> new UpgradeBusData.Update(new CompoundTag()));
       synchronize(helper, fixture);
       long revision = fixture.b().upgradeRevision();
-      fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+      fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
       helper.assertTrue(
           FactoryRecipeStarter.start(fixture.factory(), THREAD, plan(fixture)) == FactoryRecipeStarter.Result.STARTED
               && fixture.b().upgradeRevision() == revision + 1
@@ -304,7 +305,7 @@ public final class UpgradeBusDataGameTests {
         rejected && UpgradeCatalogService.snapshot() == snapshot,
         "Worker or no-op registration changed bus providers");
     synchronize(helper, fixture);
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     var plan = plan(fixture);
     long revisionA = fixture.a().upgradeRevision();
     long revisionB = fixture.b().upgradeRevision();
@@ -345,7 +346,7 @@ public final class UpgradeBusDataGameTests {
             && fixture.a().busDataSnapshot().save().size() == 8
             && fixture.a().inventory().getStackInSlot(0).getCount() == 2
             && fixture.a().inventory().getStackInSlot(1).getCount() == 3
-            && fixture.input().inventory().getStackInSlot(0).getCount() == 2,
+            && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 2,
         "Aggregate bus data overflow committed a partial value or startup cost");
     seed(fixture, fixture.a(), UpgradeBusDataHandlers.State.empty());
     UpgradeBusData.register(BUS_HANDLER, (context, data) -> {
@@ -364,7 +365,7 @@ public final class UpgradeBusDataGameTests {
       } catch (IllegalStateException expected) {
       }
       helper.assertTrue(!fixture.factory().runState().beginRunStart(THREAD), "Bus preparer reentered production");
-      fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+      fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
       return new UpgradeBusData.Update(data);
     });
     synchronize(helper, fixture);
@@ -458,7 +459,7 @@ public final class UpgradeBusDataGameTests {
 
   private static void assertOriginal(GameTestHelper helper, Fixture fixture, int input) {
     helper.assertTrue(
-        fixture.input().inventory().getStackInSlot(0).getCount() == input
+        fixture.input().resources().inventory().getStackInSlot(0).getCount() == input
             && fixture.a().inventory().getStackInSlot(0).getCount() == 2
             && fixture.a().inventory().getStackInSlot(1).getCount() == 3
             && itemUses(fixture.a().inventory().getStackInSlot(1)) == 0
@@ -583,8 +584,8 @@ public final class UpgradeBusDataGameTests {
     helper.runAfterDelay(1, () -> {
       tick(fixture);
       int count = 0;
-      for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
-        var stack = fixture.output().inventory().getStackInSlot(slot);
+      for (int slot = 0; slot < fixture.output().resources().inventory().getSlots(); slot++) {
+        var stack = fixture.output().resources().inventory().getStackInSlot(slot);
         if (stack.is(Items.IRON_INGOT)) {
           count += stack.getCount();
         }
@@ -600,8 +601,8 @@ public final class UpgradeBusDataGameTests {
   }
 
   private static void clearOutput(Fixture fixture) {
-    for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
-      fixture.output().inventory().setStackInSlot(slot, ItemStack.EMPTY);
+    for (int slot = 0; slot < fixture.output().resources().inventory().getSlots(); slot++) {
+      fixture.output().resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
     }
   }
 

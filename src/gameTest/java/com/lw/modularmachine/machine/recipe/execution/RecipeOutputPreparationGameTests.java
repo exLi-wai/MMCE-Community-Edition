@@ -34,10 +34,10 @@ public final class RecipeOutputPreparationGameTests {
   @GameTest(template = "empty16", timeoutTicks = 100)
   public static void incompatible_output_quantity_retains_preparation_but_never_old_commit_authority(GameTestHelper helper) {
     fixture(helper, scenario -> {
-      scenario.output.inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+      scenario.output.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
       var original = scenario.capture();
       var projected = scenario.project(original);
-      scenario.output.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+      scenario.output.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
       helper.assertTrue(
           projected.preparationDependenciesCurrent()
               && projected.preparationInvalidation().isEmpty()
@@ -57,7 +57,7 @@ public final class RecipeOutputPreparationGameTests {
           "Binding a fresh proof must not revive the old authority");
       scenario.payFresh();
       helper.assertValueEqual(
-          scenario.output.inventory().getStackInSlot(0).getCount(),
+          scenario.output.resources().inventory().getStackInSlot(0).getCount(),
           2,
           "Startup cannot debit or replace the unrelated incompatible output stack");
       helper.succeed();
@@ -68,23 +68,23 @@ public final class RecipeOutputPreparationGameTests {
   public static void compatible_output_quantity_and_empty_slot_changes_reject_old_preparation_and_payment(GameTestHelper helper) {
     fixture(helper, scenario -> {
       scenario.fillOutput();
-      scenario.output.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 63));
+      scenario.output.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 63));
       try (var search = scenario.search()) {
         var plan = selected(helper, search);
         var original = scenario.project(scenario.capture());
-        scenario.output.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 64));
+        scenario.output.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 64));
         rejected(helper, original, "A compatible stack count removes the last output space");
         helper.assertTrue(
             plan.start(1_000_000) == AtomicRecipeStarter.Result.STALE,
             "An output-full change must reject the old plan before installing a paid run");
         scenario.unpaid();
       }
-      scenario.output.inventory().setStackInSlot(0, ItemStack.EMPTY);
+      scenario.output.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
       var empty = scenario.project(scenario.capture());
-      scenario.output.inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+      scenario.output.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
       rejected(helper, empty, "An empty slot becoming occupied changes output capacity");
       var occupied = scenario.project(scenario.capture());
-      scenario.output.inventory().setStackInSlot(0, ItemStack.EMPTY);
+      scenario.output.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
       rejected(helper, occupied, "Clearing an incompatible occupied slot adds output capacity");
       scenario.unpaid();
       scenario.payFresh();
@@ -100,7 +100,7 @@ public final class RecipeOutputPreparationGameTests {
         helper.assertTrue(
             search.advance(1).status() == RecipePlanner.Status.BUDGET_EXHAUSTED,
             "The search must actually retain an unfinished blocked-output image");
-        scenario.output.inventory().setStackInSlot(0, ItemStack.EMPTY);
+        scenario.output.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
         var result = search.advance(1);
         for (int visit = 0; result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED && visit < 16_384; visit++) {
           result = search.advance(1);
@@ -122,7 +122,7 @@ public final class RecipeOutputPreparationGameTests {
     var initial = RecipeResourceRegressionGameTests.build(helper, false);
     var owner = (MachineControllerBlockEntity) initial.owner();
     var input = port(helper, initial, PortKind.ITEM_INPUT);
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
     helper.runAfterDelay(2, () -> {
       for (int attempt = 0; attempt < 200 && !owner.canCommitProduction(); attempt++) {
         StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
@@ -130,7 +130,7 @@ public final class RecipeOutputPreparationGameTests {
       helper
           .assertTrue(owner.canCommitProduction(), "The real ordinary controller must settle before capturing proofs");
       owner.refreshUpgradeSources();
-      input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+      input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
       var current = RecipeExecutionTicket.capture(owner).orElseThrow();
       verification.accept(new Scenario(helper, owner, input, port(helper, current, PortKind.ITEM_OUTPUT)));
     });
@@ -184,16 +184,16 @@ public final class RecipeOutputPreparationGameTests {
     }
 
     private void fillOutput() {
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        output.inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
       }
     }
 
     private void unpaid() {
       helper.assertTrue(
           owner.runningRecipe().isEmpty()
-              && input.inventory().getStackInSlot(0).is(Items.DIRT)
-              && input.inventory().getStackInSlot(0).getCount() == 2,
+              && input.resources().inventory().getStackInSlot(0).is(Items.DIRT)
+              && input.resources().inventory().getStackInSlot(0).getCount() == 2,
           "Rejected old output proofs must preserve the actual input bus and leave no paid run");
     }
 
@@ -205,7 +205,7 @@ public final class RecipeOutputPreparationGameTests {
             "A fresh complete output proof must admit and pay the actual native recipe");
       }
       helper.assertTrue(
-          input.inventory().getStackInSlot(0).isEmpty()
+          input.resources().inventory().getStackInSlot(0).isEmpty()
               && owner.runningRecipe().filter(run -> run.parallelInstances() == 1 && run.progress() == 0).isPresent(),
           "The fresh starter must debit exactly two dirt and install exactly one new paid run");
     }

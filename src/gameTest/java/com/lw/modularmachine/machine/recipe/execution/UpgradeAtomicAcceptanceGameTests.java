@@ -228,10 +228,10 @@ public final class UpgradeAtomicAcceptanceGameTests {
     }
 
     private void start() {
-      input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
-      input.inventory().setStackInSlot(1, new ItemStack(Items.EMERALD, 2));
+      input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+      input.resources().inventory().setStackInSlot(1, new ItemStack(Items.EMERALD, 2));
       helper.assertValueEqual(
-          energy.energy().receiveEnergy(18, false),
+          energy.resources().energy().receiveEnergy(18, false),
           18,
           "Supply exactly three native ticks for two instances");
       try (var search = factory ? RecipeSearch.beginFactory((FactoryControllerBlockEntity) owner, THREAD)
@@ -265,21 +265,24 @@ public final class UpgradeAtomicAcceptanceGameTests {
               && finishes == 0,
           "Ordinary must install one two-instance run; factory must install two distinct one-instance runs");
       helper.assertTrue(
-          input.inventory().getStackInSlot(0).isEmpty()
-              && input.inventory().getStackInSlot(1).getCount() == (factory ? 0 : 1)
+          input.resources().inventory().getStackInSlot(0).isEmpty()
+              && input.resources().inventory().getStackInSlot(1).getCount() == (factory ? 0 : 1)
               && bus.inventory().getStackInSlot(0).getCount() == 30,
           "Scaled dirt and fixed emerald must pay per paid run, and startup upgrade costs per instance");
-      try (var debit = energy.acquireEnergyStart(energy.resourceRevision())) {
+      try (var debit = energy.resources().acquireEnergyStart(energy.resources().resourceRevision())) {
         helper.assertTrue(debit.extractExact(17), "Internally debit17FE through the real input-hatch lease");
         debit.resolve(true);
         debit.publish();
       }
-      helper.assertValueEqual(energy.energy().stored(), 1L, "Leave an insufficient native FE balance after startup");
+      helper.assertValueEqual(
+          energy.resources().energy().stored(),
+          1L,
+          "Leave an insufficient native FE balance after startup");
       bus.inventory().setStackInSlot(0, new ItemStack(Items.PRISMARINE_SHARD, 30));
       bus.serverTick();
-      output.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 62));
-      for (int slot = 1; slot < output.inventory().getSlots(); slot++) {
-        output.inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
+      output.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 62));
+      for (int slot = 1; slot < output.resources().inventory().getSlots(); slot++) {
+        output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
       }
       blockedRuns = runs.stream().map(FrozenRecipeRun::save).toList();
       blockedBus = bus.saveWithoutMetadata(helper.getLevel().registryAccess());
@@ -288,27 +291,27 @@ public final class UpgradeAtomicAcceptanceGameTests {
     private void resourceBlocked() {
       helper.assertTrue(
           runs().stream().map(FrozenRecipeRun::save).toList().equals(blockedRuns)
-              && energy.energy().stored() == 1
+              && energy.resources().energy().stored() == 1
               && starts == runCount
               && ticks == 0
               && finishes == 0
               && bus.inventory().getStackInSlot(0).getCount() == 30
               && UpgradeItemData.read(bus.inventory().getStackInSlot(0)).isEmpty()
               && bus.upgradeCustomData(ACTIVE).isEmpty()
-              && output.inventory().getStackInSlot(0).getCount() == 62,
+              && output.resources().inventory().getStackInSlot(0).getCount() == 62,
           "Insufficient native FE cannot commit runtime proposals, upgrade fees, trigger output or progress");
     }
 
     private void supply() {
       helper.assertValueEqual(
-          energy.energy().receiveEnergy(17, false),
+          energy.resources().energy().receiveEnergy(17, false),
           17,
           "Resume using the exact unpaid native balance");
     }
 
     private UpgradeRuntimeData.Update propose(UpgradeRuntimeData.Context context, CompoundTag data) {
-      lastOffer = context.phase() + "/definition=" + context.definition() + "/instances=" + context.instances()
-          + "/runs=" + context.runs();
+      lastOffer = context.phase() + "/definition=" + context.definition() + "/instances=" + context
+          .instances() + "/runs=" + context.runs();
       if (context.phase() == UpgradeRuntimeData.Phase.TICK) {
         tickOffers++;
       }
@@ -358,7 +361,7 @@ public final class UpgradeAtomicAcceptanceGameTests {
     private void outputBlocked() {
       helper.assertTrue(
           runs().stream().map(FrozenRecipeRun::save).toList().equals(blockedRuns)
-              && energy.energy().stored() == 0
+              && energy.resources().energy().stored() == 0
               && starts == runCount
               && ticks == 3 * runCount
               && finishes == 0
@@ -366,36 +369,36 @@ public final class UpgradeAtomicAcceptanceGameTests {
               && bus.inventory().getStackInSlot(0).is(Items.PRISMARINE_SHARD)
               && bus.inventory().getStackInSlot(0).getCount() == 18
               && bus.saveWithoutMetadata(helper.getLevel().registryAccess()).equals(blockedBus)
-              && output.inventory().getStackInSlot(0).is(Items.IRON_INGOT)
-              && output.inventory().getStackInSlot(0).getCount() == 64,
+              && output.resources().inventory().getStackInSlot(0).is(Items.IRON_INGOT)
+              && output.resources().inventory().getStackInSlot(0).getCount() == 64,
           "Three successful ticks must jointly charge current-source costs and native FE; blocked finish cannot publish or charge again");
       data(3, 0);
     }
 
     private void release() {
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        output.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        output.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
       }
     }
 
     private void finished() {
       helper.assertTrue(
           runs().isEmpty()
-              && energy.energy().stored() == 0
+              && energy.resources().energy().stored() == 0
               && starts == runCount
               && ticks == 3 * runCount
               && finishes == runCount
               && finishOffers == 1
               && bus.inventory().getStackInSlot(0).getCount() == 16
-              && output.inventory().getStackInSlot(0).is(Items.DIAMOND)
-              && output.inventory().getStackInSlot(0).getCount() == 2
-              && input.inventory().getStackInSlot(0).isEmpty()
-              && input.inventory().getStackInSlot(1).getCount() == (factory ? 0 : 1),
+              && output.resources().inventory().getStackInSlot(0).is(Items.DIAMOND)
+              && output.resources().inventory().getStackInSlot(0).getCount() == 2
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && input.resources().inventory().getStackInSlot(1).getCount() == (factory ? 0 : 1),
           "FINISHED proposal, fee, all native outputs and run removal must commit exactly once without startup or trigger replay");
       data(3, 1);
-      for (int slot = 1; slot < output.inventory().getSlots(); slot++) {
+      for (int slot = 1; slot < output.resources().inventory().getSlots(); slot++) {
         helper.assertTrue(
-            output.inventory().getStackInSlot(slot).isEmpty(),
+            output.resources().inventory().getStackInSlot(slot).isEmpty(),
             "Completion cannot replay trigger or output into another slot");
       }
     }
@@ -418,18 +421,23 @@ public final class UpgradeAtomicAcceptanceGameTests {
 
     private String diagnostic() {
       return "owner=" + origin + ", factory=" + factory + ", runs=" + runs().stream()
-          .map(run -> run.runId() + "/" + run.progress() + "/" + run.duration() + "/pending=" + run.pendingOutput()
-              + "/instances=" + run.parallelInstances() + "/lastTick=" + run.lastProgressTick())
-          .toList()
-          + ", status=" + (owner instanceof FactoryControllerBlockEntity controller
-              ? controller.scheduler().channel(THREAD).reason() : ((MachineControllerBlockEntity) owner).recipeRunStatus())
-          + ", commit=" + (owner instanceof FactoryControllerBlockEntity controller ? controller.canCommitStructure()
-              : ((MachineControllerBlockEntity) owner).canCommitProduction())
-          + ", structure=" + owner.structureRegistration().verifier.state() + ", energy=" + energy.energy().stored()
-          + ", events=" + starts + "/" + ticks + "/" + finishes + ", offers=" + tickOffers + "/" + finishOffers
-          + ", bus=" + bus.inventory().getStackInSlot(0) + ", busValid=" + bus.upgradeCatalogValid()
-          + ", busData=" + bus.upgradeCustomData(ACTIVE) + ", itemData=" + UpgradeItemData.read(bus.inventory().getStackInSlot(0))
-          + ", output=" + output.inventory().serializeNBT(helper.getLevel().registryAccess()) + ", lastOffer=" + lastOffer;
+          .map(
+              run -> run.runId() + "/" + run.progress() + "/" + run.duration() + "/pending=" + run
+                  .pendingOutput() + "/instances=" + run.parallelInstances() + "/lastTick=" + run.lastProgressTick())
+          .toList() + ", status=" + (owner instanceof FactoryControllerBlockEntity controller ? controller.scheduler()
+              .channel(THREAD).reason() : ((MachineControllerBlockEntity) owner)
+                  .recipeRunStatus()) + ", commit=" + (owner instanceof FactoryControllerBlockEntity controller ? controller
+                      .canCommitStructure() : ((MachineControllerBlockEntity) owner)
+                          .canCommitProduction()) + ", structure=" + owner.structureRegistration().verifier
+                              .state() + ", energy=" + energy.resources().energy()
+                                  .stored() + ", events=" + starts + "/" + ticks + "/" + finishes + ", offers=" + tickOffers + "/" + finishOffers + ", bus=" + bus
+                                      .inventory().getStackInSlot(0) + ", busValid=" + bus
+                                          .upgradeCatalogValid() + ", busData=" + bus
+                                              .upgradeCustomData(ACTIVE) + ", itemData=" + UpgradeItemData
+                                                  .read(bus.inventory().getStackInSlot(0)) + ", output=" + output
+                                                      .resources().inventory().serializeNBT(
+                                                          helper.getLevel()
+                                                              .registryAccess()) + ", lastOffer=" + lastOffer;
     }
 
     private void cleanup() {

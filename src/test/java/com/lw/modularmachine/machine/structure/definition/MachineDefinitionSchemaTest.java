@@ -41,6 +41,7 @@ import net.minecraft.util.profiling.InactiveProfiler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.ArrayList;
 
 /**
  * Registry-free format and reload tests; real BlockStates are covered by
@@ -857,12 +858,12 @@ class MachineDefinitionSchemaTest {
 
   @Test
   void everySmartPositionReceivesItsPriorityFallback() {
-    var slots = new java.util.ArrayList<SmartInterfaceAssignment.Slot>();
+    var slots = new ArrayList<SmartInterfaceAssignment.Slot>();
     for (int i = 0; i < 4097; i++) {
       slots.add(new SmartInterfaceAssignment.Slot(i, "slot_" + i, "", ""));
     }
     var type = new SmartInterfaceType("role", 0, 0, 1, "", "", "");
-    var result = SmartInterfaceAssignment.assign(java.util.Map.of(type.id(), type), slots);
+    var result = SmartInterfaceAssignment.assign(Map.of(type.id(), type), slots);
     assertEquals(4097, result.size());
     assertEquals("role", result.get(4096));
   }

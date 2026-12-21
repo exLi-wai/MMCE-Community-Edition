@@ -12,6 +12,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
+import java.util.HashSet;
+import java.util.Set;
+import net.minecraft.resources.ResourceLocation;
 
 /** Each decode/scale/encode visit handles one routed native row. */
 final class KeyedDefinitionFreeze implements RecipeResourceExecution.DefinitionFreeze {
@@ -26,7 +29,7 @@ final class KeyedDefinitionFreeze implements RecipeResourceExecution.DefinitionF
   private CompoundTag legacy;
   private ListTag result = new ListTag();
   private int category;
-  private final java.util.Set<net.minecraft.resources.ResourceLocation> legacyKeys = new java.util.HashSet<>();
+  private final Set<ResourceLocation> legacyKeys = new HashSet<>();
   private boolean closed;
   private Status status = Status.PENDING;
   KeyedDefinitionFreeze(CompoundTag definition, int instances, RecipeResourceType<KeyedAmountRecipeData> type, HolderLookup.Provider registries) {

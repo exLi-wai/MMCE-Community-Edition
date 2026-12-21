@@ -1,6 +1,10 @@
 package com.lw.modularmachine.blockentity.appliedthaumaturge;
 
-import com.lw.modularmachine.blockentity.thaumaturge.EssentiaHatch;
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
+import com.lw.modularmachine.block.TickingRecipeHatchBlock;
+import com.lw.modularmachine.blockentity.thaumaturge.EssentiaComponent;
 import appeng.api.config.Actionable;
 import appeng.api.networking.GridFlags;
 import appeng.api.networking.GridHelper;
@@ -32,7 +36,21 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import java.util.List;
 
-public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGridNodeHost, IActionHost {
+public final class MeEssentiaHatch extends MMBaseBlockEntity implements MachineColorable, TickingRecipeHatchBlock.ServerTicking, EssentiaComponent.Host, IInWorldGridNodeHost, IActionHost {
+  private final EssentiaComponent essentia;
+  private final EssentiaComponent.Transfers transfers;
+  private final MachineColorState colorState = addComponent(new MachineColorState(this));
+
+  @Override
+  public MachineColorable.Tint machineTint() {
+    return colorState.tint();
+  }
+
+  @Override
+  public EssentiaComponent essentia() {
+    return essentia;
+  }
+
   private static final int POLL_INTERVAL = 20;
   private static final IGridNodeListener<MeEssentiaHatch> NODE_LISTENER = new IGridNodeListener<>() {
     @Override
@@ -60,8 +78,13 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
   private int outputCursor;
 
   public MeEssentiaHatch(BlockPos position, BlockState state) {
-    super(MachineRegistries.ME_ESSENTIA_ENTITY.get(), position, state,
-        !state.is(MachineRegistries.ME_ESSENTIA_OUTPUT.get()), CAPACITY, POLL_INTERVAL);
+    super(MachineRegistries.ME_ESSENTIA_ENTITY.get(), position, state, ClientSync.VISUAL);
+    transfers = new EssentiaComponent.Transfers(
+        this,
+        !state.is(MachineRegistries.ME_ESSENTIA_OUTPUT.get()),
+        EssentiaComponent.CAPACITY,
+        POLL_INTERVAL);
+    essentia = addComponent(transfers.component());
     direct = state.is(MachineRegistries.ME_ESSENTIA_STOCK.get());
   }
 
@@ -71,7 +94,7 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
     if (level instanceof ServerLevel) {
       long expected = ++lifecycle;
       GridHelper.onFirstTick(this, ignored -> {
-        if (expected == lifecycle && live() && node == null) {
+        if (expected == lifecycle && essentia.live() && node == null) {
           node = GridHelper.createManagedNode(this, NODE_LISTENER).setTagName("node").setInWorldNode(true)
               .setFlags(GridFlags.REQUIRE_CHANNEL).setExposedOnSides(EnumSet.allOf(Direction.class))
               .setIdlePowerUsage(1).setVisualRepresentation(getBlockState().getBlock());
@@ -108,17 +131,17 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
   }
 
   private void networkChanged() {
-    invalidateRequestProofs();
+    essentia.invalidateRequestProofs();
     if (direct) {
       // The same MEStorage may return after a disconnect or grid round trip.
       // End all old physical witnesses even if its eventual balance is equal.
-      stock.invalidateProofs();
+      essentia.invalidateStockProofs();
     }
   }
 
   @Override
   public IGridNode getGridNode(Direction side) {
-    return live() && node != null ? node.getNode() : null;
+    return essentia.live() && node != null ? node.getNode() : null;
   }
 
   @Override
@@ -132,16 +155,20 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
   }
 
   private MEStorage inventory() {
-    var grid = live() && node != null && node.isActive() ? node.getGrid() : null;
+    var grid = essentia.live() && node != null && node.isActive() ? node.getGrid() : null;
     return grid == null ? null : grid.getStorageService().getInventory();
   }
 
   @Override
   public boolean visitStoredAspects(ObjLongConsumer<Holder<IAspect>> visitor) {
     if (!direct) {
-      return super.visitStoredAspects(visitor);
+      return essentia.visitStoredAspects(visitor);
     }
-    if (!mutable() || compensationReserved != 0 || node == null || !node.isActive() || node.getGrid() == null) {
+    if (!essentia.mutable()
+        || compensationReserved != 0
+        || node == null
+        || !node.isActive()
+        || node.getGrid() == null) {
       return false;
     }
     var contents = node.getGrid().getStorageService().getCachedInventory();
@@ -158,18 +185,18 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
 
   @Override
   public Object resourceAddress() {
-    return direct ? inventory() : super.resourceAddress();
+    return direct ? inventory() : essentia.resourceAddress();
   }
 
   @Override
   public long available(ResourceLocation id) {
     if (!direct) {
-      return super.available(id);
+      return essentia.available(id);
     }
     var inventory = inventory();
-    var key = live() ? toKey(id) : null;
+    var key = essentia.live() ? toKey(id) : null;
     long space = totalAvailable();
-    return transferring || inventory == null || key == null || space <= 0 ? 0 : Math
+    return essentia.transferring() || inventory == null || key == null || space <= 0 ? 0 : Math
         .clamp(inventory.extract(key, space, Actionable.SIMULATE, source), 0, space);
   }
 
@@ -178,12 +205,12 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
     if (!direct) {
       return Long.MAX_VALUE;
     }
-    return stock.total() > 0 && refundTarget != inventory() ? 0 : stock.space() - compensationReserved;
+    return essentia.localTotal() > 0 && refundTarget != inventory() ? 0 : essentia.localSpace() - compensationReserved;
   }
 
   @Override
   public boolean watchInput(ReplenishmentProof proof) {
-    super.watchInput(proof);
+    essentia.watchInput(proof);
     // Direct storage needs live amount reads as well as node-lifecycle fencing.
     return !direct;
   }
@@ -191,57 +218,56 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
   @Override
   public void recoverContents() {
     if (compensationReserved == 0) {
-      super.recoverContents();
+      EssentiaComponent.Host.super.recoverContents();
       refundTarget = null;
     }
   }
 
   @Override
   public boolean transferPhial(ItemStack held, Player player, InteractionHand hand) {
-    return !direct && compensationReserved == 0 && super.transferPhial(held, player, hand);
+    return !direct && compensationReserved == 0 && EssentiaComponent.Host.super.transferPhial(held, player, hand);
   }
 
   @Override
-  protected boolean hasRequestSource() {
+  public boolean hasRequestSource() {
     return !direct && inventory() != null;
   }
 
   @Override
-  protected boolean observedRequestSource(ReplenishmentProof proof) {
+  public boolean observedRequestSource(ReplenishmentProof proof) {
     // The outstanding request already watches this hatch's node and lifecycle.
     return hasRequestSource();
   }
 
   @Override
   public long requestSupply(ResourceLocation id, long maximum) {
-    var inventory = input && !direct && mutable() ? inventory() : null;
+    var inventory = essentia.input && !direct && essentia.mutable() ? inventory() : null;
     var key = inventory == null ? null : toKey(id);
     return key == null ? 0 : Math.clamp(inventory.extract(key, maximum, Actionable.SIMULATE, source), 0, maximum);
   }
 
   @Override
   public long request(ResourceLocation key, long additional, ReplenishmentProof publisher) {
-    return direct || inventory() == null ? 0 : super.request(key, additional, publisher);
+    return direct || inventory() == null ? 0 : essentia.request(key, additional, publisher);
   }
 
   @Override
   public RecipeResourceParticipant acquire(ResourceLocation id, long delta) {
     if (!direct) {
-      return super.acquire(id, delta);
+      return transfers.reserve(id, delta);
     }
     var inventory = inventory();
-    var key = live() ? toKey(id) : null;
+    var key = essentia.live() ? toKey(id) : null;
     long needed = -delta;
-    if (!mutable()
+    if (!essentia.mutable()
         || inventory == null
         || key == null
         || delta >= 0
         || needed > totalAvailable()
-        || stock.total() != 0 && refundTarget != inventory) {
+        || essentia.localTotal() != 0 && refundTarget != inventory) {
       throw new IllegalStateException("ME essentia inventory cannot reserve this payment");
     }
-    transferring = true;
-    try {
+    transfers.withNetworkTransfer(() -> {
       long extracted = inventory.extract(key, needed, Actionable.MODULATE, source);
       if (extracted != needed) {
         if (extracted > 0) {
@@ -250,17 +276,13 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
         throw new IllegalStateException("ME essentia extraction did not match the reservation");
       }
       compensationReserved += extracted;
-    } finally {
-      transferring = false;
-    }
+    });
     return commit -> {
       try {
         if (!commit) {
-          transferring = true;
-          refund(inventory, key, id, needed);
+          transfers.withNetworkTransfer(() -> refund(inventory, key, id, needed));
         }
       } finally {
-        transferring = false;
         compensationReserved -= needed;
       }
     };
@@ -274,9 +296,7 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
       }
     } finally {
       if (remainder > 0) {
-        if (stock.move(id, remainder, false) != remainder) {
-          throw new IllegalStateException("ME essentia compensation reservation overflow");
-        }
+        transfers.retainRefund(id, remainder);
         refundTarget = inventory;
         setChanged();
       }
@@ -285,7 +305,7 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
 
   @Override
   public void tickHatch() {
-    if (!mutable()
+    if (!essentia.mutable()
         || compensationReserved != 0
         || Math.floorMod(level.getGameTime() + worldPosition.asLong(), POLL_INTERVAL) != 0) {
       return;
@@ -294,34 +314,26 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
     if (inventory == null || direct && refundTarget != inventory) {
       return;
     }
-    boolean extracting = input && !direct;
-    var id = extracting ? requested() : nextOutputKey(stock.keys());
+    boolean extracting = essentia.input && !direct;
+    var id = extracting ? essentia.requested() : nextOutputKey(essentia.localKeys());
     if (id == null) {
       return;
     }
-    long maximum = Math.min(256, extracting ? deficit(id) : stock.amount(id));
+    long maximum = Math.min(256, extracting ? essentia.deficit(id) : essentia.localAmount(id));
     var key = toKey(id);
     if (key != null && maximum > 0) {
-      transferring = true;
-      try {
-        long moved = extracting ? inventory.extract(key, maximum, Actionable.MODULATE, source) : inventory
-            .insert(key, maximum, Actionable.MODULATE, source);
-        long delta = extracting ? moved : -moved;
-        if (moved < 0 || moved > maximum || moveLocalStock(id, delta, false) != delta) {
-          throw new IllegalStateException("ME essentia reported an invalid transfer amount");
-        }
-        if (moved > 0) {
-          if (direct && stock.total() == 0) {
-            refundTarget = null;
-          }
-          setChanged();
-        }
-      } finally {
-        transferring = false;
+      long moved = transfers.exchange(
+          id,
+          maximum,
+          extracting,
+          () -> extracting ? inventory.extract(key, maximum, Actionable.MODULATE, source) : inventory
+              .insert(key, maximum, Actionable.MODULATE, source));
+      if (moved > 0 && direct && essentia.localTotal() == 0) {
+        refundTarget = null;
       }
     }
     if (extracting) {
-      rotateDemand(id);
+      essentia.rotateDemand(id);
     }
   }
 
@@ -330,12 +342,12 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
   }
 
   private EssentiaKey toKey(ResourceLocation id) {
-    var aspect = aspect(id);
+    var aspect = essentia.aspect(id);
     return aspect == null ? null : EssentiaKey.of(aspect);
   }
 
   @Override
-  protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+  public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.saveAdditional(tag, registries);
     var savedNode = node == null ? retainedNode.copy() : new CompoundTag();
     if (node != null) {
@@ -345,7 +357,7 @@ public final class MeEssentiaHatch extends EssentiaHatch implements IInWorldGrid
   }
 
   @Override
-  protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+  public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     if (level instanceof ServerLevel && (node != null || compensationReserved != 0)) {
       throw new IllegalStateException("Cannot replace a live ME essentia node");
     }

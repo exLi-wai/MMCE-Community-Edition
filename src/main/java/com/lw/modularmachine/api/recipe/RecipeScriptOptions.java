@@ -8,6 +8,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
+import com.lw.modularmachine.util.math.ExactIntegers;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.codecs.PrimitiveCodec;
 
 /**
  * Immutable display text and pure callback identities; executable functions are
@@ -59,24 +63,24 @@ public record RecipeScriptOptions(List<String> tooltips, List<ItemCallbacks> ite
       int row,
       Optional<ResourceLocation> checker,
       List<ResourceLocation> modifiers) {
-    static final Codec<Integer> ITEM_ROW = new com.mojang.serialization.codecs.PrimitiveCodec<>() {
+    static final Codec<Integer> ITEM_ROW = new PrimitiveCodec<>() {
       @Override
-      public <T> com.mojang.serialization.DataResult<Integer> read(com.mojang.serialization.DynamicOps<T> ops, T input) {
+      public <T> DataResult<Integer> read(DynamicOps<T> ops, T input) {
         return ops.getNumberValue(input).flatMap(number -> {
           try {
-            int row = Math.toIntExact(com.lw.modularmachine.util.math.ExactIntegers.longValueExact(number));
+            int row = Math.toIntExact(ExactIntegers.longValueExact(number));
             if (row >= 0) {
-              return com.mojang.serialization.DataResult.success(row);
+              return DataResult.success(row);
             }
           } catch (ArithmeticException | NumberFormatException invalid) {
-            return com.mojang.serialization.DataResult.error(() -> "Expected an exact item row");
+            return DataResult.error(() -> "Expected an exact item row");
           }
-          return com.mojang.serialization.DataResult.error(() -> "Negative item row");
+          return DataResult.error(() -> "Negative item row");
         });
       }
 
       @Override
-      public <T> T write(com.mojang.serialization.DynamicOps<T> ops, Integer value) {
+      public <T> T write(DynamicOps<T> ops, Integer value) {
         return ops.createInt(value);
       }
     };

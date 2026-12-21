@@ -1,12 +1,12 @@
 package com.lw.modularmachine.machine.recipe.resource.world;
 
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightComponent;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.resource.environment.ConstellationRecipeData;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
 import com.lw.modularmachine.machine.recipe.execution.ConstellationRunFixtures;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
@@ -31,7 +31,10 @@ import hellfirepvp.astralsorcery.common.config.server.GeneralConfig;
 import hellfirepvp.astralsorcery.common.constellation.level.LevelSkyHandler;
 import hellfirepvp.astralsorcery.common.lib.RegistriesAS;
 
-/** These scenarios change native sky time in separate batches, never the active list. */
+/**
+ * These scenarios change native sky time in separate batches, never the active
+ * list.
+ */
 @GameTestHolder("mmcece_constellation_planning")
 @PrefixGameTestTemplate(false)
 public final class ConstellationPlanningGameTests {
@@ -78,28 +81,37 @@ public final class ConstellationPlanningGameTests {
         var source = capture(helper, fixture);
         var declaration = new ConstellationRecipeData(List.of(sky.id()));
         var planning = new ConstellationConditionPlanning(source, Collections.nCopies(65, declaration).iterator());
-        helper.assertTrue(planning.advance(0).workUsed() == 0 && planning.prepared(source) == null,
+        helper.assertTrue(
+            planning.advance(0).workUsed() == 0 && planning.prepared(source) == null,
             "Zero owner work collected constellation declarations or produced a proof");
         for (int visit = 0; visit < 64; visit++) {
-          helper.assertTrue(planning.advance(1).workUsed() == 1 && planning.status() == RecipeResourcePlanning.Status.PENDING,
+          helper.assertTrue(
+              planning.advance(1).workUsed() == 1 && planning.status() == RecipeResourcePlanning.Status.PENDING,
               "One work unit consumed an unbounded declaration batch");
         }
         helper.runAfterDelay(1, () -> {
           try {
             finish(helper, planning);
-            helper.assertTrue(planning.prepared(source) == null, "An earlier tick retained constellation commit authority");
+            helper.assertTrue(
+                planning.prepared(source) == null,
+                "An earlier tick retained constellation commit authority");
             var fresh = source.refreshForPreparation().orElseThrow();
             var proof = planning.prepared(fresh);
-            helper.assertTrue(proof != null && proof.current(), "Native active constellations did not bind a fresh ticket");
+            helper.assertTrue(
+                proof != null && proof.current(),
+                "Native active constellations did not bind a fresh ticket");
             sky.inactive(helper);
-            helper.assertTrue(!StarlightHatch.active(helper.getLevel(), sky.id())
-                && !proof.current() && planning.prepared(fresh) == null,
+            helper.assertTrue(
+                !StarlightComponent.active(helper.getLevel(), sky.id())
+                    && !proof.current()
+                    && planning.prepared(fresh) == null,
                 "A real native moon-cycle update retained its earlier active witness");
             proof.resolve(false);
             assertStock(helper, fixture);
             planning.close();
             planning.close();
-            helper.assertTrue(planning.advance(1).workUsed() == 0 && !planning.witnessCurrent(),
+            helper.assertTrue(
+                planning.advance(1).workUsed() == 0 && !planning.witnessCurrent(),
                 "Closed constellation planning retained a physical witness or resumed work");
           } finally {
             planning.close();
@@ -119,16 +131,19 @@ public final class ConstellationPlanningGameTests {
         try {
           finish(helper, planning);
           var proof = planning.prepared(source);
-          helper.assertTrue(proof != null && proof.current(), "The actual installed constellation hatch did not prepare");
+          helper
+              .assertTrue(proof != null && proof.current(), "The actual installed constellation hatch did not prepare");
           var selected = source.componentPositions(MachineRegistries.CONSTELLATION.get()).getFirst();
           var state = helper.getLevel().getBlockState(selected);
           var original = helper.getLevel().getBlockEntity(selected);
           var replacement = ((EntityBlock) state.getBlock()).newBlockEntity(selected, state);
-          helper.assertTrue(replacement != null && replacement != original,
+          helper.assertTrue(
+              replacement != null && replacement != original,
               "The identity fixture did not construct a distinct real hatch block entity");
           helper.getLevel().removeBlockEntity(selected);
           helper.getLevel().setBlockEntity(replacement);
-          helper.assertTrue(!proof.current() && planning.prepared(source) == null,
+          helper.assertTrue(
+              !proof.current() && planning.prepared(source) == null,
               "Binding silently replaced its selected physical hatch with another live candidate");
           boolean denied = false;
           try {
@@ -157,19 +172,24 @@ public final class ConstellationPlanningGameTests {
           runs.add(ConstellationRunFixtures.prepare(source, sky.id()));
         }
         var pending = RecipeResourceExecutionRegistry.prepareTick(fixture.owner(), runs);
-        helper.assertTrue(pending.status() == RecipeResourceExecution.TickStatus.PENDING,
+        helper.assertTrue(
+            pending.status() == RecipeResourceExecution.TickStatus.PENDING,
             "The registered tick strategy hid all 65 declarations inside one owner slice");
         visitTick(helper, fixture, runs, RecipeResourceExecution.TickStatus.READY, 8, () -> {
           sky.inactive(helper);
-          helper.runAfterDelay(1, () -> visitTick(helper, fixture, runs, RecipeResourceExecution.TickStatus.INSUFFICIENT, 8, () -> {
-            sky.active(helper);
-            helper.runAfterDelay(1, () -> visitTick(helper, fixture, runs, RecipeResourceExecution.TickStatus.READY, 8, () -> {
-              TickOutputWork.forget(fixture.owner());
-              sky.restore(helper);
-              assertStock(helper, fixture);
-              helper.succeed();
-            }));
-          }));
+          helper.runAfterDelay(
+              1,
+              () -> visitTick(helper, fixture, runs, RecipeResourceExecution.TickStatus.INSUFFICIENT, 8, () -> {
+                sky.active(helper);
+                helper.runAfterDelay(
+                    1,
+                    () -> visitTick(helper, fixture, runs, RecipeResourceExecution.TickStatus.READY, 8, () -> {
+                      TickOutputWork.forget(fixture.owner());
+                      sky.restore(helper);
+                      assertStock(helper, fixture);
+                      helper.succeed();
+                    }));
+              }));
         });
       });
     }
@@ -182,8 +202,10 @@ public final class ConstellationPlanningGameTests {
           visitTick(helper, fixture, runs, expected, remaining - 1, next);
           return;
         }
-        helper.assertTrue(result.status() == expected,
-            "Native constellation tick did not finish retained work; expected=" + expected + ", actual=" + result.status());
+        helper.assertTrue(
+            result.status() == expected,
+            "Native constellation tick did not finish retained work; expected=" + expected + ", actual=" + result
+                .status());
         if (result.prepared() != null) {
           helper.assertTrue(result.prepared().current(), "The completed sky tick did not retain current authority");
           result.prepared().acquire();
@@ -233,17 +255,27 @@ public final class ConstellationPlanningGameTests {
     private static Fixture build(GameTestHelper helper) {
       var level = helper.getLevel();
       var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-      level.setBlockAndUpdate(origin, MachineControllerBlock.withOrientation(
-          MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+      level.setBlockAndUpdate(
+          origin,
+          MachineControllerBlock
+              .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
       level.setBlockAndUpdate(origin.offset(-1, 0, 1), MachineRegistries.CONSTELLATION.get().defaultBlockState());
       level.setBlockAndUpdate(origin.offset(1, 0, 1), MachineRegistries.CONSTELLATION.get().defaultBlockState());
-      level.setBlockAndUpdate(origin.offset(0, 1, 0), MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
-      level.setBlockAndUpdate(origin.offset(-1, 1, 0), MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
-      level.setBlockAndUpdate(origin.offset(1, 1, 0), MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+      level.setBlockAndUpdate(
+          origin.offset(0, 1, 0),
+          MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
+      level.setBlockAndUpdate(
+          origin.offset(-1, 1, 0),
+          MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+      level.setBlockAndUpdate(
+          origin.offset(1, 1, 0),
+          MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
       var owner = (MachineControllerBlockEntity) level.getBlockEntity(origin);
       owner.bindMachine(MACHINE);
       var energy = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, 1, 0));
-      helper.assertTrue(energy.energy().receiveEnergy(123, false) == 123, "Could not seed the unrelated native FE buffer");
+      helper.assertTrue(
+          energy.resources().energy().receiveEnergy(123, false) == 123,
+          "Could not seed the unrelated native FE buffer");
       return new Fixture(owner, energy);
     }
 
@@ -260,13 +292,17 @@ public final class ConstellationPlanningGameTests {
 
     private static void finish(GameTestHelper helper, ConstellationConditionPlanning planning) {
       for (int visit = 0; visit < 1024 && planning.status() == RecipeResourcePlanning.Status.PENDING; visit++) {
-        helper.assertTrue(planning.advance(1).workUsed() <= 1, "Constellation planning exceeded its one-work allowance");
+        helper
+            .assertTrue(planning.advance(1).workUsed() <= 1, "Constellation planning exceeded its one-work allowance");
       }
-      helper.assertTrue(planning.status() == RecipeResourcePlanning.Status.READY, "Native constellation planning did not become ready");
+      helper.assertTrue(
+          planning.status() == RecipeResourcePlanning.Status.READY,
+          "Native constellation planning did not become ready");
     }
 
     private static void assertStock(GameTestHelper helper, Fixture fixture) {
-      helper.assertTrue(fixture.energy().energy().getEnergyStored() == 123,
+      helper.assertTrue(
+          fixture.energy().resources().energy().getEnergyStored() == 123,
           "Read-only constellation planning or condition proof resolution wrote native resources");
     }
 
@@ -276,12 +312,16 @@ public final class ConstellationPlanningGameTests {
     private record Sky(ResourceLocation id, long savedTime, long activeTime, long inactiveTime) {
       private void active(GameTestHelper helper) {
         update(helper, activeTime);
-        helper.assertTrue(StarlightHatch.active(helper.getLevel(), id), "The selected native active moon phase did not activate its constellation");
+        helper.assertTrue(
+            StarlightComponent.active(helper.getLevel(), id),
+            "The selected native active moon phase did not activate its constellation");
       }
 
       private void inactive(GameTestHelper helper) {
         update(helper, inactiveTime);
-        helper.assertTrue(!StarlightHatch.active(helper.getLevel(), id), "The selected native inactive moon phase retained its constellation");
+        helper.assertTrue(
+            !StarlightComponent.active(helper.getLevel(), id),
+            "The selected native inactive moon phase retained its constellation");
       }
 
       private void restore(GameTestHelper helper) {
@@ -290,8 +330,7 @@ public final class ConstellationPlanningGameTests {
 
       private static void update(GameTestHelper helper, long time) {
         helper.getLevel().setDayTime(time);
-        LevelSkyHandler.getContext(helper.getLevel()).orElseThrow()
-            .getConstellationHandler().tick(helper.getLevel());
+        LevelSkyHandler.getContext(helper.getLevel()).orElseThrow().getConstellationHandler().tick(helper.getLevel());
       }
     }
   }

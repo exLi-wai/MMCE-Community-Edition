@@ -103,13 +103,13 @@ public final class RecipeSearchLivenessGameTests {
         List.of());
 
     var input = port(helper, ticket, PortKind.ITEM_INPUT);
-    input.inventory().setStackInSlot(0, new ItemStack(Items.STONE));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.STONE));
     var missingAndRow = searchToTerminal(helper, RecipeSearch.begin(owner, catalog).orElseThrow());
     helper.assertTrue(
         missingAndRow.status() == RecipePlanner.Status.NO_MATCH,
         "A missing AND row passed the Tag OR index");
 
-    input.inventory().setStackInSlot(1, new ItemStack(Items.DIAMOND));
+    input.resources().inventory().setStackInSlot(1, new ItemStack(Items.DIAMOND));
     var matched = searchToTerminal(helper, RecipeSearch.begin(owner, catalog).orElseThrow());
     helper.assertTrue(
         matched.status() == RecipePlanner.Status.SELECTED
@@ -139,7 +139,7 @@ public final class RecipeSearchLivenessGameTests {
         List.of());
     // The shared fixture seeds two dirt. A two-to-three update now preserves
     // scoped quantity-only preparation, so capture an empty key domain here.
-    port(helper, ticket, PortKind.ITEM_INPUT).inventory().setStackInSlot(0, ItemStack.EMPTY);
+    port(helper, ticket, PortKind.ITEM_INPUT).resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
     helper.assertTrue(
         !RecipeSearch.wakesOnPortChange(catalog, PortKind.ENERGY_INPUT)
             && !RecipeSearch.wakesOnPortChange(catalog, PortKind.ENERGY_OUTPUT)
@@ -147,14 +147,14 @@ public final class RecipeSearchLivenessGameTests {
         "The native catalog must wake on material changes and keep its retry deadline during FE transfers");
     try (var charging = RecipeSearch.begin(owner, catalog).orElseThrow()) {
       var energy = port(helper, ticket, PortKind.ENERGY_INPUT);
-      helper.assertTrue(energy.energy().receiveEnergy(1, false) == 1, "Energy fixture did not change");
+      helper.assertTrue(energy.resources().energy().receiveEnergy(1, false) == 1, "Energy fixture did not change");
       var miss = searchToTerminal(helper, charging);
       helper.assertTrue(
           miss.status() == RecipePlanner.Status.NO_MATCH && !charging.resourcesChangedAtCompletion(),
           "Charging alone forced a new search for the same missing input");
     }
     var search = RecipeSearch.begin(owner, catalog).orElseThrow();
-    port(helper, ticket, PortKind.ITEM_INPUT).inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
+    port(helper, ticket, PortKind.ITEM_INPUT).resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
     var result = search.advance(1);
     for (int visit = 0; result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED && visit < 16_384; visit++) {
       result = search.advance(1);
@@ -167,7 +167,7 @@ public final class RecipeSearchLivenessGameTests {
         "A changed completed pass cannot retain a current missing-input conclusion");
     helper.assertTrue(owner.runningRecipe().isEmpty(), "The captured empty pass cannot install a paid run");
     helper.assertValueEqual(
-        port(helper, ticket, PortKind.ITEM_INPUT).inventory().getStackInSlot(0).getCount(),
+        port(helper, ticket, PortKind.ITEM_INPUT).resources().inventory().getStackInSlot(0).getCount(),
         3,
         "The obsolete empty pass cannot debit the current refill");
     search.close();
@@ -182,7 +182,7 @@ public final class RecipeSearchLivenessGameTests {
     var ticket = RecipeResourceRegressionGameTests.build(helper, false);
     var owner = (MachineControllerBlockEntity) ticket.owner();
     var input = port(helper, ticket, PortKind.ITEM_INPUT);
-    input.inventory().setStackInSlot(0, ItemStack.EMPTY);
+    input.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
     var registries = helper.getLevel().registryAccess();
     var definition = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":20,
@@ -206,7 +206,7 @@ public final class RecipeSearchLivenessGameTests {
       advanceStructureUntilCommitted(helper, owner);
       // Keep the live machine's native dirt recipes ineligible while this
       // independent search fixture exercises the resumable candidate query.
-      input.inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND));
+      input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND));
       var started = RecipeSearch.begin(owner, catalog);
       helper.assertTrue(
           started.isPresent(),
@@ -277,13 +277,13 @@ public final class RecipeSearchLivenessGameTests {
         new RecipeResourceRequirements.RequiredPort(PortKind.ITEM_OUTPUT, ""));
     var scoped = original.forRecipePorts(roles);
     var energy = port(helper, original, PortKind.ENERGY_INPUT);
-    helper.assertTrue(energy.energy().receiveEnergy(1, false) == 1, "Energy fixture did not change");
+    helper.assertTrue(energy.resources().energy().receiveEnergy(1, false) == 1, "Energy fixture did not change");
     helper.assertTrue(original.searchContextCurrent(), "FE transfer discarded the detached search");
     helper.assertTrue(scoped.preparationDependenciesCurrent(), "An unrelated FE port discarded recipe-scoped work");
     helper.assertTrue(scoped.preparationInvalidation().isEmpty(), "An unrelated FE port became the first failed fence");
     helper.assertTrue(!original.dependenciesCurrent(), "The old full ticket retained commit authority");
     helper.assertTrue(original.builtinSearchMissCurrent(), "Charging alone invalidated the idle retry deadline");
-    port(helper, original, PortKind.ITEM_INPUT).inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
+    port(helper, original, PortKind.ITEM_INPUT).resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
     helper.assertTrue(!original.builtinSearchMissCurrent(), "A same-key item refill was hidden by an FE transfer");
     helper.succeed();
   }

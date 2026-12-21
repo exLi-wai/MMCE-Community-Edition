@@ -1,12 +1,12 @@
 package com.lw.modularmachine.client.recipe;
 
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightComponent;
 import com.breakinblocks.neovitae.common.recipe.meteor.MeteorRecipeHelper;
 import com.leclowndu93150.thaumaturge.api.aspect.AspectKnowledge;
 import com.leclowndu93150.thaumaturge.api.client.AspectRendering;
 import com.lw.modularmachine.api.recipe.MeteorRecipeData;
 import com.lw.modularmachine.client.recipe.LegacyRecipeResources.Artwork;
-import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
-import com.lw.modularmachine.blockentity.thaumaturge.EssentiaHatch;
+import com.lw.modularmachine.blockentity.thaumaturge.EssentiaComponent;
 import com.lw.modularmachine.util.Mods;
 import com.mojang.blaze3d.systems.RenderSystem;
 import de.ellpeck.naturesaura.api.NaturesAuraAPI;
@@ -29,10 +29,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 final class LegacyRecipeArtwork {
-  private static final ResourceLocation AURA_BOTTLE = LegacyRecipeResources.texture(Mods.NATURES_AURA, "item/aura_bottle");
-  private static final ResourceLocation AURA_OVERLAY = LegacyRecipeResources.texture(Mods.NATURES_AURA, "item/aura_bottle_overlay");
+  private static final ResourceLocation AURA_BOTTLE = LegacyRecipeResources
+      .texture(Mods.NATURES_AURA, "item/aura_bottle");
+  private static final ResourceLocation AURA_OVERLAY = LegacyRecipeResources
+      .texture(Mods.NATURES_AURA, "item/aura_bottle_overlay");
   private static final ResourceLocation STAR = LegacyRecipeResources.texture(Mods.ASTRAL_SORCERY, "environment/star_1");
-  private static final ResourceLocation BLOOD_ORB = LegacyRecipeResources.texture(Mods.NEO_VITAE, "item/blood_orb_weak");
+  private static final ResourceLocation BLOOD_ORB = LegacyRecipeResources
+      .texture(Mods.NEO_VITAE, "item/blood_orb_weak");
   private static final ItemStack BOTTLE = new ItemStack(Items.GLASS_BOTTLE);
   private static final ItemStack NETHER_STAR = new ItemStack(Items.NETHER_STAR);
   private static final ItemStack WILL_ICON = new ItemStack(Items.AMETHYST_SHARD);
@@ -115,8 +118,7 @@ final class LegacyRecipeArtwork {
         LegacyRecipeResources.tip(
             "meteor_output",
             stack.isEmpty() ? launch.catalyst().toString() : stack.getHoverName(),
-            launch.count())
-    );
+            launch.count()));
     if (Mods.NEO_VITAE.isLoaded()) {
       Meteor.describe(result, stack);
     }
@@ -147,7 +149,7 @@ final class LegacyRecipeArtwork {
     private static void draw(GuiGraphics graphics, ResourceLocation id, int x, int y) {
       var minecraft = Minecraft.getInstance();
       var level = minecraft.level;
-      var holder = level == null ? null : EssentiaHatch.resolveAspect(level.registryAccess(), id);
+      var holder = level == null ? null : EssentiaComponent.resolveAspect(level.registryAccess(), id);
       if (holder == null) {
         AspectRendering.renderMissingGui(graphics, x, y);
       } else {
@@ -158,7 +160,7 @@ final class LegacyRecipeArtwork {
 
   private static final class Astral {
     private static BaseConstellation known(ResourceLocation id) {
-      var constellation = StarlightHatch.constellation(id);
+      var constellation = StarlightComponent.constellation(id);
       var progress = ResearchManager.getClientProgress();
       return constellation != null
           && progress != null
@@ -181,8 +183,7 @@ final class LegacyRecipeArtwork {
           2,
           () -> (float) (.8 + .2 * Math.sin(tick / 8)),
           true,
-          false
-      );
+          false);
 
     }
 

@@ -38,6 +38,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import com.lw.modularmachine.machine.recipe.MachineRecipe;
 
 /**
  * Native resource freezing yields before publishing a complete owned-field
@@ -332,7 +333,7 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
     json.add("chemicals", chemicalJson);
     var definition = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(json, registries));
     var ops = registries.createSerializationContext(NbtOps.INSTANCE);
-    var before = com.lw.modularmachine.machine.recipe.MachineRecipe.CODEC.codec().encodeStart(ops, definition)
+    var before = MachineRecipe.CODEC.codec().encodeStart(ops, definition)
         .getOrThrow();
     var ports = List.of(
         snapshot(helper, 1, "chemical_input_hatch_normal", "feed"),
@@ -412,7 +413,7 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
     }
     helper.assertTrue(
         before.equals(
-            com.lw.modularmachine.machine.recipe.MachineRecipe.CODEC.codec().encodeStart(ops, definition).getOrThrow()),
+            MachineRecipe.CODEC.codec().encodeStart(ops, definition).getOrThrow()),
         "Frozen preparation modified the original compiled recipe");
     helper.succeed();
   }

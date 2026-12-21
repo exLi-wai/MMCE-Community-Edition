@@ -6,6 +6,14 @@ import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 
 public interface KeyedResourcePort {
+  /**
+   * A native network tile can expose a stable port without inheriting its
+   * implementation.
+   */
+  interface Host {
+    KeyedResourcePort keyedPort();
+  }
+
   /** Physical buffer or current network identity, null if inaccessible. */
   Object resourceAddress();
 

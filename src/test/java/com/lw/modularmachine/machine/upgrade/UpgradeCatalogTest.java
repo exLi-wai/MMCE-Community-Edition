@@ -10,6 +10,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import java.util.Arrays;
 
 class UpgradeCatalogTest {
   @Test
@@ -73,7 +74,7 @@ class UpgradeCatalogTest {
     var upgrade = entry("mixed", 2, 11, 10, 9, 10, 11, 10);
     var expected = new UpgradeSnapshot(3, 13, 177, 100, 53, 100, 177, 100);
     for (int[] groups : new int[][]{{6}, {3, 3}, {1, 5}, {5, 1}, {2, 2, 2}, {1, 1, 1, 1, 1, 1}}) {
-      var entries = java.util.Arrays.stream(groups).mapToObj(upgrade::multipliedBy).toList();
+      var entries = Arrays.stream(groups).mapToObj(upgrade::multipliedBy).toList();
       assertEquals(expected, UpgradeCatalog.compile(entries, 3).snapshot());
       var buses = entries.stream().map(e -> UpgradeCatalog.compile(List.of(e), 0).snapshot().withRevision(3)).toList();
       assertEquals(expected, UpgradeSnapshot.compose(buses));

@@ -293,7 +293,7 @@ public final class ThaumaturgeNaturalCycleGameTests {
       // Empty native input prevents an autonomous start while the old world witness
       // waits for the real next cycle.
       helper.assertTrue(
-          input.inventory().getStackInSlot(0).isEmpty() && run() == null,
+          input.resources().inventory().getStackInSlot(0).isEmpty() && run() == null,
           "The natural stale-proof phase must remain unpaid");
       var capturedTicket = RecipeExecutionTicket.capture(owner);
       helper.assertTrue(
@@ -374,13 +374,13 @@ public final class ThaumaturgeNaturalCycleGameTests {
               && starts == 0
               && ticks == 0
               && finishes == 0
-              && input.inventory().getStackInSlot(0).isEmpty()
-              && fluidInput.fluidTank().getFluidAmount() == 0
-              && energy.energy().stored() == 0,
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && fluidInput.resources().fluidTank().getFluidAmount() == 0
+              && energy.resources().energy().stored() == 0,
           "Rejecting old natural stock must not debit current world/native stock or publish run/events");
-      input.inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
-      fluidInput.fluidTank().setFluid(new FluidStack(Fluids.WATER, 5));
-      helper.assertValueEqual(energy.energy().receiveEnergy(12, false), 12, "Exactly three paid FE ticks");
+      input.resources().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
+      fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 5));
+      helper.assertValueEqual(energy.resources().energy().receiveEnergy(12, false), 12, "Exactly three paid FE ticks");
       double sourceBefore = amount(source);
       var capturedSearch = owner instanceof FactoryControllerBlockEntity factory ? RecipeSearch
           .beginFactory(factory, THREAD) : RecipeSearch.begin((MachineControllerBlockEntity) owner);
@@ -411,14 +411,14 @@ public final class ThaumaturgeNaturalCycleGameTests {
               && starts == 1
               && ticks == 0
               && finishes == 0
-              && input.inventory().getStackInSlot(0).isEmpty()
-              && fluidInput.fluidTank().getFluidAmount() == 0
-              && energy.energy().stored() == 12,
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && fluidInput.resources().fluidTank().getFluidAmount() == 0
+              && energy.resources().energy().stored() == 12,
           "Fresh startup must atomically pay native resources and install one run");
       runId = run().runId();
       accounted(-7, 0);
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        output.inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
       }
     }
 
@@ -437,22 +437,22 @@ public final class ThaumaturgeNaturalCycleGameTests {
               && starts == 1
               && ticks == 3
               && finishes == 0
-              && input.inventory().getStackInSlot(0).isEmpty()
-              && fluidInput.fluidTank().getFluidAmount() == 0
-              && energy.energy().stored() == 0
-              && fluidOutput.fluidTank().getFluidAmount() == 0,
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && fluidInput.resources().fluidTank().getFluidAmount() == 0
+              && energy.resources().energy().stored() == 0
+              && fluidOutput.resources().fluidTank().getFluidAmount() == 0,
           "Native output blockage must preserve the full paid run despite ongoing natural world-pool simulation");
       accounted(-7, 0);
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        var stack = output.inventory().getStackInSlot(slot);
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        var stack = output.resources().inventory().getStackInSlot(slot);
         helper.assertTrue(stack.is(Items.STONE) && stack.getCount() == 64, "Blocked native inventory changed");
       }
     }
 
     private void release() {
       helper.assertTrue(naturalCycles >= 3, "The blocked paid run must span multiple genuine upstream natural cycles");
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        output.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        output.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
       }
     }
 
@@ -462,17 +462,17 @@ public final class ThaumaturgeNaturalCycleGameTests {
               && starts == 1
               && ticks == 3
               && finishes == 1
-              && input.inventory().getStackInSlot(0).isEmpty()
-              && fluidInput.fluidTank().getFluidAmount() == 0
-              && energy.energy().stored() == 0
-              && output.inventory().getStackInSlot(0).is(Items.DIAMOND)
-              && output.inventory().getStackInSlot(0).getCount() == 1
-              && FluidStack.matches(fluidOutput.fluidTank().getFluid(), new FluidStack(Fluids.LAVA, 3)),
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && fluidInput.resources().fluidTank().getFluidAmount() == 0
+              && energy.resources().energy().stored() == 0
+              && output.resources().inventory().getStackInSlot(0).is(Items.DIAMOND)
+              && output.resources().inventory().getStackInSlot(0).getCount() == 1
+              && FluidStack.matches(fluidOutput.resources().fluidTank().getFluid(), new FluidStack(Fluids.LAVA, 3)),
           "Native and actual world outputs plus lifecycle must commit exactly once while natural simulation continues");
       accounted(-7, 9);
-      for (int slot = 1; slot < output.inventory().getSlots(); slot++) {
+      for (int slot = 1; slot < output.resources().inventory().getSlots(); slot++) {
         helper.assertTrue(
-            output.inventory().getStackInSlot(slot).isEmpty(),
+            output.resources().inventory().getStackInSlot(slot).isEmpty(),
             "Natural cycles cannot replay native output into another slot");
       }
       for (var pool : pools) {
@@ -594,8 +594,8 @@ public final class ThaumaturgeNaturalCycleGameTests {
       var level = helper.getLevel();
       for (var position : placed) {
         if (level.getBlockEntity(position) instanceof MachinePortBlockEntity port) {
-          for (int slot = 0; slot < port.inventory().getSlots(); slot++) {
-            port.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+          for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
+            port.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
           }
         }
         level.removeBlock(position, false);

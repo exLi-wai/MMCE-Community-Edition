@@ -7,6 +7,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import io.netty.handler.codec.DecoderException;
 
 class MachineJeiPayloadsTest {
   private static final ResourceLocation ID = ResourceLocation.parse("test:catalog");
@@ -32,7 +33,7 @@ class MachineJeiPayloadsTest {
       buffer.writeResourceLocation(ID);
       buffer.writeUtf(invalid);
       var failure = assertThrows(
-          io.netty.handler.codec.DecoderException.class,
+          DecoderException.class,
           () -> MachineJeiPayloads.CODEC.decode(buffer));
       for (String expected : List.of(ID.toString(), "$.translation_key", "513", "512")) {
         assertTrue(failure.getMessage().contains(expected), failure.getMessage());

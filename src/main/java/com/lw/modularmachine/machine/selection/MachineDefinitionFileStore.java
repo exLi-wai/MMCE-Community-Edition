@@ -32,6 +32,7 @@ import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 import net.minecraft.resources.ResourceLocation;
+import java.nio.file.FileAlreadyExistsException;
 
 /**
  * Internal worker-only disk snapshots and conditional publication for the
@@ -125,7 +126,7 @@ public final class MachineDefinitionFileStore {
         checkActive(active);
         try {
           return Files.createLink(file, temporary);
-        } catch (java.nio.file.FileAlreadyExistsException occupied) {
+        } catch (FileAlreadyExistsException occupied) {
           // Another process published this name after verification.
         }
       }

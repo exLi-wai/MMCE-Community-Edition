@@ -8,7 +8,7 @@ import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.component.PortResourceAccess;
 import com.lw.modularmachine.machine.network.pattern.PatternContainerRef;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
@@ -24,6 +24,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
 import java.lang.ref.WeakReference;
+import java.util.function.ObjLongConsumer;
 
 /**
  * Captured physical resource identity, detached values and content/version
@@ -36,7 +37,7 @@ public final class RecipePortSnapshot {
   private final int tankCount;
   private final boolean bulkItems;
   private final BlockPos position;
-  private final MachinePortBlockEntity identity;
+  private final ResourcePortHost identity;
   private final ServerLevel level;
   private final PortKind kind;
   private final long revision;
@@ -59,7 +60,7 @@ public final class RecipePortSnapshot {
   private final String selector;
   private final int inputGroup;
 
-  RecipePortSnapshot(String logicalPartId, BlockPos position, MachinePortBlockEntity port, ServerLevel level, String selector, int tankIndex, int tankCount, ItemStack[] images) {
+  RecipePortSnapshot(String logicalPartId, BlockPos position, ResourcePortHost port, ServerLevel level, String selector, int tankIndex, int tankCount, ItemStack[] images) {
     this.logicalPartId = logicalPartId;
     pattern = null;
     patternKeys = List.of();
@@ -70,21 +71,21 @@ public final class RecipePortSnapshot {
     partId = logicalPartId.length() + ":" + logicalPartId + ":" + tankIndex;
     this.tankIndex = tankIndex;
     this.tankCount = tankCount;
-    bulkItems = port.bulkItems();
+    bulkItems = port.resources().bulkItems();
     this.selector = ResourceSelector.require(selector);
-    inputGroup = port.inputGroup();
+    inputGroup = port.resources().inputGroup();
     this.position = position.immutable();
     identity = port;
     this.level = level;
-    kind = port.kind();
+    kind = port.resources().kind();
     occupiedInputs = kind == PortKind.ITEM_INPUT ? new BitSet() : null;
-    revision = port.resourceRevision();
+    revision = port.resources().resourceRevision();
     inputPreparationRevision = revision;
     var stacks = new ArrayList<ItemStack>();
     var slotLimits = new ArrayList<Integer>();
     if (kind.resource() == ResourceType.ITEM) {
-      for (int slot = 0; slot < port.inventory().getSlots(); slot++) {
-        var live = port.inventory().getStackInSlot(slot);
+      for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
+        var live = port.resources().inventory().getStackInSlot(slot);
         var before = images == null ? null : images[slot];
         ItemStack captured;
         if (live.isEmpty()) {
@@ -103,20 +104,21 @@ public final class RecipePortSnapshot {
         if (occupiedInputs != null && !captured.isEmpty()) {
           occupiedInputs.set(slot);
         }
-        slotLimits.add(port.inventory().getSlotLimit(slot));
+        slotLimits.add(port.resources().inventory().getSlotLimit(slot));
       }
     }
     items = List.copyOf(stacks);
     itemAmounts = stacks.stream().map(stack -> (long) stack.getCount()).toList();
     limits = List.copyOf(slotLimits);
-    fluid = kind.resource() == ResourceType.FLUID ? port.fluidTank(tankIndex).getFluid().copy() : FluidStack.EMPTY;
-    chemical = kind.resource() == ResourceType.CHEMICAL ? port.chemicalTank(tankIndex)
+    fluid = kind.resource() == ResourceType.FLUID ? port.resources().fluidTank(tankIndex).getFluid()
+        .copy() : FluidStack.EMPTY;
+    chemical = kind.resource() == ResourceType.CHEMICAL ? port.resources().chemicalTank(tankIndex)
         .getStack() : ChemicalStackData.EMPTY;
-    energy = kind.resource() == ResourceType.ENERGY ? port.energy().stored() : 0;
-    energyExtractable = kind == PortKind.ENERGY_INPUT ? port.energy().extractableNow() : 0;
-    energyReceivable = kind == PortKind.ENERGY_OUTPUT ? port.energy().receivableNow() : 0;
+    energy = kind.resource() == ResourceType.ENERGY ? port.resources().energy().stored() : 0;
+    energyExtractable = kind == PortKind.ENERGY_INPUT ? port.resources().energy().extractableNow() : 0;
+    energyReceivable = kind == PortKind.ENERGY_OUTPUT ? port.resources().energy().receivableNow() : 0;
     capacity = PortResourceAccess.require(kind.resource()).capacity().read(port, tankIndex);
-    transferLimit = kind.resource() == ResourceType.ENERGY ? port.energy().transferLimit() : 0;
+    transferLimit = kind.resource() == ResourceType.ENERGY ? port.resources().energy().transferLimit() : 0;
   }
 
   RecipePortSnapshot(PatternInputSource source, PortKind kind, int index, boolean independent, List<ItemStack> items, List<Long> amounts, List<PatternResourceKey> keys, FluidStack fluid, ChemicalStackData chemical) {
@@ -215,11 +217,11 @@ public final class RecipePortSnapshot {
   }
 
   private static final class WeakPhysicalTank {
-    private final WeakReference<MachinePortBlockEntity> port;
+    private final WeakReference<ResourcePortHost> port;
     private final int tank;
     private final int hash;
 
-    private WeakPhysicalTank(MachinePortBlockEntity port, int tank) {
+    private WeakPhysicalTank(ResourcePortHost port, int tank) {
       this.port = new WeakReference<>(port);
       this.tank = tank;
       hash = 31 * System.identityHashCode(port) + tank;
@@ -291,7 +293,7 @@ public final class RecipePortSnapshot {
       PatternResourceKey resource) {
   }
 
-  private record PhysicalTank(MachinePortBlockEntity port, int tank) {
+  private record PhysicalTank(ResourcePortHost port, int tank) {
   }
 
   public String partId() {
@@ -355,7 +357,7 @@ public final class RecipePortSnapshot {
    * validated separately by the starter. New members can change allocation even
    * if the aggregate amount of a tag did not change.
    */
-  public boolean selectionCurrent(Set<ItemResourceKey> outputs, java.util.function.ObjLongConsumer<ItemResourceKey> gains) {
+  public boolean selectionCurrent(Set<ItemResourceKey> outputs, ObjLongConsumer<ItemResourceKey> gains) {
     ServerThreadGuard.require(level, "Recipe resource access");
     if (pattern != null) {
       return pattern.current();
@@ -363,13 +365,13 @@ public final class RecipePortSnapshot {
     if (!preparationContextCurrent(level)) {
       return false;
     }
-    if (identity.resourceRevision() == revision) {
+    if (identity.resources().resourceRevision() == revision) {
       return true;
     }
-    long observed = identity.resourceRevision();
+    long observed = identity.resources().resourceRevision();
     if (kind == PortKind.ITEM_INPUT) {
       for (int slot = 0; slot < items.size(); slot++) {
-        var current = identity.inventory().getStackInSlot(slot);
+        var current = identity.resources().inventory().getStackInSlot(slot);
         if (current.isEmpty()) {
           continue;
         }
@@ -474,7 +476,7 @@ public final class RecipePortSnapshot {
     return transferLimit;
   }
 
-  MachinePortBlockEntity identity() {
+  ResourcePortHost identity() {
     return identity;
   }
 
@@ -482,7 +484,7 @@ public final class RecipePortSnapshot {
     if (pattern != null) {
       return pattern.current();
     }
-    return sameLiveIdentity(level) && identity.resourceRevision() == revision;
+    return sameLiveIdentity(level) && identity.resources().resourceRevision() == revision;
   }
 
   private boolean sameLiveIdentity(ServerLevel level) {
@@ -490,10 +492,10 @@ public final class RecipePortSnapshot {
         && !identity.isRemoved()
         && identity.getLevel() == level
         && level.getBlockEntity(position) == identity
-        && identity.schemaSupported()
-        && identity.kind() == kind
-        && identity.bulkItems() == bulkItems
-        && identity.inputGroup() == inputGroup;
+        && identity.resources().schemaSupported()
+        && identity.resources().kind() == kind
+        && identity.resources().bulkItems() == bulkItems
+        && identity.resources().inputGroup() == inputGroup;
   }
 
   /**
@@ -504,16 +506,16 @@ public final class RecipePortSnapshot {
     if (pattern != null) {
       return pattern.contextCurrent();
     }
-    if (!sameLiveIdentity(level) || identity.resourceTransactionInProgress()) {
+    if (!sameLiveIdentity(level) || identity.resources().resourceTransactionInProgress()) {
       return false;
     }
     if (kind.resource() == ResourceType.ITEM) {
-      return identity.inventory().getSlots() == items.size();
+      return identity.resources().inventory().getSlots() == items.size();
     }
     if (kind.resource() == ResourceType.FLUID) {
-      return identity.fluidTankCount() == tankCount;
+      return identity.resources().fluidTankCount() == tankCount;
     }
-    return kind.resource() != ResourceType.CHEMICAL || identity.chemicalTankCount() == tankCount;
+    return kind.resource() != ResourceType.CHEMICAL || identity.resources().chemicalTankCount() == tankCount;
   }
 
   boolean preparationContextStampCurrent(ServerLevel level) {
@@ -528,9 +530,9 @@ public final class RecipePortSnapshot {
       return sameLiveStamp(level);
     }
     return sameLiveIdentity(level)
-        && !identity.resourceTransactionInProgress()
-        && capacity == identity.energy().capacity()
-        && transferLimit == identity.energy().transferLimit();
+        && !identity.resources().resourceTransactionInProgress()
+        && capacity == identity.resources().energy().capacity()
+        && transferLimit == identity.resources().energy().transferLimit();
   }
 
   boolean matchesPreparation(ServerLevel level) {
@@ -555,8 +557,8 @@ public final class RecipePortSnapshot {
     return (kind == PortKind.ITEM_INPUT || kind == PortKind.ITEM_OUTPUT)
         && pattern == null
         && sameLiveIdentity(level)
-        && !identity.resourceTransactionInProgress()
-        && identity.resourceRevision() == liveRevision;
+        && !identity.resources().resourceTransactionInProgress()
+        && identity.resources().resourceRevision() == liveRevision;
   }
 
   /**
@@ -566,14 +568,14 @@ public final class RecipePortSnapshot {
    */
   private boolean matchesInputPreparation(ServerLevel level) {
     if (!sameLiveIdentity(level)
-        || identity.resourceTransactionInProgress()
-        || identity.inventory().getSlots() != items.size()) {
+        || identity.resources().resourceTransactionInProgress()
+        || identity.resources().inventory().getSlots() != items.size()) {
       return false;
     }
-    long liveRevision = identity.resourceRevision();
+    long liveRevision = identity.resources().resourceRevision();
     for (int slot = 0; slot < items.size(); slot++) {
       var before = items.get(slot);
-      var current = identity.inventory().getStackInSlot(slot);
+      var current = identity.resources().inventory().getStackInSlot(slot);
       // Receiving limits do not constrain extraction. Retained read-only tail
       // slots intentionally report their current count as their slot limit.
       if (before.getMaxStackSize() != current.getMaxStackSize()
@@ -594,16 +596,16 @@ public final class RecipePortSnapshot {
    */
   private boolean matchesOutputPreparation(ServerLevel level, Set<ItemResourceKey> outputKeys) {
     if (!sameLiveIdentity(level)
-        || identity.resourceTransactionInProgress()
-        || identity.inventory().getSlots() != items.size()) {
+        || identity.resources().resourceTransactionInProgress()
+        || identity.resources().inventory().getSlots() != items.size()) {
       return false;
     }
     for (int slot = 0; slot < items.size(); slot++) {
-      if (identity.inventory().getSlotLimit(slot) != limits.get(slot)) {
+      if (identity.resources().inventory().getSlotLimit(slot) != limits.get(slot)) {
         return false;
       }
       var before = items.get(slot);
-      var current = identity.inventory().getStackInSlot(slot);
+      var current = identity.resources().inventory().getStackInSlot(slot);
       if (before.getMaxStackSize() != current.getMaxStackSize()) {
         return false;
       }
@@ -624,11 +626,11 @@ public final class RecipePortSnapshot {
     if (pattern != null) {
       return pattern.current();
     }
-    if (!sameLiveStamp(level) || identity.resourceTransactionInProgress()) {
+    if (!sameLiveStamp(level) || identity.resources().resourceTransactionInProgress()) {
       return false;
     }
     if (kind.resource() == ResourceType.ITEM) {
-      if (identity.inventory().getSlots() != items.size()) {
+      if (identity.resources().inventory().getSlots() != items.size()) {
         return false;
       }
       for (int slot = 0; slot < items.size(); slot++) {
@@ -638,37 +640,37 @@ public final class RecipePortSnapshot {
       }
     }
     if (kind.resource() == ResourceType.FLUID) {
-      if (identity.fluidTankCount() != tankCount) {
+      if (identity.resources().fluidTankCount() != tankCount) {
         return false;
       }
-      var actual = identity.fluidTank(tankIndex).getFluid();
-      if (identity.fluidTank(tankIndex).getCapacity() != capacity
+      var actual = identity.resources().fluidTank(tankIndex).getFluid();
+      if (identity.resources().fluidTank(tankIndex).getCapacity() != capacity
           || fluid.getAmount() != actual.getAmount()
           || !FluidStack.isSameFluidSameComponents(fluid, actual)) {
         return false;
       }
     }
     if (kind.resource() == ResourceType.CHEMICAL
-        && (identity.chemicalTankCount() != tankCount
-            || !chemical.equals(identity.chemicalTank(tankIndex).getStack())
-            || capacity != identity.chemicalTank(tankIndex).getCapacity())) {
+        && (identity.resources().chemicalTankCount() != tankCount
+            || !chemical.equals(identity.resources().chemicalTank(tankIndex).getStack())
+            || capacity != identity.resources().chemicalTank(tankIndex).getCapacity())) {
       return false;
     }
     return kind.resource() != ResourceType.ENERGY
-        || energy == identity.energy().stored()
-            && capacity == identity.energy().capacity()
-            && transferLimit == identity.energy().transferLimit();
+        || energy == identity.resources().energy().stored()
+            && capacity == identity.resources().energy().capacity()
+            && transferLimit == identity.resources().energy().transferLimit();
   }
 
   boolean itemInputSlotCurrent(ServerLevel level, int slot) {
     return sameLiveStamp(level)
-        && !identity.resourceTransactionInProgress()
-        && identity.inventory().getSlots() == items.size()
+        && !identity.resources().resourceTransactionInProgress()
+        && identity.resources().inventory().getSlots() == items.size()
         && (items.isEmpty() || itemSlotMatches(slot));
   }
 
   private boolean itemSlotMatches(int slot) {
-    return identity.inventory().getSlotLimit(slot) == limits.get(slot)
-        && ItemStack.matches(items.get(slot), identity.inventory().getStackInSlot(slot));
+    return identity.resources().inventory().getSlotLimit(slot) == limits.get(slot)
+        && ItemStack.matches(items.get(slot), identity.resources().inventory().getStackInSlot(slot));
   }
 }

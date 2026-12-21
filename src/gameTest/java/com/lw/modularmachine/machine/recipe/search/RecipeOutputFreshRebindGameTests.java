@@ -34,8 +34,9 @@ public final class RecipeOutputFreshRebindGameTests {
     var key = ItemResourceKey.of(new ItemStack(Items.GLASS), helper.getLevel().registryAccess());
     var plan = planned(helper, fixture.ticket(), key, 3, false);
     for (int count : new int[]{7, 20, 0}) {
-      fixture.output().inventory().setStackInSlot(0, count == 0 ? ItemStack.EMPTY : new ItemStack(Items.GLASS, count));
-      fixture.output().inventory().setStackInSlot(1, new ItemStack(Items.DIRT, 9 + count));
+      fixture.output().resources().inventory()
+          .setStackInSlot(0, count == 0 ? ItemStack.EMPTY : new ItemStack(Items.GLASS, count));
+      fixture.output().resources().inventory().setStackInSlot(1, new ItemStack(Items.DIRT, 9 + count));
       var fresh = RecipeExecutionTicket.capture(fixture.ticket().owner()).orElseThrow();
       helper.assertTrue(RecipeCommitGuard.validate(fresh), "Rebinding needs a strict current full ticket");
       var replacements = plan.prepare(fresh);
@@ -47,7 +48,7 @@ public final class RecipeOutputFreshRebindGameTests {
           after.get(1).is(Items.DIRT) && after.get(1).getCount() == 9 + count,
           "Rebinding overwrote an unrelated fresh slot with its captured contents");
       helper.assertValueEqual(
-          fixture.output().inventory().getStackInSlot(0).getCount(),
+          fixture.output().resources().inventory().getStackInSlot(0).getCount(),
           count,
           "Replacement preparation wrote live inventory before transaction acquisition");
       helper.assertTrue(RecipeCommitGuard.validate(fresh), "Detached preparation changed the current payment proof");
@@ -61,7 +62,7 @@ public final class RecipeOutputFreshRebindGameTests {
     var key = ItemResourceKey.of(namedGlass(1, "planned"), helper.getLevel().registryAccess());
     var plan = planned(helper, fixture.ticket(), key, 3, false);
     for (var changed : List.of(new ItemStack(Items.STONE, 1), namedGlass(10, "different"), namedGlass(63, "planned"))) {
-      fixture.output().inventory().setStackInSlot(0, changed);
+      fixture.output().resources().inventory().setStackInSlot(0, changed);
       var fresh = RecipeExecutionTicket.capture(fixture.ticket().owner()).orElseThrow();
       boolean rejected = false;
       try {
@@ -71,7 +72,7 @@ public final class RecipeOutputFreshRebindGameTests {
       }
       helper.assertTrue(rejected, "A changed physical target must still accept the complete exact addition");
       helper.assertTrue(
-          ItemStack.matches(fixture.output().inventory().getStackInSlot(0), changed),
+          ItemStack.matches(fixture.output().resources().inventory().getStackInSlot(0), changed),
           "Rejected rebind modified the incompatible or full live target");
       helper.assertTrue(RecipeCommitGuard.validate(fresh), "Rejected rebind changed its fresh ticket's inventory");
     }
@@ -86,11 +87,11 @@ public final class RecipeOutputFreshRebindGameTests {
     helper.assertTrue(
         plan.targetParts().isEmpty() && plan.discardedOverflow().equals(Set.of(key)),
         "The initial full bus must discard only its ignored overflow");
-    fixture.output().inventory().setStackInSlot(0, ItemStack.EMPTY);
+    fixture.output().resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
     var fresh = RecipeExecutionTicket.capture(fixture.ticket().owner()).orElseThrow();
     helper.assertTrue(plan.prepare(fresh).isEmpty(), "Rebind silently restored output discarded by the frozen plan");
     helper.assertTrue(
-        fixture.output().inventory().getStackInSlot(0).isEmpty(),
+        fixture.output().resources().inventory().getStackInSlot(0).isEmpty(),
         "Discarded-output rebind wrote inventory");
     helper.succeed();
   }
@@ -103,11 +104,11 @@ public final class RecipeOutputFreshRebindGameTests {
     var port = original.ports().stream().filter(value -> value.kind() == PortKind.ITEM_OUTPUT).findFirst()
         .orElseThrow();
     var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(port.position());
-    helper.assertTrue(output.inventory().getSlots() > 1, "Output fixture needs an unrelated physical slot");
-    for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-      output.inventory().setStackInSlot(slot, new ItemStack(Items.COBBLESTONE, 64));
+    helper.assertTrue(output.resources().inventory().getSlots() > 1, "Output fixture needs an unrelated physical slot");
+    for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+      output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.COBBLESTONE, 64));
     }
-    output.inventory().setStackInSlot(0, target);
+    output.resources().inventory().setStackInSlot(0, target);
     return new Fixture(RecipeExecutionTicket.capture(original.owner()).orElseThrow(), output);
   }
 

@@ -33,7 +33,7 @@ public final class NetworkPortEmiRecipeHandler implements EmiRecipeHandler<Netwo
     return recipe instanceof MachineEmiItemRecipe
         && screen != null
         && screen.getMenu() instanceof NetworkPortMenu menu
-        && menu.port().kind().isInput();
+        && menu.port().resources().kind().isInput();
   }
 
   @Override
@@ -44,7 +44,8 @@ public final class NetworkPortEmiRecipeHandler implements EmiRecipeHandler<Netwo
   @Override
   public boolean craft(EmiRecipe recipe, EmiCraftContext<NetworkPortMenu> context) {
     var plan = preview(recipe, context);
-    return plan.error() == NetworkPortRecipePlan.Error.NONE && context.getScreenHandler().requestRecipe(recipe.getId(), 0, plan.targets());
+    return plan.error() == NetworkPortRecipePlan.Error.NONE
+        && context.getScreenHandler().requestRecipe(recipe.getId(), 0, plan.targets());
   }
 
   @Override

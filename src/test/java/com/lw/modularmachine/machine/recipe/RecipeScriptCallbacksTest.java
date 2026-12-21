@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.ArrayList;
 
 class RecipeScriptCallbacksTest {
   private static final ResourceLocation ADAPTER = ResourceLocation.parse("kubejs:adapter_checker");
@@ -393,7 +394,7 @@ class RecipeScriptCallbacksTest {
     RecipePreparationEvents.Handler callback = event -> event.setParallelism(1);
     RecipeScriptCallbacks.adapterPreparation(ADAPTER, callback);
     var binding = new PreparationBinding(ADAPTER, RecipePreparationEvents.Type.PRE_CHECK, false);
-    var targets = new java.util.ArrayList<RecipePreparationHandlers.DerivedRecipe>();
+    var targets = new ArrayList<RecipePreparationHandlers.DerivedRecipe>();
     for (int i = 0; i < 1025; i++) {
       var target = new RecipePreparationHandlers.Source(MACHINE, recipe(i));
       targets.add(

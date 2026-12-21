@@ -24,6 +24,7 @@ import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
+import net.minecraft.server.level.ServerPlayer;
 
 /** Versioned, bounded controller state payloads for menus and observers. */
 public final class MachinePayloads {
@@ -83,7 +84,7 @@ public final class MachinePayloads {
 
   public static void register(RegisterPayloadHandlersEvent event) {
     event.registrar("1").playToServer(CreativeFactoryDestroy.TYPE, CreativeFactoryDestroy.CODEC, (payload, context) -> {
-      if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) {
+      if (context.player() instanceof ServerPlayer player) {
         payload.handle(player);
       }
     });

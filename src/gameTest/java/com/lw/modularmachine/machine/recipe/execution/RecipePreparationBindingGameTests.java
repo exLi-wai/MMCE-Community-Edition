@@ -33,11 +33,12 @@ public final class RecipePreparationBindingGameTests {
 
   private static void checkTransfer(GameTestHelper helper, boolean factory, Runnable next) {
     var initial = RecipeResourceRegressionGameTests.build(helper, factory);
-    port(helper, initial, PortKind.ITEM_INPUT).inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
+    port(helper, initial, PortKind.ITEM_INPUT).resources().inventory()
+        .setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
     helper.runAfterDelay(2, () -> {
       var original = confirm(helper, initial.owner()).forRecipePorts(ROLES);
       var energy = port(helper, original, PortKind.ENERGY_INPUT);
-      helper.assertTrue(energy.energy().receiveEnergy(64, false) == 64, "Fixture did not receive FE");
+      helper.assertTrue(energy.resources().energy().receiveEnergy(64, false) == 64, "Fixture did not receive FE");
       helper.assertTrue(!RecipeCommitGuard.validate(original), "Old FE proof authorized a commit");
       helper.runAfterDelay(1, () -> {
         var fresh = original.refreshForPreparation().orElseThrow();
@@ -57,7 +58,8 @@ public final class RecipePreparationBindingGameTests {
 
   private static void checkViews(GameTestHelper helper, boolean factory, Runnable next) {
     var initial = RecipeResourceRegressionGameTests.build(helper, factory);
-    port(helper, initial, PortKind.ITEM_INPUT).inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
+    port(helper, initial, PortKind.ITEM_INPUT).resources().inventory()
+        .setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
     helper.runAfterDelay(2, () -> {
       var capture = confirm(helper, initial.owner());
       var original = capture.forRecipePorts(ROLES);
@@ -68,16 +70,19 @@ public final class RecipePreparationBindingGameTests {
       helper.assertTrue(
           !original.canBindPreparation(capture.forRecipePorts(Set.of(new RequiredPort(PortKind.ITEM_INPUT, "")))),
           "Different role set substituted for the original view");
-      var outputs = RecipeExecutionTicket.captureOutputs(initial.owner()).orElseThrow()
-          .forRecipePorts(Set.of(new RequiredPort(PortKind.ITEM_OUTPUT, ""), new RequiredPort(PortKind.FLUID_OUTPUT, "")));
+      var outputs = RecipeExecutionTicket.captureOutputs(initial.owner()).orElseThrow().forRecipePorts(
+          Set.of(new RequiredPort(PortKind.ITEM_OUTPUT, ""), new RequiredPort(PortKind.FLUID_OUTPUT, "")));
       var itemOnly = outputs.forOutputParts(value -> value.kind() == PortKind.ITEM_OUTPUT);
       helper.assertTrue(
           !outputs.canBindPreparation(itemOnly) && !itemOnly.canBindPreparation(outputs),
           "Narrowed output selection substituted despite equal role metadata");
       var input = port(helper, original, PortKind.ITEM_INPUT);
-      long revision = input.resourceRevision();
-      input.inventory().getStackInSlot(0).set(DataComponents.CUSTOM_NAME, Component.literal("silent binding edit"));
-      helper.assertTrue(input.resourceRevision() == revision, "Component probe unexpectedly changed revision");
+      long revision = input.resources().resourceRevision();
+      input.resources().inventory().getStackInSlot(0)
+          .set(DataComponents.CUSTOM_NAME, Component.literal("silent binding edit"));
+      helper.assertTrue(
+          input.resources().resourceRevision() == revision,
+          "Component probe unexpectedly changed revision");
       var changed = RecipeExecutionTicket.capture(initial.owner()).orElseThrow().forRecipePorts(ROLES);
       helper.assertTrue(!original.canBindPreparation(changed), "Silent item component edit retained binding authority");
       next.run();

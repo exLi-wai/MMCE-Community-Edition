@@ -31,6 +31,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
 import com.lw.modularmachine.api.recipe.TriggeredResourceData;
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
+import java.util.stream.Collectors;
 
 /**
  * Immutable paid-run state. Payload is shared privately between transitions; no
@@ -48,7 +49,7 @@ public final class FrozenRecipeRun {
     RecipeResources replayedTick;
     RecipeResourceExecutionRegistry.TickStrategies tickStrategies;
     TriggeredResourceData triggers;
-    java.util.Map<Integer, List<TriggeredResourceData.Row>> triggerSchedule;
+    Map<Integer, List<TriggeredResourceData.Row>> triggerSchedule;
 
     List<TriggeredResourceData.Row> scheduledAt(int tick) {
       if (triggers == null || triggers.isEmpty()) {
@@ -57,8 +58,8 @@ public final class FrozenRecipeRun {
       if (triggerSchedule == null) {
         // Immutable run transitions share this sparse index, including replays.
         triggerSchedule = triggers.rows().stream().collect(
-            java.util.stream.Collectors
-                .groupingBy(TriggeredResourceData.Row::tick, java.util.stream.Collectors.toUnmodifiableList()));
+            Collectors
+                .groupingBy(TriggeredResourceData.Row::tick, Collectors.toUnmodifiableList()));
       }
       return triggerSchedule.getOrDefault(tick, List.of());
     }

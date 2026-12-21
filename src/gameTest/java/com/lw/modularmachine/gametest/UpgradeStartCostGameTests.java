@@ -86,7 +86,7 @@ public final class UpgradeStartCostGameTests {
             if (context.type() == UpgradeEvents.Type.STARTED) {
               var fixture = current.get();
               helper.assertTrue(
-                  fixture.input().inventory().getStackInSlot(0).isEmpty()
+                  fixture.input().resources().inventory().getStackInSlot(0).isEmpty()
                       && fixture.busA().inventory().getStackInSlot(0).isEmpty()
                       && fixture.busB().inventory().getStackInSlot(0).getDamageValue() == 14
                       && context.runs().size() == 2
@@ -204,14 +204,14 @@ public final class UpgradeStartCostGameTests {
     fixture.busA().inventory().setStackInSlot(0, new ItemStack(Items.SUGAR));
     fixture.busB().inventory().setStackInSlot(0, tool(10));
     synchronize(helper, fixture);
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     var plan = plan(fixture);
     helper.assertTrue(
         FactoryParallelStarter.commit(
             fixture.factory(),
             THREAD,
             Collections.nCopies(2, plan)) == FactoryParallelStarter.Result.UPGRADE_COST_MISSING
-            && fixture.input().inventory().getStackInSlot(0).getCount() == 2
+            && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 2
             && fixture.busA().inventory().getStackInSlot(0).getCount() == 1
             && fixture.busB().inventory().getStackInSlot(0).getDamageValue() == 10,
         "Direct over-budget batch consumed inputs or another affordable source");
@@ -226,16 +226,16 @@ public final class UpgradeStartCostGameTests {
         UpgradeStartCosts.maxRuns(fixture.factory()) == 0
             && FactoryRecipeStarter
                 .start(fixture.factory(), THREAD, plan(fixture)) == FactoryRecipeStarter.Result.UPGRADE_COST_MISSING
-            && fixture.input().inventory().getStackInSlot(0).getCount() == 2,
+            && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 2,
         "An invalid but bound cost source disappeared into an unpaid identity fallback");
-    fixture.input().inventory().setStackInSlot(0, ItemStack.EMPTY);
+    fixture.input().resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
     fixture.busA().inventory().setStackInSlot(1, ItemStack.EMPTY);
   }
 
   private static void beginPaidBatches(GameTestHelper helper, Fixture fixture, AtomicReference<Fixture> current, AtomicInteger observations) {
     fixture.busA().inventory().setStackInSlot(0, new ItemStack(Items.SUGAR, 2));
     fixture.busB().inventory().setStackInSlot(0, tool(10));
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     awaitBatch(helper, fixture, 2, 120, () -> {
       helper.assertTrue(
           fixture.busA().inventory().getStackInSlot(0).isEmpty()
@@ -269,24 +269,24 @@ public final class UpgradeStartCostGameTests {
     clearOutput(fixture);
     fixture.busA().inventory().setStackInSlot(0, new ItemStack(Items.SUGAR, 5));
     fixture.busB().inventory().setStackInSlot(0, tool(247));
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
     awaitBatch(helper, fixture, 2, 120, () -> {
       helper.assertTrue(
           fixture.busB().inventory().getStackInSlot(0).isEmpty()
               && fixture.busA().inventory().getStackInSlot(0).getCount() == 3
-              && fixture.input().inventory().getStackInSlot(0).getCount() == 1,
+              && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 1,
           "Automatic batch exceeded the final available durability payments");
-      fixture.input().inventory().setStackInSlot(0, ItemStack.EMPTY);
+      fixture.input().resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
       awaitOutput(helper, fixture, 2, 160, () -> {
         clearOutput(fixture);
         fixture.busA().inventory().setStackInSlot(0, new ItemStack(Items.SUGAR));
-        fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+        fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
         awaitBatch(helper, fixture, 1, 120, () -> {
           helper.assertTrue(
               fixture.busA().inventory().getStackInSlot(0).isEmpty()
-                  && fixture.input().inventory().getStackInSlot(0).getCount() == 1,
+                  && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 1,
               "Automatic batch did not shrink to the affordable item count");
-          fixture.input().inventory().setStackInSlot(0, ItemStack.EMPTY);
+          fixture.input().resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
           awaitOutput(helper, fixture, 1, 160, () -> beginSharedThreads(helper, fixture));
         });
       });
@@ -299,7 +299,7 @@ public final class UpgradeStartCostGameTests {
     UpgradeCatalogService.replaceDefinitions(definitions);
     fixture.factory().threadConfiguration().replaceThreads(List.of(thread("alpha"), thread("beta")));
     fixture.busA().inventory().setStackInSlot(0, new ItemStack(Items.SUGAR, 2));
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     awaitSharedThreads(helper, fixture, new HashMap<>(), 120);
   }
 
@@ -313,7 +313,7 @@ public final class UpgradeStartCostGameTests {
         helper.assertTrue(
             durations.get("alpha") == 5
                 && durations.get("beta") == 10
-                && fixture.input().inventory().getStackInSlot(0).isEmpty()
+                && fixture.input().resources().inventory().getStackInSlot(0).isEmpty()
                 && fixture.busA().inventory().getStackInSlot(0).isEmpty(),
             "A later thread restored a stale upgrade snapshot after the first thread paid its cost");
         awaitOutput(helper, fixture, 2, 160, () -> helper.succeed());
@@ -381,8 +381,8 @@ public final class UpgradeStartCostGameTests {
     helper.runAfterDelay(1, () -> {
       tick(fixture);
       int count = 0;
-      for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
-        var stack = fixture.output().inventory().getStackInSlot(slot);
+      for (int slot = 0; slot < fixture.output().resources().inventory().getSlots(); slot++) {
+        var stack = fixture.output().resources().inventory().getStackInSlot(slot);
         if (stack.is(Items.IRON_INGOT)) {
           count += stack.getCount();
         }
@@ -400,8 +400,8 @@ public final class UpgradeStartCostGameTests {
   }
 
   private static void clearOutput(Fixture fixture) {
-    for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
-      fixture.output().inventory().setStackInSlot(slot, ItemStack.EMPTY);
+    for (int slot = 0; slot < fixture.output().resources().inventory().getSlots(); slot++) {
+      fixture.output().resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
     }
   }
 

@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.ArrayDeque;
+import java.util.Set;
 
 class RangedSelectionExportFileTest {
   private static final String OUTPUT_PART = "{\"offset\":[0,0,0],\"block\":\"fluid_output\"}";
@@ -75,7 +76,7 @@ class RangedSelectionExportFileTest {
         snapshot(OUTPUT_PART).root(Design.defaults(), name).get("translation_key").getAsString());
     assertEquals(first, merge(RangedSelectionExportFile.capture(gameDirectory, name)));
     var loaded = MachineDefinitionFiles.readDefinitions(gameDirectory, null).roots();
-    assertEquals(java.util.Set.of(machine, other), loaded.keySet());
+    assertEquals(Set.of(machine, other), loaded.keySet());
     assertTrue(loaded.get(machine).getAsJsonObject().has("dynamic_patterns"));
     assertFalse(loaded.get(other).getAsJsonObject().has("dynamic_patterns"));
   }

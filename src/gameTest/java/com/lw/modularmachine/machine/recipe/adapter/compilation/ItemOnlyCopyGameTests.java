@@ -91,7 +91,7 @@ public final class ItemOnlyCopyGameTests {
   @GameTest(template = "empty16", timeoutTicks = 120)
   public static void javaItemOnlyAndExactRowsShareOnePhysicalProofAndPayment(GameTestHelper helper) {
     var controller = (MachineControllerBlockEntity) RecipeResourceRegressionGameTests.build(helper, false).owner();
-    var inventory = input(helper, controller).inventory();
+    var inventory = input(helper, controller).resources().inventory();
     var named = paymentExactItem();
     var source = paymentRecipe().build(helper.getLevel().registryAccess());
     var recipe = MachineRecipeCompiler.compile(source);
@@ -154,7 +154,7 @@ public final class ItemOnlyCopyGameTests {
     for (int slot = 0; slot < names.size(); slot++) {
       var iron = new ItemStack(Items.IRON_INGOT);
       iron.set(DataComponents.CUSTOM_NAME, Component.literal(names.get(slot)));
-      bus.inventory().setStackInSlot(slot, iron);
+      bus.resources().inventory().setStackInSlot(slot, iron);
     }
 
     var json = source();
@@ -164,7 +164,7 @@ public final class ItemOnlyCopyGameTests {
     assertPayments(helper, controller, optional, Map.of(0, 1L, 1, 1L));
     assertNoMatch(helper, controller, required);
 
-    bus.inventory().setStackInSlot(2, new ItemStack(Items.DIAMOND));
+    bus.resources().inventory().setStackInSlot(2, new ItemStack(Items.DIAMOND));
     var withDiamond = Map.of(0, 1L, 1, 1L, 2, 1L);
     assertPayments(helper, controller, optional, withDiamond);
     assertPayments(helper, controller, required, withDiamond);
@@ -174,7 +174,7 @@ public final class ItemOnlyCopyGameTests {
   @GameTest(template = "empty16")
   public static void exactGroupAndItemOnlyInputSharePhysicalIron(GameTestHelper helper) {
     var controller = (MachineControllerBlockEntity) RecipeResourceRegressionGameTests.build(helper, false).owner();
-    var inventory = input(helper, controller).inventory();
+    var inventory = input(helper, controller).resources().inventory();
     inventory.setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
     var named = new ItemStack(Items.IRON_INGOT);
     named.set(DataComponents.CUSTOM_NAME, Component.literal("spare"));
@@ -318,7 +318,7 @@ public final class ItemOnlyCopyGameTests {
   }
 
   private static void assertPayments(GameTestHelper helper, MachineControllerBlockEntity controller, List<MachineRecipe> recipes, Map<Integer, Long> expected) {
-    var inventory = input(helper, controller).inventory();
+    var inventory = input(helper, controller).resources().inventory();
     for (var recipe : recipes) {
       var result = search(helper, controller, recipe);
       helper.assertValueEqual(result.status(), RecipePlanner.Status.SELECTED, "Payable recipe");

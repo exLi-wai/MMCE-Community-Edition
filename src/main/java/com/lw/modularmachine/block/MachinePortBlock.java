@@ -1,5 +1,6 @@
 package com.lw.modularmachine.block;
 
+import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
@@ -44,8 +45,7 @@ public class MachinePortBlock extends BaseEntityBlock {
       ResourceType.ENERGY,
       MachinePortBlock::appendEnergyTooltip,
       ResourceType.CHEMICAL,
-      MachinePortBlock::appendChemicalTooltip
-  );
+      MachinePortBlock::appendChemicalTooltip);
   private final PortKind kind;
   private final HatchTier tier;
   private final MapCodec<MachinePortBlock> codec;
@@ -77,7 +77,7 @@ public class MachinePortBlock extends BaseEntityBlock {
   @Override
   protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
     if (hasAnalogOutputSignal(state) && level.getBlockEntity(pos) instanceof MachinePortBlockEntity port) {
-      return port.comparatorSignal();
+      return port.resources().comparatorSignal();
     }
     return 0;
   }
@@ -92,7 +92,7 @@ public class MachinePortBlock extends BaseEntityBlock {
     return level instanceof ServerLevel server ? createTickerHelper(
         type,
         MachineRegistries.PORT_ENTITY.get(),
-        (world, pos, current, port) -> port.autoTransfer().tick(server, port)) : null;
+        (world, pos, current, port) -> port.resources().autoTransfer().tick(server, port)) : null;
   }
 
   public PortKind kind() {
@@ -131,12 +131,15 @@ public class MachinePortBlock extends BaseEntityBlock {
 
   private void appendItemTooltip(List<Component> tooltip) {
     int slots = itemSlots();
-    tooltip.add(Component.translatable(slots == 1 ? "tooltip.mmcece.item_bus.slot" : "tooltip.mmcece.item_bus.slots", slots).withStyle(ChatFormatting.GRAY));
+    tooltip.add(
+        Component.translatable(slots == 1 ? "tooltip.mmcece.item_bus.slot" : "tooltip.mmcece.item_bus.slots", slots)
+            .withStyle(ChatFormatting.GRAY));
     appendInputGroupTooltip(tooltip);
   }
 
   private void appendFluidTooltip(List<Component> tooltip) {
-    tooltip.add(Component.translatable("tooltip.mmcece.fluid_hatch.capacity", fluidCapacity()).withStyle(ChatFormatting.GRAY));
+    tooltip.add(
+        Component.translatable("tooltip.mmcece.fluid_hatch.capacity", fluidCapacity()).withStyle(ChatFormatting.GRAY));
     appendInputGroupTooltip(tooltip);
   }
 
@@ -145,13 +148,23 @@ public class MachinePortBlock extends BaseEntityBlock {
     long transfer = MachineConfig.energyHatchTransfer(tier);
     for (var unit : EnergyDisplay.hatchTooltipUnits()) {
       String suffix = unit.converted() ? "_converted" : "_unit";
-      tooltip.add(Component.translatable("tooltip.mmcece.energy_hatch.capacity" + suffix, EnergyDisplay.format(capacity, unit), unit.component()).withStyle(ChatFormatting.GRAY));
-      tooltip.add(Component.translatable((kind.isInput() ? "tooltip.mmcece.energy_hatch.input" : "tooltip.mmcece.energy_hatch.output") + suffix, EnergyDisplay.format(transfer, unit), unit.component()).withStyle(ChatFormatting.GRAY));
+      tooltip.add(
+          Component.translatable(
+              "tooltip.mmcece.energy_hatch.capacity" + suffix,
+              EnergyDisplay.format(capacity, unit),
+              unit.component()).withStyle(ChatFormatting.GRAY));
+      tooltip.add(
+          Component.translatable(
+              (kind.isInput() ? "tooltip.mmcece.energy_hatch.input" : "tooltip.mmcece.energy_hatch.output") + suffix,
+              EnergyDisplay.format(transfer, unit),
+              unit.component()).withStyle(ChatFormatting.GRAY));
     }
   }
 
   private void appendChemicalTooltip(List<Component> tooltip) {
-    tooltip.add(Component.translatable("tooltip.mmcece.chemical_hatch.capacity", MachineConfig.chemicalHatchCapacity(tier)).withStyle(ChatFormatting.GRAY));
+    tooltip.add(
+        Component.translatable("tooltip.mmcece.chemical_hatch.capacity", MachineConfig.chemicalHatchCapacity(tier))
+            .withStyle(ChatFormatting.GRAY));
     appendInputGroupTooltip(tooltip);
   }
 
@@ -163,13 +176,11 @@ public class MachinePortBlock extends BaseEntityBlock {
 
   @Override
   protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-    if (!level.isClientSide && level.getBlockEntity(pos) instanceof MachinePortBlockEntity port) {
-      if (port.schemaSupported() && kind.resource() == ResourceType.ITEM) {
-        port.openMenu((ServerPlayer) player);
-      } else if (port.schemaSupported()) {
+    if (!level.isClientSide && level.getBlockEntity(pos) instanceof ResourcePortHost port) {
+      if (port.resources().schemaSupported()) {
         port.openMenu((ServerPlayer) player);
       } else {
-        player.displayClientMessage(port.statusMessage(), false);
+        player.displayClientMessage(port.resources().statusMessage(), false);
       }
     }
     return InteractionResult.sidedSuccess(level.isClientSide);
@@ -184,7 +195,7 @@ public class MachinePortBlock extends BaseEntityBlock {
         return ItemInteractionResult.SUCCESS;
       }
       if (level.getBlockEntity(pos) instanceof MachinePortBlockEntity port
-          && port.schemaSupported()
+          && port.resources().schemaSupported()
           && ChemicalPlatform.interact(player, hand, port)) {
         return ItemInteractionResult.CONSUME;
       }
@@ -196,8 +207,8 @@ public class MachinePortBlock extends BaseEntityBlock {
         return ItemInteractionResult.SUCCESS;
       }
       if (level.getBlockEntity(pos) instanceof MachinePortBlockEntity port
-          && port.schemaSupported()
-          && FluidUtil.interactWithFluidHandler(player, hand, port.fluidTank())) {
+          && port.resources().schemaSupported()
+          && FluidUtil.interactWithFluidHandler(player, hand, port.resources().fluidTank())) {
         return ItemInteractionResult.CONSUME;
       }
     }
@@ -212,11 +223,11 @@ public class MachinePortBlock extends BaseEntityBlock {
         && dropContentsOnRemoval()
         && kind.resource() == ResourceType.ITEM
         && level.getBlockEntity(pos) instanceof MachinePortBlockEntity port) {
-      for (int slot = 0; slot < port.inventory().getSlots(); slot++) {
-        ItemStack stack = port.inventory().getStackInSlot(slot);
+      for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
+        ItemStack stack = port.resources().inventory().getStackInSlot(slot);
         if (!stack.isEmpty()) {
           popResource(level, pos, stack.copy());
-          port.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+          port.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
         }
       }
     }

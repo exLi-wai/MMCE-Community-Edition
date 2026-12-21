@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import com.lw.modularmachine.machine.structure.StructureService.Registration;
 import com.lw.modularmachine.machine.structure.StructureService.StructureSubject;
+import java.util.List;
 
 /**
  * Level-scoped registration indices and work queues; never shared between
@@ -42,7 +43,7 @@ final class StructureLevelState {
 
   void clear() {
     scriptCleanup.clear();
-    for (StructureAnchor anchor : java.util.List.copyOf(anchors.values())) {
+    for (StructureAnchor anchor : List.copyOf(anchors.values())) {
       anchor.alive = false;
       if (anchor.registration != null) {
         anchor.registration.valid = false;

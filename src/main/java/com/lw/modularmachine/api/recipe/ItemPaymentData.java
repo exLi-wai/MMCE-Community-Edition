@@ -6,11 +6,12 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Immutable startup tool operations. */
 public final class ItemPaymentData {
   private final List<Tool> tools;
-  private final java.util.Set<Integer> toolRows;
+  private final Set<Integer> toolRows;
   public static final ItemPaymentData NONE = new ItemPaymentData(List.of());
   public static final Codec<ItemPaymentData> CODEC = Codec.unboundedMap(
       Codec.STRING.validate(
@@ -28,7 +29,7 @@ public final class ItemPaymentData {
         throw new IllegalArgumentException("Duplicate tool payment row");
       }
     }
-    toolRows = java.util.Set.copyOf(rows);
+    toolRows = Set.copyOf(rows);
   }
 
   public List<Tool> tools() {

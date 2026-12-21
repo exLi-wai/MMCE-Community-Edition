@@ -35,7 +35,7 @@ public final class MachineResourceScreen extends PortAutoIoScreen<MachineResourc
   @Override
   protected void init() {
     super.init();
-    if (menu.port().canGroupInput()) {
+    if (menu.port().resources().canGroupInput()) {
       addRenderableWidget(InputGroupWidgets.entry(menu.containerId, leftPos + imageWidth, topPos + 4));
     }
   }
@@ -81,8 +81,8 @@ public final class MachineResourceScreen extends PortAutoIoScreen<MachineResourc
       return super.mouseClicked(mouseX, mouseY, button);
     }
     if (button == 0
-        && (menu.port().kind().resource() == ResourceType.FLUID
-            || menu.port().kind().resource() == ResourceType.CHEMICAL)
+        && (menu.port().resources().kind().resource() == ResourceType.FLUID
+            || menu.port().resources().kind().resource() == ResourceType.CHEMICAL)
         && GAUGE.containsPoint((int) Math.floor(mouseX - leftPos), (int) Math.floor(mouseY - topPos))) {
       var player = Minecraft.getInstance().player;
       if (player != null) {

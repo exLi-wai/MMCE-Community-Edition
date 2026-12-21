@@ -33,11 +33,11 @@ public final class PortConfigurationCardGameTests {
     var fluid = port(helper, 6, PortKind.FLUID_INPUT);
     var output = port(helper, 8, PortKind.FLUID_OUTPUT);
     int mask = (1 << Direction.WEST.get3DDataValue()) | (1 << Direction.UP.get3DDataValue());
-    source.configureInputGroup(7, source.groupRevision());
-    source.configurePortSettings(mask, null, source.groupRevision());
-    fluid.configureInputGroup(3, fluid.groupRevision());
-    fluid.setAutoIoEnabled(Direction.DOWN, true);
-    output.setAutoIoEnabled(Direction.SOUTH, true);
+    source.resources().configureInputGroup(7, source.resources().groupRevision());
+    source.resources().configurePortSettings(mask, null, source.resources().groupRevision());
+    fluid.resources().configureInputGroup(3, fluid.resources().groupRevision());
+    fluid.resources().setAutoIoEnabled(Direction.DOWN, true);
+    output.resources().setAutoIoEnabled(Direction.SOUTH, true);
     var player = player(helper, 1);
     click(player, source, true);
     var registries = helper.getLevel().registryAccess();
@@ -53,10 +53,12 @@ public final class PortConfigurationCardGameTests {
     click(player, item, false);
     click(player, fluid, false);
     click(player, output, false);
-    helper.assertValueEqual(item.inputGroup(), 7, "Compatible item input group");
-    helper.assertValueEqual(fluid.inputGroup(), 3, "Cross-kind paste overwrote a fluid group");
+    helper.assertValueEqual(item.resources().inputGroup(), 7, "Compatible item input group");
+    helper.assertValueEqual(fluid.resources().inputGroup(), 3, "Cross-kind paste overwrote a fluid group");
     helper.assertTrue(
-        item.autoIoMask() == mask && fluid.autoIoMask() == mask && output.autoIoMask() == mask,
+        item.resources().autoIoMask() == mask
+            && fluid.resources().autoIoMask() == mask
+            && output.resources().autoIoMask() == mask,
         "Repeated pastes must replace exactly the six faces on compatible and cross-kind ports");
     helper.succeed();
   }
@@ -67,11 +69,11 @@ public final class PortConfigurationCardGameTests {
     var target = port(helper, 4, PortKind.FLUID_INPUT);
     var energy = port(helper, 6, PortKind.ENERGY_OUTPUT);
     var player = player(helper, 2);
-    target.configureInputGroup(4, target.groupRevision());
-    target.setAutoIoEnabled(Direction.SOUTH, true);
-    helper.assertValueEqual(output.autoIoMask(), 63, "Fresh item output should enable all faces");
+    target.resources().configureInputGroup(4, target.resources().groupRevision());
+    target.resources().setAutoIoEnabled(Direction.SOUTH, true);
+    helper.assertValueEqual(output.resources().autoIoMask(), 63, "Fresh item output should enable all faces");
     for (var face : Direction.values()) {
-      output.setAutoIoEnabled(face, false);
+      output.resources().setAutoIoEnabled(face, false);
     }
     click(player, output, true);
     var contents = player.getMainHandItem().get(MachineDataComponents.CONFIGURATION_CARD.get());
@@ -82,17 +84,18 @@ public final class PortConfigurationCardGameTests {
         contents,
         "Unsupported energy copy replaced existing card data");
     click(player, energy, false);
-    helper.assertValueEqual(energy.autoIoMask(), 63, "Energy directions must remain fixed");
+    helper.assertValueEqual(energy.resources().autoIoMask(), 63, "Energy directions must remain fixed");
     click(player, target, false);
-    helper.assertValueEqual(target.autoIoMask(), 0, "Explicit zero should clear previously enabled faces");
-    helper.assertValueEqual(target.inputGroup(), 4, "Output source has no input group");
+    helper.assertValueEqual(target.resources().autoIoMask(), 0, "Explicit zero should clear previously enabled faces");
+    helper.assertValueEqual(target.resources().inputGroup(), 4, "Output source has no input group");
     if (Mods.MEKANISM.isLoaded()) {
       var chemical = port(helper, 8, PortKind.CHEMICAL_INPUT);
-      target.setAutoIoEnabled(Direction.NORTH, true);
+      target.resources().setAutoIoEnabled(Direction.NORTH, true);
       click(player, target, true);
       click(player, chemical, false);
       helper.assertTrue(
-          chemical.inputGroup() == 4 && chemical.autoIoMask() == target.autoIoMask(),
+          chemical.resources().inputGroup() == 4
+              && chemical.resources().autoIoMask() == target.resources().autoIoMask(),
           "Chemical input did not retain the existing fluid-group compatibility and faces");
     }
     helper.succeed();
@@ -112,21 +115,21 @@ public final class PortConfigurationCardGameTests {
         networkPos,
         MachineRegistries.NETWORK_PORTS.get("me_item_input_bus").get().defaultBlockState());
     var network = (MachinePortBlockEntity) level.getBlockEntity(networkPos);
-    ordinary.configureInputGroup(3, ordinary.groupRevision());
-    ordinary.setAutoIoEnabled(Direction.UP, false);
+    ordinary.resources().configureInputGroup(3, ordinary.resources().groupRevision());
+    ordinary.resources().setAutoIoEnabled(Direction.UP, false);
     var player = player(helper, 3);
     click(player, ordinary, true);
     click(player, network, false);
     helper.assertTrue(
-        network.inputGroup() == 3 && network.autoIoMask() == 0,
+        network.resources().inputGroup() == 3 && network.resources().autoIoMask() == 0,
         "Network input should accept the group from an ordinary input");
-    network.configureInputGroup(5, network.groupRevision());
-    target.setAutoIoEnabled(Direction.DOWN, false);
-    int oldMask = target.autoIoMask();
+    network.resources().configureInputGroup(5, network.resources().groupRevision());
+    target.resources().setAutoIoEnabled(Direction.DOWN, false);
+    int oldMask = target.resources().autoIoMask();
     click(player, network, true);
     click(player, target, false);
     helper.assertTrue(
-        target.inputGroup() == 5 && target.autoIoMask() == oldMask,
+        target.resources().inputGroup() == 5 && target.resources().autoIoMask() == oldMask,
         "Group-only card should preserve the target's faces");
     helper.succeed();
   }

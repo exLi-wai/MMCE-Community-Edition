@@ -85,9 +85,7 @@ final class AssemblyCreativePlacement {
           new CreativePlacement(
               snapshot(level, position, before),
               after,
-              displacedItems(level, position, before, after)
-          )
-      );
+              displacedItems(level, position, before, after)));
     }
 
     if (placements.isEmpty()) {
@@ -129,8 +127,7 @@ final class AssemblyCreativePlacement {
             placement.position(),
             placement.before().getState(),
             placement.after(),
-            Block.UPDATE_CLIENTS
-        );
+            Block.UPDATE_CLIENTS);
         level.updateNeighborsAt(placement.position(), placement.after().getBlock());
       }
     } finally {
@@ -146,7 +143,7 @@ final class AssemblyCreativePlacement {
       boolean nativePort = state.getBlock().getClass() == MachinePortBlock.class
           && entity != null
           && entity.getClass() == MachinePortBlockEntity.class
-          && !((MachinePortBlockEntity) entity).resourceTransactionInProgress();
+          && !((MachinePortBlockEntity) entity).resources().resourceTransactionInProgress();
       boolean nativeCasing = state.getBlock().getClass() == MachineCasingBlock.class
           && entity instanceof MachineCasingBlockEntity;
       // Unknown removal hooks (including vanilla containers) can drop items or
@@ -197,7 +194,7 @@ final class AssemblyCreativePlacement {
       return List.of();
     }
     var stacks = new ArrayList<ItemStack>();
-    var inventory = port.inventory();
+    var inventory = port.resources().inventory();
     for (int slot = 0; slot < inventory.getSlots(); slot++) {
       var stack = inventory.getStackInSlot(slot);
       if (!stack.isEmpty()) {

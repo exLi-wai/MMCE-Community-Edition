@@ -15,6 +15,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import it.unimi.dsi.fastutil.ints.IntSet;
 
 class DynamicStructureMatcherTest {
   private static final BlockPos ORIGIN = new BlockPos(10, 40, 10);
@@ -100,7 +101,7 @@ class DynamicStructureMatcherTest {
     var world = new HashMap<>(expanded(definition, 1));
     var matcher = match(definition, world, 1, null);
     world.put(ORIGIN.offset(0, 0, 2), PortKind.ITEM_INPUT);
-    matcher.invalidate(it.unimi.dsi.fastutil.ints.IntSet.of(0));
+    matcher.invalidate(IntSet.of(0));
     var watched = new HashSet<BlockPos>();
     while (!matcher.complete()) {
       assertEquals(1, matcher.advance(1, (segment, position, contents) -> {
@@ -120,7 +121,7 @@ class DynamicStructureMatcherTest {
     var definition = definition(3, false, 2);
     var world = new HashMap<>(expanded(definition, 2));
     var matcher = match(definition, world, 1, null);
-    matcher.invalidate(it.unimi.dsi.fastutil.ints.IntSet.of(1));
+    matcher.invalidate(IntSet.of(1));
     // START transition, then the first body part: invalidate that already-read
     // part.
     for (int i = 0; i < 2; i++) {
@@ -128,7 +129,7 @@ class DynamicStructureMatcherTest {
       }, (position, part, rule, inverse) -> CheckResult.MATCH);
     }
     world.remove(ORIGIN.offset(4, 0, 1));
-    matcher.invalidate(it.unimi.dsi.fastutil.ints.IntSet.of(1));
+    matcher.invalidate(IntSet.of(1));
     while (!matcher.complete()) {
       matcher.advance(
           1,
@@ -145,7 +146,7 @@ class DynamicStructureMatcherTest {
     var definition = definition(1, false, 65);
     var world = expanded(definition, 1);
     var matcher = match(definition, world, 64, null);
-    matcher.invalidate(it.unimi.dsi.fastutil.ints.IntSet.of(64));
+    matcher.invalidate(IntSet.of(64));
     while (!matcher.complete()) {
       matcher.advance(
           1,

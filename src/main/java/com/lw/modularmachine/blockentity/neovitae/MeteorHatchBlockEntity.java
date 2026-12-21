@@ -27,7 +27,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 public final class MeteorHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, TickingRecipeHatchBlock.ServerTicking, MeteorPort {
-  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
+  private final MachineColorState colorState = addComponent(new MachineColorState(this));
   private static final String LAUNCH = "meteor_launch";
   private Launch launch;
   private boolean reserved;

@@ -7,6 +7,8 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import it.unimi.dsi.fastutil.ints.IntIterator;
+import java.util.Collections;
 
 /**
  * Internal per-group startup exclusions. A rejected rank watches one sufficient
@@ -152,7 +154,7 @@ final class RecipeSearchFailureLedger {
     private final Iterator<ItemResourceKey> newKeys;
     private final BitSet dirty = new BitSet();
     private final BitSet lost = new BitSet();
-    private it.unimi.dsi.fastutil.ints.IntIterator losing;
+    private IntIterator losing;
     private List<StartupItemIndex.Threshold> thresholds = List.of();
     private int cursor;
     private int end;
@@ -170,7 +172,7 @@ final class RecipeSearchFailureLedger {
       this.inputs = inputs;
       next = previous;
       oldKeys = changedKeys == null ? previous.inputs.keySet().iterator() : changedKeys.iterator();
-      newKeys = changedKeys == null ? inputs.keySet().iterator() : java.util.Collections.emptyIterator();
+      newKeys = changedKeys == null ? inputs.keySet().iterator() : Collections.emptyIterator();
     }
 
     int advance(int budget) {

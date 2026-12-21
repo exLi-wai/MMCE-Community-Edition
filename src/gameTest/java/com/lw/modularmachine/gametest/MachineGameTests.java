@@ -57,13 +57,13 @@ public final class MachineGameTests {
       controller.loadWithComponents(saved, helper.getLevel().registryAccess());
       var source = input(helper, controller);
       var target = output(helper, controller);
-      source.energy().receiveEnergy(128, false);
+      source.resources().energy().receiveEnergy(128, false);
       controller.serverTick();
       controller.serverTick();
       helper.assertTrue(
           controller.successfulTransfers() == Long.MAX_VALUE
-              && source.energy().stored() == 0
-              && target.energy().stored() == 128,
+              && source.resources().energy().stored() == 0
+              && target.resources().energy().stored() == 128,
           "Telemetry overflow broke or duplicated a successful transfer");
       helper.succeed();
     });
@@ -84,15 +84,17 @@ public final class MachineGameTests {
       helper.assertTrue(
           helper.getLevel().getDirectSignalTo(controller.getBlockPos()) > 0,
           "Test lever did not supply strong power");
-      source.energy().receiveEnergy(128, false);
+      source.resources().energy().receiveEnergy(128, false);
       controller.serverTick();
       helper.assertTrue(
-          !controller.canCommitProduction() && source.energy().stored() == 128 && target.energy().stored() == 0,
+          !controller.canCommitProduction()
+              && source.resources().energy().stored() == 128
+              && target.resources().energy().stored() == 0,
           "Redstone pause consumed/produced");
       helper.getLevel().setBlockAndUpdate(lever, Blocks.AIR.defaultBlockState());
       helper.runAfterDelay(6, () -> {
         helper.assertTrue(
-            controller.canCommitProduction() && target.energy().stored() == 128,
+            controller.canCommitProduction() && target.resources().energy().stored() == 128,
             "Removing strong power did not resume");
         helper.succeed();
       });
@@ -106,15 +108,19 @@ public final class MachineGameTests {
     for (var block : MachineRegistries.PORTS.values()) {
       helper.getLevel().setBlockAndUpdate(pos, block.get().defaultBlockState());
       var port = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(pos);
-      switch (port.kind().resource().name()) {
+      switch (port.resources().kind().resource().name()) {
         case "ITEM" -> {
           var cap = helper.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, pos, Direction.UP);
-          helper.assertTrue(cap != null && cap.getSlots() == port.tier().capacity(), "Wrong item tier capability");
-          helper.assertTrue(port.inventory().getSlots() == port.tier().capacity(), "Wrong tier slot count");
+          helper.assertTrue(
+              cap != null && cap.getSlots() == port.resources().tier().capacity(),
+              "Wrong item tier capability");
+          helper.assertTrue(
+              port.resources().inventory().getSlots() == port.resources().tier().capacity(),
+              "Wrong tier slot count");
           ItemStack stack = new ItemStack(Items.DIAMOND, 2);
-          if (port.kind().isInput()) {
+          if (port.resources().kind().isInput()) {
             helper.assertTrue(
-                cap.insertItem(0, stack, true).isEmpty() && port.inventory().getStackInSlot(0).isEmpty(),
+                cap.insertItem(0, stack, true).isEmpty() && port.resources().inventory().getStackInSlot(0).isEmpty(),
                 "Input simulation mutated items");
           } else {
             helper.assertTrue(cap.insertItem(0, stack, false).getCount() == 2, "Output accepted external insertion");
@@ -123,24 +129,26 @@ public final class MachineGameTests {
         case "FLUID" -> {
           var cap = helper.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, pos, Direction.UP);
           helper.assertTrue(
-              cap != null && cap.getTankCapacity(0) == port.tier().capacity(),
+              cap != null && cap.getTankCapacity(0) == port.resources().tier().capacity(),
               "Wrong fluid tier capability");
-          int expected = port.kind().isInput() ? 20 : 0;
+          int expected = port.resources().kind().isInput() ? 20 : 0;
           helper.assertTrue(
               cap.fill(new FluidStack(Fluids.WATER, 20), IFluidHandler.FluidAction.SIMULATE) == expected
-                  && port.fluidTank().getFluidAmount() == 0,
+                  && port.resources().fluidTank().getFluidAmount() == 0,
               "Fluid direction/simulation failed");
         }
         case "ENERGY" -> {
           var cap = helper.getLevel().getCapability(Capabilities.EnergyStorage.BLOCK, pos, Direction.UP);
           helper.assertTrue(
-              cap != null && port.energy().capacity() == port.tier().capacity(),
+              cap != null && port.resources().energy().capacity() == port.resources().tier().capacity(),
               "Wrong energy tier capability");
           helper.assertTrue(
-              cap.canReceive() == port.kind().isInput() && cap.canExtract() != port.kind().isInput(),
+              cap.canReceive() == port.resources().kind().isInput()
+                  && cap.canExtract() != port.resources().kind().isInput(),
               "Wrong energy direction");
           helper.assertTrue(
-              cap.receiveEnergy(128, true) == (port.kind().isInput() ? 128 : 0) && port.energy().stored() == 0,
+              cap.receiveEnergy(128, true) == (port.resources().kind().isInput() ? 128 : 0)
+                  && port.resources().energy().stored() == 0,
               "Energy simulation mutated storage");
         }
       }
@@ -181,7 +189,7 @@ public final class MachineGameTests {
       helper.assertTrue(controller.canCommitProduction(), "Initial pattern did not form");
       var source = input(helper, controller);
       var target = output(helper, controller);
-      source.energy().receiveEnergy(128, false);
+      source.resources().energy().receiveEnergy(128, false);
       var snapshot = StructureService.definitionsSnapshot();
       var old = controller.registration();
       try {
@@ -193,7 +201,7 @@ public final class MachineGameTests {
         helper.assertTrue(!old.canCommit(helper.getLevel()), "Old generation remained authoritative");
         controller.serverTick();
         helper.assertTrue(
-            source.energy().stored() == 128 && target.energy().stored() == 0,
+            source.resources().energy().stored() == 128 && target.resources().energy().stored() == 0,
             "Missing definition produced");
       } finally {
         StructureService.replaceDefinitions(snapshot);
@@ -205,7 +213,7 @@ public final class MachineGameTests {
       helper.runAfterDelay(8, () -> {
         helper.assertTrue(controller.canCommitProduction(), "Reload did not reconfirm");
         helper.assertTrue(
-            source.energy().stored() == 0 && target.energy().stored() == 128,
+            source.resources().energy().stored() == 0 && target.resources().energy().stored() == 128,
             "Reload did not resume exactly once");
         helper.succeed();
       });
@@ -269,8 +277,9 @@ public final class MachineGameTests {
             controller.registration().pattern.energyOutputPosition()
                 .equals(controller.getBlockPos().offset(expectedOutputs[i])),
             "Output rotation differs from legacy geometry");
-        helper
-            .assertTrue(input(helper, controller).energy().receiveEnergy(128, false) == 128, "Could not supply input");
+        helper.assertTrue(
+            input(helper, controller).resources().energy().receiveEnergy(128, false) == 128,
+            "Could not supply input");
       }
     });
     helper.runAfterDelay(20, () -> {
@@ -280,7 +289,8 @@ public final class MachineGameTests {
             "Rotation did not form: " + controller.statusMessage().getString());
         helper.assertTrue(controller.fullScan().state() == VerificationState.CONFIRMED, "Incremental/full mismatch");
         helper.assertTrue(
-            input(helper, controller).energy().stored() == 0 && output(helper, controller).energy().stored() == 128,
+            input(helper, controller).resources().energy().stored() == 0
+                && output(helper, controller).resources().energy().stored() == 128,
             "Energy not conserved");
         helper.assertTrue(controller.successfulTransfers() == 1, "Unexpected duplicate production");
       }
@@ -296,7 +306,7 @@ public final class MachineGameTests {
       var source = input(helper, controller);
       var target = output(helper, controller);
       long bindings = controller.bindingRebuilds();
-      source.energy().receiveEnergy(128, false);
+      source.resources().energy().receiveEnergy(128, false);
       helper.assertTrue(controller.canCommitProduction(), "Plain resource change incorrectly dirtied structure");
       BlockPos bad = controller.registration().pattern.position(0);
       BlockState expected = helper.getLevel().getBlockState(bad);
@@ -305,7 +315,9 @@ public final class MachineGameTests {
           controller.verificationState() == VerificationState.PENDING,
           "Block write did not immediately revoke proof");
       controller.serverTick();
-      helper.assertTrue(source.energy().stored() == 128 && target.energy().stored() == 0, "Pending produced");
+      helper.assertTrue(
+          source.resources().energy().stored() == 128 && target.resources().energy().stored() == 0,
+          "Pending produced");
       helper.runAfterDelay(5, () -> {
         helper.assertTrue(
             controller.verificationFailure() == VerificationFailure.MISMATCH,
@@ -321,7 +333,7 @@ public final class MachineGameTests {
         helper.runAfterDelay(8, () -> {
           helper.assertTrue(controller.canCommitProduction(), "Repair failed");
           helper.assertTrue(
-              source.energy().stored() == 0 && target.energy().stored() == 128,
+              source.resources().energy().stored() == 0 && target.resources().energy().stored() == 128,
               "Repair did not resume exactly once");
           helper.assertTrue(controller.bindingRebuilds() == bindings, "Unchanged ports were unnecessarily rebound");
           helper.succeed();
@@ -347,13 +359,15 @@ public final class MachineGameTests {
     controller.bindMachine(ResourceLocation.fromNamespaceAndPath("mmcece", "test_energy_field"));
     helper.runAfterDelay(7, () -> {
       helper.assertTrue(controller.verificationState() == VerificationState.INVALID, "Empty field should fail");
-      source.energy().receiveEnergy(1, false);
+      source.resources().energy().receiveEnergy(1, false);
       helper.assertTrue(
           controller.verificationState() == VerificationState.PENDING,
           "Declared resource dependency did not invalidate");
       helper.runAfterDelay(6, () -> {
         helper.assertTrue(controller.canCommitProduction(), "Field did not confirm");
-        helper.assertTrue(source.energy().transferExactTo(target.energy(), 1), "Could not drain test field");
+        helper.assertTrue(
+            source.resources().energy().transferExactTo(target.resources().energy(), 1),
+            "Could not drain test field");
         helper.assertTrue(!controller.canCommitProduction(), "Field change retained production permission");
         helper.runAfterDelay(6, () -> {
           helper.assertTrue(controller.verificationFailure() == VerificationFailure.MISMATCH, "Field mismatch missing");
@@ -369,7 +383,7 @@ public final class MachineGameTests {
     helper.runAfterDelay(10, () -> {
       var source = input(helper, controller);
       var target = output(helper, controller);
-      source.energy().receiveEnergy(128, false);
+      source.resources().energy().receiveEnergy(128, false);
       BlockPos bad = controller.registration().pattern.position(0);
       var chunk = helper.getLevel().getChunkAt(bad);
       chunk.getSection(chunk.getSectionIndex(bad.getY()))
@@ -379,7 +393,7 @@ public final class MachineGameTests {
           controller.verificationState() == VerificationState.INVALID,
           "Conservative production guard missed untracked write");
       helper.assertTrue(
-          source.energy().stored() == 128 && target.energy().stored() == 0,
+          source.resources().energy().stored() == 128 && target.resources().energy().stored() == 0,
           "Untracked broken structure produced");
       helper.succeed();
     });
@@ -393,7 +407,7 @@ public final class MachineGameTests {
     var port = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(pos);
     ItemStack diamonds = new ItemStack(Items.DIAMOND, 5);
     diamonds.set(DataComponents.CUSTOM_NAME, Component.literal("preserved"));
-    port.inventory().setStackInSlot(0, diamonds);
+    port.resources().inventory().setStackInSlot(0, diamonds);
     port.setMachineColor(0x38A6D2);
     IItemHandler capability = helper.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, pos, Direction.UP);
     helper.assertTrue(capability != null, "Item capability not registered");
@@ -401,7 +415,8 @@ public final class MachineGameTests {
         !capability.insertItem(0, new ItemStack(Items.DIAMOND), true).isEmpty(),
         "Output allowed external insert");
     helper.assertTrue(
-        capability.extractItem(0, 1, true).getCount() == 1 && port.inventory().getStackInSlot(0).getCount() == 5,
+        capability.extractItem(0, 1, true).getCount() == 1
+            && port.resources().inventory().getStackInSlot(0).getCount() == 5,
         "Simulation mutated output");
     var drops = Block.getDrops(port.getBlockState(), helper.getLevel(), pos, port);
     helper.assertTrue(

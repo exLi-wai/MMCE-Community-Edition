@@ -368,15 +368,19 @@ public final class KeyedRecipeExecution {
 
     private Port portAt(BlockPos position) {
       var chunk = source.level().getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
-      if (chunk == null
-          || !captureBlocks.contains(chunk.getBlockState(position).getBlock())
-          || !(chunk.getBlockEntity(position) instanceof KeyedResourcePort port)) {
+      if (chunk == null || !captureBlocks.contains(chunk.getBlockState(position).getBlock())) {
+        return null;
+      }
+      var entity = chunk.getBlockEntity(position);
+      var port = entity instanceof KeyedResourcePort.Host host ? host
+          .keyedPort() : entity instanceof KeyedResourcePort local ? local : null;
+      if (port == null) {
         return null;
       }
       return new Port(
           port,
           port.resourceAddress(),
-          new java.util.HashSet<>(Set.of(source.componentSelector(position))));
+          new HashSet<>(Set.of(source.componentSelector(position))));
     }
 
     private void capturePort() {
@@ -814,7 +818,7 @@ public final class KeyedRecipeExecution {
 
   record Port(KeyedResourcePort hatch, Object address, Set<String> selectors) {
     Port(KeyedResourcePort hatch, Object address) {
-      this(hatch, address, new java.util.HashSet<>(Set.of("")));
+      this(hatch, address, new HashSet<>(Set.of("")));
     }
     boolean physicalRoomFullyAllocated(long reserved) {
       return address == hatch.resourceAddress() && reserved == hatch.totalSpace();

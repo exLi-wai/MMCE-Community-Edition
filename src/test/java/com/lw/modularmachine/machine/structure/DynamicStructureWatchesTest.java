@@ -7,6 +7,7 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.BitSet;
 
 class DynamicStructureWatchesTest {
   @Test
@@ -22,7 +23,7 @@ class DynamicStructureWatchesTest {
     assertEquals(Set.of(), watches.affected(boundary, true));
     var removedSections = new HashSet<Long>();
     var removedChunks = new HashSet<Long>();
-    var dirty = new java.util.BitSet();
+    var dirty = new BitSet();
     dirty.set(0);
     watches.invalidate(dirty);
     while (!watches.ready()) {

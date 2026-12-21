@@ -38,7 +38,7 @@ public final class NetworkPortMenu extends PlayerInventoryMenu {
   }
 
   public NetworkPortMenu(int id, Inventory inventory, NetworkPortBlockEntity port) {
-    super(MachineRegistries.NETWORK_PORT_MENU.get(), id, inventory, port.kind().isInput() ? 123 : 113);
+    super(MachineRegistries.NETWORK_PORT_MENU.get(), id, inventory, port.resources().kind().isInput() ? 123 : 113);
     this.port = port;
   }
 
@@ -53,8 +53,8 @@ public final class NetworkPortMenu extends PlayerInventoryMenu {
   public void acceptStatus(NetworkPortPayloads.Status value) {
     if (value.containerId() == containerId
         && value.position().equals(port.getBlockPos())
-        && value.snapshot().resource() == port.kind().resource()
-        && value.snapshot().input() == port.kind().isInput()
+        && value.snapshot().resource() == port.resources().kind().resource()
+        && value.snapshot().input() == port.resources().kind().isInput()
         && (status == null || status.session().equals(value.session()) && value.sequence() > status.sequence())) {
       status = value;
     }
@@ -78,7 +78,7 @@ public final class NetworkPortMenu extends PlayerInventoryMenu {
     if (currentAction(player, action.containerId(), action.position(), action.session(), action.revision())) {
       switch (action.operation()) {
         case SELECT_CARRIED -> port.sampleConfiguration(getCarried().copy()).ifPresent(resource -> {
-          if (resource.kind() == port.kind().resource()) {
+          if (resource.kind() == port.resources().kind().resource()) {
             port.configure(action.slot(), resource, action.amount(), action.revision());
           }
         });
@@ -117,7 +117,7 @@ public final class NetworkPortMenu extends PlayerInventoryMenu {
 
   public void apply(ServerPlayer player, NetworkPortPayloads.GhostAction action) {
     if (currentAction(player, action.containerId(), action.position(), action.session(), action.revision())
-        && action.resource().kind() == port.kind().resource()) {
+        && action.resource().kind() == port.resources().kind().resource()) {
       int amount = Math.max(1, port.snapshot().rows().get(action.slot()).target());
       port.configure(action.slot(), action.resource(), amount, action.revision());
     }
@@ -154,7 +154,7 @@ public final class NetworkPortMenu extends PlayerInventoryMenu {
     if (currentAction(player, action.containerId(), action.position(), action.session(), action.revision())) {
       var plan = MachineRecipeService.definition(player.serverLevel().getServer(), action.recipeId())
           .filter(recipe -> recipe.scriptOptions().loadJei())
-          .map(recipe -> NetworkPortRecipePlan.forRecipe(recipe, port.kind().resource())).orElse(null);
+          .map(recipe -> NetworkPortRecipePlan.forRecipe(recipe, port.resources().kind().resource())).orElse(null);
       if (plan == null
           || plan.error() != NetworkPortRecipePlan.Error.NONE
           || !plan.targets().equals(action.previewTargets())) {
@@ -182,7 +182,7 @@ public final class NetworkPortMenu extends PlayerInventoryMenu {
   }
 
   private boolean canEdit(Player player) {
-    return port.kind().isInput()
+    return port.resources().kind().isInput()
         && stillValid(player)
         && !player.isSpectator()
         && player.mayBuild()
@@ -192,12 +192,12 @@ public final class NetworkPortMenu extends PlayerInventoryMenu {
 
   @Override
   public boolean stillValid(Player player) {
-    return !port.isRemoved() && port.schemaSupported() && PlayerInventorySlots.withinReach(player, port);
+    return !port.isRemoved() && port.resources().schemaSupported() && PlayerInventorySlots.withinReach(player, port);
   }
 
   @Override
   public void broadcastChanges() {
-    if (port.resourceTransactionInProgress()) {
+    if (port.resources().resourceTransactionInProgress()) {
       return;
     }
     super.broadcastChanges();

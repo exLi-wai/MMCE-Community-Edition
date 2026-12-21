@@ -1,6 +1,6 @@
 package com.lw.modularmachine.blockentity.mmcece.controller;
 
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.registry.MachineDataComponents;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.FactoryRunResourceResult;
@@ -596,10 +596,10 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
   }
 
   @Override
-  public void wakeRecipeSearch(MachinePortBlockEntity port) {
+  public void wakeRecipeSearch(ResourcePortHost port) {
     if (components.loaded()) {
       searchCoordinator.wakeRetries(port);
-      if (!port.kind().isInput()) {
+      if (!port.resources().kind().isInput()) {
         runCoordinator.wakeOutputs();
       }
     }

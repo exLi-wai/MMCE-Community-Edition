@@ -14,13 +14,14 @@ import static com.lw.modularmachine.network.machine.MachinePayloads.FactoryStatu
 import static com.lw.modularmachine.network.machine.MachinePayloads.PROTOCOL_VERSION;
 import static com.lw.modularmachine.network.machine.MachinePayloads.RESOURCE_PROTOCOL_VERSION;
 import static com.lw.modularmachine.network.machine.MachinePayloads.ResourcePortStatusPayload;
+import java.util.List;
 
 /** Server snapshots for resource ports and factory status. */
 final class MachineStatusSnapshots {
   private MachineStatusSnapshots() {
   }
 
-  static FactoryStatusPayload factoryStatus(FactoryControllerBlockEntity factory, int initialSize, java.util.List<FactoryStatusThread> threads) {
+  static FactoryStatusPayload factoryStatus(FactoryControllerBlockEntity factory, int initialSize, List<FactoryStatusThread> threads) {
     var performance = factory.performance();
     return new FactoryStatusPayload(
         PROTOCOL_VERSION,
@@ -59,19 +60,20 @@ final class MachineStatusSnapshots {
   }
 
   static ResourcePortStatusPayload resourceStatus(MachinePortBlockEntity port) {
-    var fluid = port.kind().resource() == ResourceType.FLUID ? port.fluidTank().getFluid().copy() : FluidStack.EMPTY;
-    var chemical = port.kind().resource() == ResourceType.CHEMICAL ? port.chemicalTank()
+    var fluid = port.resources().kind().resource() == ResourceType.FLUID ? port.resources().fluidTank().getFluid()
+        .copy() : FluidStack.EMPTY;
+    var chemical = port.resources().kind().resource() == ResourceType.CHEMICAL ? port.resources().chemicalTank()
         .getStack() : ChemicalStackData.EMPTY;
-    long amount = PortResourceAccess.require(port.kind().resource()).amount().read(port, 0);
-    long capacity = PortResourceAccess.require(port.kind().resource()).capacity().read(port, 0);
+    long amount = PortResourceAccess.require(port.resources().kind().resource()).amount().read(port, 0);
+    long capacity = PortResourceAccess.require(port.resources().kind().resource()).capacity().read(port, 0);
     return new ResourcePortStatusPayload(
         RESOURCE_PROTOCOL_VERSION,
         port.getBlockPos(),
-        port.kind(),
-        port.tier().name(),
+        port.resources().kind(),
+        port.resources().tier().name(),
         amount,
         capacity,
-        port.kind().resource() == ResourceType.ENERGY ? port.energy().transferLimit() : 0,
+        port.resources().kind().resource() == ResourceType.ENERGY ? port.resources().energy().transferLimit() : 0,
         fluid,
         chemical);
   }

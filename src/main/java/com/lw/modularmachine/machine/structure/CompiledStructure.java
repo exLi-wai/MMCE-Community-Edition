@@ -12,7 +12,7 @@ import com.lw.modularmachine.block.ae2.PatternMirrorBlock;
 import com.lw.modularmachine.block.StatedMachineComponentBlock;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
@@ -475,10 +475,10 @@ public final class CompiledStructure {
     // These are the same entity/schema fences for base and replacement matches.
     // Discovery and business behavior remain with each component's owner.
     if (state.getBlock() instanceof MachinePortBlock block) {
-      if (!(entityAt.get() instanceof MachinePortBlockEntity port)) {
+      if (!(entityAt.get() instanceof ResourcePortHost port)) {
         return CheckResult.UNAVAILABLE;
       }
-      if (port.kind() != block.kind() || !port.schemaSupported()) {
+      if (port.resources().kind() != block.kind() || !port.resources().schemaSupported()) {
         return CheckResult.UNSUPPORTED;
       }
       return part.field() == null || part.field().matches(port) ? CheckResult.MATCH : CheckResult.MISMATCH;

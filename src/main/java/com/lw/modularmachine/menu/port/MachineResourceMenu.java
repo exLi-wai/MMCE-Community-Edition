@@ -48,7 +48,7 @@ public final class MachineResourceMenu extends PlayerInventoryMenu implements Po
   }
 
   public void acceptStatus(MachinePayloads.ResourcePortStatusPayload status) {
-    if (status.position().equals(port.getBlockPos()) && status.kind() == port.kind()) {
+    if (status.position().equals(port.getBlockPos()) && status.kind() == port.resources().kind()) {
       this.status = status;
     }
   }
@@ -59,7 +59,7 @@ public final class MachineResourceMenu extends PlayerInventoryMenu implements Po
 
   @Override
   public boolean stillValid(Player player) {
-    return !port.isRemoved() && port.schemaSupported() && PlayerInventorySlots.withinReach(player, port);
+    return !port.isRemoved() && port.resources().schemaSupported() && PlayerInventorySlots.withinReach(player, port);
   }
 
   @Override

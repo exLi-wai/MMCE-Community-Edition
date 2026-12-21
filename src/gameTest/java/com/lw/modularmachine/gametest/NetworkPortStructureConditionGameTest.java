@@ -47,6 +47,21 @@ public final class NetworkPortStructureConditionGameTest {
     var port = (NetworkPortBlockEntity) level.getBlockEntity(portPosition);
     var stone = new NetworkPortResource.Item(new ItemStack(Items.STONE));
     helper.assertTrue(port.configure(0, stone, 1, port.configRevision()), "Initial network configuration was rejected");
+    var saved = port.saveWithoutMetadata(level.registryAccess());
+    var partial = saved.copy();
+    partial.remove("network_port");
+    partial.getCompound("mmcece").putInt("schema", Integer.MAX_VALUE);
+    boolean rejected = false;
+    try {
+      port.resources().restore(partial, level.registryAccess());
+    } catch (IllegalStateException expected) {
+      rejected = true;
+    }
+    helper.assertTrue(
+        rejected
+            && saved.getCompound("mmcece")
+                .equals(port.saveWithoutMetadata(level.registryAccess()).getCompound("mmcece")),
+        "Partial component load bypassed the network port's save envelope");
     var condition = new StructureScriptChecks.Condition(null, null, context -> {
       var data = context.blockData();
       var config = data.getCompound("network_port").getList("config", Tag.TAG_COMPOUND);
@@ -120,9 +135,9 @@ public final class NetworkPortStructureConditionGameTest {
         .thenWaitUntil(
             () -> helper.assertTrue(controller.canCommitProduction(), "Restored network configuration did not re-form"))
         .thenExecute(() -> {
-          var contents = NonNullList.withSize(port.inventory().getSlots(), ItemStack.EMPTY);
+          var contents = NonNullList.withSize(port.resources().inventory().getSlots(), ItemStack.EMPTY);
           contents.set(0, new ItemStack(Items.STONE));
-          try (var lease = port.acquireItemStart(port.resourceRevision())) {
+          try (var lease = port.resources().acquireItemStart(port.resources().resourceRevision())) {
             helper.assertTrue(controller.canCommitProduction(), "Acquiring a resource lease revoked the proof");
             lease.replacePrepared(contents);
             helper.assertTrue(

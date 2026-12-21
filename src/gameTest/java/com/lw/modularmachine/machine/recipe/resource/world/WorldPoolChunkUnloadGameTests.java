@@ -265,8 +265,8 @@ public final class WorldPoolChunkUnloadGameTests {
       helper.assertTrue(
           sourceData.getSpiritus(SpiritusType.RAW) == 7
               && owner.runningRecipe().isEmpty()
-              && input.inventory().getStackInSlot(0).isEmpty()
-              && output.inventory().getStackInSlot(0).isEmpty(),
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && output.resources().inventory().getStackInSlot(0).isEmpty(),
           "An unloaded-source rejection must preserve its entire seven-unit pool and install no native run/output");
     }
 
@@ -293,7 +293,7 @@ public final class WorldPoolChunkUnloadGameTests {
     }
 
     private void startFresh() {
-      input.inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
+      input.resources().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
       try (var search = RecipeSearch.begin(owner).orElseThrow()) {
         RecipeSearch.Result result = search.advance(65_536);
         for (int visit = 0; visit < 32 && result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED; visit++) {
@@ -309,7 +309,7 @@ public final class WorldPoolChunkUnloadGameTests {
       }
       helper.assertTrue(
           sourceData.getSpiritus(SpiritusType.RAW) == 0
-              && input.inventory().getStackInSlot(0).isEmpty()
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
               && owner.runningRecipe().isPresent(),
           "The fresh paid run consumes exactly seven Will and one native item once");
     }
@@ -319,13 +319,13 @@ public final class WorldPoolChunkUnloadGameTests {
       helper.assertTrue(
           owner.runningRecipe().isEmpty()
               && sourceData.getSpiritus(SpiritusType.RAW) == 0
-              && input.inventory().getStackInSlot(0).isEmpty()
-              && output.inventory().getStackInSlot(0).is(Items.DIAMOND)
-              && output.inventory().getStackInSlot(0).getCount() == 1,
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && output.resources().inventory().getStackInSlot(0).is(Items.DIAMOND)
+              && output.resources().inventory().getStackInSlot(0).getCount() == 1,
           "The fresh run must finish once, preserve its complete payment and never replay output after reload");
-      for (int slot = 1; slot < output.inventory().getSlots(); slot++) {
+      for (int slot = 1; slot < output.resources().inventory().getSlots(); slot++) {
         helper.assertTrue(
-            output.inventory().getStackInSlot(slot).isEmpty(),
+            output.resources().inventory().getStackInSlot(slot).isEmpty(),
             "A repeated output cannot hide in another real output slot");
       }
       for (var type : SpiritusType.values()) {
@@ -377,8 +377,8 @@ public final class WorldPoolChunkUnloadGameTests {
       owner.setRemoved();
       for (var position : placed) {
         if (level.getBlockEntity(position) instanceof MachinePortBlockEntity port) {
-          for (int slot = 0; slot < port.inventory().getSlots(); slot++) {
-            port.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+          for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
+            port.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
           }
         }
         level.removeBlock(position, false);

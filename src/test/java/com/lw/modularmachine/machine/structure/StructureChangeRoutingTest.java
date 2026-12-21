@@ -9,6 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.Set;
 
 class StructureChangeRoutingTest {
   private static CompiledStructure enclosingPattern(BlockPos origin) {
@@ -60,7 +61,7 @@ class StructureChangeRoutingTest {
         (position, part, rule, inverse) -> position.equals(origin.west()) ? CheckResult.MATCH : CheckResult.MISMATCH);
     assertTrue(matcher.matched());
     assertEquals(
-        java.util.Set.of(),
+        Set.of(),
         watches.affected(origin, false),
         "The reserved owner anchor is not a repeated-component dependency");
     if (StructureChangeRouter.observesDynamicChange(origin, origin)) {

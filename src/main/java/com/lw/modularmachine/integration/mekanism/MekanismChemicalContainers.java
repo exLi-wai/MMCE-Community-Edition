@@ -40,9 +40,9 @@ final class MekanismChemicalContainers {
     ServerThreadGuard.require(level, "Chemical container interaction");
     if (player.level() != level
         || !current(port)
-        || !port.schemaSupported()
-        || port.kind().resource() != ResourceType.CHEMICAL
-        || port.chemicalStartInProgress()
+        || !port.resources().schemaSupported()
+        || port.resources().kind().resource() != ResourceType.CHEMICAL
+        || port.resources().chemicalStartInProgress()
         || player.distanceToSqr(Vec3.atCenterOf(port.getBlockPos())) > 64) {
       return false;
     }
@@ -50,7 +50,7 @@ final class MekanismChemicalContainers {
     if (original.isEmpty() || original.getCount() != 1) {
       return false;
     }
-    long revision = port.resourceRevision();
+    long revision = port.resources().resourceRevision();
     var before = original.copy();
     var prepared = before.copy();
     var handler = Capabilities.CHEMICAL.getCapability(prepared);
@@ -65,7 +65,7 @@ final class MekanismChemicalContainers {
       if (contained.isEmpty()) {
         continue;
       }
-      long accepted = port.chemicalTank().fill(MekanismChemicalStacks.data(contained), true);
+      long accepted = port.resources().chemicalTank().fill(MekanismChemicalStacks.data(contained), true);
       if (accepted == 0) {
         continue;
       }
@@ -80,7 +80,7 @@ final class MekanismChemicalContainers {
       break;
     }
     if (transfer.isEmpty()) {
-      var stored = port.chemicalTank().getStack();
+      var stored = port.resources().chemicalTank().getStack();
       if (stored.isEmpty()) {
         return false;
       }
@@ -97,14 +97,15 @@ final class MekanismChemicalContainers {
       }
     }
     if (!current(port)
-        || !port.schemaSupported()
-        || port.resourceRevision() != revision
+        || !port.resources().schemaSupported()
+        || port.resources().resourceRevision() != revision
         || player.getItemInHand(hand) != original
         || !ItemStack.matches(original, before)
         || prepared.getCount() != 1) {
       return false;
     }
-    var lease = port.kind().isInput() ? port.acquireChemicalStart(revision) : port.acquireChemicalOutputStart(revision);
+    var lease = port.resources().kind().isInput() ? port.resources().acquireChemicalStart(revision) : port.resources()
+        .acquireChemicalOutputStart(revision);
     boolean committed = false;
     try {
       if (!(intoPort ? lease.fillExact(transfer) : lease.drainExact(transfer))) {

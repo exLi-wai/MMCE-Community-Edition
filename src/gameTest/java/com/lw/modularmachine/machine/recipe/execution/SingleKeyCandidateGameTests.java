@@ -156,7 +156,7 @@ public final class SingleKeyCandidateGameTests {
         1,
         "Independent factory admission cannot reuse the exact row's key capacity");
     assertUnpaid(helper, fixture);
-    fixture.input().inventory().setStackInSlot(3, ItemStack.EMPTY);
+    fixture.input().resources().inventory().setStackInSlot(3, ItemStack.EMPTY);
     var shortage = new Fixture(
         RecipeExecutionTicket.capture(fixture.ticket().owner()).orElseThrow(),
         fixture.input(),
@@ -255,7 +255,7 @@ public final class SingleKeyCandidateGameTests {
   private static Fixture fixture(GameTestHelper helper, boolean factory, boolean shortage) {
     var owner = RecipeResourceRegressionGameTests.build(helper, factory).owner();
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
-    var saved = new ItemStackHandler(Math.max(5, input.inventory().getSlots()));
+    var saved = new ItemStackHandler(Math.max(5, input.resources().inventory().getSlots()));
     saved.setStackInSlot(0, namedIron("A", 1));
     saved.setStackInSlot(1, namedIron("A", 1));
     saved.setStackInSlot(2, namedIron("B", 1));
@@ -355,7 +355,7 @@ public final class SingleKeyCandidateGameTests {
               && !deduction.key().logicalMatcher()
               && !deduction.key().ignoresComponents()
               && deduction.key().selector().isEmpty()
-              && deduction.key().matches(fixture.input().inventory().getStackInSlot(slot)),
+              && deduction.key().matches(fixture.input().resources().inventory().getStackInSlot(slot)),
           "A chosen key expands to its actual physical address and exact components");
       actual.merge(slot, deduction.count(), Math::addExact);
     }
@@ -364,7 +364,7 @@ public final class SingleKeyCandidateGameTests {
 
   private static void assertUnpaid(GameTestHelper helper, Fixture fixture) {
     for (int slot = 0; slot < 4; slot++) {
-      var stack = fixture.input().inventory().getStackInSlot(slot);
+      var stack = fixture.input().resources().inventory().getStackInSlot(slot);
       helper.assertTrue(
           fixture.shortage() && slot == 3 ? stack.isEmpty() : stack.getCount() == 1
               && ItemStack.isSameItemSameComponents(stack, namedIron(slot < 2 ? "A" : "B", 1)),
@@ -383,14 +383,14 @@ public final class SingleKeyCandidateGameTests {
   private static void assertPaid(GameTestHelper helper, Fixture fixture) {
     for (int slot = 0; slot < 4; slot++) {
       helper.assertTrue(
-          fixture.input().inventory().getStackInSlot(slot).isEmpty(),
+          fixture.input().resources().inventory().getStackInSlot(slot).isEmpty(),
           "Each selected physical slot pays once");
     }
     assertUnrelated(helper, fixture);
   }
 
   private static void assertUnrelated(GameTestHelper helper, Fixture fixture) {
-    var stack = fixture.input().inventory().getStackInSlot(4);
+    var stack = fixture.input().resources().inventory().getStackInSlot(4);
     helper
         .assertTrue(stack.is(Items.GOLD_INGOT) && stack.getCount() == 4, "Ineligible candidate stock stays untouched");
   }

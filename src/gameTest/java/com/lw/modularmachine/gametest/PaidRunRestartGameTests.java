@@ -92,18 +92,18 @@ public final class PaidRunRestartGameTests {
     confirmStructure(helper, controller);
     helper.assertTrue(MachineRecipeService.catalogFor(controller).isPresent(), "Restart recipe catalog unavailable");
     var input = port(helper, ORIGIN.offset(new BlockPos(-1, 0, 1)));
-    input.inventory().setStackInSlot(0, new ItemStack(Items.COBBLESTONE));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.COBBLESTONE));
     var energy = port(helper, ORIGIN.offset(new BlockPos(0, 1, 1)));
     var fluid = port(helper, ORIGIN.offset(new BlockPos(1, 1, 1)));
     var fluidB = port(helper, ORIGIN.offset(new BlockPos(1, -1, 1)));
-    energy.energy().receiveEnergy(1_000, false);
-    fluid.fluidTank().fill(new FluidStack(Fluids.WATER, 2_000), FluidAction.EXECUTE);
-    fluidB.fluidTank().fill(new FluidStack(Fluids.WATER, 2_000), FluidAction.EXECUTE);
+    energy.resources().energy().receiveEnergy(1_000, false);
+    fluid.resources().fluidTank().fill(new FluidStack(Fluids.WATER, 2_000), FluidAction.EXECUTE);
+    fluidB.resources().fluidTank().fill(new FluidStack(Fluids.WATER, 2_000), FluidAction.EXECUTE);
     var plan = RecipeSearch.begin(controller).orElseThrow().advance(10_000).plan().orElseThrow();
     helper.assertTrue(plan.start() == AtomicRecipeStarter.Result.STARTED, "Restart fixture did not start a paid run");
     var output = port(helper, ORIGIN.offset(new BlockPos(1, 0, 1)));
-    for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-      output.inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
+    for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+      output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
     }
     awaitPendingOutput(helper, controller, output, energy, fluid, fluidB, 60);
   }
@@ -125,13 +125,13 @@ public final class PaidRunRestartGameTests {
             run.progress() == run.duration(),
             "Pending result has incomplete progress: " + run.progress() + "/" + run.duration());
         helper.assertTrue(
-            output.inventory().getStackInSlot(0).is(Items.STONE),
+            output.resources().inventory().getStackInSlot(0).is(Items.STONE),
             "Output blockage fixture did not retain its occupied output hatch");
         boolean diamondSelected = containsOutput(run, "minecraft:diamond");
         Files.writeString(
             RUN_ID_FILE,
-            run.runId() + "\n" + run.progress() + "\n" + energy.energy().stored() + "\n" + fluid.fluidTank()
-                .getFluidAmount() + "\n" + fluidB.fluidTank()
+            run.runId() + "\n" + run.progress() + "\n" + energy.resources().energy().stored() + "\n" + fluid.resources()
+                .fluidTank().getFluidAmount() + "\n" + fluidB.resources().fluidTank()
                     .getFluidAmount() + "\n" + run.randomSeed() + "\n" + diamondSelected);
         helper.succeed();
       } catch (IOException | RuntimeException failure) {
@@ -171,17 +171,18 @@ public final class PaidRunRestartGameTests {
                 && run.progress() == expectedProgress
                 && run.pendingOutput()
                 && run.randomSeed() == expectedSeed
-                && energy.energy().stored() == expectedEnergy
-                && fluid.fluidTank().getFluidAmount() == expectedFluid
-                && fluidB.fluidTank().getFluidAmount() == expectedFluidB
+                && energy.resources().energy().stored() == expectedEnergy
+                && fluid.resources().fluidTank().getFluidAmount() == expectedFluid
+                && fluidB.resources().fluidTank().getFluidAmount() == expectedFluidB
                 && count(port(helper, ORIGIN.offset(new BlockPos(1, 0, 1))), Items.STONE) > 0,
             "Server restart did not restore the blocked pending run, seed, and resource balances");
         var input = port(helper, ORIGIN.offset(new BlockPos(-1, 0, 1)));
-        helper
-            .assertTrue(input.inventory().getStackInSlot(0).isEmpty(), "Restart recovery charged input a second time");
+        helper.assertTrue(
+            input.resources().inventory().getStackInSlot(0).isEmpty(),
+            "Restart recovery charged input a second time");
         var output = port(helper, ORIGIN.offset(new BlockPos(1, 0, 1)));
-        for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-          output.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+        for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+          output.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
         }
         expectedDiamondAfterRestart = expectedDiamond;
         awaitRestoredRun(helper, controller, 100);
@@ -220,13 +221,14 @@ public final class PaidRunRestartGameTests {
           controller.runningRecipe().isEmpty()
               && outputCount == 1
               && diamondCount == (expectedDiamondAfterRestart ? 1 : 0)
-              && energy.energy().stored() == 312
-              && fluid.fluidTank().getFluidAmount() == 0
-              && fluidB.fluidTank().getFluidAmount() == 0,
+              && energy.resources().energy().stored() == 312
+              && fluid.resources().fluidTank().getFluidAmount() == 0
+              && fluidB.resources().fluidTank().getFluidAmount() == 0,
           "Restarted paid run did not resume and finish exactly once: " + controller
               .recipeRunStatus() + ", output=" + outputCount + ", diamond=" + diamondCount + ", energy=" + energy
-                  .energy().stored() + ", fluids=" + fluid.fluidTank().getFluidAmount() + "/" + fluidB.fluidTank()
-                      .getFluidAmount() + ", inputSlots=" + contents(input) + ", outputSlots=" + contents(output));
+                  .resources().energy().stored() + ", fluids=" + fluid.resources().fluidTank()
+                      .getFluidAmount() + "/" + fluidB.resources().fluidTank()
+                          .getFluidAmount() + ", inputSlots=" + contents(input) + ", outputSlots=" + contents(output));
       Files.deleteIfExists(RUN_ID_FILE);
       helper.succeed();
     } catch (IOException | RuntimeException failure) {
@@ -283,8 +285,8 @@ public final class PaidRunRestartGameTests {
 
   private static int count(MachinePortBlockEntity port, Item item) {
     int count = 0;
-    for (int slot = 0; slot < port.inventory().getSlots(); slot++) {
-      var stack = port.inventory().getStackInSlot(slot);
+    for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
+      var stack = port.resources().inventory().getStackInSlot(slot);
       if (stack.is(item)) {
         count += stack.getCount();
       }
@@ -294,13 +296,13 @@ public final class PaidRunRestartGameTests {
 
   private static String contents(MachinePortBlockEntity port) {
     var contents = new ArrayList<String>();
-    for (int slot = 0; slot < port.inventory().getSlots(); slot++) {
-      var stack = port.inventory().getStackInSlot(slot);
+    for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
+      var stack = port.resources().inventory().getStackInSlot(slot);
       if (!stack.isEmpty()) {
         contents.add(slot + "=" + stack);
       }
     }
-    return port.kind() + contents.toString();
+    return port.resources().kind() + contents.toString();
   }
 
   private static ResourceLocation machineId() {

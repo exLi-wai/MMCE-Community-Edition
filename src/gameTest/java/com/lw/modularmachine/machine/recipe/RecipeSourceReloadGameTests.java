@@ -318,8 +318,8 @@ public final class RecipeSourceReloadGameTests {
           result == AtomicRecipeStarter.Result.STARTED,
           "A real source failed payment before the reload: " + result);
       helper.assertTrue(
-          input(controller).inventory().getStackInSlot(0).isEmpty()
-              && input(controller).inventory().getStackInSlot(1).isEmpty()
+          input(controller).resources().inventory().getStackInSlot(0).isEmpty()
+              && input(controller).resources().inventory().getStackInSlot(1).isEmpty()
               && plan.start(32) == AtomicRecipeStarter.Result.ALREADY_RUNNING,
           "A source did not pay exactly once");
       var run = controller.runningRecipe()
@@ -327,8 +327,8 @@ public final class RecipeSourceReloadGameTests {
       paid.add(run);
       frozenDefinitions.add(run.definition());
       var output = port(controller, 1);
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        output.inventory().setStackInSlot(slot, new ItemStack(Items.COBBLESTONE, 64));
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.COBBLESTONE, 64));
       }
     }
 
@@ -344,8 +344,8 @@ public final class RecipeSourceReloadGameTests {
                 && current.recipeId().equals(before.recipeId())
                 && current.randomSeed() == before.randomSeed()
                 && current.definition().equals(frozenDefinitions.get(index))
-                && input(controller).inventory().getStackInSlot(0).isEmpty()
-                && input(controller).inventory().getStackInSlot(1).isEmpty(),
+                && input(controller).resources().inventory().getStackInSlot(0).isEmpty()
+                && input(controller).resources().inventory().getStackInSlot(1).isEmpty(),
             "Reload changed or repaid a frozen four-source run " + index);
       }
     }
@@ -364,7 +364,7 @@ public final class RecipeSourceReloadGameTests {
     }
 
     private void fillInput(MachineControllerBlockEntity controller, int source, boolean copper) {
-      var input = input(controller).inventory();
+      var input = input(controller).resources().inventory();
       input.setStackInSlot(0, new ItemStack(copper ? Items.COPPER_INGOT : Items.GOLD_INGOT));
       if (source != 3) {
         input.setStackInSlot(1, new ItemStack(copper ? Items.COPPER_INGOT : Items.IRON_INGOT));
@@ -372,7 +372,7 @@ public final class RecipeSourceReloadGameTests {
     }
 
     private void clearInput(MachineControllerBlockEntity controller) {
-      var input = input(controller).inventory();
+      var input = input(controller).resources().inventory();
       for (int slot = 0; slot < input.getSlots(); slot++) {
         input.setStackInSlot(slot, ItemStack.EMPTY);
       }

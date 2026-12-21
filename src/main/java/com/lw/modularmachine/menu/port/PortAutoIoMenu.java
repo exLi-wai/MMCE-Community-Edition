@@ -36,7 +36,7 @@ public interface PortAutoIoMenu {
   }
 
   default boolean canConfigureAutoIo() {
-    return port().canConfigureAutoIo() && port().schemaSupported();
+    return port().resources().canConfigureAutoIo() && port().resources().schemaSupported();
   }
 
   static int button(Direction face, boolean enabled, int sequence) {
@@ -54,7 +54,8 @@ public interface PortAutoIoMenu {
       return false;
     }
     faceSettings().acknowledgement = code >>> 4;
-    return mayEditAutoIo() && port().setAutoIoEnabled(Direction.from3DDataValue(action / 2), (action & 1) != 0);
+    return mayEditAutoIo()
+        && port().resources().setAutoIoEnabled(Direction.from3DDataValue(action / 2), (action & 1) != 0);
   }
 
   final class FaceSettings extends DataSlot {
@@ -73,14 +74,14 @@ public interface PortAutoIoMenu {
       if (!(viewer instanceof ServerPlayer player)) {
         return clientValue;
       }
-      boolean editable = port.canConfigureAutoIo()
-          && port.schemaSupported()
+      boolean editable = port.resources().canConfigureAutoIo()
+          && port.resources().schemaSupported()
           && !port.isRemoved()
           && !player.isSpectator()
           && player.mayBuild()
           && PlayerInventorySlots.withinReach(player, port)
           && player.serverLevel().mayInteract(player, port.getBlockPos());
-      return acknowledgement << 7 | (editable ? 64 : 0) | port.autoIoMask();
+      return acknowledgement << 7 | (editable ? 64 : 0) | port.resources().autoIoMask();
     }
 
     @Override

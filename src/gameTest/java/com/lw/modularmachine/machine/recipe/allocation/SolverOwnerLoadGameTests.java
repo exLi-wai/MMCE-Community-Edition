@@ -46,7 +46,10 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.minecraft.world.level.ChunkPos;
 
-/** Actual owner tickers and real non-equivalent graphs; timing is a local diagnostic, not a comparison benchmark. */
+/**
+ * Actual owner tickers and real non-equivalent graphs; timing is a local
+ * diagnostic, not a comparison benchmark.
+ */
 @EventBusSubscriber(modid = "mmcece")
 @GameTestHolder("mmcece_solver_owner_load")
 @PrefixGameTestTemplate(false)
@@ -98,19 +101,11 @@ public final class SolverOwnerLoadGameTests {
     helper.assertTrue(active == null, "The load fixture must run once in an isolated namespace");
     active = new Scenario(helper);
     var scenario = active;
-    helper.startSequence()
-        .thenExecute(scenario::buildNextOwners)
-        .thenWaitUntil(scenario::ready)
-        .thenExecute(scenario::release)
-        .thenWaitUntil(scenario::pressured)
-        .thenExecute(scenario::cancelOwners)
-        .thenWaitUntil(scenario::completed)
-        .thenExecuteAfter(16, scenario::completed)
-        .thenExecute(scenario::removeSurvivors)
-        .thenExecuteAfter(8, scenario::released)
-        .thenExecute(scenario::close)
-        .thenExecuteAfter(2, scenario::cleaned)
-        .thenSucceed();
+    helper.startSequence().thenExecute(scenario::buildNextOwners).thenWaitUntil(scenario::ready)
+        .thenExecute(scenario::release).thenWaitUntil(scenario::pressured).thenExecute(scenario::cancelOwners)
+        .thenWaitUntil(scenario::completed).thenExecuteAfter(16, scenario::completed)
+        .thenExecute(scenario::removeSurvivors).thenExecuteAfter(8, scenario::released).thenExecute(scenario::close)
+        .thenExecuteAfter(2, scenario::cleaned).thenSucceed();
   }
 
   private static final class Owner {
@@ -136,13 +131,13 @@ public final class SolverOwnerLoadGameTests {
     }
 
     private boolean ready() {
-      return controller instanceof FactoryControllerBlockEntity factory ? factory.canCommitStructure()
-          : ((MachineControllerBlockEntity) controller).canCommitStructure();
+      return controller instanceof FactoryControllerBlockEntity factory ? factory
+          .canCommitStructure() : ((MachineControllerBlockEntity) controller).canCommitStructure();
     }
 
     private FrozenRecipeRun running() {
-      return controller instanceof FactoryControllerBlockEntity factory ? factory.run(THREAD).orElse(null)
-          : ((MachineControllerBlockEntity) controller).runningRecipe().orElse(null);
+      return controller instanceof FactoryControllerBlockEntity factory ? factory.run(THREAD)
+          .orElse(null) : ((MachineControllerBlockEntity) controller).runningRecipe().orElse(null);
     }
   }
 
@@ -181,18 +176,22 @@ public final class SolverOwnerLoadGameTests {
     private Scenario(GameTestHelper helper) {
       this.helper = helper;
       level = helper.getLevel();
-      helper.assertTrue(ItemSolverMemoryAdmission.SHARED.reservedBytes() == 0
-          && ItemSolverMemoryAdmission.SHARED.waitingCount() == 0,
+      helper.assertTrue(
+          ItemSolverMemoryAdmission.SHARED.reservedBytes() == 0 && ItemSolverMemoryAdmission.SHARED.waitingCount() == 0,
           "Run the actual-graph load namespace in isolation, with an initially empty production pool");
-      helper.assertTrue(MachineConfig.SPEC.isLoaded()
-          && MachineConfig.ITEM_INPUT_BUS_SLOTS.get("normal").get() == SUPPLIES,
+      helper.assertTrue(
+          MachineConfig.SPEC.isLoaded() && MachineConfig.ITEM_INPUT_BUS_SLOTS.get("normal").get() == SUPPLIES,
           "Start a fresh JVM with i8-owner-load-1207.init.gradle and COMMON input normal=256; world-restart values cannot be changed by this running test");
       savedOrdinaryWork = MachineConfig.RECIPE_OUTPUT_WORK.get();
       savedFactoryWork = MachineConfig.FACTORY_SEARCH_WORK.get();
       MachineConfig.RECIPE_OUTPUT_WORK.set(WORK);
       MachineConfig.FACTORY_SEARCH_WORK.set(WORK);
-      RecipeLifecycleEvents.register(OBSERVER,
-          EnumSet.of(RecipeLifecycleEvents.Type.STARTED, RecipeLifecycleEvents.Type.TICK, RecipeLifecycleEvents.Type.FINISHED),
+      RecipeLifecycleEvents.register(
+          OBSERVER,
+          EnumSet.of(
+              RecipeLifecycleEvents.Type.STARTED,
+              RecipeLifecycleEvents.Type.TICK,
+              RecipeLifecycleEvents.Type.FINISHED),
           context -> {
             var owner = byPosition.get(context.controllerPosition());
             if (owner == null || !context.machine().equals(MACHINE)) {
@@ -246,57 +245,89 @@ public final class SolverOwnerLoadGameTests {
         clearPortInventory(position);
         level.removeBlock(position, false);
       }
-      level.setBlockAndUpdate(origin, id % 2 == 0
-          ? MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY)
-          : FactoryControllerBlock.withOrientation(MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+      level.setBlockAndUpdate(
+          origin,
+          id % 2 == 0 ? MachineControllerBlock.withOrientation(
+              MachineRegistries.CONTROLLER.get().defaultBlockState(),
+              MachineOrientation.IDENTITY) : FactoryControllerBlock.withOrientation(
+                  MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(),
+                  MachineOrientation.IDENTITY));
       var controller = (StructureService.StructureSubject) level.getBlockEntity(origin);
       helper.assertTrue(controller != null, "The real load controller must be created at placement");
       var owner = new Owner(id, controller, level.getGameTime());
       owners.add(owner);
       byPosition.put(origin, owner);
-      level.setBlockAndUpdate(origin.below(), Blocks.LEVER.defaultBlockState()
-          .setValue(LeverBlock.FACE, AttachFace.CEILING).setValue(LeverBlock.POWERED, true));
-      helper.assertValueEqual(level.getDirectSignalTo(origin), 15, "Every owner must actually be strongly paused during setup");
+      level.setBlockAndUpdate(
+          origin.below(),
+          Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.CEILING)
+              .setValue(LeverBlock.POWERED, true));
+      helper.assertValueEqual(
+          level.getDirectSignalTo(origin),
+          15,
+          "Every owner must actually be strongly paused during setup");
       for (int index = 0; index < OFFSETS.length; index++) {
-        level.setBlockAndUpdate(origin.offset(OFFSETS[index][0], OFFSETS[index][1], OFFSETS[index][2]),
+        level.setBlockAndUpdate(
+            origin.offset(OFFSETS[index][0], OFFSETS[index][1], OFFSETS[index][2]),
             MachineRegistries.PORTS.get(PORTS[index]).get().defaultBlockState());
       }
       if (controller instanceof FactoryControllerBlockEntity factory) {
         factory.bindMachine(MACHINE);
-        factory.threadConfiguration().replaceThreads(List.of(new FactoryThreadState(
-            THREAD, MACHINE, RECIPE, true, 0, 1, 0, FactoryThreadState.State.IDLE,
-            FactoryThreadState.Reason.NONE, 0, UpgradeSnapshot.identity(0))));
+        factory.threadConfiguration().replaceThreads(
+            List.of(
+                new FactoryThreadState(
+                    THREAD,
+                    MACHINE,
+                    RECIPE,
+                    true,
+                    0,
+                    1,
+                    0,
+                    FactoryThreadState.State.IDLE,
+                    FactoryThreadState.Reason.NONE,
+                    0,
+                    UpgradeSnapshot.identity(0))));
       } else {
         ((MachineControllerBlockEntity) controller).bindMachine(MACHINE);
       }
     }
 
     private void seedOwner(Owner owner) {
-      helper.assertTrue(level.getGameTime() > owner.placedTick,
+      helper.assertTrue(
+          level.getGameTime() > owner.placedTick,
           "Defer real input setup until at least one world tick after placement");
       var origin = owner.controller.structurePosition();
       owner.input = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
       owner.output = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
-      helper.assertTrue(owner.input != null && owner.output != null, "Actual load ports must be initialized after placement");
-      helper.assertValueEqual(owner.input.inventory().getSlots(), SUPPLIES, "Use the real configured 256-slot input bus");
-      helper.assertValueEqual(owner.input.writableItemSlots(), SUPPLIES, "The load uses receiving slots, not synthetic tail storage");
+      helper.assertTrue(
+          owner.input != null && owner.output != null,
+          "Actual load ports must be initialized after placement");
+      helper.assertValueEqual(
+          owner.input.resources().inventory().getSlots(),
+          SUPPLIES,
+          "Use the real configured 256-slot input bus");
+      helper.assertValueEqual(
+          owner.input.resources().writableItemSlots(),
+          SUPPLIES,
+          "The load uses receiving slots, not synthetic tail storage");
       for (int slot = 0; slot < SUPPLIES; slot++) {
         var stack = new ItemStack(Items.IRON_INGOT);
         stack.set(DataComponents.CUSTOM_NAME, Component.literal("load owner " + owner.id + " supply " + slot));
-        owner.input.inventory().setStackInSlot(slot, stack);
+        owner.input.resources().inventory().setStackInSlot(slot, stack);
       }
-      owner.initialRevision = owner.input.resourceRevision();
+      owner.initialRevision = owner.input.resources().resourceRevision();
       owner.seeded = true;
     }
 
     private void ready() {
-      helper.assertTrue(built && owners.size() == OWNERS,
+      helper.assertTrue(
+          built && owners.size() == OWNERS,
           "Build and initialize two real owners per tick without retrying a failed placement");
       StructureService.advance(level, 2048, 128, 50_000_000L);
       for (var owner : owners) {
         helper.assertTrue(owner.ready(), "All actual owner structures must settle across real ticks: " + owner.id);
         var definition = MachineRecipeService.catalogFor(owner.controller).orElseThrow().definition(RECIPE.toString());
-        helper.assertTrue(definition != null && definition.inputs().size() == ROWS,
+        helper.assertTrue(
+            definition != null && definition.inputs().size() == ROWS,
             "The published source must retain all 64 mixed rows for owner " + owner.id);
         unpaid(owner);
       }
@@ -304,8 +335,8 @@ public final class SolverOwnerLoadGameTests {
 
     private void release() {
       noDroppedItems();
-      helper.assertTrue(ItemSolverMemoryAdmission.SHARED.reservedBytes() == 0
-          && ItemSolverMemoryAdmission.SHARED.waitingCount() == 0,
+      helper.assertTrue(
+          ItemSolverMemoryAdmission.SHARED.reservedBytes() == 0 && ItemSolverMemoryAdmission.SHARED.waitingCount() == 0,
           "Strongly paused owners must not preallocate their search graph");
       heapAtRelease = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
       peakHeap = heapAtRelease;
@@ -313,7 +344,9 @@ public final class SolverOwnerLoadGameTests {
       releaseTick = level.getGameTime();
       for (var owner : owners) {
         level.setBlockAndUpdate(owner.controller.structurePosition().below(), Blocks.AIR.defaultBlockState());
-        helper.assertValueEqual(level.getDirectSignalTo(owner.controller.structurePosition()), 0,
+        helper.assertValueEqual(
+            level.getDirectSignalTo(owner.controller.structurePosition()),
+            0,
             "Release each real owner through the normal redstone gate");
       }
     }
@@ -327,9 +360,10 @@ public final class SolverOwnerLoadGameTests {
       for (var owner : owners) {
         unpaid(owner);
         var admission = admission(owner);
-        helper.assertTrue(admission != null && (admission.state().equals("ACTIVE") || admission.state().equals("WAITING")),
-            "All 24 real owner solvers must reach shared admission before cancellation; owner=" + owner.id
-                + " observed=" + (admission == null ? "not-yet-created" : admission.state()));
+        helper.assertTrue(
+            admission != null && (admission.state().equals("ACTIVE") || admission.state().equals("WAITING")),
+            "All 24 real owner solvers must reach shared admission before cancellation; owner=" + owner.id + " observed=" + (admission == null ? "not-yet-created" : admission
+                .state()));
         observed.put(owner.id, admission);
         if (admission.state().equals("ACTIVE")) {
           activeRequests++;
@@ -340,16 +374,28 @@ public final class SolverOwnerLoadGameTests {
       }
       pressureReserved = ItemSolverMemoryAdmission.SHARED.reservedBytes();
       pressureWaiting = ItemSolverMemoryAdmission.SHARED.waitingCount();
-      helper.assertTrue(activeRequests + waitingRequests == OWNERS && activeRequests >= 2 && waitingRequests >= 2
-              && actualReserved == pressureReserved && waitingRequests == pressureWaiting
+      helper.assertTrue(
+          activeRequests + waitingRequests == OWNERS
+              && activeRequests >= 2
+              && waitingRequests >= 2
+              && actualReserved == pressureReserved
+              && waitingRequests == pressureWaiting
               && pressureReserved > ItemSolverMemoryAdmission.CACHE_HIGH_WATER_BYTES,
           "Every actual owner request must account for the unchanged shared pool, including at least two active and two waiting graphs");
       pressureAdmissions.clear();
       pressureAdmissions.putAll(observed);
       pressureActive = activeRequests;
       pressureTick = level.getGameTime();
-      ModularMachine.LOGGER.info("MMCE_OWNER_LOAD_PRESSURE owners={} supplies={} rows={} releaseTick={} pressureTick={} active={} reserved={} waiting={} everyOwnerRequestVerified=true",
-          OWNERS, SUPPLIES, ROWS, releaseTick, pressureTick, pressureActive, pressureReserved, pressureWaiting);
+      ModularMachine.LOGGER.info(
+          "MMCE_OWNER_LOAD_PRESSURE owners={} supplies={} rows={} releaseTick={} pressureTick={} active={} reserved={} waiting={} everyOwnerRequestVerified=true",
+          OWNERS,
+          SUPPLIES,
+          ROWS,
+          releaseTick,
+          pressureTick,
+          pressureActive,
+          pressureReserved,
+          pressureWaiting);
     }
 
     private void cancelOwners() {
@@ -369,7 +415,8 @@ public final class SolverOwnerLoadGameTests {
         unpaid(owner);
         var expected = pressureAdmissions.get(owner.id);
         var current = admission(owner);
-        helper.assertTrue(current != null && current.request() == expected.request() && current.state().equals(expected.state()),
+        helper.assertTrue(
+            current != null && current.request() == expected.request() && current.state().equals(expected.state()),
             "Cancellation must target the same real active or queued owner request that was observed");
         long beforeBytes = ItemSolverMemoryAdmission.SHARED.reservedBytes();
         int beforeWaiters = ItemSolverMemoryAdmission.SHARED.waitingCount();
@@ -377,20 +424,34 @@ public final class SolverOwnerLoadGameTests {
         removeController(owner);
         long releasedBytes = beforeBytes - ItemSolverMemoryAdmission.SHARED.reservedBytes();
         int removedWaiters = beforeWaiters - ItemSolverMemoryAdmission.SHARED.waitingCount();
-        helper.assertValueEqual(releasedBytes, expected.state().equals("ACTIVE") ? expected.bytes() : 0L,
+        helper.assertValueEqual(
+            releasedBytes,
+            expected.state().equals("ACTIVE") ? expected.bytes() : 0L,
             "Real teardown releases exactly the selected active owner's accounted graph");
-        helper.assertValueEqual(removedWaiters, expected.state().equals("WAITING") ? 1 : 0,
+        helper.assertValueEqual(
+            removedWaiters,
+            expected.state().equals("WAITING") ? 1 : 0,
             "Real teardown removes exactly the selected queued owner's request");
         cancelledReserved += releasedBytes;
         cancelledWaiters += removedWaiters;
         unpaid(owner);
-        ModularMachine.LOGGER.info("MMCE_OWNER_LOAD_CANCEL_OWNER id={} admission={} accountedBytes={} releasedBytes={} removedWaiters={}",
-            owner.id, expected.state(), expected.bytes(), releasedBytes, removedWaiters);
+        ModularMachine.LOGGER.info(
+            "MMCE_OWNER_LOAD_CANCEL_OWNER id={} admission={} accountedBytes={} releasedBytes={} removedWaiters={}",
+            owner.id,
+            expected.state(),
+            expected.bytes(),
+            releasedBytes,
+            removedWaiters);
       }
-      helper.assertTrue(cancelledReserved > 0 && cancelledWaiters > 0,
+      helper.assertTrue(
+          cancelledReserved > 0 && cancelledWaiters > 0,
           "Real cancellation must exercise both active graph release and removal of queued requests");
-      ModularMachine.LOGGER.info("MMCE_OWNER_LOAD_CANCEL owners={} releasedBytes={} removedWaiters={} reserved={} waiting={}",
-          CANCEL_COUNT, cancelledReserved, cancelledWaiters, ItemSolverMemoryAdmission.SHARED.reservedBytes(),
+      ModularMachine.LOGGER.info(
+          "MMCE_OWNER_LOAD_CANCEL owners={} releasedBytes={} removedWaiters={} reserved={} waiting={}",
+          CANCEL_COUNT,
+          cancelledReserved,
+          cancelledWaiters,
+          ItemSolverMemoryAdmission.SHARED.reservedBytes(),
           ItemSolverMemoryAdmission.SHARED.waitingCount());
     }
 
@@ -401,25 +462,33 @@ public final class SolverOwnerLoadGameTests {
           unpaid(owner);
           continue;
         }
-        helper.assertTrue(owner.started <= 1 && owner.finished <= 1 && owner.ticks <= DURATION,
+        helper.assertTrue(
+            owner.started <= 1 && owner.finished <= 1 && owner.ticks <= DURATION,
             "A surviving owner replayed start, paid tick, or finish: " + owner.id);
         if (owner.started == 0) {
           unpaid(owner);
         }
-        helper.assertTrue(owner.started == 1 && owner.ticks == DURATION && owner.finished == 1
-                && owner.running() == null && owner.run != null && owner.startTick >= pressureTick
+        helper.assertTrue(
+            owner.started == 1
+                && owner.ticks == DURATION
+                && owner.finished == 1
+                && owner.running() == null
+                && owner.run != null
+                && owner.startTick >= pressureTick
                 && owner.finishTick >= owner.startTick + DURATION,
-            "Each surviving real owner must eventually start and finish once: " + owner.id
-                + " started=" + owner.started + " ticks=" + owner.ticks + " finished=" + owner.finished);
+            "Each surviving real owner must eventually start and finish once: " + owner.id + " started=" + owner.started + " ticks=" + owner.ticks + " finished=" + owner.finished);
         for (int slot = 0; slot < SUPPLIES; slot++) {
-          helper.assertTrue(owner.input.inventory().getStackInSlot(slot).isEmpty(),
+          helper.assertTrue(
+              owner.input.resources().inventory().getStackInSlot(slot).isEmpty(),
               "All 64x4 mixed input units must be paid from the actual bus: " + owner.id + "/" + slot);
         }
-        var product = owner.output.inventory().getStackInSlot(0);
-        helper.assertTrue(product.is(Items.DIAMOND) && product.getCount() == 1,
+        var product = owner.output.resources().inventory().getStackInSlot(0);
+        helper.assertTrue(
+            product.is(Items.DIAMOND) && product.getCount() == 1,
             "Complete production must deliver one actual output to owner " + owner.id);
-        for (int slot = 1; slot < owner.output.inventory().getSlots(); slot++) {
-          helper.assertTrue(owner.output.inventory().getStackInSlot(slot).isEmpty(),
+        for (int slot = 1; slot < owner.output.resources().inventory().getSlots(); slot++) {
+          helper.assertTrue(
+              owner.output.resources().inventory().getStackInSlot(slot).isEmpty(),
               "No other physical output may receive a replayed product: " + owner.id);
         }
       }
@@ -429,26 +498,34 @@ public final class SolverOwnerLoadGameTests {
     }
 
     private void unpaid(Owner owner) {
-      helper.assertTrue(owner.running() == null && owner.started == 0 && owner.ticks == 0 && owner.finished == 0,
+      helper.assertTrue(
+          owner.running() == null && owner.started == 0 && owner.ticks == 0 && owner.finished == 0,
           "An unpaid or cancelled graph cannot install a run or notify lifecycle listeners: " + owner.id);
-      helper.assertValueEqual(owner.input.resourceRevision(), owner.initialRevision,
+      helper.assertValueEqual(
+          owner.input.resources().resourceRevision(),
+          owner.initialRevision,
           "An unpaid or cancelled input bus must keep its actual revision: " + owner.id);
       for (int slot = 0; slot < SUPPLIES; slot++) {
-        var stack = owner.input.inventory().getStackInSlot(slot);
-        helper.assertTrue(stack.is(Items.IRON_INGOT) && stack.getCount() == 1
+        var stack = owner.input.resources().inventory().getStackInSlot(slot);
+        helper.assertTrue(
+            stack.is(Items.IRON_INGOT)
+                && stack.getCount() == 1
                 && stack.getHoverName().getString().equals("load owner " + owner.id + " supply " + slot),
             "A pending or cancelled graph changed a physical component variant: " + owner.id + "/" + slot);
       }
-      for (int slot = 0; slot < owner.output.inventory().getSlots(); slot++) {
-        helper.assertTrue(owner.output.inventory().getStackInSlot(slot).isEmpty(),
+      for (int slot = 0; slot < owner.output.resources().inventory().getSlots(); slot++) {
+        helper.assertTrue(
+            owner.output.resources().inventory().getStackInSlot(slot).isEmpty(),
             "An unpaid or cancelled owner must not receive an output: " + owner.id);
       }
     }
 
     private void sameBudget() {
-      helper.assertTrue(MachineConfig.RECIPE_OUTPUT_WORK.get() == WORK && MachineConfig.FACTORY_SEARCH_WORK.get() == WORK,
+      helper.assertTrue(
+          MachineConfig.RECIPE_OUTPUT_WORK.get() == WORK && MachineConfig.FACTORY_SEARCH_WORK.get() == WORK,
           "Retained real searches must keep the original work allowance throughout the history");
-      helper.assertTrue(ItemSolverMemoryAdmission.SHARED.reservedBytes() <= ItemSolverMemoryAdmission.SHARED_BYTES,
+      helper.assertTrue(
+          ItemSolverMemoryAdmission.SHARED.reservedBytes() <= ItemSolverMemoryAdmission.SHARED_BYTES,
           "This normal-size graph workload must stay inside the production 64 MiB reservation pool");
     }
 
@@ -468,52 +545,91 @@ public final class SolverOwnerLoadGameTests {
         removeController(owner);
       }
       removed = true;
-      helper.assertTrue(ItemSolverMemoryAdmission.SHARED.reservedBytes() == 0
-          && ItemSolverMemoryAdmission.SHARED.waitingCount() == 0,
+      helper.assertTrue(
+          ItemSolverMemoryAdmission.SHARED.reservedBytes() == 0 && ItemSolverMemoryAdmission.SHARED.waitingCount() == 0,
           "Real teardown must close every retained solver, cache, and waiter before metrics are reported");
     }
 
     private void released() {
-      helper.assertTrue(removed && ItemSolverMemoryAdmission.SHARED.reservedBytes() == 0
-          && ItemSolverMemoryAdmission.SHARED.waitingCount() == 0,
+      helper.assertTrue(
+          removed
+              && ItemSolverMemoryAdmission.SHARED.reservedBytes() == 0
+              && ItemSolverMemoryAdmission.SHARED.waitingCount() == 0,
           "The empty pool must remain empty eight ticks after repeated owner teardown");
       completed();
       for (var owner : owners) {
-        ModularMachine.LOGGER.info("MMCE_OWNER_LOAD_OWNER id={} factory={} cancelled={} startTick={} finishTick={} run={} started={} ticks={} finished={}",
-            owner.id, owner.controller instanceof FactoryControllerBlockEntity, owner.cancelled,
-            owner.startTick, owner.finishTick, owner.run, owner.started, owner.ticks, owner.finished);
+        ModularMachine.LOGGER.info(
+            "MMCE_OWNER_LOAD_OWNER id={} factory={} cancelled={} startTick={} finishTick={} run={} started={} ticks={} finished={}",
+            owner.id,
+            owner.controller instanceof FactoryControllerBlockEntity,
+            owner.cancelled,
+            owner.startTick,
+            owner.finishTick,
+            owner.run,
+            owner.started,
+            owner.ticks,
+            owner.finished);
       }
     }
 
     private void cleaned() {
-      helper.assertTrue(closed && removed && ItemSolverMemoryAdmission.SHARED.reservedBytes() == 0
-          && ItemSolverMemoryAdmission.SHARED.waitingCount() == 0,
+      helper.assertTrue(
+          closed
+              && removed
+              && ItemSolverMemoryAdmission.SHARED.reservedBytes() == 0
+              && ItemSolverMemoryAdmission.SHARED.waitingCount() == 0,
           "Fixture cleanup must keep every actual owner reservation and waiter released");
-      helper.assertTrue(MachineConfig.RECIPE_OUTPUT_WORK.get() == savedOrdinaryWork
-          && MachineConfig.FACTORY_SEARCH_WORK.get() == savedFactoryWork,
+      helper.assertTrue(
+          MachineConfig.RECIPE_OUTPUT_WORK.get() == savedOrdinaryWork
+              && MachineConfig.FACTORY_SEARCH_WORK.get() == savedFactoryWork,
           "Fixture cleanup must restore both unchanged production work settings");
       noDroppedItems();
       long heapNow = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
-      ModularMachine.LOGGER.info("MMCE_OWNER_LOAD_RESULT passed=true owners={} completed={} cancelled={} supplies={} rows={} work={} releaseTick={} pressureTick={} completedTick={} peakReserved={} peakWaiting={} heapRelease={} heapPeak={} heapAfterTeardown={} gcCollections={} intervalSamples={} intervalP50Nanos={} intervalP95Nanos={} intervalP99Nanos={} intervalMaxNanos={} setupSamples={} setupP50Nanos={} droppedItemsBeforeAndAfter=0 timing=ServerTickEvent.Pre/Post includesAcceptanceAssertions=true notOldVersionComparison=true notHeapLeakProof=true",
-          OWNERS, OWNERS - CANCEL_COUNT, CANCEL_COUNT, SUPPLIES, ROWS, WORK, releaseTick, pressureTick,
-          allCompletedTick, peakReserved, peakWaiting, heapAtRelease, peakHeap, heapNow,
-          gcCollections() - gcAtRelease, loadIntervals.size(), percentile(loadIntervals, 0.50),
-          percentile(loadIntervals, 0.95), percentile(loadIntervals, 0.99), percentile(loadIntervals, 1.0),
-          setupIntervals.size(), percentile(setupIntervals, 0.50));
+      ModularMachine.LOGGER.info(
+          "MMCE_OWNER_LOAD_RESULT passed=true owners={} completed={} cancelled={} supplies={} rows={} work={} releaseTick={} pressureTick={} completedTick={} peakReserved={} peakWaiting={} heapRelease={} heapPeak={} heapAfterTeardown={} gcCollections={} intervalSamples={} intervalP50Nanos={} intervalP95Nanos={} intervalP99Nanos={} intervalMaxNanos={} setupSamples={} setupP50Nanos={} droppedItemsBeforeAndAfter=0 timing=ServerTickEvent.Pre/Post includesAcceptanceAssertions=true notOldVersionComparison=true notHeapLeakProof=true",
+          OWNERS,
+          OWNERS - CANCEL_COUNT,
+          CANCEL_COUNT,
+          SUPPLIES,
+          ROWS,
+          WORK,
+          releaseTick,
+          pressureTick,
+          allCompletedTick,
+          peakReserved,
+          peakWaiting,
+          heapAtRelease,
+          peakHeap,
+          heapNow,
+          gcCollections() - gcAtRelease,
+          loadIntervals.size(),
+          percentile(loadIntervals, 0.50),
+          percentile(loadIntervals, 0.95),
+          percentile(loadIntervals, 0.99),
+          percentile(loadIntervals, 1.0),
+          setupIntervals.size(),
+          percentile(setupIntervals, 0.50));
     }
 
     private void noDroppedItems() {
-      var area = new AABB(ORIGIN.getX() - 4, level.getMinBuildHeight(), ORIGIN.getZ() - 4,
-          ORIGIN.getX() + 44, level.getMaxBuildHeight(), ORIGIN.getZ() + 28);
+      var area = new AABB(
+          ORIGIN.getX() - 4,
+          level.getMinBuildHeight(),
+          ORIGIN.getZ() - 4,
+          ORIGIN.getX() + 44,
+          level.getMaxBuildHeight(),
+          ORIGIN.getZ() + 28);
       var dropped = level.getEntitiesOfClass(ItemEntity.class, area);
-      helper.assertValueEqual(dropped.size(), 0,
+      helper.assertValueEqual(
+          dropped.size(),
+          0,
           "The actual load area must contain no dropped ItemEntity pollution before production or after cleanup");
     }
 
     private void clearPortInventory(BlockPos position) {
       if (level.getBlockEntity(position) instanceof MachinePortBlockEntity port) {
-        for (int slot = 0; slot < port.inventory().getSlots(); slot++) {
-          port.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+        for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
+          port.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
         }
       }
     }
@@ -557,7 +673,10 @@ public final class SolverOwnerLoadGameTests {
     }
   }
 
-  /** Read only the known owner-to-selected-input solver chain; never traverse tickets, inventories, or world objects. */
+  /**
+   * Read only the known owner-to-selected-input solver chain; never traverse
+   * tickets, inventories, or world objects.
+   */
   private static Admission admission(Owner owner) {
     Object search;
     if (owner.controller instanceof FactoryControllerBlockEntity factory) {
@@ -600,12 +719,15 @@ public final class SolverOwnerLoadGameTests {
 
       return field.get(receiver);
     } catch (ReflectiveOperationException failure) {
-      throw new IllegalStateException("Actual owner admission diagnostic field changed: " + receiver.getClass().getName() + "." + name, failure);
+      throw new IllegalStateException(
+          "Actual owner admission diagnostic field changed: " + receiver.getClass().getName() + "." + name,
+          failure);
     }
   }
 
   private static long gcCollections() {
-    return ManagementFactory.getGarbageCollectorMXBeans().stream().mapToLong(bean -> Math.max(0, bean.getCollectionCount())).sum();
+    return ManagementFactory.getGarbageCollectorMXBeans().stream()
+        .mapToLong(bean -> Math.max(0, bean.getCollectionCount())).sum();
   }
 
   private static long percentile(List<Long> values, double percentile) {

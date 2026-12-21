@@ -20,7 +20,9 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.minecraft.server.level.ServerLevel;
 
-/** Real KubeJS tag publication through catalog search and one startup payment. */
+/**
+ * Real KubeJS tag publication through catalog search and one startup payment.
+ */
 @GameTestHolder("mmcece_kubejs_search")
 @PrefixGameTestTemplate(false)
 public final class KubeJSSearchTagGameTests {
@@ -41,8 +43,8 @@ public final class KubeJSSearchTagGameTests {
     // Clear that seed and any eagerly produced output before taking the
     // KubeJS-specific search proof; otherwise the live machine legitimately
     // advances its output revision while this bounded search is suspended.
-    port(helper, ticket, PortKind.ITEM_INPUT).inventory().setStackInSlot(0, ItemStack.EMPTY);
-    port(helper, ticket, PortKind.ITEM_OUTPUT).inventory().setStackInSlot(0, ItemStack.EMPTY);
+    port(helper, ticket, PortKind.ITEM_INPUT).resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
+    port(helper, ticket, PortKind.ITEM_OUTPUT).resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
     helper.runAfterDelay(2, () -> {
       settleStructure(helper, owner);
       var catalog = MachineRecipeService.catalogFor(owner).orElse(null);
@@ -50,11 +52,12 @@ public final class KubeJSSearchTagGameTests {
       var definition = MachineRecipeService.definition(helper.getLevel().getServer(), RECIPE).orElse(null);
       helper.assertTrue(definition != null, "KubeJS tag recipe was not published");
       helper.assertTrue(
-          definition.ingredientArrays().inputs().stream().anyMatch(group -> group.alternatives().stream()
-              .anyMatch(choice -> choice.item().orElse(ItemStack.EMPTY).is(Items.BRICK))),
+          definition.ingredientArrays().inputs().stream().anyMatch(
+              group -> group.alternatives().stream()
+                  .anyMatch(choice -> choice.item().orElse(ItemStack.EMPTY).is(Items.BRICK))),
           "Published KubeJS tag did not resolve its brick member");
       var input = port(helper, ticket, PortKind.ITEM_INPUT);
-      input.inventory().setStackInSlot(0, new ItemStack(Items.BRICK));
+      input.resources().inventory().setStackInSlot(0, new ItemStack(Items.BRICK));
       var search = RecipeSearch.begin(owner, catalog, Set.of(RECIPE.toString())).orElse(null);
       helper.assertTrue(search != null, "Search could not start from the published KubeJS catalog");
       // The live controller would otherwise begin the same recipe on the next
@@ -63,16 +66,19 @@ public final class KubeJSSearchTagGameTests {
       // budgets; this real KubeJS bridge runs the bounded search and payment in
       // one server callback so the machine cannot race that proof.
       RecipeSearch.Result result = search.advance(4096);
-      helper.assertTrue(result.status() == RecipePlanner.Status.SELECTED, "KubeJS tag search failed: " + result.status());
+      helper
+          .assertTrue(result.status() == RecipePlanner.Status.SELECTED, "KubeJS tag search failed: " + result.status());
       RecipeStartPlan plan = result.plan().orElseThrow();
       var started = plan.start(4096);
       helper.assertTrue(started.committed(), "KubeJS tag recipe did not commit: " + started);
-      helper.assertTrue(port(helper, ticket, PortKind.ITEM_INPUT).inventory().getStackInSlot(0).isEmpty(), "Tag input was not paid");
+      helper.assertTrue(
+          port(helper, ticket, PortKind.ITEM_INPUT).resources().inventory().getStackInSlot(0).isEmpty(),
+          "Tag input was not paid");
       // Outputs are committed when the paid run completes (the fixture recipe
       // duration is 20 ticks), so verify the actual production boundary after
       // the run has had time to finish.
       helper.runAfterDelay(25, () -> {
-        var output = port(helper, ticket, PortKind.ITEM_OUTPUT).inventory();
+        var output = port(helper, ticket, PortKind.ITEM_OUTPUT).resources().inventory();
         boolean producedStone = false;
         StringBuilder outputState = new StringBuilder();
         for (int slot = 0; slot < output.getSlots(); slot++) {
@@ -97,7 +103,9 @@ public final class KubeJSSearchTagGameTests {
       }
       StructureService.advance(level, 512, 64, 50_000_000L);
     }
-    helper.assertTrue(owner.structureRegistration() != null && owner.structureRegistration().canCommit(level), "KubeJS search fixture structure did not settle");
+    helper.assertTrue(
+        owner.structureRegistration() != null && owner.structureRegistration().canCommit(level),
+        "KubeJS search fixture structure did not settle");
   }
 
   private static MachinePortBlockEntity port(GameTestHelper helper, RecipeExecutionTicket ticket, PortKind kind) {

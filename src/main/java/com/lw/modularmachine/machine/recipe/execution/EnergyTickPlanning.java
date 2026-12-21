@@ -509,9 +509,9 @@ final class EnergyTickPlanning {
       }
       if (!attachedLevel.hasChunkAt(position)
           || !(attachedLevel.getBlockEntity(position) instanceof MachinePortBlockEntity port)
-          || !port.schemaSupported()
-          || port.kind() != kind
-          || port.resourceTransactionInProgress()) {
+          || !port.resources().schemaSupported()
+          || port.resources().kind() != kind
+          || port.resources().resourceTransactionInProgress()) {
         captureUnavailable();
         return true;
       }

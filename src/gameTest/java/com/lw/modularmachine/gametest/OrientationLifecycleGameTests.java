@@ -111,10 +111,12 @@ public final class OrientationLifecycleGameTests {
           "Full scan disagrees at " + orientation);
       var source = port(helper, offset(origin, INPUT[index]));
       var target = port(helper, offset(origin, OUTPUT[index]));
-      helper.assertTrue(source.energy().receiveEnergy(128, false) == 128, "Input refused seed energy");
+      helper.assertTrue(source.resources().energy().receiveEnergy(128, false) == 128, "Input refused seed energy");
       controller.serverTick();
       helper.assertTrue(
-          source.energy().stored() == 0 && target.energy().stored() == 128 && controller.successfulTransfers() == 1,
+          source.resources().energy().stored() == 0
+              && target.resources().energy().stored() == 128
+              && controller.successfulTransfers() == 1,
           "Conservation/duplicate transfer failure at " + orientation);
       previous = ticket;
       clear(helper, origin, orientation);
@@ -130,7 +132,7 @@ public final class OrientationLifecycleGameTests {
     var old = controller.registration();
     var source = port(helper, origin.offset(-1, 0, 1));
     var target = port(helper, origin.offset(1, 0, 1));
-    source.energy().receiveEnergy(128, false);
+    source.resources().energy().receiveEnergy(128, false);
     helper.assertTrue(
         StructureService
             .reorient(controller, MachineOrientation.of(Direction.NORTH, 1)) == StructureService.TurnResult.CHANGED,
@@ -139,7 +141,9 @@ public final class OrientationLifecycleGameTests {
         controller.verificationState() == VerificationState.PENDING && !old.canCommit(helper.getLevel()),
         "Old roll proof survived");
     controller.serverTick();
-    helper.assertTrue(source.energy().stored() == 128 && target.energy().stored() == 0, "Pending consumed/produced");
+    helper.assertTrue(
+        source.resources().energy().stored() == 128 && target.resources().energy().stored() == 0,
+        "Pending consumed/produced");
     helper.assertTrue(
         helper.getLevel().getBlockEntity(origin.offset(-1, 0, 1)) == source,
         "Rotation moved physical storage");
@@ -150,7 +154,7 @@ public final class OrientationLifecycleGameTests {
     helper.assertTrue(controller.registration().generation() > old.generation(), "Generation did not increase");
     controller.serverTick();
     helper.assertTrue(
-        source.energy().stored() == 0 && target.energy().stored() == 128,
+        source.resources().energy().stored() == 0 && target.resources().energy().stored() == 128,
         "Restored pose did not transfer once");
     helper.succeed();
   }
@@ -186,7 +190,7 @@ public final class OrientationLifecycleGameTests {
     var old = controller.registration();
     var source = port(helper, origin.offset(-1, 0, 1));
     var target = port(helper, origin.offset(1, 0, 1));
-    source.energy().receiveEnergy(128, false);
+    source.resources().energy().receiveEnergy(128, false);
     var chunk = helper.getLevel().getChunkAt(origin);
     var section = chunk.getSection(chunk.getSectionIndex(origin.getY()));
     var base = helper.getLevel().getBlockState(origin);
@@ -200,7 +204,7 @@ public final class OrientationLifecycleGameTests {
         "Actual-state fence missed untracked roll");
     controller.serverTick();
     helper.assertTrue(
-        source.energy().stored() == 128 && target.energy().stored() == 0,
+        source.resources().energy().stored() == 128 && target.resources().energy().stored() == 0,
         "Untracked roll committed old resources");
     section.setBlockState(origin.getX() & 15, origin.getY() & 15, origin.getZ() & 15, base);
     controller.serverTick();
@@ -217,7 +221,7 @@ public final class OrientationLifecycleGameTests {
         "Ticket crossed BE instance identity");
     replacement.serverTick();
     helper.assertTrue(
-        source.energy().stored() == 0 && target.energy().stored() == 128,
+        source.resources().energy().stored() == 0 && target.resources().energy().stored() == 128,
         "Replacement failed conserved transfer");
     helper.succeed();
   }
@@ -328,7 +332,7 @@ public final class OrientationLifecycleGameTests {
     var ticket = controller.registration();
     var source = port(helper, in);
     var target = port(helper, out);
-    source.energy().receiveEnergy(128, false);
+    source.resources().energy().receiveEnergy(128, false);
     var invoked = new AtomicBoolean();
     TestPredicateBlock.CALLBACK.set(() -> {
       invoked.set(true);
@@ -338,7 +342,9 @@ public final class OrientationLifecycleGameTests {
       controller.serverTick();
       helper.assertTrue(invoked.get(), "Conservative proof did not reach the armed predicate");
       helper.assertTrue(
-          !ticket.canCommit(helper.getLevel()) && source.energy().stored() == 128 && target.energy().stored() == 0,
+          !ticket.canCommit(helper.getLevel())
+              && source.resources().energy().stored() == 128
+              && target.resources().energy().stored() == 0,
           "Reentrant callback committed the old source/output plan");
       helper.succeed();
     } finally {

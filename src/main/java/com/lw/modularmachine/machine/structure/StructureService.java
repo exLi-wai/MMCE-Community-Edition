@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.structure;
 import java.util.Arrays;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionReloadListener;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.machine.structure.StructureLevelState.ScriptCleanup;
 import com.lw.modularmachine.api.controller.VerificationState;
@@ -1024,7 +1024,7 @@ public final class StructureService {
     default void wakeRecipeSearch() {
     }
 
-    default void wakeRecipeSearch(MachinePortBlockEntity port) {
+    default void wakeRecipeSearch(ResourcePortHost port) {
       wakeRecipeSearch();
     }
 

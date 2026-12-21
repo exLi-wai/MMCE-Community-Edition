@@ -36,7 +36,10 @@ import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Installed hatches, vanilla biome writes and the registered environment tick strategy. */
+/**
+ * Installed hatches, vanilla biome writes and the registered environment tick
+ * strategy.
+ */
 @GameTestHolder("mmcece_environment_planning")
 @PrefixGameTestTemplate(false)
 public final class EnvironmentPlanningGameTests {
@@ -56,29 +59,37 @@ public final class EnvironmentPlanningGameTests {
     int y = fixture.hatches().getFirst().getY();
     var dimension = new EnvironmentRequirement.Dimension(List.of(helper.getLevel().dimension().location()));
     var altitude = new EnvironmentRequirement.Altitude(y, y);
-    var planning = new EnvironmentConditionPlanning(source, List.of(
-        new EnvironmentRecipeData(List.of(dimension, altitude)),
-        new EnvironmentRecipeData(List.of(altitude, dimension))).iterator());
-    helper.assertTrue(planning.advance(0).workUsed() == 0 && planning.prepared(source) == null,
+    var planning = new EnvironmentConditionPlanning(
+        source,
+        List.of(
+            new EnvironmentRecipeData(List.of(dimension, altitude)),
+            new EnvironmentRecipeData(List.of(altitude, dimension))).iterator());
+    helper.assertTrue(
+        planning.advance(0).workUsed() == 0 && planning.prepared(source) == null,
         "Zero owner work inspected environment declarations or produced commit authority");
     for (int visit = 0; visit < 32; visit++) {
-      helper.assertTrue(planning.advance(1).workUsed() == 1 && planning.status() == RecipeResourcePlanning.Status.PENDING,
+      helper.assertTrue(
+          planning.advance(1).workUsed() == 1 && planning.status() == RecipeResourcePlanning.Status.PENDING,
           "A single work unit scanned all installed hatches");
     }
     assertStock(helper, fixture);
     helper.runAfterDelay(1, () -> {
       finish(helper, planning);
       helper.assertTrue(planning.prepared(source) == null, "An old tick retained environment commit authority");
-      var fresh = source.refreshForPreparation().orElseThrow(() -> new IllegalStateException(
-          "Environment merged declaration fresh binding failed: " + source.preparationInvalidation()));
+      var fresh = source.refreshForPreparation().orElseThrow(
+          () -> new IllegalStateException(
+              "Environment merged declaration fresh binding failed: " + source.preparationInvalidation()));
       var participant = planning.prepared(fresh);
-      helper.assertTrue(participant != null && participant.current(), "Detached conditions did not bind the same fresh owner");
+      helper.assertTrue(
+          participant != null && participant.current(),
+          "Detached conditions did not bind the same fresh owner");
       participant.acquire();
       participant.resolve(false);
       assertStock(helper, fixture);
       planning.close();
       planning.close();
-      helper.assertTrue(planning.prepared(fresh) == null && planning.watchedBiomeSections() == 0,
+      helper.assertTrue(
+          planning.prepared(fresh) == null && planning.watchedBiomeSections() == 0,
           "Closed planning retained witnesses or section subscriptions");
       helper.succeed();
     });
@@ -90,24 +101,31 @@ public final class EnvironmentPlanningGameTests {
     var source = capture(helper, fixture);
     var sections = sections(helper.getLevel(), fixture.hatches());
     var desert = helper.getLevel().registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.DESERT);
-    var snow = helper.getLevel().registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.SNOWY_PLAINS);
+    var snow = helper.getLevel().registryAccess().registryOrThrow(Registries.BIOME)
+        .getHolderOrThrow(Biomes.SNOWY_PLAINS);
     var requirement = new EnvironmentRequirement.Biome(List.of(Biomes.SNOWY_PLAINS.location()));
     var planning = EnvironmentRecipeExecution.plan(source, new EnvironmentRecipeData(List.of(requirement)));
     try {
       sections.forEach(section -> section.fill(desert));
       for (int visit = 0; visit < 134; visit++) {
-        helper.assertTrue(planning.advance(1).workUsed() == 1 && planning.status() == RecipeResourcePlanning.Status.PENDING,
+        helper.assertTrue(
+            planning.advance(1).workUsed() == 1 && planning.status() == RecipeResourcePlanning.Status.PENDING,
             "The fixture did not retain all 65 negative witnesses before its terminal decision");
       }
-      helper.assertTrue(planning.watchedBiomeSections() > 0,
+      helper.assertTrue(
+          planning.watchedBiomeSections() > 0,
           "Negative fuzzy biome samples did not observe their real section containers");
-      helper.assertTrue(fixture.hatches().stream().noneMatch(position -> EnvironmentRecipeExecution.matches(
-          helper.getLevel(), position, requirement)), "The actual initial biome did not reject every installed hatch");
+      helper.assertTrue(
+          fixture.hatches().stream()
+              .noneMatch(position -> EnvironmentRecipeExecution.matches(helper.getLevel(), position, requirement)),
+          "The actual initial biome did not reject every installed hatch");
       sections.forEach(section -> section.fill(snow));
-      helper.assertTrue(planning.advance(1).status() == RecipeResourcePlanning.Status.PENDING,
+      helper.assertTrue(
+          planning.advance(1).status() == RecipeResourcePlanning.Status.PENDING,
           "A replaced biome container reused a completed earlier negative slice");
       finish(helper, planning);
-      helper.assertTrue(planning.prepared(source) != null && planning.witnessCurrent(),
+      helper.assertTrue(
+          planning.prepared(source) != null && planning.witnessCurrent(),
           "A changed environment did not finish by recapturing current biome witnesses");
       assertStock(helper, fixture);
     } finally {
@@ -131,7 +149,8 @@ public final class EnvironmentPlanningGameTests {
     closed.watch(section);
     closed.close();
     NeoForge.EVENT_BUS.post(new ChunkEvent.Unload(chunk));
-    helper.assertTrue(!observer.current() && closed.current() && closed.watchedSections() == 0,
+    helper.assertTrue(
+        !observer.current() && closed.current() && closed.watchedSections() == 0,
         "The independent unload subscriber failed to revoke a watched chunk or notified a closed subscription");
     observer.close();
     var saved = section.getBiomes();
@@ -140,7 +159,8 @@ public final class EnvironmentPlanningGameTests {
     section.fillBiomesFromNoise((x, y, z, sampler) -> saved.get(x & 3, y & 3, z & 3), Climate.empty(), 0, 0, 0);
     helper.assertTrue(!writeObserver.current(), "The real vanilla biome-container replacement did not reach the Mixin");
     writeObserver.close();
-    helper.assertTrue(writeObserver.watchedSections() == 0 && observer.watchedSections() == 0,
+    helper.assertTrue(
+        writeObserver.watchedSections() == 0 && observer.watchedSections() == 0,
         "Invalidated observations retained their section references after close");
     assertStock(helper, fixture);
     helper.succeed();
@@ -155,12 +175,13 @@ public final class EnvironmentPlanningGameTests {
     helper.getLevel().setDayTime(13000);
     visitTick(helper, fixture, runs, RecipeResourceExecution.TickStatus.INSUFFICIENT, 10, () -> {
       helper.getLevel().setDayTime(1000);
-      helper.runAfterDelay(1, () -> visitTick(helper, fixture, runs, RecipeResourceExecution.TickStatus.READY, 10, () -> {
-        helper.getLevel().setDayTime(savedTime);
-        TickOutputWork.forget(fixture.owner());
-        assertStock(helper, fixture);
-        helper.succeed();
-      }));
+      helper
+          .runAfterDelay(1, () -> visitTick(helper, fixture, runs, RecipeResourceExecution.TickStatus.READY, 10, () -> {
+            helper.getLevel().setDayTime(savedTime);
+            TickOutputWork.forget(fixture.owner());
+            assertStock(helper, fixture);
+            helper.succeed();
+          }));
     });
   }
 
@@ -171,8 +192,10 @@ public final class EnvironmentPlanningGameTests {
       helper.runAfterDelay(1, () -> visitTick(helper, fixture, runs, expected, remaining - 1, next));
       return;
     }
-    helper.assertTrue(result.status() == expected,
-        "Registered environment tick did not finish its retained multi-tick plan; expected=" + expected + ", actual=" + result.status());
+    helper.assertTrue(
+        result.status() == expected,
+        "Registered environment tick did not finish its retained multi-tick plan; expected=" + expected + ", actual=" + result
+            .status());
     if (result.prepared() != null) {
       helper.assertTrue(result.prepared().current(), "Current environment tick failed its final proof");
       result.prepared().acquire();
@@ -184,21 +207,31 @@ public final class EnvironmentPlanningGameTests {
   private static Fixture build(GameTestHelper helper) {
     var level = helper.getLevel();
     var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-    level.setBlockAndUpdate(origin, MachineControllerBlock.withOrientation(
-        MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+    level.setBlockAndUpdate(
+        origin,
+        MachineControllerBlock
+            .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
     var positions = new ArrayList<BlockPos>();
     for (int index = 0; index < 65; index++) {
       var position = origin.offset(index % 13 - 6, 0, index / 13 + 1);
       level.setBlockAndUpdate(position, MachineRegistries.ENVIRONMENT_HATCH.get().defaultBlockState());
       positions.add(position);
     }
-    level.setBlockAndUpdate(origin.offset(0, 1, 0), MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
-    level.setBlockAndUpdate(origin.offset(-1, 1, 0), MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
-    level.setBlockAndUpdate(origin.offset(1, 1, 0), MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+    level.setBlockAndUpdate(
+        origin.offset(0, 1, 0),
+        MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
+    level.setBlockAndUpdate(
+        origin.offset(-1, 1, 0),
+        MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+    level.setBlockAndUpdate(
+        origin.offset(1, 1, 0),
+        MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
     var owner = (MachineControllerBlockEntity) level.getBlockEntity(origin);
     owner.bindMachine(MACHINE);
     var energy = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, 1, 0));
-    helper.assertTrue(energy.energy().receiveEnergy(123, false) == 123, "Could not seed the unrelated real FE buffer");
+    helper.assertTrue(
+        energy.resources().energy().receiveEnergy(123, false) == 123,
+        "Could not seed the unrelated real FE buffer");
     return new Fixture(owner, List.copyOf(positions), energy);
   }
 
@@ -208,7 +241,8 @@ public final class EnvironmentPlanningGameTests {
       var ticket = RecipeExecutionTicket.capture(fixture.owner());
       if (ticket.isPresent()) {
         var source = ticket.orElseThrow().forRecipePorts(Set.of());
-        helper.assertTrue(source.componentPositions(MachineRegistries.ENVIRONMENT_HATCH.get()).size() == 65,
+        helper.assertTrue(
+            source.componentPositions(MachineRegistries.ENVIRONMENT_HATCH.get()).size() == 65,
             "The installed fixture did not expose all 65 real environment hatches");
         return source;
       }
@@ -220,7 +254,9 @@ public final class EnvironmentPlanningGameTests {
     for (int visit = 0; visit < 1024 && planning.status() == RecipeResourcePlanning.Status.PENDING; visit++) {
       helper.assertTrue(planning.advance(1).workUsed() <= 1, "Environment preparation exceeded its one-work allowance");
     }
-    helper.assertTrue(planning.status() == RecipeResourcePlanning.Status.READY, "Environment planning did not become ready");
+    helper.assertTrue(
+        planning.status() == RecipeResourcePlanning.Status.READY,
+        "Environment planning did not become ready");
   }
 
   private static List<Section> sections(ServerLevel level, List<BlockPos> positions) {
@@ -244,7 +280,8 @@ public final class EnvironmentPlanningGameTests {
   }
 
   private static void assertStock(GameTestHelper helper, Fixture fixture) {
-    helper.assertTrue(fixture.energy().energy().getEnergyStored() == 123,
+    helper.assertTrue(
+        fixture.energy().resources().energy().getEnergyStored() == 123,
         "Read-only environment planning or proof resolution changed unrelated real resources");
   }
 

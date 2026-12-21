@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.ExtraCodecs;
 
 /**
  * Bounded, data-only description of the proof an extension gives to the
@@ -37,7 +38,7 @@ public record RecipeSearchExtensionContract(
               .forGetter(RecipeSearchExtensionContract::matcher),
           Codec.STRING.xmap(Proof::valueOf, Proof::name).fieldOf("proof")
               .forGetter(RecipeSearchExtensionContract::proof),
-          net.minecraft.util.ExtraCodecs.nonEmptyList(ResourceTypeCodec.CODEC.listOf()).xmap(Set::copyOf, List::copyOf)
+          ExtraCodecs.nonEmptyList(ResourceTypeCodec.CODEC.listOf()).xmap(Set::copyOf, List::copyOf)
               .fieldOf("resources").forGetter(RecipeSearchExtensionContract::resources),
           RequiredCondition.CODEC.listOf().fieldOf("necessary_conditions")
               .forGetter(RecipeSearchExtensionContract::necessaryConditions),

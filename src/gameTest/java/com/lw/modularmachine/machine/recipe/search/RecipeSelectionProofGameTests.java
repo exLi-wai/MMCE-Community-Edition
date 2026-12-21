@@ -48,7 +48,7 @@ public final class RecipeSelectionProofGameTests {
     var selected = MachineRecipeCompiler.compile(
         MachineRecipeBuilder.create(second, machine, 5).itemInput(new ItemStack(Items.DIRT), 1)
             .itemOutput(new ItemStack(Items.BRICK), 1).build(registries));
-    input.fluidTank().setFluid(FluidStack.EMPTY);
+    input.resources().fluidTank().setFluid(FluidStack.EMPTY);
     var higher = MachineRecipeCompiler.compile(
         MachineRecipeBuilder.create(first, machine, 5).priority(10).itemInput(new ItemStack(required), 1)
             .fluidInput(new FluidStack(Fluids.WATER, 100), 1, selector).itemOutput(new ItemStack(Items.STONE), 1)
@@ -64,7 +64,7 @@ public final class RecipeSelectionProofGameTests {
       var result = search.advance(65_536);
       var plan = result.plan().orElseThrow();
       helper.assertValueEqual(plan.recipe().id(), second.toString(), "Only the item recipe can initially start");
-      input.fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
+      input.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
       helper.assertValueEqual(
           plan.validateForStart(),
           remainsCurrent,
@@ -86,7 +86,7 @@ public final class RecipeSelectionProofGameTests {
     var fixture = RecipeResourceRegressionGameTests.build(helper, false);
     var port = fixture.ports().stream().filter(value -> value.kind() == PortKind.ITEM_INPUT).findFirst().orElseThrow();
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(port.position());
-    var inventory = input.inventory();
+    var inventory = input.resources().inventory();
     inventory.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 4));
     inventory.setStackInSlot(1, new ItemStack(Items.COBBLESTONE, 1));
     var ticket = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();

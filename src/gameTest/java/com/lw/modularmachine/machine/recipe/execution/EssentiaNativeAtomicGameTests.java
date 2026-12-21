@@ -15,7 +15,7 @@ import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBloc
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.blockentity.thaumaturge.EssentiaHatch;
+import com.lw.modularmachine.blockentity.thaumaturge.EssentiaComponent;
 import com.lw.modularmachine.blockentity.appliedthaumaturge.MeEssentiaHatch;
 import com.lw.modularmachine.blockentity.thaumaturge.PipeEssentiaHatch;
 import com.traverse.appliedthaumaturge.me.key.EssentiaKey;
@@ -47,7 +47,10 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Real Thaumaturge essentia hatches and native resources through the ordinary/factory start, tick and finish engines. */
+/**
+ * Real Thaumaturge essentia hatches and native resources through the
+ * ordinary/factory start, tick and finish engines.
+ */
 @GameTestHolder("mmcece_essentia_native_atomic")
 @PrefixGameTestTemplate(false)
 public final class EssentiaNativeAtomicGameTests {
@@ -56,9 +59,12 @@ public final class EssentiaNativeAtomicGameTests {
   private static final ResourceLocation MACHINE = ResourceLocation.parse("mmcece:test_essentia_native_atomic");
   private static final ResourceLocation RECIPE = ResourceLocation.parse("mmcece:mmcece/test_essentia_native_atomic");
   private static final ResourceLocation ME_MACHINE = ResourceLocation.parse("mmcece:test_me_essentia_native_atomic");
-  private static final ResourceLocation ME_RECIPE = ResourceLocation.parse("mmcece:mmcece/test_me_essentia_native_atomic");
-  private static final ResourceLocation ME_OUTPUT_MACHINE = ResourceLocation.parse("mmcece:test_me_essentia_output_native_atomic");
-  private static final ResourceLocation ME_OUTPUT_RECIPE = ResourceLocation.parse("mmcece:mmcece/test_me_essentia_output_native_atomic");
+  private static final ResourceLocation ME_RECIPE = ResourceLocation
+      .parse("mmcece:mmcece/test_me_essentia_native_atomic");
+  private static final ResourceLocation ME_OUTPUT_MACHINE = ResourceLocation
+      .parse("mmcece:test_me_essentia_output_native_atomic");
+  private static final ResourceLocation ME_OUTPUT_RECIPE = ResourceLocation
+      .parse("mmcece:mmcece/test_me_essentia_output_native_atomic");
   private static final ResourceLocation OBSERVER = ResourceLocation.parse("mmcece_test:essentia_native_atomic");
   private static final ResourceLocation ASPECT = ResourceLocation.parse("thaumaturge:aer");
   private static final Map<BlockPos, Counters> COUNTERS = new HashMap<>();
@@ -142,17 +148,10 @@ public final class EssentiaNativeAtomicGameTests {
 
   private static void verify(GameTestHelper helper, boolean factory, boolean blockedEssentia, boolean meStock, boolean meOutput) {
     var scenario = new Scenario(helper, factory, blockedEssentia, meStock, meOutput);
-    helper.startSequence()
-        .thenWaitUntil(scenario::awaitProofs)
-        .thenExecute(scenario::startWithStaleEssentiaAndRetry)
-        .thenWaitUntil(scenario::outputPending)
-        .thenExecuteAfter(8, scenario::stillBlocked)
-        .thenExecute(scenario::releaseOutput)
-        .thenWaitUntil(scenario::finished)
-        .thenWaitUntil(scenario::exported)
-        .thenExecuteAfter(8, scenario::finished)
-        .thenExecute(scenario::exported)
-        .thenSucceed();
+    helper.startSequence().thenWaitUntil(scenario::awaitProofs).thenExecute(scenario::startWithStaleEssentiaAndRetry)
+        .thenWaitUntil(scenario::outputPending).thenExecuteAfter(8, scenario::stillBlocked)
+        .thenExecute(scenario::releaseOutput).thenWaitUntil(scenario::finished).thenWaitUntil(scenario::exported)
+        .thenExecuteAfter(8, scenario::finished).thenExecute(scenario::exported).thenSucceed();
   }
 
   private static final class Scenario {
@@ -165,8 +164,8 @@ public final class EssentiaNativeAtomicGameTests {
     private final MachinePortBlockEntity fluidInput;
     private final MachinePortBlockEntity fluidOutput;
     private final MachinePortBlockEntity energy;
-    private final EssentiaHatch essentiaInput;
-    private final EssentiaHatch essentiaOutput;
+    private final EssentiaComponent.Host essentiaInput;
+    private final EssentiaComponent.Host essentiaOutput;
     private final Counters counters;
     private final DirectEssentiaNetwork network;
     private final DirectEssentiaNetwork outputNetwork;
@@ -183,31 +182,53 @@ public final class EssentiaNativeAtomicGameTests {
       recipe = meOutput ? ME_OUTPUT_RECIPE : meStock ? ME_RECIPE : RECIPE;
       counters = new Counters(machine);
       this.blockedEssentia = blockedEssentia;
-      helper.assertTrue(Mods.THAUMATURGE.isLoaded(), "The combined fixture requires actual Thaumaturge essentia hatches");
-      helper.assertTrue(!(meStock || meOutput) || Mods.AE2.isLoaded() && Mods.APPLIED_THAUMATURGE.isLoaded(),
+      helper
+          .assertTrue(Mods.THAUMATURGE.isLoaded(), "The combined fixture requires actual Thaumaturge essentia hatches");
+      helper.assertTrue(
+          !(meStock || meOutput) || Mods.AE2.isLoaded() && Mods.APPLIED_THAUMATURGE.isLoaded(),
           "Direct stock production requires real AE2 and Applied Thaumaturge");
-      helper.assertTrue(MachineConfig.essentiaOutputFullAction().equals("halt"),
+      helper.assertTrue(
+          MachineConfig.essentiaOutputFullAction().equals("halt"),
           "This atomic blocked-output scenario requires the actual halt configuration");
       var level = helper.getLevel();
       var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-      level.setBlockAndUpdate(origin, factory
-          ? FactoryControllerBlock.withOrientation(MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY)
-          : MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+      level.setBlockAndUpdate(
+          origin,
+          factory ? FactoryControllerBlock.withOrientation(
+              MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(),
+              MachineOrientation.IDENTITY) : MachineControllerBlock.withOrientation(
+                  MachineRegistries.CONTROLLER.get().defaultBlockState(),
+                  MachineOrientation.IDENTITY));
       place(level, origin.offset(-1, 0, 1), "item_input_bus_normal");
       place(level, origin.offset(1, 0, 1), "item_output_bus_normal");
       place(level, origin.offset(0, 1, 1), "fluid_input_hatch_normal");
       place(level, origin.offset(0, -1, 1), "fluid_output_hatch_normal");
       place(level, origin.offset(-1, 1, 1), "energy_input_hatch_normal");
-      level.setBlockAndUpdate(origin.offset(-2, 1, 1), (meStock
-          ? MachineRegistries.ME_ESSENTIA_STOCK.get() : MachineRegistries.ESSENTIA_INPUT.get()).defaultBlockState());
-      level.setBlockAndUpdate(origin.offset(2, 1, 1), (meOutput
-          ? MachineRegistries.ME_ESSENTIA_OUTPUT.get() : MachineRegistries.ESSENTIA_OUTPUT.get()).defaultBlockState());
+      level.setBlockAndUpdate(
+          origin.offset(-2, 1, 1),
+          (meStock ? MachineRegistries.ME_ESSENTIA_STOCK.get() : MachineRegistries.ESSENTIA_INPUT.get())
+              .defaultBlockState());
+      level.setBlockAndUpdate(
+          origin.offset(2, 1, 1),
+          (meOutput ? MachineRegistries.ME_ESSENTIA_OUTPUT.get() : MachineRegistries.ESSENTIA_OUTPUT.get())
+              .defaultBlockState());
       owner = (StructureService.StructureSubject) level.getBlockEntity(origin);
       if (owner instanceof FactoryControllerBlockEntity controller) {
         controller.bindMachine(machine);
-        controller.threadConfiguration().replaceThreads(List.of(new FactoryThreadState(
-            THREAD, machine, recipe, true, 0, 1, 0, FactoryThreadState.State.IDLE,
-            FactoryThreadState.Reason.NONE, 0, UpgradeSnapshot.identity(0))));
+        controller.threadConfiguration().replaceThreads(
+            List.of(
+                new FactoryThreadState(
+                    THREAD,
+                    machine,
+                    recipe,
+                    true,
+                    0,
+                    1,
+                    0,
+                    FactoryThreadState.State.IDLE,
+                    FactoryThreadState.Reason.NONE,
+                    0,
+                    UpgradeSnapshot.identity(0))));
       } else {
         ((MachineControllerBlockEntity) owner).bindMachine(machine);
       }
@@ -216,14 +237,21 @@ public final class EssentiaNativeAtomicGameTests {
       fluidInput = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, 1, 1));
       fluidOutput = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, -1, 1));
       energy = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 1, 1));
-      essentiaInput = (EssentiaHatch) level.getBlockEntity(origin.offset(-2, 1, 1));
-      essentiaOutput = (EssentiaHatch) level.getBlockEntity(origin.offset(2, 1, 1));
+      essentiaInput = (EssentiaComponent.Host) level.getBlockEntity(origin.offset(-2, 1, 1));
+      essentiaOutput = (EssentiaComponent.Host) level.getBlockEntity(origin.offset(2, 1, 1));
       fullOutputCapacity = essentiaOutput.totalSpace();
       network = meStock ? new DirectEssentiaNetwork(helper, origin, (MeEssentiaHatch) essentiaInput) : null;
-      outputNetwork = meOutput ? new DirectEssentiaNetwork(helper, origin.offset(6, 0, 0), (MeEssentiaHatch) essentiaOutput) : null;
+      outputNetwork = meOutput ? new DirectEssentiaNetwork(
+          helper,
+          origin.offset(6, 0, 0),
+          (MeEssentiaHatch) essentiaOutput) : null;
       COUNTERS.put(origin, counters);
-      RecipeLifecycleEvents.register(OBSERVER,
-          EnumSet.of(RecipeLifecycleEvents.Type.STARTED, RecipeLifecycleEvents.Type.TICK, RecipeLifecycleEvents.Type.FINISHED),
+      RecipeLifecycleEvents.register(
+          OBSERVER,
+          EnumSet.of(
+              RecipeLifecycleEvents.Type.STARTED,
+              RecipeLifecycleEvents.Type.TICK,
+              RecipeLifecycleEvents.Type.FINISHED),
           context -> {
             var count = COUNTERS.get(context.controllerPosition());
             if (count == null || !context.machine().equals(count.machine)) {
@@ -241,34 +269,54 @@ public final class EssentiaNativeAtomicGameTests {
     private void startWithStaleEssentiaAndRetry() {
       tick();
       helper.assertTrue(ready(), "The actual combined structure proof must remain current before stocking");
-      input.inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
-      fluidInput.fluidTank().setFluid(new FluidStack(Fluids.WATER, 5));
-      helper.assertValueEqual(energy.energy().receiveEnergy(12, false), 12, "Seed exactly three paid FE ticks");
+      input.resources().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
+      fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 5));
+      helper.assertValueEqual(
+          energy.resources().energy().receiveEnergy(12, false),
+          12,
+          "Seed exactly three paid FE ticks");
       deliver(7);
       try (var search = search()) {
         var stale = selected(search);
         essentiaInput.acquire(ASPECT, -1).resolve(true);
-        helper.assertTrue(essentiaInput.available(ASPECT) == 6,
+        helper.assertTrue(
+            essentiaInput.available(ASPECT) == 6,
             "A competing real Essentia payment must reduce the actual selected stock by exactly one");
         helper.assertTrue(!start(stale), "A prepared start accepted a now-short external Essentia witness");
       }
-      helper.assertTrue(run() == null && input.inventory().getStackInSlot(0).is(Items.ECHO_SHARD)
-              && input.inventory().getStackInSlot(0).getCount() == 1 && fluidInput.fluidTank().getFluidAmount() == 5
-              && energy.energy().stored() == 12 && essentiaInput.available(ASPECT) == 6
-              && count(output, Items.DIAMOND) == 0 && fluidOutput.fluidTank().getFluidAmount() == 0
+      helper.assertTrue(
+          run() == null
+              && input.resources().inventory().getStackInSlot(0).is(Items.ECHO_SHARD)
+              && input.resources().inventory().getStackInSlot(0).getCount() == 1
+              && fluidInput.resources().fluidTank().getFluidAmount() == 5
+              && energy.resources().energy().stored() == 12
+              && essentiaInput.available(ASPECT) == 6
+              && count(output, Items.DIAMOND) == 0
+              && fluidOutput.resources().fluidTank().getFluidAmount() == 0
               && outputHeld() == 0
-              && counters.started == 0 && counters.ticks == 0 && counters.finished == 0,
+              && counters.started == 0
+              && counters.ticks == 0
+              && counters.finished == 0,
           "The rejected external start partially paid native Item/Fluid/FE, installed a run or emitted events");
       networkBalance(6);
       deliver(1);
       try (var search = search()) {
-        helper.assertTrue(start(selected(search)), "The fresh complete native+Essentia startup failed through its real starter");
+        helper.assertTrue(
+            start(selected(search)),
+            "The fresh complete native+Essentia startup failed through its real starter");
       }
       var paid = run();
-      helper.assertTrue(paid != null && paid.progress() == 0 && paid.parallelInstances() == 1
-              && input.inventory().getStackInSlot(0).isEmpty() && fluidInput.fluidTank().getFluidAmount() == 0
-              && essentiaInput.available(ASPECT) == 0 && energy.energy().stored() == 12
-              && counters.started == 1 && counters.ticks == 0 && counters.finished == 0,
+      helper.assertTrue(
+          paid != null
+              && paid.progress() == 0
+              && paid.parallelInstances() == 1
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && fluidInput.resources().fluidTank().getFluidAmount() == 0
+              && essentiaInput.available(ASPECT) == 0
+              && energy.resources().energy().stored() == 12
+              && counters.started == 1
+              && counters.ticks == 0
+              && counters.finished == 0,
           "The retry did not install exactly one run with its full native and external startup debit");
       runId = paid.runId();
       if (blockedEssentia) {
@@ -278,28 +326,32 @@ public final class EssentiaNativeAtomicGameTests {
         outputCapacity = essentiaOutput.totalSpace();
         helper.assertTrue(outputCapacity >= 9, "The actual output capacity must hold the recipe output");
         essentiaOutput.acquire(ASPECT, outputCapacity).resolve(true);
-        helper.assertTrue(outputHeld() == outputCapacity && essentiaOutput.totalSpace() == 0,
+        helper.assertTrue(
+            outputHeld() == outputCapacity && essentiaOutput.totalSpace() == 0,
             "Fill the actual Essentia output completely only after admission");
       } else {
-        for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-          output.inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
+        for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+          output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
         }
       }
     }
 
     private RecipeSearch search() {
-      return owner instanceof FactoryControllerBlockEntity factory
-          ? RecipeSearch.beginFactory(factory, THREAD).orElseThrow()
-          : RecipeSearch.begin((MachineControllerBlockEntity) owner).orElseThrow();
+      return owner instanceof FactoryControllerBlockEntity factory ? RecipeSearch.beginFactory(factory, THREAD)
+          .orElseThrow() : RecipeSearch.begin((MachineControllerBlockEntity) owner).orElseThrow();
     }
 
     private RecipeStartPlan selected(RecipeSearch search) {
       for (int visit = 0; visit < 100; visit++) {
         var result = search.advance(65_536);
-        helper.assertTrue(result.status() != RecipePlanner.Status.NO_MATCH, "The published combined source did not match its complete stock");
+        helper.assertTrue(
+            result.status() != RecipePlanner.Status.NO_MATCH,
+            "The published combined source did not match its complete stock");
         if (result.plan().isPresent()) {
           var plan = result.plan().orElseThrow();
-          helper.assertTrue(plan.recipe().id().equals(recipe.toString()), "The combined fixture selected another source recipe");
+          helper.assertTrue(
+              plan.recipe().id().equals(recipe.toString()),
+              "The combined fixture selected another source recipe");
           return plan;
         }
       }
@@ -309,12 +361,14 @@ public final class EssentiaNativeAtomicGameTests {
     private boolean start(RecipeStartPlan plan) {
       if (owner instanceof FactoryControllerBlockEntity factory) {
         var result = FactoryRecipeStarter.start(factory, THREAD, plan, 65_536);
-        helper.assertTrue(result != FactoryRecipeStarter.Result.BUSY && result != FactoryRecipeStarter.Result.CHECK_PENDING,
+        helper.assertTrue(
+            result != FactoryRecipeStarter.Result.BUSY && result != FactoryRecipeStarter.Result.CHECK_PENDING,
             "The combined start must finish its full supplied work slice rather than appear rejected while pending: " + result);
         return result == FactoryRecipeStarter.Result.STARTED;
       }
       var result = AtomicRecipeStarter.start(plan, 65_536);
-      helper.assertTrue(result != AtomicRecipeStarter.Result.BUSY,
+      helper.assertTrue(
+          result != AtomicRecipeStarter.Result.BUSY,
           "The combined start must finish its full supplied work slice rather than appear rejected while pending");
       return result.committed();
     }
@@ -322,7 +376,8 @@ public final class EssentiaNativeAtomicGameTests {
     private void outputPending() {
       tick();
       var pending = run();
-      helper.assertTrue(pending != null && pending.runId().equals(runId) && pending.pendingOutput() && pending.progress() == 3,
+      helper.assertTrue(
+          pending != null && pending.runId().equals(runId) && pending.pendingOutput() && pending.progress() == 3,
           "The paid combined run has not reached its blocked complete-output boundary");
       pendingRun = pending.save();
       stillBlocked();
@@ -330,18 +385,26 @@ public final class EssentiaNativeAtomicGameTests {
 
     private void stillBlocked() {
       var pending = run();
-      helper.assertTrue(pending != null && pending.save().equals(pendingRun)
-              && input.inventory().getStackInSlot(0).isEmpty() && fluidInput.fluidTank().getFluidAmount() == 0
-              && energy.energy().stored() == 0 && essentiaInput.available(ASPECT) == 0
-              && fluidOutput.fluidTank().getFluidAmount() == 0
+      helper.assertTrue(
+          pending != null
+              && pending.save().equals(pendingRun)
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && fluidInput.resources().fluidTank().getFluidAmount() == 0
+              && energy.resources().energy().stored() == 0
+              && essentiaInput.available(ASPECT) == 0
+              && fluidOutput.resources().fluidTank().getFluidAmount() == 0
               && outputHeld() == (blockedEssentia ? outputCapacity : 0)
               && count(output, Items.DIAMOND) == 0
-              && count(output, Items.STONE) == (blockedEssentia ? 0 : 64 * output.inventory().getSlots())
-              && counters.started == 1 && counters.ticks == 3 && counters.finished == 0,
+              && count(output, Items.STONE) == (blockedEssentia ? 0 : 64 * output.resources().inventory().getSlots())
+              && counters.started == 1
+              && counters.ticks == 3
+              && counters.finished == 0,
           "A blocked completion changed its paid run, repeated fees or partially credited another output resource");
       networkBalance(0);
       if (outputNetwork != null) {
-        helper.assertValueEqual(outputNetwork.actual(), networkFiller,
+        helper.assertValueEqual(
+            outputNetwork.actual(),
+            networkFiller,
             "Blocked native or local Essentia output must not export any recipe output into the real ME cell");
       }
     }
@@ -351,27 +414,36 @@ public final class EssentiaNativeAtomicGameTests {
         if (outputNetwork != null) {
           outputNetwork.clearFiniteCell(networkFiller);
         } else {
-          var aspect = EssentiaHatch.resolveAspect(helper.getLevel().registryAccess(), ASPECT);
-          helper.assertTrue(((PipeEssentiaHatch) essentiaOutput).extract(aspect, (int) outputCapacity, Direction.NORTH, false) == outputCapacity,
+          var aspect = EssentiaComponent.resolveAspect(helper.getLevel().registryAccess(), ASPECT);
+          helper.assertTrue(
+              ((PipeEssentiaHatch) essentiaOutput)
+                  .extract(aspect, (int) outputCapacity, Direction.NORTH, false) == outputCapacity,
               "Drain exactly the fixture's blocking Essentia through its real conduit API");
         }
       } else {
-        for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-          output.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+        for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+          output.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
         }
       }
     }
 
     private void finished() {
       tick();
-      helper.assertTrue(run() == null && count(output, Items.DIAMOND) == 1 && count(output, Items.STONE) == 0
-              && FluidStack.matches(fluidOutput.fluidTank().getFluid(), new FluidStack(Fluids.LAVA, 3))
+      helper.assertTrue(
+          run() == null
+              && count(output, Items.DIAMOND) == 1
+              && count(output, Items.STONE) == 0
+              && FluidStack.matches(fluidOutput.resources().fluidTank().getFluid(), new FluidStack(Fluids.LAVA, 3))
               && outputTotal() == (outputNetwork != null && blockedEssentia ? outputCapacity + 9 : 9)
-              && essentiaInput.available(ASPECT) == 0 && energy.energy().stored() == 0
+              && essentiaInput.available(ASPECT) == 0
+              && energy.resources().energy().stored() == 0
               && (!(essentiaOutput instanceof PipeEssentiaHatch pipe)
                   || pipe.heldAspect(Direction.NORTH).unwrapKey().orElseThrow().location().equals(ASPECT))
-              && input.inventory().getStackInSlot(0).isEmpty() && fluidInput.fluidTank().getFluidAmount() == 0
-              && counters.started == 1 && counters.ticks == 3 && counters.finished == 1,
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && fluidInput.resources().fluidTank().getFluidAmount() == 0
+              && counters.started == 1
+              && counters.ticks == 3
+              && counters.finished == 1,
           "The complete output set, run release and lifecycle did not commit exactly once after space recovered");
       networkBalance(0);
       if (network != null) {
@@ -390,15 +462,16 @@ public final class EssentiaNativeAtomicGameTests {
     private void exported() {
       if (outputNetwork != null) {
         long expected = blockedEssentia ? outputCapacity + 9 : 9;
-        helper.assertTrue(outputHeld() == 0 && outputNetwork.actual() == expected,
+        helper.assertTrue(
+            outputHeld() == 0 && outputNetwork.actual() == expected,
             "Normal hatch ticking must export the entire committed local stock into the actual finite ME cell");
         outputNetwork.published(expected);
       }
     }
 
     private FrozenRecipeRun run() {
-      return owner instanceof FactoryControllerBlockEntity factory ? factory.run(THREAD).orElse(null)
-          : ((MachineControllerBlockEntity) owner).runningRecipe().orElse(null);
+      return owner instanceof FactoryControllerBlockEntity factory ? factory.run(THREAD)
+          .orElse(null) : ((MachineControllerBlockEntity) owner).runningRecipe().orElse(null);
     }
 
     private void tick() {
@@ -415,12 +488,16 @@ public final class EssentiaNativeAtomicGameTests {
         return;
       }
       var conduit = (PipeEssentiaHatch) essentiaInput;
-      var aspect = EssentiaHatch.resolveAspect(helper.getLevel().registryAccess(), ASPECT);
-      helper.assertTrue(aspect != null && conduit.request(ASPECT, amount, null) == amount,
+      var aspect = EssentiaComponent.resolveAspect(helper.getLevel().registryAccess(), ASPECT);
+      helper.assertTrue(
+          aspect != null && conduit.request(ASPECT, amount, null) == amount,
           "The actual input hatch must register precisely the fixture delivery demand");
-      helper.assertValueEqual(conduit.insert(aspect, amount, Direction.NORTH, false), amount,
+      helper.assertValueEqual(
+          conduit.insert(aspect, amount, Direction.NORTH, false),
+          amount,
           "Deliver only the requested real Essentia through its conduit API");
-      helper.assertTrue(conduit.outstandingRequest(ASPECT, null) == 0,
+      helper.assertTrue(
+          conduit.outstandingRequest(ASPECT, null) == 0,
           "Real fixture delivery must retire its exact request");
     }
 
@@ -433,7 +510,8 @@ public final class EssentiaNativeAtomicGameTests {
         outputNetwork.ready();
       }
       StructureService.advance(helper.getLevel(), 1024, 128, 50_000_000L);
-      helper.assertTrue(ready() && MachineRecipeService.catalogFor(owner).orElseThrow().definition(recipe.toString()) != null,
+      helper.assertTrue(
+          ready() && MachineRecipeService.catalogFor(owner).orElseThrow().definition(recipe.toString()) != null,
           "The combined fixture has not obtained its actual structure and published recipe proof");
     }
 
@@ -444,8 +522,8 @@ public final class EssentiaNativeAtomicGameTests {
     }
 
     private boolean ready() {
-      return owner instanceof FactoryControllerBlockEntity factory ? factory.canCommitStructure()
-          : ((MachineControllerBlockEntity) owner).canCommitProduction();
+      return owner instanceof FactoryControllerBlockEntity factory ? factory
+          .canCommitStructure() : ((MachineControllerBlockEntity) owner).canCommitProduction();
     }
   }
 
@@ -467,19 +545,26 @@ public final class EssentiaNativeAtomicGameTests {
       drive = (DriveBlockEntity) level.getBlockEntity(origin.offset(-3, 1, 1));
       power = (CreativeEnergyCellBlockEntity) level.getBlockEntity(origin.offset(-3, 1, 2));
       var cell = ResourceLocation.parse("appliedthaumaturge:essentia_cell_1k");
-      helper.assertTrue(BuiltInRegistries.ITEM.containsKey(cell), "Use an actual registered finite Applied Thaumaturge storage cell");
-      helper.assertTrue(drive.getInternalInventory().insertItem(0, new ItemStack(BuiltInRegistries.ITEM.get(cell)), false).isEmpty(),
+      helper.assertTrue(
+          BuiltInRegistries.ITEM.containsKey(cell),
+          "Use an actual registered finite Applied Thaumaturge storage cell");
+      helper.assertTrue(
+          drive.getInternalInventory().insertItem(0, new ItemStack(BuiltInRegistries.ITEM.get(cell)), false).isEmpty(),
           "The actual ME drive must accept the real empty Essentia cell");
-      key = EssentiaKey.of(EssentiaHatch.resolveAspect(level.registryAccess(), ASPECT));
+      key = EssentiaKey.of(EssentiaComponent.resolveAspect(level.registryAccess(), ASPECT));
       action = IActionSource.ofMachine(hatch);
     }
 
     private void ready() {
       var node = hatch.getGridNode(Direction.WEST);
-      helper.assertTrue(node != null && node.isActive() && drive.getMainNode().isActive() && power.getMainNode().isActive(),
+      helper.assertTrue(
+          node != null && node.isActive() && drive.getMainNode().isActive() && power.getMainNode().isActive(),
           "Wait across actual ticks for power and channels on all physical ME nodes");
       var grid = node.getGrid();
-      helper.assertTrue(grid != null && drive.getMainNode().getGrid() == grid && power.getMainNode().getGrid() == grid
+      helper.assertTrue(
+          grid != null
+              && drive.getMainNode().getGrid() == grid
+              && power.getMainNode().getGrid() == grid
               && grid.getEnergyService().isNetworkPowered()
               && grid.getStorageService().getInventory().insert(key, 7, Actionable.SIMULATE, action) == 7,
           "The physical grid must mount the actual finite cell and accept the complete Essentia input");
@@ -488,7 +573,9 @@ public final class EssentiaNativeAtomicGameTests {
     private void deliver(int amount) {
       var inventory = hatch.getGridNode(Direction.WEST).getGrid().getStorageService().getInventory();
       long before = inventory.extract(key, Long.MAX_VALUE, Actionable.SIMULATE, action);
-      helper.assertValueEqual(inventory.insert(key, amount, Actionable.MODULATE, action), (long) amount,
+      helper.assertValueEqual(
+          inventory.insert(key, amount, Actionable.MODULATE, action),
+          (long) amount,
           "Insert the exact fixture delivery into the actual finite ME storage cell");
       balance(before + amount);
     }
@@ -500,14 +587,16 @@ public final class EssentiaNativeAtomicGameTests {
       long actual = inventory.extract(key, Long.MAX_VALUE, Actionable.SIMULATE, action);
       long published = grid.getStorageService().getCachedInventory().get(key);
       long available = hatch.available(ASPECT);
-      helper.assertTrue(sameAddress && actual == expected && available == expected,
-          "Actual ME balance mismatch: expected=" + expected + ", actual=" + actual + ", published=" + published
-              + ", hatch=" + available + ", sameAddress=" + sameAddress);
+      helper.assertTrue(
+          sameAddress && actual == expected && available == expected,
+          "Actual ME balance mismatch: expected=" + expected + ", actual=" + actual + ", published=" + published + ", hatch=" + available + ", sameAddress=" + sameAddress);
     }
 
     private void published(long expected) {
       var grid = hatch.getGridNode(Direction.WEST).getGrid();
-      helper.assertValueEqual(grid.getStorageService().getCachedInventory().get(key), expected,
+      helper.assertValueEqual(
+          grid.getStorageService().getCachedInventory().get(key),
+          expected,
           "The real published ME stock must converge across actual ticks after the final payment");
     }
 
@@ -520,8 +609,8 @@ public final class EssentiaNativeAtomicGameTests {
       var inventory = hatch.getGridNode(Direction.WEST).getGrid().getStorageService().getInventory();
       helper.assertValueEqual(actual(), 0L, "The actual finite output cell must start empty");
       long accepted = inventory.insert(key, Long.MAX_VALUE, Actionable.MODULATE, action);
-      helper.assertTrue(accepted > 0 && actual() == accepted
-              && inventory.insert(key, 1, Actionable.SIMULATE, action) == 0,
+      helper.assertTrue(
+          accepted > 0 && actual() == accepted && inventory.insert(key, 1, Actionable.SIMULATE, action) == 0,
           "Actually fill the finite Essentia cell and prove that its next real unit has no space");
       return accepted;
     }
@@ -529,7 +618,9 @@ public final class EssentiaNativeAtomicGameTests {
     private void clearFiniteCell(long expected) {
       var inventory = hatch.getGridNode(Direction.WEST).getGrid().getStorageService().getInventory();
       helper.assertValueEqual(actual(), expected, "Blocked production must preserve the exact finite-cell filler");
-      helper.assertValueEqual(inventory.extract(key, expected, Actionable.MODULATE, action), expected,
+      helper.assertValueEqual(
+          inventory.extract(key, expected, Actionable.MODULATE, action),
+          expected,
           "Free precisely the separately accounted finite-cell filler through the actual grid inventory");
       helper.assertValueEqual(actual(), 0L, "The actual output cell must contain no remaining filler");
     }
@@ -541,8 +632,8 @@ public final class EssentiaNativeAtomicGameTests {
 
   private static int count(MachinePortBlockEntity port, Item item) {
     int count = 0;
-    for (int slot = 0; slot < port.inventory().getSlots(); slot++) {
-      var stack = port.inventory().getStackInSlot(slot);
+    for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
+      var stack = port.resources().inventory().getStackInSlot(slot);
       if (stack.is(item)) {
         count += stack.getCount();
       }

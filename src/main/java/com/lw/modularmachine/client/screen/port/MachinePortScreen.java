@@ -20,7 +20,7 @@ public final class MachinePortScreen extends PortAutoIoScreen<MachinePortMenu> {
   protected void init() {
     super.init();
     pressedMouseButtons = 0;
-    if (menu.port().canGroupInput()) {
+    if (menu.port().resources().canGroupInput()) {
       addRenderableWidget(InputGroupWidgets.entry(menu.containerId, leftPos + imageWidth, topPos + 4));
     }
   }

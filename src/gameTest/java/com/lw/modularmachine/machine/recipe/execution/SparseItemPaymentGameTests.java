@@ -143,7 +143,10 @@ public final class SparseItemPaymentGameTests {
     var tag = input.saveWithFullMetadata(registries);
     tag.getCompound("mmcece").put("items", saved.serializeNBT(registries));
     input.loadWithComponents(tag, registries);
-    helper.assertValueEqual(input.inventory().getSlots(), SLOTS, "Occupied tail slots remain physically readable");
+    helper.assertValueEqual(
+        input.resources().inventory().getSlots(),
+        SLOTS,
+        "Occupied tail slots remain physically readable");
     helper.assertTrue(
         (long) ROWS * (shortage ? SLOTS - 1 : SLOTS) > 32_768,
         "Every row matches enough distinct exact slots to cross the default retained-edge threshold");
@@ -175,7 +178,7 @@ public final class SparseItemPaymentGameTests {
       helper.assertTrue(
           !deduction.key().logicalMatcher()
               && !deduction.key().ignoresComponents()
-              && deduction.key().matches(fixture.input().inventory().getStackInSlot(slot)),
+              && deduction.key().matches(fixture.input().resources().inventory().getStackInSlot(slot)),
           "Payment uses the selected slot's exact components rather than its logical matcher");
     }
   }
@@ -211,7 +214,7 @@ public final class SparseItemPaymentGameTests {
 
   private static void assertUnpaid(GameTestHelper helper, Fixture fixture, boolean shortage) {
     for (int slot = 0; slot < SLOTS; slot++) {
-      var stack = fixture.input().inventory().getStackInSlot(slot);
+      var stack = fixture.input().resources().inventory().getStackInSlot(slot);
       helper.assertTrue(
           shortage && slot == 0 ? stack.isEmpty() : stack.getCount() == 1
               && ItemStack.isSameItemSameComponents(stack, namedIron(slot)),
@@ -229,7 +232,7 @@ public final class SparseItemPaymentGameTests {
   private static void assertEmptyInputs(GameTestHelper helper, Fixture fixture) {
     for (int slot = 0; slot < SLOTS; slot++) {
       helper.assertTrue(
-          fixture.input().inventory().getStackInSlot(slot).isEmpty(),
+          fixture.input().resources().inventory().getStackInSlot(slot).isEmpty(),
           "Committed payment left or duplicated physical input slot " + slot);
     }
   }

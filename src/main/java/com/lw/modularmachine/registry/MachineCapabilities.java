@@ -12,19 +12,19 @@ public final class MachineCapabilities {
     event.registerBlockEntity(
         Capabilities.ItemHandler.BLOCK,
         MachineRegistries.PORT_ENTITY.get(),
-        (port, side) -> port.schemaSupported() && port.kind().resource() == ResourceType.ITEM ? port
-            .itemCapability() : null);
+        (port, side) -> port.resources().schemaSupported()
+            && port.resources().kind().resource() == ResourceType.ITEM ? port.resources().itemCapability() : null);
 
     event.registerBlockEntity(
         Capabilities.FluidHandler.BLOCK,
         MachineRegistries.PORT_ENTITY.get(),
-        (port, side) -> port.schemaSupported() && port.kind().resource() == ResourceType.FLUID ? port
-            .fluidCapability() : null);
+        (port, side) -> port.resources().schemaSupported()
+            && port.resources().kind().resource() == ResourceType.FLUID ? port.resources().fluidCapability() : null);
 
     event.registerBlockEntity(
         Capabilities.EnergyStorage.BLOCK,
         MachineRegistries.PORT_ENTITY.get(),
-        (port, side) -> port.schemaSupported() && port.kind().resource() == ResourceType.ENERGY ? port
-            .energyCapability() : null);
+        (port, side) -> port.resources().schemaSupported()
+            && port.resources().kind().resource() == ResourceType.ENERGY ? port.resources().energyCapability() : null);
   }
 }

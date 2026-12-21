@@ -1,7 +1,6 @@
 package com.lw.modularmachine.machine.component;
 
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -16,14 +15,14 @@ import net.minecraft.network.chat.Component;
 public final class PortResourceAccess {
   @FunctionalInterface
   public interface Quantity {
-    long read(MachinePortBlockEntity port, int tank);
+    long read(ResourcePortHost port, int tank);
   }
 
   public record Adapter(
-      ToIntFunction<MachinePortBlockEntity> tanks,
+      ToIntFunction<ResourcePortHost> tanks,
       Quantity amount,
       Quantity capacity,
-      Function<MachinePortBlockEntity, Component> status) {
+      Function<ResourcePortHost, Component> status) {
     public Adapter {
       Objects.requireNonNull(tanks, "tanks");
       Objects.requireNonNull(amount, "amount");
@@ -36,40 +35,44 @@ public final class PortResourceAccess {
   private static Map<ResourceType, Adapter> frozen;
 
   static {
-    register(ResourceType.ITEM, new Adapter(
+    register(
+        ResourceType.ITEM,
+        new Adapter(
             port -> 1,
             (port, tank) -> 0,
             (port, tank) -> 0,
-            port -> Component.translatable("message.mmcece.item_port", port.inventory().getSlots()))
-    );
-    register(ResourceType.FLUID, new Adapter(
-            MachinePortBlockEntity::fluidTankCount,
-            (port, tank) -> port.fluidTank(tank).getFluidAmount(),
-            (port, tank) -> port.fluidTank(tank).getCapacity(),
+            port -> Component.translatable("message.mmcece.item_port", port.resources().inventory().getSlots())));
+    register(
+        ResourceType.FLUID,
+        new Adapter(
+            port -> port.resources().fluidTankCount(),
+            (port, tank) -> port.resources().fluidTank(tank).getFluidAmount(),
+            (port, tank) -> port.resources().fluidTank(tank).getCapacity(),
             port -> Component.translatable(
                 "message.mmcece.fluid_port",
-                port.fluidTank().getFluidAmount(),
-                port.fluidTank().getCapacity()))
-    );
-    register(ResourceType.ENERGY, new Adapter(
+                port.resources().fluidTank().getFluidAmount(),
+                port.resources().fluidTank().getCapacity())));
+    register(
+        ResourceType.ENERGY,
+        new Adapter(
             port -> 1,
-            (port, tank) -> port.energy().stored(),
-            (port, tank) -> port.energy().capacity(),
+            (port, tank) -> port.resources().energy().stored(),
+            (port, tank) -> port.resources().energy().capacity(),
             port -> Component.translatable(
                 "message.mmcece.energy_port",
-                port.energy().stored(),
-                port.energy().capacity(),
-                port.energy().transferLimit()))
-    );
-    register(ResourceType.CHEMICAL, new Adapter(
-            MachinePortBlockEntity::chemicalTankCount,
-            (port, tank) -> port.chemicalTank(tank).getAmount(),
-            (port, tank) -> port.chemicalTank(tank).getCapacity(),
+                port.resources().energy().stored(),
+                port.resources().energy().capacity(),
+                port.resources().energy().transferLimit())));
+    register(
+        ResourceType.CHEMICAL,
+        new Adapter(
+            port -> port.resources().chemicalTankCount(),
+            (port, tank) -> port.resources().chemicalTank(tank).getAmount(),
+            (port, tank) -> port.resources().chemicalTank(tank).getCapacity(),
             port -> Component.translatable(
                 "message.mmcece.chemical_port",
-                port.chemicalTank().getAmount(),
-                port.chemicalTank().getCapacity()))
-    );
+                port.resources().chemicalTank().getAmount(),
+                port.resources().chemicalTank().getCapacity())));
   }
 
   private PortResourceAccess() {

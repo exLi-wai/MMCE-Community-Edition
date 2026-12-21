@@ -206,17 +206,17 @@ public final class ChemicalFinishPendingGameTests {
 
   private static void assertResources(GameTestHelper helper, Fixture fixture, ExpectedOutput outputs) {
     helper.assertTrue(
-        fixture.energy().energy().stored() == INITIAL_FE,
+        fixture.energy().resources().energy().stored() == INITIAL_FE,
         "Finish planning or commit charged the already-completed run's FE again");
     long items = 0;
-    for (int slot = 0; slot < fixture.items().inventory().getSlots(); slot++) {
-      var stack = fixture.items().inventory().getStackInSlot(slot);
+    for (int slot = 0; slot < fixture.items().resources().inventory().getSlots(); slot++) {
+      var stack = fixture.items().resources().inventory().getStackInSlot(slot);
       helper.assertTrue(stack.isEmpty() || stack.is(Items.STONE), "Finish emitted an unexpected item identity");
       items += stack.getCount();
     }
     long chemicals = 0;
     for (var port : fixture.chemicals()) {
-      var chemical = port.chemicalTank().getStack();
+      var chemical = port.resources().chemicalTank().getStack();
       helper.assertTrue(
           chemical.isEmpty() || chemical.chemical().equals(HYDROGEN),
           "Finish emitted an unexpected Chemical identity");
@@ -333,7 +333,7 @@ public final class ChemicalFinishPendingGameTests {
     var items = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 0));
     var energy = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, 1, 1));
     helper.assertTrue(
-        energy.energy().receiveEnergy(INITIAL_FE, false) == INITIAL_FE,
+        energy.resources().energy().receiveEnergy(INITIAL_FE, false) == INITIAL_FE,
         "Could not seed the unchanged finish-stage FE baseline");
     return new Fixture(owner, items, energy, List.copyOf(chemicals));
   }

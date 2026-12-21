@@ -130,7 +130,7 @@ public final class UpgradeItemDataGameTests {
         } else {
           helper.assertTrue(
               fixture.factory().run(THREAD).isPresent()
-                  && fixture.output().inventory().getStackInSlot(0).isEmpty()
+                  && fixture.output().resources().inventory().getStackInSlot(0).isEmpty()
                   && !UpgradeItemData.read(bus.inventory().getStackInSlot(0)).contains("seen_count"),
               "The stale attempt published a partial completion");
         }
@@ -143,8 +143,8 @@ public final class UpgradeItemDataGameTests {
       UpgradeCatalogService.replaceDefinitions(List.of(finish));
       var marker = new ItemStack(Items.STICK);
       marker.set(TestOutputComponent.TYPE, 1);
-      fixture.output().inventory().setStackInSlot(1, marker);
-      fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+      fixture.output().resources().inventory().setStackInSlot(1, marker);
+      fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
       awaitOutput(helper, fixture, 1, 250, () -> {
         var item = bus.inventory().getStackInSlot(0);
         helper.assertTrue(
@@ -156,8 +156,8 @@ public final class UpgradeItemDataGameTests {
                 && UpgradeItemData.read(item).getInt("seen_count") == 2,
             "Completion overwrote the added upgrade or installed stale item data");
         helper.assertTrue(
-            fixture.input().inventory().getStackInSlot(0).isEmpty()
-                && ItemStack.matches(marker, fixture.output().inventory().getStackInSlot(1)),
+            fixture.input().resources().inventory().getStackInSlot(0).isEmpty()
+                && ItemStack.matches(marker, fixture.output().resources().inventory().getStackInSlot(1)),
             "Completion did not settle the original payment and preserve the output marker");
         helper.succeed();
       });
@@ -182,13 +182,13 @@ public final class UpgradeItemDataGameTests {
         observations.add(uses);
       }
     });
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     fixture.factory().serverTick();
     helper.assertTrue(
         fixture.factory().run(THREAD).isEmpty()
             && fixture.factory().scheduler().channels().getFirst().reason() == FactoryThreadState.Reason.CHECK_ERROR,
         "Missing data preparer fell back to an unpaid identity source");
-    fixture.input().inventory().setStackInSlot(0, ItemStack.EMPTY);
+    fixture.input().resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
     var calls = new AtomicInteger();
     var retained = new AtomicReference<CompoundTag>();
     UpgradeItemData.register(HANDLER, (context, upgrade, data) -> {
@@ -225,16 +225,16 @@ public final class UpgradeItemDataGameTests {
       helper.fail("Context-free startup preparation bypassed a data declaration");
     } catch (IllegalArgumentException expected) {
     }
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 4));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 4));
     helper.assertTrue(
         FactoryParallelStarter.commit(
             fixture.factory(),
             THREAD,
             Collections.nCopies(4, plan(fixture))) == FactoryParallelStarter.Result.UPGRADE_COST_MISSING
             && calls.get() == 0
-            && fixture.input().inventory().getStackInSlot(0).getCount() == 4,
+            && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 4,
         "Unpayable startup called data preparers or consumed input");
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     var plan = plan(fixture);
     long revisionA = fixture.busA().upgradeRevision();
     long revisionB = fixture.busB().upgradeRevision();
@@ -248,7 +248,7 @@ public final class UpgradeItemDataGameTests {
               Collections.nCopies(2, plan)) == FactoryParallelStarter.Result.CHECK_PENDING
               && calls.get() == 1
               && fixture.factory().run(THREAD).isEmpty()
-              && fixture.input().inventory().getStackInSlot(0).getCount() == 2
+              && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 2
               && fixture.busA().inventory().getStackInSlot(0).getCount() == 3
               && UpgradeItemData.read(fixture.busA().inventory().getStackInSlot(0)).isEmpty()
               && fixture.busA().upgradeRevision() == revisionA
@@ -311,7 +311,7 @@ public final class UpgradeItemDataGameTests {
     synchronize(helper, fixture);
     long revision = fixture.busB().upgradeRevision();
     int before = calls.get();
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
     helper.assertTrue(
         FactoryRecipeStarter.start(fixture.factory(), THREAD, plan(fixture)) == FactoryRecipeStarter.Result.STARTED
             && calls.get() == before + 1
@@ -324,7 +324,7 @@ public final class UpgradeItemDataGameTests {
       UpgradeItemData.register(HANDLER, (context, upgrade, data) -> new UpgradeItemData.Update(new CompoundTag()));
       synchronize(helper, fixture);
       long beforeClear = fixture.busB().upgradeRevision();
-      fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+      fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
       helper.assertTrue(
           FactoryRecipeStarter.start(fixture.factory(), THREAD, plan(fixture)) == FactoryRecipeStarter.Result.STARTED
               && fixture.busB().upgradeRevision() == beforeClear + 1
@@ -372,7 +372,7 @@ public final class UpgradeItemDataGameTests {
         workerRejected && UpgradeCatalogService.snapshot() == published,
         "Worker or no-op data registration changed the catalog");
     synchronize(helper, fixture);
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     var plan = plan(fixture);
     long revisionA = fixture.busA().upgradeRevision();
     long revisionB = fixture.busB().upgradeRevision();
@@ -409,7 +409,7 @@ public final class UpgradeItemDataGameTests {
         "Self-replacing preparer committed an old result");
     assertUnpaid(helper, fixture, 2);
     UpgradeItemData.register(HANDLER, (context, upgrade, data) -> {
-      fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+      fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
       return new UpgradeItemData.Update(data);
     });
     synchronize(helper, fixture);
@@ -417,7 +417,7 @@ public final class UpgradeItemDataGameTests {
         FactoryRecipeStarter.start(fixture.factory(), THREAD, plan(fixture)) == FactoryRecipeStarter.Result.STALE,
         "Resource mutation inside a preparer retained a startup proof");
     assertUnpaid(helper, fixture, 1);
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     UpgradeItemData.register(HANDLER, (context, upgrade, data) -> null);
     synchronize(helper, fixture);
     helper.assertTrue(
@@ -449,7 +449,7 @@ public final class UpgradeItemDataGameTests {
         "Removed preparer did not close required startup sources");
     UpgradeItemData.register(HANDLER, stable);
     synchronize(helper, fixture);
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
     helper.assertTrue(
         FactoryRecipeStarter.start(fixture.factory(), THREAD, plan(fixture)) == FactoryRecipeStarter.Result.STARTED
             && uses(fixture.busA()) == 1
@@ -488,7 +488,7 @@ public final class UpgradeItemDataGameTests {
 
   private static void assertUnpaid(GameTestHelper helper, Fixture fixture, int input) {
     helper.assertTrue(
-        fixture.input().inventory().getStackInSlot(0).getCount() == input
+        fixture.input().resources().inventory().getStackInSlot(0).getCount() == input
             && fixture.busA().inventory().getStackInSlot(0).getCount() == 3
             && uses(fixture.busA()) == 0
             && uses(fixture.busB()) == 0
@@ -610,8 +610,8 @@ public final class UpgradeItemDataGameTests {
     helper.runAfterDelay(1, () -> {
       tick(fixture);
       int count = 0;
-      for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
-        var stack = fixture.output().inventory().getStackInSlot(slot);
+      for (int slot = 0; slot < fixture.output().resources().inventory().getSlots(); slot++) {
+        var stack = fixture.output().resources().inventory().getStackInSlot(slot);
         if (stack.is(Items.IRON_INGOT)) {
           count += stack.getCount();
         }
@@ -627,8 +627,8 @@ public final class UpgradeItemDataGameTests {
   }
 
   private static void clearOutput(Fixture fixture) {
-    for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
-      fixture.output().inventory().setStackInSlot(slot, ItemStack.EMPTY);
+    for (int slot = 0; slot < fixture.output().resources().inventory().getSlots(); slot++) {
+      fixture.output().resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
     }
   }
 

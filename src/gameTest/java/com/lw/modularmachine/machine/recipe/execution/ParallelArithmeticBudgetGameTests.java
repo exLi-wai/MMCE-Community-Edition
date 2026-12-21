@@ -16,6 +16,7 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import com.lw.modularmachine.machine.recipe.MachineRecipe;
 
 /**
  * Declaration bounds yield before any world capture, payment or output
@@ -67,7 +68,7 @@ public final class ParallelArithmeticBudgetGameTests {
     var definition = MachineRecipeCompiler
         .compile(RecipeTestDefinitions.decode(json, helper.getLevel().registryAccess()));
     var ops = helper.getLevel().registryAccess().createSerializationContext(NbtOps.INSTANCE);
-    var before = com.lw.modularmachine.machine.recipe.MachineRecipe.CODEC.codec().encodeStart(ops, definition)
+    var before = MachineRecipe.CODEC.codec().encodeStart(ops, definition)
         .getOrThrow();
     var upgrades = new UpgradeSnapshot(0, 64, 1, 1, 2, 1, 2, 1);
     for (int slice : new int[]{1, 7, 64}) {
@@ -100,7 +101,7 @@ public final class ParallelArithmeticBudgetGameTests {
     }
     helper.assertTrue(
         before.equals(
-            com.lw.modularmachine.machine.recipe.MachineRecipe.CODEC.codec().encodeStart(ops, definition).getOrThrow()),
+            MachineRecipe.CODEC.codec().encodeStart(ops, definition).getOrThrow()),
         "Read-only arithmetic modified the source definition or sampled weighted outputs");
     var discarded = new ParallelArithmeticPlanning(definition, 64, true, upgrades);
     discarded.advance(1);
@@ -147,7 +148,8 @@ public final class ParallelArithmeticBudgetGameTests {
               admission.remainingBudget() >= 0 && admission.remainingBudget() <= 1,
               "Parallel arithmetic and resource probes used separate allowances");
           helper.assertTrue(
-              input.inventory().getStackInSlot(0).getCount() == 2 && output.inventory().getStackInSlot(0).isEmpty(),
+              input.resources().inventory().getStackInSlot(0).getCount() == 2
+                  && output.resources().inventory().getStackInSlot(0).isEmpty(),
               "Read-only arithmetic/admission wrote live inventory");
         }
         helper.assertTrue(

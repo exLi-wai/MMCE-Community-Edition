@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemSlotRef;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
@@ -11,7 +12,6 @@ import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.component.PortKind;
@@ -148,8 +148,8 @@ public final class AtomicRecipeStarter {
     if (itemPortsBusy(effectivePlan.source())) {
       return Result.BUSY;
     }
-    var leases = new ArrayList<MachinePortBlockEntity.ItemStartLease>();
-    var fluidLeases = new HashMap<String, MachinePortBlockEntity.FluidStartLease>();
+    var leases = new ArrayList<ResourcePortComponent.ItemStartLease>();
+    var fluidLeases = new HashMap<String, ResourcePortComponent.FluidStartLease>();
     RecipeResourceExecutionRegistry.Prepared additionalResources = null;
     var patterns = new PatternInputTransaction();
     var upgradeLeases = new ArrayList<UpgradeBusBlockEntity.StartCostLease>();
@@ -283,14 +283,14 @@ public final class AtomicRecipeStarter {
         if (!port.patternInput() && port.kind().resource() == ResourceType.ITEM) {
           leases.add(
               itemResources.enlist(
-                  port.identity().acquireItemStart(port.revision()),
-                  MachinePortBlockEntity.ItemStartLease::resolve));
+                  port.identity().resources().acquireItemStart(port.revision()),
+                  ResourcePortComponent.ItemStartLease::resolve));
         } else if (!port.patternInput() && port.kind() == PortKind.FLUID_INPUT && !fluidDebits.isEmpty()) {
           fluidLeases.put(
               port.partId(),
               fluidResources.enlist(
-                  port.identity().acquireFluidStart(port.revision(), port.tankIndex()),
-                  MachinePortBlockEntity.FluidStartLease::resolve));
+                  port.identity().resources().acquireFluidStart(port.revision(), port.tankIndex()),
+                  ResourcePortComponent.FluidStartLease::resolve));
         }
       }
       int index = 0;
@@ -334,11 +334,11 @@ public final class AtomicRecipeStarter {
     UpgradeLifecyclePublisher.recipeStarted(controller, "main", List.of(startedRun));
     warning |= RecipeResourceTransaction.publishAll(
         leases,
-        MachinePortBlockEntity.ItemStartLease::publish,
+        ResourcePortComponent.ItemStartLease::publish,
         error -> ModularMachine.LOGGER.warn("Committed item-bus notification failed", error));
     warning |= RecipeResourceTransaction.publishAll(
         fluidLeases.values(),
-        MachinePortBlockEntity.FluidStartLease::publish,
+        ResourcePortComponent.FluidStartLease::publish,
         error -> ModularMachine.LOGGER.warn("Committed fluid-input notification failed", error));
     return warning ? Result.STARTED_WITH_NOTIFICATION_ERROR : Result.STARTED;
   }
@@ -356,7 +356,7 @@ public final class AtomicRecipeStarter {
     for (var port : ticket.ports()) {
       if (!port.patternInput()
           && port.kind().resource() == ResourceType.ITEM
-          && port.identity().itemStartInProgress()
+          && port.identity().resources().itemStartInProgress()
           && port.sameLiveStamp(ticket.level())) {
         return true;
       }

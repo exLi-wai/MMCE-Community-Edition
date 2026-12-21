@@ -46,7 +46,10 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.Collections;
 
-/** Real Will coverage unions never multiply one chunk's balance or force absent radius candidates. */
+/**
+ * Real Will coverage unions never multiply one chunk's balance or force absent
+ * radius candidates.
+ */
 @GameTestHolder("mmcece_will_coverage_native")
 @PrefixGameTestTemplate(false)
 public final class WillCoverageNativeGameTests {
@@ -117,15 +120,9 @@ public final class WillCoverageNativeGameTests {
 
   private static void verify(GameTestHelper helper, SpiritusType type, boolean factory, int radius) {
     var scenario = new Scenario(helper, type, factory, radius);
-    helper.startSequence()
-        .thenWaitUntil(scenario::ready)
-        .thenExecute(scenario::proveUnionAndStart)
-        .thenWaitUntil(scenario::pending)
-        .thenExecuteAfter(8, scenario::blocked)
-        .thenExecute(scenario::release)
-        .thenWaitUntil(scenario::finished)
-        .thenExecuteAfter(8, scenario::finished)
-        .thenSucceed();
+    helper.startSequence().thenWaitUntil(scenario::ready).thenExecute(scenario::proveUnionAndStart)
+        .thenWaitUntil(scenario::pending).thenExecuteAfter(8, scenario::blocked).thenExecute(scenario::release)
+        .thenWaitUntil(scenario::finished).thenExecuteAfter(8, scenario::finished).thenSucceed();
   }
 
   private static final class Scenario {
@@ -173,9 +170,13 @@ public final class WillCoverageNativeGameTests {
       force(new ChunkPos(inputPosition));
       force(new ChunkPos(otherInputPosition));
       force(new ChunkPos(outputPosition));
-      level.setBlockAndUpdate(origin, factory
-          ? FactoryControllerBlock.withOrientation(MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY)
-          : MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+      level.setBlockAndUpdate(
+          origin,
+          factory ? FactoryControllerBlock.withOrientation(
+              MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(),
+              MachineOrientation.IDENTITY) : MachineControllerBlock.withOrientation(
+                  MachineRegistries.CONTROLLER.get().defaultBlockState(),
+                  MachineOrientation.IDENTITY));
       placed.add(origin);
       input = port(origin.offset(-1, 0, 1), "item_input_bus_normal");
       output = port(origin.offset(1, 0, 1), "item_output_bus_normal");
@@ -190,20 +191,36 @@ public final class WillCoverageNativeGameTests {
       addCoverage(inputCoverage, new ChunkPos(inputPosition));
       addCoverage(inputCoverage, new ChunkPos(otherInputPosition));
       addCoverage(outputCoverage, new ChunkPos(outputPosition));
-      helper.assertTrue(Collections.disjoint(inputCoverage, outputCoverage),
+      helper.assertTrue(
+          Collections.disjoint(inputCoverage, outputCoverage),
           "The physical input and output coverage unions must not overlap");
       owner = (StructureService.StructureSubject) level.getBlockEntity(origin);
       SCENARIOS.put(origin, this);
       if (owner instanceof FactoryControllerBlockEntity controller) {
         controller.bindMachine(machine);
-        controller.threadConfiguration().replaceThreads(List.of(new FactoryThreadState(
-            THREAD, machine, recipe, true, 0, 1, 0, FactoryThreadState.State.IDLE,
-            FactoryThreadState.Reason.NONE, 0, UpgradeSnapshot.identity(0))));
+        controller.threadConfiguration().replaceThreads(
+            List.of(
+                new FactoryThreadState(
+                    THREAD,
+                    machine,
+                    recipe,
+                    true,
+                    0,
+                    1,
+                    0,
+                    FactoryThreadState.State.IDLE,
+                    FactoryThreadState.Reason.NONE,
+                    0,
+                    UpgradeSnapshot.identity(0))));
       } else {
         ((MachineControllerBlockEntity) owner).bindMachine(machine);
       }
-      RecipeLifecycleEvents.register(OBSERVER,
-          EnumSet.of(RecipeLifecycleEvents.Type.STARTED, RecipeLifecycleEvents.Type.TICK, RecipeLifecycleEvents.Type.FINISHED),
+      RecipeLifecycleEvents.register(
+          OBSERVER,
+          EnumSet.of(
+              RecipeLifecycleEvents.Type.STARTED,
+              RecipeLifecycleEvents.Type.TICK,
+              RecipeLifecycleEvents.Type.FINISHED),
           event -> {
             var scenario = SCENARIOS.get(event.controllerPosition());
             if (scenario != null && event.machine().equals(scenario.machine)) {
@@ -219,10 +236,12 @@ public final class WillCoverageNativeGameTests {
 
     private void ready() {
       StructureService.advance(helper.getLevel(), 2048, 128, 50_000_000L);
-      boolean ready = owner instanceof FactoryControllerBlockEntity factory ? factory.canCommitStructure()
-          : ((MachineControllerBlockEntity) owner).canCommitProduction();
-      helper.assertTrue(ready && MachineRecipeService.catalogFor(owner)
-              .filter(catalog -> catalog.definition(recipe.toString()) != null).isPresent(),
+      boolean ready = owner instanceof FactoryControllerBlockEntity factory ? factory
+          .canCommitStructure() : ((MachineControllerBlockEntity) owner).canCommitProduction();
+      helper.assertTrue(
+          ready
+              && MachineRecipeService.catalogFor(owner).filter(catalog -> catalog.definition(recipe.toString()) != null)
+                  .isPresent(),
           "Wait for the real spanning structure and published multi-chunk Will declaration");
     }
 
@@ -230,17 +249,23 @@ public final class WillCoverageNativeGameTests {
       initializeCoverage();
       var first = pools.get(new ChunkPos(inputPosition));
       var second = pools.get(new ChunkPos(otherInputPosition));
-      helper.assertTrue(first != null && second != null && first.chunk != second.chunk,
+      helper.assertTrue(
+          first != null && second != null && first.chunk != second.chunk,
           "Two actual physical input chunks must exist independently of overlapping hatch coverage");
       first.set(4);
-      input.inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
-      fluidInput.fluidTank().setFluid(new FluidStack(Fluids.WATER, 5));
-      helper.assertValueEqual(energy.energy().receiveEnergy(12, false), 12, "Seed exactly three actual FE ticks");
+      input.resources().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
+      fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 5));
+      helper.assertValueEqual(
+          energy.resources().energy().receiveEnergy(12, false),
+          12,
+          "Seed exactly three actual FE ticks");
       try (var search = search()) {
         boolean rejected = false;
         for (int visit = 0; visit < 128 && !rejected; visit++) {
           var result = search.advance(65_536);
-          helper.assertTrue(result.plan().isEmpty(), "Overlapping hatches multiplied one actual four-unit chunk into seven units");
+          helper.assertTrue(
+              result.plan().isEmpty(),
+              "Overlapping hatches multiplied one actual four-unit chunk into seven units");
           rejected = result.status() == RecipePlanner.Status.NO_MATCH;
         }
         helper.assertTrue(rejected, "The complete overlap-only shortage must reach a definitive no-match");
@@ -255,15 +280,24 @@ public final class WillCoverageNativeGameTests {
       unpaid(6);
       second.set(3);
       try (var search = search()) {
-        helper.assertTrue(start(selected(search)), "A fresh search must pay the true four-plus-three physical input union");
+        helper.assertTrue(
+            start(selected(search)),
+            "A fresh search must pay the true four-plus-three physical input union");
       }
-      helper.assertTrue(run() != null && run().progress() == 0 && starts == 1 && ticks == 0 && finishes == 0
-              && input.inventory().getStackInSlot(0).isEmpty() && fluidInput.fluidTank().getFluidAmount() == 0
-              && energy.energy().stored() == 12, "One complete native and real multi-chunk startup must commit");
+      helper.assertTrue(
+          run() != null
+              && run().progress() == 0
+              && starts == 1
+              && ticks == 0
+              && finishes == 0
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && fluidInput.resources().fluidTank().getFluidAmount() == 0
+              && energy.resources().energy().stored() == 12,
+          "One complete native and real multi-chunk startup must commit");
       runId = run().runId();
       assertCoverage(0, 0);
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        output.inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
       }
     }
 
@@ -272,13 +306,14 @@ public final class WillCoverageNativeGameTests {
       all.addAll(outputCoverage);
       var level = helper.getLevel();
       for (var position : all) {
-        var loaded = radius == 1 ? level.getChunk(position.x, position.z)
-            : level.getChunkSource().getChunkNow(position.x, position.z);
+        var loaded = radius == 1 ? level.getChunk(position.x, position.z) : level.getChunkSource()
+            .getChunkNow(position.x, position.z);
         if (loaded == null) {
           // Vanilla may finish loading the support ring around our explicit
           // force tickets later. Only distant radius candidates can prove
           // that the recipe planner itself did not force an absent chunk.
-          if (forced.stream().allMatch(center -> Math.max(Math.abs(center.x - position.x), Math.abs(center.z - position.z)) > 2)) {
+          if (forced.stream()
+              .allMatch(center -> Math.max(Math.abs(center.x - position.x), Math.abs(center.z - position.z)) > 2)) {
             absentCandidates.add(position);
           }
         } else {
@@ -286,31 +321,43 @@ public final class WillCoverageNativeGameTests {
         }
       }
       if (radius == 4) {
-        helper.assertTrue(!absentCandidates.isEmpty(), "Radius four must include genuinely absent chunks before production searches");
+        helper.assertTrue(
+            !absentCandidates.isEmpty(),
+            "Radius four must include genuinely absent chunks before production searches");
       }
     }
 
     private void unpaid(double total) {
-      helper.assertTrue(run() == null && starts == 0 && ticks == 0 && finishes == 0
-              && input.inventory().getStackInSlot(0).is(Items.ECHO_SHARD) && input.inventory().getStackInSlot(0).getCount() == 1
-              && fluidInput.fluidTank().getFluidAmount() == 5 && energy.energy().stored() == 12
-              && fluidOutput.fluidTank().getFluidAmount() == 0,
+      helper.assertTrue(
+          run() == null
+              && starts == 0
+              && ticks == 0
+              && finishes == 0
+              && input.resources().inventory().getStackInSlot(0).is(Items.ECHO_SHARD)
+              && input.resources().inventory().getStackInSlot(0).getCount() == 1
+              && fluidInput.resources().fluidTank().getFluidAmount() == 5
+              && energy.resources().energy().stored() == 12
+              && fluidOutput.resources().fluidTank().getFluidAmount() == 0,
           "A rejected actual coverage union must preserve every native resource, run and event");
       assertCoverage(total, 0);
     }
 
     private RecipeSearch search() {
-      return owner instanceof FactoryControllerBlockEntity factory ? RecipeSearch.beginFactory(factory, THREAD).orElseThrow()
-          : RecipeSearch.begin((MachineControllerBlockEntity) owner).orElseThrow();
+      return owner instanceof FactoryControllerBlockEntity factory ? RecipeSearch.beginFactory(factory, THREAD)
+          .orElseThrow() : RecipeSearch.begin((MachineControllerBlockEntity) owner).orElseThrow();
     }
 
     private RecipeStartPlan selected(RecipeSearch search) {
       for (int visit = 0; visit < 128; visit++) {
         var result = search.advance(65_536);
-        helper.assertTrue(result.status() != RecipePlanner.Status.NO_MATCH, "Actual distinct chunk stock four plus three must match");
+        helper.assertTrue(
+            result.status() != RecipePlanner.Status.NO_MATCH,
+            "Actual distinct chunk stock four plus three must match");
         if (result.plan().isPresent()) {
           var plan = result.plan().orElseThrow();
-          helper.assertTrue(plan.recipe().id().equals(recipe.toString()), "Select the exact typed Will coverage declaration");
+          helper.assertTrue(
+              plan.recipe().id().equals(recipe.toString()),
+              "Select the exact typed Will coverage declaration");
           return plan;
         }
       }
@@ -320,49 +367,67 @@ public final class WillCoverageNativeGameTests {
     private boolean start(RecipeStartPlan plan) {
       if (owner instanceof FactoryControllerBlockEntity factory) {
         var result = FactoryRecipeStarter.start(factory, THREAD, plan, 65_536);
-        helper.assertTrue(result != FactoryRecipeStarter.Result.BUSY && result != FactoryRecipeStarter.Result.CHECK_PENDING,
+        helper.assertTrue(
+            result != FactoryRecipeStarter.Result.BUSY && result != FactoryRecipeStarter.Result.CHECK_PENDING,
             "A pending factory start is not a definitive stale rejection: " + result);
         return result == FactoryRecipeStarter.Result.STARTED;
       }
       var result = AtomicRecipeStarter.start(plan, 65_536);
-      helper.assertTrue(result != AtomicRecipeStarter.Result.BUSY, "A pending ordinary start is not a definitive stale rejection");
+      helper.assertTrue(
+          result != AtomicRecipeStarter.Result.BUSY,
+          "A pending ordinary start is not a definitive stale rejection");
       return result.committed();
     }
 
     private void pending() {
-      helper.assertTrue(run() != null && run().runId().equals(runId) && run().pendingOutput() && run().progress() == 3,
+      helper.assertTrue(
+          run() != null && run().runId().equals(runId) && run().pendingOutput() && run().progress() == 3,
           "Normal tickers must advance the same paid multi-chunk run to blocked complete output");
       pendingRun = run().save();
       blocked();
     }
 
     private void blocked() {
-      helper.assertTrue(run() != null && run().save().equals(pendingRun) && starts == 1 && ticks == 3 && finishes == 0
-              && input.inventory().getStackInSlot(0).isEmpty() && fluidInput.fluidTank().getFluidAmount() == 0
-              && energy.energy().stored() == 0 && fluidOutput.fluidTank().getFluidAmount() == 0,
+      helper.assertTrue(
+          run() != null
+              && run().save().equals(pendingRun)
+              && starts == 1
+              && ticks == 3
+              && finishes == 0
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && fluidInput.resources().fluidTank().getFluidAmount() == 0
+              && energy.resources().energy().stored() == 0
+              && fluidOutput.resources().fluidTank().getFluidAmount() == 0,
           "A blocked native output must retain the full run without partial world output or repeated startup/tick fees");
       assertCoverage(0, 0);
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        var stack = output.inventory().getStackInSlot(slot);
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        var stack = output.resources().inventory().getStackInSlot(slot);
         helper.assertTrue(stack.is(Items.STONE) && stack.getCount() == 64, "Blocked native inventory changed");
       }
     }
 
     private void release() {
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        output.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        output.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
       }
     }
 
     private void finished() {
-      helper.assertTrue(run() == null && starts == 1 && ticks == 3 && finishes == 1
-              && input.inventory().getStackInSlot(0).isEmpty() && fluidInput.fluidTank().getFluidAmount() == 0
-              && energy.energy().stored() == 0 && FluidStack.matches(fluidOutput.fluidTank().getFluid(), new FluidStack(Fluids.LAVA, 3))
-              && output.inventory().getStackInSlot(0).is(Items.DIAMOND) && output.inventory().getStackInSlot(0).getCount() == 1,
+      helper.assertTrue(
+          run() == null
+              && starts == 1
+              && ticks == 3
+              && finishes == 1
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && fluidInput.resources().fluidTank().getFluidAmount() == 0
+              && energy.resources().energy().stored() == 0
+              && FluidStack.matches(fluidOutput.resources().fluidTank().getFluid(), new FluidStack(Fluids.LAVA, 3))
+              && output.resources().inventory().getStackInSlot(0).is(Items.DIAMOND)
+              && output.resources().inventory().getStackInSlot(0).getCount() == 1,
           "Native outputs, complete typed Will union, run release and lifecycle must commit exactly once");
       assertCoverage(0, 9);
-      for (int slot = 1; slot < output.inventory().getSlots(); slot++) {
-        helper.assertTrue(output.inventory().getStackInSlot(slot).isEmpty(), "Replayed native item output");
+      for (int slot = 1; slot < output.resources().inventory().getSlots(); slot++) {
+        helper.assertTrue(output.resources().inventory().getStackInSlot(slot).isEmpty(), "Replayed native item output");
       }
     }
 
@@ -378,21 +443,22 @@ public final class WillCoverageNativeGameTests {
           actualOutput += balance;
         }
       }
-      helper.assertTrue(actualInput == inputTotal && actualOutput == outputTotal,
-          "Each actual chunk must be counted once across all overlapping hatches: expected=" + inputTotal + "/" + outputTotal
-              + ", actual=" + actualInput + "/" + actualOutput);
+      helper.assertTrue(
+          actualInput == inputTotal && actualOutput == outputTotal,
+          "Each actual chunk must be counted once across all overlapping hatches: expected=" + inputTotal + "/" + outputTotal + ", actual=" + actualInput + "/" + actualOutput);
       if (radius == 4) {
         var level = helper.getLevel();
         for (var position : absentCandidates) {
-          helper.assertTrue(level.getChunkSource().getChunkNow(position.x, position.z) == null,
+          helper.assertTrue(
+              level.getChunkSource().getChunkNow(position.x, position.z) == null,
               "Real world coverage search/start/finish forced a previously absent chunk: " + position);
         }
       }
     }
 
     private FrozenRecipeRun run() {
-      return owner instanceof FactoryControllerBlockEntity factory ? factory.run(THREAD).orElse(null)
-          : ((MachineControllerBlockEntity) owner).runningRecipe().orElse(null);
+      return owner instanceof FactoryControllerBlockEntity factory ? factory.run(THREAD)
+          .orElse(null) : ((MachineControllerBlockEntity) owner).runningRecipe().orElse(null);
     }
 
     private MachinePortBlockEntity port(BlockPos position, String id) {
@@ -402,7 +468,9 @@ public final class WillCoverageNativeGameTests {
     }
 
     private void place(BlockPos position, String id) {
-      helper.getLevel().setBlockAndUpdate(position, BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("mmcece", id)).defaultBlockState());
+      helper.getLevel().setBlockAndUpdate(
+          position,
+          BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("mmcece", id)).defaultBlockState());
       placed.add(position);
     }
 
@@ -424,8 +492,8 @@ public final class WillCoverageNativeGameTests {
       var level = helper.getLevel();
       for (var position : placed) {
         if (level.getBlockEntity(position) instanceof MachinePortBlockEntity port) {
-          for (int slot = 0; slot < port.inventory().getSlots(); slot++) {
-            port.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+          for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
+            port.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
           }
         }
         level.removeBlock(position, false);
@@ -461,11 +529,14 @@ public final class WillCoverageNativeGameTests {
     }
 
     private void assertIdentityAndOtherTypes(GameTestHelper helper) {
-      helper.assertTrue(chunk.getExistingData(NVDataAttachments.SPIRITUS_CHUNK.get()).orElse(null) == actual,
+      helper.assertTrue(
+          chunk.getExistingData(NVDataAttachments.SPIRITUS_CHUNK.get()).orElse(null) == actual,
           "A physical SpiritusChunk attachment identity changed during the coverage transaction");
       for (var candidate : SpiritusType.values()) {
         if (candidate != type) {
-          helper.assertTrue(actual.getSpiritus(candidate) == 2, "A typed Will transaction changed another actual Spiritus type");
+          helper.assertTrue(
+              actual.getSpiritus(candidate) == 2,
+              "A typed Will transaction changed another actual Spiritus type");
         }
       }
     }

@@ -61,10 +61,10 @@ public final class ParallelCapacityBudgetGameTests {
   @GameTest(template = "empty16", timeoutTicks = 100)
   public static void item_output_bound_keeps_fixed_exact_capacity_and_shared_empty_slots_coarse(GameTestHelper helper) {
     withFixture(helper, fixture -> {
-      for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
-        fixture.output().inventory().setStackInSlot(slot, new ItemStack(Items.IRON_INGOT, 54));
+      for (int slot = 0; slot < fixture.output().resources().inventory().getSlots(); slot++) {
+        fixture.output().resources().inventory().setStackInSlot(slot, new ItemStack(Items.IRON_INGOT, 54));
       }
-      fixture.output().inventory().setStackInSlot(0, namedIron(54));
+      fixture.output().resources().inventory().setStackInSlot(0, namedIron(54));
       var definition = definition(
           helper,
           List.of(itemRow(helper, namedIron(1), 2, true), itemRow(helper, namedIron(1), 4, false)),
@@ -98,10 +98,11 @@ public final class ParallelCapacityBudgetGameTests {
       helper.assertTrue(otherSelector.maximum() == 0, "An unrelated output selector borrowed feed capacity");
       assertUnchanged(helper, fixture, before);
 
-      for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
-        fixture.output().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
+      for (int slot = 0; slot < fixture.output().resources().inventory().getSlots(); slot++) {
+        fixture.output().resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
       }
-      fixture.output().inventory().setStackInSlot(fixture.output().inventory().getSlots() - 1, ItemStack.EMPTY);
+      fixture.output().resources().inventory()
+          .setStackInSlot(fixture.output().resources().inventory().getSlots() - 1, ItemStack.EMPTY);
       var shared = definition(
           helper,
           List.of(
@@ -172,10 +173,10 @@ public final class ParallelCapacityBudgetGameTests {
   @GameTest(template = "empty16", timeoutTicks = 100)
   public static void item_output_bound_charges_fixed_rows_for_each_independent_factory_run(GameTestHelper helper) {
     withFixture(helper, fixture -> {
-      for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
-        fixture.output().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
+      for (int slot = 0; slot < fixture.output().resources().inventory().getSlots(); slot++) {
+        fixture.output().resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
       }
-      fixture.output().inventory().setStackInSlot(0, namedIron(54));
+      fixture.output().resources().inventory().setStackInSlot(0, namedIron(54));
       var definition = definition(
           helper,
           List.of(itemRow(helper, namedIron(1), 2, true), itemRow(helper, namedIron(1), 4, false)),
@@ -213,10 +214,10 @@ public final class ParallelCapacityBudgetGameTests {
       var keys = stacks.stream().map(stack -> ItemResourceKey.of(stack, registries).withSelector("feed")).toList();
       var random = new Random(12062026L);
       for (int sample = 0; sample < 20; sample++) {
-        int slots = fixture.output().inventory().getSlots();
+        int slots = fixture.output().resources().inventory().getSlots();
         for (int slot = 0; slot < slots; slot++) {
           var stack = stacks.get(random.nextInt(stacks.size()));
-          fixture.output().inventory().setStackInSlot(
+          fixture.output().resources().inventory().setStackInSlot(
               slot,
               slot >= slots / 2 ? ItemStack.EMPTY : stack.copyWithCount(1 + random.nextInt(stack.getMaxStackSize())));
         }
@@ -232,11 +233,12 @@ public final class ParallelCapacityBudgetGameTests {
           for (var key : keys) {
             long capacity = 0;
             for (int slot = 0; slot < slots; slot++) {
-              var stack = fixture.output().inventory().getStackInSlot(slot);
+              var stack = fixture.output().resources().inventory().getStackInSlot(slot);
               if (stack.isEmpty() || key.matches(stack)) {
                 capacity += Math.max(
                     0,
-                    Math.min(fixture.output().inventory().getSlotLimit(slot), key.maxStackSize()) - stack.getCount());
+                    Math.min(fixture.output().resources().inventory().getSlotLimit(slot), key.maxStackSize()) - stack
+                        .getCount());
               }
             }
             long fixed = 0;
@@ -307,7 +309,7 @@ public final class ParallelCapacityBudgetGameTests {
       helper.assertTrue(
           plan.prepareParallel(definition, 8, 1) < 0,
           "The stamp fixture did not leave capacity preparation pending");
-      fixture.fluids().getFirst().fluidTank().setFluid(new FluidStack(Fluids.WATER, 2));
+      fixture.fluids().getFirst().resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 2));
       var changed = image(fixture);
       boolean rejected = false;
       try {
@@ -453,17 +455,17 @@ public final class ParallelCapacityBudgetGameTests {
     var revisions = new ArrayList<Long>();
     var items = new ArrayList<List<ItemStack>>();
     for (var port : List.of(fixture.input(), fixture.output())) {
-      revisions.add(port.resourceRevision());
+      revisions.add(port.resources().resourceRevision());
       var contents = new ArrayList<ItemStack>();
-      for (int slot = 0; slot < port.inventory().getSlots(); slot++) {
-        contents.add(port.inventory().getStackInSlot(slot).copy());
+      for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
+        contents.add(port.resources().inventory().getStackInSlot(slot).copy());
       }
       items.add(List.copyOf(contents));
     }
     var fluids = new ArrayList<FluidStack>();
     for (var port : fixture.fluids()) {
-      revisions.add(port.resourceRevision());
-      fluids.add(port.fluidTank().getFluid().copy());
+      revisions.add(port.resources().resourceRevision());
+      fluids.add(port.resources().fluidTank().getFluid().copy());
     }
 
     return new Image(List.copyOf(revisions), List.copyOf(items), List.copyOf(fluids));
@@ -517,11 +519,11 @@ public final class ParallelCapacityBudgetGameTests {
     owner.bindMachine(MACHINE);
     var input = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
     var output = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 8));
-    fluids.get(0).fluidTank().setFluid(new FluidStack(Fluids.WATER, 3));
-    fluids.get(1).fluidTank().setFluid(new FluidStack(Fluids.WATER, 4));
-    fluids.get(2).fluidTank().setFluid(namedWater(9));
-    fluids.get(3).fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 8));
+    fluids.get(0).resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 3));
+    fluids.get(1).resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 4));
+    fluids.get(2).resources().fluidTank().setFluid(namedWater(9));
+    fluids.get(3).resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
     helper.runAfterDelay(2, () -> {
       for (int visit = 0; visit < 200 && RecipeExecutionTicket.capture(owner).isEmpty(); visit++) {
         StructureService.advance(level, 512, 64, 50_000_000L);

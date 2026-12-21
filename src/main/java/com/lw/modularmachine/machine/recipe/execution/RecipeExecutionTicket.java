@@ -4,7 +4,7 @@ import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceCapture.CaptureMode;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
@@ -64,7 +64,7 @@ public final class RecipeExecutionTicket {
   public static final class TickCache {
     private final EnumMap<CaptureMode, RecipeExecutionTicket> tickets = new EnumMap<>(CaptureMode.class);
     private final Map<Set<RequiredPort>, RecipeExecutionTicket> outputTickets = new HashMap<>();
-    private record SlotImages(MachinePortBlockEntity port, ItemStack[] images) {
+    private record SlotImages(ResourcePortHost port, ItemStack[] images) {
     }
     private final Map<BlockPos, SlotImages> itemPorts = new HashMap<>();
     private StructureService.Registration itemRegistration;
@@ -113,13 +113,13 @@ public final class RecipeExecutionTicket {
           && ticket.proof.structureRevision == registration.verifier.revision() ? ticket : null;
     }
 
-    ItemStack[] itemImages(StructureService.Registration registration, MachinePortBlockEntity port) {
+    ItemStack[] itemImages(StructureService.Registration registration, ResourcePortHost port) {
       if (itemRegistration != registration || itemRevision != registration.verifier.revision()) {
         itemPorts.clear();
         itemRegistration = registration;
         itemRevision = registration.verifier.revision();
       }
-      int size = port.inventory().getSlots();
+      int size = port.resources().inventory().getSlots();
       var pos = port.getBlockPos();
       var previous = itemPorts.get(pos);
       if (previous == null || previous.port() != port || previous.images().length != size) {

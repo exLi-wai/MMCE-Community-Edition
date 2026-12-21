@@ -1,7 +1,7 @@
 package com.lw.modularmachine.blockentity.mmcece.controller;
 
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.machine.controller.ControllerEnergyTransfer;
 import com.lw.modularmachine.machine.controller.ControllerExecutionCoordinator;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
@@ -258,10 +258,10 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
   }
 
   @Override
-  public void wakeRecipeSearch(MachinePortBlockEntity port) {
+  public void wakeRecipeSearch(ResourcePortHost port) {
     if (components.loaded() && level instanceof ServerLevel server) {
-      recipeSearch.wakeIdleRetry(server.getGameTime(), port.kind());
-      if (!port.kind().isInput()) {
+      recipeSearch.wakeIdleRetry(server.getGameTime(), port.resources().kind());
+      if (!port.resources().kind().isInput()) {
         execution.wakeOutput();
       }
     }

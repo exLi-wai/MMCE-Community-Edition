@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import it.unimi.dsi.fastutil.ints.IntIterator;
 
 /**
  * Internal catalog index for one instance of native startup item demand. Each
@@ -30,7 +31,7 @@ final class StartupItemIndex {
       this.amount = amount;
     }
 
-    it.unimi.dsi.fastutil.ints.IntIterator ranks() {
+    IntIterator ranks() {
       return ranks.iterator();
     }
 

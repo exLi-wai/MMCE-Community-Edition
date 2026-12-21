@@ -9,7 +9,6 @@ import java.util.function.Function;
 import java.util.Map;
 import java.util.TreeMap;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
-import com.lw.modularmachine.blockentity.BufferedRecipeHatchBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
@@ -241,8 +240,8 @@ public final class BufferedRecipeExecution<D> {
     INPUT,
     OUTPUT;
 
-    private long available(BufferedRecipeHatchBlockEntity hatch) {
-      return this == INPUT ? hatch.available() : hatch.space();
+    private long available(RecipeBufferComponent.Host hatch) {
+      return this == INPUT ? hatch.recipeBuffer().available() : hatch.recipeBuffer().space();
     }
 
     private boolean apply(LongEnergyBuffer.Lease lease, long amount) {
@@ -258,14 +257,14 @@ public final class BufferedRecipeExecution<D> {
       LevelChunk chunk,
       BlockPos position,
       Block block,
-      BufferedRecipeHatchBlockEntity hatch) {
+      RecipeBufferComponent.Host hatch) {
     private boolean current() {
       var loaded = level.getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
       return loaded == chunk
           && chunk.getBlockState(position).is(block)
-          && chunk.getBlockEntity(position) == hatch
-          && !hatch.isRemoved()
-          && hatch.getLevel() == level;
+          && chunk.getBlockEntity(position) == hatch.recipeBuffer().owner()
+          && !hatch.recipeBuffer().owner().isRemoved()
+          && hatch.recipeBuffer().owner().getLevel() == level;
     }
   }
 
@@ -284,7 +283,7 @@ public final class BufferedRecipeExecution<D> {
     private final List<Observation> observations = new ArrayList<>();
     private final ArrayDeque<Observation> dirty = new ArrayDeque<>();
     private final PriorityQueue<Recovery> recoveries = new PriorityQueue<>();
-    private final Set<BufferedRecipeHatchBlockEntity> distinct = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<RecipeBufferComponent.Host> distinct = Collections.newSetFromMap(new IdentityHashMap<>());
     private Status status = Status.PENDING;
     private Iterator<? extends Block> blockTypes;
     private Iterator<Optional<BlockPos>> positions = Collections.emptyIterator();
@@ -306,7 +305,6 @@ public final class BufferedRecipeExecution<D> {
 
       private Observation(Hatch hatch) {
         this.hatch = hatch;
-        hatch.hatch().watchRecipeBuffer(observer);
       }
 
       private void changed() {
@@ -325,14 +323,18 @@ public final class BufferedRecipeExecution<D> {
               .getChunkNow(hatch.position().getX() >> 4, hatch.position().getZ() >> 4);
           if (chunk != null
               && chunk.getBlockState(hatch.position()).is(hatch.block())
-              && chunk.getBlockEntity(hatch.position()) instanceof BufferedRecipeHatchBlockEntity replacement) {
-            hatch.hatch().stopObservingRecipeBuffer(observer);
+              && chunk.getBlockEntity(hatch.position()) instanceof RecipeBufferComponent.Host replacement) {
+            hatch.hatch().recipeBuffer().stopObservingRecipeBuffer(observer);
             hatch = new Hatch(source.level(), chunk, hatch.position(), hatch.block(), replacement);
-            replacement.watchRecipeBuffer(observer);
           }
         }
-        var snapshot = hatch.current() ? hatch.hatch().recipeBufferSnapshot(
-            flow == Flow.OUTPUT) : new BufferedRecipeHatchBlockEntity.RecipeBufferSnapshot(0, Long.MAX_VALUE);
+        boolean current = hatch.current();
+        if (current) {
+          // Detach clears subscriptions even if the very same entity is loaded again.
+          hatch.hatch().recipeBuffer().watchRecipeBuffer(observer);
+        }
+        var snapshot = current ? hatch.hatch().recipeBuffer().recipeBufferSnapshot(
+            flow == Flow.OUTPUT) : new RecipeBufferComponent.RecipeBufferSnapshot(0, Long.MAX_VALUE);
         available = snapshot.amount();
         captured = captured.add(BigInteger.valueOf(available));
         recovery = snapshot.recoveryTick();
@@ -348,7 +350,7 @@ public final class BufferedRecipeExecution<D> {
       }
 
       private void close() {
-        hatch.hatch().stopObservingRecipeBuffer(observer);
+        hatch.hatch().recipeBuffer().stopObservingRecipeBuffer(observer);
       }
     }
 
@@ -473,7 +475,7 @@ public final class BufferedRecipeExecution<D> {
       var chunk = source.level().getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
       if (chunk == null
           || !chunk.getBlockState(position).is(block)
-          || !(chunk.getBlockEntity(position) instanceof BufferedRecipeHatchBlockEntity hatch)
+          || !(chunk.getBlockEntity(position) instanceof RecipeBufferComponent.Host hatch)
           || !distinct.add(hatch)) {
         return;
       }
@@ -572,7 +574,8 @@ public final class BufferedRecipeExecution<D> {
       selected.acquired = true;
       var phase = transaction.phase();
       for (var change : selected.changes) {
-        var lease = phase.enlist(change.hatch().hatch().acquireRecipeBuffer(), LongEnergyBuffer.Lease::resolve);
+        var lease = phase
+            .enlist(change.hatch().hatch().recipeBuffer().acquireRecipeBuffer(), LongEnergyBuffer.Lease::resolve);
         if (!selected.flow.apply(lease, change.amount())) {
           throw new IllegalStateException("Buffered resource allocation changed before commit");
         }
@@ -599,7 +602,7 @@ public final class BufferedRecipeExecution<D> {
       }
       if (selected.committed) {
         for (var change : selected.changes) {
-          change.hatch().hatch().setChanged();
+          change.hatch().hatch().recipeBuffer().owner().setChanged();
         }
       }
     }

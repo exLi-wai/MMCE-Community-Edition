@@ -80,17 +80,17 @@ public final class ResourceSearchContinuationGameTests {
     fixture(helper, scenario -> {
       var search = scenario.begin(MAIN);
       scenario.continueToPlan(search, visit -> {
-        scenario.input.inventory()
+        scenario.input.resources().inventory()
             .setStackInSlot(0, (visit & 1) == 0 ? ItemStack.EMPTY : new ItemStack(Items.QUARTZ, 4));
-        scenario.input.inventory()
+        scenario.input.resources().inventory()
             .setStackInSlot(1, (visit & 1) == 0 ? new ItemStack(Items.IRON_INGOT, 3) : ItemStack.EMPTY);
-        scenario.output.inventory()
+        scenario.output.resources().inventory()
             .setStackInSlot(0, (visit & 1) == 0 ? ItemStack.EMPTY : new ItemStack(Items.REDSTONE, 7));
       }, plan -> {
         helper.assertTrue(plan.recipe().id().equals(MAIN.toString()), "The captured quartz candidate must survive");
-        scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.QUARTZ, 3));
-        scenario.input.inventory().setStackInSlot(1, new ItemStack(Items.IRON_INGOT, 3));
-        scenario.output.inventory().setStackInSlot(0, new ItemStack(Items.REDSTONE, 2));
+        scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.QUARTZ, 3));
+        scenario.input.resources().inventory().setStackInSlot(1, new ItemStack(Items.IRON_INGOT, 3));
+        scenario.output.resources().inventory().setStackInSlot(0, new ItemStack(Items.REDSTONE, 2));
         scenario.start(plan);
         search.close();
         helper.assertValueEqual(scenario.countInput(Items.QUARTZ), 1, "Only the fresh two-quartz demand is paid");
@@ -110,8 +110,8 @@ public final class ResourceSearchContinuationGameTests {
     fixture(helper, scenario -> {
       var search = scenario.begin(MAIN);
       var original = scenario.selected(search);
-      scenario.input.inventory().setStackInSlot(0, ItemStack.EMPTY);
-      scenario.input.inventory().setStackInSlot(2, new ItemStack(Items.QUARTZ, 3));
+      scenario.input.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
+      scenario.input.resources().inventory().setStackInSlot(2, new ItemStack(Items.QUARTZ, 3));
       helper.assertTrue(
           scenario.unpaused(() -> original.start(65_536)) == AtomicRecipeStarter.Result.STALE,
           "An emptied physical witness must reject the old selected payment");
@@ -126,7 +126,9 @@ public final class ResourceSearchContinuationGameTests {
         helper.assertTrue(fresh.recipe().id().equals(MAIN.toString()), "Local retry must retain the selected recipe");
         scenario.start(fresh);
         search.close();
-        helper.assertTrue(scenario.input.inventory().getStackInSlot(0).isEmpty(), "The abandoned slot stays empty");
+        helper.assertTrue(
+            scenario.input.resources().inventory().getStackInSlot(0).isEmpty(),
+            "The abandoned slot stays empty");
         helper.assertValueEqual(scenario.countInput(Items.QUARTZ), 1, "The fresh slot is charged exactly once");
         scenario.finish(() -> {
           helper.assertValueEqual(scenario.countInput(Items.QUARTZ), 1, "The moved remainder is never paid twice");
@@ -139,11 +141,11 @@ public final class ResourceSearchContinuationGameTests {
   @GameTest(templateNamespace = "mmcece", template = "empty16", timeoutTicks = 600)
   public static void shortage_during_local_retry_skips_only_that_candidate_without_partial_payment(GameTestHelper helper) {
     fixture(helper, scenario -> {
-      scenario.input.inventory().setStackInSlot(2, new ItemStack(Items.LAPIS_LAZULI, 3));
+      scenario.input.resources().inventory().setStackInSlot(2, new ItemStack(Items.LAPIS_LAZULI, 3));
       var search = scenario.begin(MAIN, FALLBACK);
       var original = scenario.selected(search);
       helper.assertTrue(original.recipe().id().equals(MAIN.toString()), "The higher-priority quartz recipe wins first");
-      scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.QUARTZ));
+      scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.QUARTZ));
       helper.assertTrue(
           scenario.unpaused(() -> original.start(65_536)) == AtomicRecipeStarter.Result.STALE,
           "An actual shortage must reject the selected payment");
@@ -174,7 +176,7 @@ public final class ResourceSearchContinuationGameTests {
   @GameTest(templateNamespace = "mmcece", template = "empty16", timeoutTicks = 600)
   public static void stale_preselected_candidate_retries_locally_then_resumes_next_recipe(GameTestHelper helper) {
     fixture(helper, scenario -> {
-      scenario.input.inventory().setStackInSlot(1, new ItemStack(Items.LAPIS_LAZULI, 3));
+      scenario.input.resources().inventory().setStackInSlot(1, new ItemStack(Items.LAPIS_LAZULI, 3));
       var search = scenario.begin(MAIN, FALLBACK);
       boolean preselected = false;
       for (int visit = 0; visit < 512; visit++) {
@@ -193,7 +195,7 @@ public final class ResourceSearchContinuationGameTests {
       // witness after the planner has already selected it. The search must
       // rebuild only this candidate, reject its current shortage, then continue
       // at the lower-priority recipe using the same outer search cursor.
-      scenario.input.inventory().setStackInSlot(0, ItemStack.EMPTY);
+      scenario.input.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
       var fresh = scenario.selected(search);
       helper.assertTrue(
           fresh.recipe().id().equals(FALLBACK.toString()),
@@ -212,19 +214,20 @@ public final class ResourceSearchContinuationGameTests {
   @GameTest(templateNamespace = "mmcece", template = "empty16", timeoutTicks = 600)
   public static void fluid_amounts_and_ingredient_array_work_continue_until_one_fresh_payment(GameTestHelper helper) {
     fixture(helper, scenario -> {
-      scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 3));
-      scenario.fluidInput.fluidTank().setFluid(new FluidStack(Fluids.WATER, 500));
-      scenario.fluidOutput.fluidTank().setFluid(new FluidStack(Fluids.LAVA, 100));
+      scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 3));
+      scenario.fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 500));
+      scenario.fluidOutput.resources().fluidTank().setFluid(new FluidStack(Fluids.LAVA, 100));
       var search = scenario.begin(FLUID_ARRAY);
       scenario.continueToPlan(search, visit -> {
-        scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 3 + (visit & 1)));
-        scenario.fluidInput.fluidTank().setFluid(new FluidStack(Fluids.WATER, (visit & 1) == 0 ? 400 : 600));
-        scenario.fluidOutput.fluidTank().setFluid(new FluidStack(Fluids.LAVA, (visit & 1) == 0 ? 50 : 200));
+        scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 3 + (visit & 1)));
+        scenario.fluidInput.resources().fluidTank()
+            .setFluid(new FluidStack(Fluids.WATER, (visit & 1) == 0 ? 400 : 600));
+        scenario.fluidOutput.resources().fluidTank().setFluid(new FluidStack(Fluids.LAVA, (visit & 1) == 0 ? 50 : 200));
       }, plan -> {
         helper.assertTrue(plan.recipe().id().equals(FLUID_ARRAY.toString()), "The material-group recipe must match");
-        scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 3));
-        scenario.fluidInput.fluidTank().setFluid(new FluidStack(Fluids.WATER, 249));
-        scenario.fluidOutput.fluidTank().setFluid(new FluidStack(Fluids.LAVA, 200));
+        scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 3));
+        scenario.fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 249));
+        scenario.fluidOutput.resources().fluidTank().setFluid(new FluidStack(Fluids.LAVA, 200));
         helper.assertTrue(
             scenario.unpaused(() -> plan.start(65_536)) == AtomicRecipeStarter.Result.STALE,
             "A fresh fluid shortage must reject the combined item/fluid payment");
@@ -233,10 +236,15 @@ public final class ResourceSearchContinuationGameTests {
             scenario.countInput(Items.DIAMOND),
             3,
             "Fluid shortage cannot partly debit the array item");
-        helper
-            .assertValueEqual(scenario.fluidInput.fluidTank().getFluidAmount(), 249, "Short fluid stock stays intact");
-        helper.assertValueEqual(scenario.fluidOutput.fluidTank().getFluidAmount(), 200, "Rejected output stays intact");
-        scenario.fluidInput.fluidTank().setFluid(new FluidStack(Fluids.WATER, 700));
+        helper.assertValueEqual(
+            scenario.fluidInput.resources().fluidTank().getFluidAmount(),
+            249,
+            "Short fluid stock stays intact");
+        helper.assertValueEqual(
+            scenario.fluidOutput.resources().fluidTank().getFluidAmount(),
+            200,
+            "Rejected output stays intact");
+        scenario.fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 700));
         helper.assertTrue(
             scenario.unpaused(() -> search.retrySelectedResources(plan)),
             "Refilled fluid stock must allow candidate-local resource retry");
@@ -247,19 +255,21 @@ public final class ResourceSearchContinuationGameTests {
           helper
               .assertValueEqual(scenario.countInput(Items.DIAMOND), 1, "The selected ingredient alternative pays once");
           helper.assertValueEqual(
-              scenario.fluidInput.fluidTank().getFluidAmount(),
+              scenario.fluidInput.resources().fluidTank().getFluidAmount(),
               450,
               "Fresh water pays exactly 250 mB");
           helper.assertValueEqual(
-              scenario.fluidOutput.fluidTank().getFluidAmount(),
+              scenario.fluidOutput.resources().fluidTank().getFluidAmount(),
               200,
               "Startup does not replay output");
           scenario.finish(() -> {
             helper.assertValueEqual(scenario.countInput(Items.DIAMOND), 1, "Array input remains paid exactly once");
-            helper
-                .assertValueEqual(scenario.fluidInput.fluidTank().getFluidAmount(), 450, "Water is not charged twice");
             helper.assertValueEqual(
-                scenario.fluidOutput.fluidTank().getFluidAmount(),
+                scenario.fluidInput.resources().fluidTank().getFluidAmount(),
+                450,
+                "Water is not charged twice");
+            helper.assertValueEqual(
+                scenario.fluidOutput.resources().fluidTank().getFluidAmount(),
                 300,
                 "One 100 mB output completes");
             helper.assertValueEqual(
@@ -275,10 +285,10 @@ public final class ResourceSearchContinuationGameTests {
   @GameTest(templateNamespace = "mmcece", template = "empty16", timeoutTicks = 100)
   public static void refilled_snapshot_continues_from_item_index_candidates(GameTestHelper helper) {
     fixture(helper, scenario -> {
-      scenario.input.inventory().setStackInSlot(0, ItemStack.EMPTY);
+      scenario.input.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
       var continuation = new RecipeSearch.IndexContinuation[1];
       try (var search = scenario.begin(MAIN)) {
-        scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.QUARTZ, 3));
+        scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.QUARTZ, 3));
         var result = scenario.unpaused(() -> terminal(helper, search));
         helper.assertTrue(result.status() == RecipePlanner.Status.NO_MATCH, "The captured empty pass must terminate");
         helper.assertTrue(
@@ -323,12 +333,13 @@ public final class ResourceSearchContinuationGameTests {
   private static void fixture(GameTestHelper helper, Consumer<Scenario> verification) {
     var initial = RecipeResourceRegressionGameTests.build(helper, false);
     var scenario = new Scenario(helper, initial);
-    for (int slot = 0; slot < scenario.input.inventory().getSlots(); slot++) {
-      scenario.input.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+    for (int slot = 0; slot < scenario.input.resources().inventory().getSlots(); slot++) {
+      scenario.input.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
     }
-    scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.QUARTZ, 3));
-    helper
-        .assertTrue(scenario.input.inventory().getSlots() >= 3, "The normal input fixture needs its native six slots");
+    scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.QUARTZ, 3));
+    helper.assertTrue(
+        scenario.input.resources().inventory().getSlots() >= 3,
+        "The normal input fixture needs its native six slots");
     scenario.pause();
     helper.runAfterDelay(2, () -> {
       for (int attempt = 0; attempt < 200 && !scenario.owner.canCommitStructure(); attempt++) {
@@ -421,9 +432,10 @@ public final class ResourceSearchContinuationGameTests {
 
     private void assertUnpaid() {
       helper.assertTrue(owner.runningRecipe().isEmpty(), "Rejected resource payment installs no run");
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        helper
-            .assertTrue(output.inventory().getStackInSlot(slot).isEmpty(), "Rejected resource payment emits no output");
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        helper.assertTrue(
+            output.resources().inventory().getStackInSlot(slot).isEmpty(),
+            "Rejected resource payment emits no output");
       }
     }
 
@@ -437,8 +449,8 @@ public final class ResourceSearchContinuationGameTests {
 
     private int count(MachinePortBlockEntity bus, Item item) {
       int count = 0;
-      for (int slot = 0; slot < bus.inventory().getSlots(); slot++) {
-        var stack = bus.inventory().getStackInSlot(slot);
+      for (int slot = 0; slot < bus.resources().inventory().getSlots(); slot++) {
+        var stack = bus.resources().inventory().getStackInSlot(slot);
         if (bus == output) {
           helper.assertTrue(stack.isEmpty() || stack.is(item), "Only the expected native output may be produced");
         }

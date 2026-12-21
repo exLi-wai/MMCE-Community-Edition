@@ -53,6 +53,7 @@ import static com.lw.modularmachine.registry.MachineRegistries.PORTS;
 import static com.lw.modularmachine.registry.MachineRegistries.SMART_INTERFACE;
 import static com.lw.modularmachine.registry.MachineRegistries.UPGRADE_BUSES;
 import java.util.function.Supplier;
+import com.lw.modularmachine.block.RecipeResourceHatchBlock;
 
 /**
  * Ordered block/item variants; called from the identity table after its base
@@ -105,7 +106,7 @@ final class MachineContentRegistration {
       return null;
     }
     DeferredBlock<MachineCasingBlock> hatch = BLOCKS
-        .register(id, () -> new com.lw.modularmachine.block.RecipeResourceHatchBlock(properties().strength(3F, 10F)));
+        .register(id, () -> new RecipeResourceHatchBlock(properties().strength(3F, 10F)));
     CASINGS.put(id, hatch);
     ITEMS.registerSimpleBlockItem(hatch);
     return hatch;

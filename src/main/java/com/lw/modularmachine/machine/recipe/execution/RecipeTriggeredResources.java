@@ -23,6 +23,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.material.Fluid;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
+import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
 
 /**
  * Internal scheduled IO rules: declaration normalization and arithmetic checks
@@ -396,7 +397,7 @@ public final class RecipeTriggeredResources {
             new RecipeResources.Entry<>(
                 RecipeResourceDefinitions.CHEMICAL,
                 effectiveChemicals(run, original.get(RecipeResourceDefinitions.CHEMICAL))));
-      } else if (entry.data() instanceof com.lw.modularmachine.api.recipe.BufferedAmountRecipeData data
+      } else if (entry.data() instanceof BufferedAmountRecipeData data
           && !run.canEmitTickOutputs()
           && !data.perTickOutputs().isEmpty()) {
         entries.add(bufferedWithoutOutputs(entry, data));
@@ -407,11 +408,11 @@ public final class RecipeTriggeredResources {
     return new RecipeResources(entries);
   }
 
-  private static <D> RecipeResources.Entry<D> bufferedWithoutOutputs(RecipeResources.Entry<D> entry, com.lw.modularmachine.api.recipe.BufferedAmountRecipeData data) {
+  private static <D> RecipeResources.Entry<D> bufferedWithoutOutputs(RecipeResources.Entry<D> entry, BufferedAmountRecipeData data) {
     return new RecipeResources.Entry<>(
         entry.type(),
         entry.type().dataClass().cast(
-            new com.lw.modularmachine.api.recipe.BufferedAmountRecipeData(
+            new BufferedAmountRecipeData(
                 data.inputs(),
                 data.outputs(),
                 data.perTickInputs(),

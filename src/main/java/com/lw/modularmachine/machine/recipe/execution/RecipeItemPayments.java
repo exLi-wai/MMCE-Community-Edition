@@ -152,7 +152,7 @@ public final class RecipeItemPayments {
           current = port.matchesPreparation(origin.level());
         }
         if (!current) {
-          long actual = port.patternInput() ? -1 : port.identity().resourceRevision();
+          long actual = port.patternInput() ? -1 : port.identity().resources().resourceRevision();
           return finish(
               used,
               Optional.of(

@@ -1,7 +1,9 @@
-package com.lw.modularmachine.blockentity;
+package com.lw.modularmachine.machine.recipe.resource.buffered;
 
-import com.lw.modularmachine.api.component.MachineColorable;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import java.util.function.LongSupplier;
+import com.lw.modularmachine.api.component.BlockEntityComponent;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.storage.energy.LongEnergyBuffer;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
@@ -9,21 +11,26 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.block.entity.BlockEntityType;
-import net.minecraft.world.level.block.state.BlockState;
+import java.util.UUID;
 
 /**
  * Owns one local buffer. Adapter units, direction and capacities are supplied
  * by the hatch role.
  */
-public abstract class BufferedRecipeHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable {
-  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
+public final class RecipeBufferComponent implements BlockEntityComponent {
+  /** Internal access for the six local resource adapters. */
+  public interface Host {
+    RecipeBufferComponent recipeBuffer();
+  }
+
+  private final MMBaseBlockEntity owner;
+  private final LongSupplier storageLimit;
+  private final long savedAmountLimit;
   private final LongEnergyBuffer buffer;
-  private final java.util.UUID recipeBufferIdentity = java.util.UUID.randomUUID();
+  private final UUID recipeBufferIdentity = UUID.randomUUID();
   private final String nbtKey;
   private final Set<Runnable> recipeBufferObservers = Collections.newSetFromMap(new WeakHashMap<>());
   private long observedStorageLimit = Long.MIN_VALUE;
@@ -35,67 +42,60 @@ public abstract class BufferedRecipeHatchBlockEntity extends MMBaseBlockEntity i
   public record RecipeBufferSnapshot(long amount, long recoveryTick) {
   }
 
-  protected BufferedRecipeHatchBlockEntity(BlockEntityType<?> type, BlockPos position, BlockState state, long capacity, String nbtKey) {
-    this(type, position, state, capacity, nbtKey, true);
-  }
-
-  protected BufferedRecipeHatchBlockEntity(BlockEntityType<?> type, BlockPos position, BlockState state, long capacity, String nbtKey, boolean input) {
-    super(type, position, state, ClientSync.VISUAL);
+  public RecipeBufferComponent(MMBaseBlockEntity owner, long capacity, String nbtKey, boolean input, long savedAmountLimit, LongSupplier storageLimit) {
+    this.owner = owner;
+    this.storageLimit = storageLimit == null ? () -> capacity : storageLimit;
+    this.savedAmountLimit = savedAmountLimit;
     this.nbtKey = nbtKey;
     buffer = new LongEnergyBuffer(
         capacity,
         capacity,
         input,
-        () -> level == null ? 0L : level.getGameTime(),
+        () -> owner.getLevel() == null ? 0L : owner.getLevel().getGameTime(),
         this::requireMutation,
-        this::setChanged);
+        owner::setChanged);
   }
 
-  @Override
-  public final MachineColorable.Tint machineTint() {
-    return colorState.tint();
-  }
-
-  public final java.util.UUID recipeBufferIdentity() {
+  public UUID recipeBufferIdentity() {
     return recipeBufferIdentity;
   }
 
-  public final long receive(long amount, boolean simulate) {
+  public long receive(long amount, boolean simulate) {
     return live() && !RecipeLifecyclePublisher.isDispatching() ? buffer.receiveEnergyLong(amount, simulate) : 0;
   }
 
-  public final long available() {
+  public long available() {
     return live() && storageLimit() > 0 ? buffer.extractableNow() : 0;
   }
 
-  public final long space() {
+  public long space() {
     return live() ? Math.min(Math.max(0, storageLimit() - buffer.stored()), buffer.receivableNow()) : 0;
   }
 
-  protected long storageLimit() {
-    return buffer.capacity();
+  private long storageLimit() {
+    return storageLimit.getAsLong();
   }
 
-  protected final long extract(long amount) {
+  public long extract(long amount) {
     return live() && !RecipeLifecyclePublisher.isDispatching() ? buffer.extractEnergyLong(amount, false) : 0;
   }
 
-  public final long stored() {
+  public long stored() {
     return live() ? buffer.stored() : 0;
   }
 
-  public final long capacity() {
+  public long capacity() {
     return buffer.capacity();
   }
 
-  public final LongEnergyBuffer.Lease acquireRecipeBuffer() {
+  public LongEnergyBuffer.Lease acquireRecipeBuffer() {
     if (!live()) {
       throw new IllegalStateException("Buffered hatch is not live");
     }
     return buffer.acquire();
   }
 
-  public final RecipeBufferSnapshot recipeBufferSnapshot(boolean output) {
+  public RecipeBufferSnapshot recipeBufferSnapshot(boolean output) {
     if (!live()) {
       return new RecipeBufferSnapshot(0, Long.MAX_VALUE);
     }
@@ -107,21 +107,20 @@ public abstract class BufferedRecipeHatchBlockEntity extends MMBaseBlockEntity i
         0,
         Math.min(Math.min(limit - stored, buffer.capacity() - stored), buffer.transferLimit())) : limit > 0 ? Math
             .min(stored, buffer.transferLimit()) : 0;
-    return new RecipeBufferSnapshot(amount, amount < recovered ? level.getGameTime() + 1 : Long.MAX_VALUE);
+    return new RecipeBufferSnapshot(amount, amount < recovered ? owner.getLevel().getGameTime() + 1 : Long.MAX_VALUE);
   }
 
   /**
    * Weak subscriptions belong to planning; close explicitly detaches their
    * callbacks.
    */
-  public final void watchRecipeBuffer(Runnable observer) {
-    if (live()) {
+  public void watchRecipeBuffer(Runnable observer) {
+    if (live() && recipeBufferObservers.add(observer)) {
       observedStorageLimit = storageLimit();
-      recipeBufferObservers.add(observer);
     }
   }
 
-  public final void stopObservingRecipeBuffer(Runnable observer) {
+  public void stopObservingRecipeBuffer(Runnable observer) {
     recipeBufferObservers.remove(observer);
   }
 
@@ -131,14 +130,12 @@ public abstract class BufferedRecipeHatchBlockEntity extends MMBaseBlockEntity i
     }
   }
 
-  @Override
-  public void setChanged() {
-    super.setChanged();
+  public void checkStorageLimit() {
     // Inventory-backed limits (life-essence orbs) change independently of the
     // buffer.
     // Cosmetic dirty marks must not repeatedly restart otherwise stable
     // observations.
-    if (buffer != null && !buffer.isInTransaction() && !recipeBufferObservers.isEmpty() && live()) {
+    if (!buffer.isInTransaction() && !recipeBufferObservers.isEmpty() && live()) {
       long limit = storageLimit();
       if (limit != observedStorageLimit) {
         observedStorageLimit = limit;
@@ -148,27 +145,27 @@ public abstract class BufferedRecipeHatchBlockEntity extends MMBaseBlockEntity i
   }
 
   @Override
-  public void setRemoved() {
+  public void detach() {
     recipeBufferChanged();
-    super.setRemoved();
+    recipeBufferObservers.clear();
   }
 
-  @Override
-  public void onChunkUnloaded() {
-    recipeBufferChanged();
-    super.onChunkUnloaded();
+  public BlockEntity owner() {
+    return owner;
   }
 
-  protected final boolean live() {
-    if (!(level instanceof ServerLevel server)) {
+  public boolean live() {
+    if (!(owner.getLevel() instanceof ServerLevel server)) {
       return false;
     }
     ServerThreadGuard.require(server, "Buffered input hatch resource access");
-    return !isRemoved() && server.hasChunkAt(worldPosition) && server.getBlockEntity(worldPosition) == this;
+    return !owner.isRemoved()
+        && server.hasChunkAt(owner.getBlockPos())
+        && server.getBlockEntity(owner.getBlockPos()) == owner;
   }
 
-  protected final void requireMutation() {
-    if (level instanceof ServerLevel server) {
+  public void requireMutation() {
+    if (owner.getLevel() instanceof ServerLevel server) {
       ServerThreadGuard.require(server, "Buffered input hatch resource mutation");
       if (RecipeLifecyclePublisher.isDispatching()) {
         throw new IllegalStateException("Buffered input hatch mutation during recipe callbacks");
@@ -180,19 +177,22 @@ public abstract class BufferedRecipeHatchBlockEntity extends MMBaseBlockEntity i
   }
 
   @Override
-  protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-    super.saveAdditional(tag, registries);
+  public void save(CompoundTag tag, HolderLookup.Provider registries) {
     tag.putLong(nbtKey, buffer.stored());
   }
 
   @Override
-  protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+  public void validateLoad() {
     requireMutation();
-    buffer.loadPreservingExcess(Math.min(tag.getLong(nbtKey), savedAmountLimit()));
-    super.loadAdditional(tag, registries);
+    if (buffer.isInTransaction()) {
+      throw new IllegalStateException("Cannot replace a leased buffer");
+    }
   }
 
-  protected long savedAmountLimit() {
-    return Long.MAX_VALUE;
+  @Override
+  public void restore(CompoundTag tag, HolderLookup.Provider registries) {
+    owner.claimComponentRestore(this);
+    buffer.loadPreservingExcess(Math.min(tag.getLong(nbtKey), savedAmountLimit));
   }
+
 }

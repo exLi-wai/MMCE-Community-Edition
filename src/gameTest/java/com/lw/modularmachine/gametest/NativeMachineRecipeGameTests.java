@@ -271,9 +271,9 @@ public final class NativeMachineRecipeGameTests {
             var controller = RecipeResourceTicketGameTests.build(helper, origin, MachineOrientation.IDENTITY);
             var input = RecipeResourceTicketGameTests.port(helper, controller, "item_in");
             var output = RecipeResourceTicketGameTests.port(helper, controller, "item_out");
-            input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
-            for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-              output.inventory().setStackInSlot(slot, new ItemStack(Items.DIAMOND, 63));
+            input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+            for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+              output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.DIAMOND, 63));
             }
             var catalog = MachineRecipeService.catalogFor(controller).orElseThrow();
             var plan = RecipeSearch.begin(controller).orElseThrow().advance(10_000).plan().orElseThrow();
@@ -308,7 +308,7 @@ public final class NativeMachineRecipeGameTests {
             for (int i = 0; i < 200 && !legacy.canCommitProduction(); i++) {
               StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
             }
-            ((MachinePortBlockEntity) helper.getLevel().getBlockEntity(inPos)).inventory()
+            ((MachinePortBlockEntity) helper.getLevel().getBlockEntity(inPos)).resources().inventory()
                 .setStackInSlot(0, new ItemStack(Items.DIRT, 1));
             var legacyPlan = RecipeSearch.begin(legacy).orElseThrow().advance(10_000).plan().orElseThrow();
             var manager = server.getRecipeManager();
@@ -338,8 +338,8 @@ public final class NativeMachineRecipeGameTests {
                 refreshed.isCurrent() && refreshed != catalog && !legacyPlan.validateForStart(),
                 "Publishing the replacement view revived a previous plan");
             helper.assertTrue(
-                input.inventory().getStackInSlot(0).getCount() == 2
-                    && output.inventory().getStackInSlot(0).getCount() == 63,
+                input.resources().inventory().getStackInSlot(0).getCount() == 2
+                    && output.resources().inventory().getStackInSlot(0).getCount() == 63,
                 "Native lookup or validation wrote resources");
             server.reloadResources(server.getPackRepository().getSelectedIds())
                 .whenComplete((again, secondFailure) -> server.execute(() -> {
@@ -349,7 +349,7 @@ public final class NativeMachineRecipeGameTests {
                   }
                   try {
                     var restored = RecipeResourceTicketGameTests.build(helper, origin, MachineOrientation.IDENTITY);
-                    RecipeResourceTicketGameTests.port(helper, restored, "item_in").inventory()
+                    RecipeResourceTicketGameTests.port(helper, restored, "item_in").resources().inventory()
                         .setStackInSlot(0, new ItemStack(Items.DIRT, 2));
                     var next = MachineRecipeService.catalogFor(restored).orElseThrow();
                     helper.assertTrue(
@@ -440,13 +440,13 @@ public final class NativeMachineRecipeGameTests {
     helper.assertTrue(
         MachineRecipeService.definition(server, recipeId).orElseThrow() == recipe,
         "Restoring the validated recipes did not recover the factory catalog");
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     helper.succeedWhen(() -> {
-      var produced = output.inventory().getStackInSlot(0);
+      var produced = output.resources().inventory().getStackInSlot(0);
       helper.assertTrue(
           produced.is(Items.IRON_INGOT)
               && produced.getCount() == 1
-              && input.inventory().getStackInSlot(0).isEmpty()
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
               && recipeId.equals(factory.scheduler().channel("main").lockedRecipe()),
           "Factory did not finish its locked recipe after a table rebuild");
     });
@@ -535,7 +535,7 @@ public final class NativeMachineRecipeGameTests {
                     factoryThread("channel_a", machine, recipe, upgrades),
                     factoryThread("channel_b", machine, recipe, upgrades)));
             var input = (MachinePortBlockEntity) level.getBlockEntity(inputPos);
-            input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 4));
+            input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 4));
             var energy = (MachinePortBlockEntity) level.getBlockEntity(origin.above().offset(0, 0, 1));
             // Keep the first batch from finishing while the other channel waits for a
             // search retry.
@@ -544,7 +544,7 @@ public final class NativeMachineRecipeGameTests {
                 () -> helper.assertTrue(
                     factory.runSet("channel_a").runs().size() == 2 && factory.runSet("channel_b").runs().size() == 2,
                     "Both factory channels must hold two paid runs"));
-            sequence.thenExecute(() -> energy.energy().receiveEnergy(128, false));
+            sequence.thenExecute(() -> energy.resources().energy().receiveEnergy(128, false));
             sequence.thenWaitUntil(
                 () -> helper.assertTrue(
                     factory.scheduler().channels().stream().allMatch(thread -> thread.state() == State.RUNNING),
@@ -569,7 +569,7 @@ public final class NativeMachineRecipeGameTests {
             && runB.energyPerTick() == 3
             && runA.duration() == 3
             && runB.duration() == 3
-            && input.inventory().getStackInSlot(0).isEmpty(),
+            && input.resources().inventory().getStackInSlot(0).isEmpty(),
         "Factory channels did not atomically start parallel paid runs");
 
     var saved = factory.saveWithFullMetadata(level.registryAccess());
@@ -595,15 +595,15 @@ public final class NativeMachineRecipeGameTests {
     helper.succeedWhen(() -> {
       var output = (MachinePortBlockEntity) level.getBlockEntity(outputPos);
       int iron = 0;
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        var stack = output.inventory().getStackInSlot(slot);
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        var stack = output.resources().inventory().getStackInSlot(slot);
         if (stack.is(Items.IRON_INGOT)) {
           iron += stack.getCount();
         }
       }
       helper.assertTrue(
           iron == 4
-              && energy.energy().stored() == 128 - 4 * runA.duration() * runA.energyPerTick()
+              && energy.resources().energy().stored() == 128 - 4 * runA.duration() * runA.energyPerTick()
               && restored.run("channel_a").isEmpty()
               && restored.run("channel_b").isEmpty(),
           "Factory outputs, energy balance or remaining runs did not match four completed runs");

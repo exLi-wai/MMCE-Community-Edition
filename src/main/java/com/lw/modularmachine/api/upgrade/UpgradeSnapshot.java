@@ -5,6 +5,7 @@ import com.lw.modularmachine.machine.recipe.ModifierSequence;
 import com.lw.modularmachine.machine.recipe.RecipeModifiers;
 import java.util.List;
 import java.util.LinkedHashMap;
+import java.util.Objects;
 
 /** Effective upgrade values shared by admission and freezing of new runs. */
 public record UpgradeSnapshot(
@@ -91,7 +92,7 @@ public record UpgradeSnapshot(
 
   @Override
   public int hashCode() {
-    return java.util.Objects.hash(
+    return Objects.hash(
         revision,
         parallelLimit,
         speed.publicationKey(),

@@ -1,6 +1,6 @@
 package com.lw.modularmachine.gametest;
 
-import com.lw.modularmachine.blockentity.thaumaturge.EssentiaHatch;
+import com.lw.modularmachine.blockentity.thaumaturge.EssentiaComponent;
 import com.lw.modularmachine.blockentity.thaumaturge.PipeEssentiaHatch;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -29,13 +30,25 @@ public final class EssentiaDemandGameTests {
     level.setBlockAndUpdate(position, MachineRegistries.ESSENTIA_INPUT.get().defaultBlockState());
     var hatch = (PipeEssentiaHatch) level.getBlockEntity(position);
     var key = ResourceLocation.parse("thaumaturge:aer");
-    var aspect = EssentiaHatch.resolveAspect(level.registryAccess(), key);
+    var aspect = EssentiaComponent.resolveAspect(level.registryAccess(), key);
     helper.assertTrue(hatch.request(key, 5, null) == 5, "Expected five units of outstanding demand");
     helper.assertTrue(
         hatch.insert(aspect, 3, Direction.UP, true) == 3 && hatch.roomFor(aspect, Direction.UP) == 5,
         "Simulated delivery retired actual demand");
     helper.assertTrue(hatch.insert(aspect, 3, Direction.UP, false) == 3, "Initial delivery failed");
-    hatch.acquire(key, -2).resolve(false);
+    var payment = hatch.acquire(key, -2);
+    try {
+      helper.assertTrue(hatch.insert(aspect, 2, Direction.UP, false) == 0, "Delivery entered reserved stock");
+      boolean rejected = false;
+      try {
+        hatch.essentia().restore(new CompoundTag(), level.registryAccess());
+      } catch (IllegalStateException expected) {
+        rejected = true;
+      }
+      helper.assertTrue(rejected && hatch.available(key) == 1, "Component restore replaced reserved stock");
+    } finally {
+      payment.resolve(false);
+    }
     helper.assertTrue(
         hatch.available(key) == 3 && hatch.roomFor(aspect, Direction.UP) == 2,
         "Rolled back payment changed the outstanding delivery");

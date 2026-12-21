@@ -1,6 +1,6 @@
 package com.lw.modularmachine.integration.astral;
 
-import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightOutputHatch;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import hellfirepvp.astralsorcery.common.linking.LinkContainer;
@@ -18,9 +18,9 @@ import net.minecraft.world.level.Level;
 public final class StarlightOutputNode extends SimpleTransmissionNode implements TransmissionSourceNode {
   static final MapCodec<StarlightOutputNode> CODEC = RecordCodecBuilder.mapCodec(
       instance -> instance
-          .group(BlockPos.CODEC.fieldOf("pos").forGetter(StarlightOutputNode::getNodePos),
-                  LinkContainer.CODEC.fieldOf("links").forGetter(node -> node.linkContainer)
-          )
+          .group(
+              BlockPos.CODEC.fieldOf("pos").forGetter(StarlightOutputNode::getNodePos),
+              LinkContainer.CODEC.fieldOf("links").forGetter(node -> node.linkContainer))
           .apply(instance, StarlightOutputNode::new));
 
   StarlightOutputNode(BlockPos position, LinkContainer links) {
@@ -31,7 +31,7 @@ public final class StarlightOutputNode extends SimpleTransmissionNode implements
   public Optional<StarlightTransmissionPacket> produceStarlight(Level level) {
     if (!(level instanceof ServerLevel server)
         || !server.hasChunkAt(pos)
-        || !(server.getBlockEntity(pos) instanceof StarlightHatch.Output hatch)
+        || !(server.getBlockEntity(pos) instanceof StarlightOutputHatch hatch)
         || linkContainer.getLinkedToCount() == 0) {
       return Optional.empty();
     }
@@ -41,7 +41,8 @@ public final class StarlightOutputNode extends SimpleTransmissionNode implements
   @Override
   public void updateLinkStateChange(ServerLevel level, BlockPos other, boolean linked) {
     super.updateLinkStateChange(level, other, linked);
-    StarlightTransmissionLevelHelper.getInstance().getHandler(level).ifPresent(handler -> handler.notifyNodeChange(this));
+    StarlightTransmissionLevelHelper.getInstance().getHandler(level)
+        .ifPresent(handler -> handler.notifyNodeChange(this));
   }
 
   @Override

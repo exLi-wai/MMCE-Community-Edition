@@ -216,7 +216,7 @@ public final class ChemicalTickPendingRegistryGameTests {
       var level = helper.getLevel();
       var oldPort = (MachinePortBlockEntity) level.getBlockEntity(original.position());
       var oldRevision = ticket.structureRevision();
-      long resourceRevision = oldPort.resourceRevision();
+      long resourceRevision = oldPort.resources().resourceRevision();
       level.removeBlockEntity(original.position());
       var replacement = new MachinePortBlockEntity(original.position(), oldPort.getBlockState());
       level.setBlockEntity(replacement);
@@ -283,7 +283,7 @@ public final class ChemicalTickPendingRegistryGameTests {
               UpgradeSnapshot.identity(0));
           var energy = energyInput(helper, owner);
           helper.assertTrue(
-              energy.energy().receiveEnergy(3, false) == 3,
+              energy.resources().energy().receiveEnergy(3, false) == 3,
               "Could not seed the exact Chemical per-tick FE requirement");
           var saved = new CompoundTag();
           saved.put("run", run.save());
@@ -309,7 +309,7 @@ public final class ChemicalTickPendingRegistryGameTests {
         helper.assertTrue(
             run.runId().equals(paidRunId) && run.progress() <= 1,
             "The ordinary controller changed or advanced the Chemical paid run more than once");
-        long energy = energyInput(helper, owner).energy().stored();
+        long energy = energyInput(helper, owner).resources().energy().stored();
         long hydrogen = totalChemical(owner);
         if (run.progress() == 0) {
           helper

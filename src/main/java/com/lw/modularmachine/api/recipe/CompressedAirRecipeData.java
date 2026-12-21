@@ -4,19 +4,22 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Optional;
+import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
+import com.mojang.datafixers.util.Either;
+import java.util.List;
 
 /**
  * Positive air quantities at start and completion. Input quantities with the
  * same minimum pressure share a batch debit.
  */
-public record CompressedAirRecipeData(java.util.List<Amount> inputs, java.util.List<Amount> outputs) {
+public record CompressedAirRecipeData(List<Amount> inputs, List<Amount> outputs) {
   public static final CompressedAirRecipeData NONE = new CompressedAirRecipeData(Optional.empty(), Optional.empty());
-  private static final Codec<java.util.List<Amount>> ROWS = Codec.either(Amount.CODEC, Amount.CODEC.listOf())
-      .xmap(value -> value.map(java.util.List::of, rows -> rows), com.mojang.datafixers.util.Either::right);
+  private static final Codec<List<Amount>> ROWS = Codec.either(Amount.CODEC, Amount.CODEC.listOf())
+      .xmap(value -> value.map(List::of, rows -> rows), Either::right);
   public static final MapCodec<CompressedAirRecipeData> CODEC = RecordCodecBuilder.mapCodec(
       instance -> instance.group(
-          ROWS.optionalFieldOf("compressed_air_input", java.util.List.of()).forGetter(CompressedAirRecipeData::inputs),
-          ROWS.optionalFieldOf("compressed_air_output", java.util.List.of())
+          ROWS.optionalFieldOf("compressed_air_input", List.of()).forGetter(CompressedAirRecipeData::inputs),
+          ROWS.optionalFieldOf("compressed_air_output", List.of())
               .forGetter(CompressedAirRecipeData::outputs))
           .apply(instance, CompressedAirRecipeData::new));
 
@@ -24,8 +27,8 @@ public record CompressedAirRecipeData(java.util.List<Amount> inputs, java.util.L
     this(input.stream().toList(), output.stream().toList());
   }
   public CompressedAirRecipeData {
-    inputs = java.util.List.copyOf(inputs);
-    outputs = java.util.List.copyOf(outputs);
+    inputs = List.copyOf(inputs);
+    outputs = List.copyOf(outputs);
   }
   public Optional<Amount> input() {
     return aggregate(inputs);
@@ -33,7 +36,7 @@ public record CompressedAirRecipeData(java.util.List<Amount> inputs, java.util.L
   public Optional<Amount> output() {
     return aggregate(outputs);
   }
-  private static Optional<Amount> aggregate(java.util.List<Amount> rows) {
+  private static Optional<Amount> aggregate(List<Amount> rows) {
     if (rows.isEmpty()) {
       return Optional.empty();
     }
@@ -68,7 +71,7 @@ public record CompressedAirRecipeData(java.util.List<Amount> inputs, java.util.L
       return new Amount(pressure, air, value);
     }
     public Amount {
-      com.lw.modularmachine.machine.recipe.routing.ResourceSelector.require(selector);
+      ResourceSelector.require(selector);
       if (!Float.isFinite(pressure) || pressure < -1 || pressure > 100 || air < 1) {
         throw new IllegalArgumentException("Invalid compressed air requirement");
       }

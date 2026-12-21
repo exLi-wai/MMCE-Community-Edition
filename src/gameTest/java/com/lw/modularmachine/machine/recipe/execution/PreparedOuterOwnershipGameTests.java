@@ -130,9 +130,9 @@ public final class PreparedOuterOwnershipGameTests {
         var expectedSet = set;
         var output = fixture.output();
         output.arm(fault, factory, fixture.owner(), expectedRun, helper.getLevel().registryAccess());
-        long itemRevision = fixture.items().resourceRevision();
-        long energyRevision = fixture.energy().resourceRevision();
-        long energy = fixture.energy().energy().stored();
+        long itemRevision = fixture.items().resources().resourceRevision();
+        long energyRevision = fixture.energy().resources().resourceRevision();
+        long energy = fixture.energy().resources().energy().stored();
         if (fixture.owner() instanceof FactoryControllerBlockEntity controller) {
           var result = new FactoryOutputEngine().advance(controller, THREAD, set);
           helper.assertTrue(
@@ -173,13 +173,13 @@ public final class PreparedOuterOwnershipGameTests {
                 && output.published == 0,
             "Rejected finish acquired, wrote or published keyed stock");
         helper.assertTrue(
-            fixture.items().resourceRevision() == itemRevision
-                && fixture.energy().resourceRevision() == energyRevision
-                && fixture.energy().energy().stored() == energy,
+            fixture.items().resources().resourceRevision() == itemRevision
+                && fixture.energy().resources().resourceRevision() == energyRevision
+                && fixture.energy().resources().energy().stored() == energy,
             "Rejected finish changed the item output or FE source");
-        for (int slot = 0; slot < fixture.items().inventory().getSlots(); slot++) {
+        for (int slot = 0; slot < fixture.items().resources().inventory().getSlots(); slot++) {
           helper.assertTrue(
-              fixture.items().inventory().getStackInSlot(slot).isEmpty(),
+              fixture.items().resources().inventory().getStackInSlot(slot).isEmpty(),
               "Rejected finish partially emitted its native item output");
         }
         helper.succeed();
@@ -225,7 +225,7 @@ public final class PreparedOuterOwnershipGameTests {
         MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
     var items = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, -1, 1));
     var energy = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, 1, 1));
-    helper.assertTrue(energy.energy().receiveEnergy(64, false) == 64, "FE fixture could not receive stock");
+    helper.assertTrue(energy.resources().energy().receiveEnergy(64, false) == 64, "FE fixture could not receive stock");
     input.stock.move(AIR, 8, false);
     var owner = (StructureService.StructureSubject) level.getBlockEntity(origin);
     if (owner instanceof FactoryControllerBlockEntity controller) {
@@ -274,7 +274,7 @@ public final class PreparedOuterOwnershipGameTests {
   }
 
   private static final class RecordingKeyedHatch extends MMBaseBlockEntity implements MachineColorable, KeyedResourcePort {
-    private final MachineColorState colorState = addVisualState(new MachineColorState(this));
+    private final MachineColorState colorState = addComponent(new MachineColorState(this));
     private final KeyedStock stock = new KeyedStock(64);
     private final List<ReplenishmentProof> proofs = new ArrayList<>();
     private final List<ReplenishmentProof> detached = new ArrayList<>();

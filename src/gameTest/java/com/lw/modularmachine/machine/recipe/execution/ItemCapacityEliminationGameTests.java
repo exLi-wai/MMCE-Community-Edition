@@ -188,7 +188,7 @@ public final class ItemCapacityEliminationGameTests {
   private static Fixture fixture(GameTestHelper helper, boolean factory, boolean shortage) {
     var owner = RecipeResourceRegressionGameTests.build(helper, factory).owner();
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
-    int slotCount = Math.max(7, input.inventory().getSlots());
+    int slotCount = Math.max(7, input.resources().inventory().getSlots());
     var saved = new ItemStackHandler(slotCount);
     for (int slot = 0; slot < 6; slot++) {
       if (!shortage || slot != 5) {
@@ -201,7 +201,7 @@ public final class ItemCapacityEliminationGameTests {
     tag.getCompound("mmcece").put("items", saved.serializeNBT(registries));
     input.loadWithComponents(tag, registries);
     helper.assertValueEqual(
-        input.inventory().getSlots(),
+        input.resources().inventory().getSlots(),
         slotCount,
         "Occupied tail slots preserve all exact physical sources");
 
@@ -269,7 +269,7 @@ public final class ItemCapacityEliminationGameTests {
               && !deduction.key().logicalMatcher()
               && !deduction.key().ignoresComponents()
               && deduction.key().selector().isEmpty()
-              && deduction.key().matches(fixture.input().inventory().getStackInSlot(slot)),
+              && deduction.key().matches(fixture.input().resources().inventory().getStackInSlot(slot)),
           "Forced group expansion retains the real selector, components and physical slot");
       actual.merge(slot, deduction.count(), Math::addExact);
     }
@@ -281,7 +281,7 @@ public final class ItemCapacityEliminationGameTests {
 
   private static void assertUnpaid(GameTestHelper helper, Fixture fixture) {
     for (int slot = 0; slot < 6; slot++) {
-      var actual = fixture.input().inventory().getStackInSlot(slot);
+      var actual = fixture.input().resources().inventory().getStackInSlot(slot);
       helper.assertTrue(
           fixture.shortage() && slot == 5 ? actual.isEmpty() : actual.getCount() == 1
               && ItemStack.isSameItemSameComponents(actual, namedIron(String.valueOf((char) ('A' + slot / 2)), 1)),
@@ -300,14 +300,14 @@ public final class ItemCapacityEliminationGameTests {
   private static void assertPaid(GameTestHelper helper, Fixture fixture) {
     for (int slot = 0; slot < 6; slot++) {
       helper.assertTrue(
-          fixture.input().inventory().getStackInSlot(slot).isEmpty(),
+          fixture.input().resources().inventory().getStackInSlot(slot).isEmpty(),
           "Atomic payment deducts every exact source once");
     }
     assertUnrelated(helper, fixture);
   }
 
   private static void assertUnrelated(GameTestHelper helper, Fixture fixture) {
-    var spare = fixture.input().inventory().getStackInSlot(6);
+    var spare = fixture.input().resources().inventory().getStackInSlot(6);
     helper.assertTrue(
         spare.getCount() == 4 && ItemStack.isSameItemSameComponents(spare, namedIron("unrelated", 1)),
         "An ineligible exact component variant cannot enter the forced-source payment");

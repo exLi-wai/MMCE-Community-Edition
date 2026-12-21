@@ -29,6 +29,9 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
+import net.minecraft.network.FriendlyByteBuf;
 
 /**
  * Declaration bounds are independent: business alternatives do not cap symbolic
@@ -39,7 +42,7 @@ class RecipeDeclarationBoundsTest {
 
   @Test
   void longRecipeAndCatalystTooltipsKeepTheirLogicalLinesAcrossBinaryNbt() {
-    var lines = new java.util.ArrayList<>(Collections.nCopies(65, "x".repeat(513)));
+    var lines = new ArrayList<>(Collections.nCopies(65, "x".repeat(513)));
     lines.add("长".repeat(21844) + "🚀" + "说明".repeat(20000));
     var options = new RecipeScriptOptions(lines, List.of());
     var tag = (CompoundTag) RecipeScriptOptions.CODEC.codec().encodeStart(NbtOps.INSTANCE, options).getOrThrow();
@@ -50,7 +53,7 @@ class RecipeDeclarationBoundsTest {
     group.put("tooltips", descriptions);
     groups.add(group);
     tag.put("ingredient_arrays", groups);
-    var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+    var buffer = new FriendlyByteBuf(Unpooled.buffer());
     try {
       MachineRecipe.WireText.transformTooltipLines(tag, NbtText::encodeLines);
       buffer.writeNbt(tag);
@@ -153,7 +156,7 @@ class RecipeDeclarationBoundsTest {
   @Test
   void environmentAndConstellationListsRoundTrip() {
     var locations = ids(17);
-    var rows = new java.util.ArrayList<EnvironmentRequirement>();
+    var rows = new ArrayList<EnvironmentRequirement>();
     rows.add(new EnvironmentRequirement.Dimension(locations));
     rows.add(new EnvironmentRequirement.Biome(locations));
     for (int index = 0; index < 15; index++) {

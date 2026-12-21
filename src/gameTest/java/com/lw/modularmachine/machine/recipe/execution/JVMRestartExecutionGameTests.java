@@ -340,7 +340,7 @@ public final class JVMRestartExecutionGameTests {
           sample(SEED ^ 0x52AA06AB184ECB22L),
           checkpoint(),
           first.progress(),
-          ordinary.other().fluidTank().getFluidAmount());
+          ordinary.other().resources().fluidTank().getFluidAmount());
       helper.succeed();
     });
   }
@@ -380,10 +380,10 @@ public final class JVMRestartExecutionGameTests {
     var tag = new CompoundTag();
     tag.putLong("origin", fixture.origin().asLong());
     tag.put("run", run.save());
-    tag.putInt("water", fixture.feed().fluidTank().getFluidAmount());
-    tag.putInt("tick_water", fixture.other().fluidTank().getFluidAmount());
+    tag.putInt("water", fixture.feed().resources().fluidTank().getFluidAmount());
+    tag.putInt("tick_water", fixture.other().resources().fluidTank().getFluidAmount());
     tag.putInt("progress", run.progress());
-    tag.putInt("trigger_reserve", fixture.input().inventory().getStackInSlot(1).getCount());
+    tag.putInt("trigger_reserve", fixture.input().resources().inventory().getStackInSlot(1).getCount());
     tag.putInt("callback_count", COUNTERS.get(fixture.origin()).callbacks);
     tag.putInt("started", COUNTERS.get(fixture.origin()).started);
     tag.putInt("ticks", COUNTERS.get(fixture.origin()).ticks);
@@ -473,7 +473,7 @@ public final class JVMRestartExecutionGameTests {
               && paidFluids.getFirst().selector().equals("other"),
           "The changed live tick fee must remain distinct from the restored run's frozen fee");
       helper.assertTrue(
-          expected.getInt("tick_water") == 0 && fixture.other().fluidTank().getFluidAmount() == 0,
+          expected.getInt("tick_water") == 0 && fixture.other().resources().fluidTank().getFluidAmount() == 0,
           "The running checkpoint was not paused by its exhausted real tick-fluid stock");
     }
     helper.assertTrue(
@@ -488,7 +488,7 @@ public final class JVMRestartExecutionGameTests {
 
   private static void seedRemainingTickFluid(Fixture fixture, CompoundTag expected) {
     int remaining = DURATION - expected.getInt("progress");
-    fixture.other().fluidTank().setFluid(new FluidStack(Fluids.WATER, remaining * TICK_FLUID));
+    fixture.other().resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, remaining * TICK_FLUID));
   }
 
   private static void awaitRestoredFinish(GameTestHelper helper, Fixture ordinary, Fixture factory, CompoundTag saved, int visits) {
@@ -520,7 +520,7 @@ public final class JVMRestartExecutionGameTests {
             sample(SEED),
             checkpoint(),
             DURATION - saved.getCompound("ordinary").getInt("ticks"),
-            ordinary.other().fluidTank().getFluidAmount());
+            ordinary.other().resources().fluidTank().getFluidAmount());
         helper.getLevel().setChunkForced(ORDINARY.getX() >> 4, ORDINARY.getZ() >> 4, false);
         helper.getLevel().setChunkForced(FACTORY.getX() >> 4, FACTORY.getZ() >> 4, false);
         helper.succeed();
@@ -539,8 +539,8 @@ public final class JVMRestartExecutionGameTests {
     helper.assertTrue(
         count(fixture.output(), Items.DIAMOND) == 1 && count(fixture.output(), Items.EMERALD) == sample(SEED),
         "Restored outputs differ from the original frozen callback and independent probability draws");
-    for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
-      var stack = fixture.output().inventory().getStackInSlot(slot);
+    for (int slot = 0; slot < fixture.output().resources().inventory().getSlots(); slot++) {
+      var stack = fixture.output().resources().inventory().getStackInSlot(slot);
       helper.assertTrue(
           stack.isEmpty() || stack.is(Items.DIAMOND) || stack.is(Items.EMERALD),
           "Restored output used the changed recipe/callback or retained a blockage item");
@@ -612,14 +612,14 @@ public final class JVMRestartExecutionGameTests {
   }
 
   private static void seedInputs(Fixture fixture) {
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
-    fixture.input().inventory().setStackInSlot(1, new ItemStack(Items.REDSTONE, 7));
-    fixture.input().inventory().setStackInSlot(2, new ItemStack(Items.NETHERITE_INGOT, 2));
-    fixture.feed().fluidTank().setFluid(new FluidStack(Fluids.WATER, INITIAL_WATER));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
+    fixture.input().resources().inventory().setStackInSlot(1, new ItemStack(Items.REDSTONE, 7));
+    fixture.input().resources().inventory().setStackInSlot(2, new ItemStack(Items.NETHERITE_INGOT, 2));
+    fixture.feed().resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, INITIAL_WATER));
     var named = new FluidStack(Fluids.WATER, SENTINEL);
     named.set(DataComponents.CUSTOM_NAME, Component.literal("Restart exact sentinel"));
-    fixture.named().fluidTank().setFluid(named);
-    fixture.other().fluidTank()
+    fixture.named().resources().fluidTank().setFluid(named);
+    fixture.other().resources().fluidTank()
         .setFluid(new FluidStack(Fluids.WATER, runningCheckpoint() ? RUNNING_PROGRESS * TICK_FLUID : SENTINEL));
   }
 
@@ -659,27 +659,27 @@ public final class JVMRestartExecutionGameTests {
       helper.assertTrue(
           run(fixture) != null
               && run(fixture).progress() == 0
-              && fixture.input().inventory().getStackInSlot(0).isEmpty(),
+              && fixture.input().resources().inventory().getStackInSlot(0).isEmpty(),
           "The starter did not atomically commit its real run and startup item input");
     }
   }
 
   private static void assertInputBalances(GameTestHelper helper, Fixture fixture, int water) {
-    var input = fixture.input().inventory();
+    var input = fixture.input().resources().inventory();
     helper.assertTrue(
         input.getStackInSlot(0).isEmpty()
             && input.getStackInSlot(1).is(Items.REDSTONE)
             && input.getStackInSlot(1).getCount() == 5
             && input.getStackInSlot(2).is(Items.NETHERITE_INGOT)
             && input.getStackInSlot(2).getCount() == 2
-            && fixture.feed().fluidTank().getFluidAmount() == water,
+            && fixture.feed().resources().fluidTank().getFluidAmount() == water,
         "Restart repeated startup/trigger payment or changed an unrelated item reserve");
     var named = new FluidStack(Fluids.WATER, SENTINEL);
     named.set(DataComponents.CUSTOM_NAME, Component.literal("Restart exact sentinel"));
     helper.assertTrue(
-        FluidStack.matches(fixture.named().fluidTank().getFluid(), named)
-            && (runningCheckpoint() ? fixture.other().fluidTank().getFluid().isEmpty() : FluidStack
-                .matches(fixture.other().fluidTank().getFluid(), new FluidStack(Fluids.WATER, SENTINEL))),
+        FluidStack.matches(fixture.named().resources().fluidTank().getFluid(), named)
+            && (runningCheckpoint() ? fixture.other().resources().fluidTank().getFluid().isEmpty() : FluidStack
+                .matches(fixture.other().resources().fluidTank().getFluid(), new FluidStack(Fluids.WATER, SENTINEL))),
         "Restart consumed another exact Fluid component key or selector's stock");
   }
 
@@ -749,27 +749,27 @@ public final class JVMRestartExecutionGameTests {
   }
 
   private static void fillOutput(Fixture fixture) {
-    for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
-      fixture.output().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
+    for (int slot = 0; slot < fixture.output().resources().inventory().getSlots(); slot++) {
+      fixture.output().resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
     }
   }
 
   private static void clearOutput(Fixture fixture) {
-    for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
-      fixture.output().inventory().setStackInSlot(slot, ItemStack.EMPTY);
+    for (int slot = 0; slot < fixture.output().resources().inventory().getSlots(); slot++) {
+      fixture.output().resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
     }
   }
 
   private static void assertBlocked(GameTestHelper helper, Fixture fixture) {
     helper.assertTrue(
-        count(fixture.output(), Items.STONE) == 64 * fixture.output().inventory().getSlots(),
+        count(fixture.output(), Items.STONE) == 64 * fixture.output().resources().inventory().getSlots(),
         "The blocked-output fixture changed while retaining its pending run");
   }
 
   private static int count(MachinePortBlockEntity port, Item item) {
     int amount = 0;
-    for (int slot = 0; slot < port.inventory().getSlots(); slot++) {
-      var stack = port.inventory().getStackInSlot(slot);
+    for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
+      var stack = port.resources().inventory().getStackInSlot(slot);
       if (stack.is(item)) {
         amount += stack.getCount();
       }

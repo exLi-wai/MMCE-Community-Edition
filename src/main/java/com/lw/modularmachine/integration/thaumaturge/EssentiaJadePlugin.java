@@ -1,7 +1,7 @@
 package com.lw.modularmachine.integration.thaumaturge;
 
 import com.lw.modularmachine.block.thaumaturge.EssentiaHatchBlock;
-import com.lw.modularmachine.blockentity.thaumaturge.EssentiaHatch;
+import com.lw.modularmachine.blockentity.thaumaturge.EssentiaComponent;
 import com.leclowndu93150.thaumaturge.api.aspect.AspectComponents;
 import com.leclowndu93150.thaumaturge.api.items.GogglesAccess;
 import com.leclowndu93150.thaumaturge.content.research.pool.AspectPools;
@@ -48,7 +48,8 @@ public final class EssentiaJadePlugin implements IWailaPlugin, IBlockComponentPr
   @Override
   public void appendServerData(CompoundTag data, BlockAccessor accessor) {
     var player = accessor.getPlayer();
-    if (!GogglesAccess.wearsRevealingGear(player) || !(accessor.getBlockEntity() instanceof EssentiaHatch hatch)) {
+    if (!GogglesAccess.wearsRevealingGear(player)
+        || !(accessor.getBlockEntity() instanceof EssentiaComponent.Host hatch)) {
       return;
     }
     var rows = new ListTag();
@@ -82,7 +83,7 @@ public final class EssentiaJadePlugin implements IWailaPlugin, IBlockComponentPr
       Component name = Component.translatable("tooltip.thaumaturge.aspect.unknown");
       if (row.contains("aspect", Tag.TAG_STRING)) {
         var id = ResourceLocation.tryParse(row.getString("aspect"));
-        var aspect = id == null ? null : EssentiaHatch.resolveAspect(accessor.getLevel().registryAccess(), id);
+        var aspect = id == null ? null : EssentiaComponent.resolveAspect(accessor.getLevel().registryAccess(), id);
         if (aspect != null) {
           name = AspectComponents.trueName(aspect).withColor(aspect.value().color());
         }

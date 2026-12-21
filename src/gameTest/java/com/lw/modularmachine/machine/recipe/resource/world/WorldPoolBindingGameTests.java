@@ -37,37 +37,41 @@ public final class WorldPoolBindingGameTests {
     clearStartupItems(initial);
     helper.runAfterDelay(2, () -> {
       settle(helper, initial.owner());
-      var origin = RecipeExecutionTicket.capture(initial.owner()).orElseThrow().forRecipePorts(
-          Set.of(new RequiredPort(PortKind.ENERGY_INPUT, "")));
+      var origin = RecipeExecutionTicket.capture(initial.owner()).orElseThrow()
+          .forRecipePorts(Set.of(new RequiredPort(PortKind.ENERGY_INPUT, "")));
       assertHatchPresent(helper, origin, false);
-      var energyPosition = initial.ports().stream().filter(port -> port.kind() == PortKind.ENERGY_INPUT)
-          .findFirst().orElseThrow().position();
+      var energyPosition = initial.ports().stream().filter(port -> port.kind() == PortKind.ENERGY_INPUT).findFirst()
+          .orElseThrow().position();
       var energy = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(energyPosition);
       var store = new Store(100);
       var execution = execution(store);
       var planning = start(execution, origin, 6);
-      helper.assertTrue(planning.advance(1).status() == RecipeResourcePlanning.Status.PENDING,
+      helper.assertTrue(
+          planning.advance(1).status() == RecipeResourcePlanning.Status.PENDING,
           "The world allocation did not retain unfinished work");
-      helper.assertTrue(store.acquisitions == 0 && store.amount == 100,
+      helper.assertTrue(
+          store.acquisitions == 0 && store.amount == 100,
           "Read-only world planning acquired or consumed resources");
-      helper.assertTrue(energy.energy().receiveEnergy(1, false) == 1, "The FE fixture did not change");
+      helper.assertTrue(energy.resources().energy().receiveEnergy(1, false) == 1, "The FE fixture did not change");
       helper.runAfterDelay(1, () -> {
         settle(helper, initial.owner());
         finish(helper, planning, 1);
         helper.assertTrue(!origin.dependenciesCurrent(), "The original strict FE proof unexpectedly remained current");
         var fresh = origin.refreshForPreparation().orElseThrow();
         var participant = planning.prepared(fresh);
-        helper.assertTrue(participant != null && participant.current() && store.opens == 1,
+        helper.assertTrue(
+            participant != null && participant.current() && store.opens == 1,
             "Fresh binding discarded the ready allocation or selected a second pool");
-        helper.assertTrue(store.amount == 100 && store.acquisitions == 0,
-            "Fresh binding performed a resource write");
+        helper.assertTrue(store.amount == 100 && store.acquisitions == 0, "Fresh binding performed a resource write");
         planning.close();
         planning.close();
-        helper.assertTrue(planning.prepared(fresh) == null && participant.current(),
+        helper.assertTrue(
+            planning.prepared(fresh) == null && participant.current(),
             "Closing world planning retained binding authority or revoked its detached participant");
         participant.acquire();
         participant.resolve(false);
-        helper.assertTrue(store.amount == 100 && store.commits == 0 && !participant.current(),
+        helper.assertTrue(
+            store.amount == 100 && store.commits == 0 && !participant.current(),
             "A rejected world transaction retained its debit or remained reusable");
         assertCannotAcquire(helper, participant);
 
@@ -78,7 +82,8 @@ public final class WorldPoolBindingGameTests {
         committed.acquire();
         committed.resolve(true);
         committed.publish();
-        helper.assertTrue(store.amount == 94 && store.acquisitions == 2 && store.commits == 1 && store.publications == 1,
+        helper.assertTrue(
+            store.amount == 94 && store.acquisitions == 2 && store.commits == 1 && store.publications == 1,
             "The world input was not committed exactly once");
         assertCannotAcquire(helper, committed);
         helper.succeed();
@@ -99,12 +104,16 @@ public final class WorldPoolBindingGameTests {
     helper.assertTrue(store.opens == 1, "The fixture did not select one physical pool");
     store.identity = new Object();
     var fresh = source.refreshForPreparation().orElseThrow();
-    helper.assertTrue(source.canBindPreparation(fresh), "Replacing only external pool identity changed the native ticket");
-    helper.assertTrue(planning.prepared(fresh) == null && store.opens == 1 && store.acquisitions == 0 && store.amount == 100,
+    helper.assertTrue(
+        source.canBindPreparation(fresh),
+        "Replacing only external pool identity changed the native ticket");
+    helper.assertTrue(
+        planning.prepared(fresh) == null && store.opens == 1 && store.acquisitions == 0 && store.amount == 100,
         "Binding silently opened a replacement for the selected pool or consumed its stock");
     var replacement = start(execution, fresh, 5);
     finish(helper, replacement, 1);
-    helper.assertTrue(replacement.prepared(fresh) != null && store.opens == 2,
+    helper.assertTrue(
+        replacement.prepared(fresh) != null && store.opens == 2,
         "A new attempt could not explicitly capture the replacement pool");
     helper.succeed();
   }
@@ -121,14 +130,17 @@ public final class WorldPoolBindingGameTests {
     finish(helper, planning, 1);
     var fresh = source.currentForCommit().orElseThrow();
     var participant = planning.prepared(fresh);
-    helper.assertTrue(participant != null && participant.current() && store.opens == 1,
+    helper.assertTrue(
+        participant != null && participant.current() && store.opens == 1,
         "The ready output did not bind its selected pool");
     planning.close();
-    helper.assertTrue(planning.prepared(fresh) == null && !planning.searchCurrent(fresh)
-        && participant.current(), "World output close did not release its plan independently of the bound participant");
+    helper.assertTrue(
+        planning.prepared(fresh) == null && !planning.searchCurrent(fresh) && participant.current(),
+        "World output close did not release its plan independently of the bound participant");
     participant.acquire();
     participant.resolve(false);
-    helper.assertTrue(store.amount == 40 && store.commits == 0,
+    helper.assertTrue(
+        store.amount == 40 && store.commits == 0,
         "Output rollback did not preserve the original pool balance");
 
     var retry = execution.output(fresh, List.of(new Claim("raw", 7, false, 0, 200)));
@@ -140,14 +152,16 @@ public final class WorldPoolBindingGameTests {
     var position = output.position();
     var state = level.getBlockState(position);
     var replacement = ((EntityBlock) state.getBlock()).newBlockEntity(position, state);
-    helper.assertTrue(replacement != null && replacement != level.getBlockEntity(position),
+    helper.assertTrue(
+        replacement != null && replacement != level.getBlockEntity(position),
         "The range hatch fixture did not replace its BE");
     level.removeBlockEntity(position);
     level.setBlockEntity(replacement);
     helper.assertTrue(!stale.current(), "A bound output retained authority through range-hatch replacement");
     assertCannotAcquire(helper, stale);
     stale.resolve(false);
-    helper.assertTrue(store.amount == 40 && store.acquisitions == 1 && store.commits == 0,
+    helper.assertTrue(
+        store.amount == 40 && store.acquisitions == 1 && store.commits == 0,
         "A stale output changed the world pool");
     helper.succeed();
   }
@@ -155,14 +169,16 @@ public final class WorldPoolBindingGameTests {
   private static WorldPoolExecution execution(Store store) {
     return new WorldPoolExecution(
         RecipeResourceDefinitions.WILL,
-        new WorldPoolExecution.Blocks((output, multichunk) -> MachineRegistries.PORTS
-            .get(output ? "item_output_bus_normal" : "item_input_bus_normal").get()),
+        new WorldPoolExecution.Blocks(
+            (output, multichunk) -> MachineRegistries.PORTS
+                .get(output ? "item_output_bus_normal" : "item_input_bus_normal").get()),
         () -> store.access());
   }
 
   private static RecipeResourceExecution.Preparation start(WorldPoolExecution execution, RecipeExecutionTicket ticket, long amount) {
-    return execution.start(ticket, List.of(new WorldPoolRecipeData(
-        Optional.of(new Claim("raw", amount, false, 0, 0)), Optional.empty())));
+    return execution.start(
+        ticket,
+        List.of(new WorldPoolRecipeData(Optional.of(new Claim("raw", amount, false, 0, 0)), Optional.empty())));
   }
 
   private static void finish(GameTestHelper helper, RecipeResourcePlanning planning, int budget) {
@@ -173,21 +189,23 @@ public final class WorldPoolBindingGameTests {
       helper.assertTrue(progress.workUsed() <= budget, "World allocation exceeded the supplied work budget");
       work += progress.workUsed();
     }
-    helper.assertTrue(planning.status() == RecipeResourcePlanning.Status.READY,
+    helper.assertTrue(
+        planning.status() == RecipeResourcePlanning.Status.READY,
         "World allocation did not become ready; status=" + planning.status() + ", visits=" + visits + ", work=" + work);
   }
 
   private static void assertHatchPresent(GameTestHelper helper, RecipeExecutionTicket ticket, boolean output) {
     var block = MachineRegistries.PORTS.get(output ? "item_output_bus_normal" : "item_input_bus_normal").get();
     var positions = ticket.componentPositions(block);
-    helper.assertTrue(positions.size() == 1,
-        "The captured machine definition must expose exactly one selected range hatch; found=" + positions.size()
-            + ", block=" + block + ", machine=" + ticket.owner().structureMachineId());
+    helper.assertTrue(
+        positions.size() == 1,
+        "The captured machine definition must expose exactly one selected range hatch; found=" + positions
+            .size() + ", block=" + block + ", machine=" + ticket.owner().structureMachineId());
   }
 
   private static void clearStartupItems(RecipeExecutionTicket ticket) {
-    ticket.ports().stream().filter(port -> port.kind() == PortKind.ITEM_INPUT)
-        .forEach(port -> ((MachinePortBlockEntity) ticket.level().getBlockEntity(port.position())).inventory()
+    ticket.ports().stream().filter(port -> port.kind() == PortKind.ITEM_INPUT).forEach(
+        port -> ((MachinePortBlockEntity) ticket.level().getBlockEntity(port.position())).resources().inventory()
             .setStackInSlot(0, ItemStack.EMPTY));
   }
 

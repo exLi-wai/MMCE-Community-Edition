@@ -12,6 +12,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.HashMap;
+import java.util.Optional;
 
 class UpgradeDefinitionTest {
   private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("test", "parallel");
@@ -42,7 +44,7 @@ class UpgradeDefinitionTest {
   @Test
   void rejectsConflictingMachineAndUpgradeRules() {
     assertThrows(IllegalArgumentException.class, () -> new UpgradeCompatibility(Set.of(ID), Set.of(ID)));
-    var self = new UpgradeRestrictions(Set.of(ID), java.util.Optional.empty(), 1);
+    var self = new UpgradeRestrictions(Set.of(ID), Optional.empty(), 1);
     assertThrows(
         IllegalArgumentException.class,
         () -> new UpgradeDefinition(
@@ -68,7 +70,7 @@ class UpgradeDefinitionTest {
 
   @Test
   void ownsNestedComponents() {
-    var nested = new java.util.HashMap<String, Object>();
+    var nested = new HashMap<String, Object>();
     nested.put("count", 1);
     var definition = new UpgradeDefinition(
         ITEM,

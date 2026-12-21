@@ -17,6 +17,7 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 
 /**
  * Real staging against a detached manager; run separately from resource reload
@@ -96,7 +97,7 @@ public final class StagedItemTagPublicationGameTests {
     helper.succeed();
   }
 
-  private static com.lw.modularmachine.api.recipe.MachineRecipeDeclaration declaration(GameTestHelper helper, List<Item> members) {
+  private static MachineRecipeDeclaration declaration(GameTestHelper helper, List<Item> members) {
     var json = JsonParser.parseString("""
         {"machine":"mmcece:test_recipe_resources","duration":5,
          "inputs":[{"ingredient":{"kind":"tag","id":"typed_test:staged_native_members"},"amount":2}],
@@ -113,7 +114,7 @@ public final class StagedItemTagPublicationGameTests {
     return RecipeTestDefinitions.decode(json, helper.getLevel().registryAccess());
   }
 
-  private static void stage(GameTestHelper helper, RecipeManager manager, com.lw.modularmachine.api.recipe.MachineRecipeDeclaration declaration, List<Item> members) {
+  private static void stage(GameTestHelper helper, RecipeManager manager, MachineRecipeDeclaration declaration, List<Item> members) {
     MachineRecipeService.stage(
         manager,
         new RecipeScriptSources.Snapshot(Map.of(RECIPE, declaration), RecipeScriptSources.NO_CALLBACK_GENERATION),

@@ -75,7 +75,7 @@ public final class TickInputBudgetGameTests {
               && RecipeCommitGuard.validate(outputs),
           "The two Chemical role views did not retain fresh role-specific authority");
 
-      fixture.chemicalsIn().getLast().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 1));
+      fixture.chemicalsIn().getLast().resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 1));
       helper.assertTrue(
           !RecipeCommitGuard.validate(inputs) && RecipeCommitGuard.validate(outputs),
           "An input mutation must reject the Chemical input proof without invalidating the output proof");
@@ -86,7 +86,7 @@ public final class TickInputBudgetGameTests {
       helper.assertTrue(
           RecipeCommitGuard.validate(freshInputs) && RecipeCommitGuard.validate(freshOutputs),
           "A new Chemical IO capture did not bind both roles after the input mutation");
-      fixture.chemicalsOut().getLast().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 2));
+      fixture.chemicalsOut().getLast().resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 2));
       helper.assertTrue(
           RecipeCommitGuard.validate(freshInputs) && !RecipeCommitGuard.validate(freshOutputs),
           "An output mutation must reject the Chemical output proof without invalidating the input proof");
@@ -128,7 +128,7 @@ public final class TickInputBudgetGameTests {
       }
       helper.assertTrue(expected > 0 && expected < 128, "The Fluid shortage fixture has no distinct sampled quantity");
       var input = fixture.fluidsIn().getLast();
-      input.fluidTank().setFluid(new FluidStack(Fluids.WATER, expected));
+      input.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, expected));
       var first = RecipeResourceExecutionRegistry.prepareTick(fixture.factory(), List.of(run));
       helper.assertTrue(
           first.status() == RecipeResourceExecution.TickStatus.PENDING && first.prepared() == null,
@@ -168,7 +168,7 @@ public final class TickInputBudgetGameTests {
               RecipeResourceExecutionRegistry
                   .stillUnavailable(fixture.factory(), List.of(run), RecipeResourceDefinitions.FLUID),
               "Same-tick FailurePolicy recheck lost an unchanged completed Fluid shortage");
-          input.fluidTank().setFluid(new FluidStack(Fluids.WATER, 128));
+          input.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 128));
           helper.assertTrue(
               !RecipeResourceExecutionRegistry
                   .stillUnavailable(fixture.factory(), List.of(run), RecipeResourceDefinitions.FLUID),
@@ -228,10 +228,10 @@ public final class TickInputBudgetGameTests {
           var lastFluid = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(fluidPorts.getLast().position());
           var lastChemical = (MachinePortBlockEntity) helper.getLevel()
               .getBlockEntity(chemicalPorts.getLast().position());
-          lastFluid.fluidTank().setFluid(new FluidStack(Fluids.WATER, 3));
-          lastChemical.chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 3));
+          lastFluid.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 3));
+          lastChemical.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 3));
           helper.assertTrue(
-              fixture.energy().energy().receiveEnergy(6, false) == 6,
+              fixture.energy().resources().energy().receiveEnergy(6, false) == 6,
               "Could not seed exactly one combined paid tick's FE");
           var ticket = RecipeExecutionTicket.capture(fixture.factory()).orElseThrow();
           var recipe = recipe(helper);
@@ -313,8 +313,8 @@ public final class TickInputBudgetGameTests {
           helper.assertTrue(
               channel.state() == FactoryThreadState.State.WAITING && before > 0,
               "The fixture did not first finish its bounded input proof before reporting actual shortage");
-          lastFluid.fluidTank().setFluid(new FluidStack(Fluids.WATER, 4));
-          lastChemical.chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 4));
+          lastFluid.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 4));
+          lastChemical.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 4));
           assertResources(helper, fixture, 4, 0, 6);
           supplied = true;
         }
@@ -351,7 +351,7 @@ public final class TickInputBudgetGameTests {
 
   private static void assertResources(GameTestHelper helper, Fixture fixture, long inputs, long outputs, long energy) {
     helper.assertTrue(
-        fixture.energy().energy().stored() == energy,
+        fixture.energy().resources().energy().stored() == energy,
         "The uncommitted/committed mixed-resource tick has an incorrect FE balance");
     helper.assertTrue(
         fluidTotal(helper, fixture.fluidsIn()) == inputs && chemicalTotal(helper, fixture.chemicalsIn()) == inputs,
@@ -359,9 +359,9 @@ public final class TickInputBudgetGameTests {
     helper.assertTrue(
         fluidTotal(helper, fixture.fluidsOut()) == outputs && chemicalTotal(helper, fixture.chemicalsOut()) == outputs,
         "The mixed-resource output was emitted before/after its batch commit incorrectly");
-    for (int slot = 0; slot < fixture.items().inventory().getSlots(); slot++) {
+    for (int slot = 0; slot < fixture.items().resources().inventory().getSlots(); slot++) {
       helper.assertTrue(
-          fixture.items().inventory().getStackInSlot(slot).isEmpty(),
+          fixture.items().resources().inventory().getStackInSlot(slot).isEmpty(),
           "An incomplete run emitted its final item output");
     }
   }
@@ -369,7 +369,7 @@ public final class TickInputBudgetGameTests {
   private static long fluidTotal(GameTestHelper helper, List<MachinePortBlockEntity> ports) {
     long amount = 0;
     for (var port : ports) {
-      var stack = port.fluidTank().getFluid();
+      var stack = port.resources().fluidTank().getFluid();
       helper.assertTrue(
           stack.isEmpty() || stack.getFluid() == Fluids.WATER,
           "The mixed-resource fixture observed an unexpected Fluid identity");
@@ -381,7 +381,7 @@ public final class TickInputBudgetGameTests {
   private static long chemicalTotal(GameTestHelper helper, List<MachinePortBlockEntity> ports) {
     long amount = 0;
     for (var port : ports) {
-      var stack = port.chemicalTank().getStack();
+      var stack = port.resources().chemicalTank().getStack();
       helper.assertTrue(
           stack.isEmpty() || stack.chemical().equals(HYDROGEN),
           "The mixed-resource fixture observed an unexpected Chemical identity");

@@ -18,16 +18,16 @@ public final class EnergyDebitGameTest {
     var second = hatch(helper, 2, "energy_input_hatch_normal");
     var unlabelled = hatch(helper, 3, "energy_input_hatch_normal");
     var output = hatch(helper, 4, "energy_output_hatch_normal");
-    var energy = throttled.energy();
+    var energy = throttled.resources().energy();
     energy.loadPreservingExcess(Long.MAX_VALUE);
     try (var lease = energy.acquire()) {
       helper
           .assertTrue(lease.extractExact(energy.transferLimit() - 30), "Could not reserve the initial tick throughput");
       lease.resolve(true);
     }
-    second.energy().load(25);
-    unlabelled.energy().load(100);
-    output.energy().load(100);
+    second.resources().energy().load(25);
+    unlabelled.resources().energy().load(100);
+    output.resources().energy().load(100);
     var firstPort = snapshot(throttled, "line");
     var otherPort = snapshot(unlabelled, "");
     var outputPort = snapshot(output, "line");
@@ -42,14 +42,16 @@ public final class EnergyDebitGameTest {
         "Fee did not split 30 + 20 in capture order");
     var plain = new EnergyTickPlanning.InputAllocation("", 50);
     helper.assertTrue(take(plain, firstPort) == 0 && take(plain, otherPort) == 50, "Empty selector leaked");
-    second.energy().load(19);
+    second.resources().energy().load(19);
     var shortage = new EnergyTickPlanning.InputAllocation("line", 50);
     helper.assertTrue(
         take(shortage, firstPort) == 30
             && take(shortage, snapshot(second, "line")) == 19
             && shortage.status() == EnergyTickPlanning.InputStatus.INSUFFICIENT,
         "30 + 19 incorrectly covered a 50 FE fee");
-    helper.assertTrue(second.energy().stored() == 19 && energy.extractableNow() == 30, "Planning changed live hatches");
+    helper.assertTrue(
+        second.resources().energy().stored() == 19 && energy.extractableNow() == 30,
+        "Planning changed live hatches");
     helper.assertTrue(
         new EnergyTickPlanning.InputAllocation("", 0).status() == EnergyTickPlanning.InputStatus.READY,
         "Zero fee required an energy hatch");

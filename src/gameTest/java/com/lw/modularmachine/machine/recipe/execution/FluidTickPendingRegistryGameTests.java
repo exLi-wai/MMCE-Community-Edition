@@ -217,7 +217,7 @@ public final class FluidTickPendingRegistryGameTests {
       var level = helper.getLevel();
       var oldPort = (MachinePortBlockEntity) level.getBlockEntity(original.position());
       var oldRevision = ticket.structureRevision();
-      long resourceRevision = oldPort.resourceRevision();
+      long resourceRevision = oldPort.resources().resourceRevision();
       level.removeBlockEntity(original.position());
       var replacement = new MachinePortBlockEntity(original.position(), oldPort.getBlockState());
       level.setBlockEntity(replacement);
@@ -277,7 +277,7 @@ public final class FluidTickPendingRegistryGameTests {
               UpgradeSnapshot.identity(0));
           var energy = energyInput(helper, owner);
           helper.assertTrue(
-              energy.energy().receiveEnergy(3, false) == 3,
+              energy.resources().energy().receiveEnergy(3, false) == 3,
               "Could not seed the exact ordinary per-tick FE requirement");
           var saved = new CompoundTag();
           saved.put("run", run.save());
@@ -301,7 +301,7 @@ public final class FluidTickPendingRegistryGameTests {
       try {
         var run = owner.runningRecipe().orElseThrow();
         helper.assertTrue(run.progress() <= 1, "Ordinary controller advanced more than once during Fluid planning");
-        long energy = energyInput(helper, owner).energy().stored();
+        long energy = energyInput(helper, owner).resources().energy().stored();
         long water = totalFluid(owner);
         if (run.progress() == 0) {
           helper.assertTrue(energy == 3 && water == 0, "An uncommitted ordinary tick changed FE or Fluid output");

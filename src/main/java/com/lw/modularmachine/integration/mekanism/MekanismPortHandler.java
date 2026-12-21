@@ -12,12 +12,15 @@ import mekanism.api.chemical.IChemicalHandler;
 record MekanismPortHandler(MachinePortBlockEntity port) implements IChemicalHandler {
   @Override
   public int getChemicalTanks() {
-    return port.autoTransferBusy() ? 0 : 1;
+    return port.resources().autoTransferBusy() ? 0 : 1;
   }
 
   @Override
   public ChemicalStack getChemicalInTank(int tank) {
-    return tank == 0 && port.schemaSupported() && !port.autoTransferBusy() ? MekanismChemicalStacks.stack(port.chemicalTank().getStack()) : ChemicalStack.EMPTY;
+    return tank == 0
+        && port.resources().schemaSupported()
+        && !port.resources().autoTransferBusy() ? MekanismChemicalStacks
+            .stack(port.resources().chemicalTank().getStack()) : ChemicalStack.EMPTY;
   }
 
   @Override
@@ -27,12 +30,16 @@ record MekanismPortHandler(MachinePortBlockEntity port) implements IChemicalHand
 
   @Override
   public long getChemicalTankCapacity(int tank) {
-    return tank == 0 && !port.autoTransferBusy() ? port.chemicalTank().getCapacity() : 0;
+    return tank == 0 && !port.resources().autoTransferBusy() ? port.resources().chemicalTank().getCapacity() : 0;
   }
 
   @Override
   public boolean isValid(int tank, ChemicalStack stack) {
-    return tank == 0 && port.schemaSupported() && !port.autoTransferBusy() && port.kind().isInput() && !stack.isEmpty();
+    return tank == 0
+        && port.resources().schemaSupported()
+        && !port.resources().autoTransferBusy()
+        && port.resources().kind().isInput()
+        && !stack.isEmpty();
   }
 
   @Override
@@ -40,7 +47,7 @@ record MekanismPortHandler(MachinePortBlockEntity port) implements IChemicalHand
     if (!isValid(tank, resource) || !MekanismChemicalContainers.current(port)) {
       return resource;
     }
-    long accepted = port.chemicalTank().fill(MekanismChemicalStacks.data(resource), action.simulate());
+    long accepted = port.resources().chemicalTank().fill(MekanismChemicalStacks.data(resource), action.simulate());
 
     return accepted == 0 ? resource : resource.copyWithAmount(resource.getAmount() - accepted);
   }
@@ -48,13 +55,13 @@ record MekanismPortHandler(MachinePortBlockEntity port) implements IChemicalHand
   @Override
   public ChemicalStack extractChemical(int tank, long amount, Action action) {
     if (tank != 0
-        || port.kind().isInput()
-        || !port.schemaSupported()
-        || port.autoTransferBusy()
+        || port.resources().kind().isInput()
+        || !port.resources().schemaSupported()
+        || port.resources().autoTransferBusy()
         || !MekanismChemicalContainers.current(port)) {
       return ChemicalStack.EMPTY;
     }
 
-    return MekanismChemicalStacks.stack(port.chemicalTank().drain(amount, action.simulate()));
+    return MekanismChemicalStacks.stack(port.resources().chemicalTank().drain(amount, action.simulate()));
   }
 }

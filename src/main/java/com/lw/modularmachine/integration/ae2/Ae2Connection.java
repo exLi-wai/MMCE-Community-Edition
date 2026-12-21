@@ -105,7 +105,7 @@ final class Ae2Connection implements MachineNetworkPlatform.Connection, IInWorld
 
     return gridNode.loaded()
         && !port.isRemoved()
-        && port.schemaSupported()
+        && port.resources().schemaSupported()
         && level.hasChunkAt(port.getBlockPos())
         && level.getBlockEntity(port.getBlockPos()) == port;
   }
@@ -180,7 +180,7 @@ final class Ae2Connection implements MachineNetworkPlatform.Connection, IInWorld
 
   private void requireResource(ResourceType resource) {
     requireServerThread();
-    if (port.kind().resource() != resource) {
+    if (port.resources().kind().resource() != resource) {
       throw new IllegalArgumentException("Network port resource type mismatch");
     }
   }
@@ -191,7 +191,7 @@ final class Ae2Connection implements MachineNetworkPlatform.Connection, IInWorld
         || maximum <= 0
         || !active()
         || !port.networkTransferInProgress()
-        || !insert && !port.kind().isInput()) {
+        || !insert && !port.resources().kind().isInput()) {
       return 0;
     }
     if (transferring) {

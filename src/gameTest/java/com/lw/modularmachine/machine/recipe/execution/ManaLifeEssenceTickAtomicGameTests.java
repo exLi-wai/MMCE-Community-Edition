@@ -13,7 +13,7 @@ import com.breakinblocks.neovitae.common.item.BloodOrbItem;
 import com.breakinblocks.neovitae.util.helper.AnimaHelper;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.BufferedRecipeHatchBlockEntity;
+import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
@@ -76,10 +76,10 @@ public final class ManaLifeEssenceTickAtomicGameTests {
     private final MachinePortBlockEntity itemsOut;
     private final MachinePortBlockEntity energy;
     private final UpgradeBusBlockEntity upgrade;
-    private final BufferedRecipeHatchBlockEntity manaIn;
-    private final BufferedRecipeHatchBlockEntity manaOut;
-    private final BufferedRecipeHatchBlockEntity lpIn;
-    private final BufferedRecipeHatchBlockEntity lpOut;
+    private final RecipeBufferComponent.Host manaIn;
+    private final RecipeBufferComponent.Host manaOut;
+    private final RecipeBufferComponent.Host lpIn;
+    private final RecipeBufferComponent.Host lpOut;
     private final Anima lpInputNetwork;
     private final Anima lpOutputNetwork;
     private final long lpOutputLimit;
@@ -128,10 +128,10 @@ public final class ManaLifeEssenceTickAtomicGameTests {
       itemsOut = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
       energy = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 1, 1));
       upgrade = (UpgradeBusBlockEntity) level.getBlockEntity(origin.south());
-      manaIn = (BufferedRecipeHatchBlockEntity) level.getBlockEntity(origin.offset(-2, 1, 1));
-      manaOut = (BufferedRecipeHatchBlockEntity) level.getBlockEntity(origin.offset(2, 1, 1));
-      lpIn = (BufferedRecipeHatchBlockEntity) level.getBlockEntity(origin.offset(-2, -1, 1));
-      lpOut = (BufferedRecipeHatchBlockEntity) level.getBlockEntity(origin.offset(2, -1, 1));
+      manaIn = (RecipeBufferComponent.Host) level.getBlockEntity(origin.offset(-2, 1, 1));
+      manaOut = (RecipeBufferComponent.Host) level.getBlockEntity(origin.offset(2, 1, 1));
+      lpIn = (RecipeBufferComponent.Host) level.getBlockEntity(origin.offset(-2, -1, 1));
+      lpOut = (RecipeBufferComponent.Host) level.getBlockEntity(origin.offset(2, -1, 1));
       var inputOrb = boundOrb();
       var outputOrb = boundOrb();
       lpInputNetwork = AnimaHelper.getAnima(((BloodOrbItem) inputOrb.getItem()).getBinding(inputOrb));
@@ -159,10 +159,10 @@ public final class ManaLifeEssenceTickAtomicGameTests {
     }
 
     private void start() {
-      helper.assertValueEqual(manaIn.receive(5, false), 5L, "Seed start plus one Mana tick");
-      helper.assertValueEqual(lpIn.receive(11, false), 11L, "Seed start plus one LP tick");
-      helper.assertValueEqual(energy.energy().receiveEnergy(8, false), 8, "Seed two FE ticks");
-      itemsIn.inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
+      helper.assertValueEqual(manaIn.recipeBuffer().receive(5, false), 5L, "Seed start plus one Mana tick");
+      helper.assertValueEqual(lpIn.recipeBuffer().receive(11, false), 11L, "Seed start plus one LP tick");
+      helper.assertValueEqual(energy.resources().energy().receiveEnergy(8, false), 8, "Seed two FE ticks");
+      itemsIn.resources().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
       try (var search = RecipeSearch.begin(owner).orElseThrow()) {
         RecipeStartPlan plan = null;
         for (int visit = 0; visit < 100 && plan == null; visit++) {
@@ -180,25 +180,31 @@ public final class ManaLifeEssenceTickAtomicGameTests {
       }
       runId = owner.runningRecipe().orElseThrow().runId();
       helper.assertTrue(
-          manaIn.stored() == 3 && lpIn.stored() == 7 && itemsIn.inventory().getStackInSlot(0).isEmpty(),
+          manaIn.recipeBuffer().stored() == 3
+              && lpIn.recipeBuffer().stored() == 7
+              && itemsIn.resources().inventory().getStackInSlot(0).isEmpty(),
           "Keep one-shot start debit separate from tick fees");
-      try (var lease = manaOut.acquireRecipeBuffer()) {
-        helper.assertTrue(lease.insertExact(manaOut.capacity()), "Block only the actual Mana output after admission");
+      try (var lease = manaOut.recipeBuffer().acquireRecipeBuffer()) {
+        helper.assertTrue(
+            lease.insertExact(manaOut.recipeBuffer().capacity()),
+            "Block only the actual Mana output after admission");
         lease.resolve(true);
       }
     }
 
     private void blockedMana() {
-      assertBlocked(manaOut.capacity(), 0);
+      assertBlocked(manaOut.recipeBuffer().capacity(), 0);
     }
 
     private void blockLifeEssenceInstead() {
-      try (var lease = lpOut.acquireRecipeBuffer()) {
+      try (var lease = lpOut.recipeBuffer().acquireRecipeBuffer()) {
         helper.assertTrue(lease.insertExact(lpOutputLimit), "Block only the actual LP output");
         lease.resolve(true);
       }
-      try (var lease = manaOut.acquireRecipeBuffer()) {
-        helper.assertTrue(lease.extractExternalExact(manaOut.capacity()), "Release the previously blocked Mana output");
+      try (var lease = manaOut.recipeBuffer().acquireRecipeBuffer()) {
+        helper.assertTrue(
+            lease.extractExternalExact(manaOut.recipeBuffer().capacity()),
+            "Release the previously blocked Mana output");
         lease.resolve(true);
       }
     }
@@ -212,11 +218,11 @@ public final class ManaLifeEssenceTickAtomicGameTests {
       helper.assertTrue(
           run.runId().equals(runId)
               && run.progress() == 0
-              && manaIn.stored() == 3
-              && lpIn.stored() == 7
-              && manaOut.stored() == manaOutput
-              && lpOut.stored() == lpOutput
-              && energy.energy().stored() == 8
+              && manaIn.recipeBuffer().stored() == 3
+              && lpIn.recipeBuffer().stored() == 7
+              && manaOut.recipeBuffer().stored() == manaOutput
+              && lpOut.recipeBuffer().stored() == lpOutput
+              && energy.resources().energy().stored() == 8
               && upgrade.inventory().getStackInSlot(0).getCount() == 2
               && diamonds() == 0,
           "Blocked scalar output must preserve both inputs, other outputs, FE, upgrade fee and progress");
@@ -224,7 +230,7 @@ public final class ManaLifeEssenceTickAtomicGameTests {
     }
 
     private void releaseLifeEssence() {
-      try (var lease = lpOut.acquireRecipeBuffer()) {
+      try (var lease = lpOut.recipeBuffer().acquireRecipeBuffer()) {
         helper.assertTrue(lease.extractExternalExact(lpOutputLimit), "Release the actual LP output space");
         lease.resolve(true);
       }
@@ -235,11 +241,11 @@ public final class ManaLifeEssenceTickAtomicGameTests {
       helper.assertTrue(
           run.runId().equals(runId)
               && run.progress() == 1
-              && manaIn.stored() == 0
-              && lpIn.stored() == 0
-              && manaOut.stored() == 5
-              && lpOut.stored() == 11
-              && energy.energy().stored() == 4
+              && manaIn.recipeBuffer().stored() == 0
+              && lpIn.recipeBuffer().stored() == 0
+              && manaOut.recipeBuffer().stored() == 5
+              && lpOut.recipeBuffer().stored() == 11
+              && energy.resources().energy().stored() == 4
               && upgrade.inventory().getStackInSlot(0).getCount() == 1
               && diamonds() == 0,
           "One successful tick must debit all fees and credit both outputs exactly once; following shortage cannot partially pay");
@@ -247,19 +253,19 @@ public final class ManaLifeEssenceTickAtomicGameTests {
     }
 
     private void replenishSecondTick() {
-      helper.assertValueEqual(manaIn.receive(3, false), 3L, "Replenish only the second Mana tick");
-      helper.assertValueEqual(lpIn.receive(7, false), 7L, "Replenish only the second LP tick");
+      helper.assertValueEqual(manaIn.recipeBuffer().receive(3, false), 3L, "Replenish only the second Mana tick");
+      helper.assertValueEqual(lpIn.recipeBuffer().receive(7, false), 7L, "Replenish only the second LP tick");
     }
 
     private void finished() {
       owner.serverTick();
       helper.assertTrue(
           owner.runningRecipe().isEmpty()
-              && manaIn.stored() == 0
-              && lpIn.stored() == 0
-              && manaOut.stored() == 13
-              && lpOut.stored() == 28
-              && energy.energy().stored() == 0
+              && manaIn.recipeBuffer().stored() == 0
+              && lpIn.recipeBuffer().stored() == 0
+              && manaOut.recipeBuffer().stored() == 13
+              && lpOut.recipeBuffer().stored() == 28
+              && energy.resources().energy().stored() == 0
               && upgrade.inventory().getStackInSlot(0).isEmpty()
               && diamonds() == 1,
           "Two paid ticks plus one-shot finish outputs must commit once and stay unchanged on later ticks");
@@ -274,8 +280,8 @@ public final class ManaLifeEssenceTickAtomicGameTests {
 
     private int diamonds() {
       int count = 0;
-      for (int slot = 0; slot < itemsOut.inventory().getSlots(); slot++) {
-        var stack = itemsOut.inventory().getStackInSlot(slot);
+      for (int slot = 0; slot < itemsOut.resources().inventory().getSlots(); slot++) {
+        var stack = itemsOut.resources().inventory().getStackInSlot(slot);
         if (stack.is(Items.DIAMOND)) {
           count += stack.getCount();
         }
@@ -290,11 +296,11 @@ public final class ManaLifeEssenceTickAtomicGameTests {
       return orb;
     }
 
-    private void installOrb(BufferedRecipeHatchBlockEntity hatch, ItemStack orb) {
+    private void installOrb(RecipeBufferComponent.Host hatch, ItemStack orb) {
       var registries = helper.getLevel().registryAccess();
-      var saved = hatch.saveWithoutMetadata(registries);
+      var saved = hatch.recipeBuffer().owner().saveWithoutMetadata(registries);
       saved.put("blood_orb", orb.save(registries));
-      hatch.loadWithComponents(saved, registries);
+      hatch.recipeBuffer().owner().loadWithComponents(saved, registries);
     }
 
     private void place(BlockPos position, String port) {

@@ -6,9 +6,11 @@ import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.PrimitiveCodec;
 import java.math.BigDecimal;
+import com.mojang.datafixers.util.Either;
+import java.util.List;
 
 /** Ember charged at start, in exact millionths of an Ember. */
-public record EmberRecipeData(java.util.List<BufferedAmountRecipeData.Amount> inputs) {
+public record EmberRecipeData(List<BufferedAmountRecipeData.Amount> inputs) {
   private static final long MAX_MICROS = 100_000_000_000_000L;
   public static final EmberRecipeData NONE = new EmberRecipeData(0);
   private static final Codec<EmberRecipeData> AMOUNT = new PrimitiveCodec<>() {
@@ -33,10 +35,10 @@ public record EmberRecipeData(java.util.List<BufferedAmountRecipeData.Amount> in
       .either(AMOUNT, BufferedAmountRecipeData.Amount.CODEC.listOf())
       .xmap(
           value -> value.map(data -> data, EmberRecipeData::new),
-          data -> com.mojang.datafixers.util.Either.right(data.inputs()))
+          data -> Either.right(data.inputs()))
       .optionalFieldOf("ember_input", NONE);
   public EmberRecipeData(long micros) {
-    this(micros == 0 ? java.util.List.of() : java.util.List.of(new BufferedAmountRecipeData.Amount(micros, "")));
+    this(micros == 0 ? List.of() : List.of(new BufferedAmountRecipeData.Amount(micros, "")));
   }
   public long micros() {
     long total = 0;
@@ -51,7 +53,7 @@ public record EmberRecipeData(java.util.List<BufferedAmountRecipeData.Amount> in
   }
 
   public EmberRecipeData {
-    inputs = java.util.List.copyOf(inputs);
+    inputs = List.copyOf(inputs);
     if (inputs.stream().anyMatch(row -> !supportsMicros(row.amount()))) {
       throw new IllegalArgumentException("Ember input exceeds the supported range");
     }

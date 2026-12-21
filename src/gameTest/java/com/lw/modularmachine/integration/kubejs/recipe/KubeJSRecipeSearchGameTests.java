@@ -22,7 +22,9 @@ import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 
-/** Real KubeJS tag publication and search proof; not a production reproduction. */
+/**
+ * Real KubeJS tag publication and search proof; not a production reproduction.
+ */
 @GameTestHolder("mmcece_kubejs_search_e2e")
 @PrefixGameTestTemplate(false)
 public final class KubeJSRecipeSearchGameTests {
@@ -67,10 +69,12 @@ public final class KubeJSRecipeSearchGameTests {
               var definition = MachineRecipeService.definition(server, RECIPE).orElseThrow();
               var resolvedMember = definition.ingredientArrays().inputs().getFirst().alternatives().getFirst().item()
                   .orElseThrow();
-              helper.assertTrue(resolvedMember.is(Items.FEATHER), "Reloaded tag member did not reach the published choice");
+              helper.assertTrue(
+                  resolvedMember.is(Items.FEATHER),
+                  "Reloaded tag member did not reach the published choice");
               runSearch(helper, owner, reloaded.orElseThrow(), Items.FEATHER, "reloaded tag member", true);
               helper.runAfterDelay(25, () -> {
-                var output = port(helper, ticket, PortKind.ITEM_OUTPUT).inventory();
+                var output = port(helper, ticket, PortKind.ITEM_OUTPUT).resources().inventory();
                 boolean producedStone = false;
                 StringBuilder outputState = new StringBuilder();
                 for (int slot = 0; slot < output.getSlots(); slot++) {
@@ -94,16 +98,22 @@ public final class KubeJSRecipeSearchGameTests {
 
   private static void runSearch(GameTestHelper helper, MachineControllerBlockEntity owner, RecipeCatalog catalog, Item item, String phase, boolean expectStart) {
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
-    input.inventory().setStackInSlot(0, new ItemStack(item));
-    var fluidInput = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(0, 1, 1));
-    fluidInput.fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
-    var search = RecipeSearch.begin(owner, catalog).orElseThrow(() -> new IllegalStateException("Search unavailable during " + phase));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(item));
+    var fluidInput = (MachinePortBlockEntity) helper.getLevel()
+        .getBlockEntity(owner.structurePosition().offset(0, 1, 1));
+    fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
+    var search = RecipeSearch.begin(owner, catalog)
+        .orElseThrow(() -> new IllegalStateException("Search unavailable during " + phase));
     var result = search.advance(128);
     for (int tick = 0; result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED && tick < 160; tick++) {
       result = search.advance(128);
     }
-    helper.assertTrue(result.status() == RecipePlanner.Status.SELECTED, "KubeJS tag search did not select during " + phase + ": " + result.status());
-    helper.assertTrue(result.plan().orElseThrow().recipe().id().equals(RECIPE.toString()), "Wrong recipe selected during " + phase);
+    helper.assertTrue(
+        result.status() == RecipePlanner.Status.SELECTED,
+        "KubeJS tag search did not select during " + phase + ": " + result.status());
+    helper.assertTrue(
+        result.plan().orElseThrow().recipe().id().equals(RECIPE.toString()),
+        "Wrong recipe selected during " + phase);
     if (expectStart) {
       var started = result.plan().orElseThrow().start(512);
       helper.assertTrue(started.committed(), "Reloaded KubeJS tag plan did not commit");
@@ -130,7 +140,9 @@ public final class KubeJSRecipeSearchGameTests {
       }
       StructureService.advance(level, 512, 64, 50_000_000L);
     }
-    helper.assertTrue(owner.structureRegistration() != null && owner.structureRegistration().canCommit(level), "KubeJS search fixture structure did not settle");
+    helper.assertTrue(
+        owner.structureRegistration() != null && owner.structureRegistration().canCommit(level),
+        "KubeJS search fixture structure did not settle");
   }
 
   private static MachinePortBlockEntity port(GameTestHelper helper, RecipeExecutionTicket ticket, PortKind kind) {

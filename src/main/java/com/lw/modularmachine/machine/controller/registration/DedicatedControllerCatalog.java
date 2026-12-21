@@ -22,6 +22,8 @@ import java.util.TreeMap;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
+import java.util.HashSet;
+import java.util.stream.Collectors;
 
 /**
  * Internal registration-only manifest, frozen before deferred block
@@ -88,7 +90,7 @@ public final class DedicatedControllerCatalog {
   private static final boolean FACTORIES_BY_DEFAULT = MachineStartupConfig.enabledAtStartup();
   private static final List<Machine> MACHINES = scanMachines();
   private static final Map<ResourceLocation, Machine> BY_MACHINE = MACHINES.stream()
-      .collect(java.util.stream.Collectors.toUnmodifiableMap(Machine::id, machine -> machine));
+      .collect(Collectors.toUnmodifiableMap(Machine::id, machine -> machine));
   private static final List<Entry> ENTRIES = load();
   private DedicatedControllerCatalog() {
   }
@@ -166,7 +168,7 @@ public final class DedicatedControllerCatalog {
 
   private static List<Entry> load() {
     var result = new ArrayList<Entry>();
-    var used = new java.util.HashSet<String>();
+    var used = new HashSet<String>();
     for (var machine : MACHINES) {
       for (boolean factory : new boolean[]{false, true}) {
         if (controllerEnabled(machine, factory)) {

@@ -138,7 +138,7 @@ public final class ItemRunLifecycleGameTests {
       h.assertTrue(
           c.runningRecipe().isEmpty()
               && count(output, Items.IRON_INGOT) == 1
-              && input.inventory().getStackInSlot(0).isEmpty()
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
               && c.recipeRunStatus() == RecipeRunStatus.IDLE,
           "Simple paid run did not finish: " + c.recipeRunStatus());
       for (int i = 0; i < 5; i++) {
@@ -162,7 +162,7 @@ public final class ItemRunLifecycleGameTests {
     after(h, 1, () -> {
       var current = controller.runningRecipe().orElse(null);
       if (count(output, Items.IRON_INGOT) == 1
-          && input.inventory().getStackInSlot(0).isEmpty()
+          && input.resources().inventory().getStackInSlot(0).isEmpty()
           && current != null
           && !current.pendingOutput()
           && !current.runId().equals(firstRun)) {
@@ -200,7 +200,7 @@ public final class ItemRunLifecycleGameTests {
       h.assertTrue(
           restored.runId().equals(run.runId()) && restored.progress() == run.progress() && !restored.pendingOutput(),
           "Fresh controller entity did not restore the same running recipe state");
-      h.assertTrue(input.inventory().getStackInSlot(0).isEmpty(), "Restoring the run charged input again");
+      h.assertTrue(input.resources().inventory().getStackInSlot(0).isEmpty(), "Restoring the run charged input again");
       replacement.serverTick();
       replacement.serverTick();
       h.assertTrue(
@@ -220,7 +220,7 @@ public final class ItemRunLifecycleGameTests {
     start(h, controller, Items.SAND);
     var output = port(h, controller, "output");
     fill(output, new ItemStack(Items.STONE, 64));
-    output.inventory().setStackInSlot(0, ItemStack.EMPTY);
+    output.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
     after(h, 14, () -> {
       var pending = controller.runningRecipe().orElseThrow();
       h.assertTrue(pending.pendingOutput(), "Blocked run did not persist as OUTPUT_PENDING");
@@ -238,8 +238,8 @@ public final class ItemRunLifecycleGameTests {
           restored.pendingOutput() && restored.runId().equals(pending.runId()),
           "Fresh controller entity lost its frozen pending output");
       var input = port(h, replacement, "input");
-      h.assertTrue(input.inventory().getStackInSlot(0).isEmpty(), "Pending restore charged inputs again");
-      output.inventory().setStackInSlot(1, ItemStack.EMPTY);
+      h.assertTrue(input.resources().inventory().getStackInSlot(0).isEmpty(), "Pending restore charged inputs again");
+      output.resources().inventory().setStackInSlot(1, ItemStack.EMPTY);
       after(h, 14, () -> {
         h.assertTrue(
             replacement.runningRecipe().isEmpty()
@@ -256,7 +256,7 @@ public final class ItemRunLifecycleGameTests {
     start(h, c, Items.SAND);
     var output = port(h, c, "output");
     fill(output, new ItemStack(Items.STONE, 64));
-    output.inventory().setStackInSlot(0, ItemStack.EMPTY);
+    output.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
     after(h, 14, () -> {
       var pending = c.runningRecipe().orElseThrow();
       h.assertTrue(
@@ -297,8 +297,8 @@ public final class ItemRunLifecycleGameTests {
       StructureService.reorient(placed, MachineOrientation.IDENTITY);
       confirm(h, placed);
       var replacementInput = port(h, placed, "input");
-      output.inventory().setStackInSlot(1, ItemStack.EMPTY);
-      replacementInput.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 5));
+      output.resources().inventory().setStackInSlot(1, ItemStack.EMPTY);
+      replacementInput.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 5));
       after(h, 14, () -> {
         h.assertTrue(
             placed.runningRecipe().isEmpty()
@@ -307,7 +307,7 @@ public final class ItemRunLifecycleGameTests {
                 && count(output, Items.IRON_INGOT) == 0,
             "Pending run changed recipe or duplicated products after placement: " + placed.recipeRunStatus());
         h.assertTrue(
-            replacementInput.inventory().getStackInSlot(0).getCount() == 5,
+            replacementInput.resources().inventory().getStackInSlot(0).getCount() == 5,
             "Pending output charged replacement input");
         next.run();
       });
@@ -319,19 +319,21 @@ public final class ItemRunLifecycleGameTests {
     start(h, c, Items.GRAVEL);
     var output = port(h, c, "output");
     fill(output, new ItemStack(Items.STONE, 64));
-    output.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 63));
+    output.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 63));
     after(h, 14, () -> {
       h.assertTrue(
           c.runningRecipe().orElseThrow().pendingOutput() && count(output, Items.IRON_INGOT) == 63,
           "Insufficient aggregate space caused partial insertion");
-      output.inventory().setStackInSlot(0, ItemStack.EMPTY);
-      output.inventory().setStackInSlot(1, ItemStack.EMPTY);
+      output.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
+      output.resources().inventory().setStackInSlot(1, ItemStack.EMPTY);
       after(h, 14, () -> {
         h.assertTrue(
             c.runningRecipe().isEmpty() && count(output, Items.IRON_INGOT) == 70,
             "Long output quantity was lost or duplicated");
-        for (int i = 0; i < output.inventory().getSlots(); i++) {
-          h.assertTrue(output.inventory().getStackInSlot(i).getCount() <= 64, "Output exceeded native stack size");
+        for (int i = 0; i < output.resources().inventory().getSlots(); i++) {
+          h.assertTrue(
+              output.resources().inventory().getStackInSlot(i).getCount() <= 64,
+              "Output exceeded native stack size");
         }
         next.run();
       });
@@ -369,7 +371,7 @@ public final class ItemRunLifecycleGameTests {
             h.assertTrue(
                 c.runningRecipe().isEmpty()
                     && count(output, Items.IRON_INGOT) == 1
-                    && repairedInput.inventory().getStackInSlot(0).isEmpty(),
+                    && repairedInput.resources().inventory().getStackInSlot(0).isEmpty(),
                 "Repair recharged input or lost the paid run");
             next.run();
           });
@@ -449,7 +451,7 @@ public final class ItemRunLifecycleGameTests {
           h.assertTrue(
               controller.runningRecipe().isEmpty()
                   && count(output, Items.IRON_INGOT) == 1
-                  && input.inventory().getStackInSlot(0).isEmpty(),
+                  && input.resources().inventory().getStackInSlot(0).isEmpty(),
               "Restored paid run did not resume and finish exactly once: " + controller.recipeRunStatus());
           next.run();
         });
@@ -462,7 +464,7 @@ public final class ItemRunLifecycleGameTests {
     start(h, controller, Items.SAND);
     var output = port(h, controller, "output");
     fill(output, new ItemStack(Items.STONE, 64));
-    output.inventory().setStackInSlot(0, ItemStack.EMPTY);
+    output.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
     after(h, 14, () -> {
       var pending = controller.runningRecipe().orElseThrow();
       h.assertTrue(pending.pendingOutput(), "Binding fixture did not reach OUTPUT_PENDING");
@@ -491,7 +493,7 @@ public final class ItemRunLifecycleGameTests {
         confirm(h, controller);
         reload(h, () -> {
           confirm(h, controller);
-          output.inventory().setStackInSlot(1, ItemStack.EMPTY);
+          output.resources().inventory().setStackInSlot(1, ItemStack.EMPTY);
           after(h, 14, () -> {
             h.assertTrue(
                 controller.runningRecipe().isEmpty()
@@ -519,7 +521,7 @@ public final class ItemRunLifecycleGameTests {
     var bInput = port(h, b, "input");
     h.assertTrue(output == port(h, b, "output"), "Finish fixture does not share a physical output");
     fill(output, new ItemStack(Items.STONE, 64));
-    output.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 63));
+    output.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 63));
     start(h, a, Items.DIRT);
     start(h, b, Items.DIRT);
     after(h, 50, () -> {
@@ -527,9 +529,9 @@ public final class ItemRunLifecycleGameTests {
       h.assertTrue(
           active == 1 && count(output, Items.IRON_INGOT) == 64,
           "Shared output duplicated capacity, lost a buffer, or restarted output planning on input changes");
-      aInput.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
-      bInput.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
-      output.inventory().extractItem(0, 1, false);
+      aInput.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+      bInput.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+      output.resources().inventory().extractItem(0, 1, false);
       after(h, 40, () -> {
         h.assertTrue(
             a.runningRecipe().isEmpty() && b.runningRecipe().isEmpty() && count(output, Items.IRON_INGOT) == 64,
@@ -630,7 +632,7 @@ public final class ItemRunLifecycleGameTests {
   }
 
   private static void start(GameTestHelper h, MachineControllerBlockEntity c, Item input, int count) {
-    port(h, c, "input").inventory().setStackInSlot(0, new ItemStack(input, count));
+    port(h, c, "input").resources().inventory().setStackInSlot(0, new ItemStack(input, count));
     var search = RecipeSearch.begin(c);
     h.assertTrue(search.isPresent(), "No coordinated lifecycle catalog: " + c.statusMessage().getString());
     var plan = search.orElseThrow().advance(10_000).plan();
@@ -643,15 +645,15 @@ public final class ItemRunLifecycleGameTests {
   }
 
   private static void fill(MachinePortBlockEntity p, ItemStack value) {
-    for (int i = 0; i < p.inventory().getSlots(); i++) {
-      p.inventory().setStackInSlot(i, value.copy());
+    for (int i = 0; i < p.resources().inventory().getSlots(); i++) {
+      p.resources().inventory().setStackInSlot(i, value.copy());
     }
   }
 
   private static int count(MachinePortBlockEntity p, Item item) {
     int count = 0;
-    for (int i = 0; i < p.inventory().getSlots(); i++) {
-      var stack = p.inventory().getStackInSlot(i);
+    for (int i = 0; i < p.resources().inventory().getSlots(); i++) {
+      var stack = p.resources().inventory().getStackInSlot(i);
       if (stack.is(item)) {
         count += stack.getCount();
       }

@@ -19,8 +19,9 @@ public final class GrandPowerEnergyIntegration {
     event.registerBlockEntity(
         ILongEnergyStorage.BLOCK,
         MachineRegistries.PORT_ENTITY.get(),
-        (port, side) -> port.schemaSupported()
-            && port.kind().resource() == ResourceType.ENERGY ? new PortStorage(port.longEnergyCapability()) : null);
+        (port, side) -> port.resources().schemaSupported()
+            && port.resources().kind().resource() == ResourceType.ENERGY ? new PortStorage(
+                port.resources().longEnergyCapability()) : null);
   }
 
   public static ExternalEnergyStorage find(Level level, BlockPos pos, Direction side) {

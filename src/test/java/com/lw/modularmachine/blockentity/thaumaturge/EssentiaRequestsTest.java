@@ -3,6 +3,7 @@ package com.lw.modularmachine.blockentity.thaumaturge;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.HashSet;
 
 class EssentiaRequestsTest {
   @Test
@@ -58,7 +59,7 @@ class EssentiaRequestsTest {
       }
       long next = 66L * interval;
       // Other still-live requests retain their turns ahead of the partial delivery.
-      var seen = new java.util.HashSet<ResourceLocation>();
+      var seen = new HashSet<ResourceLocation>();
       while (next <= 130L * interval) {
         var current = requests.first(next);
         assertNotNull(current);

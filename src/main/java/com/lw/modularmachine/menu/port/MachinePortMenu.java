@@ -64,7 +64,7 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
   }
 
   public MachinePortMenu(int id, Inventory inventory, MachinePortBlockEntity port) {
-    this(id, inventory, port, port.inventory(), port.writableItemSlots());
+    this(id, inventory, port, port.resources().inventory(), port.resources().writableItemSlots());
   }
 
   private MachinePortMenu(int id, Inventory inventory, MachinePortBlockEntity port, IItemHandler items, int writableSlots) {
@@ -76,7 +76,7 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
     faceSettings = new FaceSettings(port, inventory.player);
     addDataSlot(faceSettings);
     portSlots = items.getSlots();
-    legacyLayout = portSlots == writableSlots && portSlots == port.tier().capacity();
+    legacyLayout = portSlots == writableSlots && portSlots == port.resources().tier().capacity();
     for (int i = 0; i < portSlots; i++) {
       addSlot(portSlot(i));
     }
@@ -185,7 +185,7 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
   private Slot portSlot(int index) {
     int[] position;
     if (legacyLayout) {
-      position = itemPosition(port.tier().name(), index);
+      position = itemPosition(port.resources().tier().name(), index);
     } else if (visiblePortSlot(index)) {
       position = new int[]{17 + index % GRID_COLUMNS * 18, 8 + (index / GRID_COLUMNS - scrollRow) * 18};
     } else {
@@ -238,7 +238,7 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
   }
 
   public String tierName() {
-    return port.tier().name();
+    return port.resources().tier().name();
   }
 
   private static int[] itemPosition(String tier, int index) {
@@ -256,7 +256,7 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
 
   @Override
   public boolean stillValid(Player player) {
-    return !port.isRemoved() && port.schemaSupported() && PlayerInventorySlots.withinReach(player, port);
+    return !port.isRemoved() && port.resources().schemaSupported() && PlayerInventorySlots.withinReach(player, port);
   }
 
   @Override

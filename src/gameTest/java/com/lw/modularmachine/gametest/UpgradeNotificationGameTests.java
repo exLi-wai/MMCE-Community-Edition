@@ -26,6 +26,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import java.util.concurrent.atomic.AtomicReference;
 
 @GameTestHolder("mmcece_upgrade_source_notifications")
 @PrefixGameTestTemplate(false)
@@ -56,7 +57,7 @@ public final class UpgradeNotificationGameTests {
           savedDefinitions = UpgradeCatalogService.snapshot().definitions();
           var events = new ArrayList<UpgradeNotifications.Type>();
           var replacementCalls = new AtomicInteger();
-          var source = new java.util.concurrent.atomic.AtomicReference<UpgradeBusBlockEntity>();
+          var source = new AtomicReference<UpgradeBusBlockEntity>();
           UpgradeNotifications.register(HANDLER, (context, upgrade) -> {
             helper.assertTrue(
                 upgrade.slot() == 0 && upgrade.count() == 4 && upgrade.busPosition().equals(source.get().getBlockPos()),

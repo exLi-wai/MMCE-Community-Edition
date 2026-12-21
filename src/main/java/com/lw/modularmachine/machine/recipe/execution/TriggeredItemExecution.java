@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
@@ -81,7 +81,7 @@ public final class TriggeredItemExecution {
     private final List<Debit> debits;
     private final List<Change> changes;
     private final RecipeResourceTransaction transaction = new RecipeResourceTransaction();
-    private final List<MachinePortBlockEntity.ItemStartLease> leases = new ArrayList<>();
+    private final List<ResourcePortComponent.ItemStartLease> leases = new ArrayList<>();
 
     Batch(RecipeExecutionTicket output, List<RecipeExecutionTicket> proofs, List<Debit> debits, List<Change> changes) {
       this.output = output;
@@ -109,8 +109,8 @@ public final class TriggeredItemExecution {
       var phase = transaction.phase();
       for (var change : changes) {
         var lease = phase.enlist(
-            change.port().identity().acquireItemStart(change.port().revision()),
-            MachinePortBlockEntity.ItemStartLease::resolve);
+            change.port().identity().resources().acquireItemStart(change.port().revision()),
+            ResourcePortComponent.ItemStartLease::resolve);
         leases.add(lease);
         lease.replacePrepared(change.items());
       }
@@ -125,7 +125,7 @@ public final class TriggeredItemExecution {
     public void publish() {
       RecipeResourceTransaction.publishAll(
           leases,
-          MachinePortBlockEntity.ItemStartLease::publish,
+          ResourcePortComponent.ItemStartLease::publish,
           error -> ModularMachine.LOGGER.warn("Committed trigger item notification failed", error));
     }
   }

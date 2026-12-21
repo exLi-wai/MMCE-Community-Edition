@@ -1,7 +1,10 @@
 package com.lw.modularmachine.blockentity.mekanism;
 
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
+import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
 import com.lw.modularmachine.block.TickingRecipeHatchBlock;
-import com.lw.modularmachine.blockentity.BufferedRecipeHatchBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -12,14 +15,35 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class HeatHatchBlockEntity extends BufferedRecipeHatchBlockEntity implements IHeatHandler, TickingRecipeHatchBlock.ServerTicking {
+public final class HeatHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, RecipeBufferComponent.Host, IHeatHandler, TickingRecipeHatchBlock.ServerTicking {
+  private final RecipeBufferComponent buffer;
+  private final MachineColorState colorState = addComponent(new MachineColorState(this));
+
+  @Override
+  public MachineColorable.Tint machineTint() {
+    return colorState.tint();
+  }
+
+  @Override
+  public RecipeBufferComponent recipeBuffer() {
+    return buffer;
+  }
+
   private static final int UNITS_PER_HEAT = 1_000;
   private static final double HEAT_CAPACITY = 1;
   private static final double INVERSE_CONDUCTION = 5;
   private final boolean input;
 
   public HeatHatchBlockEntity(BlockPos position, BlockState state) {
-    super(MachineRegistries.HEAT_ENTITY.get(), position, state, MachineConfig.heatHatchCapacity(), "mekanism_heat", state.is(MachineRegistries.HEAT_INPUT.get()));
+    super(MachineRegistries.HEAT_ENTITY.get(), position, state, ClientSync.VISUAL);
+    buffer = addComponent(
+        new RecipeBufferComponent(
+            this,
+            MachineConfig.heatHatchCapacity(),
+            "mekanism_heat",
+            state.is(MachineRegistries.HEAT_INPUT.get()),
+            Long.MAX_VALUE,
+            null));
     input = state.is(MachineRegistries.HEAT_INPUT.get());
   }
 
@@ -30,7 +54,7 @@ public final class HeatHatchBlockEntity extends BufferedRecipeHatchBlockEntity i
 
   @Override
   public double getTemperature(int capacitor) {
-    return HeatAPI.getAmbientTemp(level, worldPosition) + stored() / (HEAT_CAPACITY * UNITS_PER_HEAT);
+    return HeatAPI.getAmbientTemp(level, worldPosition) + buffer.stored() / (HEAT_CAPACITY * UNITS_PER_HEAT);
   }
 
   @Override
@@ -49,7 +73,7 @@ public final class HeatHatchBlockEntity extends BufferedRecipeHatchBlockEntity i
   }
 
   private long exchangeHeat(double transfer) {
-    if (!Double.isFinite(transfer) || transfer == 0 || !live() || RecipeLifecyclePublisher.isDispatching()) {
+    if (!Double.isFinite(transfer) || transfer == 0 || !buffer.live() || RecipeLifecyclePublisher.isDispatching()) {
       return 0;
     }
     long requested = (long) (Math.abs(transfer) * UNITS_PER_HEAT);
@@ -57,17 +81,17 @@ public final class HeatHatchBlockEntity extends BufferedRecipeHatchBlockEntity i
   }
 
   private long exchangeHeat(long requested, boolean adding) {
-    long amount = Math.min(requested, adding ? space() : available());
+    long amount = Math.min(requested, adding ? buffer.space() : buffer.available());
     if (amount == 0) {
       return 0;
     }
     if (adding && input) {
-      return receive(amount, false);
+      return buffer.receive(amount, false);
     }
     if (!adding && !input) {
-      return extract(amount);
+      return buffer.extract(amount);
     }
-    try (var lease = acquireRecipeBuffer()) {
+    try (var lease = buffer.acquireRecipeBuffer()) {
       if (!(adding ? lease.insertExact(amount) : lease.extractExact(amount))) {
         return 0;
       }
@@ -79,7 +103,7 @@ public final class HeatHatchBlockEntity extends BufferedRecipeHatchBlockEntity i
 
   @Override
   public void tickHatch() {
-    if (input || !live() || available() == 0 || RecipeLifecyclePublisher.isDispatching()) {
+    if (input || !buffer.live() || buffer.available() == 0 || RecipeLifecyclePublisher.isDispatching()) {
       return;
     }
     for (var direction : Direction.values()) {
@@ -104,14 +128,14 @@ public final class HeatHatchBlockEntity extends BufferedRecipeHatchBlockEntity i
     if (requested == 0 && target instanceof HeatHatchBlockEntity other && other.input) {
       requested = 1;
     }
-    long offered = Math.min(available(), requested);
+    long offered = Math.min(buffer.available(), requested);
     if (offered <= 0) {
       return;
     }
     if (target instanceof HeatHatchBlockEntity other) {
-      extract(other.exchangeHeat(offered, true));
+      buffer.extract(other.exchangeHeat(offered, true));
     } else {
-      long sent = extract(offered);
+      long sent = buffer.extract(offered);
       if (sent > 0) {
         target.handleHeat(sent / (double) UNITS_PER_HEAT);
       }

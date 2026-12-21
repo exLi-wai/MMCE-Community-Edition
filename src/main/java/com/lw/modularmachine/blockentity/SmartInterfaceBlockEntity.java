@@ -41,7 +41,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * mutate a binding.
  */
 public final class SmartInterfaceBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable {
-  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
+  private final MachineColorState colorState = addComponent(new MachineColorState(this));
 
   public record Entry(
       SmartInterfaceBinding binding,

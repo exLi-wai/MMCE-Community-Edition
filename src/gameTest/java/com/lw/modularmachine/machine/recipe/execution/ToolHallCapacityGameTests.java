@@ -93,9 +93,11 @@ public final class ToolHallCapacityGameTests {
     helper.getLevel()
         .setBlockAndUpdate(position, MachineRegistries.PORTS.get("item_input_bus_huge").get().defaultBlockState());
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(position);
-    helper.assertTrue(input.inventory().getSlots() >= 12, "Tool Hall fixture has twelve physical tool slots");
+    helper
+        .assertTrue(input.resources().inventory().getSlots() >= 12, "Tool Hall fixture has twelve physical tool slots");
     for (int slot = 0; slot < 12; slot++) {
-      input.inventory().setStackInSlot(slot, new ItemStack(slot < 10 ? Items.WOODEN_PICKAXE : Items.WOODEN_SWORD));
+      input.resources().inventory()
+          .setStackInSlot(slot, new ItemStack(slot < 10 ? Items.WOODEN_PICKAXE : Items.WOODEN_SWORD));
     }
     helper.runAfterDelay(2, () -> {
       settle(helper, owner);
@@ -142,7 +144,7 @@ public final class ToolHallCapacityGameTests {
 
   private static void assertUnchanged(GameTestHelper helper, Fixture fixture) {
     for (int slot = 0; slot < 12; slot++) {
-      var stack = fixture.input().inventory().getStackInSlot(slot);
+      var stack = fixture.input().resources().inventory().getStackInSlot(slot);
       helper.assertTrue(
           stack.is(slot < 10 ? Items.WOODEN_PICKAXE : Items.WOODEN_SWORD)
               && stack.getCount() == 1

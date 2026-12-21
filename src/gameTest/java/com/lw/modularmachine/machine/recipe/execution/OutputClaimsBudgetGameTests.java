@@ -83,7 +83,7 @@ public final class OutputClaimsBudgetGameTests {
       var ticket = RecipeResourceRegressionGameTests.build(helper, factory);
       var owner = ticket.owner();
       var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
-      input.inventory().setStackInSlot(0, ItemStack.EMPTY);
+      input.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
       var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(1, 0, 1));
       var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
           {"machine":"mmcece:test_recipe_resources","duration":1,
@@ -169,8 +169,8 @@ public final class OutputClaimsBudgetGameTests {
 
   private static void assertResult(GameTestHelper helper, Fixture fixture, int expected, int notifications) {
     int found = 0;
-    for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
-      var stack = fixture.output().inventory().getStackInSlot(slot);
+    for (int slot = 0; slot < fixture.output().resources().inventory().getSlots(); slot++) {
+      var stack = fixture.output().resources().inventory().getStackInSlot(slot);
       helper.assertTrue(stack.isEmpty() || stack.is(Items.STONE), "Finish selected a different item key");
       found += stack.getCount();
     }

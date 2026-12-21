@@ -1,6 +1,6 @@
 package com.lw.modularmachine.block.thaumaturge;
 
-import com.lw.modularmachine.blockentity.thaumaturge.EssentiaHatch;
+import com.lw.modularmachine.blockentity.thaumaturge.EssentiaComponent;
 import com.lw.modularmachine.block.TickingRecipeHatchBlock;
 import com.leclowndu93150.thaumaturge.content.item.PhialItem;
 import net.minecraft.core.BlockPos;
@@ -30,7 +30,7 @@ public final class EssentiaHatchBlock extends TickingRecipeHatchBlock {
     if (level.isClientSide) {
       return ItemInteractionResult.SUCCESS;
     }
-    return level.getBlockEntity(position) instanceof EssentiaHatch hatch
+    return level.getBlockEntity(position) instanceof EssentiaComponent.Host hatch
         && hatch.transferPhial(stack, player, hand) ? ItemInteractionResult.CONSUME : ItemInteractionResult.FAIL;
   }
 
@@ -43,7 +43,7 @@ public final class EssentiaHatchBlock extends TickingRecipeHatchBlock {
         && !player.isSpectator()
         && player.mayBuild()
         && level.mayInteract(player, position)
-        && level.getBlockEntity(position) instanceof EssentiaHatch hatch) {
+        && level.getBlockEntity(position) instanceof EssentiaComponent.Host hatch) {
       hatch.recoverContents();
     }
     return InteractionResult.sidedSuccess(level.isClientSide);
@@ -53,7 +53,7 @@ public final class EssentiaHatchBlock extends TickingRecipeHatchBlock {
   protected void onRemove(BlockState state, Level level, BlockPos position, BlockState replacement, boolean moving) {
     if (!level.isClientSide
         && !state.is(replacement.getBlock())
-        && level.getBlockEntity(position) instanceof EssentiaHatch hatch) {
+        && level.getBlockEntity(position) instanceof EssentiaComponent.Host hatch) {
       hatch.dropContents();
     }
     super.onRemove(state, level, position, replacement, moving);

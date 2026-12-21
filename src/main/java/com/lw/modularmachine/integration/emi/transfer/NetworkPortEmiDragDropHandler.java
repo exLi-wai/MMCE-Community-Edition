@@ -53,7 +53,7 @@ public final class NetworkPortEmiDragDropHandler implements EmiDragDropHandler<N
 
     private List<NetworkPortResource> candidates(EmiIngredient dragged) {
       if (ingredient != dragged) {
-        var resource = screen.getMenu().port().kind().resource();
+        var resource = screen.getMenu().port().resources().kind().resource();
         var choices = new LinkedHashSet<NetworkPortResource>();
         for (var stack : dragged.getEmiStacks()) {
           if (!stack.isEmpty()) {

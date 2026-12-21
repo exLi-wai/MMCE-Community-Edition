@@ -243,7 +243,7 @@ public final class DynamicUpgradeGameTests {
     bus.inventory().setStackInSlot(0, new ItemStack(Items.AMETHYST_SHARD));
     var input = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
     var output = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     UpgradeBusGameTests.confirm(helper, factory);
     for (int attempt = 0; attempt < 20 && factory.run(THREAD).isEmpty(); attempt++) {
       factory.serverTick();

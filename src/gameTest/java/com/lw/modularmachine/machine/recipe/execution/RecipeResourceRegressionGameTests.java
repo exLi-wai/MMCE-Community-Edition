@@ -73,7 +73,7 @@ public final class RecipeResourceRegressionGameTests {
     var item = new RequiredPort(PortKind.ITEM_OUTPUT, "");
     var fluid = new RequiredPort(PortKind.FLUID_OUTPUT, "");
     var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(1, 0, 1));
-    output.inventory().setStackInSlot(0, new ItemStack(Items.STICK));
+    output.resources().inventory().setStackInSlot(0, new ItemStack(Items.STICK));
     var roles = new HashSet<>(Set.of(item));
     var original = requireOutputCapture(helper, owner, roles, "initial item-only capture");
     roles.add(fluid);
@@ -88,9 +88,11 @@ public final class RecipeResourceRegressionGameTests {
     helper.assertTrue(
         all != original && all == RecipeExecutionTicket.captureOutputs(owner).orElseThrow(),
         "Unfiltered output capture reused the item-only view");
-    long revision = output.resourceRevision();
-    output.inventory().getStackInSlot(0).grow(1);
-    helper.assertTrue(output.resourceRevision() == revision, "Fixture did not exercise an unstamped slot edit");
+    long revision = output.resources().resourceRevision();
+    output.resources().inventory().getStackInSlot(0).grow(1);
+    helper.assertTrue(
+        output.resources().resourceRevision() == revision,
+        "Fixture did not exercise an unstamped slot edit");
     var updated = requireOutputCapture(helper, owner, Set.of(item), "updated item capture");
     helper.assertTrue(
         updated != original && updated.ports().getFirst().itemAmount(0) == 2,
@@ -138,9 +140,11 @@ public final class RecipeResourceRegressionGameTests {
     helper.assertTrue(first.ports() != independent.ports(), "An independent full capture reused the search ticket");
 
     var input = input(helper, first);
-    long revision = input.resourceRevision();
-    input.inventory().getStackInSlot(0).set(DataComponents.CUSTOM_NAME, Component.literal("changed"));
-    helper.assertTrue(revision == input.resourceRevision(), "Fixture did not exercise an unstamped component edit");
+    long revision = input.resources().resourceRevision();
+    input.resources().inventory().getStackInSlot(0).set(DataComponents.CUSTOM_NAME, Component.literal("changed"));
+    helper.assertTrue(
+        revision == input.resources().resourceRevision(),
+        "Fixture did not exercise an unstamped component edit");
     helper.assertTrue(!first.dependenciesCurrent(), "Old input proof survived an in-place component edit");
     var updated = RecipeExecutionTicket.captureForSearch(owner).orElseThrow();
     var itemPort = updated.ports().stream().filter(port -> port.identity() == input).findFirst().orElseThrow();
@@ -148,7 +152,9 @@ public final class RecipeResourceRegressionGameTests {
         Component.literal("changed").equals(itemPort.items().getFirst().get(DataComponents.CUSTOM_NAME)),
         "A same-tick search returned stale item components");
 
-    helper.assertTrue(input.configureInputGroup(1, input.groupRevision()), "Could not isolate the edited input");
+    helper.assertTrue(
+        input.resources().configureInputGroup(1, input.resources().groupRevision()),
+        "Could not isolate the edited input");
     var regrouped = RecipeExecutionTicket.captureForSearch(owner).orElseThrow();
     helper.assertTrue(
         regrouped.ports().stream().noneMatch(port -> port.identity() == input)
@@ -161,11 +167,13 @@ public final class RecipeResourceRegressionGameTests {
   public static void later_group_can_win_and_rejections_are_local_to_each_group(GameTestHelper helper) {
     var ticket = build(helper, false);
     var items = input(helper, ticket);
-    helper.assertTrue(items.configureInputGroup(1, items.groupRevision()), "Could not isolate the dirt input");
+    helper.assertTrue(
+        items.resources().configureInputGroup(1, items.resources().groupRevision()),
+        "Could not isolate the dirt input");
     var fluid = (MachinePortBlockEntity) helper.getLevel()
         .getBlockEntity(ticket.owner().structurePosition().offset(0, 1, 1));
-    helper.assertTrue(fluid.inputGroup() == InputGroup.SHARED, "Fixture needs a shared water input");
-    fluid.fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
+    helper.assertTrue(fluid.resources().inputGroup() == InputGroup.SHARED, "Fixture needs a shared water input");
+    fluid.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
 
     var itemId = ResourceLocation.parse("mmcece:a_group_dirt");
     var fluidId = ResourceLocation.parse("mmcece:z_shared_water");
@@ -207,7 +215,7 @@ public final class RecipeResourceRegressionGameTests {
         first.recipe().id().equals(itemId.toString()) && first.source().inputGroup() == 1,
         "Earlier recipe ID in group 1 lost to the shared group's first match; got " + first.recipe()
             .id() + " in group " + first.source().inputGroup());
-    items.inventory().setStackInSlot(0, ItemStack.EMPTY);
+    items.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
     helper.assertTrue(search.retrySelectedResources(first), "Could not retry the stale group 1 dirt plan");
     RecipeSearch.Result retried;
     int attempts = 0;
@@ -242,10 +250,10 @@ public final class RecipeResourceRegressionGameTests {
         fluid.ports().stream().allMatch(port -> port.kind().resource() == ResourceType.FLUID),
         "Fluid planning captured unrelated contents");
     helper.assertTrue(item.currentForCommit().orElseThrow() == item, "Same-tick commit recaptured the inventory");
-    items.inventory().getStackInSlot(0).grow(1);
+    items.resources().inventory().getStackInSlot(0).grow(1);
     helper.assertTrue(item.currentForCommit().isEmpty(), "In-place stack edit escaped same-tick validation");
     helper.assertTrue(RecipeCommitGuard.validate(fluid), "Unrelated item contents invalidated the fluid ticket");
-    helper.assertTrue(items.configureInputGroup(1, items.groupRevision()), "Group edit failed");
+    helper.assertTrue(items.resources().configureInputGroup(1, items.resources().groupRevision()), "Group edit failed");
     helper.assertTrue(!RecipeCommitGuard.validate(fluid), "Group change escaped the narrow fluid capture");
     helper.succeed();
   }
@@ -253,7 +261,7 @@ public final class RecipeResourceRegressionGameTests {
   @GameTest(template = "empty16", timeoutTicks = 80)
   public static void selected_payment_witness_rebinds_fresh_slots_and_rejects_changed_views(GameTestHelper helper) {
     var initial = build(helper, false);
-    var inventory = input(helper, initial).inventory();
+    var inventory = input(helper, initial).resources().inventory();
     var iron = new ItemStack(Items.IRON_INGOT, 2);
     iron.set(DataComponents.CUSTOM_NAME, Component.literal("selected iron"));
     var tool = new ItemStack(Items.IRON_PICKAXE);
@@ -486,7 +494,7 @@ public final class RecipeResourceRegressionGameTests {
   @GameTest(template = "empty16", timeoutTicks = 160)
   public static void many_row_payment_witness_freezes_with_owner_work_and_survives_cursor_close(GameTestHelper helper) {
     var original = build(helper, true);
-    var inventory = input(helper, original).inventory();
+    var inventory = input(helper, original).resources().inventory();
     var pickaxe = new ItemStack(Items.IRON_PICKAXE);
     pickaxe.setDamageValue(10);
     inventory.setStackInSlot(0, pickaxe);
@@ -635,7 +643,7 @@ public final class RecipeResourceRegressionGameTests {
 
   public static void assertOptionalDiamondToolPayments(GameTestHelper helper, MachineRecipe withoutDiamond, MachineRecipe withDiamond) {
     var ticket = build(helper, false);
-    var inventory = input(helper, ticket).inventory();
+    var inventory = input(helper, ticket).resources().inventory();
     var pickaxe = new ItemStack(Items.IRON_PICKAXE);
     pickaxe.setDamageValue(7);
     inventory.setStackInSlot(0, pickaxe);
@@ -700,7 +708,7 @@ public final class RecipeResourceRegressionGameTests {
       StructureService.advance(level, 512, 64, 50_000_000L);
     }
     var input = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     return RecipeExecutionTicket.capture(owner).orElseThrow();
   }
 }

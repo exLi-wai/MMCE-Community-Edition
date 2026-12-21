@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
+import java.util.function.IntUnaryOperator;
 
 /**
  * Bounded fair rounds. Waiting age precedes priority; GUI order stays stable by
@@ -224,7 +225,7 @@ public final class FactoryScheduler {
     return updateStates(indices.size(), indices::get, update);
   }
 
-  private FactoryScheduler updateStates(int count, java.util.function.IntUnaryOperator indexAt, UnaryOperator<FactoryThreadState> update) {
+  private FactoryScheduler updateStates(int count, IntUnaryOperator indexAt, UnaryOperator<FactoryThreadState> update) {
     List<FactoryThreadState> updated = null;
     long maximum = maximumUpgradeRevision;
     for (int offset = 0; offset < count; offset++) {

@@ -5,7 +5,7 @@ import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.execution.RecipeInputMiss;
 import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
@@ -597,11 +597,11 @@ public final class FactorySearchCoordinator {
     signalChange();
   }
 
-  public void wakeRetries(MachinePortBlockEntity port) {
-    if (!RecipeSearch.wakesOnPortChange(searchCatalog, port.kind())) {
+  public void wakeRetries(ResourcePortHost port) {
+    if (!RecipeSearch.wakesOnPortChange(searchCatalog, port.resources().kind())) {
       return;
     }
-    if (port.canGroupInput()) {
+    if (port.resources().canGroupInput()) {
       inputRevision++;
       missingInputs.entrySet().removeIf(entry -> {
         if (!entry.getValue().portChanged(port)) {

@@ -29,12 +29,14 @@ public final class HeatHatchGameTests {
     var output = (HeatHatchBlockEntity) level.getBlockEntity(outputPos);
     var input = (HeatHatchBlockEntity) level.getBlockEntity(inputPos);
     helper.assertTrue(output.getTemperature(0) == input.getTemperature(0), "Expected equal ambient temperatures");
-    try (var lease = output.acquireRecipeBuffer()) {
+    try (var lease = output.recipeBuffer().acquireRecipeBuffer()) {
       helper.assertTrue(lease.insertExact(1), "Heat output rejected one milli-heat");
       lease.resolve(true);
     }
     output.tickHatch();
-    helper.assertTrue(output.stored() == 0 && input.stored() == 1, "One milli-heat was stalled, lost or duplicated");
+    helper.assertTrue(
+        output.recipeBuffer().stored() == 0 && input.recipeBuffer().stored() == 1,
+        "One milli-heat was stalled, lost or duplicated");
     helper.succeed();
   }
 }

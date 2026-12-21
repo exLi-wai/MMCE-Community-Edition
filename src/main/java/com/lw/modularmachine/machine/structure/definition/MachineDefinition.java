@@ -4,7 +4,7 @@ import com.lw.modularmachine.api.component.ResourceSelectorBlock;
 import com.lw.modularmachine.machine.structure.StructureScriptChecks;
 import com.lw.modularmachine.block.MachinePortBlock;
 import com.lw.modularmachine.block.SmartInterfaceBlock;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.appearance.MachineComponentType;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
@@ -547,17 +547,17 @@ public record MachineDefinition(
   }
 
   public record FieldCondition(String name, long min, long max) {
-    public boolean matches(MachinePortBlockEntity port) {
-      if (!port.schemaSupported()) {
+    public boolean matches(ResourcePortHost port) {
+      if (!port.resources().schemaSupported()) {
         return false;
       }
       long value = switch (name) {
-        case "energy_stored" -> port.energy().stored();
-        case "fluid_amount" -> port.fluidTank().getFluidAmount();
+        case "energy_stored" -> port.resources().energy().stored();
+        case "fluid_amount" -> port.resources().fluidTank().getFluidAmount();
         case "item_count" -> {
           long count = 0;
-          for (int i = 0; i < port.inventory().getSlots(); i++) {
-            count += port.inventory().getStackInSlot(i).getCount();
+          for (int i = 0; i < port.resources().inventory().getSlots(); i++) {
+            count += port.resources().inventory().getStackInSlot(i).getCount();
           }
           yield count;
         }

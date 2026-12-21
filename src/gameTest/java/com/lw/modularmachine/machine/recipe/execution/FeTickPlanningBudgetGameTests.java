@@ -33,7 +33,7 @@ public final class FeTickPlanningBudgetGameTests {
     var origin = controller.getBlockPos();
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(origin.offset(-1, 1, 1));
     var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(origin.offset(1, -1, 1));
-    input.energy().loadPreservingExcess(100);
+    input.resources().energy().loadPreservingExcess(100);
 
     var work = TickOutputWork.forOwner(controller);
     var padding = work.visit(
@@ -49,8 +49,8 @@ public final class FeTickPlanningBudgetGameTests {
     helper.assertTrue(
         controller.runningRecipe().orElse(null) == run
             && run.progress() == 0
-            && input.energy().stored() == 100
-            && output.energy().stored() == 0,
+            && input.resources().energy().stored() == 100
+            && output.resources().energy().stored() == 0,
         "Pending FE planning changed the paid run or either energy direction");
 
     awaitCommit(helper, controller, run, input, output, helper.getLevel().getGameTime() + 5);
@@ -64,8 +64,8 @@ public final class FeTickPlanningBudgetGameTests {
         if (current != null
             && current.runId().equals(run.runId())
             && current.progress() == 1
-            && input.energy().stored() == 0
-            && output.energy().stored() == 80) {
+            && input.resources().energy().stored() == 0
+            && output.resources().energy().stored() == 80) {
           helper.succeed();
           return;
         }
@@ -73,16 +73,16 @@ public final class FeTickPlanningBudgetGameTests {
             && current != null
             && current.runId().equals(run.runId())
             && current.progress() == 0
-            && input.energy().stored() == 100
-            && output.energy().stored() == 0) {
+            && input.resources().energy().stored() == 100
+            && output.resources().energy().stored() == 0) {
           awaitCommit(helper, controller, run, input, output, deadline);
           return;
         }
         helper.fail(
             "The FE plan did not resume and commit exactly once: progress=" + (current == null ? "missing" : current
                 .progress()) + ", sameRun=" + (current != null
-                    && current.runId().equals(run.runId())) + ", input=" + input.energy()
-                        .stored() + ", output=" + output.energy().stored() + ", status=" + controller
+                    && current.runId().equals(run.runId())) + ", input=" + input.resources().energy()
+                        .stored() + ", output=" + output.resources().energy().stored() + ", status=" + controller
                             .recipeRunStatus() + ", now=" + helper.getLevel()
                                 .getGameTime() + ", started=" + run.lastProgressTick());
       } catch (RuntimeException | AssertionError failure) {

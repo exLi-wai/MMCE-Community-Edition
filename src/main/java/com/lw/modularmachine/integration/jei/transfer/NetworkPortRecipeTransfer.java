@@ -28,8 +28,7 @@ import org.jetbrains.annotations.Nullable;
 public record NetworkPortRecipeTransfer(
     RecipeType<MachineRecipeJeiPage> type,
     IRecipeTransferHandlerHelper helper,
-    Pending pending
-) implements IRecipeTransferHandler<NetworkPortMenu, MachineRecipeJeiPage> {
+    Pending pending) implements IRecipeTransferHandler<NetworkPortMenu, MachineRecipeJeiPage> {
 
   private static final IRecipeTransferError CONFIGURE = new IRecipeTransferError() {
 
@@ -85,7 +84,9 @@ public record NetworkPortRecipeTransfer(
   }
 
   private @Nullable IRecipeTransferError transfer(NetworkPortMenu menu, MachineRecipeJeiPage page, Player player, boolean doTransfer, int transferId) {
-    if (!MachineJeiPlugin.isRuntimeAvailable() || player.containerMenu != menu || !menu.port().kind().isInput()) {
+    if (!MachineJeiPlugin.isRuntimeAvailable()
+        || player.containerMenu != menu
+        || !menu.port().resources().kind().isInput()) {
       return helper.createInternalError();
     }
     var recipe = page.recipes().getFirst();

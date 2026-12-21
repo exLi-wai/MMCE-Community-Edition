@@ -4,7 +4,7 @@ import com.lw.modularmachine.machine.structure.StructureRoles;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.api.smart.SmartInterfaceBinding;
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
@@ -92,21 +92,21 @@ final class RecipeTicketProof {
     mode = source.mode;
     interfaces = source.interfaces;
     groups = groupKind == null ? source.groups : source.groups.stream()
-        .filter(group -> group.port().kind() == groupKind).toList();
+        .filter(group -> group.port().resources().kind() == groupKind).toList();
     parallel = source.parallel;
     ordinaryUpgrades = source.ordinaryUpgrades;
     patternSources = sources;
   }
 
-  record GroupStamp(String part, MachinePortBlockEntity port, int group, long revision) {
+  record GroupStamp(String part, ResourcePortHost port, int group, long revision) {
     boolean current(ServerLevel level) {
       return !port.isRemoved()
           && port.getLevel() == level
-          && port.schemaSupported()
+          && port.resources().schemaSupported()
           && level.hasChunkAt(port.getBlockPos())
           && level.getBlockEntity(port.getBlockPos()) == port
-          && port.groupRevision() == revision
-          && port.inputGroup() == group;
+          && port.resources().groupRevision() == revision
+          && port.resources().inputGroup() == group;
     }
   }
 
@@ -209,7 +209,8 @@ final class RecipeTicketProof {
     if (itemRevisions != null) {
       for (int index = 0; index < contents.size(); index++) {
         var port = contents.get(index);
-        itemRevisions[index] = projectedItem(port, preparationOutputKeys) ? port.identity().resourceRevision() : -1;
+        itemRevisions[index] = projectedItem(port, preparationOutputKeys) ? port.identity().resources()
+            .resourceRevision() : -1;
       }
     }
     if (compareContents) {
@@ -238,7 +239,7 @@ final class RecipeTicketProof {
       } else {
         current = port.sameLiveStamp(level);
       }
-      if (!current || !port.patternInput() && port.identity().resourceTransactionInProgress()) {
+      if (!current || !port.patternInput() && port.identity().resources().resourceTransactionInProgress()) {
         return portInvalid(Fence.PORT_STAMP, port);
       }
     }
@@ -265,7 +266,11 @@ final class RecipeTicketProof {
 
     for (var group : groups) {
       if (!group.current(level)) {
-        return new Invalidation(Fence.INPUT_GROUP, group.part(), group.revision(), group.port().groupRevision());
+        return new Invalidation(
+            Fence.INPUT_GROUP,
+            group.part(),
+            group.revision(),
+            group.port().resources().groupRevision());
       }
     }
     if (scriptRevision >= 0 && MachineControllerScriptDataService.revision(owner) != scriptRevision) {
@@ -315,7 +320,7 @@ final class RecipeTicketProof {
   }
 
   private static Invalidation portInvalid(Fence fence, RecipePortSnapshot port) {
-    long actual = port.patternInput() ? -1 : port.identity().resourceRevision();
+    long actual = port.patternInput() ? -1 : port.identity().resources().resourceRevision();
     return new Invalidation(fence, port.partId(), port.revision(), actual);
   }
 

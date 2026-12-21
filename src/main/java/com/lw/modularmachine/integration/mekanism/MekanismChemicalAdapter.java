@@ -60,16 +60,16 @@ final class MekanismChemicalAdapter implements ChemicalPlatform.Adapter {
     }
     int index = (int) (cursor % tanks);
     long next = (index + 1L) % tanks;
-    boolean input = port.kind().isInput();
-    var tank = port.chemicalTank();
+    boolean input = port.resources().kind().isInput();
+    var tank = port.resources().chemicalTank();
     var offered = input ? peer.getChemicalInTank(index).copy() : MekanismChemicalStacks.stack(tank.getStack());
     var data = MekanismChemicalStacks.data(offered);
     long maximum = Math.min(1000L, input ? tank.fill(data, true) : data.amount());
-    if (maximum <= 0 || port.isRemoved() || !port.autoIoEnabled(face)) {
+    if (maximum <= 0 || port.isRemoved() || !port.resources().autoIoEnabled(face)) {
       return next;
     }
-    try (var lease = input ? port.acquireChemicalStart(port.resourceRevision()) : port
-        .acquireChemicalOutputStart(port.resourceRevision())) {
+    try (var lease = input ? port.resources().acquireChemicalStart(port.resources().resourceRevision()) : port
+        .resources().acquireChemicalOutputStart(port.resources().resourceRevision())) {
       if (input) {
         var extracted = peer.extractChemical(index, maximum, Action.EXECUTE);
         if (!extracted.isEmpty()

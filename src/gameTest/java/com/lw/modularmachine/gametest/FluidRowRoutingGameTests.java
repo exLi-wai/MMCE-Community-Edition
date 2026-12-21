@@ -76,8 +76,8 @@ public final class FluidRowRoutingGameTests {
         sequence.thenWaitUntil(
             () -> helper.assertTrue(
                 !controller.runSet(THREAD).runs().isEmpty(),
-                "The factory did not start after both tanks were filled: "
-                    + controller.threadConfiguration().scheduler().channel(THREAD)))
+                "The factory did not start after both tanks were filled: " + controller.threadConfiguration()
+                    .scheduler().channel(THREAD)))
             .thenExecute(
                 () -> helper.assertTrue(
                     controller.runSet(THREAD).runs().size() == 2,
@@ -95,6 +95,6 @@ public final class FluidRowRoutingGameTests {
   private static FluidTank port(GameTestHelper helper, BlockPos pos, String block) {
     var level = helper.getLevel();
     level.setBlockAndUpdate(pos, MachineRegistries.PORTS.get(block).get().defaultBlockState());
-    return ((MachinePortBlockEntity) level.getBlockEntity(pos)).fluidTank();
+    return ((MachinePortBlockEntity) level.getBlockEntity(pos)).resources().fluidTank();
   }
 }

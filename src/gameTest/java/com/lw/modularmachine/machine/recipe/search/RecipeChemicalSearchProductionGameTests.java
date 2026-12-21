@@ -47,18 +47,17 @@ public final class RecipeChemicalSearchProductionGameTests {
   @SubscribeEvent
   public static void registerProbeRecipe(RegisterMachineRecipesEvent event) {
     boolean enabled = Boolean.getBoolean("mmcece.test.chemicalSearchProduction")
-        || Arrays.stream(System.getProperty("neoforge.enabledGameTestNamespaces", "").split(","))
-            .map(String::trim).anyMatch(NAMESPACE::equals);
+        || Arrays.stream(System.getProperty("neoforge.enabledGameTestNamespaces", "").split(",")).map(String::trim)
+            .anyMatch(NAMESPACE::equals);
     if (!enabled || !ChemicalPlatform.available()) {
       return;
     }
-    event.add(MachineRecipeBuilder.create(RECIPE, MACHINE, 5)
-        .chemicalInput(HYDROGEN, 2, "aux")
-        .ingredientArrayInput(new IngredientArrayData.Group(List.of(choice(OXYGEN, 10), choice(HYDROGEN, 10)),
-            1, false, "main"))
-        .ingredientArrayInput(new IngredientArrayData.Group(List.of(choice(HYDROGEN, 5)), 1, false, "aux"))
-        .chemicalOutput(CHLORINE, 3)
-        .parallelized(false));
+    event.add(
+        MachineRecipeBuilder.create(RECIPE, MACHINE, 5).chemicalInput(HYDROGEN, 2, "aux")
+            .ingredientArrayInput(
+                new IngredientArrayData.Group(List.of(choice(OXYGEN, 10), choice(HYDROGEN, 10)), 1, false, "main"))
+            .ingredientArrayInput(new IngredientArrayData.Group(List.of(choice(HYDROGEN, 5)), 1, false, "aux"))
+            .chemicalOutput(CHLORINE, 3).parallelized(false));
   }
 
   @GameTest(templateNamespace = "mmcece_chemical_search_binding", template = "empty16", batch = "chemical_search_production", timeoutTicks = 120)
@@ -77,63 +76,86 @@ public final class RecipeChemicalSearchProductionGameTests {
       settle(helper, owner);
       var catalog = MachineRecipeService.catalogFor(owner).orElseThrow();
       var groups = catalog.chemicalSearchBindings(RECIPE.toString());
-      helper.assertTrue(groups.equals(List.of(
-          new RecipeSearchBinding.ChemicalGroup("main", List.of(OXYGEN, HYDROGEN)),
-          new RecipeSearchBinding.ChemicalGroup("aux", List.of(HYDROGEN)))),
+      helper.assertTrue(
+          groups.equals(
+              List.of(
+                  new RecipeSearchBinding.ChemicalGroup("main", List.of(OXYGEN, HYDROGEN)),
+                  new RecipeSearchBinding.ChemicalGroup("aux", List.of(HYDROGEN)))),
           "Published catalog did not retain both required Chemical groups");
       var ticket = RecipeExecutionTicket.captureForSearch(owner).orElseThrow();
       var aux = port(helper, ticket, "aux");
       var main = port(helper, ticket, "main");
       var other = port(helper, ticket, "other");
-      var outputPosition = ticket.ports().stream().filter(value -> value.kind() == PortKind.CHEMICAL_OUTPUT)
-          .findFirst().orElseThrow().position();
+      var outputPosition = ticket.ports().stream().filter(value -> value.kind() == PortKind.CHEMICAL_OUTPUT).findFirst()
+          .orElseThrow().position();
       var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(outputPosition);
-      aux.chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 7));
-      other.chemicalTank().setStack(new ChemicalStackData(selectedChemical, 10));
+      aux.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 7));
+      other.resources().chemicalTank().setStack(new ChemicalStackData(selectedChemical, 10));
       if (checkRejections) {
         // Both rows fit separately in five units, but their shared tank must pay 2 + 5.
-        aux.chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 5));
-        main.chemicalTank().setStack(new ChemicalStackData(selectedChemical, 10));
-        helper.assertTrue(search(helper, owner, catalog).status() == RecipePlanner.Status.NO_MATCH,
+        aux.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 5));
+        main.resources().chemicalTank().setStack(new ChemicalStackData(selectedChemical, 10));
+        helper.assertTrue(
+            search(helper, owner, catalog).status() == RecipePlanner.Status.NO_MATCH,
             "Native and IngredientArray rows reused the same Chemical tank balance");
-        helper.assertTrue(aux.chemicalTank().getAmount() == 5 && main.chemicalTank().getAmount() == 10
-            && other.chemicalTank().getAmount() == 10 && owner.runningRecipe().isEmpty(),
+        helper.assertTrue(
+            aux.resources().chemicalTank().getAmount() == 5
+                && main.resources().chemicalTank().getAmount() == 10
+                && other.resources().chemicalTank().getAmount() == 10
+                && owner.runningRecipe().isEmpty(),
             "Shared-tank shortage changed physical resources or created a run");
-        aux.chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 7));
-        main.chemicalTank().setStack(ChemicalStackData.EMPTY);
-        helper.assertTrue(search(helper, owner, catalog).status() == RecipePlanner.Status.NO_MATCH,
+        aux.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 7));
+        main.resources().chemicalTank().setStack(ChemicalStackData.EMPTY);
+        helper.assertTrue(
+            search(helper, owner, catalog).status() == RecipePlanner.Status.NO_MATCH,
             "Chemical in another selector satisfied the missing main group");
-        helper.assertTrue(aux.chemicalTank().getAmount() == 7 && main.chemicalTank().isEmpty()
-            && other.chemicalTank().getAmount() == 10 && owner.runningRecipe().isEmpty(),
+        helper.assertTrue(
+            aux.resources().chemicalTank().getAmount() == 7
+                && main.resources().chemicalTank().isEmpty()
+                && other.resources().chemicalTank().getAmount() == 10
+                && owner.runningRecipe().isEmpty(),
             "Selector mismatch changed physical resources or created a run");
-        main.chemicalTank().setStack(new ChemicalStackData(selectedChemical, 9));
-        helper.assertTrue(search(helper, owner, catalog).status() == RecipePlanner.Status.NO_MATCH,
+        main.resources().chemicalTank().setStack(new ChemicalStackData(selectedChemical, 9));
+        helper.assertTrue(
+            search(helper, owner, catalog).status() == RecipePlanner.Status.NO_MATCH,
             "Chemical identity anchor bypassed the exact required quantity");
-        helper.assertTrue(aux.chemicalTank().getAmount() == 7 && main.chemicalTank().getAmount() == 9
-            && other.chemicalTank().getAmount() == 10 && owner.runningRecipe().isEmpty(),
+        helper.assertTrue(
+            aux.resources().chemicalTank().getAmount() == 7
+                && main.resources().chemicalTank().getAmount() == 9
+                && other.resources().chemicalTank().getAmount() == 10
+                && owner.runningRecipe().isEmpty(),
             "Rejected Chemical search changed physical resources or created a run");
       }
-      main.chemicalTank().setStack(new ChemicalStackData(selectedChemical, 10));
+      main.resources().chemicalTank().setStack(new ChemicalStackData(selectedChemical, 10));
       var captured = RecipeExecutionTicket.captureForSearch(owner).orElseThrow();
-      helper.assertTrue(captured.ports().stream().anyMatch(value -> value.kind() == PortKind.CHEMICAL_INPUT
-          && value.selector().equals("main") && value.chemical().equals(new ChemicalStackData(selectedChemical, 10))),
+      helper.assertTrue(
+          captured.ports().stream().anyMatch(
+              value -> value.kind() == PortKind.CHEMICAL_INPUT
+                  && value.selector().equals("main")
+                  && value.chemical().equals(new ChemicalStackData(selectedChemical, 10))),
           "Real Chemical input contents did not reach the search capture");
       var result = search(helper, owner, catalog);
-      helper.assertTrue(result.status() == RecipePlanner.Status.SELECTED
-          && result.plan().orElseThrow().recipe().id().equals(RECIPE.toString()),
+      helper.assertTrue(
+          result.status() == RecipePlanner.Status.SELECTED
+              && result.plan().orElseThrow().recipe().id().equals(RECIPE.toString()),
           "Published Chemical recipe was not selected: " + result.status());
       var started = result.plan().orElseThrow().start(4096);
       helper.assertTrue(started.committed(), "Published Chemical recipe failed startup: " + started);
-      helper.assertTrue(aux.chemicalTank().isEmpty() && main.chemicalTank().isEmpty()
-          && other.chemicalTank().getStack().equals(new ChemicalStackData(selectedChemical, 10)),
+      helper.assertTrue(
+          aux.resources().chemicalTank().isEmpty()
+              && main.resources().chemicalTank().isEmpty()
+              && other.resources().chemicalTank().getStack().equals(new ChemicalStackData(selectedChemical, 10)),
           "Chemical startup did not pay native and group rows exactly within their selectors");
-      helper.assertTrue(owner.runningRecipe().orElseThrow().parallelInstances() == 1,
+      helper.assertTrue(
+          owner.runningRecipe().orElseThrow().parallelInstances() == 1,
           "Chemical production fixture unexpectedly started multiple instances");
       helper.runAfterDelay(8, () -> {
-        helper.assertTrue(output.chemicalTank().getStack().equals(new ChemicalStackData(CHLORINE, 3)),
+        helper.assertTrue(
+            output.resources().chemicalTank().getStack().equals(new ChemicalStackData(CHLORINE, 3)),
             "Paid Chemical run did not produce exactly three chlorine");
         helper.assertTrue(owner.runningRecipe().isEmpty(), "Chemical run did not finish");
-        helper.assertTrue(other.chemicalTank().getStack().equals(new ChemicalStackData(selectedChemical, 10)),
+        helper.assertTrue(
+            other.resources().chemicalTank().getStack().equals(new ChemicalStackData(selectedChemical, 10)),
             "Completing the Chemical run consumed another selector's inventory");
         helper.succeed();
       });
@@ -147,12 +169,14 @@ public final class RecipeChemicalSearchProductionGameTests {
     }
     var level = helper.getLevel();
     var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-    level.setBlockAndUpdate(origin, MachineControllerBlock.withOrientation(
-        MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+    level.setBlockAndUpdate(
+        origin,
+        MachineControllerBlock
+            .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
     for (int index = 0; index < OFFSETS.length; index++) {
       var offset = OFFSETS[index];
-      var block = MachineRegistries.PORTS.get(index == OFFSETS.length - 1
-          ? "chemical_output_hatch_normal" : "chemical_input_hatch_normal");
+      var block = MachineRegistries.PORTS
+          .get(index == OFFSETS.length - 1 ? "chemical_output_hatch_normal" : "chemical_input_hatch_normal");
       helper.assertTrue(block != null, "Chemical hatch was not registered");
       level.setBlockAndUpdate(origin.offset(offset[0], offset[1], offset[2]), block.get().defaultBlockState());
     }
@@ -180,19 +204,28 @@ public final class RecipeChemicalSearchProductionGameTests {
     for (int visit = 0; result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED && visit < 64; visit++) {
       result = search.advance(4096);
     }
-    helper.assertTrue(result.status() != RecipePlanner.Status.BUDGET_EXHAUSTED,
+    helper.assertTrue(
+        result.status() != RecipePlanner.Status.BUDGET_EXHAUSTED,
         "Chemical search did not finish within the focused test bound");
     return result;
   }
 
   private static MachinePortBlockEntity port(GameTestHelper helper, RecipeExecutionTicket ticket, String selector) {
-    var position = ticket.ports().stream().filter(value -> value.kind() == PortKind.CHEMICAL_INPUT
-        && value.selector().equals(selector)).findFirst().orElseThrow().position();
+    var position = ticket.ports().stream()
+        .filter(value -> value.kind() == PortKind.CHEMICAL_INPUT && value.selector().equals(selector)).findFirst()
+        .orElseThrow().position();
     return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(position);
   }
 
   private static IngredientArrayData.Choice choice(ResourceLocation chemical, long amount) {
-    return new IngredientArrayData.Choice("chemical", Optional.empty(), Optional.empty(), Optional.of(chemical),
-        amount, 1, Optional.empty(), List.of());
+    return new IngredientArrayData.Choice(
+        "chemical",
+        Optional.empty(),
+        Optional.empty(),
+        Optional.of(chemical),
+        amount,
+        1,
+        Optional.empty(),
+        List.of());
   }
 }

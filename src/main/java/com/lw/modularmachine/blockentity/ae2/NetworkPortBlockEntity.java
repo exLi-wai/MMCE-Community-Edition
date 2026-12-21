@@ -1,6 +1,13 @@
 package com.lw.modularmachine.blockentity.ae2;
 
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
+import com.lw.modularmachine.block.MachinePortBlock;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
@@ -15,8 +22,6 @@ import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.menu.network.NetworkPortMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
-import com.lw.modularmachine.storage.TransactionalChemicalTank;
-import com.lw.modularmachine.storage.TransactionalFluidTank;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -43,7 +48,30 @@ import net.neoforged.neoforge.fluids.FluidStack;
  * Owned physical buffers with a narrow network adapter. A network transfer and
  * its local quantity change resolve in the same main-thread visit.
  */
-public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
+public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements ResourcePortHost, MachineColorable {
+  private final ResourcePortComponent resources;
+  private final MachineColorState colorState;
+
+  @Override
+  public ResourcePortComponent resources() {
+    return resources;
+  }
+
+  @Override
+  public MachineColorable.Tint machineTint() {
+    return colorState.tint();
+  }
+
+  @Override
+  public Component getDisplayName() {
+    return getBlockState().getBlock().getName();
+  }
+
+  @Override
+  public void openMenu(ServerPlayer player) {
+    player.openMenu(this, worldPosition);
+  }
+
   private record Buffered<T extends NetworkPortResource>(T resource, long amount) {
   }
 
@@ -67,9 +95,6 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
     abstract Buffered<T> read(NetworkPortBlockEntity port, int index);
 
     abstract void transferTyped(NetworkPortBlockEntity port, int index, T resource, long stored, long maximum, boolean extracting, long expectedRevision);
-
-    void initializeExtra(NetworkPortBlockEntity port) {
-    }
 
     void restoreExtra(NetworkPortBlockEntity port, int index, NetworkPortSnapshot.Row buffer) {
       throw new IllegalArgumentException("This native network buffer has no extra tanks");
@@ -97,7 +122,7 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
 
         @Override
         Buffered<NetworkPortResource.Item> read(NetworkPortBlockEntity port, int index) {
-          var stack = port.inventory().getStackInSlot(index);
+          var stack = port.resources.inventory().getStackInSlot(index);
 
           return stack.isEmpty() ? new Buffered<>(null, 0) : new Buffered<>(
               new NetworkPortResource.Item(stack),
@@ -114,7 +139,7 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
       new BufferAdapter<NetworkPortResource.Fluid>(NetworkPortResource.Fluid.class, "fluid", true, Integer.MAX_VALUE) {
         @Override
         Buffered<NetworkPortResource.Fluid> read(NetworkPortBlockEntity port, int index) {
-          var stack = port.fluidTank(index).getFluid();
+          var stack = port.resources.fluidTank(index).getFluid();
 
           return stack.isEmpty() ? new Buffered<>(null, 0) : new Buffered<>(
               new NetworkPortResource.Fluid(stack),
@@ -127,20 +152,10 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
         }
 
         @Override
-        void initializeExtra(NetworkPortBlockEntity port) {
-          port.fluids.add(
-              new TransactionalFluidTank(
-                  Integer.MAX_VALUE,
-                  port::assertMutationThread,
-                  port::beforeResourceWrite,
-                  port::changed));
-        }
-
-        @Override
         void restoreExtra(NetworkPortBlockEntity port, int index, NetworkPortSnapshot.Row buffer) {
           var stored = buffer.buffered() == null ? FluidStack.EMPTY : NetworkPortResource.Fluid.class
               .cast(buffer.buffered()).stack().copyWithAmount((int) buffer.stored());
-          port.fluidTank(index).setFluid(stored);
+          port.resources.fluidTank(index).setFluid(stored);
         }
 
         @Override
@@ -164,7 +179,7 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
 
         @Override
         Buffered<NetworkPortResource.Chemical> read(NetworkPortBlockEntity port, int index) {
-          var stack = port.chemicalTank(index).getStack();
+          var stack = port.resources.chemicalTank(index).getStack();
 
           return stack.isEmpty() ? new Buffered<>(null, 0) : new Buffered<>(
               new NetworkPortResource.Chemical(stack.chemical()),
@@ -177,21 +192,11 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
         }
 
         @Override
-        void initializeExtra(NetworkPortBlockEntity port) {
-          port.chemicals.add(
-              new TransactionalChemicalTank(
-                  Integer.MAX_VALUE,
-                  port::assertMutationThread,
-                  port::beforeResourceWrite,
-                  port::changed));
-        }
-
-        @Override
         void restoreExtra(NetworkPortBlockEntity port, int index, NetworkPortSnapshot.Row buffer) {
           var stored = buffer.buffered() == null ? ChemicalStackData.EMPTY : new ChemicalStackData(
               NetworkPortResource.Chemical.class.cast(buffer.buffered()).id(),
               buffer.stored());
-          port.chemicalTank(index).load(stored.save());
+          port.resources.chemicalTank(index).load(stored.save());
         }
 
         @Override
@@ -210,8 +215,6 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
       });
 
   private final int rows;
-  private final List<TransactionalFluidTank> fluids = new ArrayList<>();
-  private final List<TransactionalChemicalTank> chemicals = new ArrayList<>();
   private final NetworkPortResource[] configured = new NetworkPortResource[9];
   private final int[] targets = new int[9];
   private MachineNetworkPlatform.Connection connection;
@@ -222,19 +225,17 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
 
   public NetworkPortBlockEntity(BlockPos pos, BlockState state) {
     super(MachineRegistries.NETWORK_PORT_ENTITY.get(), pos, state, ClientSync.VISUAL);
-    rows = kind().isInput() ? 9 : 36;
-    fluids.add(super.fluidTank());
-    chemicals.add(super.chemicalTank());
-    var adapter = bufferAdapter();
-    for (int index = 1; index < rows; index++) {
-      adapter.initializeExtra(this);
-    }
+    rows = ((MachinePortBlock) state.getBlock()).kind().isInput() ? 9 : 36;
+    resources = new ResourcePortComponent(this, state, rows, () -> unsupportedNetwork == null, this::checkNetworkWrite);
+    colorState = addComponent(new MachineColorState(this, resources::onMachineColorChanged));
+    addComponent(resources);
+    bufferAdapter();
   }
 
   private BufferAdapter<?> bufferAdapter() {
-    var adapter = BUFFERS.get(kind().resource());
+    var adapter = BUFFERS.get(resources.kind().resource());
     if (adapter == null) {
-      throw new IllegalStateException("Unsupported native network buffer: " + kind().resource().id());
+      throw new IllegalStateException("Unsupported native network buffer: " + resources.kind().resource().id());
     }
 
     return adapter;
@@ -247,55 +248,23 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
     return connection;
   }
 
-  @Override
-  public int fluidTankCount() {
-    return fluids == null ? 1 : fluids.size();
-  }
-
-  @Override
-  public int chemicalTankCount() {
-    return chemicals == null ? 1 : chemicals.size();
-  }
-
-  @Override
-  public TransactionalFluidTank fluidTank(int index) {
-    return fluids.get(index);
-  }
-
-  @Override
-  public TransactionalChemicalTank chemicalTank(int index) {
-    return chemicals.get(index);
-  }
-
-  @Override
-  public boolean bulkItems() {
-    return true;
-  }
-
-  @Override
-  public boolean schemaSupported() {
-    return unsupportedNetwork == null && super.schemaSupported();
-  }
-
-  @Override
-  protected void beforeResourceWrite() {
-    super.beforeResourceWrite();
+  private void checkNetworkWrite() {
     if (externalCall || readOnlyCallback()) {
       throw new IllegalStateException("Cannot reenter a network port transfer");
     }
   }
 
   public boolean networkReadyToEdit() {
-    assertMutationThread();
+    resources.assertMutationThread();
     return level instanceof ServerLevel
         && !isRemoved()
         && level.hasChunkAt(worldPosition)
         && level.getBlockEntity(worldPosition) == this
-        && schemaSupported()
+        && resources.schemaSupported()
         && !externalCall
-        && !resourceTransactionInProgress()
+        && !resources.resourceTransactionInProgress()
         && !readOnlyCallback()
-        && resourceRevision() < Long.MAX_VALUE
+        && resources.resourceRevision() < Long.MAX_VALUE
         && configRevision < Long.MAX_VALUE;
   }
 
@@ -314,7 +283,7 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
    * lease.
    */
   public boolean networkTransferInProgress() {
-    return externalCall && !readOnlyCallback() && resourceTransactionInProgress();
+    return externalCall && !readOnlyCallback() && resources.resourceTransactionInProgress();
   }
 
   public Optional<NetworkPortResource> sampleConfiguration(ItemStack carried) {
@@ -323,7 +292,7 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
     }
     externalCall = true;
     try {
-      return NetworkResourceSamples.sample(kind().resource(), carried);
+      return NetworkResourceSamples.sample(resources.kind().resource(), carried);
     } finally {
       externalCall = false;
     }
@@ -331,12 +300,12 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
 
   public boolean configure(int slot, NetworkPortResource resource, int amount, long expectedRevision) {
     if (!networkReadyToEdit()
-        || !kind().isInput()
+        || !resources.kind().isInput()
         || slot < 0
         || slot >= 9
         || expectedRevision != configRevision
         || resource != null
-            && (resource.kind() != kind().resource() || amount < 1 || !bufferAdapter().accepts(resource))
+            && (resource.kind() != resources.kind().resource() || amount < 1 || !bufferAdapter().accepts(resource))
         || resource == null && amount != 0) {
       return false;
     }
@@ -358,20 +327,20 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
     configured[slot] = replacement;
     targets[slot] = amount;
     configRevision++;
-    changed();
+    resources.changed();
     return true;
   }
 
   public boolean configureRecipe(NetworkPortRecipePlan plan, long expectedRevision) {
     if (!networkReadyToEdit()
-        || !kind().isInput()
+        || !resources.kind().isInput()
         || expectedRevision != configRevision
         || plan.error() != NetworkPortRecipePlan.Error.NONE) {
       return false;
     }
-    var resources = new NetworkPortResource[configured.length];
+    var newResources = new NetworkPortResource[configured.length];
     var amounts = new int[targets.length];
-    long expectedResourceRevision = resourceRevision();
+    long expectedResourceRevision = resources.resourceRevision();
     boolean same;
     externalCall = true;
     try {
@@ -381,24 +350,26 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
         if (target == null) {
           continue;
         }
-        if (target.resource().kind() != kind().resource() || !bufferAdapter().accepts(target.resource())) {
+        if (target.resource().kind() != resources.kind().resource() || !bufferAdapter().accepts(target.resource())) {
           return false;
         }
-        resources[slot] = copyResource(target.resource());
+        newResources[slot] = copyResource(target.resource());
         amounts[slot] = target.amount();
       }
-      same = Arrays.equals(resources, configured) && Arrays.equals(amounts, targets);
+      same = Arrays.equals(newResources, configured) && Arrays.equals(amounts, targets);
     } finally {
       externalCall = false;
     }
-    if (!networkReadyToEdit() || expectedRevision != configRevision || expectedResourceRevision != resourceRevision()) {
+    if (!networkReadyToEdit()
+        || expectedRevision != configRevision
+        || expectedResourceRevision != resources.resourceRevision()) {
       return false;
     }
     if (!same) {
-      System.arraycopy(resources, 0, configured, 0, configured.length);
+      System.arraycopy(newResources, 0, configured, 0, configured.length);
       System.arraycopy(amounts, 0, targets, 0, targets.length);
       configRevision++;
-      changed();
+      resources.changed();
     }
     return true;
   }
@@ -439,8 +410,8 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
     var buffered = bufferAdapter().read(this, index);
 
     return new NetworkPortSnapshot.Row(
-        kind().isInput() ? copyResource(configured[index], registries) : null,
-        kind().isInput() ? targets[index] : 0,
+        resources.kind().isInput() ? copyResource(configured[index], registries) : null,
+        resources.kind().isInput() ? targets[index] : 0,
         copyResource(buffered.resource(), registries),
         buffered.amount());
 
@@ -458,8 +429,8 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
   }
 
   public NetworkPortSnapshot snapshot() {
-    assertMutationThread();
-    if (externalCall || resourceTransactionInProgress()) {
+    resources.assertMutationThread();
+    if (externalCall || resources.resourceTransactionInProgress()) {
       throw new IllegalStateException("Cannot snapshot a busy network port");
     }
     var result = new ArrayList<NetworkPortSnapshot.Row>();
@@ -472,11 +443,11 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
       externalCall = false;
     }
     return new NetworkPortSnapshot(
-        kind().resource(),
-        kind().isInput(),
+        resources.kind().resource(),
+        resources.kind().isInput(),
         configRevision,
         level instanceof ServerLevel && connection().active(),
-        schemaSupported(),
+        resources.schemaSupported(),
         result);
   }
 
@@ -487,7 +458,7 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
     }
     int index = nextRow;
     nextRow = (nextRow + 1) % rows;
-    long expectedRevision = resourceRevision();
+    long expectedRevision = resources.resourceRevision();
     long expectedConfig = configRevision;
     NetworkPortSnapshot.Row row;
     boolean same;
@@ -498,10 +469,10 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
     } finally {
       externalCall = false;
     }
-    if (!networkReadyToEdit() || resourceRevision() != expectedRevision || configRevision != expectedConfig) {
+    if (!networkReadyToEdit() || resources.resourceRevision() != expectedRevision || configRevision != expectedConfig) {
       return;
     }
-    boolean extracting = kind().isInput() && (row.buffered() == null || same) && row.target() > row.stored();
+    boolean extracting = resources.kind().isInput() && (row.buffered() == null || same) && row.target() > row.stored();
     long requested = extracting ? row.target() - row.stored() : row.stored() - (same ? row.target() : 0);
     requested = Math.min(Integer.MAX_VALUE, requested);
     var resource = extracting ? row.configured() : row.buffered();
@@ -516,13 +487,13 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
     externalCall = true;
     try {
       for (int slot = 0; slot < rows; slot++) {
-        prepared.set(slot, inventory().getStackInSlot(slot).copy());
+        prepared.set(slot, resources.inventory().getStackInSlot(slot).copy());
       }
     } finally {
       externalCall = false;
     }
     var prototype = resource.stack();
-    try (var lease = acquireItemStart(expectedRevision)) {
+    try (var lease = resources.acquireItemStart(expectedRevision)) {
       externalCall = true;
       try {
         int actual = actual(
@@ -543,8 +514,8 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
   private void transferFluid(int index, NetworkPortResource.Fluid resource, int stored, long maximum, boolean extracting, long expectedRevision) {
     var prototype = resource.stack();
     var prepared = prototype.copyWithAmount(stored);
-    try (var lease = kind()
-        .isInput() ? acquireFluidStart(expectedRevision, index) : acquireFluidOutputStart(expectedRevision, index)) {
+    try (var lease = resources.kind().isInput() ? resources.acquireFluidStart(expectedRevision, index) : resources
+        .acquireFluidOutputStart(expectedRevision, index)) {
       externalCall = true;
       try {
         int actual = actual(
@@ -564,9 +535,9 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
 
   private void transferChemical(int index, NetworkPortResource.Chemical resource, long maximum, boolean extracting) {
     var prototype = new ChemicalStackData(resource.id(), 1);
-    try (var lease = kind().isInput() ? acquireChemicalStart(resourceRevision(), index) : acquireChemicalOutputStart(
-        resourceRevision(),
-        index)) {
+    try (var lease = resources.kind().isInput() ? resources.acquireChemicalStart(
+        resources.resourceRevision(),
+        index) : resources.acquireChemicalOutputStart(resources.resourceRevision(), index)) {
       externalCall = true;
       try {
         int actual = actual(
@@ -623,7 +594,7 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
 
   @Override
   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-    if (externalCall || resourceTransactionInProgress()) {
+    if (externalCall || resources.resourceTransactionInProgress()) {
       throw new IllegalStateException("Cannot save a leased network port");
     }
     if (unsupportedNetwork != null) {
@@ -634,9 +605,9 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
     super.saveAdditional(tag, registries);
     var data = new CompoundTag();
     data.putInt("schema", 1);
-    data.putString("kind", kind().name());
+    data.putString("kind", resources.kind().name());
     var configs = new ListTag();
-    if (kind().isInput()) {
+    if (resources.kind().isInput()) {
       for (int index = 0; index < 9; index++) {
         var entry = new CompoundTag();
         if (configured[index] != null) {
@@ -666,8 +637,10 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
 
   @Override
   protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-    assertMutationThread();
-    if (externalCall || resourceTransactionInProgress() || level instanceof ServerLevel && readOnlyCallback()) {
+    resources.assertMutationThread();
+    if (externalCall
+        || resources.resourceTransactionInProgress()
+        || level instanceof ServerLevel && readOnlyCallback()) {
       throw new IllegalStateException("Cannot replace a busy network port");
     }
     if (level != null && level.isClientSide && tag.getBoolean("network_client")) {
@@ -686,7 +659,7 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
         return;
       }
       if (data.getInt("schema") != 1
-          || !data.getString("kind").equals(kind().name())
+          || !data.getString("kind").equals(resources.kind().name())
           || !data.contains("config", Tag.TAG_LIST)
           || !data.contains("extra_buffers", Tag.TAG_LIST)) {
         throw new IllegalArgumentException("Invalid network port state");
@@ -695,7 +668,7 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
       var extra = data.getList("extra_buffers", Tag.TAG_COMPOUND);
       requireCompoundList((ListTag) data.get("config"));
       requireCompoundList((ListTag) data.get("extra_buffers"));
-      if (configs.size() != (kind().isInput() ? 9 : 0)
+      if (configs.size() != (resources.kind().isInput() ? 9 : 0)
           || extra.size() != (bufferAdapter().extraBuffers ? rows - 1 : 0)) {
         throw new IllegalArgumentException("Wrong network buffer count");
       }
@@ -783,7 +756,7 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
 
   private NetworkPortResource readIdentity(CompoundTag tag, HolderLookup.Provider registries) {
     var resource = NetworkPortResource.load(registries, tag.copy());
-    if (resource.kind() != kind().resource() || !bufferAdapter().accepts(resource)) {
+    if (resource.kind() != resources.kind().resource() || !bufferAdapter().accepts(resource)) {
       throw new IllegalArgumentException("Unavailable or mixed network resource");
     }
     return resource;
@@ -802,6 +775,6 @@ public final class NetworkPortBlockEntity extends MachinePortBlockEntity {
 
   @Override
   public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
-    return player.isSpectator() || !schemaSupported() ? null : new NetworkPortMenu(id, inventory, this);
+    return player.isSpectator() || !resources.schemaSupported() ? null : new NetworkPortMenu(id, inventory, this);
   }
 }

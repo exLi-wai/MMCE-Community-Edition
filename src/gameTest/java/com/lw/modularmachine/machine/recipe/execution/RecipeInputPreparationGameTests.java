@@ -90,7 +90,7 @@ public final class RecipeInputPreparationGameTests {
       var original = scenario.capture();
       var projected = scenario.project(original);
       for (int amount : new int[]{3, 1, 4}) {
-        scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, amount));
+        scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, amount));
         helper.assertTrue(
             projected.preparationDependenciesCurrent() && projected.preparationInvalidation().isEmpty(),
             "Positive same-key input quantity changes may retain only scoped preparation");
@@ -107,14 +107,17 @@ public final class RecipeInputPreparationGameTests {
       }
 
       var beforeEmpty = scenario.project(scenario.capture());
-      scenario.input.inventory().setStackInSlot(0, ItemStack.EMPTY);
+      scenario.input.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
       rejected(helper, beforeEmpty, "Removing the occupied input changes its key domain");
-      scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+      scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
       var beforeComponents = scenario.project(scenario.capture());
-      long revision = scenario.input.resourceRevision();
-      scenario.input.inventory().getStackInSlot(0)
+      long revision = scenario.input.resources().resourceRevision();
+      scenario.input.resources().inventory().getStackInSlot(0)
           .set(DataComponents.CUSTOM_NAME, Component.literal("different input"));
-      helper.assertValueEqual(scenario.input.resourceRevision(), revision, "The component edit bypasses notifications");
+      helper.assertValueEqual(
+          scenario.input.resources().resourceRevision(),
+          revision,
+          "The component edit bypasses notifications");
       rejected(helper, beforeComponents, "The same item with different exact components is a different input");
       helper.assertTrue(scenario.owner.runningRecipe().isEmpty(), "Projection checks cannot create a paid run");
       helper.succeed();
@@ -130,10 +133,10 @@ public final class RecipeInputPreparationGameTests {
   @GameTest(template = "empty16", batch = "input_count_shortage", timeoutTicks = 300)
   public static void decreased_input_cannot_pay_an_old_plan_or_publish_a_stale_shortage_after_refill(GameTestHelper helper) {
     fixture(helper, scenario -> {
-      scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
+      scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
       try (var search = scenario.unpaused(scenario::beginSearch)) {
         var plan = scenario.unpaused(() -> selected(helper, search));
-        scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+        scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
         var result = scenario.unpaused(() -> plan.start(65_536));
         helper.assertTrue(!result.committed(), "A plan captured before a shortage must not consume any input");
         scenario.assertUnpaid(1);
@@ -143,7 +146,7 @@ public final class RecipeInputPreparationGameTests {
         helper.assertTrue(
             scenario.unpaused(() -> shortage.advance(1)).status() == RecipePlanner.Status.BUDGET_EXHAUSTED,
             "The shortage search must retain a real unfinished input snapshot");
-        scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
+        scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
         var result = scenario.unpaused(() -> shortage.advance(1));
         for (int visit = 0; result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED && visit < 16_384; visit++) {
           result = scenario.unpaused(() -> shortage.advance(1));
@@ -182,45 +185,46 @@ public final class RecipeInputPreparationGameTests {
   @GameTest(template = "empty16", batch = "input_count_zero_debits", timeoutTicks = 100)
   public static void zero_chance_and_selected_catalyst_still_require_their_full_current_quantity(GameTestHelper helper) {
     fixture(helper, scenario -> {
-      scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 2));
+      scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 2));
       try (var search = scenario.unpaused(() -> scenario.beginSearch(ZERO_CHANCE))) {
         var plan = scenario.unpaused(() -> selected(helper, search));
         helper.assertTrue(plan.deductions().isEmpty(), "The zero-chance row has no sampled physical debit");
-        scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
+        scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
         helper.assertTrue(
             !scenario.unpaused(() -> plan.start(65_536)).committed(),
             "A zero debit cannot bypass the current full two-item presence requirement");
         helper
             .assertTrue(scenario.owner.runningRecipe().isEmpty(), "A missing zero-chance requirement installs no run");
         helper.assertValueEqual(
-            scenario.input.inventory().getStackInSlot(0).getCount(),
+            scenario.input.resources().inventory().getStackInSlot(0).getCount(),
             1,
             "Rejecting a stale zero-chance proof does not change live stock");
       }
 
-      scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.COAL));
-      scenario.input.inventory().setStackInSlot(1, new ItemStack(Items.DIAMOND, 2));
+      scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.COAL));
+      scenario.input.resources().inventory().setStackInSlot(1, new ItemStack(Items.DIAMOND, 2));
       try (var search = scenario.unpaused(() -> scenario.beginSearch(CATALYST))) {
         var plan = scenario.unpaused(() -> selected(helper, search));
         helper.assertTrue(
             plan.recipe().inputs().stream().anyMatch(row -> row.count() == 2 && row.chance() == 0),
             "The available optional catalyst must actually be selected and frozen into this plan");
-        scenario.input.inventory().setStackInSlot(1, new ItemStack(Items.DIAMOND));
+        scenario.input.resources().inventory().setStackInSlot(1, new ItemStack(Items.DIAMOND));
         helper.assertTrue(
             !scenario.unpaused(() -> plan.start(65_536)).committed(),
             "An already selected catalyst cannot be silently dropped when its current quantity falls short");
         helper.assertTrue(scenario.owner.runningRecipe().isEmpty(), "The stale selected catalyst installs no run");
         helper.assertValueEqual(
-            scenario.input.inventory().getStackInSlot(0).getCount(),
+            scenario.input.resources().inventory().getStackInSlot(0).getCount(),
             1,
             "The missing catalyst must not partially consume the ordinary coal row");
         helper.assertValueEqual(
-            scenario.input.inventory().getStackInSlot(1).getCount(),
+            scenario.input.resources().inventory().getStackInSlot(1).getCount(),
             1,
             "The rejected catalyst keeps its actual remaining diamond");
       }
-      helper
-          .assertTrue(scenario.output.inventory().getStackInSlot(0).isEmpty(), "Neither rejected plan produces output");
+      helper.assertTrue(
+          scenario.output.resources().inventory().getStackInSlot(0).isEmpty(),
+          "Neither rejected plan produces output");
       helper.succeed();
     });
   }
@@ -234,7 +238,7 @@ public final class RecipeInputPreparationGameTests {
         return stack.getCount() >= 3;
       });
       try {
-        scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.QUARTZ, 10));
+        scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.QUARTZ, 10));
         try (var search = scenario.unpaused(() -> scenario.beginSearch(CHECKED))) {
           var plan = scenario.unpaused(() -> selected(helper, search));
           scenario.unpaused(() -> {
@@ -259,7 +263,7 @@ public final class RecipeInputPreparationGameTests {
           });
           helper.assertTrue(seen.contains(10), "The initial checker must inspect the actual captured ten-quartz stack");
           seen.clear();
-          scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.QUARTZ, 2));
+          scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.QUARTZ, 2));
           helper.assertTrue(
               !scenario.unpaused(() -> plan.start(65_536)).committed(),
               "Enough full demand cannot bypass a checker that rejects the fresh two-quartz stack");
@@ -268,7 +272,7 @@ public final class RecipeInputPreparationGameTests {
               "Post-change checker callbacks must receive fresh physical stack counts: " + seen);
           helper.assertTrue(scenario.owner.runningRecipe().isEmpty(), "A rejected fresh checker installs no run");
           helper.assertValueEqual(
-              scenario.input.inventory().getStackInSlot(0).getCount(),
+              scenario.input.resources().inventory().getStackInSlot(0).getCount(),
               2,
               "The fresh checker rejection preserves both actual quartz");
         }
@@ -324,7 +328,7 @@ public final class RecipeInputPreparationGameTests {
         helper.assertTrue(
             !two.complete() && two.maximum() == 0 && two.workUsed() == 0,
             "A single joint witness cannot prove a second run without work");
-        scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+        scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
         helper.assertTrue(
             !plan.start(65_536).committed(),
             "Reused captured admission must not authorize a fresh one-item shortage");
@@ -395,16 +399,16 @@ public final class RecipeInputPreparationGameTests {
 
   private static void changedCountPaysCurrentStock(GameTestHelper helper, int current, int expected) {
     fixture(helper, scenario -> {
-      scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 10));
+      scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 10));
       try (var search = scenario.unpaused(scenario::beginSearch)) {
         var plan = scenario.unpaused(() -> selected(helper, search));
-        scenario.input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, current));
+        scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, current));
         helper.assertTrue(
             scenario.unpaused(() -> plan.start(65_536)).committed(),
             "The changed sufficient stock must be paid through a complete fresh ticket");
       }
       helper.assertValueEqual(
-          scenario.input.inventory().getStackInSlot(0).getCount(),
+          scenario.input.resources().inventory().getStackInSlot(0).getCount(),
           expected,
           "The two-item replacement must derive from current stock, never the old ten-item snapshot");
       helper.assertTrue(
@@ -418,7 +422,7 @@ public final class RecipeInputPreparationGameTests {
     var initial = RecipeResourceRegressionGameTests.build(helper, false);
     var owner = (MachineControllerBlockEntity) initial.owner();
     var input = port(helper, initial, PortKind.ITEM_INPUT);
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
     var scenario = new Scenario(helper, owner, input, port(helper, initial, PortKind.ITEM_OUTPUT));
     scenario.pause();
     helper.runAfterDelay(2, () -> {
@@ -427,7 +431,7 @@ public final class RecipeInputPreparationGameTests {
       }
       helper.assertTrue(owner.canCommitStructure(), "The actual ordinary controller must settle before input proofs");
       owner.refreshUpgradeSources();
-      input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+      input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
       verification.accept(scenario);
     });
   }
@@ -515,7 +519,7 @@ public final class RecipeInputPreparationGameTests {
     }
 
     private void jitterRound(int lower, int completedRounds, Runnable complete) {
-      input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, lower));
+      input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, lower));
       var search = unpaused(this::beginSearch);
       var fullTicket = unpaused(this::capture);
       int[] visits = {0};
@@ -525,7 +529,7 @@ public final class RecipeInputPreparationGameTests {
           // Every visit changes only a positive count. The pending search must
           // survive both directions instead of restarting behind a live feeder.
           int amount = lower + ((visits[0] & 1) == 0 ? 1 : 0);
-          input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, amount));
+          input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, amount));
           var result = unpaused(() -> search.advance(1));
           visits[0]++;
           helper.assertTrue(result.workUsed() <= 1, "A search visit exceeded its remaining owner budget");
@@ -537,7 +541,7 @@ public final class RecipeInputPreparationGameTests {
               "Quantity edits must not revive the original full ticket");
           helper.assertTrue(owner.runningRecipe().isEmpty(), "An unfinished search cannot debit input or create a run");
           helper.assertValueEqual(
-              input.inventory().getStackInSlot(0).getCount(),
+              input.resources().inventory().getStackInSlot(0).getCount(),
               amount,
               "Preparation must not pay any part of the live feeder's stock");
           if (result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED) {
@@ -551,7 +555,7 @@ public final class RecipeInputPreparationGameTests {
           var plan = result.plan().orElseThrow();
           // A final count different from the selected snapshot forces the
           // starter to acquire a complete fresh ticket before the exact debit.
-          input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
+          input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
           var started = unpaused(() -> plan.start(65_536));
           helper.assertTrue(started.committed(), "Retained preparation must admit a fresh complete payment proof");
           search.close();
@@ -568,7 +572,7 @@ public final class RecipeInputPreparationGameTests {
     private void assertUnpaid(int amount) {
       helper.assertTrue(owner.runningRecipe().isEmpty(), "Rejected payment must leave no paid run");
       helper.assertValueEqual(
-          input.inventory().getStackInSlot(0).getCount(),
+          input.resources().inventory().getStackInSlot(0).getCount(),
           amount,
           "Rejected or unfinished work must preserve the current live input exactly");
       helper.assertValueEqual(outputCount(), 0, "Rejected payment must not produce any output");
@@ -576,7 +580,7 @@ public final class RecipeInputPreparationGameTests {
 
     private void assertPaid() {
       helper.assertValueEqual(
-          input.inventory().getStackInSlot(0).getCount(),
+          input.resources().inventory().getStackInSlot(0).getCount(),
           1,
           "One fresh start must consume two of the actual three dirt exactly once");
       helper.assertTrue(
@@ -586,8 +590,8 @@ public final class RecipeInputPreparationGameTests {
 
     private int outputCount() {
       int count = 0;
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        var stack = output.inventory().getStackInSlot(slot);
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        var stack = output.resources().inventory().getStackInSlot(slot);
         helper.assertTrue(
             stack.isEmpty() || stack.is(Items.IRON_INGOT),
             "The higher-priority published native recipe must win");
@@ -603,7 +607,7 @@ public final class RecipeInputPreparationGameTests {
         helper.assertTrue(owner.runningRecipe().isEmpty(), "The one paid native run must complete on the real ticker");
         helper.assertValueEqual(outputCount(), completedRounds, "Each paid round must produce exactly one iron");
         helper.assertValueEqual(
-            input.inventory().getStackInSlot(0).getCount(),
+            input.resources().inventory().getStackInSlot(0).getCount(),
             1,
             "The saved remainder must not be repaid after the run completes: " + runId);
         helper.runAfterDelay(12, () -> {

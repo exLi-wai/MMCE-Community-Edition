@@ -80,7 +80,7 @@ public final class CheckedItemPaymentGameTests {
   public static void nativeItemOnlyCheckerKeepsCanonicalComponentSlices(GameTestHelper helper) {
     var initial = RecipeResourceRegressionGameTests.build(helper, false);
     var inventory = ((MachinePortBlockEntity) helper.getLevel()
-        .getBlockEntity(initial.owner().structurePosition().offset(-1, 0, 1))).inventory();
+        .getBlockEntity(initial.owner().structurePosition().offset(-1, 0, 1))).resources().inventory();
     for (int slot = 0; slot < 2; slot++) {
       var iron = new ItemStack(Items.IRON_INGOT);
       iron.set(DataComponents.CUSTOM_NAME, Component.literal(slot == 0 ? "B" : "C"));
@@ -172,7 +172,7 @@ public final class CheckedItemPaymentGameTests {
     var controller = (MachineControllerBlockEntity) ticket.owner();
     var input = (MachinePortBlockEntity) helper.getLevel()
         .getBlockEntity(controller.structurePosition().offset(-1, 0, 1));
-    var inventory = input.inventory();
+    var inventory = input.resources().inventory();
     var named = new ItemStack(Items.IRON_INGOT, 2);
     named.set(DataComponents.CUSTOM_NAME, Component.literal("B"));
     inventory.setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
@@ -211,7 +211,7 @@ public final class CheckedItemPaymentGameTests {
     var ticket = RecipeResourceRegressionGameTests.build(helper, false);
     var controller = (MachineControllerBlockEntity) ticket.owner();
     var inventory = ((MachinePortBlockEntity) helper.getLevel()
-        .getBlockEntity(controller.structurePosition().offset(-1, 0, 1))).inventory();
+        .getBlockEntity(controller.structurePosition().offset(-1, 0, 1))).resources().inventory();
     var named = new ItemStack(Items.IRON_INGOT, 2);
     named.set(DataComponents.CUSTOM_NAME, Component.literal("B"));
     inventory.setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
@@ -260,7 +260,7 @@ public final class CheckedItemPaymentGameTests {
         new UpgradeSnapshot(0, 2, 1, 1, 1, 1, 1, 1));
     factory.threadConfiguration().replaceThreads(List.of(state));
     var inventory = ((MachinePortBlockEntity) helper.getLevel()
-        .getBlockEntity(factory.structurePosition().offset(-1, 0, 1))).inventory();
+        .getBlockEntity(factory.structurePosition().offset(-1, 0, 1))).resources().inventory();
     var named = new ItemStack(Items.IRON_INGOT, 2);
     named.set(DataComponents.CUSTOM_NAME, Component.literal("B"));
     inventory.setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
@@ -306,7 +306,7 @@ public final class CheckedItemPaymentGameTests {
     factory.threadConfiguration().replaceThreads(List.of(state));
     helper.assertValueEqual(factory.effectiveParallelLimit(thread), 2, "Thread permits two independent runs");
     var inventory = ((MachinePortBlockEntity) helper.getLevel()
-        .getBlockEntity(initial.owner().structurePosition().offset(-1, 0, 1))).inventory();
+        .getBlockEntity(initial.owner().structurePosition().offset(-1, 0, 1))).resources().inventory();
     inventory.setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
     for (int i = 0; i < 2; i++) {
       var iron = new ItemStack(Items.IRON_INGOT);

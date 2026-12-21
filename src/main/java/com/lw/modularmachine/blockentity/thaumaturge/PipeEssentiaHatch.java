@@ -1,5 +1,9 @@
 package com.lw.modularmachine.blockentity.thaumaturge;
 
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
+import com.lw.modularmachine.block.TickingRecipeHatchBlock;
 import com.leclowndu93150.thaumaturge.api.aspect.AspectList;
 import com.leclowndu93150.thaumaturge.api.aspect.IAspect;
 import com.leclowndu93150.thaumaturge.api.aspect.IAspectSource;
@@ -18,7 +22,21 @@ import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaConduit, IAspectSource {
+public final class PipeEssentiaHatch extends MMBaseBlockEntity implements MachineColorable, TickingRecipeHatchBlock.ServerTicking, EssentiaComponent.Host, IEssentiaConduit, IAspectSource {
+  private final EssentiaComponent essentia;
+  private final EssentiaComponent.Transfers transfers;
+  private final MachineColorState colorState = addComponent(new MachineColorState(this));
+
+  @Override
+  public MachineColorable.Tint machineTint() {
+    return colorState.tint();
+  }
+
+  @Override
+  public EssentiaComponent essentia() {
+    return essentia;
+  }
+
   private static final int POLL_INTERVAL = 10;
   // Transfusers retry an unsuccessful remote delivery after 200 ticks.
   private static final int REMOTE_OFFER_TICKS = 240;
@@ -33,51 +51,49 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
   }
 
   private PipeEssentiaHatch(BlockPos position, BlockState state, boolean input) {
-    super(MachineRegistries.PIPE_ESSENTIA_ENTITY.get(), position, state, input, input ? CAPACITY : Integer.MAX_VALUE,
+    super(MachineRegistries.PIPE_ESSENTIA_ENTITY.get(), position, state, ClientSync.VISUAL);
+    transfers = new EssentiaComponent.Transfers(
+        this,
+        input,
+        input ? EssentiaComponent.CAPACITY : Integer.MAX_VALUE,
         POLL_INTERVAL);
+    essentia = addComponent(transfers.component());
     suction = MachineConfig.essentiaInputSuction();
     outputCapacity = MachineConfig.essentiaOutputCapacity();
     fullAction = MachineConfig.essentiaOutputFullAction();
   }
 
   @Override
-  protected int savedAmountLimit() {
-    // Random spills drain overfilled stock over time, including across restarts or
-    // mode changes.
-    return input ? CAPACITY : Integer.MAX_VALUE;
-  }
-
-  @Override
   public long totalSpace() {
-    return !input && live() ? remainingCapacity() : 0;
+    return !essentia.input && essentia.live() ? remainingCapacity() : 0;
   }
 
   @Override
   public long overflowSpace() {
-    if (input || !live()) {
+    if (essentia.input || !essentia.live()) {
       return 0;
     }
     return switch (fullAction) {
-      case "spill_random" -> stock.space() - remainingCapacity();
+      case "spill_random" -> essentia.localSpace() - remainingCapacity();
       case "spill_all" -> Long.MAX_VALUE;
       default -> 0;
     };
   }
 
   private long remainingCapacity() {
-    return Math.max(0, outputCapacity - stock.total());
+    return Math.max(0, outputCapacity - essentia.localTotal());
   }
 
   @Override
-  protected RecipeResourceParticipant acquireStock(ResourceLocation key, long delta) {
-    if (input || delta <= remainingCapacity() || fullAction.equals("spill_random")) {
-      return super.acquireStock(key, delta);
+  public RecipeResourceParticipant acquire(ResourceLocation key, long delta) {
+    if (essentia.input || delta <= remainingCapacity() || fullAction.equals("spill_random")) {
+      return transfers.reserve(key, delta);
     }
     if (!fullAction.equals("spill_all")) {
       throw new IllegalStateException("Essentia output exceeds hatch capacity");
     }
     long stored = remainingCapacity();
-    var lease = super.acquireStock(key, stored);
+    var lease = transfers.reserveWithSpill(key, delta, stored);
     double excessPollution = (delta - stored) * fluxPerUnit(key);
     return commit -> {
       lease.resolve(commit);
@@ -92,20 +108,23 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
   }
 
   @Override
-  protected long phialRecoveryLimit() {
-    return input ? super.phialRecoveryLimit() : MachineConfig.MAX_ESSENTIA_OUTPUT_CAPACITY;
+  public long phialRecoveryLimit() {
+    return essentia.input ? essentia.phialRecoveryLimit() : MachineConfig.MAX_ESSENTIA_OUTPUT_CAPACITY;
   }
 
   @Override
   public void dropContents() {
-    long excess = Math.max(0, stock.total() - phialRecoveryLimit());
-    super.dropContents();
+    if (!essentia.mutable()) {
+      return;
+    }
+    long excess = Math.max(0, essentia.localTotal() - phialRecoveryLimit());
+    essentia.dropContents();
     if (excess == 0) {
       return;
     }
     double pollution = 0;
-    for (var key : stock.keys()) {
-      long spilled = -stock.move(key, -Math.min(excess, stock.amount(key)), false);
+    for (var key : essentia.localKeys()) {
+      long spilled = -transfers.moveConduit(key, -Math.min(excess, essentia.localAmount(key)), false);
       pollution += spilled * fluxPerUnit(key);
       excess -= spilled;
       if (excess == 0) {
@@ -119,7 +138,7 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
 
   @Override
   public void publish() {
-    super.publish();
+    essentia.publish();
     if (committedPollution > 0) {
       float pollution = (float) committedPollution;
       committedPollution = 0;
@@ -128,7 +147,7 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
   }
 
   @Override
-  protected boolean hasRequestSource() {
+  public boolean hasRequestSource() {
     for (var direction : Direction.values()) {
       if (supplyFrom(direction) != null) {
         return true;
@@ -138,7 +157,7 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
   }
 
   @Override
-  protected boolean observedRequestSource(ReplenishmentProof proof) {
+  public boolean observedRequestSource(ReplenishmentProof proof) {
     var directions = Direction.values();
     var sources = new IEssentiaConduit[directions.length];
     boolean connected = false;
@@ -158,20 +177,20 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
   }
 
   @Override
-  protected long externalOfferExpiry(ResourceLocation key) {
+  public long externalOfferExpiry(ResourceLocation key) {
     return remoteOffers.expiry(key);
   }
 
   @Override
   public long requestSupply(ResourceLocation key, long maximum) {
-    if (maximum <= 0 || !input || !mutable()) {
+    if (maximum <= 0 || !essentia.input || !essentia.mutable()) {
       return 0;
     }
-    var aspect = aspect(key);
+    var aspect = essentia.aspect(key);
     if (aspect == null) {
       return 0;
     }
-    int limit = (int) Math.min(maximum, CAPACITY);
+    int limit = (int) Math.min(maximum, EssentiaComponent.CAPACITY);
     int found = 0;
     for (var direction : Direction.values()) {
       var pipe = supplyFrom(direction);
@@ -201,28 +220,28 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
 
   @Override
   public void tickHatch() {
-    if (!input) {
-      if (fullAction.equals("spill_random") && stock.total() > outputCapacity && mutable()) {
-        var keys = stock.keys();
+    if (!essentia.input) {
+      if (fullAction.equals("spill_random") && essentia.localTotal() > outputCapacity && essentia.mutable()) {
+        var keys = essentia.localKeys();
         var key = keys.get(level.random.nextInt(keys.size()));
-        stock.move(key, -1, false);
+        transfers.moveConduit(key, -1, false);
         setChanged();
         AuraHelper.polluteAura(level, worldPosition, (float) fluxPerUnit(key), true);
       }
       return;
     }
-    if (!mutable() || Math.floorMod(level.getGameTime() + worldPosition.asLong(), POLL_INTERVAL) != 0) {
+    if (!essentia.mutable() || Math.floorMod(level.getGameTime() + worldPosition.asLong(), POLL_INTERVAL) != 0) {
       return;
     }
     // Reclaim stale hints incrementally even when no new transfuser visits.
     remoteOffers.pollExpired(level.getGameTime());
-    var key = requested();
+    var key = essentia.requested();
     if (key == null) {
       return;
     }
-    var aspect = aspect(key);
+    var aspect = essentia.aspect(key);
     if (aspect != null) {
-      int maximum = Math.min(8, deficit(key));
+      int maximum = Math.min(8, essentia.deficit(key));
       for (var direction : Direction.values()) {
         if (maximum == 0) {
           break;
@@ -231,31 +250,21 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
         if (pipe == null) {
           continue;
         }
-        transferring = true;
-        try {
-          int extracted = pipe.extract(aspect, maximum, direction.getOpposite(), false);
-          if (extracted < 0 || extracted > maximum || moveLocalStock(key, extracted, false) != extracted) {
-            throw new IllegalStateException("Invalid essentia pipe transfer amount");
-          }
-          if (extracted > 0) {
-            maximum -= extracted;
-            setChanged();
-          }
-        } finally {
-          transferring = false;
-        }
+        int limit = maximum;
+        maximum -= (int) transfers
+            .exchange(key, limit, true, () -> pipe.extract(aspect, limit, direction.getOpposite(), false));
       }
     }
-    rotateDemand(key);
+    essentia.rotateDemand(key);
   }
 
   @Override
   public int insert(Holder<IAspect> aspect, int amount, Direction side, boolean simulate) {
-    var key = identity(aspect);
-    if (!input || !mutable() || key == null || amount <= 0) {
+    var key = EssentiaComponent.identity(aspect);
+    if (key == null || amount <= 0) {
       return 0;
     }
-    int moved = (int) moveLocalStock(key, Math.min(amount, deficit(key)), simulate);
+    int moved = (int) transfers.moveConduit(key, amount, simulate);
     if (!simulate && moved > 0) {
       setChanged();
     }
@@ -269,11 +278,11 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
 
   @Override
   public int extract(Holder<IAspect> aspect, int amount, Direction side, boolean simulate) {
-    var key = identity(aspect);
-    if (input || !mutable() || key == null || amount <= 0) {
+    var key = EssentiaComponent.identity(aspect);
+    if (key == null || amount <= 0) {
       return 0;
     }
-    int moved = (int) -stock.move(key, -amount, simulate);
+    int moved = (int) -transfers.moveConduit(key, -amount, simulate);
     if (!simulate && moved > 0) {
       setChanged();
     }
@@ -282,19 +291,20 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
 
   @Override
   public Holder<IAspect> heldAspect(Direction side) {
-    return !input && live() && !stock.keys().isEmpty() ? aspect(stock.keys().getFirst()) : null;
+    return !essentia.input && essentia.live() && !essentia.localKeys().isEmpty() ? essentia
+        .aspect(essentia.localKeys().getFirst()) : null;
   }
 
   @Override
   public int heldAmount(Direction side) {
-    var key = identity(heldAspect(side));
-    return key == null ? 0 : (int) stock.amount(key);
+    var key = EssentiaComponent.identity(heldAspect(side));
+    return key == null ? 0 : (int) essentia.localAmount(key);
   }
 
   @Override
   public EssentiaPull pull(Direction side) {
-    var key = input && mutable() ? requested() : null;
-    var aspect = key == null ? null : aspect(key);
+    var key = essentia.input && essentia.mutable() ? essentia.requested() : null;
+    var aspect = key == null ? null : essentia.aspect(key);
     return aspect == null ? EssentiaPull.NONE : EssentiaPull.of(aspect, suction);
   }
 
@@ -305,12 +315,12 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
 
   @Override
   public boolean releasesOn(Direction side) {
-    return !input;
+    return !essentia.input;
   }
 
   @Override
   public boolean receivesOn(Direction side) {
-    return input;
+    return essentia.input;
   }
 
   @Override
@@ -321,11 +331,11 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
   @Override
   public AspectList getAspects() {
     var contents = AspectList.EMPTY;
-    if (mutable()) {
-      for (var key : stock.keys()) {
-        var aspect = aspect(key);
+    if (essentia.mutable()) {
+      for (var key : essentia.localKeys()) {
+        var aspect = essentia.aspect(key);
         if (aspect != null) {
-          contents = contents.add(aspect, (int) stock.amount(key));
+          contents = contents.add(aspect, (int) essentia.localAmount(key));
         }
       }
     }
@@ -340,12 +350,15 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
 
   @Override
   public boolean isBlocked() {
-    return !mutable();
+    return !essentia.mutable();
   }
 
   @Override
   public boolean accepts(Holder<IAspect> aspect) {
-    return input && mutable() && stock.space() > 0 && identity(aspect) != null;
+    return essentia.input
+        && essentia.mutable()
+        && essentia.localSpace() > 0
+        && EssentiaComponent.identity(aspect) != null;
   }
 
   @Override
@@ -355,11 +368,12 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
     }
     // A remote transfuser has no adjacent conduit to discover. Only a real delivery
     // attempt identifies it as a possible source for this aspect.
-    var key = identity(aspect);
+    var key = EssentiaComponent.identity(aspect);
     long now = level.getGameTime();
     remoteOffers.pollExpired(now);
-    if (remoteOffers.refresh(key, now))
-      invalidateRequestProofs();
+    if (remoteOffers.refresh(key, now)) {
+      essentia.invalidateRequestProofs();
+    }
     return amount - insert(aspect, amount, null, false);
   }
 
@@ -371,8 +385,7 @@ public final class PipeEssentiaHatch extends EssentiaHatch implements IEssentiaC
   }
 
   @Override
-  protected void clearDemands() {
-    super.clearDemands();
+  public void clearOffers() {
     remoteOffers.clear();
   }
 

@@ -60,7 +60,7 @@ final class PortAutoIoPanel extends Screen implements DraggablePanel {
   }
 
   static Component title(PortAutoIoMenu menu) {
-    return Component.translatable(PREFIX + (menu.port().kind().isInput() ? "input" : "output"));
+    return Component.translatable(PREFIX + (menu.port().resources().kind().isInput() ? "input" : "output"));
   }
 
   @Override

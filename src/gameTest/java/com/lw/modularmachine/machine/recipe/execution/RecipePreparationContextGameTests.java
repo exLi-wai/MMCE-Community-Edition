@@ -49,17 +49,17 @@ public final class RecipePreparationContextGameTests {
     var output = port(helper, controller, "item_out");
     var fluidInput = port(helper, controller, "fluid_in");
     var fluidOutput = port(helper, controller, "fluid_out");
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
-    fluidInput.fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
     var original = RecipeExecutionTicket.capture(controller).orElseThrow();
     var scoped = original.forRecipePorts(roles(original));
     var changed = new ItemStack(Items.GOLD_INGOT, 7);
     changed.set(DataComponents.CUSTOM_NAME, Component.literal("fresh key"));
-    input.inventory().setStackInSlot(0, changed);
-    output.inventory().setStackInSlot(0, new ItemStack(Items.STONE, 64));
-    fluidInput.fluidTank().setFluid(new FluidStack(Fluids.LAVA, 37));
-    fluidOutput.fluidTank().setCapacity(fluidOutput.fluidTank().getCapacity() - 1);
-    port(helper, controller, "energy_in").energy().receiveEnergy(128, false);
+    input.resources().inventory().setStackInSlot(0, changed);
+    output.resources().inventory().setStackInSlot(0, new ItemStack(Items.STONE, 64));
+    fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.LAVA, 37));
+    fluidOutput.resources().fluidTank().setCapacity(fluidOutput.resources().fluidTank().getCapacity() - 1);
+    port(helper, controller, "energy_in").resources().energy().receiveEnergy(128, false);
 
     helper.assertTrue(
         original.searchContextCurrent() && scoped.preparationContextCurrent(),
@@ -78,9 +78,9 @@ public final class RecipePreparationContextGameTests {
         !scoped.canBindPreparation(fresh) && !original.canRebindPreparation(fresh),
         "The old strict binding or unscoped extension accepted changed resources");
     helper.assertTrue(
-        input.inventory().getStackInSlot(0).getCount() == 7
-            && output.inventory().getStackInSlot(0).getCount() == 64
-            && fluidInput.fluidTank().getFluidAmount() == 37,
+        input.resources().inventory().getStackInSlot(0).getCount() == 7
+            && output.resources().inventory().getStackInSlot(0).getCount() == 64
+            && fluidInput.resources().fluidTank().getFluidAmount() == 37,
         "Refreshing detached authority wrote to physical storage");
     helper.succeed();
   }
@@ -91,14 +91,18 @@ public final class RecipePreparationContextGameTests {
     var input = port(helper, controller, "item_in");
     var original = RecipeExecutionTicket.capture(controller).orElseThrow();
     var scoped = original.forRecipePorts(roles(original));
-    int originalGroup = input.inputGroup();
-    helper.assertTrue(input.configureInputGroup(4, input.groupRevision()), "Cannot change input group");
+    int originalGroup = input.resources().inputGroup();
+    helper.assertTrue(
+        input.resources().configureInputGroup(4, input.resources().groupRevision()),
+        "Cannot change input group");
     helper.assertTrue(
         !original.searchContextCurrent()
             && !scoped.preparationContextCurrent()
             && scoped.refreshForResourcePreparation().isEmpty(),
         "An input-group generation change retained the old context");
-    helper.assertTrue(input.configureInputGroup(originalGroup, input.groupRevision()), "Cannot restore input group");
+    helper.assertTrue(
+        input.resources().configureInputGroup(originalGroup, input.resources().groupRevision()),
+        "Cannot restore input group");
     var replacementProof = RecipeExecutionTicket.capture(controller).orElseThrow();
     var output = port(helper, controller, "item_out");
     var position = output.getBlockPos();

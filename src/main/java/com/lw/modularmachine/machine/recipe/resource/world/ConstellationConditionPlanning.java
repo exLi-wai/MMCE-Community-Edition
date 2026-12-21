@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.recipe.resource.world;
 
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightComponent;
 import com.lw.modularmachine.api.recipe.resource.environment.ConstellationRecipeData;
 import com.lw.modularmachine.api.recipe.resource.environment.ConstellationRecipeData.Condition;
-import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.ConditionRecipeExecution;
@@ -126,7 +126,7 @@ public final class ConstellationConditionPlanning implements ConditionRecipeExec
         captureHatch(condition.selector());
       } else if (!hatch.current() || !condition.selector().equals(source.componentSelector(hatch.position()))) {
         throw new UpgradeRecipeCheckHandlers.StaleException();
-      } else if (StarlightHatch.active(source.level(), condition.constellation())) {
+      } else if (StarlightComponent.active(source.level(), condition.constellation())) {
         row++;
       } else if (source.refreshForResourcePreparation().isEmpty()) {
         throw new UpgradeRecipeCheckHandlers.StaleException();
@@ -172,7 +172,7 @@ public final class ConstellationConditionPlanning implements ConditionRecipeExec
       return hatch != null
           && hatch.current()
           && condition.selector().equals(ticket.componentSelector(hatch.position()))
-          && StarlightHatch.active(ticket.level(), condition.constellation());
+          && StarlightComponent.active(ticket.level(), condition.constellation());
     });
   }
 

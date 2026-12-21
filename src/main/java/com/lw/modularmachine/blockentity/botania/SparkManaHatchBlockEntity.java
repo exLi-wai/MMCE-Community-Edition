@@ -1,7 +1,10 @@
 package com.lw.modularmachine.blockentity.botania;
 
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
+import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
 import com.lw.modularmachine.block.TickingRecipeHatchBlock;
-import com.lw.modularmachine.blockentity.BufferedRecipeHatchBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -22,7 +25,20 @@ import vazkii.botania.api.mana.ManaReceiver;
 import vazkii.botania.api.mana.spark.ManaSparkAttachable;
 
 /** Internal Botania hatch state and native mana entry points. */
-public final class SparkManaHatchBlockEntity extends BufferedRecipeHatchBlockEntity implements ManaReceiver, ManaSparkAttachable, WandBindable, Bound, TickingRecipeHatchBlock.ServerTicking {
+public final class SparkManaHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, RecipeBufferComponent.Host, ManaReceiver, ManaSparkAttachable, WandBindable, Bound, TickingRecipeHatchBlock.ServerTicking {
+  private final RecipeBufferComponent buffer;
+  private final MachineColorState colorState = addComponent(new MachineColorState(this));
+
+  @Override
+  public MachineColorable.Tint machineTint() {
+    return colorState.tint();
+  }
+
+  @Override
+  public RecipeBufferComponent recipeBuffer() {
+    return buffer;
+  }
+
   public static final String MANA = "spark_mana";
   private static final String BINDING = "collector_position";
   private final boolean input;
@@ -31,17 +47,24 @@ public final class SparkManaHatchBlockEntity extends BufferedRecipeHatchBlockEnt
   private int lastSyncedMana = -1;
 
   public SparkManaHatchBlockEntity(BlockPos position, BlockState state) {
-    super(MachineRegistries.SPARK_MANA_ENTITY.get(), position, state, MachineConfig.sparkManaCapacity(), MANA,
-        state.is(MachineRegistries.SPARK_MANA_INPUT.get()));
+    super(MachineRegistries.SPARK_MANA_ENTITY.get(), position, state, ClientSync.VISUAL);
+    buffer = addComponent(
+        new RecipeBufferComponent(
+            this,
+            MachineConfig.sparkManaCapacity(),
+            MANA,
+            state.is(MachineRegistries.SPARK_MANA_INPUT.get()),
+            Integer.MAX_VALUE,
+            null));
     input = state.is(MachineRegistries.SPARK_MANA_INPUT.get());
   }
 
   @Override
   public void tickHatch() {
-    if (!live() || RecipeLifecyclePublisher.isDispatching()) {
+    if (!buffer.live() || RecipeLifecyclePublisher.isDispatching()) {
       return;
     }
-    if (!input && available() > 0) {
+    if (!input && buffer.available() > 0) {
       transferToCollector();
     }
     if (level.getGameTime() % 10 == 0 && lastSyncedMana != getCurrentMana()) {
@@ -65,12 +88,12 @@ public final class SparkManaHatchBlockEntity extends BufferedRecipeHatchBlockEnt
       return;
     }
     int before = target.getCurrentMana();
-    int offer = (int) Math.min(available(), Math.max(0, target.getMaxMana() - before));
+    int offer = (int) Math.min(buffer.available(), Math.max(0, target.getMaxMana() - before));
     if (offer > 0) {
       try {
         target.receiveMana(offer);
       } finally {
-        extract(Math.min(offer, Math.max(0, target.getCurrentMana() - before)));
+        buffer.extract(Math.min(offer, Math.max(0, target.getCurrentMana() - before)));
       }
     }
   }
@@ -85,7 +108,7 @@ public final class SparkManaHatchBlockEntity extends BufferedRecipeHatchBlockEnt
   @Override
   public boolean bindTo(Player player, ItemStack wand, BlockPos target, Direction side) {
     if (input
-        || !live()
+        || !buffer.live()
         || RecipeLifecyclePublisher.isDispatching()
         || player.level() != level
         || !player.mayInteract(level, worldPosition)
@@ -115,7 +138,7 @@ public final class SparkManaHatchBlockEntity extends BufferedRecipeHatchBlockEnt
 
   @Override
   public int getAvailableSpaceForMana() {
-    return input ? (int) space() : 0;
+    return input ? (int) buffer.space() : 0;
   }
 
   @Override
@@ -125,18 +148,18 @@ public final class SparkManaHatchBlockEntity extends BufferedRecipeHatchBlockEnt
 
   @Override
   public boolean isFull() {
-    return !input || getCurrentMana() >= capacity();
+    return !input || getCurrentMana() >= buffer.capacity();
   }
 
   @Override
   public int getCurrentMana() {
-    return level != null && level.isClientSide() ? displayedMana : (int) stored();
+    return level != null && level.isClientSide() ? displayedMana : (int) buffer.stored();
   }
 
   @Override
   public void receiveMana(int amount) {
     if (input) {
-      receive(amount, false);
+      buffer.receive(amount, false);
     }
   }
 
@@ -156,7 +179,7 @@ public final class SparkManaHatchBlockEntity extends BufferedRecipeHatchBlockEnt
   }
 
   public boolean showHud() {
-    if (level != null && !level.isClientSide() && live() && !RecipeLifecyclePublisher.isDispatching()) {
+    if (level != null && !level.isClientSide() && buffer.live() && !RecipeLifecyclePublisher.isDispatching()) {
       syncHud();
     }
     return true;
@@ -186,12 +209,7 @@ public final class SparkManaHatchBlockEntity extends BufferedRecipeHatchBlockEnt
   @Override
   protected void readClientData(CompoundTag tag, HolderLookup.Provider registries) {
     binding = tag.contains(BINDING) ? BlockPos.of(tag.getLong(BINDING)) : Bound.UNBOUND_POS;
-    displayedMana = (int) Math.clamp(tag.getLong(MANA), 0, savedAmountLimit());
-  }
-
-  @Override
-  protected long savedAmountLimit() {
-    return Integer.MAX_VALUE;
+    displayedMana = (int) Math.clamp(tag.getLong(MANA), 0, Integer.MAX_VALUE);
   }
 
   @Override

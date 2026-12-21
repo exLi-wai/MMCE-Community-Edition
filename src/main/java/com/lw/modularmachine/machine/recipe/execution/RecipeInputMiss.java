@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
@@ -90,7 +90,7 @@ public final class RecipeInputMiss {
           }
         } else if (groupIndex < miss.groups.size()) {
           var group = miss.groups.get(groupIndex++);
-          if (group.port().kind() == PortKind.CHEMICAL_INPUT) {
+          if (group.port().resources().kind() == PortKind.CHEMICAL_INPUT) {
             miss.chemicalGroups.put(group.port().getBlockPos(), group);
           }
         } else {
@@ -106,15 +106,15 @@ public final class RecipeInputMiss {
     }
   }
 
-  public boolean portChanged(MachinePortBlockEntity port) {
+  public boolean portChanged(ResourcePortHost port) {
     var input = inputByPosition.get(port.getBlockPos());
     if (input != null) {
       return input.identity() != port
-          || port.resourceRevision() != input.revision()
-          || port.inputGroup() != input.inputGroup();
+          || port.resources().resourceRevision() != input.revision()
+          || port.resources().inputGroup() != input.inputGroup();
     }
     var group = chemicalGroups.get(port.getBlockPos());
-    return group != null && (group.port() != port || group.revision() != port.groupRevision());
+    return group != null && (group.port() != port || group.revision() != port.resources().groupRevision());
   }
 
   public long nextCheck() {

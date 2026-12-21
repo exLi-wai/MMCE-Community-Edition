@@ -15,6 +15,11 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.resources.ResourceLocation;
 
 class RecipeModifiersTest {
   private static RecipeModifier energy(Operation operation, double value) {
@@ -150,8 +155,8 @@ class RecipeModifiersTest {
 
   @Test
   void strictDecimalCodecRejectsLossAndPreservesOrdinaryDecimalValues() {
-    var row = new java.util.HashMap<String, Object>(
-        java.util.Map.of("target", "energy", "io", "input", "operation", "add", "value", new BigDecimal("0.100")));
+    var row = new HashMap<String, Object>(
+        Map.of("target", "energy", "io", "input", "operation", "add", "value", new BigDecimal("0.100")));
     assertEquals(0.1, RecipeModifier.CODEC.parse(JavaOps.INSTANCE, row).getOrThrow().value());
     for (String invalid : List.of("0.49999999999999999", "9007199254740993", "-1e-400", "1e-400", "1e999999999")) {
       row.put("value", new BigDecimal(invalid));
@@ -163,12 +168,12 @@ class RecipeModifiersTest {
   void onlySelectedCatalystsContributeChanceRules() {
     var choice = new IngredientArrayData.Choice(
         "chemical",
-        java.util.Optional.empty(),
-        java.util.Optional.empty(),
-        java.util.Optional.of(net.minecraft.resources.ResourceLocation.parse("test:gas")),
+        Optional.empty(),
+        Optional.empty(),
+        Optional.of(ResourceLocation.parse("test:gas")),
         100,
         0.2,
-        java.util.Optional.empty(),
+        Optional.empty(),
         List.of());
     var rules = List.of(
         new RecipeModifier(Target.CHEMICAL, Io.INPUT, Operation.ADD, -0.02, true),
@@ -183,7 +188,7 @@ class RecipeModifiersTest {
 
   @Test
   void modifierCodecPreservesDoubleNbtAndExactLongQuantityBases() {
-    var ops = net.minecraft.nbt.NbtOps.INSTANCE;
+    var ops = NbtOps.INSTANCE;
     var value = energy(Operation.ADD, -0.1);
     var saved = RecipeModifier.CODEC.encodeStart(ops, value).getOrThrow();
     assertEquals(value, RecipeModifier.CODEC.parse(ops, saved).getOrThrow());

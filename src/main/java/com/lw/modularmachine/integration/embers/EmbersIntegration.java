@@ -19,7 +19,10 @@ public final class EmbersIntegration {
   }
 
   private static void registerCapabilities(RegisterCapabilitiesEvent event) {
-    event.registerBlockEntity(EmbersCapabilities.EMBER_BLOCK_CAPABILITY, MachineRegistries.EMBER_INPUT_ENTITY.get(), (hatch, side) -> new InputCapability(hatch));
+    event.registerBlockEntity(
+        EmbersCapabilities.EMBER_BLOCK_CAPABILITY,
+        MachineRegistries.EMBER_INPUT_ENTITY.get(),
+        (hatch, side) -> new InputCapability(hatch));
   }
 
   private static final class InputCapability extends DefaultEmberCapability {
@@ -31,12 +34,12 @@ public final class EmbersIntegration {
 
     @Override
     public double getEmber() {
-      return hatch.stored() / 1_000_000.0;
+      return hatch.recipeBuffer().stored() / 1_000_000.0;
     }
 
     @Override
     public double getEmberCapacity() {
-      return hatch.capacity() / 1_000_000.0;
+      return hatch.recipeBuffer().capacity() / 1_000_000.0;
     }
 
     @Override
@@ -54,7 +57,7 @@ public final class EmbersIntegration {
       }
       long micros = BigDecimal.valueOf(Math.min(amount, getEmberCapacity())).movePointRight(6)
           .setScale(0, RoundingMode.DOWN).longValueExact();
-      return hatch.receive(micros, !doOperation) / 1_000_000.0;
+      return hatch.recipeBuffer().receive(micros, !doOperation) / 1_000_000.0;
     }
 
     @Override

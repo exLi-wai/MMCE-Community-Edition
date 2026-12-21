@@ -114,7 +114,7 @@ public final class FactoryPortableGameTests {
                 && scheduler.cursor() == 0
                 && scheduler.channels().stream().filter(row -> row.upgradeRevision() == epoch).count() == 512,
             "Exceeded shared publication allowance");
-        input.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
+        input.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
         factory.threadConfiguration().visitWindow(MachineConfig.FACTORY_THREADS_PER_TICK.get(), thread -> {
           helper.assertTrue(thread.threadId().equals("z_start"), "Did not visit waiting thread first");
           try (var search = RecipeSearch.beginFactory(factory, thread.threadId()).orElseThrow()) {
@@ -126,7 +126,7 @@ public final class FactoryPortableGameTests {
         });
         helper.assertTrue(
             factory.run("z_start").orElseThrow().recipeId().equals(recipe)
-                && input.inventory().getStackInSlot(0).isEmpty(),
+                && input.resources().inventory().getStackInSlot(0).isEmpty(),
             "Priority run not paid");
       } finally {
         MachineConfig.FACTORY_THREADS_PER_TICK.set(previous);

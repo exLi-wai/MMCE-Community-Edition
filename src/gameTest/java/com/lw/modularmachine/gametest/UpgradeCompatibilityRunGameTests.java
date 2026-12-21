@@ -60,7 +60,7 @@ public final class UpgradeCompatibilityRunGameTests {
     var input = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
     var output = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
     bus.inventory().setStackInSlot(0, new ItemStack(Items.AMETHYST_SHARD));
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     UpgradeBusGameTests.confirm(helper, factory);
     for (int attempt = 0; attempt < 20 && factory.run(THREAD).isEmpty(); attempt++) {
       factory.serverTick();
@@ -69,7 +69,7 @@ public final class UpgradeCompatibilityRunGameTests {
     helper.assertTrue(
         paid.duration() == 10
             && factory.scheduler().channels().getFirst().upgradeSnapshot().speedNumerator() == 2
-            && input.inventory().getStackInSlot(0).getCount() == 1,
+            && input.resources().inventory().getStackInSlot(0).getCount() == 1,
         "Allowed upgrade did not freeze the first paid run");
     var paidId = paid.runId();
 
@@ -96,7 +96,7 @@ public final class UpgradeCompatibilityRunGameTests {
             current.duration() == 20
                 && factory.scheduler().channels().getFirst().upgradeSnapshot().speedNumerator() == 1
                 && countIron(output) == 1
-                && input.inventory().getStackInSlot(0).isEmpty()
+                && input.resources().inventory().getStackInSlot(0).isEmpty()
                 && bus.inventory().getStackInSlot(0).getCount() == 1,
             "The next run retained an excluded upgrade or charged input incorrectly");
         awaitCompletion(helper, factory, output, 80);
@@ -123,8 +123,8 @@ public final class UpgradeCompatibilityRunGameTests {
 
   private static int countIron(MachinePortBlockEntity output) {
     int count = 0;
-    for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-      var stack = output.inventory().getStackInSlot(slot);
+    for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+      var stack = output.resources().inventory().getStackInSlot(slot);
       if (stack.is(Items.IRON_INGOT)) {
         count += stack.getCount();
       }

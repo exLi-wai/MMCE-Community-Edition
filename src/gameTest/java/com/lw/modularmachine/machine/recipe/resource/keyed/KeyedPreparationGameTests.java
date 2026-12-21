@@ -9,7 +9,7 @@ import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.blockentity.thaumaturge.EssentiaHatch;
+import com.lw.modularmachine.blockentity.thaumaturge.EssentiaComponent;
 import com.lw.modularmachine.blockentity.thaumaturge.PipeEssentiaHatch;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
@@ -107,7 +107,9 @@ public final class KeyedPreparationGameTests {
       var outputSource = RecipeExecutionTicket.captureOutputs(fixture.owner()).orElseThrow();
       var input = plan(helper, source, false);
       var output = plan(helper, outputSource, true);
-      helper.assertTrue(fixture.energy().energy().receiveEnergy(32, false) == 32, "FE fixture did not transfer");
+      helper.assertTrue(
+          fixture.energy().resources().energy().receiveEnergy(32, false) == 32,
+          "FE fixture did not transfer");
       helper.runAfterDelay(1, () -> {
         var fresh = source.refreshForPreparation().orElseThrow();
         var freshOutput = outputSource.refreshForPreparation().orElseThrow();
@@ -330,7 +332,7 @@ public final class KeyedPreparationGameTests {
   }
 
   private static void fillInput(GameTestHelper helper, PipeEssentiaHatch input) {
-    var aspect = EssentiaHatch.resolveAspect(helper.getLevel().registryAccess(), AIR);
+    var aspect = EssentiaComponent.resolveAspect(helper.getLevel().registryAccess(), AIR);
     input.request(AIR, 8, null);
     helper.assertTrue(input.insert(aspect, 8, Direction.UP, false) == 8, "Keyed fixture could not receive exact stock");
     helper.assertTrue(input.available(AIR) == 8, "Keyed fixture must expose exactly eight units");
@@ -348,8 +350,11 @@ public final class KeyedPreparationGameTests {
   }
 
   private static long outputAmount(GameTestHelper helper, PipeEssentiaHatch output) {
-    return output
-        .extract(EssentiaHatch.resolveAspect(helper.getLevel().registryAccess(), AIR), Integer.MAX_VALUE, null, true);
+    return output.extract(
+        EssentiaComponent.resolveAspect(helper.getLevel().registryAccess(), AIR),
+        Integer.MAX_VALUE,
+        null,
+        true);
   }
 
   private static void assertStock(GameTestHelper helper, Fixture fixture, long input, long output) {

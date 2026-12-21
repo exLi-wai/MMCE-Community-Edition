@@ -30,7 +30,7 @@ public final class MekanismIntegration {
         (hatch, side) -> new ILaserReceptor() {
           @Override
           public void receiveLaserEnergy(long energy) {
-            hatch.receive(energy, false);
+            hatch.recipeBuffer().receive(energy, false);
           }
 
           @Override
@@ -41,7 +41,7 @@ public final class MekanismIntegration {
     event.registerBlockEntity(
         Capabilities.CHEMICAL.block(),
         MachineRegistries.PORT_ENTITY.get(),
-        (port, side) -> port.schemaSupported()
-            && port.kind().resource() == ResourceType.CHEMICAL ? new MekanismPortHandler(port) : null);
+        (port, side) -> port.resources().schemaSupported()
+            && port.resources().kind().resource() == ResourceType.CHEMICAL ? new MekanismPortHandler(port) : null);
   }
 }

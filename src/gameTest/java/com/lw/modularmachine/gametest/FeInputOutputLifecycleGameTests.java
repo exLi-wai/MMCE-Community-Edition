@@ -42,22 +42,16 @@ public final class FeInputOutputLifecycleGameTests {
 
   @SubscribeEvent
   public static void registerEnergyIoRecipe(RegisterMachineRecipesEvent event) {
-    if (Arrays.stream(System.getProperty("neoforge.enabledGameTestNamespaces", "").split(","))
-        .map(String::trim).anyMatch("mmcece_fe_io_lifecycle"::equals)) {
-      event.add(MachineRecipeBuilder.create(RECIPE, MACHINE, 2)
-          .priority(200)
-          .parallelized(false)
-          .energyPerTick(100)
-          .energyOutputPerTick(80)
-          .itemInput(new ItemStack(Items.DIRT), 2)
-          .itemOutput(new ItemStack(Items.STONE), 1));
-      event.add(MachineRecipeBuilder.create(FACTORY_RECIPE, MACHINE, 5)
-          .priority(200)
-          .parallelized(true)
-          .energyPerTick(256)
-          .energyOutputPerTick(256)
-          .itemInput(new ItemStack(Items.DIRT), 1)
-          .itemOutput(new ItemStack(Items.IRON_INGOT), 1));
+    if (Arrays.stream(System.getProperty("neoforge.enabledGameTestNamespaces", "").split(",")).map(String::trim)
+        .anyMatch("mmcece_fe_io_lifecycle"::equals)) {
+      event.add(
+          MachineRecipeBuilder.create(RECIPE, MACHINE, 2).priority(200).parallelized(false).energyPerTick(100)
+              .energyOutputPerTick(80).itemInput(new ItemStack(Items.DIRT), 2)
+              .itemOutput(new ItemStack(Items.STONE), 1));
+      event.add(
+          MachineRecipeBuilder.create(FACTORY_RECIPE, MACHINE, 5).priority(200).parallelized(true).energyPerTick(256)
+              .energyOutputPerTick(256).itemInput(new ItemStack(Items.DIRT), 1)
+              .itemOutput(new ItemStack(Items.IRON_INGOT), 1));
     }
   }
 
@@ -84,51 +78,58 @@ public final class FeInputOutputLifecycleGameTests {
             var ticket = RecipeResourceRegressionGameTests.build(helper, true);
             var factory = (FactoryControllerBlockEntity) ticket.owner();
             var upgrades = new UpgradeSnapshot(0, 2, 1, 1, 1, 1, 1, 1);
-            factory.threadConfiguration().replaceThreads(List.of(new FactoryThreadState(
-                FACTORY_THREAD,
-                MACHINE,
-                FACTORY_RECIPE,
-                true,
-                0,
-                2,
-                0,
-                FactoryThreadState.State.IDLE,
-                FactoryThreadState.Reason.NONE,
-                0,
-                upgrades)));
+            factory.threadConfiguration().replaceThreads(
+                List.of(
+                    new FactoryThreadState(
+                        FACTORY_THREAD,
+                        MACHINE,
+                        FACTORY_RECIPE,
+                        true,
+                        0,
+                        2,
+                        0,
+                        FactoryThreadState.State.IDLE,
+                        FactoryThreadState.Reason.NONE,
+                        0,
+                        upgrades)));
 
             var origin = factory.getBlockPos();
             var energyInput = port(helper, origin.offset(-1, 1, 1));
             var energyOutput = port(helper, origin.offset(1, -1, 1));
             helper.assertTrue(
-                energyInput.energy().transferLimit() == 512 && energyOutput.energy().transferLimit() == 512,
+                energyInput.resources().energy().transferLimit() == 512
+                    && energyOutput.resources().energy().transferLimit() == 512,
                 "The normal FE hatches must expose a shared 512 FE/t limit");
-            helper.assertTrue(energyInput.energy().receiveEnergy(511, false) == 511, "Could not seed the input hatch");
+            helper.assertTrue(
+                energyInput.resources().energy().receiveEnergy(511, false) == 511,
+                "Could not seed the input hatch");
 
             var sequence = helper.startSequence();
             sequence.thenWaitUntil(() -> {
               factory.serverTick();
-              helper.assertTrue(factory.runSet(FACTORY_THREAD).runs().size() == 2,
+              helper.assertTrue(
+                  factory.runSet(FACTORY_THREAD).runs().size() == 2,
                   "The factory did not start both parallel runs");
             });
             sequence.thenWaitUntil(() -> {
               factory.serverTick();
               helper.assertTrue(
                   factory.runSet(FACTORY_THREAD).runs().stream().allMatch(run -> run.progress() == 0)
-                      && energyInput.energy().stored() == 511
-                      && energyOutput.energy().stored() == 0,
+                      && energyInput.resources().energy().stored() == 511
+                      && energyOutput.resources().energy().stored() == 0,
                   "A 511/512 FE shortfall partially advanced runs or created output energy");
             });
-            sequence.thenExecute(() -> helper.assertTrue(
-                energyInput.energy().receiveEnergy(1, false) == 1,
-                "Could not complete the exact shared input allowance"));
+            sequence.thenExecute(
+                () -> helper.assertTrue(
+                    energyInput.resources().energy().receiveEnergy(1, false) == 1,
+                    "Could not complete the exact shared input allowance"));
             sequence.thenWaitUntil(() -> {
               factory.serverTick();
               helper.assertTrue(
                   factory.runSet(FACTORY_THREAD).runs().size() == 2
                       && factory.runSet(FACTORY_THREAD).runs().stream().allMatch(run -> run.progress() == 1)
-                      && energyInput.energy().stored() == 0
-                      && energyOutput.energy().stored() == 512,
+                      && energyInput.resources().energy().stored() == 0
+                      && energyOutput.resources().energy().stored() == 512,
                   "Two 256 FE/t runs did not atomically extract 512 and independently insert 512");
             });
             sequence.thenSucceed();
@@ -153,22 +154,25 @@ public final class FeInputOutputLifecycleGameTests {
               var origin = ready.getBlockPos();
               var input = port(helper, origin.offset(-1, 1, 1));
               var output = port(helper, origin.offset(1, -1, 1));
-              input.energy().loadPreservingExcess(100);
-              output.energy().loadPreservingExcess(blockOutput ? output.energy().capacity() : 0);
+              input.resources().energy().loadPreservingExcess(100);
+              output.resources().energy()
+                  .loadPreservingExcess(blockOutput ? output.resources().energy().capacity() : 0);
               var catalog = MachineRecipeService.catalogFor(ready).orElseThrow();
               var search = RecipeSearch.begin(ready, catalog, Set.of(RECIPE.toString())).orElseThrow();
               var result = search.advance(10_000);
               var candidateIds = catalog.recipes().candidates().stream().map(candidate -> candidate.id()).toList();
               var snapshots = RecipeExecutionTicket.captureForSearch(ready).orElseThrow().ports().stream()
-                  .map(port -> port.kind() + ":" + port.selector() + ":items="
-                      + port.items().stream().map(stack -> stack.getItem() + "x" + stack.getCount()).toList())
+                  .map(
+                      port -> port.kind() + ":" + port.selector() + ":items=" + port.items().stream()
+                          .map(stack -> stack.getItem() + "x" + stack.getCount()).toList())
                   .toList();
               helper.assertTrue(
                   result.plan().isPresent() && result.plan().orElseThrow().recipe().id().equals(RECIPE.toString()),
-                  "FE recipe was not selected: status=" + result.status() + ", catalogMachine=" + catalog.machineId()
-                      + ", candidates=" + candidateIds + ", ports=" + snapshots);
+                  "FE recipe was not selected: status=" + result.status() + ", catalogMachine=" + catalog
+                      .machineId() + ", candidates=" + candidateIds + ", ports=" + snapshots);
               var plan = result.plan().orElseThrow();
-              helper.assertTrue(plan.start() == AtomicRecipeStarter.Result.STARTED, "FE input/output run did not start");
+              helper
+                  .assertTrue(plan.start() == AtomicRecipeStarter.Result.STARTED, "FE input/output run did not start");
               var started = ready.runningRecipe().orElseThrow();
               afterWorldTick(helper, started.lastProgressTick(), () -> {
                 try {
@@ -176,16 +180,16 @@ public final class FeInputOutputLifecycleGameTests {
                   if (blockOutput) {
                     helper.assertTrue(
                         ready.runningRecipe().orElseThrow().progress() == 0
-                            && input.energy().stored() == 100
-                            && output.energy().stored() == output.energy().capacity(),
+                            && input.resources().energy().stored() == 100
+                            && output.resources().energy().stored() == output.resources().energy().capacity(),
                         "Blocked FE output charged input or advanced the paid run");
                     helper.succeed();
                     return;
                   }
                   helper.assertTrue(
                       ready.runningRecipe().orElseThrow().progress() == 1
-                          && input.energy().stored() == 0
-                          && output.energy().stored() == 80,
+                          && input.resources().energy().stored() == 0
+                          && output.resources().energy().stored() == 80,
                       "Positive FE input/output were netted or did not commit independently");
                   helper.succeed();
                 } catch (RuntimeException exception) {

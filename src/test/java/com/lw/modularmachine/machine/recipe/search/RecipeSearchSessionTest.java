@@ -534,9 +534,9 @@ class RecipeSearchSessionTest {
 
   @Test
   void largeSnapshotsReachTheLastSlotAndEmptyCatalogIsAProvenNoMatch() {
-    var slots = new java.util.ArrayList<>(Collections.nCopies(8192, new ResourceSnapshot.OutputSlot<>("full", 64, 64)));
+    var slots = new ArrayList<>(Collections.nCopies(8192, new ResourceSnapshot.OutputSlot<>("full", 64, 64)));
     slots.add(new ResourceSnapshot.OutputSlot<>(null, 0, 64));
-    var inputs = new java.util.HashMap<String, Long>();
+    var inputs = new HashMap<String, Long>();
     for (int i = 0; i < 65536; i++) {
       inputs.put("unrelated" + i, 1L);
     }

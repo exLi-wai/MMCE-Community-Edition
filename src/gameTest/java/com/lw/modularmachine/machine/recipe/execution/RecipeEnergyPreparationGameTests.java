@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.blockentity.PortTestAccess;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
@@ -16,7 +18,6 @@ import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.NoSuchElementException;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -42,13 +43,14 @@ public final class RecipeEnergyPreparationGameTests {
     var initial = build(helper, factory);
     // Keep this proof-only fixture idle even when the test pack contains dirt
     // recipes.
-    port(helper, initial, PortKind.ITEM_INPUT).inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
+    port(helper, initial, PortKind.ITEM_INPUT).resources().inventory()
+        .setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
     // Initial port onLoad invalidates the construction-time structural proof.
     helper.runAfterDelay(2, () -> {
       var original = confirm(helper, initial.owner(), "Transfer setup; factory=" + factory);
       var scoped = original.forRecipePorts(ROLES);
       var energy = port(helper, original, PortKind.ENERGY_INPUT);
-      helper.assertTrue(energy.energy().receiveEnergy(64, false) == 64, "Fixture did not receive FE");
+      helper.assertTrue(energy.resources().energy().receiveEnergy(64, false) == 64, "Fixture did not receive FE");
       helper.assertTrue(
           scoped.preparationDependenciesCurrent()
               && !scoped.dependenciesCurrent()
@@ -65,8 +67,8 @@ public final class RecipeEnergyPreparationGameTests {
         helper.assertTrue(
             RecipeCommitGuard.validate(fresh)
                 && fresh.ports().stream().filter(value -> value.kind() == PortKind.ENERGY_INPUT)
-                    .allMatch(value -> value.energy() == energy.energy().stored())
-                && port(helper, fresh, PortKind.ITEM_INPUT).inventory().getStackInSlot(0).getCount() == 2,
+                    .allMatch(value -> value.energy() == energy.resources().energy().stored())
+                && port(helper, fresh, PortKind.ITEM_INPUT).resources().inventory().getStackInSlot(0).getCount() == 2,
             "Preparation must recapture current-tick FE and preserve the real input");
         next.run();
       });
@@ -77,18 +79,21 @@ public final class RecipeEnergyPreparationGameTests {
     for (boolean factory : new boolean[]{false, true}) {
       var ticket = build(helper, factory).forRecipePorts(ROLES);
       var input = port(helper, ticket, PortKind.ITEM_INPUT);
-      long revision = input.resourceRevision();
-      input.inventory().getStackInSlot(0).set(DataComponents.CUSTOM_NAME, Component.literal("changed silently"));
-      helper.assertTrue(input.resourceRevision() == revision, "Fixture did not exercise a silent component edit");
+      long revision = input.resources().resourceRevision();
+      input.resources().inventory().getStackInSlot(0)
+          .set(DataComponents.CUSTOM_NAME, Component.literal("changed silently"));
+      helper.assertTrue(
+          input.resources().resourceRevision() == revision,
+          "Fixture did not exercise a silent component edit");
       assertRejected(helper, ticket, "Changed input components");
-      input.inventory().getStackInSlot(0).remove(DataComponents.CUSTOM_NAME);
+      input.resources().inventory().getStackInSlot(0).remove(DataComponents.CUSTOM_NAME);
       helper.assertTrue(ticket.preparationDependenciesCurrent(), "Restored exact components did not match");
-      input.inventory().setStackInSlot(0, new ItemStack(Items.COARSE_DIRT, 2));
+      input.resources().inventory().setStackInSlot(0, new ItemStack(Items.COARSE_DIRT, 2));
       assertRejected(helper, ticket, "Changed input key");
       var fresh = RecipeExecutionTicket.capture(ticket.owner())
           .orElseThrow(() -> new IllegalStateException("Changed item key recapture unavailable; factory=" + factory))
           .forRecipePorts(ROLES);
-      port(helper, fresh, PortKind.ITEM_OUTPUT).inventory().setStackInSlot(0, new ItemStack(Items.STONE));
+      port(helper, fresh, PortKind.ITEM_OUTPUT).resources().inventory().setStackInSlot(0, new ItemStack(Items.STONE));
       assertRejected(helper, fresh, "Changed output contents");
     }
     helper.succeed();
@@ -101,9 +106,10 @@ public final class RecipeEnergyPreparationGameTests {
       var initial = build(helper, factory);
       var old = port(helper, initial, PortKind.ENERGY_INPUT);
       var pos = old.getBlockPos();
-      var replacement = new ConfigurableEnergyPort(pos, old.getBlockState());
+      var entity = PortTestAccess.create(pos, old.getBlockState(), ConfigurableEnergyPort::new);
+      var replacement = (ConfigurableEnergyPort) entity.resources();
       level.removeBlockEntity(pos);
-      level.setBlockEntity(replacement);
+      level.setBlockEntity(entity);
       assertRejected(helper, initial.forRecipePorts(ROLES), "Replaced energy BE");
       var ticket = confirm(helper, initial.owner(), "Replacement energy BE setup; factory=" + factory)
           .forRecipePorts(ROLES);
@@ -160,11 +166,11 @@ public final class RecipeEnergyPreparationGameTests {
    * Simulates a storage reconfiguration without relying on a content
    * notification.
    */
-  private static final class ConfigurableEnergyPort extends MachinePortBlockEntity {
+  private static final class ConfigurableEnergyPort extends ResourcePortComponent {
     private LongEnergyBuffer configured;
 
-    private ConfigurableEnergyPort(BlockPos pos, BlockState state) {
-      super(pos, state);
+    private ConfigurableEnergyPort(MachinePortBlockEntity port, BlockState state) {
+      super(port, state);
     }
 
     private void configure(long capacity, long transfer) {
@@ -172,7 +178,7 @@ public final class RecipeEnergyPreparationGameTests {
           capacity,
           transfer,
           true,
-          () -> ((ServerLevel) getLevel()).getGameTime(),
+          () -> ((ServerLevel) owner().getLevel()).getGameTime(),
           () -> {
           });
     }

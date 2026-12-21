@@ -107,7 +107,7 @@ public final class UpgradeLifecycleGameTests {
     UpgradeEvents.Listener stable = (context, upgrade) -> {
       var active = current.get();
       helper.assertTrue(
-          active.input().inventory().getStackInSlot(0).isEmpty(),
+          active.input().resources().inventory().getStackInSlot(0).isEmpty(),
           "Callback ran before input lease resolved");
       if (context.type() == UpgradeEvents.Type.STARTED) {
         helper.assertTrue(
@@ -176,9 +176,9 @@ public final class UpgradeLifecycleGameTests {
     fixture.factory().serverTick();
     helper.assertTrue(fixture.bus().upgradeCatalogValid(), "Registering event handlers did not recover source");
 
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
     var plan = plan(fixture);
-    fixture.input().inventory().setStackInSlot(0, ItemStack.EMPTY);
+    fixture.input().resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
     helper.assertTrue(
         FactoryRecipeStarter.start(fixture.factory(), THREAD, plan) != FactoryRecipeStarter.Result.STARTED
             && events.isEmpty()
@@ -186,7 +186,7 @@ public final class UpgradeLifecycleGameTests {
             && failures.get() == 0
             && fixture.factory().run(THREAD).isEmpty(),
         "Rejected single startup emitted an event or installed a run");
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
     fixture.factory().serverTick();
     helper.assertTrue(
         events.size() == 1 && healthy.size() == 1 && failures.get() == 1,
@@ -259,16 +259,16 @@ public final class UpgradeLifecycleGameTests {
         fixture.factory().scheduler().channels().getFirst().parallelLimit() == 2,
         "Parallel observer fixture did not apply upgrade");
     events.clear();
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
     var plan = plan(fixture);
     helper.assertTrue(
         FactoryParallelStarter
             .commit(fixture.factory(), THREAD, Collections.nCopies(2, plan)) != FactoryParallelStarter.Result.STARTED
-            && fixture.input().inventory().getStackInSlot(0).getCount() == 1
+            && fixture.input().resources().inventory().getStackInSlot(0).getCount() == 1
             && events.isEmpty()
             && fixture.factory().runSet(THREAD).runs().isEmpty(),
         "Rejected parallel startup consumed input or emitted notification");
-    fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     fixture.factory().serverTick();
     helper.assertTrue(
         events.size() == 1
@@ -349,8 +349,8 @@ public final class UpgradeLifecycleGameTests {
 
   private static int countIron(MachinePortBlockEntity output) {
     int total = 0;
-    for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-      var stack = output.inventory().getStackInSlot(slot);
+    for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+      var stack = output.resources().inventory().getStackInSlot(slot);
       if (stack.is(Items.IRON_INGOT)) {
         total += stack.getCount();
       }
@@ -360,8 +360,8 @@ public final class UpgradeLifecycleGameTests {
   }
 
   private static void fillOutput(Fixture fixture, ItemStack stack) {
-    for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
-      fixture.output().inventory().setStackInSlot(slot, stack.copy());
+    for (int slot = 0; slot < fixture.output().resources().inventory().getSlots(); slot++) {
+      fixture.output().resources().inventory().setStackInSlot(slot, stack.copy());
     }
   }
 

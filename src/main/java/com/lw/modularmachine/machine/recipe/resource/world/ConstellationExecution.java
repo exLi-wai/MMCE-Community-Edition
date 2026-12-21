@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.recipe.resource.world;
 
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightComponent;
 import com.lw.modularmachine.machine.recipe.resource.ConditionRecipeExecution;
 import com.lw.modularmachine.api.recipe.resource.environment.ConstellationRecipeData;
-import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.util.Mods;
@@ -22,7 +22,7 @@ public final class ConstellationExecution {
             throw new IllegalArgumentException("Constellation conditions require Astral Sorcery");
           }
           data.active().forEach(id -> {
-            if (StarlightHatch.constellation(id) == null) {
+            if (StarlightComponent.constellation(id) == null) {
               throw new IllegalArgumentException("Unknown constellation: " + id);
             }
           });

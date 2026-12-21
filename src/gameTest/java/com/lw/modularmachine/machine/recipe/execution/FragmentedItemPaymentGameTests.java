@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.blockentity.PortTestAccess;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -19,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntFunction;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
@@ -109,7 +110,7 @@ public final class FragmentedItemPaymentGameTests {
     var tag = bus.saveWithFullMetadata(registries);
     tag.getCompound("mmcece").put("items", saved.serializeNBT(registries));
     bus.loadWithComponents(tag, registries);
-    helper.assertValueEqual(bus.inventory().getSlots(), SLOTS, "All occupied physical slots restored");
+    helper.assertValueEqual(bus.resources().inventory().getSlots(), SLOTS, "All occupied physical slots restored");
     var ticket = RecipeExecutionTicket.capture(owner).orElseThrow();
     var recipe = MachineRecipeCompiler.compile(
         MachineRecipeBuilder.create(ID, owner.structureMachineId(), 10)
@@ -217,11 +218,11 @@ public final class FragmentedItemPaymentGameTests {
     helper.succeed();
   }
 
-  private static final class CountingBus extends MachinePortBlockEntity {
+  private static final class CountingBus extends ResourcePortComponent {
     int inventoryReads;
 
-    CountingBus(BlockPos pos, BlockState state) {
-      super(pos, state);
+    CountingBus(MachinePortBlockEntity port, BlockState state) {
+      super(port, state);
     }
 
     @Override
@@ -259,13 +260,16 @@ public final class FragmentedItemPaymentGameTests {
                 new UpgradeSnapshot(0, 2, 1, 1, 1, 1, 1, 1))));
     var level = helper.getLevel();
     var pos = factory.structurePosition().offset(-1, 0, 1);
-    var bus = new CountingBus(pos, level.getBlockState(pos));
+    var bus = PortTestAccess.create(pos, level.getBlockState(pos), CountingBus::new);
     level.removeBlockEntity(pos);
     level.setBlockEntity(bus);
     for (int i = 0; i < 200 && RecipeExecutionTicket.capture(factory).isEmpty(); i++) {
       StructureService.advance(level, 512, 64, 50_000_000L);
     }
-    return new LockedFixture(factory, bus, MachineRecipeService.catalogFor(factory).orElseThrow());
+    return new LockedFixture(
+        factory,
+        (CountingBus) bus.resources(),
+        MachineRecipeService.catalogFor(factory).orElseThrow());
   }
 
   @GameTest(template = "empty16")
@@ -282,12 +286,12 @@ public final class FragmentedItemPaymentGameTests {
     var tag = output.saveWithFullMetadata(registries);
     tag.getCompound("mmcece").put("items", saved.serializeNBT(registries));
     output.loadWithComponents(tag, registries);
-    helper.assertValueEqual(output.inventory().getSlots(), SLOTS, "All occupied output slots retained");
+    helper.assertValueEqual(output.resources().inventory().getSlots(), SLOTS, "All occupied output slots retained");
     var search = RecipeSearch.beginFactory(f.factory(), THREAD, f.catalog(), Set.of(CAPACITY.toString())).orElseThrow();
     var plan = search.advance(65536).plan().orElseThrow();
     int control = CapacityMarker.comparisons;
     helper.assertTrue(
-        plan.recipe().outputs().getFirst().key().matches(output.inventory().getStackInSlot(0))
+        plan.recipe().outputs().getFirst().key().matches(output.resources().inventory().getStackInSlot(0))
             && CapacityMarker.comparisons > control,
         "The probe observes matching a stored output stack");
     var capacity = plan.prepareOutputLimit(0);
@@ -312,9 +316,12 @@ public final class FragmentedItemPaymentGameTests {
         CapacityMarker.comparisons - before,
         0,
         "Repeated capacity lookups re-compared occupied output slots");
-    long revision = output.resourceRevision();
-    output.inventory().getStackInSlot(0).grow(2);
-    helper.assertValueEqual(output.resourceRevision(), revision, "In-place output change retains the revision");
+    long revision = output.resources().resourceRevision();
+    output.resources().inventory().getStackInSlot(0).grow(2);
+    helper.assertValueEqual(
+        output.resources().resourceRevision(),
+        revision,
+        "In-place output change retains the revision");
     helper.assertValueEqual(
         FactoryParallelStarter.commit(f.factory(), THREAD, plan, 2, 65536),
         FactoryParallelStarter.Result.STALE,
@@ -329,9 +336,9 @@ public final class FragmentedItemPaymentGameTests {
     var saved = new ItemStackHandler(SLOTS);
     saved.setStackInSlot(paymentSlot == 0 ? SLOTS - 1 : 0, new ItemStack(Items.COBBLESTONE));
     saved.setStackInSlot(paymentSlot, new ItemStack(Items.DIRT, 8));
-    var tag = bus.saveWithFullMetadata(registries);
+    var tag = bus.owner().saveWithFullMetadata(registries);
     tag.getCompound("mmcece").put("items", saved.serializeNBT(registries));
-    bus.loadWithComponents(tag, registries);
+    bus.owner().loadWithComponents(tag, registries);
     helper.assertValueEqual(bus.inventory().getSlots(), SLOTS, "Sparse bus retains all 1024 physical slots");
   }
 
@@ -592,7 +599,7 @@ public final class FragmentedItemPaymentGameTests {
   private static void assertFullInput(GameTestHelper helper, MachinePortBlockEntity bus) {
     for (int slot = 0; slot < SLOTS; slot++) {
       helper.assertValueEqual(
-          bus.inventory().getStackInSlot(slot).getCount(),
+          bus.resources().inventory().getStackInSlot(slot).getCount(),
           1,
           "Planning retained stock in slot " + slot);
     }

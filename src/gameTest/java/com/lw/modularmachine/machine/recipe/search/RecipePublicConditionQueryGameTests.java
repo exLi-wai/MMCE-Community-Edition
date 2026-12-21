@@ -47,7 +47,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 
-/** Public registration, physical capture and the production rank cursor share one proof. */
+/**
+ * Public registration, physical capture and the production rank cursor share
+ * one proof.
+ */
 @EventBusSubscriber(modid = "mmcece")
 @GameTestHolder("mmcece_i2_public_search_conditions")
 @PrefixGameTestTemplate(false)
@@ -57,13 +60,14 @@ public final class RecipePublicConditionQueryGameTests {
   private static final ResourceLocation MACHINE = ResourceLocation.parse("mmcece:test_recipe_resources");
   private static final ResourceLocation HYDROGEN = ResourceLocation.parse("mekanism:hydrogen");
   private static final ItemInputMatcher ITEM = new ItemInputMatcher.ItemId(ResourceLocation.parse("minecraft:brick"));
-  private static final RecipeSearchCondition A = new RecipeSearchCondition.Item(new RecipeSearchBinding.ItemGroup("", ITEM));
-  private static final RecipeSearchCondition F = new RecipeSearchCondition.Fluid(new RecipeSearchBinding.FluidGroup(
-      "", List.of(ResourceLocation.parse("minecraft:water"))));
-  private static final RecipeSearchCondition C = new RecipeSearchCondition.Chemical(new RecipeSearchBinding.ChemicalGroup(
-      "", List.of(HYDROGEN)));
-  private static final RecipeSearchCondition E = new RecipeSearchCondition.EnergyPort(new RecipeSearchBinding.EnergyPort(
-      RecipeModifier.Io.INPUT, ""));
+  private static final RecipeSearchCondition A = new RecipeSearchCondition.Item(
+      new RecipeSearchBinding.ItemGroup("", ITEM));
+  private static final RecipeSearchCondition F = new RecipeSearchCondition.Fluid(
+      new RecipeSearchBinding.FluidGroup("", List.of(ResourceLocation.parse("minecraft:water"))));
+  private static final RecipeSearchCondition C = new RecipeSearchCondition.Chemical(
+      new RecipeSearchBinding.ChemicalGroup("", List.of(HYDROGEN)));
+  private static final RecipeSearchCondition E = new RecipeSearchCondition.EnergyPort(
+      new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, ""));
   private static boolean registered;
 
   private RecipePublicConditionQueryGameTests() {
@@ -71,13 +75,12 @@ public final class RecipePublicConditionQueryGameTests {
 
   @SubscribeEvent
   public static void register(RegisterMachineRecipesEvent event) {
-    if (!List.of(System.getProperty("neoforge.enabledGameTestNamespaces", "").split(","))
-        .contains(NAMESPACE)) {
+    if (!List.of(System.getProperty("neoforge.enabledGameTestNamespaces", "").split(",")).contains(NAMESPACE)) {
       return;
     }
-    event.add(MachineRecipeBuilder.create(ResourceLocation.parse(id("restart_or")), MACHINE, 5)
-        .itemInput(new ItemStack(Items.DIRT), 1)
-        .itemOutput(new ItemStack(Items.STONE), 1));
+    event.add(
+        MachineRecipeBuilder.create(ResourceLocation.parse(id("restart_or")), MACHINE, 5)
+            .itemInput(new ItemStack(Items.DIRT), 1).itemOutput(new ItemStack(Items.STONE), 1));
     if (registered) {
       return;
     }
@@ -86,18 +89,25 @@ public final class RecipePublicConditionQueryGameTests {
         RecipeSearchExtensionContract.MatcherSemantics.AND,
         RecipeSearchExtensionContract.Proof.SOUND,
         resources,
-        List.of(new RecipeSearchExtensionContract.ResourcePresence(ResourceType.ITEM),
+        List.of(
+            new RecipeSearchExtensionContract.ResourcePresence(ResourceType.ITEM),
             new RecipeSearchExtensionContract.ResourcePresence(ResourceType.FLUID),
             new RecipeSearchExtensionContract.ResourcePresence(ResourceType.CHEMICAL),
-            new RecipeSearchExtensionContract.ItemMatcherLanguage(Set.of(RecipeSearchExtensionContract.MatcherKind.ITEM)),
+            new RecipeSearchExtensionContract.ItemMatcherLanguage(
+                Set.of(RecipeSearchExtensionContract.MatcherKind.ITEM)),
             new RecipeSearchExtensionContract.FluidIdentityLanguage(),
             new RecipeSearchExtensionContract.ChemicalIdentityLanguage(),
             new RecipeSearchExtensionContract.EnergyPortLanguage()),
         Set.of(RecipeSearchExtensionContract.MatcherSemantics.AND, RecipeSearchExtensionContract.MatcherSemantics.OR));
     for (String extension : List.of("primary", "secondary")) {
-      RecipeSearchExtensions.register(new RecipeSearchExtensionId<>(
-          ResourceLocation.fromNamespaceAndPath(RECIPE_NAMESPACE, extension), Codec.STRING, resources, contract),
-          extension, (recipe, declaration) -> {
+      RecipeSearchExtensions.register(
+          new RecipeSearchExtensionId<>(
+              ResourceLocation.fromNamespaceAndPath(RECIPE_NAMESPACE, extension),
+              Codec.STRING,
+              resources,
+              contract),
+          extension,
+          (recipe, declaration) -> {
             if (!recipe.getNamespace().equals(RECIPE_NAMESPACE)) {
               return Optional.empty();
             }
@@ -119,14 +129,18 @@ public final class RecipePublicConditionQueryGameTests {
         new RecipeResourceRequirements.RequiredPort(PortKind.CHEMICAL_INPUT, "public_chemical"),
         new RecipeResourceRequirements.RequiredPort(PortKind.ENERGY_INPUT, "public_energy_in"),
         new RecipeResourceRequirements.RequiredPort(PortKind.ENERGY_OUTPUT, "public_energy_out"));
-    helper.assertTrue(compilation.providerPorts().get(id("roles")).equals(expected),
+    helper.assertTrue(
+        compilation.providerPorts().get(id("roles")).equals(expected),
         "Accepted provider bindings lost a resource role, energy direction or exact selector");
     var candidate = catalog.recipes().candidate(id("fluid")).orElseThrow();
     var narrowed = catalog.ticketForRecipe(ticket, candidate, null);
-    helper.assertTrue(!narrowed.ports().isEmpty()
-        && narrowed.ports().stream().allMatch(port -> port.kind() == PortKind.FLUID_INPUT && port.selector().isEmpty()),
+    helper.assertTrue(
+        !narrowed.ports().isEmpty()
+            && narrowed.ports().stream()
+                .allMatch(port -> port.kind() == PortKind.FLUID_INPUT && port.selector().isEmpty()),
         "Provider-only fluid input was dropped or unrelated native roles survived candidate narrowing");
-    var missing = catalog.ticketForRecipe(ticket, catalog.recipes().candidate(id("missing_energy")).orElseThrow(), null);
+    var missing = catalog
+        .ticketForRecipe(ticket, catalog.recipes().candidate(id("missing_energy")).orElseThrow(), null);
     helper.assertTrue(missing.ports().isEmpty(), "A provider selector matched an unmarked energy input");
     helper.assertTrue(catalog.supportsLockedRestart(), "A typed immutable provider disabled all locked restarts");
     helper.succeed();
@@ -138,35 +152,54 @@ public final class RecipePublicConditionQueryGameTests {
     var factory = (FactoryControllerBlockEntity) ticket.owner();
     var recipe = ResourceLocation.parse(id("restart_or"));
     String thread = "main";
-    factory.threadConfiguration().replaceThreads(List.of(new FactoryThreadState(
-        thread, MACHINE, recipe, true, 0, 2, 0, FactoryThreadState.State.IDLE, FactoryThreadState.Reason.NONE,
-        0, new UpgradeSnapshot(0, 2, 1, 1, 1, 1, 1, 1))));
-    var inputImage = ticket.ports().stream().filter(port -> port.kind() == PortKind.ITEM_INPUT).findFirst().orElseThrow();
+    factory.threadConfiguration().replaceThreads(
+        List.of(
+            new FactoryThreadState(
+                thread,
+                MACHINE,
+                recipe,
+                true,
+                0,
+                2,
+                0,
+                FactoryThreadState.State.IDLE,
+                FactoryThreadState.Reason.NONE,
+                0,
+                new UpgradeSnapshot(0, 2, 1, 1, 1, 1, 1, 1))));
+    var inputImage = ticket.ports().stream().filter(port -> port.kind() == PortKind.ITEM_INPUT).findFirst()
+        .orElseThrow();
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(inputImage.position());
-    helper.assertTrue(input.inventory().getSlots() >= 2, "The native and provider input fixture requires two slots");
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
-    input.inventory().setStackInSlot(1, new ItemStack(Items.BRICK));
+    helper.assertTrue(
+        input.resources().inventory().getSlots() >= 2,
+        "The native and provider input fixture requires two slots");
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    input.resources().inventory().setStackInSlot(1, new ItemStack(Items.BRICK));
     var catalog = MachineRecipeService.catalogFor(factory).orElseThrow();
     RecipeSearch.LockedRestart hint;
     try (var cold = RecipeSearch.beginFactory(factory, thread, catalog, Set.of(recipe.toString())).orElseThrow()) {
-      helper.assertTrue(resumeSearch(helper, cold).plan().isPresent(), "Cold provider OR did not observe the item branch");
+      helper.assertTrue(
+          resumeSearch(helper, cold).plan().isPresent(),
+          "Cold provider OR did not observe the item branch");
       hint = cold.lockedRestart(recipe.toString(), factory.threadConfiguration().revision());
       helper.assertTrue(hint != null, "Typed provider OR did not retain its locked candidate hint");
     }
     try (var hot = RecipeSearch.beginFactory(factory, thread, catalog, Set.of(recipe.toString()), hint).orElseThrow()) {
-      helper.assertTrue(resumeSearch(helper, hot).plan().isPresent(),
+      helper.assertTrue(
+          resumeSearch(helper, hot).plan().isPresent(),
           "Locked item capture omitted a provider-only matcher that is still present");
     }
-    input.inventory().setStackInSlot(1, ItemStack.EMPTY);
+    input.resources().inventory().setStackInSlot(1, ItemStack.EMPTY);
     try (var hot = RecipeSearch.beginFactory(factory, thread, catalog, Set.of(recipe.toString()), hint).orElseThrow()) {
       var result = resumeSearch(helper, hot);
-      helper.assertTrue(result.status() == RecipePlanner.Status.NO_MATCH && result.plan().isEmpty(),
+      helper.assertTrue(
+          result.status() == RecipePlanner.Status.NO_MATCH && result.plan().isEmpty(),
           "Locked restart bypassed the original cross-resource OR when both branches were absent");
     }
-    helper.assertTrue(factory.run(thread).isEmpty()
-        && input.inventory().getStackInSlot(0).is(Items.DIRT)
-        && input.inventory().getStackInSlot(0).getCount() == 2
-        && input.inventory().getStackInSlot(1).isEmpty(),
+    helper.assertTrue(
+        factory.run(thread).isEmpty()
+            && input.resources().inventory().getStackInSlot(0).is(Items.DIRT)
+            && input.resources().inventory().getStackInSlot(0).getCount() == 2
+            && input.resources().inventory().getStackInSlot(1).isEmpty(),
         "Read-only provider rechecks installed a paid run or changed input stock");
     helper.succeed();
   }
@@ -177,7 +210,8 @@ public final class RecipePublicConditionQueryGameTests {
       result = search.advance(1);
       helper.assertTrue(result.workUsed() <= 1, "Locked provider proof exceeded the original owner work slice");
     }
-    helper.assertTrue(result.status() != RecipePlanner.Status.BUDGET_EXHAUSTED,
+    helper.assertTrue(
+        result.status() != RecipePlanner.Status.BUDGET_EXHAUSTED,
         "Locked provider proof failed to resume within the fixture work ceiling");
     return result;
   }
@@ -196,7 +230,8 @@ public final class RecipePublicConditionQueryGameTests {
     var chemical = catalog.captureForRecipe(id("chemical"), ticket, resources);
     var energy = catalog.captureForRecipe(id("energy"), ticket, resources);
     var missingEnergy = catalog.captureForRecipe(id("missing_energy"), ticket, resources);
-    helper.assertTrue(fluid.size() == 1 && chemical.size() == 1 && energy.size() == 1,
+    helper.assertTrue(
+        fluid.size() == 1 && chemical.size() == 1 && energy.size() == 1,
         "Public-only resource conditions were omitted from locked physical capture");
     assertSelected(helper, catalog, items, fluid, "fluid", false);
     assertSelected(helper, catalog, items, chemical, "chemical", false);
@@ -205,11 +240,12 @@ public final class RecipePublicConditionQueryGameTests {
 
     var hatch = ticket.ports().stream().filter(port -> port.kind() == PortKind.FLUID_INPUT).findFirst().orElseThrow();
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(hatch.position());
-    input.fluidTank().setFluid(new FluidStack(Fluids.WATER, 1));
+    input.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 1));
     var fresh = RecipeExecutionTicket.capture(ticket.owner()).orElseThrow();
     var refreshed = new RecipeSearchResources(catalog);
     assertSelected(helper, catalog, Map.of(), catalog.captureForRecipe(id("fluid"), fresh, refreshed), "fluid", true);
-    helper.assertTrue(input.fluidTank().getFluidAmount() == 1,
+    helper.assertTrue(
+        input.resources().fluidTank().getFluidAmount() == 1,
         "Necessary-condition capture consumed fluid or granted payment authority");
 
     var unbootstrappedEnergy = catalog.captureForRecipe(id("missing_energy"), fresh, refreshed);
@@ -219,27 +255,41 @@ public final class RecipePublicConditionQueryGameTests {
 
   @GameTest(template = "empty16")
   public static void oneWorkCatalogQueryMatchesNaiveFullBooleanProofAcrossResources(GameTestHelper helper) {
-    var catalog = catalog(List.of("all", "cross_or", "split", "item_fluid", "item", "fluid", "chemical",
-        "energy", "neutral", "independent"));
+    var catalog = catalog(
+        List.of(
+            "all",
+            "cross_or",
+            "split",
+            "item_fluid",
+            "item",
+            "fluid",
+            "chemical",
+            "energy",
+            "neutral",
+            "independent"));
     var recipes = catalog.recipes();
     var ids = recipes.candidates().stream().map(RecipeCandidate::id).toList();
-    var fluids = FluidRecipeIndex.withBoundClauses(ids, ignored -> List.of(), ignored -> RecipeSelectors.NONE,
-        catalog::fluidSearchBindings);
+    var fluids = FluidRecipeIndex
+        .withBoundClauses(ids, ignored -> List.of(), ignored -> RecipeSelectors.NONE, catalog::fluidSearchBindings);
     var chemicals = ChemicalRecipeIndex.withBoundClauses(ids, Map.of(), catalog::chemicalSearchBindings);
     var energy = EnergyRecipeIndex.withBoundClauses(ids, catalog::energySearchBindings);
     for (int mask = 0; mask < 16; mask++) {
-      var itemValues = (mask & 1) == 0 ? Map.<ItemResourceKey, Long>of()
-          : Map.of(ItemResourceKey.ofMatcher(ITEM, ""), 1L);
+      var itemValues = (mask & 1) == 0 ? Map.<ItemResourceKey, Long>of() : Map
+          .of(ItemResourceKey.ofMatcher(ITEM, ""), 1L);
       var queries = List.<ResourceInputQuery>of(
           // The catalog supplies the same public Item proof through candidateQuery.
-          new RequiredInputQuery<>(fluids.inputs(), (mask & 2) == 0 ? Set.<FluidRecipeIndex.Key>of()
-              : Set.of(new FluidRecipeIndex.Key(Fluids.WATER, "")))
+          new RequiredInputQuery<>(
+              fluids.inputs(),
+              (mask & 2) == 0 ? Set.<FluidRecipeIndex.Key>of() : Set.of(new FluidRecipeIndex.Key(Fluids.WATER, "")))
               .withLeafKeys(RecipeConditionLeafKeys.fluids(catalog.conditionLeaves(ResourceType.FLUID))),
-          new RequiredInputQuery<>(chemicals.inputs(), (mask & 4) == 0 ? Set.<ChemicalResourceKey>of()
-              : Set.of(new ChemicalResourceKey(HYDROGEN, "")))
+          new RequiredInputQuery<>(
+              chemicals.inputs(),
+              (mask & 4) == 0 ? Set.<ChemicalResourceKey>of() : Set.of(new ChemicalResourceKey(HYDROGEN, "")))
               .withLeafKeys(RecipeConditionLeafKeys.chemicals(catalog.conditionLeaves(ResourceType.CHEMICAL))),
-          new RequiredInputQuery<>(energy.inputs(), (mask & 8) == 0 ? Set.<RecipeSearchBinding.EnergyPort>of()
-              : Set.of(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, "")))
+          new RequiredInputQuery<>(
+              energy.inputs(),
+              (mask & 8) == 0 ? Set.<RecipeSearchBinding.EnergyPort>of() : Set
+                  .of(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, "")))
               .withLeafKeys(RecipeConditionLeafKeys.energy(catalog.conditionLeaves(ResourceType.ENERGY))));
       for (int mode = 0; mode < 3; mode++) {
         Set<String> allowed = mode == 1 ? Set.of(id("all"), id("fluid"), id("neutral"), id("split")) : null;
@@ -256,15 +306,16 @@ public final class RecipePublicConditionQueryGameTests {
         var expected = new ArrayList<String>();
         for (int rank = 0; rank < rankLimit; rank++) {
           var recipe = recipes.candidates().get(rank);
-          if ((allowed == null || allowed.contains(recipe.id())) && !rejected.get(rank)
+          if ((allowed == null || allowed.contains(recipe.id()))
+              && !rejected.get(rank)
               && reference(recipe.id(), mask)) {
             expected.add(recipe.id());
           }
         }
         var actual = query.candidates().stream().map(RecipeCandidate::id).toList();
-        helper.assertTrue(actual.equals(expected),
-            "Catalog query disagreed with naive full Boolean proof at snapshot " + mask + ", mode " + mode
-                + ": expected=" + expected + ", actual=" + actual);
+        helper.assertTrue(
+            actual.equals(expected),
+            "Catalog query disagreed with naive full Boolean proof at snapshot " + mask + ", mode " + mode + ": expected=" + expected + ", actual=" + actual);
       }
     }
     helper.succeed();
@@ -278,18 +329,21 @@ public final class RecipePublicConditionQueryGameTests {
     assertPhysical(helper, catalog, ticket, "cross_or", false);
     var port = ticket.ports().stream().filter(value -> value.kind() == PortKind.ITEM_INPUT).findFirst().orElseThrow();
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(port.position());
-    input.inventory().setStackInSlot(0, new ItemStack(Items.BRICK));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.BRICK));
     var fresh = RecipeExecutionTicket.capture(ticket.owner()).orElseThrow();
     assertPhysical(helper, catalog, fresh, "item_fluid", true);
     assertPhysical(helper, catalog, fresh, "cross_or", false);
     assertPhysical(helper, catalog, fresh, "split", true);
     assertPhysical(helper, catalog, fresh, "independent", true);
-    var fluidPort = fresh.ports().stream().filter(value -> value.kind() == PortKind.FLUID_INPUT).findFirst().orElseThrow();
+    var fluidPort = fresh.ports().stream().filter(value -> value.kind() == PortKind.FLUID_INPUT).findFirst()
+        .orElseThrow();
     var fluidInput = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(fluidPort.position());
-    fluidInput.fluidTank().setFluid(new FluidStack(Fluids.WATER, 1));
+    fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 1));
     var finalTicket = RecipeExecutionTicket.capture(ticket.owner()).orElseThrow();
     assertPhysical(helper, catalog, finalTicket, "cross_or", true);
-    helper.assertTrue(input.inventory().getStackInSlot(0).getCount() == 1 && fluidInput.fluidTank().getFluidAmount() == 1,
+    helper.assertTrue(
+        input.resources().inventory().getStackInSlot(0).getCount() == 1
+            && fluidInput.resources().fluidTank().getFluidAmount() == 1,
         "Cross-resource necessary conditions acquired or consumed actual stock");
     helper.succeed();
   }
@@ -307,8 +361,8 @@ public final class RecipePublicConditionQueryGameTests {
   public static void partialCapturedProofMatchesEveryPossibleCompletionOfUnknownResources(GameTestHelper helper) {
     var catalog = catalog(List.of("cross_or", "split", "independent"));
     var ids = catalog.recipes().candidates().stream().map(RecipeCandidate::id).toList();
-    var fluids = FluidRecipeIndex.withBoundClauses(ids, ignored -> List.of(), ignored -> RecipeSelectors.NONE,
-        catalog::fluidSearchBindings);
+    var fluids = FluidRecipeIndex
+        .withBoundClauses(ids, ignored -> List.of(), ignored -> RecipeSelectors.NONE, catalog::fluidSearchBindings);
     var chemicals = ChemicalRecipeIndex.withBoundClauses(ids, Map.of(), catalog::chemicalSearchBindings);
     var energy = EnergyRecipeIndex.withBoundClauses(ids, catalog::energySearchBindings);
     for (int known = 1; known < 16; known += 2) {
@@ -318,25 +372,37 @@ public final class RecipePublicConditionQueryGameTests {
         }
         var captures = new ArrayList<RecipeSearchResource.Captured>();
         if ((known & 2) != 0) {
-          captures.add(capture(new RequiredInputQuery<>(fluids.inputs(), (values & 2) == 0
-              ? Set.<FluidRecipeIndex.Key>of() : Set.of(new FluidRecipeIndex.Key(Fluids.WATER, "")))
-              .withLeafKeys(RecipeConditionLeafKeys.fluids(catalog.conditionLeaves(ResourceType.FLUID)))));
+          captures.add(
+              capture(
+                  new RequiredInputQuery<>(
+                      fluids.inputs(),
+                      (values & 2) == 0 ? Set.<FluidRecipeIndex.Key>of() : Set
+                          .of(new FluidRecipeIndex.Key(Fluids.WATER, "")))
+                      .withLeafKeys(RecipeConditionLeafKeys.fluids(catalog.conditionLeaves(ResourceType.FLUID)))));
         }
         if ((known & 4) != 0) {
-          captures.add(capture(new RequiredInputQuery<>(chemicals.inputs(), (values & 4) == 0
-              ? Set.<ChemicalResourceKey>of() : Set.of(new ChemicalResourceKey(HYDROGEN, "")))
-              .withLeafKeys(RecipeConditionLeafKeys.chemicals(catalog.conditionLeaves(ResourceType.CHEMICAL)))));
+          captures.add(
+              capture(
+                  new RequiredInputQuery<>(
+                      chemicals.inputs(),
+                      (values & 4) == 0 ? Set.<ChemicalResourceKey>of() : Set.of(new ChemicalResourceKey(HYDROGEN, "")))
+                      .withLeafKeys(
+                          RecipeConditionLeafKeys.chemicals(catalog.conditionLeaves(ResourceType.CHEMICAL)))));
         }
         if ((known & 8) != 0) {
-          captures.add(capture(new RequiredInputQuery<>(energy.inputs(), (values & 8) == 0
-              ? Set.<RecipeSearchBinding.EnergyPort>of()
-              : Set.of(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, "")))
-              .withLeafKeys(RecipeConditionLeafKeys.energy(catalog.conditionLeaves(ResourceType.ENERGY)))));
+          captures.add(
+              capture(
+                  new RequiredInputQuery<>(
+                      energy.inputs(),
+                      (values & 8) == 0 ? Set.<RecipeSearchBinding.EnergyPort>of() : Set
+                          .of(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, "")))
+                      .withLeafKeys(RecipeConditionLeafKeys.energy(catalog.conditionLeaves(ResourceType.ENERGY)))));
         }
-        var itemValues = (values & 1) == 0 ? Map.<ItemResourceKey, Long>of()
-            : Map.of(ItemResourceKey.ofMatcher(ITEM, ""), 1L);
+        var itemValues = (values & 1) == 0 ? Map.<ItemResourceKey, Long>of() : Map
+            .of(ItemResourceKey.ofMatcher(ITEM, ""), 1L);
         var query = catalog.candidateQuery(itemValues, captures, catalog.candidateFilter(null), ids.size(), null);
-        helper.assertTrue(query.advance(0) == 0 && !query.complete(),
+        helper.assertTrue(
+            query.advance(0) == 0 && !query.complete(),
             "Zero work must retain the partial proof as pending");
         boolean pendingReadRejected = false;
         try {
@@ -355,9 +421,9 @@ public final class RecipePublicConditionQueryGameTests {
             }
           }
         }
-        helper.assertTrue(query.candidates().stream().map(RecipeCandidate::id).toList().equals(expected),
-            "Partial evidence rejected a possible completion or retained a disproven branch: known="
-                + known + ", values=" + values);
+        helper.assertTrue(
+            query.candidates().stream().map(RecipeCandidate::id).toList().equals(expected),
+            "Partial evidence rejected a possible completion or retained a disproven branch: known=" + known + ", values=" + values);
       }
     }
     helper.succeed();
@@ -369,7 +435,13 @@ public final class RecipePublicConditionQueryGameTests {
     while (!group.complete()) {
       helper.assertTrue(group.advance(1) <= 1, "Cross-resource item capture exceeded its owner work slice");
     }
-    assertSelected(helper, catalog, group.snapshot().inputs(), catalog.captureForRecipe(id(path), ticket, resources), path, expected);
+    assertSelected(
+        helper,
+        catalog,
+        group.snapshot().inputs(),
+        catalog.captureForRecipe(id(path), ticket, resources),
+        path,
+        expected);
   }
 
   private static RecipeSearchResource.Captured capture(ResourceInputQuery query) {
@@ -387,10 +459,11 @@ public final class RecipePublicConditionQueryGameTests {
   }
 
   private static void assertSelected(GameTestHelper helper, RecipeCatalog catalog, Map<ItemResourceKey, Long> items, List<RecipeSearchResource.Captured> resources, String path, boolean expected) {
-    var query = catalog.candidateQuery(items, resources, catalog.candidateFilter(Set.of(id(path))),
-        catalog.recipes().size(), null);
+    var query = catalog
+        .candidateQuery(items, resources, catalog.candidateFilter(Set.of(id(path))), catalog.recipes().size(), null);
     finish(helper, query);
-    helper.assertTrue(!query.candidates().isEmpty() == expected,
+    helper.assertTrue(
+        !query.candidates().isEmpty() == expected,
         "Public-only " + path + " condition did not use its physical captured query");
   }
 
@@ -419,23 +492,30 @@ public final class RecipePublicConditionQueryGameTests {
     }
     return switch (path) {
       case "all" -> RecipeSearchCondition.all(List.of(A, F, C, E));
-      case "cross_or" -> RecipeSearchCondition.any(List.of(
-          RecipeSearchCondition.all(List.of(A, F)), RecipeSearchCondition.all(List.of(C, E))));
-      case "split" -> RecipeSearchCondition.all(List.of(
-          RecipeSearchCondition.any(List.of(A, C)), RecipeSearchCondition.any(List.of(F, E))));
+      case "cross_or" -> RecipeSearchCondition
+          .any(List.of(RecipeSearchCondition.all(List.of(A, F)), RecipeSearchCondition.all(List.of(C, E))));
+      case "split" -> RecipeSearchCondition
+          .all(List.of(RecipeSearchCondition.any(List.of(A, C)), RecipeSearchCondition.any(List.of(F, E))));
       case "item_fluid", "independent", "restart_or" -> RecipeSearchCondition.any(List.of(A, F));
-      case "roles" -> RecipeSearchCondition.all(List.of(
-          new RecipeSearchCondition.Item(new RecipeSearchBinding.ItemGroup("public_item", ITEM)),
-          new RecipeSearchCondition.Fluid(new RecipeSearchBinding.FluidGroup("public_fluid", List.of(ResourceLocation.parse("minecraft:water")))),
-          new RecipeSearchCondition.Chemical(new RecipeSearchBinding.ChemicalGroup("public_chemical", List.of(HYDROGEN))),
-          new RecipeSearchCondition.EnergyPort(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, "public_energy_in")),
-          new RecipeSearchCondition.EnergyPort(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.OUTPUT, "public_energy_out"))));
+      case "roles" -> RecipeSearchCondition.all(
+          List.of(
+              new RecipeSearchCondition.Item(new RecipeSearchBinding.ItemGroup("public_item", ITEM)),
+              new RecipeSearchCondition.Fluid(
+                  new RecipeSearchBinding.FluidGroup(
+                      "public_fluid",
+                      List.of(ResourceLocation.parse("minecraft:water")))),
+              new RecipeSearchCondition.Chemical(
+                  new RecipeSearchBinding.ChemicalGroup("public_chemical", List.of(HYDROGEN))),
+              new RecipeSearchCondition.EnergyPort(
+                  new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, "public_energy_in")),
+              new RecipeSearchCondition.EnergyPort(
+                  new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.OUTPUT, "public_energy_out"))));
       case "item" -> A;
       case "fluid" -> F;
       case "chemical" -> C;
       case "energy" -> E;
-      case "missing_energy" -> new RecipeSearchCondition.EnergyPort(new RecipeSearchBinding.EnergyPort(
-          RecipeModifier.Io.INPUT, "public_missing"));
+      case "missing_energy" -> new RecipeSearchCondition.EnergyPort(
+          new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, "public_missing"));
       case "neutral" -> RecipeSearchCondition.all(List.of());
       default -> null;
     };

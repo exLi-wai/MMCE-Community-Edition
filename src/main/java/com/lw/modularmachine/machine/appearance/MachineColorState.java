@@ -5,6 +5,7 @@ import com.lw.modularmachine.api.component.MachineColorable;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import net.minecraft.nbt.CompoundTag;
+import java.util.Objects;
 
 /**
  * A component can have an explicit color even when it matches the configured
@@ -24,7 +25,7 @@ public final class MachineColorState implements BlockEntityVisualState {
 
   public <T extends BlockEntity & MachineColorable> MachineColorState(T owner, Runnable afterChange) {
     this.owner = owner;
-    this.afterChange = java.util.Objects.requireNonNull(afterChange);
+    this.afterChange = Objects.requireNonNull(afterChange);
   }
 
   public MachineColorable.Tint tint() {

@@ -75,9 +75,10 @@ public final class NetworkDeviceTooltipProvider implements IBlockComponentProvid
     }
     Status status;
     if (entity instanceof NetworkPortBlockEntity port) {
-      if (!port.schemaSupported()
+      if (!port.resources().schemaSupported()
           || !MachineNetworkPlatform.available()
-          || port.kind().resource() == ResourceType.CHEMICAL && !MachineNetworkPlatform.chemicalAvailable()) {
+          || port.resources().kind().resource() == ResourceType.CHEMICAL
+              && !MachineNetworkPlatform.chemicalAvailable()) {
         status = Status.UNAVAILABLE;
       } else {
         status = port.connection().active() ? Status.ONLINE : Status.OFFLINE;
@@ -149,9 +150,13 @@ public final class NetworkDeviceTooltipProvider implements IBlockComponentProvid
     } catch (IllegalArgumentException invalid) {
       return;
     }
-    tooltip.add(Component.translatable("jade.mmcece.network." + status.name().toLowerCase(Locale.ROOT)).withStyle(status.color));
+    tooltip.add(
+        Component.translatable("jade.mmcece.network." + status.name().toLowerCase(Locale.ROOT))
+            .withStyle(status.color));
     if (data.contains(TARGET, Tag.TAG_LONG)) {
-      tooltip.add(Component.translatable("jade.mmcece.network.target", BlockPos.of(data.getLong(TARGET)).toShortString()).withStyle(ChatFormatting.GRAY));
+      tooltip.add(
+          Component.translatable("jade.mmcece.network.target", BlockPos.of(data.getLong(TARGET)).toShortString())
+              .withStyle(ChatFormatting.GRAY));
     }
     PatternCacheDisplay.append(tooltip, accessor);
   }

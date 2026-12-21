@@ -12,6 +12,7 @@ import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import java.util.HashSet;
 
 /** Strict bounded NBT codec for a published factory upgrade snapshot. */
 public final class UpgradeSnapshotCodec {
@@ -114,7 +115,7 @@ public final class UpgradeSnapshotCodec {
       throw new IllegalArgumentException("Invalid saved keyed upgrade modifier list");
     }
     var keyed = new ArrayList<UpgradeModifierRule>();
-    var keys = new java.util.HashSet<String>();
+    var keys = new HashSet<String>();
     for (var element : savedKeyed) {
       var rule = (CompoundTag) element;
       String key = NbtText.decode(rule.get("modifier_key"));
@@ -174,7 +175,7 @@ public final class UpgradeSnapshotCodec {
         keyed);
   }
 
-  private static ListTag writeBlocks(java.util.List<RecipeModifier> rules) {
+  private static ListTag writeBlocks(List<RecipeModifier> rules) {
     var list = new ListTag();
     for (var block : ModifierSequence.blocks(rules)) {
       var entry = new CompoundTag();
@@ -193,7 +194,7 @@ public final class UpgradeSnapshotCodec {
     return list;
   }
 
-  private static java.util.List<RecipeModifier> readBlocks(ListTag list, boolean legacy) {
+  private static List<RecipeModifier> readBlocks(ListTag list, boolean legacy) {
     if (legacy) {
       var rules = new ArrayList<RecipeModifier>();
       for (var element : list) {

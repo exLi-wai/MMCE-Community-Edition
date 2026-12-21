@@ -149,9 +149,9 @@ public final class RecipeSourceRoundTripGameTests {
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(controller.getBlockPos().offset(-1, 0, 1));
     var namedGold = new ItemStack(Items.GOLD_INGOT);
     namedGold.set(DataComponents.CUSTOM_NAME, Component.literal("actual source component " + id));
-    input.inventory().setStackInSlot(0, namedGold);
+    input.resources().inventory().setStackInSlot(0, namedGold);
     if (amount == 2) {
-      input.inventory().setStackInSlot(1, new ItemStack(Items.IRON_INGOT));
+      input.resources().inventory().setStackInSlot(1, new ItemStack(Items.IRON_INGOT));
     }
     var search = RecipeSearch.begin(controller, catalog, Set.of(id.toString()))
         .orElseThrow(() -> new IllegalStateException("Published source search could not capture a current ticket"));
@@ -162,7 +162,7 @@ public final class RecipeSourceRoundTripGameTests {
     for (int visit = 0; found.status() == RecipePlanner.Status.BUDGET_EXHAUSTED && visit < 8192; visit++) {
       found = search.advance(1);
       helper.assertTrue(
-          found.workUsed() <= 1 && input.inventory().getStackInSlot(0).getCount() == 1,
+          found.workUsed() <= 1 && input.resources().inventory().getStackInSlot(0).getCount() == 1,
           "Source search exceeded its budget or paid stock before commit");
     }
     helper.assertTrue(
@@ -175,8 +175,8 @@ public final class RecipeSourceRoundTripGameTests {
     }
     helper.assertTrue(
         started == AtomicRecipeStarter.Result.STARTED
-            && input.inventory().getStackInSlot(0).isEmpty()
-            && input.inventory().getStackInSlot(1).isEmpty(),
+            && input.resources().inventory().getStackInSlot(0).isEmpty()
+            && input.resources().inventory().getStackInSlot(1).isEmpty(),
         "Published source " + id + " did not commit its exact physical slices once: " + started);
     helper.assertTrue(
         plan.start(32) == AtomicRecipeStarter.Result.ALREADY_RUNNING,
@@ -201,8 +201,8 @@ public final class RecipeSourceRoundTripGameTests {
         restored.runId().equals(paid.runId())
             && restored.recipeId().equals(id)
             && restored.definition().getList("inputs", Tag.TAG_COMPOUND).isEmpty()
-            && input.inventory().getStackInSlot(0).isEmpty()
-            && input.inventory().getStackInSlot(1).isEmpty(),
+            && input.resources().inventory().getStackInSlot(0).isEmpty()
+            && input.resources().inventory().getStackInSlot(1).isEmpty(),
         "Source " + id + " NBT recovery recreated or repaid startup inputs");
   }
 

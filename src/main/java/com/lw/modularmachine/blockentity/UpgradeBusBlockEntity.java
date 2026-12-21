@@ -54,13 +54,14 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.items.ItemStackHandler;
+import com.lw.modularmachine.machine.upgrade.UpgradeNotificationPublisher;
 
 /**
  * Multiple binding intents and catalog interpretations, but exactly one
  * physical inventory.
  */
 public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable {
-  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
+  private final MachineColorState colorState = addComponent(new MachineColorState(this));
 
   public static final String DATA_KEY = "mmcece_upgrade_bus";
   public static final int DATA_SCHEMA = 2;
@@ -328,7 +329,7 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
     return upgradeCatalogValid(factory) ? context(factory).lifecycle() : List.of();
   }
 
-  public List<com.lw.modularmachine.machine.upgrade.UpgradeNotificationPublisher.Subscription> notificationSubscriptions(UpgradeBusOwner owner) {
+  public List<UpgradeNotificationPublisher.Subscription> notificationSubscriptions(UpgradeBusOwner owner) {
     return upgradeCatalogValid(owner) ? context(owner).notifications() : List.of();
   }
 

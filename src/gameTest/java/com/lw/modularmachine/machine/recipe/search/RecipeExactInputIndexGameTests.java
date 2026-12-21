@@ -142,9 +142,10 @@ public final class RecipeExactInputIndexGameTests {
     var feather = new ItemInputMatcher.ItemId(ResourceLocation.parse("minecraft:feather"));
     var iron = new ItemInputMatcher.ItemId(ResourceLocation.parse("minecraft:iron_ingot"));
     var choice = new ItemInputMatcher.AnyOf(List.of(feather, iron));
-    var candidates = new CompiledRecipeSet<ItemResourceKey>(List.of(
-        new RecipeCandidate<ItemResourceKey>("test:conjunctive", 2, List.of(), List.of()),
-        new RecipeCandidate<ItemResourceKey>("test:choice", 1, List.of(), List.of())));
+    var candidates = new CompiledRecipeSet<ItemResourceKey>(
+        List.of(
+            new RecipeCandidate<ItemResourceKey>("test:conjunctive", 2, List.of(), List.of()),
+            new RecipeCandidate<ItemResourceKey>("test:choice", 1, List.of(), List.of())));
     var clauses = List.of(
         List.of(
             List.of(new RecipeSearchBinding.ItemGroup("", brick)),
@@ -205,7 +206,7 @@ public final class RecipeExactInputIndexGameTests {
   private static RecipeExecutionTicket supplied(GameTestHelper helper, ItemStack stack) {
     var owner = RecipeResourceRegressionGameTests.build(helper, false).owner();
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
-    input.inventory().setStackInSlot(0, stack);
+    input.resources().inventory().setStackInSlot(0, stack);
     return RecipeExecutionTicket.capture(owner).orElseThrow();
   }
 }

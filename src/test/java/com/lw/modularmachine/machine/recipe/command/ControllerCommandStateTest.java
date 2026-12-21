@@ -13,6 +13,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
+import java.util.ArrayList;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Assertions;
 
 class ControllerCommandStateTest {
   private static final ResourceLocation MACHINE = ResourceLocation.parse("mmcece:test_command_machine");
@@ -96,7 +99,7 @@ class ControllerCommandStateTest {
   @Test
   void restoresBacklogAndProtectsLiveAndPendingMarks() {
     var state = new ControllerCommandState();
-    var requests = new java.util.ArrayList<ControllerCommandState.Pending>();
+    var requests = new ArrayList<ControllerCommandState.Pending>();
     for (int i = 1; i <= 2100; i++) {
       var request = pending(Type.STARTED, UUID.randomUUID(), 0, 10);
       requests.add(request);
@@ -298,7 +301,7 @@ class ControllerCommandStateTest {
 
   @Test
   void sharedWorkBudgetLimitsActualClaimsAcrossOwners() {
-    var owners = java.util.stream.Stream.generate(ControllerCommandState::new).limit(16).toList();
+    var owners = Stream.generate(ControllerCommandState::new).limit(16).toList();
     var run = UUID.randomUUID();
     int issued = 0;
     for (int tick = 1; tick <= 2000; tick++) {
@@ -353,7 +356,7 @@ class ControllerCommandStateTest {
   void invalidProgressCannotPoisonTheNextTick() {
     var state = new ControllerCommandState();
     var run = UUID.randomUUID();
-    org.junit.jupiter.api.Assertions
+    Assertions
         .assertThrows(IllegalArgumentException.class, () -> state.enqueue(pending(Type.TICK, run, 9, 10)));
     assertFalse(state.hasMarks());
     assertEquals(ControllerCommandState.Admission.ACCEPTED, state.enqueue(pending(Type.TICK, run, 10, 10)));

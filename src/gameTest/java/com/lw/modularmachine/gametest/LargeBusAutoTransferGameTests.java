@@ -1,5 +1,7 @@
 package com.lw.modularmachine.gametest;
 
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.blockentity.PortTestAccess;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
@@ -31,12 +33,12 @@ public final class LargeBusAutoTransferGameTests {
   public static void batchStopsWhenNeighborWithdrawsItsCapability(GameTestHelper helper) {
     var pos = helper.absolutePos(new BlockPos(4, 4, 4));
     var source = bus(helper, pos, PortKind.ITEM_OUTPUT, false, 2);
-    var target = (CountingBus) bus(helper, pos.east(), PortKind.ITEM_INPUT, true, 2);
+    var target = bus(helper, pos.east(), PortKind.ITEM_INPUT, true, 2);
     target.disconnectOnInsert = true;
     source.inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 64));
     source.inventory().setStackInSlot(1, new ItemStack(Items.DIAMOND, 64));
     source.setAutoIoEnabled(Direction.EAST, true);
-    source.autoTransfer().tick(helper.getLevel(), source);
+    source.autoTransfer().tick(helper.getLevel(), source.port);
     helper.assertTrue(
         source.inventory().getStackInSlot(0).isEmpty() && target.inventory().getStackInSlot(0).getCount() == 64,
         "The first stack must be delivered");
@@ -115,7 +117,7 @@ public final class LargeBusAutoTransferGameTests {
   @GameTest(template = "empty16", timeoutTicks = 50)
   public static void changingNeighborSlotCountDoesNotStarveSingleSlotInput(GameTestHelper helper) {
     var pos = helper.absolutePos(new BlockPos(4, 4, 4));
-    var source = (CountingBus) largeBus(helper, pos, PortKind.ITEM_OUTPUT, true);
+    var source = largeBus(helper, pos, PortKind.ITEM_OUTPUT, true);
     var target = bus(helper, pos.east(), PortKind.ITEM_INPUT, false, 1);
     source.variableSlots = true;
     source.inventory().setStackInSlot(LAST - 1, new ItemStack(Items.DIAMOND, 17));
@@ -172,7 +174,7 @@ public final class LargeBusAutoTransferGameTests {
     for (int slot = 0; slot < targetSlot; slot++) {
       target.inventory().setStackInSlot(slot, new ItemStack(Items.COBBLESTONE, 64));
     }
-    var peer = (CountingBus) (pull ? source : target);
+    var peer = (pull ? source : target);
     var active = pull ? target : source;
     long start = level.getGameTime();
     peer.variableSlots = true;
@@ -180,7 +182,7 @@ public final class LargeBusAutoTransferGameTests {
     peer.slotCounts = sizes;
     peer.trackedSlot = trackedSlot;
     active.setAutoIoEnabled(pull ? Direction.WEST : Direction.EAST, true);
-    active.autoTransfer().tick(level, active);
+    active.autoTransfer().tick(level, active.port);
     helper.assertValueEqual(peer.firstReportedSize, sizes[0], "First live slot count");
     helper.assertTrue(
         peer.firstReportedSize <= trackedSlot && peer.observedOpenTicks == 0,
@@ -225,7 +227,7 @@ public final class LargeBusAutoTransferGameTests {
   public static void rejectedPartialDestinationFallsBackToFilteredEmptySlot(GameTestHelper helper) {
     var pos = helper.absolutePos(new BlockPos(4, 4, 4));
     var source = largeBus(helper, pos, PortKind.ITEM_OUTPUT, false);
-    var target = (CountingBus) largeBus(helper, pos.east(), PortKind.ITEM_INPUT, true);
+    var target = largeBus(helper, pos.east(), PortKind.ITEM_INPUT, true);
     target.filteredDestination = true;
     for (int slot = 0; slot < LAST; slot++) {
       source.inventory().setStackInSlot(slot, new ItemStack(Items.COBBLESTONE, 64));
@@ -258,8 +260,8 @@ public final class LargeBusAutoTransferGameTests {
   @GameTest(template = "empty16", timeoutTicks = 300)
   public static void fullPearlStackDoesNotHideLastPartialStack(GameTestHelper helper) {
     var pos = helper.absolutePos(new BlockPos(4, 4, 4));
-    var source = (CountingBus) largeBus(helper, pos, PortKind.ITEM_OUTPUT, true);
-    var target = (CountingBus) largeBus(helper, pos.east(), PortKind.ITEM_INPUT, true);
+    var source = largeBus(helper, pos, PortKind.ITEM_OUTPUT, true);
+    var target = largeBus(helper, pos.east(), PortKind.ITEM_INPUT, true);
     for (int slot = 0; slot < LAST; slot++) {
       source.inventory().setStackInSlot(slot, new ItemStack(Items.COBBLESTONE, 64));
       target.inventory().setStackInSlot(slot, new ItemStack(Items.DIRT, 64));
@@ -295,8 +297,8 @@ public final class LargeBusAutoTransferGameTests {
     int slots = 128;
     int last = slots - 1;
     var pos = helper.absolutePos(new BlockPos(4, 4, 4));
-    var source = (CountingBus) bus(helper, pos, PortKind.ITEM_OUTPUT, true, slots);
-    var target = (CountingBus) bus(helper, pos.east(), PortKind.ITEM_INPUT, true, slots);
+    var source = bus(helper, pos, PortKind.ITEM_OUTPUT, true, slots);
+    var target = bus(helper, pos.east(), PortKind.ITEM_INPUT, true, slots);
     target.filteredDestination = true;
     for (int slot = 0; slot < last; slot++) {
       source.inventory().setStackInSlot(slot, new ItemStack(Items.COBBLESTONE, 64));
@@ -323,7 +325,7 @@ public final class LargeBusAutoTransferGameTests {
   public static void alternatingStackCountsKeepIndependentRejectedPrefixes(GameTestHelper helper) {
     var pos = helper.absolutePos(new BlockPos(4, 4, 4));
     var source = largeBus(helper, pos, PortKind.ITEM_OUTPUT, false);
-    var target = (CountingBus) largeBus(helper, pos.east(), PortKind.ITEM_INPUT, true);
+    var target = largeBus(helper, pos.east(), PortKind.ITEM_INPUT, true);
     target.filteredDestination = true;
     target.acceptExactCount = true;
     for (int slot = 0; slot < LAST; slot++) {
@@ -362,8 +364,8 @@ public final class LargeBusAutoTransferGameTests {
   @GameTest(template = "empty16", timeoutTicks = 25)
   public static void rejectedDamagedToolsYieldToDiamondsInLastSourceSlot(GameTestHelper helper) {
     var pos = helper.absolutePos(new BlockPos(4, 4, 4));
-    var source = (CountingBus) largeBus(helper, pos, PortKind.ITEM_OUTPUT, true);
-    var target = (CountingBus) largeBus(helper, pos.east(), PortKind.ITEM_INPUT, true);
+    var source = largeBus(helper, pos, PortKind.ITEM_OUTPUT, true);
+    var target = largeBus(helper, pos.east(), PortKind.ITEM_INPUT, true);
     target.filteredDestination = true;
     target.diamondSlot = 0;
     for (int slot = 0; slot < LAST; slot++) {
@@ -394,7 +396,7 @@ public final class LargeBusAutoTransferGameTests {
   public static void mismatchedExtractionStopsOnlyItsFaceAfterCompensation(GameTestHelper helper) {
     var pos = helper.absolutePos(new BlockPos(4, 4, 4));
     var target = bus(helper, pos, PortKind.ITEM_INPUT, false, 4);
-    var changing = (CountingBus) bus(helper, pos.below(), PortKind.ITEM_OUTPUT, true, 4);
+    var changing = bus(helper, pos.below(), PortKind.ITEM_OUTPUT, true, 4);
     var stable = bus(helper, pos.east(), PortKind.ITEM_OUTPUT, false, 1);
     changing.offerDifferentItem = true;
     for (int slot = 0; slot < 4; slot++) {
@@ -403,7 +405,7 @@ public final class LargeBusAutoTransferGameTests {
     stable.inventory().setStackInSlot(0, new ItemStack(Items.GOLD_INGOT, 8));
     target.setAutoIoEnabled(Direction.DOWN, true);
     target.setAutoIoEnabled(Direction.EAST, true);
-    target.autoTransfer().tick(helper.getLevel(), target);
+    target.autoTransfer().tick(helper.getLevel(), target.port);
     helper.assertTrue(changing.inventory().getStackInSlot(0).isEmpty(), "Expected one real extraction");
     for (int slot = 1; slot < 4; slot++) {
       var stack = changing.inventory().getStackInSlot(slot);
@@ -446,7 +448,7 @@ public final class LargeBusAutoTransferGameTests {
     var pos = helper.absolutePos(new BlockPos(4, 4, 4));
     var source = largeBus(helper, pos, PortKind.ITEM_OUTPUT, pull);
     var target = largeBus(helper, pos.east(), PortKind.ITEM_INPUT, !pull || changeDuringScan);
-    var peer = (CountingBus) (pull ? source : target);
+    var peer = (pull ? source : target);
     for (int slot = 0; slot < LAST; slot++) {
       source.inventory().setStackInSlot(slot, new ItemStack(Items.COBBLESTONE, 64));
       target.inventory().setStackInSlot(slot, new ItemStack(Items.DIRT, otherCount));
@@ -458,7 +460,7 @@ public final class LargeBusAutoTransferGameTests {
     active.setAutoIoEnabled(pull ? Direction.WEST : Direction.EAST, true);
     var sequence = helper.startSequence();
     if (changeDuringScan) {
-      var observedTarget = (CountingBus) target;
+      var observedTarget = target;
       sequence.thenWaitUntil(() -> {
         helper.assertTrue(observedTarget.sawLastDestination, "Waiting for the old destination stack to be indexed");
       }).thenExecute(() -> {
@@ -497,18 +499,26 @@ public final class LargeBusAutoTransferGameTests {
     }).thenSucceed();
   }
 
-  private static MachinePortBlockEntity largeBus(GameTestHelper helper, BlockPos pos, PortKind kind, boolean count) {
+  private static CountingBus largeBus(GameTestHelper helper, BlockPos pos, PortKind kind, boolean count) {
     return bus(helper, pos, kind, count, SLOTS);
   }
 
-  private static MachinePortBlockEntity bus(GameTestHelper helper, BlockPos pos, PortKind kind, boolean count, int slots) {
-    var bus = PortAutoTransferGameTests
-        .configuredItemBus(helper, pos, kind, "normal", slots, count ? CountingBus::new : null);
-    helper.assertTrue(bus.configurePortSettings(0, null, bus.groupRevision()), "Could not isolate the test bus");
-    return bus;
+  private static CountingBus bus(GameTestHelper helper, BlockPos pos, PortKind kind, boolean count, int slots) {
+    var bus = PortAutoTransferGameTests.configuredItemBus(
+        helper,
+        pos,
+        kind,
+        "normal",
+        slots,
+        (location, state) -> PortTestAccess
+            .create(location, state, (port, block) -> new CountingBus(port, block, count)));
+    helper.assertTrue(
+        bus.resources().configurePortSettings(0, null, bus.resources().groupRevision()),
+        "Could not isolate the test bus");
+    return (CountingBus) bus.resources();
   }
 
-  private static final class CountingBus extends MachinePortBlockEntity {
+  private static final class CountingBus extends ResourcePortComponent {
     private boolean disconnectOnInsert, disconnected;
     private boolean variableSlots, sawReducedSize, sawFullSize;
     private long variableSlotsStart, firstTailSimulation = -1, tailDelivery = -1;
@@ -527,15 +537,21 @@ public final class LargeBusAutoTransferGameTests {
     private int totalSimulatedInserts;
     private int peakSimulatedInserts;
     private final IItemHandler observed;
+    private final MachinePortBlockEntity port;
 
-    CountingBus(BlockPos pos, BlockState state) {
-      super(pos, state);
+    CountingBus(MachinePortBlockEntity port, BlockState state, boolean count) {
+      super(port, state);
+      this.port = port;
       var storage = super.itemCapability();
+      if (!count) {
+        observed = storage;
+        return;
+      }
       observed = new IItemHandler() {
         @Override
         public int getSlots() {
           if (variableSlots) {
-            long now = getLevel().getGameTime();
+            long now = port.getLevel().getGameTime();
             int size = visibleSlots(now);
             if (firstReportedSize < 0) {
               firstReportedSize = size;
@@ -577,7 +593,7 @@ public final class LargeBusAutoTransferGameTests {
           recordTailTransfer(slot, simulate, remainder.getCount() < stack.getCount());
           if (disconnectOnInsert && !simulate && remainder.getCount() < stack.getCount()) {
             disconnected = true;
-            getLevel().invalidateCapabilities(getBlockPos());
+            port.getLevel().invalidateCapabilities(port.getBlockPos());
           }
           return remainder;
         }
@@ -610,7 +626,7 @@ public final class LargeBusAutoTransferGameTests {
         private void requireVisible(int slot) {
           if (variableSlots && (slot < 0 || slot >= getSlots())) {
             throw new AssertionError(
-                "Accessed hidden neighbor slot " + slot + " at tick " + (getLevel()
+                "Accessed hidden neighbor slot " + slot + " at tick " + (port.getLevel()
                     .getGameTime() - variableSlotsStart));
           }
         }
@@ -619,7 +635,7 @@ public final class LargeBusAutoTransferGameTests {
           if (!variableSlots || slot != trackedSlot || !transferred) {
             return;
           }
-          long now = getLevel().getGameTime();
+          long now = port.getLevel().getGameTime();
           if (simulate) {
             tailSimulations++;
             if (firstTailSimulation < 0) {
@@ -656,7 +672,7 @@ public final class LargeBusAutoTransferGameTests {
     }
 
     private void resetTickCounters() {
-      long now = getLevel().getGameTime();
+      long now = port.getLevel().getGameTime();
       if (tick != now) {
         tick = now;
         probes = 0;

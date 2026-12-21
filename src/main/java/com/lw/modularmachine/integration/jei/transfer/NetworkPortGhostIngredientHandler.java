@@ -26,7 +26,10 @@ public final class NetworkPortGhostIngredientHandler implements IGhostIngredient
   @Override
   public <I> List<Target<I>> getTargetsTyped(NetworkPortScreen screen, ITypedIngredient<I> ingredient, boolean doStart) {
     if (!screen.canAcceptGhosts()
-        || convert(screen.getMenu().port().kind().resource(), ingredient.getType(), ingredient.getIngredient()).isEmpty()) {
+        || convert(
+            screen.getMenu().port().resources().kind().resource(),
+            ingredient.getType(),
+            ingredient.getIngredient()).isEmpty()) {
       return List.of();
     }
     var status = screen.getMenu().status();
@@ -49,7 +52,7 @@ public final class NetworkPortGhostIngredientHandler implements IGhostIngredient
           if (!screen.canAcceptGhosts() || !sameArea(captured, screen.ghostArea(slot))) {
             return;
           }
-          convert(screen.getMenu().port().kind().resource(), ingredient.getType(), dropped).ifPresent(
+          convert(screen.getMenu().port().resources().kind().resource(), ingredient.getType(), dropped).ifPresent(
               resource -> screen.acceptGhost(slot, resource, status.session(), status.snapshot().configRevision()));
         }
       });

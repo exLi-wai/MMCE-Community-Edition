@@ -194,7 +194,7 @@ public final class PatternSelectionGameTests {
     level.setBlockAndUpdate(origin.below(), pause);
     controller.bindMachine(ResourceLocation.parse("mmcece:test_provider_waiting_queue"));
     var bus = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
-    var inventory = scenario == SearchScenario.ORDINARY_BUS ? bus.inventory() : provider.independentItems();
+    var inventory = scenario == SearchScenario.ORDINARY_BUS ? bus.resources().inventory() : provider.independentItems();
     if (ordinary) {
       inventory.setStackInSlot(0, new ItemStack(Items.DIRT));
     }

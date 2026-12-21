@@ -17,7 +17,9 @@ import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Dispatcher and real-ticket binding checks; no physical payment is exercised. */
+/**
+ * Dispatcher and real-ticket binding checks; no physical payment is exercised.
+ */
 @GameTestHolder("mmcece_search_liveness")
 @PrefixGameTestTemplate(false)
 public final class PaidStartPlanningBindingGameTests {
@@ -36,14 +38,16 @@ public final class PaidStartPlanningBindingGameTests {
 
   private static void checkDispatcher(GameTestHelper helper, boolean factory, Runnable next) {
     var initial = RecipeResourceRegressionGameTests.build(helper, factory);
-    port(helper, initial, PortKind.ITEM_INPUT).inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
+    port(helper, initial, PortKind.ITEM_INPUT).resources().inventory()
+        .setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
     helper.runAfterDelay(2, () -> {
       var original = confirm(helper, initial.owner()).forRecipePorts(ROLES);
       var first = new RecordingStart<String>(2, List.of("first"));
       var second = new RecordingStart<Integer>(1, List.of(7));
       var planning = new RecipeResourceExecutionRegistry.PaidStartPlanning(
           original,
-          List.of(new RecipeResourceExecutionRegistry.PlannedInput<>(first, List.of("first")),
+          List.of(
+              new RecipeResourceExecutionRegistry.PlannedInput<>(first, List.of("first")),
               new RecipeResourceExecutionRegistry.PlannedInput<>(second, List.of(7))));
       assertProgress(helper, planning.advance(original, 0), RecipeResourcePlanning.Status.PENDING, 0);
       helper.assertTrue(first.created == 0 && second.created == 0, "Zero budget constructed a strategy");
@@ -57,30 +61,40 @@ public final class PaidStartPlanningBindingGameTests {
       }
       helper.assertTrue(incompleteRejected && first.materialized == 0, "Incomplete plan materialized a participant");
       var energy = port(helper, original, PortKind.ENERGY_INPUT);
-      helper.assertTrue(energy.energy().receiveEnergy(64, false) == 64, "First FE change failed");
+      helper.assertTrue(energy.resources().energy().receiveEnergy(64, false) == 64, "First FE change failed");
       helper.assertTrue(!RecipeCommitGuard.validate(original), "Old commit survived FE change");
       helper.runAfterDelay(1, () -> {
         var fresh = original.refreshForPreparation().orElseThrow();
         assertProgress(helper, planning.advance(fresh, 1), RecipeResourcePlanning.Status.PENDING, 1);
-        helper.assertTrue(first.created == 1 && first.work == 2 && second.created == 0, "Continuation restarted a cursor");
-        helper.assertTrue(energy.energy().receiveEnergy(32, false) == 32, "Second FE change failed");
+        helper.assertTrue(
+            first.created == 1 && first.work == 2 && second.created == 0,
+            "Continuation restarted a cursor");
+        helper.assertTrue(energy.resources().energy().receiveEnergy(32, false) == 32, "Second FE change failed");
         helper.runAfterDelay(1, () -> {
           var current = original.refreshForPreparation().orElseThrow();
           assertProgress(helper, planning.advance(current, 1), RecipeResourcePlanning.Status.READY, 1);
           helper.assertTrue(
-              first.created == 1 && first.work == 2 && second.created == 1 && second.work == 1
-                  && second.createdTicket != null && current.canBindPreparation(second.createdTicket),
+              first.created == 1
+                  && first.work == 2
+                  && second.created == 1
+                  && second.work == 1
+                  && second.createdTicket != null
+                  && current.canBindPreparation(second.createdTicket),
               "Later strategy did not use the fresh ticket while retaining earlier work");
           helper.assertTrue(first.materialized == 0 && second.materialized == 0, "Advance materialized participants");
           var participants = planning.prepared(current);
           helper.assertTrue(
-              participants.size() == 2 && first.materialized == 1 && second.materialized == 1
-                  && first.boundTicket == current && second.boundTicket == current
-                  && first.acquired == 0 && second.acquired == 0,
+              participants.size() == 2
+                  && first.materialized == 1
+                  && second.materialized == 1
+                  && first.boundTicket == current
+                  && second.boundTicket == current
+                  && first.acquired == 0
+                  && second.acquired == 0,
               "READY did not bind both witnesses without acquisition");
           helper.assertTrue(
-              port(helper, current, PortKind.ITEM_INPUT).inventory().getStackInSlot(0).getCount() == 2
-                  && port(helper, current, PortKind.ITEM_OUTPUT).inventory().getStackInSlot(0).isEmpty(),
+              port(helper, current, PortKind.ITEM_INPUT).resources().inventory().getStackInSlot(0).getCount() == 2
+                  && port(helper, current, PortKind.ITEM_OUTPUT).resources().inventory().getStackInSlot(0).isEmpty(),
               "Dispatcher changed real inventories");
           next.run();
         });
@@ -89,7 +103,8 @@ public final class PaidStartPlanningBindingGameTests {
   }
 
   private static void assertProgress(GameTestHelper helper, RecipeResourcePlanning.Progress progress, RecipeResourcePlanning.Status expected, int used) {
-    helper.assertTrue(progress.status() == expected && progress.workUsed() == used, "Unexpected planning budget/status");
+    helper
+        .assertTrue(progress.status() == expected && progress.workUsed() == used, "Unexpected planning budget/status");
   }
 
   private static RecipeExecutionTicket confirm(GameTestHelper helper, StructureService.StructureSubject owner) {

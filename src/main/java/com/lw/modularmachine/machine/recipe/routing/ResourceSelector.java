@@ -1,6 +1,7 @@
 package com.lw.modularmachine.machine.recipe.routing;
 
 import com.lw.modularmachine.api.DefinitionNames;
+
 /**
  * Disjoint resource groups. Empty means the unlabelled group, never a wildcard.
  */

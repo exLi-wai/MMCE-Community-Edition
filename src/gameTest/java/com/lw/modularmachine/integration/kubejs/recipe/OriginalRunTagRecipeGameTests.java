@@ -277,7 +277,7 @@ public final class OriginalRunTagRecipeGameTests {
         }
       }
       helper.assertTrue(
-          inputs.size() == 2 && outputs.size() == 3 && inputs.getLast().inventory().getSlots() >= 2,
+          inputs.size() == 2 && outputs.size() == 3 && inputs.getLast().resources().inventory().getSlots() >= 2,
           "The unchanged definition forms with two typed input buses, its mixed-list provider position, and three output buses");
       helper.assertValueEqual(
           level.getDirectSignalTo(origin),
@@ -295,9 +295,9 @@ public final class OriginalRunTagRecipeGameTests {
       if (diagnosticSmallBudget) {
         MachineConfig.FACTORY_SEARCH_WORK.set(8);
       }
-      inputs.get(0).inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 2));
-      inputs.get(1).inventory().setStackInSlot(0, new ItemStack(Items.COBBLESTONE));
-      inputs.get(1).inventory().setStackInSlot(1, new ItemStack(Items.WHITE_DYE, 50));
+      inputs.get(0).resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 2));
+      inputs.get(1).resources().inventory().setStackInSlot(0, new ItemStack(Items.COBBLESTONE));
+      inputs.get(1).resources().inventory().setStackInSlot(1, new ItemStack(Items.WHITE_DYE, 50));
       releaseTick = level.getGameTime();
       level.removeBlock(origin.below(), false);
       helper.assertValueEqual(
@@ -316,12 +316,12 @@ public final class OriginalRunTagRecipeGameTests {
       if (closed || round == 0 || outputs.isEmpty()) {
         return;
       }
-      var inventory = outputs.getFirst().inventory();
+      var inventory = outputs.getFirst().resources().inventory();
       inventory
           .setStackInSlot(inventory.getSlots() - 1, new ItemStack(Items.DIRT, 1 + (int) (level.getGameTime() & 1)));
       outputMutations++;
       if (round == 2 && !switchedMember && started == 1 && currentSearch() != null) {
-        inputs.getFirst().inventory().setStackInSlot(0, new ItemStack(Items.COPPER_INGOT, 2));
+        inputs.getFirst().resources().inventory().setStackInSlot(0, new ItemStack(Items.COPPER_INGOT, 2));
         switchedMember = true;
         ModularMachine.LOGGER.info(
             "MMCE_ORIGINAL_TAG_INPUT_CHANGE tick={} from=2iron to=2copper expectedFreshProof=true",
@@ -332,7 +332,7 @@ public final class OriginalRunTagRecipeGameTests {
         if (search != null) {
           quantitySearches.add(search);
         }
-        var input = inputs.getFirst().inventory();
+        var input = inputs.getFirst().resources().inventory();
         var stack = input.getStackInSlot(0);
         suppliedIngots = 2 + (int) (level.getGameTime() & 1);
         input.setStackInSlot(0, stack.copyWithCount(suppliedIngots));
@@ -467,23 +467,23 @@ public final class OriginalRunTagRecipeGameTests {
           "Original-script production must finish within the finite window and notify start/20 paid ticks/finish exactly once per round: " + started + "/" + ticks + "/" + finished + ", age=" + (level
               .getGameTime() - releaseTick) + ", searches=" + searches.size() + ", invalidations=" + invalidations);
       for (var input : inputs) {
-        for (int slot = 0; slot < input.inventory().getSlots(); slot++) {
+        for (int slot = 0; slot < input.resources().inventory().getSlots(); slot++) {
           if (inputQuantityJitter && input == inputs.getFirst() && slot == 0) {
             helper.assertValueEqual(
-                input.inventory().getStackInSlot(slot).getCount(),
+                input.resources().inventory().getStackInSlot(slot).getCount(),
                 suppliedIngots - 2,
                 "Only two ingots may be deducted from the last real pre-start quantity");
             continue;
           }
           helper.assertTrue(
-              input.inventory().getStackInSlot(slot).isEmpty(),
+              input.resources().inventory().getStackInSlot(slot).isEmpty(),
               "Each real 2-ingot/1-cobblestone/50-dye payment occurs once");
         }
       }
       int produced = 0;
       for (var output : outputs) {
-        for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-          var stack = output.inventory().getStackInSlot(slot);
+        for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+          var stack = output.resources().inventory().getStackInSlot(slot);
           if (stack.is(Items.WHITE_CONCRETE)) {
             produced += stack.getCount();
           } else {
@@ -546,8 +546,8 @@ public final class OriginalRunTagRecipeGameTests {
       }
       for (var position : placed) {
         if (level.getBlockEntity(position) instanceof MachinePortBlockEntity port) {
-          for (int slot = 0; slot < port.inventory().getSlots(); slot++) {
-            port.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+          for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
+            port.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
           }
         }
         level.removeBlock(position, false);

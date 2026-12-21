@@ -35,7 +35,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * points.
  */
 public final class CompressedAirHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, TickingRecipeHatchBlock.ServerTicking, CompressedAirPort {
-  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
+  private final MachineColorState colorState = addComponent(new MachineColorState(this));
   private static final String AIR = "pneumatic_air";
   private static final int BASE_VOLUME = 16_000;
   private static final int SLOT_LIMIT = 16;

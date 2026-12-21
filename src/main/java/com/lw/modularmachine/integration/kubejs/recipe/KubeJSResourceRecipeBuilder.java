@@ -29,11 +29,14 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipeBuilder<B>> {
   private final Map<ResourceLocation, RecipeResources.Entry<?>> resourceDeclarations = new LinkedHashMap<>();
   private final Set<ResourceLocation> overrides = new LinkedHashSet<>();
-  private java.util.function.Consumer<String> lastNativeTag;
+  private Consumer<String> lastNativeTag;
   protected final void clearNativeResourceRow() {
     lastNativeTag = null;
   }
@@ -44,7 +47,7 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
     lastNativeTag.accept(selector);
     return true;
   }
-  private <D> B taggedResource(RecipeResourceType<D> type, D data, java.util.function.BiFunction<D, String, D> tag) {
+  private <D> B taggedResource(RecipeResourceType<D> type, D data, BiFunction<D, String, D> tag) {
     var result = putResource(RecipeResourceBuilderDeclarations.capture(type, data));
     lastNativeTag = value -> {
       D current = type.dataClass().cast(resourceDeclarations.get(type.id()).data());
@@ -57,7 +60,7 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
     result.add(row);
     return result;
   }
-  private static <T> List<T> replaceLast(List<T> rows, java.util.function.UnaryOperator<T> edit) {
+  private static <T> List<T> replaceLast(List<T> rows, UnaryOperator<T> edit) {
     var result = new ArrayList<>(rows);
     result.set(result.size() - 1, edit.apply(result.getLast()));
     return result;
@@ -200,7 +203,7 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
             perTick,
             rows -> replaceLast(rows, row -> row.withSelector(selector))));
   }
-  private static BufferedAmountRecipeData scalarRows(BufferedAmountRecipeData data, boolean output, boolean perTick, java.util.function.UnaryOperator<List<BufferedAmountRecipeData.Amount>> edit) {
+  private static BufferedAmountRecipeData scalarRows(BufferedAmountRecipeData data, boolean output, boolean perTick, UnaryOperator<List<BufferedAmountRecipeData.Amount>> edit) {
     return new BufferedAmountRecipeData(
         !output && !perTick ? edit.apply(data.inputs()) : data.inputs(),
         output && !perTick ? edit.apply(data.outputs()) : data.outputs(),

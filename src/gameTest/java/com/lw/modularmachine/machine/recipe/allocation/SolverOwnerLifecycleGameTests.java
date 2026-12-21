@@ -246,8 +246,8 @@ public final class SolverOwnerLifecycleGameTests {
                   UpgradeSnapshot.identity(0))));
       ordinaryInput = (MachinePortBlockEntity) level.getBlockEntity(ordinaryPosition.offset(-1, 0, 1));
       factoryInput = (MachinePortBlockEntity) level.getBlockEntity(factoryPosition.offset(-1, 0, 1));
-      ordinaryInput.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
-      factoryInput.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+      ordinaryInput.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+      factoryInput.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
       RecipeLifecycleEvents.register(
           OBSERVER,
           EnumSet.of(
@@ -509,10 +509,10 @@ public final class SolverOwnerLifecycleGameTests {
           ordinary.runningRecipe().isEmpty() && factory.run(THREAD).isEmpty() && notifications == 0,
           "Memory waiting and partial graph work cannot install a paid run");
       helper.assertTrue(
-          ordinaryInput.inventory().getStackInSlot(0).is(Items.DIRT)
-              && ordinaryInput.inventory().getStackInSlot(0).getCount() == 2
-              && factoryInput.inventory().getStackInSlot(0).is(Items.DIRT)
-              && factoryInput.inventory().getStackInSlot(0).getCount() == 2,
+          ordinaryInput.resources().inventory().getStackInSlot(0).is(Items.DIRT)
+              && ordinaryInput.resources().inventory().getStackInSlot(0).getCount() == 2
+              && factoryInput.resources().inventory().getStackInSlot(0).is(Items.DIRT)
+              && factoryInput.resources().inventory().getStackInSlot(0).getCount() == 2,
           "Memory admission and owner cancellation cannot debit either actual input bus");
     }
 
@@ -592,8 +592,8 @@ public final class SolverOwnerLifecycleGameTests {
         for (var offset : OFFSETS) {
           var position = origin.offset(offset[0], offset[1], offset[2]);
           if (level.getBlockEntity(position) instanceof MachinePortBlockEntity port) {
-            for (int slot = 0; slot < port.inventory().getSlots(); slot++) {
-              port.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+            for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
+              port.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
             }
           }
           level.removeBlock(position, false);

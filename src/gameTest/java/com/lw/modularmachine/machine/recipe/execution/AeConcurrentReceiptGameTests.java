@@ -579,8 +579,8 @@ public final class AeConcurrentReceiptGameTests {
 
     private int diamonds(Owner owner) {
       int count = 0;
-      for (int slot = 0; slot < owner.output().inventory().getSlots(); slot++) {
-        var stack = owner.output().inventory().getStackInSlot(slot);
+      for (int slot = 0; slot < owner.output().resources().inventory().getSlots(); slot++) {
+        var stack = owner.output().resources().inventory().getStackInSlot(slot);
         if (stack.is(Items.DIAMOND)) {
           count += stack.getCount();
         }

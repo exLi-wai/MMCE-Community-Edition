@@ -54,6 +54,8 @@ import java.util.zip.CRC32C;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.network.FriendlyByteBuf;
+import com.mojang.serialization.Decoder;
+import com.mojang.serialization.Encoder;
 
 /**
  * Native data definition. This recipe cannot assemble through a crafting grid
@@ -583,9 +585,9 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
    */
   public static final class Serializer implements RecipeSerializer<MachineRecipe> {
     private static final MapCodec<MachineRecipe> UNSUPPORTED_DATA_PACK = MapCodec.of(
-        com.mojang.serialization.Encoder.<MachineRecipe>error("Machine recipes cannot be exported to data packs")
+        Encoder.<MachineRecipe>error("Machine recipes cannot be exported to data packs")
             .fieldOf("machine"),
-        com.mojang.serialization.Decoder
+        Decoder
             .<MachineRecipe>error("Use RecipeBuilder or RegisterMachineRecipesEvent for machine recipes")
             .fieldOf("machine"));
 

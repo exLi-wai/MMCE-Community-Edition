@@ -115,7 +115,7 @@ public final class PaidRunManyKeysGameTests {
       output = port(level, origin.offset(1, 0, 1), "item_output_bus_normal");
       energy = port(level, origin.offset(-1, 1, 1), "energy_input_hatch_normal");
       helper.assertTrue(
-          input.inventory().getSlots() >= 257,
+          input.resources().inventory().getSlots() >= 257,
           "Start the actual JVM with COMMON input normal512 before loading the world");
       owner = (StructureService.StructureSubject) level.getBlockEntity(origin);
       SCENARIOS.put(origin, this);
@@ -172,9 +172,9 @@ public final class PaidRunManyKeysGameTests {
       for (int key = 0; key < 257; key++) {
         var stack = new ItemStack(Items.IRON_INGOT);
         stack.set(DataComponents.CUSTOM_NAME, Component.literal("paid_exact_key_" + key));
-        input.inventory().setStackInSlot(key, stack);
+        input.resources().inventory().setStackInSlot(key, stack);
       }
-      helper.assertValueEqual(energy.energy().receiveEnergy(12, false), 12, "Three precise FE ticks");
+      helper.assertValueEqual(energy.resources().energy().receiveEnergy(12, false), 12, "Three precise FE ticks");
       long startedAt = System.nanoTime();
       var captured = RecipeExecutionTicket.capture(owner);
       captureNanos = System.nanoTime() - startedAt;
@@ -223,7 +223,7 @@ public final class PaidRunManyKeysGameTests {
       ModularMachine.LOGGER.info(
           "MMCE_MANY_KEYS_START_TIMING factory={} declarationRows=256 exactKeys=257 physicalInputSlots={} searchWorkBudget=65536 starterWorkBudget=1000000 captureNanos={} freshNanos={} searchOpenNanos={} searchVisits={} searchWork={} searchAdvanceTotalNanos={} searchAdvanceMaxNanos={} starterCallNanos={} maximumSampledSynchronousCallNanos={} sampleOnly=true ordinaryServerBenchmark=false",
           owner instanceof FactoryControllerBlockEntity,
-          input.inventory().getSlots(),
+          input.resources().inventory().getSlots(),
           captureNanos,
           refreshNanos,
           searchOpenNanos,
@@ -239,13 +239,13 @@ public final class PaidRunManyKeysGameTests {
               && starts == 1
               && ticks == 0
               && finishes == 0
-              && energy.energy().stored() == 12,
+              && energy.resources().energy().stored() == 12,
           "Install exactly one paid run after consuming all distinct keys");
       allInputsEmpty();
       runId = run().runId();
       verifyPaidRead(run(), "started");
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        output.inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
       }
     }
 
@@ -295,7 +295,7 @@ public final class PaidRunManyKeysGameTests {
       helper.assertTrue(
           run() != null
               && run().save().equals(pendingRun)
-              && energy.energy().stored() == 0
+              && energy.resources().energy().stored() == 0
               && starts == 1
               && ticks == 3
               && finishes == 0,
@@ -304,8 +304,8 @@ public final class PaidRunManyKeysGameTests {
     }
 
     private void release() {
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        output.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        output.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
       }
     }
 
@@ -315,21 +315,22 @@ public final class PaidRunManyKeysGameTests {
               && starts == 1
               && ticks == 3
               && finishes == 1
-              && energy.energy().stored() == 0
-              && output.inventory().getStackInSlot(0).is(Items.DIAMOND)
-              && output.inventory().getStackInSlot(0).getCount() == 1,
+              && energy.resources().energy().stored() == 0
+              && output.resources().inventory().getStackInSlot(0).is(Items.DIAMOND)
+              && output.resources().inventory().getStackInSlot(0).getCount() == 1,
           "257-key input startup must complete only once and emit one full native output");
       allInputsEmpty();
-      for (int slot = 1; slot < output.inventory().getSlots(); slot++) {
-        helper
-            .assertTrue(output.inventory().getStackInSlot(slot).isEmpty(), "No extra slot may receive replayed output");
+      for (int slot = 1; slot < output.resources().inventory().getSlots(); slot++) {
+        helper.assertTrue(
+            output.resources().inventory().getStackInSlot(slot).isEmpty(),
+            "No extra slot may receive replayed output");
       }
     }
 
     private void allInputsEmpty() {
-      for (int slot = 0; slot < input.inventory().getSlots(); slot++) {
+      for (int slot = 0; slot < input.resources().inventory().getSlots(); slot++) {
         helper.assertTrue(
-            input.inventory().getStackInSlot(slot).isEmpty(),
+            input.resources().inventory().getStackInSlot(slot).isEmpty(),
             "Every one of the257 actual source keys must be paid exactly once");
       }
     }
@@ -342,8 +343,8 @@ public final class PaidRunManyKeysGameTests {
     private void cleanup() {
       var level = helper.getLevel();
       for (var port : List.of(input, output)) {
-        for (int slot = 0; slot < port.inventory().getSlots(); slot++) {
-          port.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+        for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
+          port.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
         }
       }
       for (var position : List.of(origin, input.getBlockPos(), output.getBlockPos(), energy.getBlockPos())) {

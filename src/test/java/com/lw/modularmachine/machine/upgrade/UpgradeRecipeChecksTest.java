@@ -10,6 +10,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import java.util.UUID;
 
 class UpgradeRecipeChecksTest {
   private static final ResourceLocation ID = ResourceLocation.parse("test:check");
@@ -71,7 +72,7 @@ class UpgradeRecipeChecksTest {
   @Test
   void bothRuntimePhasesAcceptFactoryThreadNames() {
     for (var phase : UpgradeRuntimeData.Phase.values()) {
-      var run = new UpgradeRuntimeData.Run(java.util.UUID.randomUUID(), ID, 1, 1, 1, 0);
+      var run = new UpgradeRuntimeData.Run(UUID.randomUUID(), ID, 1, 1, 1, 0);
       for (String thread : List.of("smelting_1", "铁矿熔炼", "生产线 1")) {
         var context = new UpgradeRuntimeData.Context(
             phase,

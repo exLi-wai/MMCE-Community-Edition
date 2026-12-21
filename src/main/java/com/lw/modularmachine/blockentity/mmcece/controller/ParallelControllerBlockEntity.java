@@ -30,7 +30,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * retain their declared value.
  */
 public final class ParallelControllerBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable {
-  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
+  private final MachineColorState colorState = addComponent(new MachineColorState(this));
 
   private final ParallelControllerTier tier;
   private UUID instance = UUID.randomUUID();

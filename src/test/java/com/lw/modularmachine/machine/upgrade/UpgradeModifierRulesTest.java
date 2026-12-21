@@ -10,6 +10,10 @@ import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import io.netty.buffer.Unpooled;
+import java.util.Collections;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.FriendlyByteBuf;
 
 class UpgradeModifierRulesTest {
   private static final RecipeModifier ADD = new RecipeModifier(
@@ -33,7 +37,7 @@ class UpgradeModifierRulesTest {
     assertEquals(snapshot, restored);
     assertEquals(200_000_001, new RecipeModifiers(restored.recipeModifiers()).duration(1));
     var repeated = entry.multipliedBy(257).recipeModifiers();
-    assertEquals(java.util.Collections.nCopies(257, ADD).hashCode(), repeated.hashCode());
+    assertEquals(Collections.nCopies(257, ADD).hashCode(), repeated.hashCode());
     var discounted = keyed("discount", true, "duration", MULTIPLY).multipliedBy(257).snapshot(0);
     assertEquals(1, new RecipeModifiers(discounted.recipeModifiers()).duration(Integer.MAX_VALUE));
   }
@@ -50,8 +54,8 @@ class UpgradeModifierRulesTest {
 
   @Test
   void cancelsDecimalPowersAcrossBusesInEitherOrderAndAfterPersistence() {
-    var half = UpgradeCatalog.compile(java.util.Collections.nCopies(5, durationFactor("half", 0.5, 64)), 1);
-    var twice = UpgradeCatalog.compile(java.util.Collections.nCopies(5, durationFactor("twice", 2, 64)), 1);
+    var half = UpgradeCatalog.compile(Collections.nCopies(5, durationFactor("half", 0.5, 64)), 1);
+    var twice = UpgradeCatalog.compile(Collections.nCopies(5, durationFactor("twice", 2, 64)), 1);
     for (var buses : List.of(List.of(half, twice), List.of(twice, half))) {
       var snapshot = UpgradeCatalog.compose(buses);
       assertEquals(100, new RecipeModifiers(snapshot.recipeModifiers()).duration(100));
@@ -78,7 +82,7 @@ class UpgradeModifierRulesTest {
   void readsLegacyUnkeyedRulesAndRejectsInvalidRepetitions() {
     var snapshot = new UpgradeEntry(id("saved"), 0, 1, 1, 1, 1, 1, 1, List.of(ADD, MULTIPLY)).snapshot(4);
     var tag = UpgradeSnapshotCodec.write(snapshot);
-    var block = tag.getList("recipe_modifiers", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0);
+    var block = tag.getList("recipe_modifiers", Tag.TAG_COMPOUND).getCompound(0);
     block.putInt("repeat", 0);
     assertThrows(IllegalArgumentException.class, () -> UpgradeSnapshotCodec.read(tag));
     tag.putInt("schema", 2);
@@ -165,7 +169,7 @@ class UpgradeModifierRulesTest {
             new UpgradeModifierRule(true, prefix + "b", MULTIPLY),
             new UpgradeModifierRule(true, prefix + "a", MULTIPLY)))
         .snapshot(7);
-    var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+    var buffer = new FriendlyByteBuf(Unpooled.buffer());
     try {
       buffer.writeNbt(UpgradeSnapshotCodec.write(snapshot));
       var restored = UpgradeSnapshotCodec.read(buffer.readNbt());
@@ -207,7 +211,7 @@ class UpgradeModifierRulesTest {
 
   @Test
   void largeModifierSetKeepsEveryRuleAndIgnoresInsignificantZeros() {
-    var rules = java.util.Collections.nCopies(257, ADD);
+    var rules = Collections.nCopies(257, ADD);
     var entry = new UpgradeEntry(id("large"), 0, 1, 1, 1, 1, 1, 1, rules);
     assertEquals(515, new RecipeModifiers(entry.snapshot(0).recipeModifiers()).duration(1));
     var identity = new RecipeModifier(
@@ -216,6 +220,6 @@ class UpgradeModifierRulesTest {
         RecipeModifier.Operation.MULTIPLY,
         1.0,
         false);
-    assertEquals(5, new RecipeModifiers(java.util.Collections.nCopies(257, identity)).duration(5));
+    assertEquals(5, new RecipeModifiers(Collections.nCopies(257, identity)).duration(5));
   }
 }

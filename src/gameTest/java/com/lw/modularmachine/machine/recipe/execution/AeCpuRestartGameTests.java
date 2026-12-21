@@ -625,8 +625,8 @@ public final class AeCpuRestartGameTests {
 
     private int diamondsInOutput() {
       int count = 0;
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        var stack = output.inventory().getStackInSlot(slot);
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        var stack = output.resources().inventory().getStackInSlot(slot);
         if (stack.is(Items.DIAMOND)) {
           count += stack.getCount();
         }

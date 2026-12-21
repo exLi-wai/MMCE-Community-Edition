@@ -1,9 +1,9 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity.StartCostLease;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
@@ -25,8 +25,8 @@ import net.neoforged.neoforge.fluids.FluidStack;
 final class FactoryStartupResources {
   private final FactoryControllerBlockEntity factory;
   private final String threadId;
-  private final List<MachinePortBlockEntity.ItemStartLease> leases = new ArrayList<>();
-  private final Map<String, MachinePortBlockEntity.FluidStartLease> fluidLeases = new HashMap<>();
+  private final List<ResourcePortComponent.ItemStartLease> leases = new ArrayList<>();
+  private final Map<String, ResourcePortComponent.FluidStartLease> fluidLeases = new HashMap<>();
   private RecipeResourceExecutionRegistry.Prepared additionalResources;
   private final PatternInputTransaction patterns = new PatternInputTransaction();
   private final List<StartCostLease> upgradeLeases = new ArrayList<>();
@@ -81,8 +81,9 @@ final class FactoryStartupResources {
   void acquire(RecipeExecutionTicket ticket, Map<String, NonNullList<ItemStack>> replacements, boolean acquireFluids) {
     for (var port : ticket.ports()) {
       if (!port.patternInput() && port.kind().resource() == ResourceType.ITEM) {
-        var lease = itemResources
-            .enlist(port.identity().acquireItemStart(port.revision()), MachinePortBlockEntity.ItemStartLease::resolve);
+        var lease = itemResources.enlist(
+            port.identity().resources().acquireItemStart(port.revision()),
+            ResourcePortComponent.ItemStartLease::resolve);
         var replacement = replacements.get(port.partId());
         if (replacement != null) {
           lease.replacePrepared(replacement);
@@ -92,8 +93,8 @@ final class FactoryStartupResources {
         fluidLeases.put(
             port.partId(),
             fluidResources.enlist(
-                port.identity().acquireFluidStart(port.revision(), port.tankIndex()),
-                MachinePortBlockEntity.FluidStartLease::resolve));
+                port.identity().resources().acquireFluidStart(port.revision(), port.tankIndex()),
+                ResourcePortComponent.FluidStartLease::resolve));
       }
 
     }
@@ -116,11 +117,11 @@ final class FactoryStartupResources {
     UpgradeLifecyclePublisher.recipeStarted(factory, threadId, factory.runSet(threadId).runs());
     RecipeResourceTransaction.publishAll(
         leases,
-        MachinePortBlockEntity.ItemStartLease::publish,
+        ResourcePortComponent.ItemStartLease::publish,
         failure -> ModularMachine.LOGGER.warn("Factory startup item notification failed", failure));
     RecipeResourceTransaction.publishAll(
         fluidLeases.values(),
-        MachinePortBlockEntity.FluidStartLease::publish,
+        ResourcePortComponent.FluidStartLease::publish,
         failure -> ModularMachine.LOGGER.warn("Factory startup fluid notification failed", failure));
 
   }

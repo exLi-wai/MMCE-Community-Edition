@@ -12,14 +12,16 @@ final class BotaniaHatchHud {
   }
 
   static void register(RegisterCapabilitiesEvent event) {
-    event.registerBlockEntity(getBlockApiLookupById(WandHUD.BLOCK_LOOKUP), MachineRegistries.SPARK_MANA_ENTITY.get(),
+    event.registerBlockEntity(
+        getBlockApiLookupById(WandHUD.BLOCK_LOOKUP),
+        MachineRegistries.SPARK_MANA_ENTITY.get(),
         (hatch, side) -> (graphics, window, font, partialTicks) -> HUDHandler.drawComplexManaHUD(
             0x4444FF,
             graphics,
             window,
             font,
-            (int) Math.min(hatch.getCurrentMana(), hatch.capacity()),
-            (int) hatch.capacity(),
+            (int) Math.min(hatch.getCurrentMana(), hatch.recipeBuffer().capacity()),
+            (int) hatch.recipeBuffer().capacity(),
             hatch.getBlockState().getBlock().getName().getString(),
             ItemStack.EMPTY,
             false));

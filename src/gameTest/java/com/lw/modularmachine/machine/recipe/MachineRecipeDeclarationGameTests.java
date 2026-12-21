@@ -109,9 +109,9 @@ public final class MachineRecipeDeclarationGameTests {
             && deductions.getFirst().key().matches(namedIron),
         "Selected catalyst is required by the full proof but receives no physical debit");
     helper.assertTrue(
-        input.inventory().getStackInSlot(0).getCount() == 2
-            && input.inventory().getStackInSlot(1).is(Items.DIAMOND)
-            && input.inventory().getStackInSlot(1).getCount() == 1,
+        input.resources().inventory().getStackInSlot(0).getCount() == 2
+            && input.resources().inventory().getStackInSlot(1).is(Items.DIAMOND)
+            && input.resources().inventory().getStackInSlot(1).getCount() == 1,
         "Read-only catalyst preparation preserves the complete physical stock");
     var run = RecipeDeclarationExecutionFixture.freeze(JAVA_ID, selected, 0, registries, ticket.ports(), -1);
     var restored = FrozenRecipeRun.read(run.save(), registries);

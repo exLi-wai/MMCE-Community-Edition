@@ -26,7 +26,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * cache.
  */
 public final class PatternMirrorBlockEntity extends MMBaseBlockEntity implements MachineColorable {
-  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
+  private final MachineColorState colorState = addComponent(new MachineColorState(this));
 
   public static final String DATA_TAG = "pattern_mirror";
   private final UUID instance = UUID.randomUUID();

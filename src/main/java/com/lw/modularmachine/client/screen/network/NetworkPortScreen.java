@@ -39,7 +39,7 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
 
   public NetworkPortScreen(NetworkPortMenu menu, Inventory inventory, Component title) {
     super(menu, inventory, title);
-    input = menu.port().kind().isInput();
+    input = menu.port().resources().kind().isInput();
     bufferSlots = input ? new SlotGrid(8, 71, 9, 1) : new SlotGrid(8, 24, 9, 4);
     imageWidth = 176;
     imageHeight = input ? 207 : 195;
@@ -64,7 +64,7 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
         amountButtons[index] = addRenderableWidget(
             NetworkPortAmountWidgets.gear(leftPos + 8 + index * 18, topPos + 35, () -> openAmount(slot)));
       }
-      if (menu.port().canGroupInput()) {
+      if (menu.port().resources().canGroupInput()) {
         addRenderableWidget(InputGroupWidgets.entry(menu.containerId, leftPos + imageWidth, topPos + 4));
       }
     }
@@ -142,7 +142,7 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
   }
 
   public void acceptGhost(int slot, NetworkPortResource resource, UUID session, long revision) {
-    if (canAcceptGhosts() && resource.kind() == menu.port().kind().resource()) {
+    if (canAcceptGhosts() && resource.kind() == menu.port().resources().kind().resource()) {
       menu.requestGhost(slot, resource, session, revision);
     }
   }

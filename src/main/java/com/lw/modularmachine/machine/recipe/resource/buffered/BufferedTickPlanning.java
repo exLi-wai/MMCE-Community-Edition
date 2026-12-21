@@ -3,7 +3,6 @@ package com.lw.modularmachine.machine.recipe.resource.buffered;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData.Amount;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
-import com.lw.modularmachine.blockentity.BufferedRecipeHatchBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.TickOutputWork;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
@@ -171,16 +170,16 @@ final class BufferedTickPlanning implements TickOutputWork.TicketPlan {
         var chunk = fresh.level().getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
         if (chunk == null
             || !chunk.getBlockState(position).is(block)
-            || !(chunk.getBlockEntity(position) instanceof BufferedRecipeHatchBlockEntity hatch)
-            || !distinct.add(hatch.recipeBufferIdentity())) {
+            || !(chunk.getBlockEntity(position) instanceof RecipeBufferComponent.Host hatch)
+            || !distinct.add(hatch.recipeBuffer().recipeBufferIdentity())) {
           return;
         }
         stocks.add(
             new Stock(
                 position.immutable(),
                 block,
-                hatch.recipeBufferIdentity(),
-                output ? hatch.space() : hatch.available(),
+                hatch.recipeBuffer().recipeBufferIdentity(),
+                output ? hatch.recipeBuffer().space() : hatch.recipeBuffer().available(),
                 output,
                 fresh.componentSelector(position)));
       } else if (blocks.hasNext()) {
@@ -239,7 +238,7 @@ final class BufferedTickPlanning implements TickOutputWork.TicketPlan {
     }
     return TickResult.ready(new PreparedRecipeResource() {
       private final RecipeResourceTransaction transaction = new RecipeResourceTransaction();
-      private final List<BufferedRecipeHatchBlockEntity> hatches = new ArrayList<>();
+      private final List<RecipeBufferComponent.Host> hatches = new ArrayList<>();
       private boolean acquired;
       private boolean resolved;
       private boolean committed;
@@ -259,7 +258,7 @@ final class BufferedTickPlanning implements TickOutputWork.TicketPlan {
         var phase = transaction.phase();
         for (var change : selectedChanges) {
           var hatch = hatch(ticket, change.stock());
-          var lease = phase.enlist(hatch.acquireRecipeBuffer(), LongEnergyBuffer.Lease::resolve);
+          var lease = phase.enlist(hatch.recipeBuffer().acquireRecipeBuffer(), LongEnergyBuffer.Lease::resolve);
           hatches.add(hatch);
           if (!(change.stock().output() ? lease.insertExact(change.amount()) : lease.extractExact(change.amount()))) {
             throw new IllegalStateException("Scalar tick allocation changed");
@@ -280,22 +279,23 @@ final class BufferedTickPlanning implements TickOutputWork.TicketPlan {
         if (!committed) {
           throw new IllegalStateException("Uncommitted scalar tick");
         }
-        hatches.forEach(BufferedRecipeHatchBlockEntity::setChanged);
+        hatches.forEach(hatch -> hatch.recipeBuffer().owner().setChanged());
       }
     });
   }
-  private static BufferedRecipeHatchBlockEntity hatch(RecipeExecutionTicket ticket, Stock stock) {
+  private static RecipeBufferComponent.Host hatch(RecipeExecutionTicket ticket, Stock stock) {
     var chunk = ticket.level().getChunkSource().getChunkNow(stock.position().getX() >> 4, stock.position().getZ() >> 4);
     return chunk != null
         && chunk.getBlockState(stock.position()).is(stock.block())
-        && chunk.getBlockEntity(stock.position()) instanceof BufferedRecipeHatchBlockEntity hatch
-        && stock.identity().equals(hatch.recipeBufferIdentity()) ? hatch : null;
+        && chunk.getBlockEntity(stock.position()) instanceof RecipeBufferComponent.Host hatch
+        && stock.identity().equals(hatch.recipeBuffer().recipeBufferIdentity()) ? hatch : null;
   }
   private static boolean current(RecipeExecutionTicket ticket, Change change) {
     var hatch = hatch(ticket, change.stock());
     return hatch != null
         && change.stock().selector().equals(ticket.componentSelector(change.stock().position()))
-        && (change.stock().output() ? hatch.space() : hatch.available()) >= change.amount();
+        && (change.stock().output() ? hatch.recipeBuffer().space() : hatch.recipeBuffer().available()) >= change
+            .amount();
   }
   @Override
   public void close() {

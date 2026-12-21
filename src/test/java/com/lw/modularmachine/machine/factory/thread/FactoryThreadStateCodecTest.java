@@ -8,17 +8,20 @@ import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import java.util.stream.IntStream;
+import net.minecraft.nbt.Tag;
+import org.junit.jupiter.api.Assertions;
 
 class FactoryThreadStateCodecTest {
   @Test
   void referencesOnlyEarlierCompleteSnapshotsAndChecksEachRevision() {
     var machine = ResourceLocation.parse("test:factory");
-    var rows = java.util.stream.IntStream.range(0, 3)
+    var rows = IntStream.range(0, 3)
         .mapToObj(i -> new FactoryThreadPreset.Thread("share_" + i, null, true, 0, 1).instantiate(machine)).toList();
     var saved = FactoryThreadStateCodec.write(rows);
     var restored = FactoryThreadStateCodec.read(saved);
     assertEquals(rows, restored);
-    org.junit.jupiter.api.Assertions
+    Assertions
         .assertSame(restored.getFirst().upgradeSnapshot(), restored.getLast().upgradeSnapshot());
     var last = saved.getCompound(2);
     for (int bad : new int[]{-1, 1, 2, 3}) {
@@ -58,7 +61,7 @@ class FactoryThreadStateCodecTest {
   @Test
   void restoresLargeRoundsAndWaitingAgesWithoutChangingVisitBudget() {
     var machine = ResourceLocation.parse("test:factory");
-    var threads = java.util.stream.IntStream.range(0, 513)
+    var threads = IntStream.range(0, 513)
         .mapToObj(
             i -> new FactoryThreadState(
                 "thread_" + i,
@@ -85,7 +88,7 @@ class FactoryThreadStateCodecTest {
     assertEquals(513, restored.channels().size());
     assertEquals(300, restored.waitingAges().get("thread_512"));
     assertEquals(scheduler.visitWindow(509), restored.visitWindow(509));
-    saved.getList("scheduler_round", net.minecraft.nbt.Tag.TAG_STRING).remove(512);
+    saved.getList("scheduler_round", Tag.TAG_STRING).remove(512);
     assertThrows(IllegalArgumentException.class, () -> FactoryThreadConfigurationCodec.read(saved));
   }
 

@@ -202,7 +202,7 @@ public final class TriggeredItemTickPendingRegistryGameTests {
               UpgradeSnapshot.identity(0));
           var energy = energyInput(helper, owner);
           helper.assertTrue(
-              energy.energy().receiveEnergy(3, false) == 3,
+              energy.resources().energy().receiveEnergy(3, false) == 3,
               "Could not seed the exact triggered-item per-tick FE requirement");
           var saved = new CompoundTag();
           saved.put("run", run.save());
@@ -228,7 +228,7 @@ public final class TriggeredItemTickPendingRegistryGameTests {
         helper.assertTrue(
             run.runId().equals(paidRunId) && run.progress() <= 1,
             "The ordinary controller changed or advanced the triggered paid run more than once");
-        long energy = energyInput(helper, owner).energy().stored();
+        long energy = energyInput(helper, owner).resources().energy().stored();
         long iron = triggeredIron(owner);
         if (run.progress() == 0) {
           helper

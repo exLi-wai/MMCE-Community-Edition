@@ -51,11 +51,11 @@ public final class RecipeResourceTicketGameTests {
     var controller = build(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
     var input = port(helper, controller, "item_in");
     var output = port(helper, controller, "item_out");
-    for (int slot = 2; slot < output.inventory().getSlots(); slot++) {
-      output.inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
+    for (int slot = 2; slot < output.resources().inventory().getSlots(); slot++) {
+      output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
     }
-    long inputRevision = input.resourceRevision();
-    long outputRevision = output.resourceRevision();
+    long inputRevision = input.resources().resourceRevision();
+    long outputRevision = output.resources().resourceRevision();
     var ticket = capture(helper, controller);
     var iron = ItemResourceKey.of(new ItemStack(Items.IRON_INGOT));
     var gold = ItemResourceKey.of(new ItemStack(Items.GOLD_INGOT));
@@ -65,7 +65,7 @@ public final class RecipeResourceTicketGameTests {
     }
     var layout = capture.layout();
     helper.assertTrue(
-        layout.snapshot().outputs().size() == output.inventory().getSlots(),
+        layout.snapshot().outputs().size() == output.resources().inventory().getSlots(),
         "Full resource ticket exposed non-output slots to the output planner");
     for (int instances = 1; instances <= 3; instances++) {
       var candidate = RecipeCandidate.outputOnly(
@@ -86,23 +86,26 @@ public final class RecipeResourceTicketGameTests {
                     .filter(stack -> stack.is(Items.IRON_INGOT) || stack.is(Items.GOLD_INGOT))
                     .mapToInt(ItemStack::getCount).sum() == 80,
             "Prepared output replacements addressed input storage or lost output claims");
-        helper.assertTrue(planning.targetParts().equals(replacements.keySet())
-                && replacements.values().stream().allMatch(replacement -> replacement.port().kind() == PortKind.ITEM_OUTPUT),
+        helper.assertTrue(
+            planning.targetParts().equals(replacements.keySet())
+                && replacements.values().stream()
+                    .allMatch(replacement -> replacement.port().kind() == PortKind.ITEM_OUTPUT),
             "Budgeted Item metadata changed its target parts or fresh output binding");
         replacements.values().iterator().next().items().set(0, ItemStack.EMPTY);
         var repeated = planning.prepare(ticket);
-        helper.assertTrue(repeated.values().stream().flatMap(replacement -> replacement.items().stream())
-                .filter(stack -> stack.is(Items.IRON_INGOT) || stack.is(Items.GOLD_INGOT))
-                .mapToInt(ItemStack::getCount).sum() == 80,
+        helper.assertTrue(
+            repeated.values().stream().flatMap(replacement -> replacement.items().stream())
+                .filter(stack -> stack.is(Items.IRON_INGOT) || stack.is(Items.GOLD_INGOT)).mapToInt(ItemStack::getCount)
+                .sum() == 80,
             "Mutating an earlier replacement changed the pending planner's immutable metadata");
       }
     }
     helper.assertTrue(
-        input.resourceRevision() == inputRevision
-            && output.resourceRevision() == outputRevision
-            && input.inventory().getStackInSlot(0).isEmpty()
-            && output.inventory().getStackInSlot(0).isEmpty()
-            && output.inventory().getStackInSlot(1).isEmpty(),
+        input.resources().resourceRevision() == inputRevision
+            && output.resources().resourceRevision() == outputRevision
+            && input.resources().inventory().getStackInSlot(0).isEmpty()
+            && output.resources().inventory().getStackInSlot(0).isEmpty()
+            && output.resources().inventory().getStackInSlot(1).isEmpty(),
         "Output capacity planning wrote to physical storage");
     helper.succeed();
   }
@@ -115,7 +118,7 @@ public final class RecipeResourceTicketGameTests {
       var input = port(helper, controller, "item_in");
       var stack = new ItemStack(Items.DIRT, 3);
       stack.set(DataComponents.CUSTOM_NAME, Component.literal("keep components"));
-      input.inventory().setStackInSlot(0, stack);
+      input.resources().inventory().setStackInSlot(0, stack);
       var ticket = capture(helper, controller);
       helper.assertTrue(
           ticket.ports().stream().map(RecipePortSnapshot::logicalPartId).toList()
@@ -126,10 +129,11 @@ public final class RecipeResourceTicketGameTests {
       view.items().getFirst().setCount(1);
       ((MutableComponent) view.items().getFirst().get(DataComponents.CUSTOM_NAME)).append("mutated exported view");
       helper.assertTrue(
-          view.items().getFirst().getCount() == 3 && input.inventory().getStackInSlot(0).getCount() == 3,
+          view.items().getFirst().getCount() == 3 && input.resources().inventory().getStackInSlot(0).getCount() == 3,
           "Snapshot exposes mutable storage");
       helper.assertTrue(
-          input.inventory().getStackInSlot(0).get(DataComponents.CUSTOM_NAME).getString().equals("keep components"),
+          input.resources().inventory().getStackInSlot(0).get(DataComponents.CUSTOM_NAME).getString()
+              .equals("keep components"),
           "Snapshot shares a nested component with real storage");
       helper.assertTrue(RecipeCommitGuard.validate(ticket), "Unchanged snapshot rejected");
       clear(helper, origin, orientation);
@@ -145,12 +149,12 @@ public final class RecipeResourceTicketGameTests {
       var ticket = capture(helper, controller);
       var port = port(helper, controller, id);
       if (id.startsWith("item")) {
-        port.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+        port.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
       } else {
         if (id.startsWith("fluid")) {
-          port.fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
+          port.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
         } else {
-          port.energy().receiveEnergy(128, false);
+          port.resources().energy().receiveEnergy(128, false);
         }
       }
       helper.assertTrue(!RecipeCommitGuard.validate(ticket), "Changed resource retained ticket: " + id);
@@ -165,19 +169,21 @@ public final class RecipeResourceTicketGameTests {
   public static void unnotified_stack_count_components_and_fluid_mutation_cannot_reuse_a_ticket(GameTestHelper helper) {
     var controller = build(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
     var input = port(helper, controller, "item_in");
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     var ticket = capture(helper, controller);
-    input.inventory().getStackInSlot(0).grow(1);
+    input.resources().inventory().getStackInSlot(0).grow(1);
     helper.assertTrue(
-        input.resourceRevision() == view(ticket, "item_in").revision() && !RecipeCommitGuard.validate(ticket),
+        input.resources().resourceRevision() == view(ticket, "item_in").revision()
+            && !RecipeCommitGuard.validate(ticket),
         "Direct item count mutation escaped snapshot equality");
     ticket = capture(helper, controller);
-    input.inventory().getStackInSlot(0).set(DataComponents.CUSTOM_NAME, Component.literal("changed without callback"));
+    input.resources().inventory().getStackInSlot(0)
+        .set(DataComponents.CUSTOM_NAME, Component.literal("changed without callback"));
     helper.assertTrue(!RecipeCommitGuard.validate(ticket), "Direct component mutation retained ticket");
     var fluid = port(helper, controller, "fluid_in");
-    fluid.fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
+    fluid.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
     ticket = capture(helper, controller);
-    fluid.fluidTank().getFluid().setAmount(101);
+    fluid.resources().fluidTank().getFluid().setAmount(101);
     helper.assertTrue(!RecipeCommitGuard.validate(ticket), "Direct fluid mutation retained ticket");
     helper.succeed();
   }
@@ -201,8 +207,8 @@ public final class RecipeResourceTicketGameTests {
     var controller = build(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
     var port = port(helper, controller, "fluid_out");
     var ticket = capture(helper, controller);
-    int before = port.fluidTank().getCapacity();
-    port.fluidTank().setCapacity(before - 1);
+    int before = port.resources().fluidTank().getCapacity();
+    port.resources().fluidTank().setCapacity(before - 1);
     helper.assertTrue(!RecipeCommitGuard.validate(ticket), "Unnotified output capacity change retained ticket");
     helper.succeed();
   }
@@ -325,11 +331,11 @@ public final class RecipeResourceTicketGameTests {
     var called = new AtomicBoolean();
     TestPredicateBlock.CALLBACK.set(() -> {
       called.set(true);
-      source.energy().receiveEnergy(1, false);
+      source.resources().energy().receiveEnergy(1, false);
     });
     try {
       helper.assertTrue(
-          !RecipeCommitGuard.validate(ticket) && called.get() && source.energy().stored() == 1,
+          !RecipeCommitGuard.validate(ticket) && called.get() && source.resources().energy().stored() == 1,
           "Post-callback resource fence failed or preflight changed resources itself");
       helper.succeed();
     } finally {
@@ -425,8 +431,8 @@ public final class RecipeResourceTicketGameTests {
         MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
     var fluidPort = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(fluidPos);
     var energyPort = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(energyPos);
-    fluidPort.fluidTank().fill(new FluidStack(Fluids.WATER, 320), FluidAction.EXECUTE);
-    energyPort.energy().receiveEnergy(512, false);
+    fluidPort.resources().fluidTank().fill(new FluidStack(Fluids.WATER, 320), FluidAction.EXECUTE);
+    energyPort.resources().energy().receiveEnergy(512, false);
 
     var fluidStatus = MachinePayloads.resourceStatus(fluidPort);
     var energyStatus = MachinePayloads.resourceStatus(energyPort);
@@ -442,7 +448,7 @@ public final class RecipeResourceTicketGameTests {
             && energyStatus.capacity() == 8_192
             && energyStatus.transferLimit() == 512,
         "Energy menu status did not capture its current server-side long snapshot");
-    fluidPort.fluidTank().fill(new FluidStack(Fluids.WATER, 80), FluidAction.EXECUTE);
+    fluidPort.resources().fluidTank().fill(new FluidStack(Fluids.WATER, 80), FluidAction.EXECUTE);
     helper.assertTrue(
         MachinePayloads.resourceStatus(fluidPort).amount() == 400,
         "Fluid status snapshot did not update after a tank change");

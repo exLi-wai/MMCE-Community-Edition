@@ -38,7 +38,7 @@ public final class RecipePreparedMatcherGameTests {
   @GameTest(template = "empty16")
   public static void optionalUnionUsesAvailableComponentsAndOmitsOnlyAnUnpayableGroup(GameTestHelper helper) {
     var controller = (MachineControllerBlockEntity) RecipeResourceRegressionGameTests.build(helper, false).owner();
-    var inventory = input(helper, controller).inventory();
+    var inventory = input(helper, controller).resources().inventory();
     inventory.setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
     var gold = new ItemStack(Items.GOLD_INGOT, 2);
     gold.set(DataComponents.CUSTOM_NAME, Component.literal("actual gold"));
@@ -63,7 +63,7 @@ public final class RecipePreparedMatcherGameTests {
   @GameTest(template = "empty16")
   public static void zeroChanceUnionStillRequiresJointCapacityAndItsExactSelector(GameTestHelper helper) {
     var controller = (MachineControllerBlockEntity) RecipeResourceRegressionGameTests.build(helper, false).owner();
-    var inventory = input(helper, controller).inventory();
+    var inventory = input(helper, controller).resources().inventory();
     inventory.setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
     inventory.setStackInSlot(1, new ItemStack(Items.GOLD_INGOT));
     var declaration = source();
@@ -94,7 +94,7 @@ public final class RecipePreparedMatcherGameTests {
   @GameTest(template = "empty16")
   public static void unpublishedModifierSourceInvalidatesTheBranchInsteadOfReportingNoMatch(GameTestHelper helper) {
     var controller = (MachineControllerBlockEntity) RecipeResourceRegressionGameTests.build(helper, false).owner();
-    var inventory = input(helper, controller).inventory();
+    var inventory = input(helper, controller).resources().inventory();
     inventory.setStackInSlot(0, new ItemStack(Items.IRON_INGOT));
     inventory.setStackInSlot(1, new ItemStack(Items.GOLD_INGOT, 2));
     var declaration = source();

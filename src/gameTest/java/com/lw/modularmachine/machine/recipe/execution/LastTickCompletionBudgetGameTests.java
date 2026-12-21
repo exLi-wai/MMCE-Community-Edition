@@ -101,7 +101,7 @@ public final class LastTickCompletionBudgetGameTests {
           int fee = paid ? 3 * INSTANCES * count : 0;
           int initial = RESERVE_FE + fee;
           helper.assertTrue(
-              fixture.energy().energy().receiveEnergy(initial, false) == initial,
+              fixture.energy().resources().energy().receiveEnergy(initial, false) == initial,
               "The reinforced fixture input could not hold one exact final fee plus its reserve");
           install(helper, fixture, runs);
           var ids = currentRuns(fixture).stream().map(FrozenRecipeRun::runId).toList();
@@ -207,15 +207,15 @@ public final class LastTickCompletionBudgetGameTests {
 
   private static void assertResources(GameTestHelper helper, Fixture fixture, int energy, int items, int fluid) {
     helper.assertTrue(
-        fixture.energy().energy().stored() == energy,
-        "Completion planning or replay changed final-tick FE: " + fixture.energy().energy().stored());
+        fixture.energy().resources().energy().stored() == energy,
+        "Completion planning or replay changed final-tick FE: " + fixture.energy().resources().energy().stored());
     int found = 0;
-    for (int slot = 0; slot < fixture.items().inventory().getSlots(); slot++) {
-      var stack = fixture.items().inventory().getStackInSlot(slot);
+    for (int slot = 0; slot < fixture.items().resources().inventory().getSlots(); slot++) {
+      var stack = fixture.items().resources().inventory().getStackInSlot(slot);
       helper.assertTrue(stack.isEmpty() || stack.is(Items.STONE), "Completion emitted a different item identity");
       found += stack.getCount();
     }
-    var stack = fixture.fluid().fluidTank().getFluid();
+    var stack = fixture.fluid().resources().fluidTank().getFluid();
     helper.assertTrue(
         stack.isEmpty() || stack.getFluid() == Fluids.WATER,
         "Completion emitted a different fluid identity");

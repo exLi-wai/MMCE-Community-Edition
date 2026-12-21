@@ -69,14 +69,14 @@ public final class LegacyAddonGameTests {
     var level = helper.getLevel();
     var fixture = coloredStructure(helper, "test_laser_color", MachineRegistries.LASER_INPUT_HATCH.get());
     var laser = (LaserInputHatchBlockEntity) fixture.hatch();
-    long capacity = laser.capacity();
+    long capacity = laser.recipeBuffer().capacity();
     long debited = Math.min(34, capacity);
-    laser.receive(Long.MAX_VALUE, false);
-    try (var lease = laser.acquireRecipeBuffer()) {
+    laser.recipeBuffer().receive(Long.MAX_VALUE, false);
+    try (var lease = laser.recipeBuffer().acquireRecipeBuffer()) {
       helper.assertTrue(lease.extractExact(debited), "Expected enough laser energy to reserve");
     }
-    helper.assertTrue(laser.available() == capacity, "Rollback did not restore the buffer");
-    try (var lease = laser.acquireRecipeBuffer()) {
+    helper.assertTrue(laser.recipeBuffer().available() == capacity, "Rollback did not restore the buffer");
+    try (var lease = laser.recipeBuffer().acquireRecipeBuffer()) {
       helper.assertTrue(lease.extractExact(debited), "Expected enough laser energy to debit");
       lease.resolve(true);
     }
@@ -93,14 +93,16 @@ public final class LegacyAddonGameTests {
         var fixture = coloredStructure(helper, "test_ember_" + tier.path() + "_color", block);
         var hatch = (EmberInputHatchBlockEntity) fixture.hatch();
         helper.assertTrue(
-            hatch.receive(345_679, true) == 345_679 && hatch.stored() == 0,
+            hatch.recipeBuffer().receive(345_679, true) == 345_679 && hatch.recipeBuffer().stored() == 0,
             "Simulation changed Ember stock");
-        helper.assertTrue(hatch.receive(345_679, false) == 345_679, "Ember input rejected an exact amount");
-        try (var lease = hatch.acquireRecipeBuffer()) {
+        helper.assertTrue(
+            hatch.recipeBuffer().receive(345_679, false) == 345_679,
+            "Ember input rejected an exact amount");
+        try (var lease = hatch.recipeBuffer().acquireRecipeBuffer()) {
           helper.assertTrue(lease.extractExact(123_456), "Ember debit was unavailable");
           lease.resolve(true);
         }
-        helper.assertTrue(hatch.stored() == 222_223, "Ember debit did not preserve exact stock");
+        helper.assertTrue(hatch.recipeBuffer().stored() == 222_223, "Ember debit did not preserve exact stock");
       }
     }
     helper.succeed();
@@ -112,13 +114,13 @@ public final class LegacyAddonGameTests {
       coloredStructure(helper, "test_spark_mana_input_color", MachineRegistries.SPARK_MANA_INPUT.get());
       var fixture = coloredStructure(helper, "test_spark_mana_output_color", MachineRegistries.SPARK_MANA_OUTPUT.get());
       var output = (SparkManaHatchBlockEntity) fixture.hatch();
-      long reserved = Math.min(1_000, output.capacity());
-      long produced = Math.min(400, output.capacity());
-      try (var lease = output.acquireRecipeBuffer()) {
+      long reserved = Math.min(1_000, output.recipeBuffer().capacity());
+      long produced = Math.min(400, output.recipeBuffer().capacity());
+      try (var lease = output.recipeBuffer().acquireRecipeBuffer()) {
         helper.assertTrue(lease.insertExact(reserved), "Mana output had no reservation space");
       }
-      helper.assertTrue(output.stored() == 0, "Mana output rollback left uncommitted production");
-      try (var lease = output.acquireRecipeBuffer()) {
+      helper.assertTrue(output.recipeBuffer().stored() == 0, "Mana output rollback left uncommitted production");
+      try (var lease = output.recipeBuffer().acquireRecipeBuffer()) {
         helper.assertTrue(lease.insertExact(produced), "Mana output could not receive production");
         lease.resolve(true);
       }
@@ -140,19 +142,23 @@ public final class LegacyAddonGameTests {
       var inputPos = output.getBlockPos().above();
       level.setBlockAndUpdate(inputPos, MachineRegistries.HEAT_INPUT.get().defaultBlockState());
       var input = (HeatHatchBlockEntity) level.getBlockEntity(inputPos);
-      long produced = Math.min(10_000, output.capacity());
-      try (var lease = output.acquireRecipeBuffer()) {
+      long produced = Math.min(10_000, output.recipeBuffer().capacity());
+      try (var lease = output.recipeBuffer().acquireRecipeBuffer()) {
         helper.assertTrue(lease.insertExact(produced), "Heat output rejected production");
         lease.resolve(true);
       }
-      helper.assertTrue(output.stored() == produced, "Heat output did not commit production");
+      helper.assertTrue(output.recipeBuffer().stored() == produced, "Heat output did not commit production");
       double difference = output.getTemperature(0) - input.getTotalTemperature();
       double inverseConduction = output.getInverseConduction(0) + input.getTotalInverseConduction();
       long offered = difference > 0 ? Math.max(1, (long) (difference / inverseConduction * 1_000)) : 0;
-      long conducted = Math.min(offered, Math.min(produced, input.capacity()));
+      long conducted = Math.min(offered, Math.min(produced, input.recipeBuffer().capacity()));
       output.tickHatch();
-      helper.assertTrue(input.stored() == conducted, "Heat input did not receive the expected whole milli-heat");
-      helper.assertTrue(output.stored() + input.stored() == produced, "Heat transfer lost or duplicated stock");
+      helper.assertTrue(
+          input.recipeBuffer().stored() == conducted,
+          "Heat input did not receive the expected whole milli-heat");
+      helper.assertTrue(
+          output.recipeBuffer().stored() + input.recipeBuffer().stored() == produced,
+          "Heat transfer lost or duplicated stock");
     }
     helper.succeed();
   }

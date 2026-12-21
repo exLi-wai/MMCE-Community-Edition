@@ -12,7 +12,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import com.lw.modularmachine.machine.structure.StructureService.Registration;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.component.ResourcePortHost;
+import it.unimi.dsi.fastutil.ints.IntSet;
 
 /**
  * Routes block, resource and chunk invalidation into the current level's
@@ -97,11 +98,11 @@ public final class StructureChangeRouter {
     resourceChanged(level, pos, null);
   }
 
-  public static void resourceChanged(ServerLevel level, MachinePortBlockEntity port) {
+  public static void resourceChanged(ServerLevel level, ResourcePortHost port) {
     resourceChanged(level, port.getBlockPos(), port);
   }
 
-  private static void resourceChanged(ServerLevel level, BlockPos pos, MachinePortBlockEntity port) {
+  private static void resourceChanged(ServerLevel level, BlockPos pos, ResourcePortHost port) {
     ServerThreadGuard.require(level, "Structure state accessed");
     StructureLevelState state = StructureService.levelState(level);
     if (state == null) {
@@ -138,7 +139,7 @@ public final class StructureChangeRouter {
     if (state == null
         || !level.hasChunkAt(pos)
         || !watchesContents(state, pos)
-        || level.getBlockEntity(pos) instanceof MachinePortBlockEntity) {
+        || level.getBlockEntity(pos) instanceof ResourcePortHost) {
       return;
     }
     resourceChanged(level, pos);
@@ -250,7 +251,7 @@ public final class StructureChangeRouter {
     }
   }
 
-  private static void restartDynamic(StructureLevelState state, ServerLevel level, StructureAnchor anchor, it.unimi.dsi.fastutil.ints.IntSet affected) {
+  private static void restartDynamic(StructureLevelState state, ServerLevel level, StructureAnchor anchor, IntSet affected) {
     if (!anchor.alive || affected.isEmpty()) {
       return;
     }

@@ -48,28 +48,31 @@ public final class AtomicRecipeStartGameTests {
   public static void quiet_item_leases_restore_aborted_swaps_and_publish_one_revision_after_commit(GameTestHelper helper) {
     var controller = standard(helper);
     var input = port(helper, controller, "item_in");
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
-    long before = input.resourceRevision();
-    var prepared = NonNullList.withSize(input.inventory().getSlots(), ItemStack.EMPTY);
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
+    long before = input.resources().resourceRevision();
+    var prepared = NonNullList.withSize(input.resources().inventory().getSlots(), ItemStack.EMPTY);
     prepared.set(0, new ItemStack(Items.DIRT, 1));
-    try (var lease = input.acquireItemStart(before)) {
+    try (var lease = input.resources().acquireItemStart(before)) {
       lease.replacePrepared(prepared);
     }
     helper.assertTrue(
-        input.inventory().getStackInSlot(0).getCount() == 3
-            && input.resourceRevision() == before
-            && !input.itemStartInProgress(),
+        input.resources().inventory().getStackInSlot(0).getCount() == 3
+            && input.resources().resourceRevision() == before
+            && !input.resources().itemStartInProgress(),
         "Aborted lease changed contents/revision or stayed locked");
-    try (var lease = input.acquireItemStart(before)) {
+    try (var lease = input.resources().acquireItemStart(before)) {
       lease.replacePrepared(prepared);
       lease.resolve(true);
       helper.assertTrue(
-          input.resourceRevision() == before + 1 && input.inventory().getStackInSlot(0).getCount() == 1,
+          input.resources().resourceRevision() == before + 1
+              && input.resources().inventory().getStackInSlot(0).getCount() == 1,
           "Committed lease did not expose complete new state");
       lease.publish();
       lease.publish();
     }
-    helper.assertTrue(input.resourceRevision() == before + 1, "Repeated publish double-counted resource revision");
+    helper.assertTrue(
+        input.resources().resourceRevision() == before + 1,
+        "Repeated publish double-counted resource revision");
     helper.succeed();
   }
 
@@ -77,23 +80,24 @@ public final class AtomicRecipeStartGameTests {
   public static void leased_item_inventory_rejects_reentrant_io_resizing_and_deserialization(GameTestHelper helper) {
     var controller = standard(helper);
     var input = port(helper, controller, "item_in");
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
-    var saved = input.inventory().serializeNBT(helper.getLevel().registryAccess());
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
+    var saved = input.resources().inventory().serializeNBT(helper.getLevel().registryAccess());
     var full = input.saveWithoutMetadata(helper.getLevel().registryAccess());
-    int size = input.inventory().getSlots();
-    long revision = input.resourceRevision();
-    try (var lease = input.acquireItemStart(revision)) {
-      denied(helper, () -> input.inventory().getStackInSlot(0));
-      denied(helper, () -> input.inventory().setStackInSlot(0, ItemStack.EMPTY));
-      denied(helper, () -> input.inventory().insertItem(0, new ItemStack(Items.DIRT), false));
-      denied(helper, () -> input.inventory().extractItem(0, 1, false));
-      denied(helper, () -> input.inventory().extractItem(0, 1, true));
-      denied(helper, () -> input.inventory().setSize(size));
-      denied(helper, () -> input.inventory().deserializeNBT(helper.getLevel().registryAccess(), saved));
+    int size = input.resources().inventory().getSlots();
+    long revision = input.resources().resourceRevision();
+    try (var lease = input.resources().acquireItemStart(revision)) {
+      denied(helper, () -> input.resources().inventory().getStackInSlot(0));
+      denied(helper, () -> input.resources().inventory().setStackInSlot(0, ItemStack.EMPTY));
+      denied(helper, () -> input.resources().inventory().insertItem(0, new ItemStack(Items.DIRT), false));
+      denied(helper, () -> input.resources().inventory().extractItem(0, 1, false));
+      denied(helper, () -> input.resources().inventory().extractItem(0, 1, true));
+      denied(helper, () -> input.resources().inventory().setSize(size));
+      denied(helper, () -> input.resources().inventory().deserializeNBT(helper.getLevel().registryAccess(), saved));
       denied(helper, () -> input.loadWithComponents(full, helper.getLevel().registryAccess()));
     }
     helper.assertTrue(
-        input.resourceRevision() == revision && input.inventory().getStackInSlot(0).getCount() == 3,
+        input.resources().resourceRevision() == revision
+            && input.resources().inventory().getStackInSlot(0).getCount() == 3,
         "Denied access modified leased contents");
     helper.succeed();
   }
@@ -117,7 +121,7 @@ public final class AtomicRecipeStartGameTests {
             reentrantStartAndResourceChange(helper);
             var legacy = legacy(helper);
             var input = legacyInput(helper, legacy);
-            input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+            input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
             var plan = plan(legacy);
             var manager = server.getRecipeManager();
             var recipes = List.copyOf(manager.getRecipes());
@@ -125,7 +129,7 @@ public final class AtomicRecipeStartGameTests {
             try {
               helper.assertTrue(
                   plan.start() == AtomicRecipeStarter.Result.STALE
-                      && input.inventory().getStackInSlot(0).getCount() == 1
+                      && input.resources().inventory().getStackInSlot(0).getCount() == 1
                       && legacy.runningRecipe().isEmpty(),
                   "Catalog callback committed stale deductions");
             } finally {
@@ -133,7 +137,7 @@ public final class AtomicRecipeStartGameTests {
             }
             helper.assertTrue(
                 plan(legacy).start() == AtomicRecipeStarter.Result.STARTED
-                    && input.inventory().getStackInSlot(0).isEmpty()
+                    && input.resources().inventory().getStackInSlot(0).isEmpty()
                     && legacy.runningRecipe().isPresent(),
                 "A fresh plan could not start against unchanged machine recipes after the replacement");
             server.reloadResources(server.getPackRepository().getSelectedIds())
@@ -144,7 +148,8 @@ public final class AtomicRecipeStartGameTests {
                   }
                   try {
                     var controller = standard(helper);
-                    port(helper, controller, "item_in").inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+                    port(helper, controller, "item_in").resources().inventory()
+                        .setStackInSlot(0, new ItemStack(Items.DIRT, 2));
                     helper.assertTrue(
                         plan(controller).start() == AtomicRecipeStarter.Result.STARTED,
                         "Fresh native start did not recover after reload");
@@ -164,26 +169,26 @@ public final class AtomicRecipeStartGameTests {
     var controller = standard(helper);
     var input = port(helper, controller, "item_in");
     var output = port(helper, controller, "item_out");
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
-    input.inventory().setStackInSlot(1, new ItemStack(Items.DIRT, 1));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+    input.resources().inventory().setStackInSlot(1, new ItemStack(Items.DIRT, 1));
     fill(output, new ItemStack(Items.DIAMOND, 63));
-    long revision = input.resourceRevision();
+    long revision = input.resources().resourceRevision();
     var plan = plan(controller);
     helper.assertTrue(plan.recipe().id().endsWith("test_native_b"), "B occupancy did not select B before start");
     helper.assertTrue(
         plan.start(0) == AtomicRecipeStarter.Result.BUSY
             && controller.runningRecipe().isEmpty()
-            && input.resourceRevision() == revision,
+            && input.resources().resourceRevision() == revision,
         "An exhausted start budget consumed inputs or installed a run");
     helper.assertTrue(plan.start() == AtomicRecipeStarter.Result.STARTED, "Native paid start failed");
     var run = controller.runningRecipe().orElseThrow();
     helper.assertTrue(
-        input.inventory().getStackInSlot(0).isEmpty()
-            && input.inventory().getStackInSlot(1).isEmpty()
-            && input.resourceRevision() == revision + 1,
+        input.resources().inventory().getStackInSlot(0).isEmpty()
+            && input.resources().inventory().getStackInSlot(1).isEmpty()
+            && input.resources().resourceRevision() == revision + 1,
         "Start did not deduct both slots as one resource commit");
     helper.assertTrue(
-        output.inventory().getStackInSlot(0).getCount() == 63
+        output.resources().inventory().getStackInSlot(0).getCount() == 63
             && run.recipeId().getPath().endsWith("test_native_b")
             && run.duration() == 20
             && run.progress() == 0,
@@ -192,20 +197,20 @@ public final class AtomicRecipeStartGameTests {
         plan.start(0) == AtomicRecipeStarter.Result.ALREADY_RUNNING && RecipeSearch.begin(controller).isEmpty(),
         "Repeated start consumed twice or selected another recipe");
     fill(output, ItemStack.EMPTY);
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 5));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 5));
     for (int i = 0; i < 10; i++) {
       controller.serverTick();
     }
     helper.assertTrue(
         controller.runningRecipe().orElseThrow().runId().equals(run.runId())
             && controller.runningRecipe().orElseThrow().progress() == 0
-            && input.inventory().getStackInSlot(0).getCount() == 5,
+            && input.resources().inventory().getStackInSlot(0).getCount() == 5,
         "Duplicate same-tick calls advanced or switched a paid run");
     var saved = controller.saveWithoutMetadata(helper.getLevel().registryAccess());
     controller.loadWithComponents(saved, helper.getLevel().registryAccess());
     helper.assertTrue(
         controller.runningRecipe().orElseThrow().runId().equals(run.runId())
-            && input.inventory().getStackInSlot(0).getCount() == 5,
+            && input.resources().inventory().getStackInSlot(0).getCount() == 5,
         "Save/load restarted paid input consumption");
     StructureService.reorient(controller, MachineOrientation.of(Direction.NORTH, 1));
     helper.assertTrue(
@@ -276,7 +281,7 @@ public final class AtomicRecipeStartGameTests {
         inputLimit(helper, plan, 0) == 0
             && inputLimit(helper, plan, 1) == 1
             && inputLimit(helper, plan, 3) == 2
-            && input.inventory().getStackInSlot(0).getCount() == 2,
+            && input.resources().inventory().getStackInSlot(0).getCount() == 2,
         "Coal admission exceeded its request, ignored physical coal, or consumed it while probing");
     helper.assertTrue(
         plan.start() == AtomicRecipeStarter.Result.UNMANAGED_RECIPE && controller.runningRecipe().isEmpty(),
@@ -314,9 +319,9 @@ public final class AtomicRecipeStartGameTests {
   private static void checkOrdinarySearchBudget(GameTestHelper helper) {
     var controller = standard(helper);
     var input = port(helper, controller, "item_in");
-    input.inventory().setStackInSlot(0, new ItemStack(Items.COAL, 2));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.COAL, 2));
     checkCoalLimits(helper, controller, input);
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     var measured = RecipeSearch.begin(controller).orElseThrow().advance(10_000);
     int budget = measured.workUsed() + 1;
     var search = RecipeSearch.begin(controller).orElseThrow().advance(budget);
@@ -324,13 +329,13 @@ public final class AtomicRecipeStartGameTests {
         search.plan().isPresent() && budget - search.workUsed() == 1,
         "Expected one unit left after selection, measured " + measured.status() + "/" + measured
             .workUsed() + ", bounded " + search.status() + "/" + search.workUsed());
-    long revision = input.resourceRevision();
+    long revision = input.resources().resourceRevision();
     int configured = MachineConfig.RECIPE_OUTPUT_WORK.get();
     try {
       MachineConfig.RECIPE_OUTPUT_WORK.set(budget);
       controller.serverTick();
       helper.assertTrue(
-          controller.runningRecipe().isEmpty() && input.resourceRevision() == revision,
+          controller.runningRecipe().isEmpty() && input.resources().resourceRevision() == revision,
           "An ordinary controller spent a second budget on the tick that selected its recipe");
     } finally {
       MachineConfig.RECIPE_OUTPUT_WORK.set(configured);
@@ -341,8 +346,8 @@ public final class AtomicRecipeStartGameTests {
       }
       helper.assertTrue(
           controller.runningRecipe().isPresent()
-              && input.inventory().getStackInSlot(0).isEmpty()
-              && input.resourceRevision() == revision + 1,
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && input.resources().resourceRevision() == revision + 1,
           "The selected recipe did not charge exactly once with the next tick's start budget");
       helper.succeed();
     });
@@ -352,12 +357,12 @@ public final class AtomicRecipeStartGameTests {
     var controller = standard(helper);
     var input = port(helper, controller, "item_in");
     var output = port(helper, controller, "item_out");
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     var plan = plan(controller);
     fill(output, new ItemStack(Items.STONE, 64));
     helper.assertTrue(
         plan.start() == AtomicRecipeStarter.Result.STALE
-            && input.inventory().getStackInSlot(0).getCount() == 2
+            && input.resources().inventory().getStackInSlot(0).getCount() == 2
             && controller.runningRecipe().isEmpty(),
         "Changed output consumed an old plan");
     fill(output, ItemStack.EMPTY);
@@ -371,11 +376,13 @@ public final class AtomicRecipeStartGameTests {
       }
     }).join();
     helper.assertTrue(
-        denied && input.inventory().getStackInSlot(0).getCount() == 2 && controller.runningRecipe().isEmpty(),
+        denied
+            && input.resources().inventory().getStackInSlot(0).getCount() == 2
+            && controller.runningRecipe().isEmpty(),
         "Worker reached live recipe mutation");
     StructureService.reorient(controller, MachineOrientation.of(Direction.NORTH, 1));
     var result = current.start();
-    int remaining = input.inventory().getStackInSlot(0).getCount();
+    int remaining = input.resources().inventory().getStackInSlot(0).getCount();
     helper.assertTrue(
         result == AtomicRecipeStarter.Result.STALE && remaining == 2,
         "Pending orientation returned " + result + " with " + remaining + " input remaining");
@@ -385,15 +392,15 @@ public final class AtomicRecipeStartGameTests {
     var controller = multi(helper);
     var a = port(helper, controller, "input_a");
     var b = port(helper, controller, "input_b");
-    a.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
-    b.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
-    long ar = a.resourceRevision(), br = b.resourceRevision();
+    a.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+    b.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+    long ar = a.resources().resourceRevision(), br = b.resources().resourceRevision();
     helper.assertTrue(plan(controller).start() == AtomicRecipeStarter.Result.STARTED, "Cross-bus start failed");
     helper.assertTrue(
-        a.inventory().getStackInSlot(0).isEmpty()
-            && b.inventory().getStackInSlot(0).isEmpty()
-            && a.resourceRevision() == ar + 1
-            && b.resourceRevision() == br + 1,
+        a.resources().inventory().getStackInSlot(0).isEmpty()
+            && b.resources().inventory().getStackInSlot(0).isEmpty()
+            && a.resources().resourceRevision() == ar + 1
+            && b.resources().resourceRevision() == br + 1,
         "Cross-bus deductions are partial");
     return controller.runningRecipe().orElseThrow();
   }
@@ -405,11 +412,11 @@ public final class AtomicRecipeStartGameTests {
       var controller = RecipeResourceTicketGameTests.build(helper, p, pose);
       var input = port(helper, controller, "item_in");
       var output = port(helper, controller, "item_out");
-      input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+      input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
       helper.assertTrue(
           plan(controller).start() == AtomicRecipeStarter.Result.STARTED
-              && input.inventory().getStackInSlot(0).isEmpty()
-              && output.inventory().getStackInSlot(0).isEmpty(),
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && output.resources().inventory().getStackInSlot(0).isEmpty(),
           "Orientation start failed or generated early output: " + pose);
       helper.assertTrue(
           controller.runningRecipe().orElseThrow().logicalPorts().get("item_in") == PortKind.ITEM_INPUT
@@ -422,13 +429,13 @@ public final class AtomicRecipeStartGameTests {
     var controller = multi(helper);
     var a = port(helper, controller, "input_a");
     var b = port(helper, controller, "input_b");
-    a.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
-    b.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
-    long ar = a.resourceRevision(), br = b.resourceRevision();
-    int size = a.inventory().getSlots();
+    a.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+    b.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+    long ar = a.resources().resourceRevision(), br = b.resources().resourceRevision();
+    int size = a.resources().inventory().getSlots();
     try (var owner = controller.runState().acquireStart();
-        var first = a.acquireItemStart(ar);
-        var second = b.acquireItemStart(br)) {
+        var first = a.resources().acquireItemStart(ar);
+        var second = b.resources().acquireItemStart(br)) {
       first.replacePrepared(NonNullList.withSize(size, ItemStack.EMPTY));
       owner.install(run);
       try {
@@ -440,33 +447,33 @@ public final class AtomicRecipeStartGameTests {
     helper.assertTrue(
         controller.runningRecipe().isEmpty()
             && !controller.recipeStartInProgress()
-            && a.inventory().getStackInSlot(0).getCount() == 1
-            && b.inventory().getStackInSlot(0).getCount() == 1
-            && a.resourceRevision() == ar
-            && b.resourceRevision() == br,
+            && a.resources().inventory().getStackInSlot(0).getCount() == 1
+            && b.resources().inventory().getStackInSlot(0).getCount() == 1
+            && a.resources().resourceRevision() == ar
+            && b.resources().resourceRevision() == br,
         "Aborted cross-bus operation did not restore run and both inventories");
     var plan = plan(controller);
-    try (var peer = b.acquireItemStart(br)) {
+    try (var peer = b.resources().acquireItemStart(br)) {
       helper.assertTrue(plan.start() == AtomicRecipeStarter.Result.BUSY, "Leased shared bus was not detected");
     }
     helper.assertTrue(
         plan.start() == AtomicRecipeStarter.Result.STARTED
-            && a.inventory().getStackInSlot(0).isEmpty()
-            && b.inventory().getStackInSlot(0).isEmpty(),
+            && a.resources().inventory().getStackInSlot(0).isEmpty()
+            && b.resources().inventory().getStackInSlot(0).isEmpty(),
         "Busy retry lost a lock or charged twice");
   }
 
   private static void reentrantStartAndResourceChange(GameTestHelper helper) {
     var controller = legacy(helper);
     var input = legacyInput(helper, controller);
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
     var plan = plan(controller);
     var nested = new AtomicReference<AtomicRecipeStarter.Result>();
     final var initialPlan = plan;
     TestPredicateBlock.CALLBACK.set(() -> nested.set(initialPlan.start()));
     try {
       var result = plan.start();
-      int remaining = input.inventory().getStackInSlot(0).getCount();
+      int remaining = input.resources().inventory().getStackInSlot(0).getCount();
       helper.assertTrue(
           result == AtomicRecipeStarter.Result.STARTED
               && nested.get() == AtomicRecipeStarter.Result.BUSY
@@ -477,14 +484,15 @@ public final class AtomicRecipeStartGameTests {
     }
     controller = legacy(helper);
     input = legacyInput(helper, controller);
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
     plan = plan(controller);
     final var changed = input;
-    TestPredicateBlock.CALLBACK.set(() -> changed.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3)));
+    TestPredicateBlock.CALLBACK
+        .set(() -> changed.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3)));
     try {
       helper.assertTrue(
           plan.start() == AtomicRecipeStarter.Result.STALE
-              && input.inventory().getStackInSlot(0).getCount() == 3
+              && input.resources().inventory().getStackInSlot(0).getCount() == 3
               && controller.runningRecipe().isEmpty(),
           "Callback resource change was charged or rolled back as owned input");
     } finally {
@@ -503,9 +511,9 @@ public final class AtomicRecipeStartGameTests {
     var shared = port(helper, first, "input_b");
     var b = port(helper, second, "input_b");
     helper.assertTrue(shared == port(helper, second, "input_a"), "Competition fixture does not share a physical bus");
-    a.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
-    shared.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
-    b.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+    a.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+    shared.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+    b.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
     var one = plan(first);
     var two = plan(second);
     helper.assertTrue(
@@ -513,11 +521,11 @@ public final class AtomicRecipeStartGameTests {
         "Shared input was consumed by two stale plans");
     helper.assertTrue(
         second.runningRecipe().isEmpty()
-            && shared.inventory().getStackInSlot(0).isEmpty()
-            && b.inventory().getStackInSlot(0).getCount() == 1,
+            && shared.resources().inventory().getStackInSlot(0).isEmpty()
+            && b.resources().inventory().getStackInSlot(0).getCount() == 1,
         "Losing controller partially paid its unshared input");
     var firstId = first.runningRecipe().orElseThrow().runId();
-    shared.inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+    shared.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
     helper.assertTrue(
         plan(second).start() == AtomicRecipeStarter.Result.STARTED
             && first.runningRecipe().orElseThrow().runId().equals(firstId),
@@ -615,8 +623,8 @@ public final class AtomicRecipeStartGameTests {
   }
 
   private static void fill(MachinePortBlockEntity port, ItemStack value) {
-    for (int i = 0; i < port.inventory().getSlots(); i++) {
-      port.inventory().setStackInSlot(i, value.copy());
+    for (int i = 0; i < port.resources().inventory().getSlots(); i++) {
+      port.resources().inventory().setStackInSlot(i, value.copy());
     }
   }
 

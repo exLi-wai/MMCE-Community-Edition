@@ -26,6 +26,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import com.lw.modularmachine.machine.recipe.MachineRecipeFixtures;
+import java.util.Optional;
+import java.util.Set;
 
 @GameTestHolder("mmcece_placement")
 @PrefixGameTestTemplate(false)
@@ -168,7 +171,7 @@ public final class EmptyFactoryCatalogGameTest {
                     null,
                     null,
                     null,
-                    new UpgradeRestrictions(java.util.Set.of(), java.util.Optional.empty(), 1))));
+                    new UpgradeRestrictions(Set.of(), Optional.empty(), 1))));
         MachineConfig.FACTORY_THREADS_PER_TICK.set(1);
         checkConflictingLocks(helper, empty, emptyBus, true);
         checkConflictingLocks(helper, active, activeBus, false);
@@ -224,14 +227,14 @@ public final class EmptyFactoryCatalogGameTest {
     var server = level.getServer();
     var repository = server.getPackRepository();
     originalPacks = List.copyOf(repository.getSelectedIds());
-    com.lw.modularmachine.machine.recipe.MachineRecipeFixtures.firstFactoryRecipe = true;
+    MachineRecipeFixtures.firstFactoryRecipe = true;
     server.reloadResources(originalPacks).join();
   }
 
   @AfterBatch(batch = BATCH)
   public static void restorePacks(ServerLevel level) {
     if (originalPacks != null) {
-      com.lw.modularmachine.machine.recipe.MachineRecipeFixtures.firstFactoryRecipe = false;
+      MachineRecipeFixtures.firstFactoryRecipe = false;
       level.getServer().reloadResources(originalPacks).join();
       originalPacks = null;
     }

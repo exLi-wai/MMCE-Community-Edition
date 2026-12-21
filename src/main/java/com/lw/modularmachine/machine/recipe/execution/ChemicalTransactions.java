@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
@@ -8,7 +9,6 @@ import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -39,7 +39,9 @@ public final class ChemicalTransactions {
     return requirements.stream().map(value -> value.scaled(instances)).toList();
   }
 
-  /** Binds a completed input witness without searching the captured tanks again. */
+  /**
+   * Binds a completed input witness without searching the captured tanks again.
+   */
   public static Batch inputsSelected(List<InputDebit> debits) {
     var changes = new LinkedHashMap<Object, Change>();
     for (var debit : debits) {
@@ -50,9 +52,10 @@ public final class ChemicalTransactions {
       }
       var address = port.physicalIdentity();
       var previous = changes.get(address);
-      if (previous != null && (previous.port().revision() != port.revision()
-          || !previous.port().chemical().equals(captured)
-          || !previous.amount().chemical().equals(captured.chemical()))) {
+      if (previous != null
+          && (previous.port().revision() != port.revision()
+              || !previous.port().chemical().equals(captured)
+              || !previous.amount().chemical().equals(captured.chemical()))) {
         return null;
       }
       long reserved = Math.addExact(previous == null ? 0 : previous.amount().amount(), debit.amount());
@@ -91,7 +94,9 @@ public final class ChemicalTransactions {
     }
   }
 
-  /** Detached category totals; each row and completed-key bound shares owner work. */
+  /**
+   * Detached category totals; each row and completed-key bound shares owner work.
+   */
   static final class ArithmeticCursor implements AutoCloseable {
     private List<List<ChemicalRequirement>> categories;
     private Map<ChemicalResourceKey, Long> totals = new LinkedHashMap<>();
@@ -148,8 +153,10 @@ public final class ChemicalTransactions {
                 limit = (int) Math.min(limit, Long.MAX_VALUE / requirement.amount());
               }
             } else {
-              totals.merge(new ChemicalResourceKey(requirement.chemical(), requirement.selector()),
-                  requirement.amount(), Math::addExact);
+              totals.merge(
+                  new ChemicalResourceKey(requirement.chemical(), requirement.selector()),
+                  requirement.amount(),
+                  Math::addExact);
             }
           } else {
             amounts = totals.values().iterator();
@@ -177,7 +184,7 @@ public final class ChemicalTransactions {
   public static final class Batch implements PreparedRecipeResource {
     private final List<Change> changes;
     private final boolean output;
-    private final List<MachinePortBlockEntity.ChemicalStartLease> leases = new ArrayList<>();
+    private final List<ResourcePortComponent.ChemicalStartLease> leases = new ArrayList<>();
     private final RecipeResourceTransaction resources = new RecipeResourceTransaction();
     private final RecipeResourceTransaction.Phase chemicals = resources.phase();
 
@@ -205,9 +212,10 @@ public final class ChemicalTransactions {
         if (port.patternInput()) {
           continue;
         }
-        var lease = output ? port.identity().acquireChemicalOutputStart(port.revision(), port.tankIndex()) : port
-            .identity().acquireChemicalStart(port.revision(), port.tankIndex());
-        leases.add(chemicals.enlist(lease, MachinePortBlockEntity.ChemicalStartLease::resolve));
+        var lease = output ? port.identity().resources().acquireChemicalOutputStart(
+            port.revision(),
+            port.tankIndex()) : port.identity().resources().acquireChemicalStart(port.revision(), port.tankIndex());
+        leases.add(chemicals.enlist(lease, ResourcePortComponent.ChemicalStartLease::resolve));
         var amount = change.amount();
         boolean accepted = output ? lease.fillExact(amount) : lease.drainExact(amount);
         if (!accepted) {
@@ -225,7 +233,7 @@ public final class ChemicalTransactions {
     public void publish() {
       RecipeResourceTransaction.publishAll(
           leases,
-          MachinePortBlockEntity.ChemicalStartLease::publish,
+          ResourcePortComponent.ChemicalStartLease::publish,
           notification -> ModularMachine.LOGGER.warn("Committed chemical resource notification failed", notification));
     }
   }

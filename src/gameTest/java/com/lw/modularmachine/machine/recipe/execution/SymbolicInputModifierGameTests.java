@@ -71,7 +71,7 @@ public final class SymbolicInputModifierGameTests {
     var owner = RecipeResourceRegressionGameTests.build(helper, factory).owner();
     try {
       var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
-      var inventory = input.inventory();
+      var inventory = input.resources().inventory();
       int count = factory ? 2 : 1;
       inventory.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, count));
       inventory.setStackInSlot(1, namedGold("A", 1));

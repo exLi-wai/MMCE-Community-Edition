@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
+import java.util.Comparator;
 
 /**
  * Compiles candidate positions once per oriented structure, without inspecting
@@ -13,7 +14,7 @@ import net.minecraft.core.BlockPos;
  */
 public record UpgradeBusParts(List<BlockPos> positions, Set<BlockPos> membership) {
   public UpgradeBusParts {
-    positions = positions.stream().map(BlockPos::immutable).sorted(java.util.Comparator.comparingLong(BlockPos::asLong))
+    positions = positions.stream().map(BlockPos::immutable).sorted(Comparator.comparingLong(BlockPos::asLong))
         .toList();
     membership = Set.copyOf(membership);
   }

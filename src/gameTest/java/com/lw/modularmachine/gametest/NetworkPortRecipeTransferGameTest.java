@@ -30,6 +30,7 @@ import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 
 @GameTestHolder("mmcece_placement")
 @PrefixGameTestTemplate(false)
@@ -38,7 +39,7 @@ public final class NetworkPortRecipeTransferGameTest {
   public static void smelting_input_with_any_components_configures_its_declared_sword(GameTestHelper helper) {
     var sword = new ItemStack(Items.IRON_SWORD);
     var oxygen = ResourceLocation.parse("mekanism:oxygen");
-    var source = com.lw.modularmachine.machine.recipe.MachineRecipeCompiler.compile(
+    var source = MachineRecipeCompiler.compile(
         MachineRecipeBuilder
             .create(ResourceLocation.parse("mmcece:mmcece/test_sword"), ResourceLocation.parse("mmcece:ae"), 20)
             .itemInputIgnoringComponents(sword, 1).chemicalInput(oxygen, 1000)
@@ -165,7 +166,7 @@ public final class NetworkPortRecipeTransferGameTest {
     var stone = new NetworkPortResource.Item(new ItemStack(Items.STONE));
     var dirt = new NetworkPortResource.Item(new ItemStack(Items.DIRT));
     port.configure(0, stone, 12, port.configRevision());
-    port.inventory().setStackInSlot(0, new ItemStack(Items.STONE, 7));
+    port.resources().inventory().setStackInSlot(0, new ItemStack(Items.STONE, 7));
     var source = source();
     var inputs = source.getAsJsonArray("inputs");
     inputs.add(inputs.get(0).deepCopy());
@@ -206,7 +207,7 @@ public final class NetworkPortRecipeTransferGameTest {
     var lavaKey = new NetworkPortResource.Fluid(lava);
     var waterKey = new NetworkPortResource.Fluid(new FluidStack(Fluids.WATER, 1));
     for (int slot = 0; slot < 8; slot++) {
-      port.fluidTank(slot).setFluid(lava);
+      port.resources().fluidTank(slot).setFluid(lava);
     }
     var source = source();
     source.add("fluid_inputs", JsonParser.parseString("""
@@ -221,7 +222,7 @@ public final class NetworkPortRecipeTransferGameTest {
             && waterKey.equals(rows.get(8).configured())
             && rows.get(8).target() == 10,
         "Lava must keep a matching tank and water must use the empty tank");
-    port.fluidTank(8).setFluid(lava);
+    port.resources().fluidTank(8).setFluid(lava);
     helper.assertTrue(port.configureRecipe(plan, port.configRevision()), "Full tank configuration was rejected");
     rows = port.snapshot().rows();
     helper.assertTrue(

@@ -75,22 +75,23 @@ public final class FactoryMissingInputGameTests {
       start[0] = level.getGameTime();
     });
     sequence.thenWaitUntil(() -> {
-      energy.energy().receiveEnergy(20, false);
+      energy.resources().energy().receiveEnergy(20, false);
       helper.assertTrue(level.getGameTime() - start[0] >= 16, "Publishing FE changes over multiple ticks");
     });
     sequence.thenExecute(() -> {
-      helper.assertTrue(energy.energy().stored() >= 16 * 20, "Fixture did not generate the FE notifications");
+      helper
+          .assertTrue(energy.resources().energy().stored() >= 16 * 20, "Fixture did not generate the FE notifications");
       for (int i = 0; i < threads.size(); i++) {
         helper.assertTrue(
             factory.scheduler().waitingAges().getOrDefault(threads.get(i), 0) == ages[i],
             "An unrelated FE change restarted the missing-input search for " + threads.get(i));
       }
-      input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+      input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
       start[0] = level.getGameTime();
     });
     sequence.thenWaitUntil(
         () -> helper.assertTrue(
-            output.inventory().getStackInSlot(0).is(Items.IRON_INGOT),
+            output.resources().inventory().getStackInSlot(0).is(Items.IRON_INGOT),
             "Dirt insertion did not wake its locked thread"));
     sequence
         .thenExecute(
@@ -136,10 +137,12 @@ public final class FactoryMissingInputGameTests {
                 FactoryThreadState.Reason.NONE,
                 0,
                 UpgradeSnapshot.identity(0))));
-    helper.assertTrue(input.configureInputGroup(1, input.groupRevision()), "Failed to configure the grouped route");
+    helper.assertTrue(
+        input.resources().configureInputGroup(1, input.resources().groupRevision()),
+        "Failed to configure the grouped route");
     var named = new ItemStack(Items.DIRT);
     named.set(DataComponents.CUSTOM_NAME, Component.literal("wrong components"));
-    input.inventory().setStackInSlot(0, named);
+    input.resources().inventory().setStackInSlot(0, named);
     var sequence = helper.startSequence();
     sequence.thenWaitUntil(
         () -> helper.assertTrue(
@@ -185,26 +188,28 @@ public final class FactoryMissingInputGameTests {
       helper.assertTrue(
           factory.scheduler().waitingAges().getOrDefault(THREAD, 0) == age[0],
           "Unchanged physical inputs restarted the catalog search");
-      long revision = input.resourceRevision();
-      input.inventory().getStackInSlot(0).remove(DataComponents.CUSTOM_NAME);
-      helper
-          .assertTrue(input.resourceRevision() == revision, "The component edit unexpectedly notified the controller");
+      long revision = input.resources().resourceRevision();
+      input.resources().inventory().getStackInSlot(0).remove(DataComponents.CUSTOM_NAME);
+      helper.assertTrue(
+          input.resources().resourceRevision() == revision,
+          "The component edit unexpectedly notified the controller");
     });
     sequence.thenWaitUntil(
         () -> helper.assertTrue(
-            output.inventory().getStackInSlot(0).is(Items.IRON_INGOT),
+            output.resources().inventory().getStackInSlot(0).is(Items.IRON_INGOT),
             "Periodic content revalidation did not restore production"));
     sequence.thenWaitUntil(
         () -> helper.assertTrue(
             factory.scheduler().channel(THREAD).reason() == FactoryThreadState.Reason.NO_RECIPE,
             "Factory did not return to the missing-input state"));
     sequence.thenExecute(() -> {
-      input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+      input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
       start[0] = level.getGameTime();
     });
     sequence.thenWaitUntil(() -> {
-      helper
-          .assertTrue(output.inventory().getStackInSlot(0).getCount() == 2, "Normal insertion did not wake production");
+      helper.assertTrue(
+          output.resources().inventory().getStackInSlot(0).getCount() == 2,
+          "Normal insertion did not wake production");
     });
     sequence.thenExecute(
         () -> helper
@@ -222,17 +227,17 @@ public final class FactoryMissingInputGameTests {
     helper.assertTrue(
         miss.advance(catalog, now, 2, Long.MAX_VALUE) == RecipeInputMiss.Status.PENDING,
         "Two work units completed a multi-slot, grouped probe");
-    var live = input.inventory().getStackInSlot(0);
+    var live = input.resources().inventory().getStackInSlot(0);
     var name = live.remove(DataComponents.CUSTOM_NAME);
     try {
       var status = RecipeInputMiss.Status.PENDING;
       int visits = 0;
-      while (status == RecipeInputMiss.Status.PENDING && visits < input.inventory().getSlots() + 16) {
+      while (status == RecipeInputMiss.Status.PENDING && visits < input.resources().inventory().getSlots() + 16) {
         status = miss.advance(catalog, now + 1, 1, Long.MAX_VALUE);
         visits++;
       }
       helper.assertTrue(
-          status == RecipeInputMiss.Status.UNCHANGED && visits >= input.inventory().getSlots() - 1,
+          status == RecipeInputMiss.Status.UNCHANGED && visits >= input.resources().inventory().getSlots() - 1,
           "A one-unit probe must visit the remaining captured slots and groups");
       helper.assertTrue(
           miss.advance(catalog, miss.nextCheck(), 2, Long.MAX_VALUE) == RecipeInputMiss.Status.STALE,

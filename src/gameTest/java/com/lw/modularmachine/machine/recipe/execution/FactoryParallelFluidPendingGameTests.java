@@ -87,7 +87,7 @@ public final class FactoryParallelFluidPendingGameTests {
               "Parallel paid runs must retain independent identities");
           var energyInput = energyInput(helper, factory);
           helper.assertTrue(
-              energyInput.energy().receiveEnergy((int) INITIAL_FE, false) == INITIAL_FE,
+              energyInput.resources().energy().receiveEnergy((int) INITIAL_FE, false) == INITIAL_FE,
               "Could not seed the exact combined per-tick FE requirement");
 
           factory.threadConfiguration().replaceThreads(
@@ -153,7 +153,7 @@ public final class FactoryParallelFluidPendingGameTests {
               Map.of());
           var energyInput = energyInput(helper, factory);
           helper.assertTrue(
-              energyInput.energy().receiveEnergy(3, false) == 3,
+              energyInput.resources().energy().receiveEnergy(3, false) == 3,
               "Could not seed the exact single-run per-tick FE requirement");
 
           factory.threadConfiguration().replaceThreads(
@@ -205,7 +205,7 @@ public final class FactoryParallelFluidPendingGameTests {
         helper.assertTrue(
             runs.stream().allMatch(run -> run.progress() == progress),
             "Parallel runs advanced by different amounts");
-        long energy = energyInput(helper, factory).energy().stored();
+        long energy = energyInput(helper, factory).resources().energy().stored();
         long water = totalOutputWater(factory);
         var state = factory.threadConfiguration().scheduler().channel(THREAD);
 
@@ -255,7 +255,7 @@ public final class FactoryParallelFluidPendingGameTests {
         var runs = factory.runSet(THREAD).runs();
         helper.assertTrue(runs.size() == 1, "Factory lost its single paid run before commit");
         var run = runs.getFirst();
-        long energy = energyInput(helper, factory).energy().stored();
+        long energy = energyInput(helper, factory).resources().energy().stored();
         long water = totalOutputWater(factory);
         var state = factory.threadConfiguration().scheduler().channel(THREAD);
         helper.assertTrue(run.progress() <= 1, "Factory single run advanced more than once during Fluid planning");

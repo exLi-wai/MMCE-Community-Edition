@@ -21,6 +21,7 @@ import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import java.util.ArrayList;
+import java.util.stream.Collectors;
 
 /**
  * Internal inline check functions, published together with their recipe
@@ -68,7 +69,7 @@ public final class RecipePreparationHandlers {
     grouped.forEach((key, values) -> next.put(key, List.copyOf(values)));
     installed = Map.copyOf(next);
     preCheckMachines = next.keySet().stream().filter(key -> key.type() == Type.PRE_CHECK).map(Key::machine)
-        .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        .collect(Collectors.toUnmodifiableSet());
     epoch = Math.incrementExact(epoch);
     REPORTED.clear();
   }

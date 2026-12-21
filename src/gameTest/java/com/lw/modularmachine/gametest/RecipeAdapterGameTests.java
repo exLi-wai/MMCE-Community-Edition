@@ -97,7 +97,7 @@ public final class RecipeAdapterGameTests {
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(inputPosition);
     var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(outputPosition);
     controller.bindMachine(machine);
-    input.inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
     for (int attempt = 0; attempt < 200 && !controller.canCommitProduction(); attempt++) {
       StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
     }
@@ -112,11 +112,13 @@ public final class RecipeAdapterGameTests {
           controller.runningRecipe().isEmpty(),
           "Missing component must not create a paid run with frozen incomplete bindings");
       helper.assertTrue(
-          input.inventory().getStackInSlot(0).is(Items.DIRT) && input.inventory().getStackInSlot(0).getCount() == 1,
+          input.resources().inventory().getStackInSlot(0).is(Items.DIRT)
+              && input.resources().inventory().getStackInSlot(0).getCount() == 1,
           "Missing energy component consumed startup dirt");
-      for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-        helper
-            .assertTrue(output.inventory().getStackInSlot(slot).isEmpty(), "Missing energy component produced output");
+      for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+        helper.assertTrue(
+            output.resources().inventory().getStackInSlot(slot).isEmpty(),
+            "Missing energy component produced output");
       }
     });
   }

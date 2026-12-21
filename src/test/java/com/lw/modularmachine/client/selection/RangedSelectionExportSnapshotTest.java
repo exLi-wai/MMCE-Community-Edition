@@ -10,14 +10,18 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import com.lw.modularmachine.machine.selection.RangedSelectionData;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.stream.IntStream;
 
 class RangedSelectionExportSnapshotTest {
   @Test
   void keepsAllSegmentsAndEditedPositionsInOneDraft() {
-    var keys = java.util.stream.IntStream.range(0, 65).mapToObj(i -> "key_" + i).toList();
-    var base = design(keys, java.util.Collections.nCopies(65, 1));
-    var edits = new java.util.LinkedHashMap<BlockPos, com.lw.modularmachine.machine.selection.RangedSelectionData.PartEdit>();
-    var edit = new com.lw.modularmachine.machine.selection.RangedSelectionData.PartEdit(
+    var keys = IntStream.range(0, 65).mapToObj(i -> "key_" + i).toList();
+    var base = design(keys, Collections.nCopies(65, 1));
+    var edits = new LinkedHashMap<BlockPos, RangedSelectionData.PartEdit>();
+    var edit = new RangedSelectionData.PartEdit(
         "minecraft:stone",
         "",
         "local",

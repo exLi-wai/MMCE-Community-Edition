@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
 
 /**
  * Internal main-thread lease bridge for resource participants in subpackages.
@@ -11,14 +11,14 @@ public final class RecipeFluidLeases {
   private RecipeFluidLeases() {
   }
 
-  public static MachinePortBlockEntity.FluidStartLease acquire(RecipePortSnapshot port) {
+  public static ResourcePortComponent.FluidStartLease acquire(RecipePortSnapshot port) {
     if (port.patternInput()) {
       throw new IllegalArgumentException("Pattern fluids use their receipt transaction");
     }
 
     return switch (port.kind()) {
-      case FLUID_INPUT -> port.identity().acquireFluidStart(port.revision(), port.tankIndex());
-      case FLUID_OUTPUT -> port.identity().acquireFluidOutputStart(port.revision(), port.tankIndex());
+      case FLUID_INPUT -> port.identity().resources().acquireFluidStart(port.revision(), port.tankIndex());
+      case FLUID_OUTPUT -> port.identity().resources().acquireFluidOutputStart(port.revision(), port.tankIndex());
       default -> throw new IllegalArgumentException("Fluid leases require a fluid input or output port");
     };
   }

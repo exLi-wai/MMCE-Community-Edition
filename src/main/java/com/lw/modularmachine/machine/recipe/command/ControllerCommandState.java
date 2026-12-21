@@ -19,6 +19,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
+import com.lw.modularmachine.ModularMachine;
 
 /** Internal persistence for command claims and deferred actions. */
 public final class ControllerCommandState {
@@ -86,7 +87,7 @@ public final class ControllerCommandState {
       return false;
     }
     if (now >= nextPressureWarning) {
-      com.lw.modularmachine.ModularMachine.LOGGER.warn(
+      ModularMachine.LOGGER.warn(
           "Deferring production at {} {} while {} recipe commands drain (oldest {} ticks)",
           pending.getFirst().dimension(),
           pending.getFirst().position(),

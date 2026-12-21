@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
@@ -116,16 +117,17 @@ public final class TriggeredItemInputBudgetGameTests {
   }
 
   private static void fundSampleInput(List<PhysicalSlot> slots, int amount) {
-    slots.getFirst().port().inventory().setStackInSlot(
+    slots.getFirst().port().resources().inventory().setStackInSlot(
         slots.getFirst().slot(),
         amount == 0 ? ItemStack.EMPTY : new ItemStack(Items.IRON_INGOT, Math.min(64, amount)));
-    slots.getLast().port().inventory().setStackInSlot(
+    slots.getLast().port().resources().inventory().setStackInSlot(
         slots.getLast().slot(),
         amount <= 64 ? ItemStack.EMPTY : new ItemStack(Items.IRON_INGOT, amount - 64));
   }
 
   private static int sampleInputTotal(List<PhysicalSlot> slots) {
-    return slots.stream().mapToInt(slot -> slot.port().inventory().getStackInSlot(slot.slot()).getCount()).sum();
+    return slots.stream().mapToInt(slot -> slot.port().resources().inventory().getStackInSlot(slot.slot()).getCount())
+        .sum();
   }
 
   private static void resumeSampleInput(GameTestHelper helper, Fixture fixture, List<PhysicalSlot> slots, FrozenRecipeRun run, int sampled, boolean replenished, int visits) {
@@ -218,10 +220,10 @@ public final class TriggeredItemInputBudgetGameTests {
           helper.assertTrue(
               namedSlot.port() != plainSlot.port() || namedSlot.slot() != plainSlot.slot(),
               "The fixture selected the same physical slot twice");
-          namedSlot.port().inventory().setStackInSlot(namedSlot.slot(), namedIron(2));
-          plainSlot.port().inventory().setStackInSlot(plainSlot.slot(), new ItemStack(Items.IRON_INGOT, 1));
+          namedSlot.port().resources().inventory().setStackInSlot(namedSlot.slot(), namedIron(2));
+          plainSlot.port().resources().inventory().setStackInSlot(plainSlot.slot(), new ItemStack(Items.IRON_INGOT, 1));
           helper.assertTrue(
-              fixture.energy().energy().receiveEnergy(6, false) == 6,
+              fixture.energy().resources().energy().receiveEnergy(6, false) == 6,
               "Could not fund precisely one combined paid tick");
           var ticket = RecipeExecutionTicket.capture(fixture.factory()).orElseThrow();
           var recipe = recipe(helper);
@@ -310,11 +312,11 @@ public final class TriggeredItemInputBudgetGameTests {
           helper.assertTrue(
               before > 0 && channel.state() == FactoryThreadState.State.WAITING,
               "The actual input shortage bypassed bounded preparation or did not wait");
-          var current = plainSlot.port().inventory().getStackInSlot(plainSlot.slot());
+          var current = plainSlot.port().resources().inventory().getStackInSlot(plainSlot.slot());
           helper.assertTrue(
               ItemStack.isSameItemSameComponents(current, new ItemStack(Items.IRON_INGOT)) && current.getCount() == 1,
               "Planning consumed or changed the ordinary iron before replenishment");
-          plainSlot.port().inventory().setStackInSlot(plainSlot.slot(), new ItemStack(Items.IRON_INGOT, 2));
+          plainSlot.port().resources().inventory().setStackInSlot(plainSlot.slot(), new ItemStack(Items.IRON_INGOT, 2));
           assertResources(helper, fixture, 2, 2, 0, 6);
           supplied = true;
         }
@@ -351,13 +353,13 @@ public final class TriggeredItemInputBudgetGameTests {
 
   private static void assertResources(GameTestHelper helper, Fixture fixture, int expectedNamed, int expectedPlain, int expectedGold, long expectedEnergy) {
     helper.assertTrue(
-        fixture.energy().energy().stored() == expectedEnergy,
+        fixture.energy().resources().energy().stored() == expectedEnergy,
         "Trigger input planning or commit changed the exact FE balance");
     int named = 0;
     int plain = 0;
     for (var port : fixture.inputs()) {
-      for (int slot = 0; slot < port.inventory().getSlots(); slot++) {
-        var stack = port.inventory().getStackInSlot(slot);
+      for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
+        var stack = port.resources().inventory().getStackInSlot(slot);
         if (stack.isEmpty()) {
           continue;
         }
@@ -375,8 +377,8 @@ public final class TriggeredItemInputBudgetGameTests {
         named == expectedNamed && plain == expectedPlain,
         "Named/exact and ordinary trigger inputs were consumed partially, reused, or charged more than once");
     int gold = 0;
-    for (int slot = 0; slot < fixture.output().inventory().getSlots(); slot++) {
-      var stack = fixture.output().inventory().getStackInSlot(slot);
+    for (int slot = 0; slot < fixture.output().resources().inventory().getSlots(); slot++) {
+      var stack = fixture.output().resources().inventory().getStackInSlot(slot);
       helper.assertTrue(
           stack.isEmpty() || ItemStack.isSameItemSameComponents(stack, new ItemStack(Items.GOLD_INGOT)),
           "An incomplete paid run emitted its final item or changed the trigger output components");
@@ -469,7 +471,7 @@ public final class TriggeredItemInputBudgetGameTests {
     return new Fixture(factory, List.copyOf(inputs), output, energy);
   }
 
-  private record PhysicalSlot(MachinePortBlockEntity port, int slot) {
+  private record PhysicalSlot(ResourcePortHost port, int slot) {
   }
 
   private record Fixture(

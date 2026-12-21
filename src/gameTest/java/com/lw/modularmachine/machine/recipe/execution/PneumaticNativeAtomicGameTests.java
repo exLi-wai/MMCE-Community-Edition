@@ -39,7 +39,10 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Actual pressure/volume and native resources through both real controller execution chains. */
+/**
+ * Actual pressure/volume and native resources through both real controller
+ * execution chains.
+ */
 @GameTestHolder("mmcece_pneumatic_native_atomic")
 @PrefixGameTestTemplate(false)
 public final class PneumaticNativeAtomicGameTests {
@@ -84,13 +87,9 @@ public final class PneumaticNativeAtomicGameTests {
 
   private static void verify(GameTestHelper helper, boolean factory, boolean blockedAir) {
     var scenario = new Scenario(helper, factory, blockedAir);
-    helper.startSequence()
-        .thenExecuteAfter(2, scenario::startWithChangedVolumeAndRetry)
-        .thenWaitUntil(scenario::outputPending)
-        .thenExecuteAfter(8, scenario::stillBlocked)
-        .thenExecute(scenario::releaseOutput)
-        .thenWaitUntil(scenario::finished)
-        .thenExecuteAfter(8, scenario::finished)
+    helper.startSequence().thenExecuteAfter(2, scenario::startWithChangedVolumeAndRetry)
+        .thenWaitUntil(scenario::outputPending).thenExecuteAfter(8, scenario::stillBlocked)
+        .thenExecute(scenario::releaseOutput).thenWaitUntil(scenario::finished).thenExecuteAfter(8, scenario::finished)
         .thenSucceed();
   }
 
@@ -114,25 +113,44 @@ public final class PneumaticNativeAtomicGameTests {
     private Scenario(GameTestHelper helper, boolean factory, boolean blockedAir) {
       this.helper = helper;
       this.blockedAir = blockedAir;
-      helper.assertTrue(Mods.PNEUMATIC_CRAFT.isLoaded(), "This combined fixture requires actual PneumaticCraft pressure handlers");
+      helper.assertTrue(
+          Mods.PNEUMATIC_CRAFT.isLoaded(),
+          "This combined fixture requires actual PneumaticCraft pressure handlers");
       var level = helper.getLevel();
       var origin = helper.absolutePos(new BlockPos(7, 5, 7));
-      level.setBlockAndUpdate(origin, factory
-          ? FactoryControllerBlock.withOrientation(MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY)
-          : MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+      level.setBlockAndUpdate(
+          origin,
+          factory ? FactoryControllerBlock.withOrientation(
+              MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(),
+              MachineOrientation.IDENTITY) : MachineControllerBlock.withOrientation(
+                  MachineRegistries.CONTROLLER.get().defaultBlockState(),
+                  MachineOrientation.IDENTITY));
       place(level, origin.offset(-1, 0, 1), "item_input_bus_normal");
       place(level, origin.offset(1, 0, 1), "item_output_bus_normal");
       place(level, origin.offset(0, 1, 1), "fluid_input_hatch_normal");
       place(level, origin.offset(0, -1, 1), "fluid_output_hatch_normal");
       place(level, origin.offset(-1, 1, 1), "energy_input_hatch_normal");
-      level.setBlockAndUpdate(origin.offset(-2, 1, 1), MachineRegistries.COMPRESSED_AIR_INPUT.get().defaultBlockState());
-      level.setBlockAndUpdate(origin.offset(2, 1, 1), MachineRegistries.COMPRESSED_AIR_OUTPUT.get().defaultBlockState());
+      level
+          .setBlockAndUpdate(origin.offset(-2, 1, 1), MachineRegistries.COMPRESSED_AIR_INPUT.get().defaultBlockState());
+      level
+          .setBlockAndUpdate(origin.offset(2, 1, 1), MachineRegistries.COMPRESSED_AIR_OUTPUT.get().defaultBlockState());
       owner = (StructureService.StructureSubject) level.getBlockEntity(origin);
       if (owner instanceof FactoryControllerBlockEntity controller) {
         controller.bindMachine(MACHINE);
-        controller.threadConfiguration().replaceThreads(List.of(new FactoryThreadState(
-            THREAD, MACHINE, RECIPE, true, 0, 1, 0, FactoryThreadState.State.IDLE,
-            FactoryThreadState.Reason.NONE, 0, UpgradeSnapshot.identity(0))));
+        controller.threadConfiguration().replaceThreads(
+            List.of(
+                new FactoryThreadState(
+                    THREAD,
+                    MACHINE,
+                    RECIPE,
+                    true,
+                    0,
+                    1,
+                    0,
+                    FactoryThreadState.State.IDLE,
+                    FactoryThreadState.Reason.NONE,
+                    0,
+                    UpgradeSnapshot.identity(0))));
       } else {
         ((MachineControllerBlockEntity) owner).bindMachine(MACHINE);
       }
@@ -144,8 +162,12 @@ public final class PneumaticNativeAtomicGameTests {
       airInput = (CompressedAirHatchBlockEntity) level.getBlockEntity(origin.offset(-2, 1, 1));
       airOutput = (CompressedAirHatchBlockEntity) level.getBlockEntity(origin.offset(2, 1, 1));
       COUNTERS.put(origin, counters);
-      RecipeLifecycleEvents.register(OBSERVER,
-          EnumSet.of(RecipeLifecycleEvents.Type.STARTED, RecipeLifecycleEvents.Type.TICK, RecipeLifecycleEvents.Type.FINISHED),
+      RecipeLifecycleEvents.register(
+          OBSERVER,
+          EnumSet.of(
+              RecipeLifecycleEvents.Type.STARTED,
+              RecipeLifecycleEvents.Type.TICK,
+              RecipeLifecycleEvents.Type.FINISHED),
           context -> {
             var count = COUNTERS.get(context.controllerPosition());
             if (count == null || !context.machine().equals(MACHINE)) {
@@ -164,47 +186,71 @@ public final class PneumaticNativeAtomicGameTests {
       settle();
       tick();
       settle();
-      input.inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
-      fluidInput.fluidTank().setFluid(new FluidStack(Fluids.WATER, 5));
-      helper.assertValueEqual(energy.energy().receiveEnergy(12, false), 12, "Seed exactly three native FE ticks");
+      input.resources().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
+      fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 5));
+      helper.assertValueEqual(
+          energy.resources().energy().receiveEnergy(12, false),
+          12,
+          "Seed exactly three native FE ticks");
       changeAir(airInput, INITIAL_AIR);
       initialVolume = airInput.volume();
-      helper.assertTrue(initialVolume == 16_000 && airInput.air() == INITIAL_AIR,
+      helper.assertTrue(
+          initialVolume == 16_000 && airInput.air() == INITIAL_AIR,
           "The native input must begin at exactly the two-bar startup threshold");
       try (var search = search()) {
         var stale = selected(search);
         volumeUpgrade(true);
-        helper.assertTrue(airInput.air() == INITIAL_AIR && airInput.volume() > initialVolume
+        helper.assertTrue(
+            airInput.air() == INITIAL_AIR
+                && airInput.volume() > initialVolume
                 && airInput.air() < 2L * airInput.volume(),
             "The actual volume upgrade must preserve air while lowering pressure below the required two bar");
         helper.assertTrue(!start(stale), "A selected start accepted an obsolete actual pressure-volume witness");
       }
-      helper.assertTrue(run() == null && input.inventory().getStackInSlot(0).is(Items.ECHO_SHARD)
-              && input.inventory().getStackInSlot(0).getCount() == 1 && fluidInput.fluidTank().getFluidAmount() == 5
-              && energy.energy().stored() == 12 && airInput.air() == INITIAL_AIR && airOutput.air() == 0
-              && counters.started == 0 && counters.ticks == 0 && counters.finished == 0,
+      helper.assertTrue(
+          run() == null
+              && input.resources().inventory().getStackInSlot(0).is(Items.ECHO_SHARD)
+              && input.resources().inventory().getStackInSlot(0).getCount() == 1
+              && fluidInput.resources().fluidTank().getFluidAmount() == 5
+              && energy.resources().energy().stored() == 12
+              && airInput.air() == INITIAL_AIR
+              && airOutput.air() == 0
+              && counters.started == 0
+              && counters.ticks == 0
+              && counters.finished == 0,
           "The rejected pressure-volume start partially paid native resources or air, installed a run or notified listeners");
       volumeUpgrade(false);
-      helper.assertTrue(airInput.volume() == initialVolume && airInput.air() == INITIAL_AIR,
+      helper.assertTrue(
+          airInput.volume() == initialVolume && airInput.air() == INITIAL_AIR,
           "Removing only the real volume upgrade must recover pressure without restoring or adding air");
       try (var search = search()) {
-        helper.assertTrue(start(selected(search)), "The complete native+pressure recipe failed through its actual starter");
+        helper.assertTrue(
+            start(selected(search)),
+            "The complete native+pressure recipe failed through its actual starter");
       }
       var paid = run();
-      helper.assertTrue(paid != null && paid.progress() == 0 && paid.parallelInstances() == 1
-              && input.inventory().getStackInSlot(0).isEmpty() && fluidInput.fluidTank().getFluidAmount() == 0
-              && airInput.air() == INITIAL_AIR - INPUT_AIR && energy.energy().stored() == 12
-              && counters.started == 1 && counters.ticks == 0 && counters.finished == 0,
+      helper.assertTrue(
+          paid != null
+              && paid.progress() == 0
+              && paid.parallelInstances() == 1
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && fluidInput.resources().fluidTank().getFluidAmount() == 0
+              && airInput.air() == INITIAL_AIR - INPUT_AIR
+              && energy.resources().energy().stored() == 12
+              && counters.started == 1
+              && counters.ticks == 0
+              && counters.finished == 0,
           "The retry did not atomically install exactly one paid run and debit its native/air startup inputs");
       runId = paid.runId();
       if (blockedAir) {
         changeAir(airOutput, airOutput.outputSpace());
         blockedOutputAir = airOutput.air();
-        helper.assertTrue(blockedOutputAir > OUTPUT_AIR && airOutput.outputSpace() == 0,
+        helper.assertTrue(
+            blockedOutputAir > OUTPUT_AIR && airOutput.outputSpace() == 0,
             "Fill the actual output exactly to its safe capacity after initial output admission");
       } else {
-        for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-          output.inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
+        for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+          output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
         }
       }
     }
@@ -221,26 +267,33 @@ public final class PneumaticNativeAtomicGameTests {
     }
 
     private void changeAir(CompressedAirHatchBlockEntity hatch, int delta) {
-      var handler = helper.getLevel().getCapability(PNCCapabilities.AIR_HANDLER_MACHINE, hatch.getBlockPos(), Direction.NORTH);
+      var handler = helper.getLevel()
+          .getCapability(PNCCapabilities.AIR_HANDLER_MACHINE, hatch.getBlockPos(), Direction.NORTH);
       helper.assertTrue(handler != null, "The real native pressure capability must be present");
       int before = hatch.air();
       handler.addAir(delta);
-      helper.assertValueEqual(hatch.air(), Math.addExact(before, delta), "The actual handler must accept the exact fixture air change");
+      helper.assertValueEqual(
+          hatch.air(),
+          Math.addExact(before, delta),
+          "The actual handler must accept the exact fixture air change");
     }
 
     private RecipeSearch search() {
-      return owner instanceof FactoryControllerBlockEntity factory
-          ? RecipeSearch.beginFactory(factory, THREAD).orElseThrow()
-          : RecipeSearch.begin((MachineControllerBlockEntity) owner).orElseThrow();
+      return owner instanceof FactoryControllerBlockEntity factory ? RecipeSearch.beginFactory(factory, THREAD)
+          .orElseThrow() : RecipeSearch.begin((MachineControllerBlockEntity) owner).orElseThrow();
     }
 
     private RecipeStartPlan selected(RecipeSearch search) {
       for (int visit = 0; visit < 100; visit++) {
         var result = search.advance(65_536);
-        helper.assertTrue(result.status() != RecipePlanner.Status.NO_MATCH, "The published combined pressure source did not match complete stock");
+        helper.assertTrue(
+            result.status() != RecipePlanner.Status.NO_MATCH,
+            "The published combined pressure source did not match complete stock");
         if (result.plan().isPresent()) {
           var plan = result.plan().orElseThrow();
-          helper.assertTrue(plan.recipe().id().equals(RECIPE.toString()), "The combined fixture selected another source recipe");
+          helper.assertTrue(
+              plan.recipe().id().equals(RECIPE.toString()),
+              "The combined fixture selected another source recipe");
           return plan;
         }
       }
@@ -250,12 +303,14 @@ public final class PneumaticNativeAtomicGameTests {
     private boolean start(RecipeStartPlan plan) {
       if (owner instanceof FactoryControllerBlockEntity factory) {
         var result = FactoryRecipeStarter.start(factory, THREAD, plan, 65_536);
-        helper.assertTrue(result != FactoryRecipeStarter.Result.BUSY && result != FactoryRecipeStarter.Result.CHECK_PENDING,
+        helper.assertTrue(
+            result != FactoryRecipeStarter.Result.BUSY && result != FactoryRecipeStarter.Result.CHECK_PENDING,
             "The combined pressure startup must finish its supplied work rather than look rejected while pending: " + result);
         return result == FactoryRecipeStarter.Result.STARTED;
       }
       var result = AtomicRecipeStarter.start(plan, 65_536);
-      helper.assertTrue(result != AtomicRecipeStarter.Result.BUSY,
+      helper.assertTrue(
+          result != AtomicRecipeStarter.Result.BUSY,
           "The combined pressure startup must finish its supplied work rather than look rejected while pending");
       return result.committed();
     }
@@ -263,7 +318,8 @@ public final class PneumaticNativeAtomicGameTests {
     private void outputPending() {
       tick();
       var pending = run();
-      helper.assertTrue(pending != null && pending.runId().equals(runId) && pending.pendingOutput() && pending.progress() == 3,
+      helper.assertTrue(
+          pending != null && pending.runId().equals(runId) && pending.pendingOutput() && pending.progress() == 3,
           "The actual paid pressure run has not reached the blocked complete-output boundary");
       pendingRun = pending.save();
       stillBlocked();
@@ -271,14 +327,21 @@ public final class PneumaticNativeAtomicGameTests {
 
     private void stillBlocked() {
       var pending = run();
-      helper.assertTrue(pending != null && pending.save().equals(pendingRun)
-              && input.inventory().getStackInSlot(0).isEmpty() && fluidInput.fluidTank().getFluidAmount() == 0
-              && energy.energy().stored() == 0 && airInput.air() == INITIAL_AIR - INPUT_AIR
-              && airInput.volume() == initialVolume && fluidOutput.fluidTank().getFluidAmount() == 0
+      helper.assertTrue(
+          pending != null
+              && pending.save().equals(pendingRun)
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && fluidInput.resources().fluidTank().getFluidAmount() == 0
+              && energy.resources().energy().stored() == 0
+              && airInput.air() == INITIAL_AIR - INPUT_AIR
+              && airInput.volume() == initialVolume
+              && fluidOutput.resources().fluidTank().getFluidAmount() == 0
               && airOutput.air() == (blockedAir ? blockedOutputAir : 0)
               && count(output, Items.DIAMOND) == 0
-              && count(output, Items.STONE) == (blockedAir ? 0 : 64 * output.inventory().getSlots())
-              && counters.started == 1 && counters.ticks == 3 && counters.finished == 0,
+              && count(output, Items.STONE) == (blockedAir ? 0 : 64 * output.resources().inventory().getSlots())
+              && counters.started == 1
+              && counters.ticks == 3
+              && counters.finished == 0,
           "Blocked completion changed its paid run, repeated native/air fees or partially credited another output");
     }
 
@@ -286,26 +349,34 @@ public final class PneumaticNativeAtomicGameTests {
       if (blockedAir) {
         changeAir(airOutput, -blockedOutputAir);
       } else {
-        for (int slot = 0; slot < output.inventory().getSlots(); slot++) {
-          output.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+        for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
+          output.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
         }
       }
     }
 
     private void finished() {
       tick();
-      helper.assertTrue(run() == null && count(output, Items.DIAMOND) == 1 && count(output, Items.STONE) == 0
-              && FluidStack.matches(fluidOutput.fluidTank().getFluid(), new FluidStack(Fluids.LAVA, 3))
-              && airOutput.air() == OUTPUT_AIR && airInput.air() == INITIAL_AIR - INPUT_AIR
-              && airInput.volume() == initialVolume && energy.energy().stored() == 0
-              && input.inventory().getStackInSlot(0).isEmpty() && fluidInput.fluidTank().getFluidAmount() == 0
-              && counters.started == 1 && counters.ticks == 3 && counters.finished == 1,
+      helper.assertTrue(
+          run() == null
+              && count(output, Items.DIAMOND) == 1
+              && count(output, Items.STONE) == 0
+              && FluidStack.matches(fluidOutput.resources().fluidTank().getFluid(), new FluidStack(Fluids.LAVA, 3))
+              && airOutput.air() == OUTPUT_AIR
+              && airInput.air() == INITIAL_AIR - INPUT_AIR
+              && airInput.volume() == initialVolume
+              && energy.resources().energy().stored() == 0
+              && input.resources().inventory().getStackInSlot(0).isEmpty()
+              && fluidInput.resources().fluidTank().getFluidAmount() == 0
+              && counters.started == 1
+              && counters.ticks == 3
+              && counters.finished == 1,
           "The real complete output set, paid run release and lifecycle did not commit exactly once after space recovered");
     }
 
     private FrozenRecipeRun run() {
-      return owner instanceof FactoryControllerBlockEntity factory ? factory.run(THREAD).orElse(null)
-          : ((MachineControllerBlockEntity) owner).runningRecipe().orElse(null);
+      return owner instanceof FactoryControllerBlockEntity factory ? factory.run(THREAD)
+          .orElse(null) : ((MachineControllerBlockEntity) owner).runningRecipe().orElse(null);
     }
 
     private void tick() {
@@ -320,13 +391,14 @@ public final class PneumaticNativeAtomicGameTests {
       for (int visit = 0; visit < 400 && !ready(); visit++) {
         StructureService.advance(helper.getLevel(), 1024, 128, 50_000_000L);
       }
-      helper.assertTrue(ready() && MachineRecipeService.catalogFor(owner).orElseThrow().definition(RECIPE.toString()) != null,
+      helper.assertTrue(
+          ready() && MachineRecipeService.catalogFor(owner).orElseThrow().definition(RECIPE.toString()) != null,
           "The combined fixture did not obtain its actual structure and published recipe proof");
     }
 
     private boolean ready() {
-      return owner instanceof FactoryControllerBlockEntity factory ? factory.canCommitStructure()
-          : ((MachineControllerBlockEntity) owner).canCommitProduction();
+      return owner instanceof FactoryControllerBlockEntity factory ? factory
+          .canCommitStructure() : ((MachineControllerBlockEntity) owner).canCommitProduction();
     }
   }
 
@@ -336,8 +408,8 @@ public final class PneumaticNativeAtomicGameTests {
 
   private static int count(MachinePortBlockEntity port, Item item) {
     int count = 0;
-    for (int slot = 0; slot < port.inventory().getSlots(); slot++) {
-      var stack = port.inventory().getStackInSlot(slot);
+    for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
+      var stack = port.resources().inventory().getStackInSlot(slot);
       if (stack.is(item)) {
         count += stack.getCount();
       }

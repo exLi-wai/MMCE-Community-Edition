@@ -1,11 +1,14 @@
 package com.lw.modularmachine.blockentity.neovitae;
 
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
+import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
 import com.breakinblocks.neovitae.api.soul.AnimaTicket;
 import com.breakinblocks.neovitae.api.soul.IAnima;
 import com.breakinblocks.neovitae.common.item.BloodOrbItem;
 import com.breakinblocks.neovitae.util.helper.AnimaHelper;
 import com.lw.modularmachine.block.TickingRecipeHatchBlock;
-import com.lw.modularmachine.blockentity.BufferedRecipeHatchBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.menu.port.LegacyHatchMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -22,27 +25,50 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class LifeEssenceHatchBlockEntity extends BufferedRecipeHatchBlockEntity implements TickingRecipeHatchBlock.ServerTicking {
+public final class LifeEssenceHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, RecipeBufferComponent.Host, TickingRecipeHatchBlock.ServerTicking {
+  private final RecipeBufferComponent buffer;
+  private final MachineColorState colorState = addComponent(new MachineColorState(this));
+
+  @Override
+  public MachineColorable.Tint machineTint() {
+    return colorState.tint();
+  }
+
+  @Override
+  public RecipeBufferComponent recipeBuffer() {
+    return buffer;
+  }
+
   private static final String CARRIED_ESSENCE = "mmcece:carried_life_essence";
   private final boolean input;
   private final SimpleContainer inventory = new SimpleContainer(1);
 
   public LifeEssenceHatchBlockEntity(BlockPos position, BlockState state) {
-    super(MachineRegistries.LIFE_ESSENCE_ENTITY.get(), position, state, Integer.MAX_VALUE, "life_essence", state.is(MachineRegistries.LIFE_ESSENCE_INPUT.get()));
+    super(MachineRegistries.LIFE_ESSENCE_ENTITY.get(), position, state, ClientSync.VISUAL);
+    buffer = addComponent(
+        new RecipeBufferComponent(
+            this,
+            Integer.MAX_VALUE,
+            "life_essence",
+            state.is(MachineRegistries.LIFE_ESSENCE_INPUT.get()),
+            Integer.MAX_VALUE,
+            this::storageLimit));
     input = state.is(MachineRegistries.LIFE_ESSENCE_INPUT.get());
     inventory.addListener(ignored -> setChanged());
   }
 
   @Override
-  protected long savedAmountLimit() {
-    return capacity();
+  public void setChanged() {
+    super.setChanged();
+    if (buffer != null) {
+      buffer.checkStorageLimit();
+    }
   }
 
-  @Override
-  protected long storageLimit() {
+  private long storageLimit() {
     var orb = inventory.getItem(0);
     int capacity = orbCapacity(orb);
-    return carriedEssence(orb) > 0 ? Math.min(capacity, stored()) : capacity;
+    return carriedEssence(orb) > 0 ? Math.min(capacity, buffer.stored()) : capacity;
   }
 
   private int orbCapacity(ItemStack orb) {
@@ -63,7 +89,7 @@ public final class LifeEssenceHatchBlockEntity extends BufferedRecipeHatchBlockE
     LegacyHatchMenu.open(player, kind, this, index -> new Slot(inventory, index, kind.slotX(index), kind.slotY()) {
       @Override
       public boolean mayPlace(ItemStack stack) {
-        return live() && stored() == 0 && orbCapacity(stack) > 0;
+        return buffer.live() && buffer.stored() == 0 && orbCapacity(stack) > 0;
       }
 
       @Override
@@ -75,14 +101,14 @@ public final class LifeEssenceHatchBlockEntity extends BufferedRecipeHatchBlockE
       public int getMaxStackSize() {
         return 1;
       }
-    }, () -> (int) stored(), () -> (int) storageLimit());
+    }, () -> (int) buffer.stored(), () -> (int) storageLimit());
   }
 
   /** Internal block removal entry point. */
   public ItemStack removeForDrop() {
-    requireMutation();
+    buffer.requireMutation();
     returnCachedEssence();
-    int remaining = (int) stored();
+    int remaining = (int) buffer.stored();
     var orb = inventory.removeItem(0, 1);
     if (remaining > 0 && !orb.isEmpty()) {
       setCarriedEssence(orb, carriedEssence(orb) + remaining);
@@ -114,11 +140,11 @@ public final class LifeEssenceHatchBlockEntity extends BufferedRecipeHatchBlockE
   }
 
   private void restoreCarriedEssence(ItemStack orb, long carried) {
-    long restore = Math.min(carried, Math.max(0, orbCapacity(orb) - stored()));
+    long restore = Math.min(carried, Math.max(0, orbCapacity(orb) - buffer.stored()));
     if (restore == 0) {
       return;
     }
-    try (var lease = acquireRecipeBuffer()) {
+    try (var lease = buffer.acquireRecipeBuffer()) {
       if (input ? lease.receiveExternalExact(restore) : lease.insertExact(restore)) {
         setCarriedEssence(orb, carried - restore);
         lease.resolve(true);
@@ -128,11 +154,11 @@ public final class LifeEssenceHatchBlockEntity extends BufferedRecipeHatchBlockE
   }
 
   private boolean returnCachedEssence() {
-    requireMutation();
-    if (!live()) {
+    buffer.requireMutation();
+    if (!buffer.live()) {
       return false;
     }
-    int balance = (int) stored();
+    int balance = (int) buffer.stored();
     if (balance == 0) {
       return true;
     }
@@ -145,14 +171,14 @@ public final class LifeEssenceHatchBlockEntity extends BufferedRecipeHatchBlockE
     if (anima == null) {
       return false;
     }
-    int amount = (int) Math.min(balance, available());
+    int amount = (int) Math.min(balance, buffer.available());
     return transferEssence(anima, amount, item.getAnimaCapacity(orb), false) == balance;
   }
 
   @Override
   public void tickHatch() {
     var orb = inventory.getItem(0);
-    if (!live()
+    if (!buffer.live()
         || RecipeLifecyclePublisher.isDispatching()
         || !(orb.getItem() instanceof BloodOrbItem item)
         || Math.floorMod(level.getGameTime() + worldPosition.asLong(), 10) != 0) {
@@ -166,7 +192,7 @@ public final class LifeEssenceHatchBlockEntity extends BufferedRecipeHatchBlockE
     if (carried > 0) {
       restoreCarriedEssence(orb, carried);
     }
-    int amount = (int) Math.min(Math.max(0, item.getFillRate(orb)), input ? space() : available());
+    int amount = (int) Math.min(Math.max(0, item.getFillRate(orb)), input ? buffer.space() : buffer.available());
     if (amount == 0 || input && carried > 0) {
       return;
     }
@@ -181,7 +207,7 @@ public final class LifeEssenceHatchBlockEntity extends BufferedRecipeHatchBlockE
     if (amount == 0) {
       return 0;
     }
-    try (var lease = acquireRecipeBuffer()) {
+    try (var lease = buffer.acquireRecipeBuffer()) {
       int moved = drawFromNetwork ? pullFromNetwork(
           anima,
           amount,

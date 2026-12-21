@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightComponent;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
@@ -9,7 +10,6 @@ import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.blockentity.astralsorcery.StarlightHatch;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
@@ -35,7 +35,10 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Actual time conditions gate the same start/tick transactions as Item, Fluid and FE. */
+/**
+ * Actual time conditions gate the same start/tick transactions as Item, Fluid
+ * and FE.
+ */
 @GameTestHolder("mmcece_environment_native_atomic")
 @PrefixGameTestTemplate(false)
 public final class EnvironmentNativeAtomicGameTests {
@@ -83,17 +86,10 @@ public final class EnvironmentNativeAtomicGameTests {
     helper.assertTrue(active == null, "Run this clock-changing namespace in isolation");
     active = new Scenario(helper, constellation);
     var scenario = active;
-    helper.startSequence()
-        .thenWaitUntil(scenario::ready)
-        .thenExecute(scenario::rejectStaleAndStart)
-        .thenExecuteAfter(8, scenario::paused)
-        .thenExecute(() -> scenario.condition(true))
-        .thenWaitUntil(scenario::pending)
-        .thenExecuteAfter(8, scenario::blocked)
-        .thenExecute(scenario::releaseOutput)
-        .thenWaitUntil(scenario::finished)
-        .thenExecuteAfter(8, scenario::finished)
-        .thenSucceed();
+    helper.startSequence().thenWaitUntil(scenario::ready).thenExecute(scenario::rejectStaleAndStart)
+        .thenExecuteAfter(8, scenario::paused).thenExecute(() -> scenario.condition(true))
+        .thenWaitUntil(scenario::pending).thenExecuteAfter(8, scenario::blocked).thenExecute(scenario::releaseOutput)
+        .thenWaitUntil(scenario::finished).thenExecuteAfter(8, scenario::finished).thenSucceed();
   }
 
   private static final class Scenario {
@@ -118,19 +114,25 @@ public final class EnvironmentNativeAtomicGameTests {
           long time = day * dayLength + dayLength / 2;
           helper.getLevel().setDayTime(time);
           tickSky();
-          if (StarlightHatch.active(helper.getLevel(), CONSTELLATION)) {
+          if (StarlightComponent.active(helper.getLevel(), CONSTELLATION)) {
             activeTime = time;
           } else {
             inactiveTime = time;
           }
         }
-        helper.assertTrue(activeTime >= 0 && inactiveTime >= 0, "The registered native Discidia must have active and inactive moon phases");
+        helper.assertTrue(
+            activeTime >= 0 && inactiveTime >= 0,
+            "The registered native Discidia must have active and inactive moon phases");
       }
       condition(true);
       owners.add(new Owner(helper, false, new BlockPos(4, 5, 7), machine, recipe, constellation));
       owners.add(new Owner(helper, true, new BlockPos(11, 5, 7), machine, recipe, constellation));
-      RecipeLifecycleEvents.register(OBSERVER,
-          EnumSet.of(RecipeLifecycleEvents.Type.STARTED, RecipeLifecycleEvents.Type.TICK, RecipeLifecycleEvents.Type.FINISHED),
+      RecipeLifecycleEvents.register(
+          OBSERVER,
+          EnumSet.of(
+              RecipeLifecycleEvents.Type.STARTED,
+              RecipeLifecycleEvents.Type.TICK,
+              RecipeLifecycleEvents.Type.FINISHED),
           context -> {
             for (var owner : owners) {
               if (context.controllerPosition().equals(owner.position) && context.machine().equals(machine)) {
@@ -157,7 +159,8 @@ public final class EnvironmentNativeAtomicGameTests {
       helper.getLevel().setDayTime(time);
       if (constellation) {
         tickSky();
-        helper.assertTrue(StarlightHatch.active(helper.getLevel(), CONSTELLATION) == valid,
+        helper.assertTrue(
+            StarlightComponent.active(helper.getLevel(), CONSTELLATION) == valid,
             "Use the real Astral Sorcery moon-phase state rather than replacing an active list");
       }
     }
@@ -165,10 +168,12 @@ public final class EnvironmentNativeAtomicGameTests {
     private void ready() {
       StructureService.advance(helper.getLevel(), 1024, 128, 50_000_000L);
       for (var owner : owners) {
-        boolean current = owner.controller instanceof FactoryControllerBlockEntity factory
-            ? factory.canCommitStructure() : ((MachineControllerBlockEntity) owner.controller).canCommitProduction();
-        helper.assertTrue(current && MachineRecipeService.catalogFor(owner.controller)
-                .filter(catalog -> catalog.definition(recipe.toString()) != null).isPresent(),
+        boolean current = owner.controller instanceof FactoryControllerBlockEntity factory ? factory
+            .canCommitStructure() : ((MachineControllerBlockEntity) owner.controller).canCommitProduction();
+        helper.assertTrue(
+            current
+                && MachineRecipeService.catalogFor(owner.controller)
+                    .filter(catalog -> catalog.definition(recipe.toString()) != null).isPresent(),
             "Wait across real ticks for the actual time-condition machine and recipe proofs");
       }
     }
@@ -178,9 +183,12 @@ public final class EnvironmentNativeAtomicGameTests {
       var searches = new ArrayList<RecipeSearch>();
       try {
         for (var owner : owners) {
-          owner.input.inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
-          owner.fluidInput.fluidTank().setFluid(new FluidStack(Fluids.WATER, 5));
-          helper.assertValueEqual(owner.energy.energy().receiveEnergy(12, false), 12, "Seed precisely3paid FE ticks");
+          owner.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
+          owner.fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 5));
+          helper.assertValueEqual(
+              owner.energy.resources().energy().receiveEnergy(12, false),
+              12,
+              "Seed precisely3paid FE ticks");
           var search = owner.search();
           searches.add(search);
           plans.add(selected(search));
@@ -188,10 +196,17 @@ public final class EnvironmentNativeAtomicGameTests {
         condition(false);
         for (int index = 0; index < owners.size(); index++) {
           var owner = owners.get(index);
-          helper.assertTrue(!owner.start(plans.get(index)), "A now-false actual time condition must reject the old plan");
-          helper.assertTrue(owner.run() == null && owner.input.inventory().getStackInSlot(0).is(Items.ECHO_SHARD)
-                  && owner.input.inventory().getStackInSlot(0).getCount() == 1 && owner.fluidInput.fluidTank().getFluidAmount() == 5
-                  && owner.energy.energy().stored() == 12 && owner.starts == 0 && owner.ticks == 0 && owner.finishes == 0,
+          helper
+              .assertTrue(!owner.start(plans.get(index)), "A now-false actual time condition must reject the old plan");
+          helper.assertTrue(
+              owner.run() == null
+                  && owner.input.resources().inventory().getStackInSlot(0).is(Items.ECHO_SHARD)
+                  && owner.input.resources().inventory().getStackInSlot(0).getCount() == 1
+                  && owner.fluidInput.resources().fluidTank().getFluidAmount() == 5
+                  && owner.energy.resources().energy().stored() == 12
+                  && owner.starts == 0
+                  && owner.ticks == 0
+                  && owner.finishes == 0,
               "A false condition partially paid native resources, installed a run, or emitted production events");
         }
       } finally {
@@ -202,12 +217,17 @@ public final class EnvironmentNativeAtomicGameTests {
         try (var search = owner.search()) {
           helper.assertTrue(owner.start(selected(search)), "A new actual search under restored daylight must start");
         }
-        helper.assertTrue(owner.run() != null && owner.run().progress() == 0 && owner.input.inventory().getStackInSlot(0).isEmpty()
-                && owner.fluidInput.fluidTank().getFluidAmount() == 0 && owner.energy.energy().stored() == 12 && owner.starts == 1,
+        helper.assertTrue(
+            owner.run() != null
+                && owner.run().progress() == 0
+                && owner.input.resources().inventory().getStackInSlot(0).isEmpty()
+                && owner.fluidInput.resources().fluidTank().getFluidAmount() == 0
+                && owner.energy.resources().energy().stored() == 12
+                && owner.starts == 1,
             "Each actual start pays native startup resources exactly once");
         owner.frozen = owner.run().save();
-        for (int slot = 0; slot < owner.output.inventory().getSlots(); slot++) {
-          owner.output.inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
+        for (int slot = 0; slot < owner.output.resources().inventory().getSlots(); slot++) {
+          owner.output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
         }
       }
       condition(false);
@@ -216,7 +236,9 @@ public final class EnvironmentNativeAtomicGameTests {
     private RecipeStartPlan selected(RecipeSearch search) {
       for (int visit = 0; visit < 128; visit++) {
         var result = search.advance(65_536);
-        helper.assertTrue(result.status() != RecipePlanner.Status.NO_MATCH, "The valid published condition recipe must match");
+        helper.assertTrue(
+            result.status() != RecipePlanner.Status.NO_MATCH,
+            "The valid published condition recipe must match");
         if (result.plan().isPresent()) {
           var plan = result.plan().orElseThrow();
           helper.assertTrue(plan.recipe().id().equals(recipe.toString()), "Select this exact native recipe");
@@ -228,16 +250,22 @@ public final class EnvironmentNativeAtomicGameTests {
 
     private void paused() {
       for (var owner : owners) {
-        helper.assertTrue(owner.run() != null && owner.run().save().equals(owner.frozen)
-                && owner.energy.energy().stored() == 12 && owner.fluidOutput.fluidTank().getFluidAmount() == 0
-                && owner.starts == 1 && owner.ticks == 0 && owner.finishes == 0,
+        helper.assertTrue(
+            owner.run() != null
+                && owner.run().save().equals(owner.frozen)
+                && owner.energy.resources().energy().stored() == 12
+                && owner.fluidOutput.resources().fluidTank().getFluidAmount() == 0
+                && owner.starts == 1
+                && owner.ticks == 0
+                && owner.finishes == 0,
             "Eight actual night ticks must retain the full run, all FE and all production events");
       }
     }
 
     private void pending() {
       for (var owner : owners) {
-        helper.assertTrue(owner.run() != null && owner.run().pendingOutput() && owner.run().progress() == 3,
+        helper.assertTrue(
+            owner.run() != null && owner.run().pendingOutput() && owner.run().progress() == 3,
             "Restored daylight must resume the same paid run to its blocked output boundary");
         owner.frozen = owner.run().save();
       }
@@ -246,31 +274,45 @@ public final class EnvironmentNativeAtomicGameTests {
 
     private void blocked() {
       for (var owner : owners) {
-        helper.assertTrue(owner.run() != null && owner.run().save().equals(owner.frozen) && owner.energy.energy().stored() == 0
-                && owner.fluidOutput.fluidTank().getFluidAmount() == 0 && owner.starts == 1 && owner.ticks == 3 && owner.finishes == 0,
+        helper.assertTrue(
+            owner.run() != null
+                && owner.run().save().equals(owner.frozen)
+                && owner.energy.resources().energy().stored() == 0
+                && owner.fluidOutput.resources().fluidTank().getFluidAmount() == 0
+                && owner.starts == 1
+                && owner.ticks == 3
+                && owner.finishes == 0,
             "Blocked native output must retain the same paid run without partial Fluid output or repeated FE");
       }
     }
 
     private void releaseOutput() {
       for (var owner : owners) {
-        for (int slot = 0; slot < owner.output.inventory().getSlots(); slot++) {
-          owner.output.inventory().setStackInSlot(slot, ItemStack.EMPTY);
+        for (int slot = 0; slot < owner.output.resources().inventory().getSlots(); slot++) {
+          owner.output.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
         }
       }
     }
 
     private void finished() {
       for (var owner : owners) {
-        helper.assertTrue(owner.run() == null && owner.starts == 1 && owner.ticks == 3 && owner.finishes == 1
-                && owner.energy.energy().stored() == 0 && owner.input.inventory().getStackInSlot(0).isEmpty()
-                && owner.fluidInput.fluidTank().getFluidAmount() == 0
-                && FluidStack.matches(owner.fluidOutput.fluidTank().getFluid(), new FluidStack(Fluids.LAVA, 3))
-                && owner.output.inventory().getStackInSlot(0).is(Items.DIAMOND)
-                && owner.output.inventory().getStackInSlot(0).getCount() == 1,
+        helper.assertTrue(
+            owner.run() == null
+                && owner.starts == 1
+                && owner.ticks == 3
+                && owner.finishes == 1
+                && owner.energy.resources().energy().stored() == 0
+                && owner.input.resources().inventory().getStackInSlot(0).isEmpty()
+                && owner.fluidInput.resources().fluidTank().getFluidAmount() == 0
+                && FluidStack
+                    .matches(owner.fluidOutput.resources().fluidTank().getFluid(), new FluidStack(Fluids.LAVA, 3))
+                && owner.output.resources().inventory().getStackInSlot(0).is(Items.DIAMOND)
+                && owner.output.resources().inventory().getStackInSlot(0).getCount() == 1,
             "Full native outputs and finish must commit exactly once, including8actual ticks without replay");
-        for (int slot = 1; slot < owner.output.inventory().getSlots(); slot++) {
-          helper.assertTrue(owner.output.inventory().getStackInSlot(slot).isEmpty(), "No additional output slot may contain a replay");
+        for (int slot = 1; slot < owner.output.resources().inventory().getSlots(); slot++) {
+          helper.assertTrue(
+              owner.output.resources().inventory().getStackInSlot(slot).isEmpty(),
+              "No additional output slot may contain a replay");
         }
       }
     }
@@ -292,41 +334,58 @@ public final class EnvironmentNativeAtomicGameTests {
     private Owner(GameTestHelper helper, boolean factory, BlockPos relative, ResourceLocation machine, ResourceLocation recipe, boolean constellation) {
       var level = helper.getLevel();
       position = helper.absolutePos(relative);
-      level.setBlockAndUpdate(position, factory
-          ? FactoryControllerBlock.withOrientation(MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY)
-          : MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
+      level.setBlockAndUpdate(
+          position,
+          factory ? FactoryControllerBlock.withOrientation(
+              MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState(),
+              MachineOrientation.IDENTITY) : MachineControllerBlock.withOrientation(
+                  MachineRegistries.CONTROLLER.get().defaultBlockState(),
+                  MachineOrientation.IDENTITY));
       input = port(level, position.offset(-1, 0, 1), "item_input_bus_normal");
       output = port(level, position.offset(1, 0, 1), "item_output_bus_normal");
       fluidInput = port(level, position.offset(0, 1, 1), "fluid_input_hatch_normal");
       fluidOutput = port(level, position.offset(0, -1, 1), "fluid_output_hatch_normal");
       energy = port(level, position.offset(-1, 1, 1), "energy_input_hatch_normal");
-      level.setBlockAndUpdate(position.offset(2, 1, 1), (constellation
-          ? MachineRegistries.CONSTELLATION.get() : MachineRegistries.ENVIRONMENT_HATCH.get()).defaultBlockState());
+      level.setBlockAndUpdate(
+          position.offset(2, 1, 1),
+          (constellation ? MachineRegistries.CONSTELLATION.get() : MachineRegistries.ENVIRONMENT_HATCH.get())
+              .defaultBlockState());
       controller = (StructureService.StructureSubject) level.getBlockEntity(position);
       if (controller instanceof FactoryControllerBlockEntity factoryController) {
         factoryController.bindMachine(machine);
-        factoryController.threadConfiguration().replaceThreads(List.of(new FactoryThreadState(
-            THREAD, machine, recipe, true, 0, 1, 0, FactoryThreadState.State.IDLE,
-            FactoryThreadState.Reason.NONE, 0, UpgradeSnapshot.identity(0))));
+        factoryController.threadConfiguration().replaceThreads(
+            List.of(
+                new FactoryThreadState(
+                    THREAD,
+                    machine,
+                    recipe,
+                    true,
+                    0,
+                    1,
+                    0,
+                    FactoryThreadState.State.IDLE,
+                    FactoryThreadState.Reason.NONE,
+                    0,
+                    UpgradeSnapshot.identity(0))));
       } else {
         ((MachineControllerBlockEntity) controller).bindMachine(machine);
       }
     }
 
     private RecipeSearch search() {
-      return controller instanceof FactoryControllerBlockEntity factory ? RecipeSearch.beginFactory(factory, THREAD).orElseThrow()
-          : RecipeSearch.begin((MachineControllerBlockEntity) controller).orElseThrow();
+      return controller instanceof FactoryControllerBlockEntity factory ? RecipeSearch.beginFactory(factory, THREAD)
+          .orElseThrow() : RecipeSearch.begin((MachineControllerBlockEntity) controller).orElseThrow();
     }
 
     private boolean start(RecipeStartPlan plan) {
-      return controller instanceof FactoryControllerBlockEntity factory
-          ? FactoryRecipeStarter.start(factory, THREAD, plan, 65_536) == FactoryRecipeStarter.Result.STARTED
-          : AtomicRecipeStarter.start(plan, 65_536).committed();
+      return controller instanceof FactoryControllerBlockEntity factory ? FactoryRecipeStarter
+          .start(factory, THREAD, plan, 65_536) == FactoryRecipeStarter.Result.STARTED : AtomicRecipeStarter
+              .start(plan, 65_536).committed();
     }
 
     private FrozenRecipeRun run() {
-      return controller instanceof FactoryControllerBlockEntity factory ? factory.run(THREAD).orElse(null)
-          : ((MachineControllerBlockEntity) controller).runningRecipe().orElse(null);
+      return controller instanceof FactoryControllerBlockEntity factory ? factory.run(THREAD)
+          .orElse(null) : ((MachineControllerBlockEntity) controller).runningRecipe().orElse(null);
     }
   }
 

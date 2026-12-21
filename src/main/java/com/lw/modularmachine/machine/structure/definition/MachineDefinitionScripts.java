@@ -9,6 +9,7 @@ import com.lw.modularmachine.machine.controller.registration.DedicatedController
 import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import java.util.function.Supplier;
+import java.util.Objects;
 
 /**
  * Script declarations augment configuration-owned identities before descriptor
@@ -24,7 +25,7 @@ public final class MachineDefinitionScripts {
       structure = structure.deepCopy();
       removed = Set.copyOf(removed);
       groups = List.copyOf(groups);
-      java.util.Objects.requireNonNull(settings);
+      Objects.requireNonNull(settings);
     }
 
     @Override

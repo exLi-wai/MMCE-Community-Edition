@@ -10,6 +10,7 @@ import java.util.Objects;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import java.util.LinkedHashMap;
 
 /**
  * Fixed upgrade effect for one ordinary item; definitions never mutate stacks.
@@ -127,7 +128,7 @@ public record UpgradeDefinition(
   }
 
   private static Map<String, Object> freezeComponents(Map<?, ?> source) {
-    var copy = new java.util.LinkedHashMap<String, Object>();
+    var copy = new LinkedHashMap<String, Object>();
     source.forEach((key, value) -> copy.put((String) key, freezeValue(value)));
     return Map.copyOf(copy);
   }

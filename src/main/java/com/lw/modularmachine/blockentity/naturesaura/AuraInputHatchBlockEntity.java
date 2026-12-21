@@ -1,7 +1,10 @@
 package com.lw.modularmachine.blockentity.naturesaura;
 
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
+import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
 import com.lw.modularmachine.block.TickingRecipeHatchBlock;
-import com.lw.modularmachine.blockentity.BufferedRecipeHatchBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -11,21 +14,36 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class AuraInputHatchBlockEntity extends BufferedRecipeHatchBlockEntity implements TickingRecipeHatchBlock.ServerTicking {
+public final class AuraInputHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, RecipeBufferComponent.Host, TickingRecipeHatchBlock.ServerTicking {
+  private final RecipeBufferComponent buffer;
+  private final MachineColorState colorState = addComponent(new MachineColorState(this));
+
+  @Override
+  public MachineColorable.Tint machineTint() {
+    return colorState.tint();
+  }
+
+  @Override
+  public RecipeBufferComponent recipeBuffer() {
+    return buffer;
+  }
+
   private static final int RADIUS = 20;
   public AuraInputHatchBlockEntity(BlockPos position, BlockState state) {
-    super(MachineRegistries.AURA_INPUT_ENTITY.get(), position, state, MachineConfig.auraInputCapacity(), "natural_aura");
+    super(MachineRegistries.AURA_INPUT_ENTITY.get(), position, state, ClientSync.VISUAL);
+    buffer = addComponent(
+        new RecipeBufferComponent(this, MachineConfig.auraInputCapacity(), "natural_aura", true, Long.MAX_VALUE, null));
   }
 
   @Override
   public void tickHatch() {
-    if (!live()
+    if (!buffer.live()
         || RecipeLifecyclePublisher.isDispatching()
         || !(level instanceof ServerLevel server)
         || Math.floorMod(server.getGameTime() + worldPosition.asLong(), 10) != 0) {
       return;
     }
-    int requested = (int) Math.min(space(), 6_400);
+    int requested = (int) Math.min(buffer.space(), 6_400);
     var type = IAuraType.forLevel(server);
     if (requested == 0 || type == null || !loadedNeighborhood(server)) {
       return;
@@ -39,7 +57,7 @@ public final class AuraInputHatchBlockEntity extends BufferedRecipeHatchBlockEnt
       var chunk = IAuraChunk.getAuraChunk(server, position);
       if (chunk != null && type.isSimilar(chunk.getType())) {
         int accepted = chunk.drainAura(position, requested, false, false);
-        receive(Math.clamp(accepted, 0, requested), false);
+        buffer.receive(Math.clamp(accepted, 0, requested), false);
       }
     }
   }

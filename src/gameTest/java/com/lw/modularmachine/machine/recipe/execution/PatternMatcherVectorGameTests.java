@@ -152,7 +152,7 @@ public final class PatternMatcherVectorGameTests {
     var level = helper.getLevel();
     var registries = level.registryAccess();
     var ordinary = (MachinePortBlockEntity) level.getBlockEntity(initial.owner().structurePosition().offset(-1, 0, 1));
-    ordinary.inventory().setStackInSlot(0, new ItemStack(Items.IRON_PICKAXE));
+    ordinary.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_PICKAXE));
     var providerPosition = initial.owner().structurePosition().offset(5, 0, 0);
     level.setBlockAndUpdate(providerPosition, MachineRegistries.ME_PATTERN_PROVIDER.get().defaultBlockState());
     var provider = (PatternProviderBlockEntity) level.getBlockEntity(providerPosition);
@@ -209,7 +209,7 @@ public final class PatternMatcherVectorGameTests {
         1,
         "Only a detached one-durability tool payment is prepared");
     helper.assertValueEqual(
-        ordinary.inventory().getStackInSlot(0).getDamageValue(),
+        ordinary.resources().inventory().getStackInSlot(0).getDamageValue(),
         0,
         "Joint preparation does not mutate physical tool inventory");
     helper.assertValueEqual(
@@ -272,7 +272,7 @@ public final class PatternMatcherVectorGameTests {
         "A different fresh exact pattern key cannot pay the selected ordinary row");
     helper.assertTrue(changes.isEmpty(), "Rejected exact key prepares no physical tool replacement");
     helper.assertValueEqual(
-        ordinary.inventory().getStackInSlot(0).getDamageValue(),
+        ordinary.resources().inventory().getStackInSlot(0).getDamageValue(),
         0,
         "All rejected preparations preserve the original physical tool");
     helper.assertValueEqual(
@@ -288,7 +288,7 @@ public final class PatternMatcherVectorGameTests {
     var level = helper.getLevel();
     var registries = level.registryAccess();
     var ordinary = (MachinePortBlockEntity) level.getBlockEntity(initial.owner().structurePosition().offset(-1, 0, 1));
-    ordinary.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 64));
+    ordinary.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 64));
     var providerPosition = initial.owner().structurePosition().offset(5, 0, 0);
     level.setBlockAndUpdate(providerPosition, MachineRegistries.ME_PATTERN_PROVIDER.get().defaultBlockState());
     var provider = (PatternProviderBlockEntity) level.getBlockEntity(providerPosition);
@@ -363,7 +363,10 @@ public final class PatternMatcherVectorGameTests {
         provider.independentItems().getStackInSlot(0).getCount(),
         64,
         "Declared independent key remains");
-    helper.assertValueEqual(ordinary.inventory().getStackInSlot(0).getCount(), 64, "Declared ordinary key remains");
+    helper.assertValueEqual(
+        ordinary.resources().inventory().getStackInSlot(0).getCount(),
+        64,
+        "Declared ordinary key remains");
     helper.succeed();
   }
 

@@ -52,10 +52,10 @@ public final class ControllerEnergyTransfer {
         || roles.energyOutput() == null
         || !(server.getBlockEntity(roles.energyInput()) instanceof MachinePortBlockEntity foundInput)
         || !(server.getBlockEntity(ticket.roles().energyOutput()) instanceof MachinePortBlockEntity foundOutput)
-        || foundInput.kind() != PortKind.ENERGY_INPUT
-        || foundOutput.kind() != PortKind.ENERGY_OUTPUT
-        || !foundInput.schemaSupported()
-        || !foundOutput.schemaSupported()) {
+        || foundInput.resources().kind() != PortKind.ENERGY_INPUT
+        || foundOutput.resources().kind() != PortKind.ENERGY_OUTPUT
+        || !foundInput.resources().schemaSupported()
+        || !foundOutput.resources().schemaSupported()) {
       detach();
       return;
     }
@@ -73,7 +73,7 @@ public final class ControllerEnergyTransfer {
         || !host.canCommitProduction()) {
       return;
     }
-    if (!source.energy().canTransferExactTo(target.energy(), amount)) {
+    if (!source.resources().energy().canTransferExactTo(target.resources().energy(), amount)) {
       return;
     }
     if (!host.revalidateProduction(ticket)) {
@@ -86,7 +86,7 @@ public final class ControllerEnergyTransfer {
         || server.getBlockEntity(ticket.roles().energyOutput()) != target) {
       return;
     }
-    if (source.energy().transferExactTo(target.energy(), amount)) {
+    if (source.resources().energy().transferExactTo(target.resources().energy(), amount)) {
       transferredThisTick = true;
       successfulTransfers = addTelemetry(successfulTransfers, 1);
       host.markChanged();

@@ -30,6 +30,7 @@ import com.lw.modularmachine.machine.structure.definition.StructureModifierDefin
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.HashSet;
 
 /** Configuration-owned machine identities with closed script declarations. */
 public final class KubeJSMachineBuilder {
@@ -429,7 +430,7 @@ public final class KubeJSMachineBuilder {
       }
       result.add("parts", builder.array.capture(this));
       var changed = new JsonObject();
-      var removed = new java.util.HashSet<String>();
+      var removed = new HashSet<String>();
       for (var entry : result.entrySet()) {
         if (!entry.getValue().equals(builder.original.get(entry.getKey()))) {
           changed.add(entry.getKey(), entry.getValue().deepCopy());

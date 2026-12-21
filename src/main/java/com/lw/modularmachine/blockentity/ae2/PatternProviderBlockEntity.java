@@ -41,7 +41,7 @@ import net.neoforged.neoforge.items.IItemHandlerModifiable;
  * endpoint.
  */
 public final class PatternProviderBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable {
-  private final MachineColorState colorState = addVisualState(new MachineColorState(this));
+  private final MachineColorState colorState = addComponent(new MachineColorState(this));
 
   public static final String DATA_TAG = "pattern_provider";
   public static final String CONNECTION_TAG = "pattern_connection";

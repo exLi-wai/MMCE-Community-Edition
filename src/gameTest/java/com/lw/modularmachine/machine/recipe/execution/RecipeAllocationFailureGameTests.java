@@ -74,7 +74,7 @@ public final class RecipeAllocationFailureGameTests {
           smaller.complete() && smaller.maximum() == 3 && smaller.workUsed() == 0,
           "A proved lower count needed another nested admission budget");
       helper.assertTrue(
-          fixture.input().inventory().getStackInSlot(0).getCount() == 8,
+          fixture.input().resources().inventory().getStackInSlot(0).getCount() == 8,
           "Read-only input admission consumed physical coal");
       helper.succeed();
     });
@@ -124,10 +124,10 @@ public final class RecipeAllocationFailureGameTests {
     withFixture(helper, false, fixture -> {
       var plan = inputPlan(fixture);
       helper.assertTrue(!plan.prepareInputLimit(8, 1).complete(), "Fixture did not leave input admission pending");
-      fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.COAL, 7));
+      fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.COAL, 7));
       expectStaleInputAdmission(helper, plan);
       helper.assertTrue(
-          fixture.input().inventory().getStackInSlot(0).getCount() == 7,
+          fixture.input().resources().inventory().getStackInSlot(0).getCount() == 7,
           "Invalidating input admission changed the replacement stock");
       helper.succeed();
     });
@@ -147,7 +147,7 @@ public final class RecipeAllocationFailureGameTests {
         RecipeItemCallbackService.invalidateInputModifier(handler);
         expectStaleInputAdmission(helper, plan);
         helper.assertTrue(
-            fixture.input().inventory().getStackInSlot(0).getCount() == 8,
+            fixture.input().resources().inventory().getStackInSlot(0).getCount() == 8,
             "Invalid callback admission consumed inputs");
       } finally {
         RecipeItemCallbackService.removeInputModifier(handler);
@@ -162,7 +162,7 @@ public final class RecipeAllocationFailureGameTests {
       var fixed = fixedInputFixture(helper, fixture);
       helper.assertTrue(inputLimit(helper, inputPlan(fixed), 8) == 8, "Ordinary aggregate multiplied its fixed input");
       helper.assertTrue(
-          fixture.input().inventory().getStackInSlot(0).getCount() == 8,
+          fixture.input().resources().inventory().getStackInSlot(0).getCount() == 8,
           "Ordinary input capacity probe paid resources");
       helper.succeed();
     });
@@ -179,7 +179,7 @@ public final class RecipeAllocationFailureGameTests {
           smaller.complete() && smaller.maximum() == 3 && smaller.workUsed() == 0,
           "A proved physical maximum could not answer a smaller request without work");
       helper.assertTrue(
-          fixture.input().inventory().getStackInSlot(0).getCount() == 8,
+          fixture.input().resources().inventory().getStackInSlot(0).getCount() == 8,
           "Factory input capacity probe paid resources");
       helper.succeed();
     });
@@ -206,7 +206,7 @@ public final class RecipeAllocationFailureGameTests {
           inputLimit(helper, plan, 8) == 4,
           "Ordinary-only shortage did not finish with the four physically payable runs");
       helper.assertTrue(
-          fixture.input().inventory().getStackInSlot(0).getCount() == 8,
+          fixture.input().resources().inventory().getStackInSlot(0).getCount() == 8,
           "Ordinary-only capacity proof consumed physical inputs");
       helper.assertTrue(
           ((MachineControllerBlockEntity) fixture.ticket().owner()).runningRecipe().isEmpty(),
@@ -290,14 +290,15 @@ public final class RecipeAllocationFailureGameTests {
           "One recheck work exposed an unfinished proof as a search result");
       expectSameError(helper, search, failure);
 
-      port(helper, fixture.ticket(), PortKind.ENERGY_INPUT).energy().load(123);
+      port(helper, fixture.ticket(), PortKind.ENERGY_INPUT).resources().energy().load(123);
       helper.assertTrue(search.dependenciesCurrent(), "FE stock invalidated a retained fixed-demand error");
       expectSameError(helper, search, failure);
-      port(helper, fixture.ticket(), PortKind.ITEM_OUTPUT).inventory().setStackInSlot(0, new ItemStack(Items.STICK));
+      port(helper, fixture.ticket(), PortKind.ITEM_OUTPUT).resources().inventory()
+          .setStackInSlot(0, new ItemStack(Items.STICK));
       expectChangedInputs(helper, search);
       int retainedTools = 0;
-      for (int slot = 0; slot < fixture.input().inventory().getSlots(); slot++) {
-        var stack = fixture.input().inventory().getStackInSlot(slot);
+      for (int slot = 0; slot < fixture.input().resources().inventory().getSlots(); slot++) {
+        var stack = fixture.input().resources().inventory().getStackInSlot(slot);
         if (stack.is(Items.WOODEN_PICKAXE)) {
           retainedTools += stack.getCount();
         }
@@ -313,10 +314,10 @@ public final class RecipeAllocationFailureGameTests {
   public static void changedItemQuantityInvalidatesTheRetainedFailureProof(GameTestHelper helper) {
     withToolFixture(helper, false, fixture -> {
       var search = retain(helper, fixture);
-      fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.COAL, 9));
+      fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.COAL, 9));
       expectChangedInputs(helper, search);
       helper.assertTrue(
-          fixture.input().inventory().getStackInSlot(0).getCount() == 9,
+          fixture.input().resources().inventory().getStackInSlot(0).getCount() == 9,
           "Invalidating a retained proof consumed the new input quantity");
       helper.assertTrue(
           RecipeSearch.begin(fixture.ticket().owner(), fixture.catalog(), Set.of(RECIPE.toString())).isPresent(),
@@ -329,15 +330,16 @@ public final class RecipeAllocationFailureGameTests {
   public static void unstampedComponentChangeInvalidatesTheRetainedFailureProof(GameTestHelper helper) {
     withToolFixture(helper, false, fixture -> {
       var search = retain(helper, fixture);
-      long revision = fixture.input().resourceRevision();
-      fixture.input().inventory().getStackInSlot(0).set(DataComponents.CUSTOM_NAME, Component.literal("changed tool"));
+      long revision = fixture.input().resources().resourceRevision();
+      fixture.input().resources().inventory().getStackInSlot(0)
+          .set(DataComponents.CUSTOM_NAME, Component.literal("changed tool"));
       helper.assertTrue(
-          fixture.input().resourceRevision() == revision,
+          fixture.input().resources().resourceRevision() == revision,
           "Fixture did not exercise a component edit without a resource notification");
       expectChangedInputs(helper, search);
       helper.assertTrue(
           Component.literal("changed tool")
-              .equals(fixture.input().inventory().getStackInSlot(0).get(DataComponents.CUSTOM_NAME)),
+              .equals(fixture.input().resources().inventory().getStackInSlot(0).get(DataComponents.CUSTOM_NAME)),
           "Retained failure recheck rewrote live item components");
       helper.succeed();
     });
@@ -422,7 +424,7 @@ public final class RecipeAllocationFailureGameTests {
       long now = helper.getLevel().getGameTime();
       boolean errorObserved = false;
       for (int visit = 0; visit < 8; visit++) {
-        port(helper, fixture.ticket(), PortKind.ENERGY_INPUT).energy().load(visit + 1);
+        port(helper, fixture.ticket(), PortKind.ENERGY_INPUT).resources().energy().load(visit + 1);
         coordinator.wakeIdleRetry(now + visit * 100);
         coordinator.advance(now + visit * 100, visit);
         helper.assertTrue(
@@ -436,7 +438,7 @@ public final class RecipeAllocationFailureGameTests {
         errorObserved |= coordinator.idleAppearance() == ControllerAppearanceState.ERROR;
       }
       helper.assertTrue(errorObserved, "Ordinary failed proof never reached its explicit error state");
-      fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.STONE));
+      fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.STONE));
       coordinator.advance(now + 1000, 10);
       coordinator.advance(now + 1100, 11);
       helper.assertTrue(begins[0] == 2, "Changed ordinary item inputs did not permit a new search");
@@ -530,7 +532,7 @@ public final class RecipeAllocationFailureGameTests {
       var metrics = new ControllerMetrics();
       for (int visit = 0; visit < 8; visit++) {
         now[0] += 100;
-        port(helper, fixture.ticket(), PortKind.ENERGY_INPUT).energy().load(visit + 1);
+        port(helper, fixture.ticket(), PortKind.ENERGY_INPUT).resources().energy().load(visit + 1);
         coordinator.wakeRetries();
         coordinator.advance(fixture.catalog(), metrics, visit);
         helper.assertTrue(
@@ -539,7 +541,7 @@ public final class RecipeAllocationFailureGameTests {
                     .reason() == FactoryThreadState.Reason.CHECK_ERROR,
             "Factory notifications recreated an unchanged failed proof or hid CHECK_ERROR");
       }
-      fixture.input().inventory().setStackInSlot(0, new ItemStack(Items.STONE));
+      fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.STONE));
       now[0] += 100;
       coordinator.advance(fixture.catalog(), metrics, 10);
       now[0] += 100;
@@ -588,7 +590,7 @@ public final class RecipeAllocationFailureGameTests {
       helper.assertTrue(helper.getLevel().getGameTime() > started, "Admission did not cross a real game tick");
       int result = advance.getAsInt();
       helper.assertTrue(
-          fixture.input().inventory().getStackInSlot(0).getCount() == 8,
+          fixture.input().resources().inventory().getStackInSlot(0).getCount() == 8,
           "Resuming read-only admission consumed physical inputs");
       if (fixture.ticket().owner() instanceof MachineControllerBlockEntity ordinary) {
         helper.assertTrue(ordinary.runningRecipe().isEmpty(), "Pending ordinary admission installed a run");
@@ -637,7 +639,7 @@ public final class RecipeAllocationFailureGameTests {
   private static void withFixture(GameTestHelper helper, boolean factory, Consumer<Fixture> test) {
     var original = RecipeResourceRegressionGameTests.build(helper, factory);
     var input = port(helper, original, PortKind.ITEM_INPUT);
-    input.inventory().setStackInSlot(0, new ItemStack(Items.COAL, 8));
+    input.resources().inventory().setStackInSlot(0, new ItemStack(Items.COAL, 8));
     helper.runAfterDelay(2, () -> {
       settle(helper, original.owner());
       var ticket = RecipeExecutionTicket.captureForSearch(original.owner()).orElseThrow();
@@ -665,13 +667,15 @@ public final class RecipeAllocationFailureGameTests {
     helper.getLevel()
         .setBlockAndUpdate(inputPosition, MachineRegistries.PORTS.get("item_input_bus_huge").get().defaultBlockState());
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(inputPosition);
-    helper.assertTrue(input.inventory().getSlots() >= 12, "Tool allocation fixture needs a twelve-slot input bus");
+    helper.assertTrue(
+        input.resources().inventory().getSlots() >= 12,
+        "Tool allocation fixture needs a twelve-slot input bus");
     for (int slot = 0; slot < 10; slot++) {
-      input.inventory().setStackInSlot(slot, new ItemStack(Items.WOODEN_PICKAXE));
+      input.resources().inventory().setStackInSlot(slot, new ItemStack(Items.WOODEN_PICKAXE));
     }
     if (subsetConflict) {
-      input.inventory().setStackInSlot(10, new ItemStack(Items.WOODEN_SWORD));
-      input.inventory().setStackInSlot(11, new ItemStack(Items.WOODEN_SWORD));
+      input.resources().inventory().setStackInSlot(10, new ItemStack(Items.WOODEN_SWORD));
+      input.resources().inventory().setStackInSlot(11, new ItemStack(Items.WOODEN_SWORD));
     }
     helper.runAfterDelay(2, () -> {
       settle(helper, original.owner());
@@ -742,7 +746,7 @@ public final class RecipeAllocationFailureGameTests {
 
   private static void assertToolsUnchanged(GameTestHelper helper, Fixture fixture) {
     for (int slot = 0; slot < 10; slot++) {
-      var stack = fixture.input().inventory().getStackInSlot(slot);
+      var stack = fixture.input().resources().inventory().getStackInSlot(slot);
       helper.assertTrue(
           stack.is(Items.WOODEN_PICKAXE) && stack.getCount() == 1 && stack.getDamageValue() == 0,
           "Read-only tool shortage proof changed an input stack");

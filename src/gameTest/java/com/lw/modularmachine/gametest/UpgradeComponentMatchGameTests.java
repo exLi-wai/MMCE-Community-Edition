@@ -30,6 +30,7 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import java.util.HashMap;
 
 @GameTestHolder("mmcece")
 @PrefixGameTestTemplate(false)
@@ -174,8 +175,8 @@ public final class UpgradeComponentMatchGameTests {
 
   private static void verifyRejectedCandidates(GameTestHelper helper, UpgradeCatalogService.Snapshot snapshot) {
     var effect = new UpgradeEntry(id("component_conflict"), 1, 1, 1, 1, 1, 1, 1);
-    var unknown = new java.util.HashMap<String, Object>();
-    unknown.put("mmcece:absent_component", new java.util.HashMap<String, Object>());
+    var unknown = new HashMap<String, Object>();
+    unknown.put("mmcece:absent_component", new HashMap<String, Object>());
     var invalid = new UpgradeDefinition(PAPER, effect, UpgradeCompatibility.unrestricted(), unknown);
     var duplicate = snapshot.byItem().get(PAPER).getFirst();
     for (var definition : List.of(invalid, duplicate)) {
@@ -281,7 +282,7 @@ public final class UpgradeComponentMatchGameTests {
     var empty = absent.copy();
     empty.set(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
     var absentRule = withConsumeCost(snapshot.match(absent).orElseThrow(), 2);
-    var components = new java.util.HashMap<String, Object>();
+    var components = new HashMap<String, Object>();
     components.put("minecraft:custom_data", "{}");
     var emptyRule = withConsumeCost(
         new UpgradeDefinition(

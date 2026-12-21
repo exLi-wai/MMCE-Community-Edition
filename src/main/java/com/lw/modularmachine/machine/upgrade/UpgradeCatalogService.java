@@ -26,6 +26,7 @@ import net.minecraft.world.item.component.CustomData;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
+import java.util.IdentityHashMap;
 
 /** Atomic, immutable fixed-item upgrade catalog owned by the server. */
 public final class UpgradeCatalogService {
@@ -258,7 +259,7 @@ public final class UpgradeCatalogService {
     for (var group : grouped.entrySet()) {
       var fallback = new ArrayList<UpgradeDefinition>();
       var exact = new LinkedHashMap<ItemResourceKey, List<UpgradeDefinition>>();
-      var seen = new java.util.IdentityHashMap<List<UpgradeDefinition>, Set<ResourceLocation>>();
+      var seen = new IdentityHashMap<List<UpgradeDefinition>, Set<ResourceLocation>>();
       for (var definition : group.getValue()) {
         List<UpgradeDefinition> matches = fallback;
         if (definition.exactComponents()) {

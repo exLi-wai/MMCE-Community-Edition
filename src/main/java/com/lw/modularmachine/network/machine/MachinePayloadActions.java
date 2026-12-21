@@ -27,9 +27,9 @@ final class MachinePayloadActions {
         || !menu.port().getBlockPos().equals(payload.position())) {
       return;
     }
-    if (menu.port().kind().resource() == ResourceType.FLUID) {
-      FluidUtil.interactWithFluidHandler(player, payload.hand(), menu.port().fluidTank());
-    } else if (menu.port().kind().resource() == ResourceType.CHEMICAL) {
+    if (menu.port().resources().kind().resource() == ResourceType.FLUID) {
+      FluidUtil.interactWithFluidHandler(player, payload.hand(), menu.port().resources().fluidTank());
+    } else if (menu.port().resources().kind().resource() == ResourceType.CHEMICAL) {
       ChemicalPlatform.interact(player, payload.hand(), menu.port());
     } else {
       return;
