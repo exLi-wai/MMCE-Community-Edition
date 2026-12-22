@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.search;
 
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.execution.RecipeCommitGuard;

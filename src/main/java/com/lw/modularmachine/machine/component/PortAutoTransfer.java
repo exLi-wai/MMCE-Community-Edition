@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.component;
 
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.integration.ExternalEnergyProtocols;
 import com.lw.modularmachine.storage.energy.EnergyAmount;

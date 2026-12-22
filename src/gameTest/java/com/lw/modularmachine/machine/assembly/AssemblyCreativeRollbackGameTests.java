@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.assembly;
 import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import static com.lw.modularmachine.gametest.PortStorageFixtures.restoreEnergy;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.mojang.authlib.GameProfile;

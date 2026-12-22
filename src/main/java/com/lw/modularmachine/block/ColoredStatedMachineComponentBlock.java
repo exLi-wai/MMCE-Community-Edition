@@ -1,6 +1,5 @@
 package com.lw.modularmachine.block;
 
-import com.lw.modularmachine.blockentity.StatedMachineComponentBlockEntity;
 import com.mojang.serialization.MapCodec;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
@@ -28,6 +27,6 @@ public final class ColoredStatedMachineComponentBlock extends StatedMachineCompo
 
   @Override
   public BlockEntity newBlockEntity(BlockPos position, BlockState state) {
-    return new StatedMachineComponentBlockEntity(entityType.get(), position, state);
+    return entityType.get().create(position, state);
   }
 }

@@ -9,7 +9,7 @@ import com.lw.modularmachine.api.upgrade.UpgradeItemData;
 import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents;
 import com.lw.modularmachine.api.upgrade.UpgradeNotifications;
-import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;

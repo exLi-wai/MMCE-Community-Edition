@@ -2,9 +2,9 @@ package com.lw.modularmachine.gametest;
 
 import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.machine.component.ResourcePortComponent;
-import com.lw.modularmachine.blockentity.PortTestAccess;
+import com.lw.modularmachine.blockentity.mmcece.PortTestAccess;
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import java.util.BitSet;
 import net.minecraft.core.BlockPos;

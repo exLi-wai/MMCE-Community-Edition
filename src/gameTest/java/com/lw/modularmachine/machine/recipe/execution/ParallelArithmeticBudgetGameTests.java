@@ -6,7 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import java.util.List;
 import java.util.Map;

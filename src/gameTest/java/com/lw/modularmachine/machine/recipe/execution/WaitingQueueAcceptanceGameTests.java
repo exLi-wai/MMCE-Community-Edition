@@ -14,7 +14,7 @@ import appeng.core.definitions.AEBlocks;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.blockentity.thaumaturge.PipeEssentiaHatch;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;

@@ -1,6 +1,8 @@
 package com.lw.modularmachine.api.component;
 
 import com.lw.modularmachine.machine.component.ResourceTypeRegistry;
+
+import java.util.Locale;
 import java.util.Objects;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -10,17 +12,18 @@ import net.minecraft.resources.ResourceLocation;
  * resource adapter.
  */
 public final class ResourceType {
-  public static final ResourceType ITEM = new ResourceType(ResourceLocation.fromNamespaceAndPath("mmcece", "item"), "ITEM", 0);
-  public static final ResourceType FLUID = new ResourceType(ResourceLocation.fromNamespaceAndPath("mmcece", "fluid"), "FLUID", 1);
-  public static final ResourceType ENERGY = new ResourceType(ResourceLocation.fromNamespaceAndPath("mmcece", "energy"), "ENERGY", 2);
-  public static final ResourceType CHEMICAL = new ResourceType(ResourceLocation.fromNamespaceAndPath("mmcece", "chemical"), "CHEMICAL", 3);
-  public static final ResourceType ENVIRONMENT = new ResourceType(ResourceLocation.fromNamespaceAndPath("mmcece", "environment"), "mmcece:environment", -1);
-  public static final ResourceType LASER = new ResourceType(ResourceLocation.fromNamespaceAndPath("mmcece", "laser"), "mmcece:laser", -1);
-  public static final ResourceType EMBER = new ResourceType(ResourceLocation.fromNamespaceAndPath("mmcece", "ember"), "mmcece:ember", -1);
-  public static final ResourceType MANA = new ResourceType(ResourceLocation.fromNamespaceAndPath("mmcece", "mana"), "mmcece:mana", -1);
-  public static final ResourceType AURA = new ResourceType(ResourceLocation.fromNamespaceAndPath("mmcece", "aura"), "mmcece:aura", -1);
-  public static final ResourceType HEAT = new ResourceType(ResourceLocation.fromNamespaceAndPath("mmcece", "heat"), "mmcece:heat", -1);
-  public static final ResourceType COMPRESSED_AIR = new ResourceType(ResourceLocation.fromNamespaceAndPath("mmcece", "compressed_air"), "mmcece:compressed_air", -1);
+  public static final ResourceType ITEM = builtin("item", 0);
+  public static final ResourceType FLUID = builtin("fluid", 1);
+  public static final ResourceType ENERGY = builtin("energy", 2);
+  public static final ResourceType CHEMICAL = builtin("chemical", 3);
+
+  public static final ResourceType ENVIRONMENT = builtin("environment");
+  public static final ResourceType LASER = builtin("laser");
+  public static final ResourceType EMBER = builtin("ember");
+  public static final ResourceType MANA = builtin("mana");
+  public static final ResourceType AURA = builtin("aura");
+  public static final ResourceType HEAT = builtin("heat");
+  public static final ResourceType COMPRESSED_AIR = builtin("compressed_air");
   public static final ResourceType AURA_WORLD = builtin("aura_world");
   public static final ResourceType WILL = builtin("will");
   public static final ResourceType VIS = builtin("vis");
@@ -43,6 +46,12 @@ public final class ResourceType {
   private static ResourceType builtin(String name) {
     var id = ResourceLocation.fromNamespaceAndPath("mmcece", name);
     return new ResourceType(id, id.toString(), -1);
+  }
+
+
+  private static ResourceType builtin(String path, int ordinal) {
+    var id = ResourceLocation.fromNamespaceAndPath("mmcece", path);
+    return new ResourceType(id, path.toUpperCase(Locale.ROOT), ordinal);
   }
 
   /**

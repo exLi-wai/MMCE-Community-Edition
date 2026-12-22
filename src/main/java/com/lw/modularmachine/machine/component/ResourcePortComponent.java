@@ -1,10 +1,10 @@
 package com.lw.modularmachine.machine.component;
 
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.api.component.BlockEntityComponent;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
-import com.lw.modularmachine.block.MachinePortBlock;
+import com.lw.modularmachine.block.PortBlock;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.structure.StructureChangeRouter;
 import com.lw.modularmachine.api.component.ChemicalStackData;
@@ -33,9 +33,8 @@ public class ResourcePortComponent implements BlockEntityComponent {
   private final PortKind kind;
   private final HatchTier tier;
 
-  /** Only network ports supply rows and an external-call guard. */
+  /** Only network ports supply external-call guards and extra resources. */
   public record NetworkAccess(
-      int rows,
       BooleanSupplier supported,
       Runnable beforeWrite,
       IntFunction<FluidStack> extraFluid,
@@ -57,28 +56,31 @@ public class ResourcePortComponent implements BlockEntityComponent {
     this.host = owner;
     this.network = network;
     autoTransfer = network == null ? new PortAutoTransfer() : null;
-    var block = (MachinePortBlock) state.getBlock();
-    kind = block.kind();
-    tier = block.tier();
+    var spec = ((PortBlock) state.getBlock()).spec();
+    if (spec.network() != (network != null)) {
+      throw new IllegalArgumentException("Network access must match the port definition");
+    }
+    kind = spec.kind();
+    tier = spec.tier();
     configuration = new PortConfigurationState(this, network != null);
     var binding = new PortStorageHost();
     var access = kind.isInput() ? StorageAccess.INPUT : StorageAccess.OUTPUT;
-    int rows = network == null ? 1 : network.rows();
+    int rows = spec.rows();
     storage = switch (kind) {
       case ITEM_INPUT,
           ITEM_OUTPUT ->
         network == null ? new ItemStorageComponent(
             binding,
             KEY,
-            block.itemSlots(),
-            block.itemSlotLimit(),
+            spec.itemSlots(),
+            spec.itemSlotLimit(),
             access,
             MachineConfig.MAX_RETAINED_ITEM_BUS_SLOTS,
             autoTransfer::itemTransferAvailable) : new ItemStorageComponent(
                 binding,
                 KEY,
-                rows,
-                block.itemSlotLimit(),
+                spec.itemSlots(),
+                spec.itemSlotLimit(),
                 access);
       case FLUID_INPUT,
           FLUID_OUTPUT ->
@@ -86,7 +88,7 @@ public class ResourcePortComponent implements BlockEntityComponent {
             binding,
             KEY,
             rows,
-            block.fluidCapacity(),
+            spec.fluidCapacity(),
             access,
             network == null ? null : network.extraFluid());
       case CHEMICAL_INPUT,
@@ -95,17 +97,11 @@ public class ResourcePortComponent implements BlockEntityComponent {
             binding,
             KEY,
             rows,
-            block.chemicalCapacity(),
+            spec.chemicalCapacity(),
             access,
             network == null ? null : network.extraChemical());
-      case ENERGY_INPUT,
-          ENERGY_OUTPUT ->
-        new EnergyStorageComponent(
-            binding,
-            KEY,
-            MachineConfig.energyHatchCapacity(tier),
-            MachineConfig.energyHatchTransfer(tier),
-            access);
+      case ENERGY_INPUT, ENERGY_OUTPUT ->
+        new EnergyStorageComponent(binding, KEY, spec.energyCapacity(), spec.energyTransfer(), access);
     };
   }
 

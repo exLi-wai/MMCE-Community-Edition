@@ -19,7 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
-import com.lw.modularmachine.block.SmartInterfaceBlock;
+import com.lw.modularmachine.block.mmcece.SmartInterfaceBlock;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.lw.modularmachine.machine.structure.definition.DynamicPatternDefinition;

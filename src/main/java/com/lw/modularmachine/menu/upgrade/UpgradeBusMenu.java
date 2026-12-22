@@ -2,7 +2,7 @@ package com.lw.modularmachine.menu.upgrade;
 
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
-import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPages;
 import com.lw.modularmachine.registry.MachineRegistries;

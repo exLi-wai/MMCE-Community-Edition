@@ -2,8 +2,8 @@ package com.lw.modularmachine.machine.structure.definition;
 
 import com.lw.modularmachine.api.component.ResourceSelectorBlock;
 import com.lw.modularmachine.machine.structure.StructureScriptChecks;
-import com.lw.modularmachine.block.MachinePortBlock;
-import com.lw.modularmachine.block.SmartInterfaceBlock;
+import com.lw.modularmachine.block.PortBlock;
+import com.lw.modularmachine.block.mmcece.SmartInterfaceBlock;
 import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.component.PortKind;
@@ -259,7 +259,7 @@ public record MachineDefinition(
         && (alternatives.isEmpty()
             || alternatives.stream().anyMatch(
                 alternative -> !(alternative.block() instanceof ResourceSelectorBlock)
-                    && !(replacement && alternative.block() instanceof MachinePortBlock)))) {
+                    && !(replacement && alternative.block() instanceof PortBlock)))) {
       throw new IllegalArgumentException("Selector requires a resource port, recipe hatch or pattern gateway");
     }
     String type = part.interfaceType();
@@ -482,7 +482,7 @@ public record MachineDefinition(
     public boolean recipeCandidate() {
       return rule.port() != null
           || !interfaceType.isEmpty()
-          || rule.alternatives().stream().anyMatch(alt -> alt.block() instanceof MachinePortBlock);
+          || rule.alternatives().stream().anyMatch(alt -> alt.block() instanceof PortBlock);
     }
 
     /**
@@ -490,7 +490,7 @@ public record MachineDefinition(
      * native port kind.
      */
     public Part resolvePort(Block actual) {
-      if (rule.port() == null && actual instanceof MachinePortBlock port) {
+      if (rule.port() == null && actual instanceof PortBlock port) {
         return new Part(
             id,
             offset,
@@ -512,7 +512,7 @@ public record MachineDefinition(
 
     public boolean matches(BlockState state) {
       if (port != null) {
-        return state.getBlock() instanceof MachinePortBlock block && block.kind() == port;
+        return state.getBlock() instanceof PortBlock block && block.kind() == port;
       }
       for (Alternative alternative : alternatives) {
         if (alternative.matches(state)) {

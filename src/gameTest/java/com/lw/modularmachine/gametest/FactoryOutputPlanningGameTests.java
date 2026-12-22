@@ -4,7 +4,7 @@ import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.Change;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.FactoryRecipeStarter;

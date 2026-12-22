@@ -5,7 +5,7 @@ import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
-import com.lw.modularmachine.block.MachinePortBlock;
+import com.lw.modularmachine.block.PortBlock;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import com.lw.modularmachine.api.component.ResourceType;
@@ -184,12 +184,11 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements P
 
   public NetworkPortBlockEntity(BlockPos pos, BlockState state) {
     super(MachineRegistries.NETWORK_PORT_ENTITY.get(), pos, state, ClientSync.VISUAL);
-    rows = ((MachinePortBlock) state.getBlock()).kind().isInput() ? 9 : 36;
+    rows = ((PortBlock) state.getBlock()).spec().rows();
     resources = new ResourcePortComponent(
         this,
         state,
         new ResourcePortComponent.NetworkAccess(
-            rows,
             () -> unsupportedNetwork == null,
             this::checkNetworkWrite,
             this::extraFluid,
@@ -699,8 +698,8 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements P
       return FluidStack.EMPTY;
     }
     var buffer = restoringTanks.get(index - 1);
-    return buffer.buffered() == null ? FluidStack.EMPTY : NetworkPortResource.Fluid.class
-        .cast(buffer.buffered()).stack().copyWithAmount((int) buffer.stored());
+    return buffer.buffered() == null ? FluidStack.EMPTY : NetworkPortResource.Fluid.class.cast(buffer.buffered())
+        .stack().copyWithAmount((int) buffer.stored());
   }
 
   private ChemicalStackData extraChemical(int index) {
@@ -709,7 +708,8 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements P
     }
     var buffer = restoringTanks.get(index - 1);
     return buffer.buffered() == null ? ChemicalStackData.EMPTY : new ChemicalStackData(
-        NetworkPortResource.Chemical.class.cast(buffer.buffered()).id(), buffer.stored());
+        NetworkPortResource.Chemical.class.cast(buffer.buffered()).id(),
+        buffer.stored());
   }
 
   private static void requireCompoundList(ListTag list) {

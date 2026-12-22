@@ -1,73 +1,86 @@
 package com.lw.modularmachine.registry;
 
-import com.lw.modularmachine.blockentity.astralsorcery.StarlightInputHatch;
-import com.lw.modularmachine.blockentity.astralsorcery.StarlightOutputHatch;
-import net.neoforged.bus.api.EventPriority;
-import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
-import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.block.MachinePortBlock;
+import static com.lw.modularmachine.registry.MachineBlockEntityFactories.entity;
+import static com.lw.modularmachine.registry.MachineContentRegistration.block;
+import static com.lw.modularmachine.registry.MachineContentRegistration.casing;
+import static com.lw.modularmachine.registry.MachineContentRegistration.hatch;
+import static com.lw.modularmachine.registry.MachineContentRegistration.meEssentia;
+import static com.lw.modularmachine.registry.MachineContentRegistration.pattern;
+import static com.lw.modularmachine.registry.MachineContentRegistration.starlight;
+import static com.lw.modularmachine.registry.MachineContentRegistration.worldHatch;
+import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.block.MMBaseBlock;
+import com.lw.modularmachine.block.RecipeResourceHatchBlock;
 import com.lw.modularmachine.block.ae2.NetworkPortBlock;
-import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
 import com.lw.modularmachine.block.ae2.PatternMirrorBlock;
 import com.lw.modularmachine.block.ae2.PatternProviderBlock;
-import com.lw.modularmachine.block.SmartInterfaceBlock;
-import com.lw.modularmachine.block.MachineCasingBlock;
-import com.lw.modularmachine.block.mekanism.LaserInputHatchBlock;
-import com.lw.modularmachine.block.embers.EmberInputHatchBlock;
-import com.lw.modularmachine.block.TickingRecipeHatchBlock;
+import com.lw.modularmachine.block.astralsorcery.StarlightHatchBlock;
 import com.lw.modularmachine.block.botania.SparkManaHatchBlock;
-import com.lw.modularmachine.blockentity.botania.SparkManaHatchBlockEntity;
-import com.lw.modularmachine.blockentity.mekanism.HeatHatchBlockEntity;
-import com.lw.modularmachine.blockentity.naturesaura.AuraInputHatchBlockEntity;
-import com.lw.modularmachine.blockentity.neovitae.LifeEssenceHatchBlockEntity;
+import com.lw.modularmachine.block.embers.EmberInputHatchBlock;
+import com.lw.modularmachine.block.mekanism.LaserInputHatchBlock;
+import com.lw.modularmachine.block.mmcece.MachineCasingBlock;
+import com.lw.modularmachine.block.mmcece.MachinePortBlock;
+import com.lw.modularmachine.block.mmcece.SmartInterfaceBlock;
+import com.lw.modularmachine.block.mmcece.UpgradeBusBlock;
+import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
+import com.lw.modularmachine.block.neovitae.LifeEssenceHatchBlock;
 import com.lw.modularmachine.block.neovitae.MeteorHatchBlock;
-import com.lw.modularmachine.blockentity.neovitae.MeteorHatchBlockEntity;
-import com.lw.modularmachine.blockentity.thaumaturge.PipeEssentiaHatch;
-import com.lw.modularmachine.block.thaumaturge.EssentiaHatchBlock;
-import com.lw.modularmachine.blockentity.appliedthaumaturge.MeEssentiaHatch;
-import com.lw.modularmachine.blockentity.pneumaticcraft.CompressedAirHatchBlockEntity;
 import com.lw.modularmachine.block.pneumaticcraft.CompressedAirHatchBlock;
-import com.lw.modularmachine.blockentity.mekanism.LaserInputHatchBlockEntity;
-import com.lw.modularmachine.blockentity.embers.EmberInputHatchBlockEntity;
-import com.lw.modularmachine.block.UpgradeBusBlock;
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachineCasingBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.block.thaumaturge.EssentiaHatchBlock;
 import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
-import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
+import com.lw.modularmachine.blockentity.appliedthaumaturge.MeEssentiaHatch;
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightInputHatch;
+import com.lw.modularmachine.blockentity.astralsorcery.StarlightOutputHatch;
+import com.lw.modularmachine.blockentity.botania.SparkManaHatchBlockEntity;
+import com.lw.modularmachine.blockentity.embers.EmberInputHatchBlockEntity;
+import com.lw.modularmachine.blockentity.mekanism.HeatHatchBlockEntity;
+import com.lw.modularmachine.blockentity.mekanism.LaserInputHatchBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineCasingBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.SmartInterfaceBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
+import com.lw.modularmachine.blockentity.naturesaura.AuraInputHatchBlockEntity;
+import com.lw.modularmachine.blockentity.neovitae.LifeEssenceHatchBlockEntity;
+import com.lw.modularmachine.blockentity.neovitae.MeteorHatchBlockEntity;
+import com.lw.modularmachine.blockentity.pneumaticcraft.CompressedAirHatchBlockEntity;
+import com.lw.modularmachine.blockentity.thaumaturge.PipeEssentiaHatch;
 import com.lw.modularmachine.item.ConfigurationCardItem;
 import com.lw.modularmachine.item.MachineBlueprintItem;
 import com.lw.modularmachine.item.tool.MachineConstructionTool;
 import com.lw.modularmachine.item.tool.MachineWrenchItem;
 import com.lw.modularmachine.item.tool.RangedConstructToolItem;
 import com.lw.modularmachine.menu.controller.FactoryControllerMenu;
-import com.lw.modularmachine.menu.port.GroupInputMenu;
 import com.lw.modularmachine.menu.controller.MachineControllerMenu;
+import com.lw.modularmachine.menu.controller.ParallelControllerMenu;
+import com.lw.modularmachine.menu.network.NetworkPortMenu;
+import com.lw.modularmachine.menu.network.PatternProviderMenu;
+import com.lw.modularmachine.menu.port.GroupInputMenu;
+import com.lw.modularmachine.menu.port.LegacyHatchMenu;
 import com.lw.modularmachine.menu.port.MachinePortMenu;
 import com.lw.modularmachine.menu.port.MachineResourceMenu;
-import com.lw.modularmachine.menu.port.LegacyHatchMenu;
-import net.minecraft.world.flag.FeatureFlags;
-import com.lw.modularmachine.menu.network.NetworkPortMenu;
-import com.lw.modularmachine.menu.controller.ParallelControllerMenu;
-import com.lw.modularmachine.menu.network.PatternProviderMenu;
 import com.lw.modularmachine.menu.smart.SmartInterfaceMenu;
 import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
-import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.registry.MachineBlockEntityFactories.Factory;
 import com.lw.modularmachine.util.Mods;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Stream;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.registries.DeferredBlock;
@@ -89,23 +102,26 @@ public final class MachineRegistries {
       .create(Registries.MENU, ModularMachine.MODID);
   public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister
       .create(Registries.CREATIVE_MODE_TAB, ModularMachine.MODID);
+  /**
+   * Read-only after block registration. Independent of entity types and ticking.
+   */
+  public static final Map<Block, ResourceLocation> CASING_MODELS = MachineContentRegistration.casingModels();
   public static final Map<String, DeferredBlock<MachineControllerBlock>> DEDICATED_CONTROLLERS = new LinkedHashMap<>();
   public static final Map<String, DeferredBlock<FactoryControllerBlock>> DEDICATED_FACTORIES = new LinkedHashMap<>();
   public static final Map<ResourceLocation, DeferredItem<MachineBlueprintItem>> BLUEPRINTS = new LinkedHashMap<>();
-  public static final Map<String, DeferredBlock<? extends Block>> CASINGS = new LinkedHashMap<>();
+  public static final Map<String, DeferredBlock<? extends MMBaseBlock<MachineCasingBlockEntity>>> CASINGS = new LinkedHashMap<>();
   public static final Map<String, DeferredBlock<MachinePortBlock>> PORTS = new LinkedHashMap<>();
   public static final Map<String, DeferredBlock<NetworkPortBlock>> NETWORK_PORTS = new LinkedHashMap<>();
   public static final Map<String, DeferredBlock<EmberInputHatchBlock>> EMBER_INPUT_HATCHES = new LinkedHashMap<>();
-  public static final Map<String, DeferredBlock<TickingRecipeHatchBlock>> TICKING_RECIPE_HATCHES = new LinkedHashMap<>();
+  public static final Map<String, DeferredBlock<? extends MMBaseBlock<?>>> TICKING_RECIPE_HATCHES = new LinkedHashMap<>();
   public static final Map<String, DeferredBlock<UpgradeBusBlock>> UPGRADE_BUSES = new LinkedHashMap<>();
   public static final Map<String, DeferredBlock<ParallelControllerBlock>> PARALLEL_CONTROLLERS = new LinkedHashMap<>();
 
-  public static final DeferredBlock<MachineControllerBlock> CONTROLLER = BLOCKS.register(
-      "machine_controller",
-      () -> new MachineControllerBlock(MachineContentRegistration.properties().strength(5F, 10F)));
-  public static final DeferredBlock<FactoryControllerBlock> FACTORY_CONTROLLER = BLOCKS.register(
+  public static final DeferredBlock<MachineControllerBlock> CONTROLLER = block("machine_controller", 5F, MachineControllerBlock::new);
+  public static final DeferredBlock<FactoryControllerBlock> FACTORY_CONTROLLER = block(
       "factory_controller",
-      () -> new FactoryControllerBlock(MachineContentRegistration.properties().strength(5F, 10F)));
+      5F,
+      FactoryControllerBlock::new);
   public static final DeferredItem<Item> MODULARIUM_INGOT = ITEMS.registerSimpleItem("modularium_ingot");
   public static final DeferredItem<MachineWrenchItem> WRENCH = ITEMS
       .register("machine_wrench", () -> new MachineWrenchItem(new Item.Properties().stacksTo(1)));
@@ -118,223 +134,250 @@ public final class MachineRegistries {
    */
   public static final DeferredItem<RangedConstructToolItem> RANGED_CONSTRUCT_TOOL = ITEMS
       .register("ranged_construct_tool", () -> new RangedConstructToolItem(new Item.Properties().stacksTo(1)));
-  public static final DeferredBlock<SmartInterfaceBlock> SMART_INTERFACE = BLOCKS.register(
+  public static final DeferredBlock<SmartInterfaceBlock> SMART_INTERFACE = block(
       "smart_interface",
-      () -> new SmartInterfaceBlock(MachineContentRegistration.properties().strength(3F, 10F)));
-  public static final DeferredBlock<MachineCasingBlock> ENVIRONMENT_HATCH = BLOCKS.register(
+      3F,
+      SmartInterfaceBlock::new);
+  public static final DeferredBlock<MachineCasingBlock> ENVIRONMENT_HATCH = casing(
       "environment_hatch",
-      () -> new MachineCasingBlock(MachineContentRegistration.properties().strength(3F, 10F)));
-  public static final DeferredBlock<LaserInputHatchBlock> LASER_INPUT_HATCH = Mods.MEKANISM.isLoaded() ? BLOCKS
-      .register(
-          "laser_input_hatch",
-          () -> new LaserInputHatchBlock(MachineContentRegistration.properties().strength(3F, 10F))) : null;
-  public static final DeferredBlock<TickingRecipeHatchBlock> SPARK_MANA_INPUT = Mods.BOTANIA
-      .isLoaded() ? MachineContentRegistration.registerTickingHatch(
-          "spark_mana_input_hatch",
-          () -> new SparkManaHatchBlock(MachineContentRegistration.hatchProperties())) : null;
-  public static final DeferredBlock<TickingRecipeHatchBlock> SPARK_MANA_OUTPUT = Mods.BOTANIA
-      .isLoaded() ? MachineContentRegistration.registerTickingHatch(
-          "spark_mana_output_hatch",
-          () -> new SparkManaHatchBlock(MachineContentRegistration.hatchProperties())) : null;
-  public static final DeferredBlock<TickingRecipeHatchBlock> AURA_INPUT = Mods.NATURES_AURA
-      .isLoaded() ? MachineContentRegistration
-          .registerTickingHatch("aura_input_hatch", AuraInputHatchBlockEntity::new) : null;
+      3F,
+      MachineCasingBlock::new);
+  public static final DeferredBlock<LaserInputHatchBlock> LASER_INPUT_HATCH = MachineContentRegistration.laserInput();
+  public static final DeferredBlock<SparkManaHatchBlock> SPARK_MANA_INPUT = hatch(
+      Mods.BOTANIA,
+      "spark_mana_input_hatch",
+      SparkManaHatchBlock::new);
+  public static final DeferredBlock<SparkManaHatchBlock> SPARK_MANA_OUTPUT = hatch(
+      Mods.BOTANIA,
+      "spark_mana_output_hatch",
+      SparkManaHatchBlock::new);
+  public static final DeferredBlock<RecipeResourceHatchBlock<AuraInputHatchBlockEntity>> AURA_INPUT = hatch(
+      Mods.NATURES_AURA,
+      "aura_input_hatch",
+      RecipeResourceHatchBlock::new);
 
-  public static final DeferredBlock<TickingRecipeHatchBlock> HEAT_INPUT = Mods.MEKANISM
-      .isLoaded() ? MachineContentRegistration
-          .registerTickingHatch("heat_input_hatch", HeatHatchBlockEntity::new) : null;
-  public static final DeferredBlock<TickingRecipeHatchBlock> HEAT_OUTPUT = Mods.MEKANISM
-      .isLoaded() ? MachineContentRegistration
-          .registerTickingHatch("heat_output_hatch", HeatHatchBlockEntity::new) : null;
+  public static final DeferredBlock<RecipeResourceHatchBlock<HeatHatchBlockEntity>> HEAT_INPUT = hatch(
+      Mods.MEKANISM,
+      "heat_input_hatch",
+      RecipeResourceHatchBlock::new);
+  public static final DeferredBlock<RecipeResourceHatchBlock<HeatHatchBlockEntity>> HEAT_OUTPUT = hatch(
+      Mods.MEKANISM,
+      "heat_output_hatch",
+      RecipeResourceHatchBlock::new);
 
-  public static final DeferredBlock<PatternProviderBlock> ME_PATTERN_PROVIDER = Mods.AE2.isLoaded() ? BLOCKS.register(
+  public static final DeferredBlock<PatternProviderBlock> ME_PATTERN_PROVIDER = pattern(
       "me_pattern_provider",
-      () -> new PatternProviderBlock(MachineContentRegistration.properties().strength(3F, 10F))) : null;
-  public static final DeferredBlock<TickingRecipeHatchBlock> COMPRESSED_AIR_INPUT = Mods.PNEUMATIC_CRAFT
-      .isLoaded() ? MachineContentRegistration.registerTickingHatch(
-          "compressed_air_input_hatch",
-          () -> new CompressedAirHatchBlock(MachineContentRegistration.hatchProperties())) : null;
-  public static final DeferredBlock<TickingRecipeHatchBlock> COMPRESSED_AIR_OUTPUT = Mods.PNEUMATIC_CRAFT
-      .isLoaded() ? MachineContentRegistration.registerTickingHatch(
-          "compressed_air_output_hatch",
-          () -> new CompressedAirHatchBlock(MachineContentRegistration.hatchProperties())) : null;
-  public static final DeferredBlock<PatternMirrorBlock> ME_PATTERN_MIRROR = Mods.AE2.isLoaded() ? BLOCKS.register(
+      PatternProviderBlock::new);
+  public static final DeferredBlock<CompressedAirHatchBlock> COMPRESSED_AIR_INPUT = hatch(
+      Mods.PNEUMATIC_CRAFT,
+      "compressed_air_input_hatch",
+      CompressedAirHatchBlock::new);
+  public static final DeferredBlock<CompressedAirHatchBlock> COMPRESSED_AIR_OUTPUT = hatch(
+      Mods.PNEUMATIC_CRAFT,
+      "compressed_air_output_hatch",
+      CompressedAirHatchBlock::new);
+  public static final DeferredBlock<PatternMirrorBlock> ME_PATTERN_MIRROR = pattern(
       "me_pattern_mirror",
-      () -> new PatternMirrorBlock(MachineContentRegistration.properties().strength(3F, 10F))) : null;
+      PatternMirrorBlock::new);
 
   static {
     MachineContentRegistration.registerVariants();
   }
 
-  public static final DeferredBlock<MachineCasingBlock> AURA_OUTPUT = MachineContentRegistration
-      .registerWorldHatch(Mods.NATURES_AURA, "aura_output_hatch");
-  public static final DeferredBlock<MachineCasingBlock> WILL_INPUT = MachineContentRegistration
-      .registerWorldHatch(Mods.NEO_VITAE, "will_input_hatch");
-  public static final DeferredBlock<MachineCasingBlock> WILL_OUTPUT = MachineContentRegistration
-      .registerWorldHatch(Mods.NEO_VITAE, "will_output_hatch");
-  public static final DeferredBlock<MachineCasingBlock> MULTI_WILL_INPUT = MachineContentRegistration
-      .registerWorldHatch(Mods.NEO_VITAE, "multi_will_input_hatch");
-  public static final DeferredBlock<MachineCasingBlock> MULTI_WILL_OUTPUT = MachineContentRegistration
-      .registerWorldHatch(Mods.NEO_VITAE, "multi_will_output_hatch");
-  public static final DeferredBlock<MachineCasingBlock> VIS_INPUT = MachineContentRegistration
-      .registerWorldHatch(Mods.THAUMATURGE, "vis_input_hatch");
-  public static final DeferredBlock<MachineCasingBlock> VIS_OUTPUT = MachineContentRegistration
-      .registerWorldHatch(Mods.THAUMATURGE, "vis_output_hatch");
-  public static final DeferredBlock<MachineCasingBlock> FLUX_INPUT = MachineContentRegistration
-      .registerWorldHatch(Mods.THAUMATURGE, "flux_input_hatch");
-  public static final DeferredBlock<MachineCasingBlock> FLUX_OUTPUT = MachineContentRegistration
-      .registerWorldHatch(Mods.THAUMATURGE, "flux_output_hatch");
-  public static final DeferredBlock<MachineCasingBlock> CONSTELLATION = MachineContentRegistration
-      .registerWorldHatch(Mods.ASTRAL_SORCERY, "constellation_hatch");
-  public static final DeferredBlock<TickingRecipeHatchBlock> STARLIGHT_INPUT = MachineContentRegistration
-      .registerStarlightHatch("starlight_input_hatch", true);
-  public static final DeferredBlock<TickingRecipeHatchBlock> STARLIGHT_INPUT_TRAIT = MachineContentRegistration
-      .registerStarlightHatch("starlight_input_hatch_trait", true);
-  public static final DeferredBlock<TickingRecipeHatchBlock> STARLIGHT_INPUT_BRILLIANT = MachineContentRegistration
-      .registerStarlightHatch("starlight_input_hatch_brilliant", true);
-  public static final DeferredBlock<TickingRecipeHatchBlock> STARLIGHT_OUTPUT = MachineContentRegistration
-      .registerStarlightHatch("starlight_output_hatch", false);
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<StarlightInputHatch>> STARLIGHT_INPUT_ENTITY = STARLIGHT_INPUT == null ? null : BLOCK_ENTITIES
-      .register(
-          "starlight_input_hatch",
-          () -> BlockEntityType.Builder.of(
-              StarlightInputHatch::new,
-              STARLIGHT_INPUT.get(),
-              STARLIGHT_INPUT_TRAIT.get(),
-              STARLIGHT_INPUT_BRILLIANT.get()).build(null));
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<StarlightOutputHatch>> STARLIGHT_OUTPUT_ENTITY = STARLIGHT_OUTPUT == null ? null : BLOCK_ENTITIES
-      .register(
-          "starlight_output_hatch",
-          () -> BlockEntityType.Builder.of(StarlightOutputHatch::new, STARLIGHT_OUTPUT.get()).build(null));
-  public static final DeferredBlock<TickingRecipeHatchBlock> ESSENTIA_INPUT = Mods.THAUMATURGE
-      .isLoaded() ? MachineContentRegistration.registerTickingHatch(
-          "essentia_input_hatch",
-          () -> new EssentiaHatchBlock(MachineContentRegistration.hatchProperties(), PipeEssentiaHatch::new)) : null;
-  public static final DeferredBlock<TickingRecipeHatchBlock> ESSENTIA_OUTPUT = Mods.THAUMATURGE
-      .isLoaded() ? MachineContentRegistration.registerTickingHatch(
-          "essentia_output_hatch",
-          () -> new EssentiaHatchBlock(MachineContentRegistration.hatchProperties(), PipeEssentiaHatch::new)) : null;
-  private static final boolean ME_ESSENTIA_LOADED = Mods.AE2.isLoaded()
-      && Mods.THAUMATURGE.isLoaded()
-      && Mods.APPLIED_THAUMATURGE.isLoaded();
-  public static final DeferredBlock<TickingRecipeHatchBlock> ME_ESSENTIA_INPUT = ME_ESSENTIA_LOADED ? MachineContentRegistration
-      .registerTickingHatch(
-          "me_essentia_input_bus",
-          () -> new EssentiaHatchBlock(MachineContentRegistration.hatchProperties(), MeEssentiaHatch::new)) : null;
-  public static final DeferredBlock<TickingRecipeHatchBlock> ME_ESSENTIA_STOCK = ME_ESSENTIA_LOADED ? MachineContentRegistration
-      .registerTickingHatch(
-          "me_essentia_stock_bus",
-          () -> new EssentiaHatchBlock(MachineContentRegistration.hatchProperties(), MeEssentiaHatch::new)) : null;
-  public static final DeferredBlock<TickingRecipeHatchBlock> ME_ESSENTIA_OUTPUT = ME_ESSENTIA_LOADED ? MachineContentRegistration
-      .registerTickingHatch(
-          "me_essentia_output_bus",
-          () -> new EssentiaHatchBlock(MachineContentRegistration.hatchProperties(), MeEssentiaHatch::new)) : null;
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PipeEssentiaHatch>> PIPE_ESSENTIA_ENTITY = ESSENTIA_INPUT == null ? null : BLOCK_ENTITIES
-      .register(
-          "essentia_hatch",
-          () -> BlockEntityType.Builder.of(PipeEssentiaHatch::new, ESSENTIA_INPUT.get(), ESSENTIA_OUTPUT.get())
-              .build(null));
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MeEssentiaHatch>> ME_ESSENTIA_ENTITY = !ME_ESSENTIA_LOADED ? null : BLOCK_ENTITIES
-      .register(
-          "me_essentia_bus",
-          () -> BlockEntityType.Builder
-              .of(MeEssentiaHatch::new, ME_ESSENTIA_INPUT.get(), ME_ESSENTIA_STOCK.get(), ME_ESSENTIA_OUTPUT.get())
-              .build(null));
-  public static final DeferredBlock<TickingRecipeHatchBlock> LIFE_ESSENCE_INPUT = MachineContentRegistration
-      .registerLifeEssenceHatch("life_essence_input_hatch");
-  public static final DeferredBlock<TickingRecipeHatchBlock> LIFE_ESSENCE_OUTPUT = MachineContentRegistration
-      .registerLifeEssenceHatch("life_essence_output_hatch");
-  public static final DeferredBlock<TickingRecipeHatchBlock> METEOR_OUTPUT = Mods.NEO_VITAE
-      .isLoaded() ? MachineContentRegistration.registerTickingHatch(
-          "meteor_output_hatch",
-          () -> new MeteorHatchBlock(MachineContentRegistration.hatchProperties())) : null;
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MeteorHatchBlockEntity>> METEOR_ENTITY = METEOR_OUTPUT == null ? null : BLOCK_ENTITIES
-      .register(
-          "meteor_output_hatch",
-          () -> BlockEntityType.Builder.of(MeteorHatchBlockEntity::new, METEOR_OUTPUT.get()).build(null));
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<LifeEssenceHatchBlockEntity>> LIFE_ESSENCE_ENTITY = LIFE_ESSENCE_INPUT == null ? null : BLOCK_ENTITIES
-      .register(
-          "life_essence_hatch",
-          () -> BlockEntityType.Builder
-              .of(LifeEssenceHatchBlockEntity::new, LIFE_ESSENCE_INPUT.get(), LIFE_ESSENCE_OUTPUT.get()).build(null));
+  public static final DeferredBlock<RecipeResourceHatchBlock<MachineCasingBlockEntity>> AURA_OUTPUT = worldHatch(
+      Mods.NATURES_AURA,
+      "aura_output_hatch");
+  public static final DeferredBlock<RecipeResourceHatchBlock<MachineCasingBlockEntity>> WILL_INPUT = worldHatch(
+      Mods.NEO_VITAE,
+      "will_input_hatch");
+  public static final DeferredBlock<RecipeResourceHatchBlock<MachineCasingBlockEntity>> WILL_OUTPUT = worldHatch(
+      Mods.NEO_VITAE,
+      "will_output_hatch");
+  public static final DeferredBlock<RecipeResourceHatchBlock<MachineCasingBlockEntity>> MULTI_WILL_INPUT = worldHatch(
+      Mods.NEO_VITAE,
+      "multi_will_input_hatch");
+  public static final DeferredBlock<RecipeResourceHatchBlock<MachineCasingBlockEntity>> MULTI_WILL_OUTPUT = worldHatch(
+      Mods.NEO_VITAE,
+      "multi_will_output_hatch");
+  public static final DeferredBlock<RecipeResourceHatchBlock<MachineCasingBlockEntity>> VIS_INPUT = worldHatch(
+      Mods.THAUMATURGE,
+      "vis_input_hatch");
+  public static final DeferredBlock<RecipeResourceHatchBlock<MachineCasingBlockEntity>> VIS_OUTPUT = worldHatch(
+      Mods.THAUMATURGE,
+      "vis_output_hatch");
+  public static final DeferredBlock<RecipeResourceHatchBlock<MachineCasingBlockEntity>> FLUX_INPUT = worldHatch(
+      Mods.THAUMATURGE,
+      "flux_input_hatch");
+  public static final DeferredBlock<RecipeResourceHatchBlock<MachineCasingBlockEntity>> FLUX_OUTPUT = worldHatch(
+      Mods.THAUMATURGE,
+      "flux_output_hatch");
+  public static final DeferredBlock<RecipeResourceHatchBlock<MachineCasingBlockEntity>> CONSTELLATION = worldHatch(
+      Mods.ASTRAL_SORCERY,
+      "constellation_hatch");
+  public static final DeferredBlock<StarlightHatchBlock<StarlightInputHatch>> STARLIGHT_INPUT = starlight(
+      "starlight_input_hatch",
+      true);
+  public static final DeferredBlock<StarlightHatchBlock<StarlightInputHatch>> STARLIGHT_INPUT_TRAIT = starlight(
+      "starlight_input_hatch_trait",
+      true);
+  public static final DeferredBlock<StarlightHatchBlock<StarlightInputHatch>> STARLIGHT_INPUT_BRILLIANT = starlight(
+      "starlight_input_hatch_brilliant",
+      true);
+  public static final DeferredBlock<StarlightHatchBlock<StarlightOutputHatch>> STARLIGHT_OUTPUT = starlight(
+      "starlight_output_hatch",
+      false);
 
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PatternProviderBlockEntity>> PATTERN_PROVIDER_ENTITY = BLOCK_ENTITIES
-      .register("pattern_provider", MachineBlockEntityFactories::patternProvider);
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PatternMirrorBlockEntity>> PATTERN_MIRROR_ENTITY = BLOCK_ENTITIES
-      .register("pattern_mirror", MachineBlockEntityFactories::patternMirror);
+  public static final DeferredBlock<EssentiaHatchBlock<PipeEssentiaHatch>> ESSENTIA_INPUT = hatch(
+      Mods.THAUMATURGE,
+      "essentia_input_hatch",
+      EssentiaHatchBlock::new);
+  public static final DeferredBlock<EssentiaHatchBlock<PipeEssentiaHatch>> ESSENTIA_OUTPUT = hatch(
+      Mods.THAUMATURGE,
+      "essentia_output_hatch",
+      EssentiaHatchBlock::new);
+  public static final DeferredBlock<EssentiaHatchBlock<MeEssentiaHatch>> ME_ESSENTIA_INPUT = meEssentia(
+      "me_essentia_input_bus");
+  public static final DeferredBlock<EssentiaHatchBlock<MeEssentiaHatch>> ME_ESSENTIA_STOCK = meEssentia(
+      "me_essentia_stock_bus");
+  public static final DeferredBlock<EssentiaHatchBlock<MeEssentiaHatch>> ME_ESSENTIA_OUTPUT = meEssentia(
+      "me_essentia_output_bus");
+
+  public static final DeferredBlock<LifeEssenceHatchBlock> LIFE_ESSENCE_INPUT = hatch(
+      Mods.NEO_VITAE,
+      "life_essence_input_hatch",
+      LifeEssenceHatchBlock::new);
+  public static final DeferredBlock<LifeEssenceHatchBlock> LIFE_ESSENCE_OUTPUT = hatch(
+      Mods.NEO_VITAE,
+      "life_essence_output_hatch",
+      LifeEssenceHatchBlock::new);
+  public static final DeferredBlock<MeteorHatchBlock> METEOR_OUTPUT = hatch(
+      Mods.NEO_VITAE,
+      "meteor_output_hatch",
+      MeteorHatchBlock::new);
+
+  // Block entity types, in registration order.
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<StarlightInputHatch>> STARLIGHT_INPUT_ENTITY = entity(
+      "starlight_input_hatch",
+      () -> new Factory<>(StarlightInputHatch.class, StarlightInputHatch::new),
+      STARLIGHT_INPUT,
+      STARLIGHT_INPUT_TRAIT,
+      STARLIGHT_INPUT_BRILLIANT);
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<StarlightOutputHatch>> STARLIGHT_OUTPUT_ENTITY = entity(
+      "starlight_output_hatch",
+      () -> new Factory<>(StarlightOutputHatch.class, StarlightOutputHatch::new),
+      STARLIGHT_OUTPUT);
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PipeEssentiaHatch>> PIPE_ESSENTIA_ENTITY = entity(
+      "essentia_hatch",
+      () -> new Factory<>(PipeEssentiaHatch.class, PipeEssentiaHatch::new),
+      ESSENTIA_INPUT,
+      ESSENTIA_OUTPUT);
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MeEssentiaHatch>> ME_ESSENTIA_ENTITY = entity(
+      "me_essentia_bus",
+      () -> new Factory<>(MeEssentiaHatch.class, MeEssentiaHatch::new),
+      ME_ESSENTIA_INPUT,
+      ME_ESSENTIA_STOCK,
+      ME_ESSENTIA_OUTPUT);
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MeteorHatchBlockEntity>> METEOR_ENTITY = entity(
+      "meteor_output_hatch",
+      () -> new Factory<>(MeteorHatchBlockEntity.class, MeteorHatchBlockEntity::new),
+      METEOR_OUTPUT);
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<LifeEssenceHatchBlockEntity>> LIFE_ESSENCE_ENTITY = entity(
+      "life_essence_hatch",
+      () -> new Factory<>(LifeEssenceHatchBlockEntity.class, LifeEssenceHatchBlockEntity::new),
+      LIFE_ESSENCE_INPUT,
+      LIFE_ESSENCE_OUTPUT);
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PatternProviderBlockEntity>> PATTERN_PROVIDER_ENTITY = entity(
+      "pattern_provider",
+      () -> new Factory<>(PatternProviderBlockEntity.class, PatternProviderBlockEntity::new),
+      () -> Stream.ofNullable(ME_PATTERN_PROVIDER));
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PatternMirrorBlockEntity>> PATTERN_MIRROR_ENTITY = entity(
+      "pattern_mirror",
+      () -> new Factory<>(PatternMirrorBlockEntity.class, PatternMirrorBlockEntity::new),
+      () -> Stream.ofNullable(ME_PATTERN_MIRROR));
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MachinePortBlockEntity>> PORT_ENTITY = entity(
+      "machine_port",
+      () -> new Factory<>(MachinePortBlockEntity.class, MachinePortBlockEntity::new),
+      PORTS.values());
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MachineCasingBlockEntity>> CASING_ENTITY = entity(
+      "machine_casing",
+      () -> new Factory<>(MachineCasingBlockEntity.class, MachineCasingBlockEntity::new),
+      CASINGS.values());
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<LaserInputHatchBlockEntity>> LASER_INPUT_ENTITY = entity(
+      "laser_input_hatch",
+      () -> new Factory<>(LaserInputHatchBlockEntity.class, LaserInputHatchBlockEntity::new),
+      LASER_INPUT_HATCH);
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<EmberInputHatchBlockEntity>> EMBER_INPUT_ENTITY = entity(
+      "ember_input_hatch",
+      () -> new Factory<>(EmberInputHatchBlockEntity.class, EmberInputHatchBlockEntity::new),
+      EMBER_INPUT_HATCHES.values());
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SparkManaHatchBlockEntity>> SPARK_MANA_ENTITY = entity(
+      "spark_mana_hatch",
+      () -> new Factory<>(SparkManaHatchBlockEntity.class, SparkManaHatchBlockEntity::new),
+      SPARK_MANA_INPUT,
+      SPARK_MANA_OUTPUT);
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AuraInputHatchBlockEntity>> AURA_INPUT_ENTITY = entity(
+      "aura_input_hatch",
+      () -> new Factory<>(AuraInputHatchBlockEntity.class, AuraInputHatchBlockEntity::new),
+      AURA_INPUT);
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<HeatHatchBlockEntity>> HEAT_ENTITY = entity(
+      "heat_hatch",
+      () -> new Factory<>(HeatHatchBlockEntity.class, HeatHatchBlockEntity::new),
+      HEAT_INPUT,
+      HEAT_OUTPUT);
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<NetworkPortBlockEntity>> NETWORK_PORT_ENTITY = entity(
+      "network_port",
+      () -> new Factory<>(NetworkPortBlockEntity.class, NetworkPortBlockEntity::new),
+      () -> NETWORK_PORTS.values().stream());
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CompressedAirHatchBlockEntity>> COMPRESSED_AIR_ENTITY = entity(
+      "compressed_air_hatch",
+      () -> new Factory<>(CompressedAirHatchBlockEntity.class, CompressedAirHatchBlockEntity::new),
+      COMPRESSED_AIR_INPUT,
+      COMPRESSED_AIR_OUTPUT);
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MachineControllerBlockEntity>> CONTROLLER_ENTITY = entity(
+      "machine_controller",
+      () -> new Factory<>(MachineControllerBlockEntity.class, MachineControllerBlockEntity::new),
+      () -> Stream.concat(Stream.of(CONTROLLER), DEDICATED_CONTROLLERS.values().stream()));
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FactoryControllerBlockEntity>> FACTORY_CONTROLLER_ENTITY = entity(
+      "factory_controller",
+      () -> new Factory<>(FactoryControllerBlockEntity.class, FactoryControllerBlockEntity::new),
+      () -> Stream.concat(Stream.of(FACTORY_CONTROLLER), DEDICATED_FACTORIES.values().stream()));
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<UpgradeBusBlockEntity>> UPGRADE_BUS_ENTITY = entity(
+      "upgrade_bus",
+      () -> new Factory<>(UpgradeBusBlockEntity.class, UpgradeBusBlockEntity::new),
+      UPGRADE_BUSES.values());
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ParallelControllerBlockEntity>> PARALLEL_CONTROLLER_ENTITY = entity(
+      "parallel_controller",
+      () -> new Factory<>(ParallelControllerBlockEntity.class, ParallelControllerBlockEntity::new),
+      PARALLEL_CONTROLLERS.values());
+  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SmartInterfaceBlockEntity>> SMART_INTERFACE_ENTITY = entity(
+      "smart_interface",
+      () -> new Factory<>(SmartInterfaceBlockEntity.class, SmartInterfaceBlockEntity::new),
+      SMART_INTERFACE);
+
+  // Menus
   public static final DeferredHolder<MenuType<?>, MenuType<PatternProviderMenu>> PATTERN_PROVIDER_MENU = MENUS
       .register("pattern_provider", () -> IMenuTypeExtension.create(PatternProviderMenu::fromNetwork));
-
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MachinePortBlockEntity>> PORT_ENTITY = BLOCK_ENTITIES
-      .register("machine_port", MachineBlockEntityFactories::machinePort);
-
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MachineCasingBlockEntity>> CASING_ENTITY = BLOCK_ENTITIES
-      .register("machine_casing", MachineBlockEntityFactories::machineCasing);
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<LaserInputHatchBlockEntity>> LASER_INPUT_ENTITY = LASER_INPUT_HATCH == null ? null : BLOCK_ENTITIES
-      .register(
-          "laser_input_hatch",
-          () -> BlockEntityType.Builder.of(LaserInputHatchBlockEntity::new, LASER_INPUT_HATCH.get()).build(null));
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<EmberInputHatchBlockEntity>> EMBER_INPUT_ENTITY = EMBER_INPUT_HATCHES
-      .isEmpty() ? null : BLOCK_ENTITIES.register("ember_input_hatch", MachineBlockEntityFactories::emberInputHatch);
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SparkManaHatchBlockEntity>> SPARK_MANA_ENTITY = SPARK_MANA_INPUT == null ? null : BLOCK_ENTITIES
-      .register(
-          "spark_mana_hatch",
-          () -> BlockEntityType.Builder
-              .of(SparkManaHatchBlockEntity::new, SPARK_MANA_INPUT.get(), SPARK_MANA_OUTPUT.get()).build(null));
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AuraInputHatchBlockEntity>> AURA_INPUT_ENTITY = AURA_INPUT == null ? null : BLOCK_ENTITIES
-      .register(
-          "aura_input_hatch",
-          () -> BlockEntityType.Builder.of(AuraInputHatchBlockEntity::new, AURA_INPUT.get()).build(null));
-
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<HeatHatchBlockEntity>> HEAT_ENTITY = HEAT_INPUT == null ? null : BLOCK_ENTITIES
-      .register(
-          "heat_hatch",
-          () -> BlockEntityType.Builder.of(HeatHatchBlockEntity::new, HEAT_INPUT.get(), HEAT_OUTPUT.get()).build(null));
-
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<NetworkPortBlockEntity>> NETWORK_PORT_ENTITY = BLOCK_ENTITIES
-      .register("network_port", MachineBlockEntityFactories::networkPort);
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CompressedAirHatchBlockEntity>> COMPRESSED_AIR_ENTITY = COMPRESSED_AIR_INPUT == null ? null : BLOCK_ENTITIES
-      .register(
-          "compressed_air_hatch",
-          () -> BlockEntityType.Builder
-              .of(CompressedAirHatchBlockEntity::new, COMPRESSED_AIR_INPUT.get(), COMPRESSED_AIR_OUTPUT.get())
-              .build(null));
-
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MachineControllerBlockEntity>> CONTROLLER_ENTITY = BLOCK_ENTITIES
-      .register("machine_controller", MachineBlockEntityFactories::machineController);
-
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FactoryControllerBlockEntity>> FACTORY_CONTROLLER_ENTITY = BLOCK_ENTITIES
-      .register("factory_controller", MachineBlockEntityFactories::factoryController);
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<UpgradeBusBlockEntity>> UPGRADE_BUS_ENTITY = BLOCK_ENTITIES
-      .register("upgrade_bus", MachineBlockEntityFactories::upgradeBus);
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ParallelControllerBlockEntity>> PARALLEL_CONTROLLER_ENTITY = BLOCK_ENTITIES
-      .register("parallel_controller", MachineBlockEntityFactories::parallelController);
-
   public static final DeferredHolder<MenuType<?>, MenuType<MachinePortMenu>> PORT_MENU = MENUS
       .register("machine_port", () -> IMenuTypeExtension.create(MachinePortMenu::new));
   public static final DeferredHolder<MenuType<?>, MenuType<NetworkPortMenu>> NETWORK_PORT_MENU = MENUS
       .register("network_port", () -> IMenuTypeExtension.create(NetworkPortMenu::new));
   public static final DeferredHolder<MenuType<?>, MenuType<GroupInputMenu>> GROUP_INPUT_MENU = MENUS
       .register("input_group", () -> IMenuTypeExtension.create(GroupInputMenu::new));
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SmartInterfaceBlockEntity>> SMART_INTERFACE_ENTITY = BLOCK_ENTITIES
-      .register("smart_interface", MachineBlockEntityFactories::smartInterface);
   public static final DeferredHolder<MenuType<?>, MenuType<SmartInterfaceMenu>> SMART_INTERFACE_MENU = MENUS
       .register("smart_interface", () -> IMenuTypeExtension.create(SmartInterfaceMenu::new));
-
   public static final DeferredHolder<MenuType<?>, MenuType<MachineControllerMenu>> CONTROLLER_MENU = MENUS
       .register("machine_controller", () -> IMenuTypeExtension.create(MachineControllerMenu::new));
-
   public static final DeferredHolder<MenuType<?>, MenuType<MachineResourceMenu>> RESOURCE_MENU = MENUS
       .register("machine_resource", () -> IMenuTypeExtension.create(MachineResourceMenu::new));
+
   public static final DeferredHolder<MenuType<?>, MenuType<LegacyHatchMenu>> LIFE_ESSENCE_MENU = MENUS.register(
-      "life_essence_hatch",
-      () -> new MenuType<>(LegacyHatchMenu.Kind.LIFE_ESSENCE::clientMenu, FeatureFlags.DEFAULT_FLAGS));
+      "life_essence_hatch", () -> new MenuType<>(LegacyHatchMenu.Kind.LIFE_ESSENCE::clientMenu, FeatureFlags.DEFAULT_FLAGS));
+
   public static final DeferredHolder<MenuType<?>, MenuType<LegacyHatchMenu>> COMPRESSED_AIR_MENU = MENUS.register(
-      "compressed_air_hatch",
-      () -> new MenuType<>(LegacyHatchMenu.Kind.COMPRESSED_AIR::clientMenu, FeatureFlags.DEFAULT_FLAGS));
+      "compressed_air_hatch", () -> new MenuType<>(LegacyHatchMenu.Kind.COMPRESSED_AIR::clientMenu, FeatureFlags.DEFAULT_FLAGS));
+
   public static final DeferredHolder<MenuType<?>, MenuType<LegacyHatchMenu>> STARLIGHT_MENU = MENUS.register(
-      "starlight_hatch",
-      () -> new MenuType<>(LegacyHatchMenu.Kind.STARLIGHT::clientMenu, FeatureFlags.DEFAULT_FLAGS));
+      "starlight_hatch", () -> new MenuType<>(LegacyHatchMenu.Kind.STARLIGHT::clientMenu, FeatureFlags.DEFAULT_FLAGS));
 
   public static final DeferredHolder<MenuType<?>, MenuType<FactoryControllerMenu>> FACTORY_CONTROLLER_MENU = MENUS
       .register("factory_controller", () -> IMenuTypeExtension.create(FactoryControllerMenu::new));
@@ -354,8 +397,8 @@ public final class MachineRegistries {
     BLOCKS.register(bus);
     ITEMS.register(bus);
     BLOCK_ENTITIES.register(bus);
+    bus.addListener(EventPriority.LOWEST, MachineBlockEntityFactories::verifyBindings);
     MENUS.register(bus);
     TABS.register(bus);
   }
-
 }

@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.selection;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.block.MachinePortBlock;
+import com.lw.modularmachine.block.PortBlock;
 import com.lw.modularmachine.item.tool.RangedConstructToolItem;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Action;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;
@@ -188,7 +188,7 @@ public final class RangedSelectionService {
     xyz.add(localOffset.getY());
     xyz.add(localOffset.getZ());
     part.add("offset", xyz);
-    if (state.getBlock() instanceof MachinePortBlock port) {
+    if (state.getBlock() instanceof PortBlock port) {
       part.addProperty("block", port.kind().name().toLowerCase(Locale.ROOT));
     } else {
       part.addProperty("block", BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
@@ -755,7 +755,7 @@ public final class RangedSelectionService {
       throw RangedSelectionMessages.invalid("enable_air_editing");
     }
     String properties = "";
-    if (!(state.getBlock() instanceof MachinePortBlock) && !(state.getBlock() instanceof LiquidBlock)) {
+    if (!(state.getBlock() instanceof PortBlock) && !(state.getBlock() instanceof LiquidBlock)) {
       var values = stateProperties(state, MachineOrientation.IDENTITY, false);
       properties = values.entrySet().stream().map(entry -> entry.getKey() + "=" + entry.getValue().getAsString())
           .collect(Collectors.joining(";"));

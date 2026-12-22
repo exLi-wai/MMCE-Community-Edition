@@ -12,7 +12,7 @@ import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterCustomization;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;

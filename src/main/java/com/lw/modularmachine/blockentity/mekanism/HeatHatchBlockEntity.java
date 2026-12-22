@@ -4,7 +4,7 @@ import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
-import com.lw.modularmachine.block.TickingRecipeHatchBlock;
+import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -15,7 +15,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class HeatHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, RecipeBufferComponent.Host, IHeatHandler, TickingRecipeHatchBlock.ServerTicking {
+public final class HeatHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, RecipeBufferComponent.Host, IHeatHandler, ServerTicking {
   private final RecipeBufferComponent buffer;
   private final MachineColorState colorState = addComponent(new MachineColorState(this));
 
@@ -102,7 +102,7 @@ public final class HeatHatchBlockEntity extends MMBaseBlockEntity implements Mac
   }
 
   @Override
-  public void tickHatch() {
+  public void serverTick() {
     if (input || !buffer.live() || buffer.available() == 0 || RecipeLifecyclePublisher.isDispatching()) {
       return;
     }

@@ -13,7 +13,7 @@ import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSetCodec;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;

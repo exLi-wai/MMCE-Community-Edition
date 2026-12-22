@@ -1,42 +1,5 @@
 package com.lw.modularmachine.registry;
 
-import net.minecraft.core.registries.Registries;
-import net.neoforged.neoforge.registries.RegisterEvent;
-import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
-import com.lw.modularmachine.block.MachineCasingBlock;
-import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.block.MachinePortBlock;
-import com.lw.modularmachine.block.embers.EmberInputHatchBlock;
-import com.lw.modularmachine.block.TickingRecipeHatchBlock;
-import com.lw.modularmachine.block.neovitae.LifeEssenceHatchBlock;
-import com.lw.modularmachine.block.astralsorcery.StarlightHatchBlock;
-import com.lw.modularmachine.machine.component.EmberHatchTier;
-import com.lw.modularmachine.util.Mods;
-import com.lw.modularmachine.block.ae2.NetworkPortBlock;
-import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
-import com.lw.modularmachine.block.UpgradeBusBlock;
-import com.lw.modularmachine.item.controller.ControllerBlockItem;
-import com.lw.modularmachine.item.controller.DedicatedControllerItem;
-import com.lw.modularmachine.item.MachineBlueprintItem;
-import com.lw.modularmachine.item.controller.MachineControllerItem;
-import com.lw.modularmachine.item.ae2.NetworkPortBlockItem;
-import com.lw.modularmachine.item.ae2.PatternMirrorBlockItem;
-import com.lw.modularmachine.item.ae2.PatternProviderBlockItem;
-import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
-import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
-import com.lw.modularmachine.machine.component.HatchTier;
-import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
-import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
-import java.util.Locale;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.level.block.SoundType;
-import net.minecraft.world.level.block.entity.BlockEntityType;
-import net.minecraft.world.level.block.state.BlockBehaviour;
-import net.minecraft.world.level.material.MapColor;
-import net.neoforged.neoforge.registries.DeferredBlock;
 import static com.lw.modularmachine.registry.MachineRegistries.BLOCKS;
 import static com.lw.modularmachine.registry.MachineRegistries.BLUEPRINTS;
 import static com.lw.modularmachine.registry.MachineRegistries.CASINGS;
@@ -52,8 +15,55 @@ import static com.lw.modularmachine.registry.MachineRegistries.PARALLEL_CONTROLL
 import static com.lw.modularmachine.registry.MachineRegistries.PORTS;
 import static com.lw.modularmachine.registry.MachineRegistries.SMART_INTERFACE;
 import static com.lw.modularmachine.registry.MachineRegistries.UPGRADE_BUSES;
-import java.util.function.Supplier;
+import com.lw.modularmachine.api.component.ResourceType;
+import com.lw.modularmachine.block.MMBaseBlock;
 import com.lw.modularmachine.block.RecipeResourceHatchBlock;
+import com.lw.modularmachine.block.ae2.NetworkPortBlock;
+import com.lw.modularmachine.block.astralsorcery.StarlightHatchBlock;
+import com.lw.modularmachine.block.embers.EmberInputHatchBlock;
+import com.lw.modularmachine.block.mekanism.LaserInputHatchBlock;
+import com.lw.modularmachine.block.mmcece.MachineCasingBlock;
+import com.lw.modularmachine.block.mmcece.MachinePortBlock;
+import com.lw.modularmachine.block.mmcece.UpgradeBusBlock;
+import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
+import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
+import com.lw.modularmachine.block.thaumaturge.EssentiaHatchBlock;
+import com.lw.modularmachine.blockentity.appliedthaumaturge.MeEssentiaHatch;
+import com.lw.modularmachine.blockentity.mmcece.MachineCasingBlockEntity;
+import com.lw.modularmachine.item.MachineBlueprintItem;
+import com.lw.modularmachine.item.ae2.NetworkPortBlockItem;
+import com.lw.modularmachine.item.ae2.PatternMirrorBlockItem;
+import com.lw.modularmachine.item.ae2.PatternProviderBlockItem;
+import com.lw.modularmachine.item.controller.ControllerBlockItem;
+import com.lw.modularmachine.item.controller.DedicatedControllerItem;
+import com.lw.modularmachine.item.controller.MachineControllerItem;
+import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
+import com.lw.modularmachine.machine.component.EmberHatchTier;
+import com.lw.modularmachine.machine.component.HatchTier;
+import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
+import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
+import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
+import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
+import com.lw.modularmachine.util.Mods;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.MapColor;
+import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.RegisterEvent;
 
 /**
  * Ordered block/item variants; called from the identity table after its base
@@ -63,9 +73,46 @@ final class MachineContentRegistration {
   private MachineContentRegistration() {
   }
 
+  private static final Map<Block, ResourceLocation> CASING_MODELS = new IdentityHashMap<>();
+
+  static Map<Block, ResourceLocation> casingModels() {
+    return Collections.unmodifiableMap(CASING_MODELS);
+  }
+
+  static <B extends MMBaseBlock<?>> DeferredBlock<B> block(String name, float strength, Function<BlockBehaviour.Properties, B> factory) {
+    return BLOCKS.register(name, () -> factory.apply(properties().strength(strength, 10F)));
+  }
+
+  static <B extends MMBaseBlock<?>> DeferredBlock<B> casing(String name, float strength, Function<BlockBehaviour.Properties, B> factory) {
+    return BLOCKS.register(name, id -> {
+      B block = factory.apply(properties().strength(strength, 10F));
+      CASING_MODELS.put(block, id);
+      return block;
+    });
+  }
+
+  private static void item(DeferredBlock<?> block, BiFunction<Block, Item.Properties, BlockItem> factory) {
+    ITEMS.register(block.getId().getPath(), () -> factory.apply(block.get(), new Item.Properties()));
+  }
+
+  private static <B extends MMBaseBlock<?>> DeferredBlock<B> variant(Map<String, ? super DeferredBlock<B>> group, String key, DeferredBlock<B> block) {
+    group.put(key, block);
+    ITEMS.registerSimpleBlockItem(block);
+    return block;
+  }
+
   static void registerVariants() {
-    registerPatternItems();
-    registerBaseItems();
+    // These items historically follow the first addon hatches, in this order.
+    if (ME_PATTERN_PROVIDER != null) {
+      item(ME_PATTERN_PROVIDER, PatternProviderBlockItem::new);
+      item(ME_PATTERN_MIRROR, PatternMirrorBlockItem::new);
+    }
+    item(CONTROLLER, MachineControllerItem::new);
+    item(FACTORY_CONTROLLER, ControllerBlockItem::new);
+    ITEMS.registerSimpleBlockItem(SMART_INTERFACE);
+    if (MachineRegistries.LASER_INPUT_HATCH != null) {
+      ITEMS.registerSimpleBlockItem(MachineRegistries.LASER_INPUT_HATCH);
+    }
     registerParallelControllers();
     registerUpgradeBuses();
     registerCasings();
@@ -80,69 +127,47 @@ final class MachineContentRegistration {
     }
     for (var tier : EmberHatchTier.values()) {
       String id = "ember_input_hatch_" + tier.path();
-      var hatch = BLOCKS.register(id, () -> new EmberInputHatchBlock(properties().strength(3F, 10F), tier));
-      MachineRegistries.EMBER_INPUT_HATCHES.put(id, hatch);
-      ITEMS.registerSimpleBlockItem(hatch);
+      variant(MachineRegistries.EMBER_INPUT_HATCHES, id, casing(id, 3F, p -> new EmberInputHatchBlock(p, tier)));
     }
   }
 
-  static DeferredBlock<TickingRecipeHatchBlock> registerTickingHatch(String id, BlockEntityType.BlockEntitySupplier<?> factory) {
-    return registerTickingHatch(id, () -> new TickingRecipeHatchBlock(hatchProperties(), factory));
+  static <B extends MMBaseBlock<?>> DeferredBlock<B> pattern(String id, Function<BlockBehaviour.Properties, B> factory) {
+    if (!Mods.AE2.isLoaded()) {
+      return null;
+    }
+    return block(id, 3F, factory);
   }
 
-  static BlockBehaviour.Properties hatchProperties() {
-    return properties().strength(3F, 10F);
+  static DeferredBlock<LaserInputHatchBlock> laserInput() {
+    if (!Mods.MEKANISM.isLoaded()) {
+      return null;
+    }
+    return casing("laser_input_hatch", 3F, LaserInputHatchBlock::new);
   }
 
-  static DeferredBlock<TickingRecipeHatchBlock> registerTickingHatch(String id, Supplier<TickingRecipeHatchBlock> block) {
-    var hatch = BLOCKS.register(id, block);
-    MachineRegistries.TICKING_RECIPE_HATCHES.put(id, hatch);
-    ITEMS.registerSimpleBlockItem(hatch);
-    return hatch;
-  }
-
-  static DeferredBlock<MachineCasingBlock> registerWorldHatch(Mods dependency, String id) {
+  static <B extends MMBaseBlock<?>> DeferredBlock<B> hatch(Mods dependency, String id, Function<BlockBehaviour.Properties, B> factory) {
     if (!dependency.isLoaded()) {
       return null;
     }
-    DeferredBlock<MachineCasingBlock> hatch = BLOCKS
-        .register(id, () -> new RecipeResourceHatchBlock(properties().strength(3F, 10F)));
-    CASINGS.put(id, hatch);
-    ITEMS.registerSimpleBlockItem(hatch);
-    return hatch;
+    return variant(MachineRegistries.TICKING_RECIPE_HATCHES, id, casing(id, 3F, factory));
   }
 
-  static DeferredBlock<TickingRecipeHatchBlock> registerLifeEssenceHatch(String id) {
-    if (!Mods.NEO_VITAE.isLoaded()) {
+  static DeferredBlock<RecipeResourceHatchBlock<MachineCasingBlockEntity>> worldHatch(Mods dependency, String id) {
+    if (!dependency.isLoaded()) {
       return null;
     }
-    DeferredBlock<TickingRecipeHatchBlock> hatch = BLOCKS
-        .register(id, () -> new LifeEssenceHatchBlock(properties().strength(3F, 10F)));
-    MachineRegistries.TICKING_RECIPE_HATCHES.put(id, hatch);
-    ITEMS.registerSimpleBlockItem(hatch);
-    return hatch;
+    return variant(CASINGS, id, casing(id, 3F, RecipeResourceHatchBlock::new));
   }
 
-  static DeferredBlock<TickingRecipeHatchBlock> registerStarlightHatch(String id, boolean input) {
-    if (!Mods.ASTRAL_SORCERY.isLoaded()) {
+  static <T extends BlockEntity> DeferredBlock<StarlightHatchBlock<T>> starlight(String id, boolean input) {
+    return hatch(Mods.ASTRAL_SORCERY, id, properties -> new StarlightHatchBlock<>(properties, input));
+  }
+
+  static DeferredBlock<EssentiaHatchBlock<MeEssentiaHatch>> meEssentia(String id) {
+    if (!Mods.AE2.isLoaded() || !Mods.THAUMATURGE.isLoaded()) {
       return null;
     }
-    DeferredBlock<TickingRecipeHatchBlock> hatch = BLOCKS
-        .register(id, () -> new StarlightHatchBlock(properties().strength(3F, 10F), input));
-    MachineRegistries.TICKING_RECIPE_HATCHES.put(id, hatch);
-    ITEMS.registerSimpleBlockItem(hatch);
-    return hatch;
-  }
-
-  private static void registerPatternItems() {
-    if (ME_PATTERN_PROVIDER != null) {
-      ITEMS.register(
-          "me_pattern_provider",
-          () -> new PatternProviderBlockItem(ME_PATTERN_PROVIDER.get(), new Item.Properties()));
-      ITEMS.register(
-          "me_pattern_mirror",
-          () -> new PatternMirrorBlockItem(ME_PATTERN_MIRROR.get(), new Item.Properties()));
-    }
+    return hatch(Mods.APPLIED_THAUMATURGE, id, EssentiaHatchBlock::new);
   }
 
   static void registerMachines(RegisterEvent event) {
@@ -163,56 +188,39 @@ final class MachineContentRegistration {
   private static void registerDedicatedControllers() {
     for (var entry : DedicatedControllerCatalog.entries()) {
       String path = entry.registryPath();
+      DeferredBlock<?> controller;
       if (entry.factory()) {
-        var block = BLOCKS.register(path, () -> new FactoryControllerBlock(properties().strength(5F, 10F), entry));
-        DEDICATED_FACTORIES.put(entry.id(), block);
-        ITEMS.register(path, () -> new DedicatedControllerItem(block.get(), new Item.Properties(), entry));
+        var factory = block(path, 5F, p -> new FactoryControllerBlock(p, entry));
+        DEDICATED_FACTORIES.put(entry.id(), factory);
+        controller = factory;
       } else {
-        var block = BLOCKS.register(path, () -> new MachineControllerBlock(properties().strength(5F, 10F), entry));
-        DEDICATED_CONTROLLERS.put(entry.id(), block);
-        ITEMS.register(path, () -> new DedicatedControllerItem(block.get(), new Item.Properties(), entry));
+        var machine = block(path, 5F, p -> new MachineControllerBlock(p, entry));
+        DEDICATED_CONTROLLERS.put(entry.id(), machine);
+        controller = machine;
       }
-    }
-  }
-
-  private static void registerBaseItems() {
-    ITEMS.register("machine_controller", () -> new MachineControllerItem(CONTROLLER.get(), new Item.Properties()));
-    ITEMS
-        .register("factory_controller", () -> new ControllerBlockItem(FACTORY_CONTROLLER.get(), new Item.Properties()));
-    ITEMS.registerSimpleBlockItem(SMART_INTERFACE);
-    if (MachineRegistries.LASER_INPUT_HATCH != null) {
-      ITEMS.registerSimpleBlockItem(MachineRegistries.LASER_INPUT_HATCH);
+      item(controller, (block, properties) -> new DedicatedControllerItem(block, properties, entry));
     }
   }
 
   private static void registerParallelControllers() {
     for (var tier : ParallelControllerTier.values()) {
       String id = "parallel_controller_" + tier.path();
-      var block = BLOCKS.register(id, () -> new ParallelControllerBlock(properties().strength(5F, 10F), tier));
-      PARALLEL_CONTROLLERS.put(id, block);
-      ITEMS.registerSimpleBlockItem(block);
+      variant(PARALLEL_CONTROLLERS, id, block(id, 5F, p -> new ParallelControllerBlock(p, tier)));
     }
   }
 
   private static void registerUpgradeBuses() {
     for (var tier : UpgradeBusTier.values()) {
       String id = "upgrade_bus_" + tier.name().toLowerCase(Locale.ROOT);
-      var block = BLOCKS.register(id, () -> new UpgradeBusBlock(properties().strength(3F, 10F), tier));
-      UPGRADE_BUSES.put(id, block);
-      ITEMS.registerSimpleBlockItem(block);
+      variant(UPGRADE_BUSES, id, block(id, 3F, p -> new UpgradeBusBlock(p, tier)));
     }
   }
 
   private static void registerCasings() {
-    var environment = MachineRegistries.ENVIRONMENT_HATCH;
-    CASINGS.put("environment_hatch", environment);
-    ITEMS.registerSimpleBlockItem(environment);
+    variant(CASINGS, "environment_hatch", MachineRegistries.ENVIRONMENT_HATCH);
     for (String name : new String[]{"plain", "vent", "firebox", "gearbox", "reinforced", "circuitry"}) {
       String id = "machine_casing_" + name;
-      DeferredBlock<MachineCasingBlock> block = BLOCKS
-          .register(id, () -> new MachineCasingBlock(properties().strength(2F, 10F)));
-      CASINGS.put(name, block);
-      ITEMS.registerSimpleBlockItem(block);
+      variant(CASINGS, name, casing(id, 2F, MachineCasingBlock::new));
     }
   }
 
@@ -223,31 +231,34 @@ final class MachineContentRegistration {
       }
       for (HatchTier tier : HatchTier.forResource(kind.resource())) {
         String id = kind.path() + "_" + tier.name();
-        DeferredBlock<MachinePortBlock> block = BLOCKS
-            .register(id, () -> new MachinePortBlock(properties().strength(3F, 10F), kind, tier));
-        PORTS.put(id, block);
-        ITEMS.registerSimpleBlockItem(block);
+        variant(PORTS, id, block(id, 3F, p -> new MachinePortBlock(p, kind, tier)));
       }
     }
   }
 
   private static void registerNetworkPorts() {
     if (MachineNetworkPlatform.available()) {
-      for (PortKind kind : new PortKind[]{PortKind.ITEM_INPUT, PortKind.ITEM_OUTPUT, PortKind.FLUID_INPUT,
-          PortKind.FLUID_OUTPUT, PortKind.CHEMICAL_INPUT, PortKind.CHEMICAL_OUTPUT}) {
+      for (PortKind kind : new PortKind[]{
+              PortKind.ITEM_INPUT,
+              PortKind.ITEM_OUTPUT,
+              PortKind.FLUID_INPUT,
+              PortKind.FLUID_OUTPUT,
+              PortKind.CHEMICAL_INPUT,
+              PortKind.CHEMICAL_OUTPUT
+      }) {
         if (kind.resource() == ResourceType.CHEMICAL && !MachineNetworkPlatform.chemicalAvailable()) {
           continue;
         }
         String direction = kind.isInput() ? "input" : "output";
         String id = "me_" + kind.resource().name().toLowerCase(Locale.ROOT) + "_" + direction + "_bus";
-        var block = BLOCKS.register(id, () -> new NetworkPortBlock(properties().strength(3F, 10F), kind));
-        NETWORK_PORTS.put(id, block);
-        ITEMS.register(id, () -> new NetworkPortBlockItem(block.get(), new Item.Properties()));
+        var port = block(id, 3F, p -> new NetworkPortBlock(p, kind));
+        NETWORK_PORTS.put(id, port);
+        item(port, NetworkPortBlockItem::new);
       }
     }
   }
 
-  static BlockBehaviour.Properties properties() {
+  private static BlockBehaviour.Properties properties() {
     return BlockBehaviour.Properties.of().mapColor(MapColor.METAL).sound(SoundType.METAL).requiresCorrectToolForDrops();
   }
 }

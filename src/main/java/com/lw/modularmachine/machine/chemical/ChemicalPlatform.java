@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.chemical;
 
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;

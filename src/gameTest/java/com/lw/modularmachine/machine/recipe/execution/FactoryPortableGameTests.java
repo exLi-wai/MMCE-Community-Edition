@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.network.machine.FactoryStatusSync;
 import com.lw.modularmachine.network.machine.CreativeFactoryDestroy;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.registry.MachineRegistries;

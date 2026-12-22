@@ -3,7 +3,7 @@ package com.lw.modularmachine.gametest;
 import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;

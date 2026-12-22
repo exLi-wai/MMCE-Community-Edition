@@ -2,7 +2,7 @@ package com.lw.modularmachine.integration.kubejs.recipe;
 
 import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;

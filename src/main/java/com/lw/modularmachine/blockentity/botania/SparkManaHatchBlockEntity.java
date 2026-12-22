@@ -4,7 +4,7 @@ import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
-import com.lw.modularmachine.block.TickingRecipeHatchBlock;
+import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -25,7 +25,7 @@ import vazkii.botania.api.mana.ManaReceiver;
 import vazkii.botania.api.mana.spark.ManaSparkAttachable;
 
 /** Internal Botania hatch state and native mana entry points. */
-public final class SparkManaHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, RecipeBufferComponent.Host, ManaReceiver, ManaSparkAttachable, WandBindable, Bound, TickingRecipeHatchBlock.ServerTicking {
+public final class SparkManaHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, RecipeBufferComponent.Host, ManaReceiver, ManaSparkAttachable, WandBindable, Bound, ServerTicking {
   private final RecipeBufferComponent buffer;
   private final MachineColorState colorState = addComponent(new MachineColorState(this));
 
@@ -60,7 +60,7 @@ public final class SparkManaHatchBlockEntity extends MMBaseBlockEntity implement
   }
 
   @Override
-  public void tickHatch() {
+  public void serverTick() {
     if (!buffer.live() || RecipeLifecyclePublisher.isDispatching()) {
       return;
     }

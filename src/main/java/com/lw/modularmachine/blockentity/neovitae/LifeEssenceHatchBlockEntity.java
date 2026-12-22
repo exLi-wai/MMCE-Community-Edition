@@ -8,7 +8,7 @@ import com.breakinblocks.neovitae.api.soul.AnimaTicket;
 import com.breakinblocks.neovitae.api.soul.IAnima;
 import com.breakinblocks.neovitae.common.item.BloodOrbItem;
 import com.breakinblocks.neovitae.util.helper.AnimaHelper;
-import com.lw.modularmachine.block.TickingRecipeHatchBlock;
+import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.menu.port.LegacyHatchMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -25,7 +25,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class LifeEssenceHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, RecipeBufferComponent.Host, TickingRecipeHatchBlock.ServerTicking {
+public final class LifeEssenceHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, RecipeBufferComponent.Host, ServerTicking {
   private final RecipeBufferComponent buffer;
   private final MachineColorState colorState = addComponent(new MachineColorState(this));
 
@@ -176,7 +176,7 @@ public final class LifeEssenceHatchBlockEntity extends MMBaseBlockEntity impleme
   }
 
   @Override
-  public void tickHatch() {
+  public void serverTick() {
     var orb = inventory.getItem(0);
     if (!buffer.live()
         || RecipeLifecyclePublisher.isDispatching()

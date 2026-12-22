@@ -5,7 +5,7 @@ import com.lw.modularmachine.machine.orientation.PropertySpace;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.registry.MachineRegistries;
-import com.lw.modularmachine.block.MachinePortBlock;
+import com.lw.modularmachine.block.PortBlock;
 import com.lw.modularmachine.util.minecraft.state.BlockStateValues;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -22,6 +22,7 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.neoforged.neoforge.registries.DeferredBlock;
+import net.minecraft.world.level.block.Block;
 
 /**
  * Server-compiled display/build candidates share the exact definition
@@ -109,7 +110,7 @@ public record AssemblyPattern(
     private MachineDefinition.Rule activeRule;
     private List<BlockState> activeStates;
     private List<MachineDefinition.Alternative> activeAlternatives;
-    private Iterator<MachinePortBlock> portScan;
+    private Iterator<Block> portScan;
     private ArrayList<BlockState> portStates;
     private boolean finished;
 
@@ -155,10 +156,9 @@ public record AssemblyPattern(
             activeStates = new ArrayList<>();
             activeAlternatives = new ArrayList<>();
           } else if (!ports.containsKey(activeRule.port())) {
-            portScan = Stream.<MachinePortBlock>concat(
-                    MachineRegistries.PORTS.values().stream().map(DeferredBlock::get),
-                    MachineRegistries.NETWORK_PORTS.values().stream().map(DeferredBlock::get)
-            ).iterator();
+            portScan = Stream.<Block>concat(
+                MachineRegistries.PORTS.values().stream().map(DeferredBlock::get),
+                MachineRegistries.NETWORK_PORTS.values().stream().map(DeferredBlock::get)).iterator();
             portStates = new ArrayList<>();
           }
           used++;
@@ -167,7 +167,7 @@ public record AssemblyPattern(
         if (portScan != null) {
           if (portScan.hasNext()) {
             var block = portScan.next();
-            if (block.kind() == activeRule.port()) {
+            if (block instanceof PortBlock port && port.kind() == activeRule.port()) {
               portStates.add(block.defaultBlockState());
             }
           } else {
@@ -203,8 +203,7 @@ public record AssemblyPattern(
                 origin.offset(orientation.toWorldOffset(definition.parts().get(cursor).offset())),
                 activeRule,
                 states,
-                activeAlternatives)
-        );
+                activeAlternatives));
         activeRule = null;
         activeStates = null;
         activeAlternatives = null;
@@ -238,8 +237,7 @@ public record AssemblyPattern(
           definition.sourceDefinition(),
           definition.dynamicLengths(),
           selectedModifierGroups,
-          frozen
-      );
+          frozen);
     }
   }
 
@@ -261,9 +259,7 @@ public record AssemblyPattern(
                   Math.addExact(target.getY(), offset.getY()),
                   Math.addExact(target.getZ(), offset.getZ())),
               part.rule(),
-              part.states()
-          )
-      );
+              part.states()));
     }
     return new AssemblyPattern(
         machine,
@@ -273,7 +269,6 @@ public record AssemblyPattern(
         sourceDefinition,
         dynamicLengths,
         selectedModifierGroups,
-        relocated
-    );
+        relocated);
   }
 }

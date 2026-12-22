@@ -4,7 +4,7 @@ import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import static com.lw.modularmachine.gametest.PortStorageFixtures.setChemical;
 import static com.lw.modularmachine.gametest.PortStorageFixtures.restoreEnergy;
 import com.lw.modularmachine.api.component.ChemicalStackData;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.component.PortKind;

@@ -3,7 +3,7 @@ package com.lw.modularmachine.client.selection;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.block.MachinePortBlock;
+import com.lw.modularmachine.block.PortBlock;
 import com.lw.modularmachine.client.preview.model.MachinePreviewDefinition;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.selection.PartOverrides;
@@ -267,8 +267,7 @@ final class RangedSelectionPreviewCompiler {
           step,
           headDeclarations,
           bodyDeclarations,
-          tailDeclarations
-      );
+          tailDeclarations);
     }
   }
 
@@ -332,7 +331,7 @@ final class RangedSelectionPreviewCompiler {
   /** Mirrors the retained export declaration's property-space fallback. */
   private JsonObject declaration(BlockState state) {
     var value = new JsonObject();
-    if (state.getBlock() instanceof MachinePortBlock port) {
+    if (state.getBlock() instanceof PortBlock port) {
       value.addProperty("block", port.kind().name().toLowerCase(Locale.ROOT));
       return value;
     }
@@ -369,7 +368,8 @@ final class RangedSelectionPreviewCompiler {
         if (declaration.has("properties") || declaration.has("properties_space")) {
           throw new Failure("preview_property", names.getFirst());
         }
-        ports = Stream.concat(
+        ports = Stream
+            .concat(
                 MachineRegistries.PORTS.values().stream().map(holder -> holder.get()),
                 MachineRegistries.NETWORK_PORTS.values().stream().map(holder -> holder.get()))
             .filter(block -> block.kind() == port).map(Block::defaultBlockState).iterator();

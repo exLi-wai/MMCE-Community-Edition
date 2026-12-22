@@ -8,6 +8,12 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
+import com.lw.modularmachine.block.MMBaseBlock;
+import java.util.function.BiConsumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
  * Internal platform boundary. Recipes only consume the port's physical buffers.
@@ -16,6 +22,15 @@ public final class MachineNetworkPlatform {
   private static Adapter adapter;
 
   private MachineNetworkPlatform() {
+  }
+
+  public static <T extends BlockEntity> void assignOwner(MMBaseBlock<T> block, Level level, BlockPos pos, LivingEntity placer, BiConsumer<T, Player> assign) {
+    if (!level.isClientSide && placer instanceof Player player) {
+      T host = block.getBlockEntity(level, pos);
+      if (host != null) {
+        assign.accept(host, player);
+      }
+    }
   }
 
   public interface Adapter {

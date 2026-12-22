@@ -1,13 +1,15 @@
-package com.lw.modularmachine.blockentity;
+package com.lw.modularmachine.blockentity.mmcece;
 
 import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.upgrade.UpgradeRuntimeDataHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusDataHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeItemDataHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
-import com.lw.modularmachine.block.UpgradeBusBlock;
+import com.lw.modularmachine.block.mmcece.UpgradeBusBlock;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusContext;
@@ -60,7 +62,7 @@ import com.lw.modularmachine.machine.upgrade.UpgradeNotificationPublisher;
  * Multiple binding intents and catalog interpretations, but exactly one
  * physical inventory.
  */
-public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable {
+public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable, ServerTicking {
   private final MachineColorState colorState = addComponent(new MachineColorState(this));
 
   public static final String DATA_KEY = "mmcece_upgrade_bus";
@@ -621,6 +623,7 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
     return upgradeCatalogValid(factory);
   }
 
+  @Override
   public void serverTick() {
     var server = requireServer();
     if (!bindingMutationAllowed()) {

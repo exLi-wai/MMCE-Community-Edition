@@ -1,6 +1,6 @@
 package com.lw.modularmachine.gametest;
 
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import net.neoforged.neoforge.fluids.FluidStack;

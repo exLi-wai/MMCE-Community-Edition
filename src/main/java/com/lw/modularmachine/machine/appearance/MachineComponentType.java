@@ -3,15 +3,16 @@ package com.lw.modularmachine.machine.appearance;
 import com.lw.modularmachine.api.component.ResourceType;
 import java.util.Map;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
-import com.lw.modularmachine.block.MachineCasingBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.block.MachinePortBlock;
+import com.lw.modularmachine.block.PortBlock;
 import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
-import com.lw.modularmachine.block.SmartInterfaceBlock;
-import com.lw.modularmachine.block.UpgradeBusBlock;
+import com.lw.modularmachine.block.mmcece.SmartInterfaceBlock;
+import com.lw.modularmachine.block.mmcece.UpgradeBusBlock;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.level.block.Block;
 import com.lw.modularmachine.block.StatedMachineComponentBlock;
+import com.lw.modularmachine.block.MMBaseBlock;
+import com.lw.modularmachine.registry.MachineRegistries;
 
 /** Internal, explicit model-hiding scope; unrelated to resource selectors. */
 public enum MachineComponentType implements StringRepresentable {
@@ -45,14 +46,21 @@ public enum MachineComponentType implements StringRepresentable {
     return name;
   }
 
+  /**
+   * Registered casing models with a tint, excluding the separate Stated variants.
+   */
+  public static boolean isCasing(Block block) {
+    return block instanceof MMBaseBlock<?> && MachineRegistries.CASING_MODELS.containsKey(block);
+  }
+
   public static MachineComponentType forBlock(Block block) {
     if (block instanceof MachineControllerBlock || block instanceof FactoryControllerBlock) {
       return CONTROLLER;
     }
-    if (block instanceof MachineCasingBlock || block instanceof StatedMachineComponentBlock) {
+    if (isCasing(block) || block instanceof StatedMachineComponentBlock) {
       return CASING;
     }
-    if (block instanceof MachinePortBlock port) {
+    if (block instanceof PortBlock port) {
       return RESOURCE_MODELS.get(port.kind().resource());
     }
     if (block instanceof ParallelControllerBlock) {

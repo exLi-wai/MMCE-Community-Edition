@@ -14,7 +14,7 @@ import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.controller.ControllerRunState;
-import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity.StartCostLease;
+import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity.StartCostLease;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData.Phase;
 import com.lw.modularmachine.machine.upgrade.UpgradeStartCosts;

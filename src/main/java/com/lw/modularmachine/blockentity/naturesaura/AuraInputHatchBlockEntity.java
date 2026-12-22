@@ -4,7 +4,7 @@ import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
-import com.lw.modularmachine.block.TickingRecipeHatchBlock;
+import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -14,7 +14,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class AuraInputHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, RecipeBufferComponent.Host, TickingRecipeHatchBlock.ServerTicking {
+public final class AuraInputHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, RecipeBufferComponent.Host, ServerTicking {
   private final RecipeBufferComponent buffer;
   private final MachineColorState colorState = addComponent(new MachineColorState(this));
 
@@ -36,7 +36,7 @@ public final class AuraInputHatchBlockEntity extends MMBaseBlockEntity implement
   }
 
   @Override
-  public void tickHatch() {
+  public void serverTick() {
     if (!buffer.live()
         || RecipeLifecyclePublisher.isDispatching()
         || !(level instanceof ServerLevel server)

@@ -3,7 +3,7 @@ package com.lw.modularmachine.menu.smart;
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventoryMenu;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
-import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.network.smart.SmartInterfacePayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.UUID;

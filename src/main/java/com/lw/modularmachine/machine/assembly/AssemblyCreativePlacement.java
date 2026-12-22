@@ -1,9 +1,9 @@
 package com.lw.modularmachine.machine.assembly;
 
-import com.lw.modularmachine.block.MachineCasingBlock;
-import com.lw.modularmachine.block.MachinePortBlock;
-import com.lw.modularmachine.blockentity.MachineCasingBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.block.mmcece.MachineCasingBlock;
+import com.lw.modularmachine.block.mmcece.MachinePortBlock;
+import com.lw.modularmachine.blockentity.mmcece.MachineCasingBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;

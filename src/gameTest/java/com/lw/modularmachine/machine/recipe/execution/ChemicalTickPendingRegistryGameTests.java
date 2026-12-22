@@ -9,7 +9,7 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
@@ -218,7 +218,7 @@ public final class ChemicalTickPendingRegistryGameTests {
       var oldRevision = ticket.structureRevision();
       long resourceRevision = oldPort.resources().resourceRevision();
       level.removeBlockEntity(original.position());
-      var replacement = new MachinePortBlockEntity(original.position(), oldPort.getBlockState());
+      var replacement = MachineRegistries.PORT_ENTITY.get().create(original.position(), oldPort.getBlockState());
       level.setBlockEntity(replacement);
       helper.assertTrue(
           level.getBlockEntity(original.position()) == replacement,

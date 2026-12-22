@@ -1,6 +1,6 @@
 package com.lw.modularmachine.api.smart;
 
-import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;

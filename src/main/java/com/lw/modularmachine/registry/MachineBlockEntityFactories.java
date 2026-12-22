@@ -1,107 +1,86 @@
 package com.lw.modularmachine.registry;
 
-import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachineCasingBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
-import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
-import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
-import com.lw.modularmachine.blockentity.embers.EmberInputHatchBlockEntity;
-import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
+import com.lw.modularmachine.block.MMBaseBlock;
+import com.lw.modularmachine.blockentity.ServerTicking;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.neoforge.registries.DeferredBlock;
-import static com.lw.modularmachine.registry.MachineRegistries.CASINGS;
-import static com.lw.modularmachine.registry.MachineRegistries.CONTROLLER;
-import static com.lw.modularmachine.registry.MachineRegistries.DEDICATED_CONTROLLERS;
-import static com.lw.modularmachine.registry.MachineRegistries.DEDICATED_FACTORIES;
-import static com.lw.modularmachine.registry.MachineRegistries.FACTORY_CONTROLLER;
-import static com.lw.modularmachine.registry.MachineRegistries.ME_PATTERN_MIRROR;
-import static com.lw.modularmachine.registry.MachineRegistries.ME_PATTERN_PROVIDER;
-import static com.lw.modularmachine.registry.MachineRegistries.NETWORK_PORTS;
-import static com.lw.modularmachine.registry.MachineRegistries.PARALLEL_CONTROLLERS;
-import static com.lw.modularmachine.registry.MachineRegistries.PORTS;
-import static com.lw.modularmachine.registry.MachineRegistries.SMART_INTERFACE;
-import static com.lw.modularmachine.registry.MachineRegistries.UPGRADE_BUSES;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.RegisterEvent;
 
 /**
- * Deferred entity factories; valid block sets are resolved only during the
- * registry event.
+ * Internal. Resolve block holders only in the deferred entity type callback.
  */
 final class MachineBlockEntityFactories {
   private MachineBlockEntityFactories() {
   }
 
-  static BlockEntityType<PatternProviderBlockEntity> patternProvider() {
-    return BlockEntityType.Builder.of(
-        PatternProviderBlockEntity::new,
-        ME_PATTERN_PROVIDER == null ? new Block[0] : new Block[]{ME_PATTERN_PROVIDER.get()}).build(null);
+  // The supplier keeps optional host classes out of static initialization.
+  record Factory<T extends BlockEntity>(Class<T> type, BlockEntityType.BlockEntitySupplier<T> constructor) {
   }
 
-  static BlockEntityType<PatternMirrorBlockEntity> patternMirror() {
-    return BlockEntityType.Builder.of(
-        PatternMirrorBlockEntity::new,
-        ME_PATTERN_MIRROR == null ? new Block[0] : new Block[]{ME_PATTERN_MIRROR.get()}).build(null);
+  @SafeVarargs
+  static <T extends BlockEntity> DeferredHolder<BlockEntityType<?>, BlockEntityType<T>> entity(String name, Supplier<Factory<T>> factory, DeferredBlock<? extends MMBaseBlock<T>>... blocks) {
+    return entity(name, factory, Arrays.asList(blocks));
   }
 
-  static BlockEntityType<MachinePortBlockEntity> machinePort() {
-    return BlockEntityType.Builder
-        .of(MachinePortBlockEntity::new, PORTS.values().stream().map(DeferredBlock::get).toArray(Block[]::new))
-        .build(null);
+  // A fixed family is either fully enabled or absent.
+  static <T extends BlockEntity> DeferredHolder<BlockEntityType<?>, BlockEntityType<T>> entity(String name, Supplier<Factory<T>> factory, Collection<? extends DeferredBlock<? extends MMBaseBlock<T>>> blocks) {
+    if (blocks.isEmpty() || blocks.stream().allMatch(Objects::isNull)) {
+      return null;
+    }
+    if (blocks.stream().anyMatch(Objects::isNull)) {
+      throw new IllegalStateException("Incomplete block registration for " + name);
+    }
+    return entity(name, factory, blocks::stream);
   }
 
-  static BlockEntityType<MachineCasingBlockEntity> machineCasing() {
-    return BlockEntityType.Builder
-        .of(MachineCasingBlockEntity::new, CASINGS.values().stream().map(DeferredBlock::get).toArray(Block[]::new))
-        .build(null);
+  // Late catalogs and always-registered types may supply an empty stream.
+  static <T extends BlockEntity> DeferredHolder<BlockEntityType<?>, BlockEntityType<T>> entity(String name, Supplier<Factory<T>> factory, Supplier<Stream<? extends DeferredBlock<? extends MMBaseBlock<T>>>> blocks) {
+    return MachineRegistries.BLOCK_ENTITIES.register(name, id -> {
+      var definition = factory.get();
+      return create(id, definition.type(), definition.constructor(), blocks.get());
+    });
   }
 
-  static BlockEntityType<NetworkPortBlockEntity> networkPort() {
-    return BlockEntityType.Builder
-        .of(NetworkPortBlockEntity::new, NETWORK_PORTS.values().stream().map(DeferredBlock::get).toArray(Block[]::new))
-        .build(null);
+  static <T extends BlockEntity> BlockEntityType<T> create(ResourceLocation id, Class<T> entityClass, BlockEntityType.BlockEntitySupplier<T> factory, Stream<? extends DeferredBlock<? extends MMBaseBlock<T>>> definitions) {
+    var holders = definitions.toList();
+    var blocks = holders.stream().map(DeferredBlock::get).toList();
+    var seen = new HashSet<Block>();
+    for (int i = 0; i < blocks.size(); i++) {
+      if (!seen.add(blocks.get(i))) {
+        throw new IllegalStateException("Duplicate block " + holders.get(i).getId() + " for " + id);
+      }
+    }
+
+    var type = BlockEntityType.Builder.of(factory, blocks.toArray(Block[]::new)).build(null);
+    BlockEntityTicker<T> ticker = ServerTicking.class
+        .isAssignableFrom(entityClass) ? (level, pos, state, entity) -> ((ServerTicking) entity).serverTick() : null;
+    var binding = new MMBaseBlock.Binding<>(id, entityClass, type, ticker);
+    for (int i = 0; i < blocks.size(); i++) {
+      blocks.get(i).bindEntity(holders.get(i).getId(), binding);
+    }
+    return type;
   }
 
-  static BlockEntityType<MachineControllerBlockEntity> machineController() {
-    return BlockEntityType.Builder.of(
-        MachineControllerBlockEntity::new,
-        Stream.concat(Stream.of(CONTROLLER.get()), DEDICATED_CONTROLLERS.values().stream().map(DeferredBlock::get)).toArray(Block[]::new))
-        .build(null);
+  static void verifyBindings(RegisterEvent event) {
+    if (!event.getRegistryKey().equals(Registries.BLOCK_ENTITY_TYPE)) {
+      return;
+    }
+    for (var holder : MachineRegistries.BLOCKS.getEntries()) {
+      if (holder.get() instanceof MMBaseBlock<?> block && !block.hasEntityBinding()) {
+        throw new IllegalStateException("Missing block entity registration for " + holder.getId());
+      }
+    }
   }
-
-  static BlockEntityType<FactoryControllerBlockEntity> factoryController() {
-    return BlockEntityType.Builder.of(
-        FactoryControllerBlockEntity::new,
-        Stream
-            .concat(Stream.of(FACTORY_CONTROLLER.get()), DEDICATED_FACTORIES.values().stream().map(DeferredBlock::get))
-            .toArray(Block[]::new))
-        .build(null);
-  }
-
-  static BlockEntityType<UpgradeBusBlockEntity> upgradeBus() {
-    return BlockEntityType.Builder
-        .of(UpgradeBusBlockEntity::new, UPGRADE_BUSES.values().stream().map(DeferredBlock::get).toArray(Block[]::new))
-        .build(null);
-  }
-
-  static BlockEntityType<ParallelControllerBlockEntity> parallelController() {
-    return BlockEntityType.Builder.of(
-        ParallelControllerBlockEntity::new,
-        PARALLEL_CONTROLLERS.values().stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null);
-  }
-
-  static BlockEntityType<SmartInterfaceBlockEntity> smartInterface() {
-    return BlockEntityType.Builder.of(SmartInterfaceBlockEntity::new, SMART_INTERFACE.get()).build(null);
-  }
-
-  static BlockEntityType<EmberInputHatchBlockEntity> emberInputHatch() {
-    return BlockEntityType.Builder
-        .of(EmberInputHatchBlockEntity::new, MachineRegistries.EMBER_INPUT_HATCHES.values().stream().map(DeferredBlock::get).toArray(Block[]::new))
-        .build(null);
-  }
-
 }

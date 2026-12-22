@@ -16,7 +16,7 @@ import com.lw.modularmachine.machine.structure.StructureRoles;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;
-import com.lw.modularmachine.block.MachinePortBlock;
+import com.lw.modularmachine.block.PortBlock;
 import java.util.AbstractList;
 import java.util.HashMap;
 import java.util.Objects;
@@ -723,7 +723,7 @@ public final class RecipeExecutionTicket {
           candidates.next().ifPresent(positions::add);
         } else if (blockTypes.hasNext()) {
           var block = blockTypes.next();
-          needsFallback |= block instanceof MachinePortBlock;
+          needsFallback |= block instanceof PortBlock;
           candidates = view.roles.indexedCandidates(block);
         } else if (!needsFallback) {
           status = Status.READY;
@@ -789,7 +789,7 @@ public final class RecipeExecutionTicket {
     for (int index : proof.registration.pattern.componentIndices(blocks)) {
       view.addMatchingPosition(positions, index, blocks);
     }
-    if (blocks.stream().anyMatch(MachinePortBlock.class::isInstance)) {
+    if (blocks.stream().anyMatch(PortBlock.class::isInstance)) {
       for (int index : proof.registration.pattern.recipePartIndices()) {
         if (proof.roles.part(index).rule().port() != null) {
           view.addMatchingPosition(positions, index, blocks);

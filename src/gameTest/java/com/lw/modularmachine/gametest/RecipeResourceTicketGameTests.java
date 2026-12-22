@@ -6,7 +6,7 @@ import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots
 import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.recipe.execution.RecipeCommitGuard;
@@ -228,13 +228,13 @@ public final class RecipeResourceTicketGameTests {
     var old = port(helper, controller, "item_out");
     var pos = old.getBlockPos();
     helper.getLevel().removeBlockEntity(pos);
-    var replacement = new MachinePortBlockEntity(pos, old.getBlockState());
+    var replacement = MachineRegistries.PORT_ENTITY.get().create(pos, old.getBlockState());
     helper.getLevel().setBlockEntity(replacement);
     confirm(helper, controller);
     helper.assertTrue(!RecipeCommitGuard.validate(ticket), "Same revision/position but new port identity accepted");
     var fresh = capture(helper, controller);
     helper.getLevel().removeBlockEntity(origin);
-    var newController = new MachineControllerBlockEntity(origin, controller.getBlockState());
+    var newController = MachineRegistries.CONTROLLER_ENTITY.get().create(origin, controller.getBlockState());
     helper.getLevel().setBlockEntity(newController);
     newController.onLoad();
     newController.bindMachine(id("test_recipe_resources"));

@@ -2,8 +2,8 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.machine.component.ResourcePortComponent;
-import com.lw.modularmachine.blockentity.PortTestAccess;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.PortTestAccess;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
 import com.lw.modularmachine.machine.component.EnergyStorageComponent;

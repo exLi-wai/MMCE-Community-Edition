@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.upgrade;
 
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.controller.lifecycle.MachineComponent;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;

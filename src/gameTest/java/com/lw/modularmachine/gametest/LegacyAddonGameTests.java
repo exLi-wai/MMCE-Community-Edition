@@ -152,7 +152,7 @@ public final class LegacyAddonGameTests {
       double inverseConduction = output.getInverseConduction(0) + input.getTotalInverseConduction();
       long offered = difference > 0 ? Math.max(1, (long) (difference / inverseConduction * 1_000)) : 0;
       long conducted = Math.min(offered, Math.min(produced, input.recipeBuffer().capacity()));
-      output.tickHatch();
+      output.serverTick();
       helper.assertTrue(
           input.recipeBuffer().stored() == conducted,
           "Heat input did not receive the expected whole milli-heat");

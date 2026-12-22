@@ -1,7 +1,7 @@
 package com.lw.modularmachine.gametest;
 
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
-import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.api.upgrade.DynamicUpgrades;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeCompatibility;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;

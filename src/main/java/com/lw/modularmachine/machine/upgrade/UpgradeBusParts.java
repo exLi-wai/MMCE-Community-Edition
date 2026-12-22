@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import com.lw.modularmachine.block.UpgradeBusBlock;
+import com.lw.modularmachine.block.mmcece.UpgradeBusBlock;
 import com.lw.modularmachine.machine.structure.StructureService;
 import java.util.ArrayList;
 import java.util.List;

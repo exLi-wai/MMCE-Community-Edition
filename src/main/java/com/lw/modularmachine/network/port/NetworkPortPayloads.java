@@ -19,6 +19,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import com.lw.modularmachine.machine.component.PortSpec;
 
 /**
  * Independent network-port protocol; clients submit configuration intentions
@@ -234,7 +235,7 @@ public final class NetworkPortPayloads {
     boolean active = buffer.readBoolean();
     boolean supported = buffer.readBoolean();
     int size = buffer.readVarInt();
-    if (size != (input ? 9 : 36)) {
+    if (size != PortSpec.networkRows(input)) {
       throw new IllegalArgumentException("Invalid network port row count");
     }
     var rows = new ArrayList<NetworkPortSnapshot.Row>(size);

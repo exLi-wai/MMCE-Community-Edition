@@ -3,7 +3,7 @@ package com.lw.modularmachine.blockentity.thaumaturge;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
-import com.lw.modularmachine.block.TickingRecipeHatchBlock;
+import com.lw.modularmachine.blockentity.ServerTicking;
 import com.leclowndu93150.thaumaturge.api.aspect.AspectList;
 import com.leclowndu93150.thaumaturge.api.aspect.IAspect;
 import com.leclowndu93150.thaumaturge.api.aspect.IAspectSource;
@@ -22,7 +22,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
 
-public final class PipeEssentiaHatch extends MMBaseBlockEntity implements MachineColorable, TickingRecipeHatchBlock.ServerTicking, EssentiaComponent.Host, IEssentiaConduit, IAspectSource {
+public final class PipeEssentiaHatch extends MMBaseBlockEntity implements MachineColorable, ServerTicking, EssentiaComponent.Host, IEssentiaConduit, IAspectSource {
   private final EssentiaComponent essentia;
   private final EssentiaComponent.Transfers transfers;
   private final MachineColorState colorState = addComponent(new MachineColorState(this));
@@ -219,7 +219,7 @@ public final class PipeEssentiaHatch extends MMBaseBlockEntity implements Machin
   }
 
   @Override
-  public void tickHatch() {
+  public void serverTick() {
     if (!essentia.input) {
       if (fullAction.equals("spill_random") && essentia.localTotal() > outputCapacity && essentia.mutable()) {
         var keys = essentia.localKeys();

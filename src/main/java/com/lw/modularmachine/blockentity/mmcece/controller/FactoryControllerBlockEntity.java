@@ -2,7 +2,7 @@ package com.lw.modularmachine.blockentity.mmcece.controller;
 
 import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.registry.MachineDataComponents;
-import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.FactoryRunResourceResult;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.machine.factory.FactoryExecutionCoordinator;
@@ -80,6 +80,7 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import com.lw.modularmachine.blockentity.ServerTicking;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -92,7 +93,7 @@ import com.lw.modularmachine.machine.recipe.execution.RecipeTickPreparation;
 import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
 import java.util.HashSet;
 
-public final class FactoryControllerBlockEntity extends BlockEntity implements MenuProvider, ControllerServices.Host {
+public final class FactoryControllerBlockEntity extends BlockEntity implements MenuProvider, ControllerServices.Host, ServerTicking {
   private static final int FACTORY_SCHEMA = 7;
   private final ControllerMetrics metrics = new ControllerMetrics();
   private final RecipeExecutionTicket.TickCache tickResourceTickets = new RecipeExecutionTicket.TickCache();
@@ -1031,6 +1032,7 @@ public final class FactoryControllerBlockEntity extends BlockEntity implements M
     return (int) Math.max(1, Math.min(requested, global));
   }
 
+  @Override
   public void serverTick() {
     if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread()) {
       return;

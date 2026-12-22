@@ -1,7 +1,7 @@
 package com.lw.modularmachine.integration.mekanism;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
 import mekanism.api.Action;
 import mekanism.api.MekanismAPI;

@@ -1,4 +1,4 @@
-package com.lw.modularmachine.blockentity;
+package com.lw.modularmachine.blockentity.mmcece;
 
 import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import java.util.function.BiFunction;

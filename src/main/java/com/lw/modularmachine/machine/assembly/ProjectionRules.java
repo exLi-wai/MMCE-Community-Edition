@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.assembly;
 
-import com.lw.modularmachine.block.MachinePortBlock;
+import com.lw.modularmachine.block.PortBlock;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.PropertySpace;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
@@ -205,7 +205,7 @@ public final class ProjectionRules {
       var exact = left.port() == null ? left : right;
       budget.use(exact.alternatives().size());
       var matches = exact.alternatives().stream()
-          .filter(alt -> alt.block() instanceof MachinePortBlock block && block.kind() == port.port()).toList();
+          .filter(alt -> alt.block() instanceof PortBlock block && block.kind() == port.port()).toList();
       if (matches.isEmpty()) {
         throw failure(Failure.CONFLICT, group, part);
       }

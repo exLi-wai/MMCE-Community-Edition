@@ -4,7 +4,7 @@ import com.lw.modularmachine.integration.neovitae.MeteorLaunchQueue;
 import com.breakinblocks.neovitae.common.entity.projectile.EntityMeteor;
 import com.breakinblocks.neovitae.common.recipe.meteor.MeteorRecipeHelper;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
-import com.lw.modularmachine.block.TickingRecipeHatchBlock;
+import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
@@ -26,7 +26,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 
-public final class MeteorHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, TickingRecipeHatchBlock.ServerTicking, MeteorPort {
+public final class MeteorHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, ServerTicking, MeteorPort {
   private final MachineColorState colorState = addComponent(new MachineColorState(this));
   private static final String LAUNCH = "meteor_launch";
   private Launch launch;
@@ -109,7 +109,7 @@ public final class MeteorHatchBlockEntity extends MMBaseBlockEntity implements M
   }
 
   @Override
-  public void tickHatch() {
+  public void serverTick() {
     var server = liveLevel();
     if (server == null || RecipeLifecyclePublisher.isDispatching()) {
       return;

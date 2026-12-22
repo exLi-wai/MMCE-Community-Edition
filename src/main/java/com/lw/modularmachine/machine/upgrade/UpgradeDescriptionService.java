@@ -4,7 +4,7 @@ import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeScriptType;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.upgrade.UpgradeDescriptions;
-import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;

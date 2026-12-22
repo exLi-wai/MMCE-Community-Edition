@@ -9,7 +9,7 @@ import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlo
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
-import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.item.ConfigurationCardItem;
 import com.lw.modularmachine.machine.configuration.ConfigurationCardData.Kind;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;

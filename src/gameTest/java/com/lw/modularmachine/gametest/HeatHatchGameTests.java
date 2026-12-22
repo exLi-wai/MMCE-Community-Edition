@@ -33,7 +33,7 @@ public final class HeatHatchGameTests {
       helper.assertTrue(lease.insertExact(1), "Heat output rejected one milli-heat");
       lease.resolve(true);
     }
-    output.tickHatch();
+    output.serverTick();
     helper.assertTrue(
         output.recipeBuffer().stored() == 0 && input.recipeBuffer().stored() == 1,
         "One milli-heat was stalled, lost or duplicated");

@@ -1,7 +1,6 @@
 package com.lw.modularmachine.block.botania;
 
 import com.lw.modularmachine.blockentity.botania.SparkManaHatchBlockEntity;
-import com.lw.modularmachine.block.TickingRecipeHatchBlock;
 import com.lw.modularmachine.config.MachineConfig;
 import java.util.List;
 import net.minecraft.ChatFormatting;
@@ -10,10 +9,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import com.lw.modularmachine.api.component.ResourceSelectorBlock;
+import com.lw.modularmachine.block.MMBaseBlock;
 
-public final class SparkManaHatchBlock extends TickingRecipeHatchBlock {
+public final class SparkManaHatchBlock extends MMBaseBlock<SparkManaHatchBlockEntity> implements ResourceSelectorBlock {
   public SparkManaHatchBlock(Properties properties) {
-    super(properties, SparkManaHatchBlockEntity::new);
+    super(properties);
   }
 
   @Override

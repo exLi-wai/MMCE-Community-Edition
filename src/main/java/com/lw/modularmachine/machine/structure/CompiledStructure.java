@@ -14,7 +14,7 @@ import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
-import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.OrientationCompilation;
@@ -33,8 +33,8 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectSets;
-import com.lw.modularmachine.block.MachinePortBlock;
-import com.lw.modularmachine.block.SmartInterfaceBlock;
+import com.lw.modularmachine.block.PortBlock;
+import com.lw.modularmachine.block.mmcece.SmartInterfaceBlock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -474,7 +474,7 @@ public final class CompiledStructure {
   static CheckResult checkDetails(BlockState state, MachineDefinition.Part part, Supplier<BlockEntity> entityAt) {
     // These are the same entity/schema fences for base and replacement matches.
     // Discovery and business behavior remain with each component's owner.
-    if (state.getBlock() instanceof MachinePortBlock block) {
+    if (state.getBlock() instanceof PortBlock block) {
       if (!(entityAt.get() instanceof ResourcePortHost port)) {
         return CheckResult.UNAVAILABLE;
       }

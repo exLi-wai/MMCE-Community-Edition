@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.recipe.resource.world;
 import com.lw.modularmachine.api.recipe.WorldPoolRecipeData;
 import com.lw.modularmachine.api.recipe.WorldPoolRecipeData.Claim;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;

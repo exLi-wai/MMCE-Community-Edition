@@ -2,8 +2,8 @@ package com.lw.modularmachine.machine.upgrade;
 
 import com.lw.modularmachine.machine.structure.StructureRoles;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.block.UpgradeBusBlock;
-import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
+import com.lw.modularmachine.block.mmcece.UpgradeBusBlock;
+import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
 import java.util.ArrayList;

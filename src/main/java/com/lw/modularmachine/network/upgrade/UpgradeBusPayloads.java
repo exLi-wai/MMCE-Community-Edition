@@ -1,7 +1,7 @@
 package com.lw.modularmachine.network.upgrade;
 
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
 import com.lw.modularmachine.machine.upgrade.UpgradeDescriptionService;

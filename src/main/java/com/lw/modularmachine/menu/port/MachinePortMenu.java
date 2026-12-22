@@ -2,7 +2,7 @@ package com.lw.modularmachine.menu.port;
 
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.machine.component.ItemStorageComponent.MenuInventory;

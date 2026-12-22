@@ -22,7 +22,7 @@ import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.nbt.Tag;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.RegistryFriendlyByteBuf;

@@ -26,12 +26,14 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import com.lw.modularmachine.block.MMBaseBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
  * Shared controller block appearance, geometry, orientation and ownership
  * hooks.
  */
-abstract class ControllerBlock extends BaseEntityBlock {
+abstract class ControllerBlock<T extends BlockEntity> extends MMBaseBlock<T> {
   public static final DirectionProperty FACING = BlockStateProperties.FACING;
   public static final BooleanProperty FORMED = ControllerAppearance.FORMED;
   public static final BooleanProperty HIDDEN = ControllerAppearance.HIDDEN;
@@ -42,11 +44,9 @@ abstract class ControllerBlock extends BaseEntityBlock {
   ControllerBlock(Properties properties, Entry dedicated) {
     super(properties);
     this.dedicated = dedicated;
-    registerDefaultState(stateDefinition.any()
-            .setValue(FACING, Direction.NORTH)
-            .setValue(rollProperty(), 0).setValue(FORMED, false)
-            .setValue(HIDDEN, false)
-            .setValue(APPEARANCE, ControllerAppearanceState.UNFORMED));
+    registerDefaultState(
+        stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(rollProperty(), 0).setValue(FORMED, false)
+            .setValue(HIDDEN, false).setValue(APPEARANCE, ControllerAppearanceState.UNFORMED));
   }
 
   /**
@@ -84,7 +84,7 @@ abstract class ControllerBlock extends BaseEntityBlock {
     if (level instanceof ServerLevel
         && !isMoving
         && !state.is(newState.getBlock())
-        && level.getBlockEntity(pos) instanceof ControllerServices.Host controller
+        && getBlockEntity(level, pos) instanceof ControllerServices.Host controller
         && controller.matchesStructureBlock(state)) {
       controller.destroyMachine();
     }

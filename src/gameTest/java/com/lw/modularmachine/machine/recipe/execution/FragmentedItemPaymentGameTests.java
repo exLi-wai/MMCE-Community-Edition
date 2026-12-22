@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.machine.component.ResourcePortComponent;
-import com.lw.modularmachine.blockentity.PortTestAccess;
+import com.lw.modularmachine.blockentity.mmcece.PortTestAccess;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -16,7 +16,7 @@ import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.mojang.serialization.Codec;
 import java.util.List;
 import java.util.Map;

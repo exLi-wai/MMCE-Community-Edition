@@ -5,7 +5,7 @@ import com.lw.modularmachine.machine.upgrade.definition.UpgradeCompatibility;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeNotifications;
 import com.lw.modularmachine.api.controller.MachineEvents;
-import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.controller.MachineEventPublisher;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeDefinition;

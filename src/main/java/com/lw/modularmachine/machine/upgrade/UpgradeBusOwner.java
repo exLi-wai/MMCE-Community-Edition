@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.upgrade;
 
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
-import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.structure.StructureService;
 import java.util.List;

@@ -3,7 +3,7 @@ package com.lw.modularmachine.blockentity.appliedthaumaturge;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
-import com.lw.modularmachine.block.TickingRecipeHatchBlock;
+import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.blockentity.thaumaturge.EssentiaComponent;
 import appeng.api.config.Actionable;
 import appeng.api.networking.GridFlags;
@@ -36,7 +36,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import java.util.List;
 
-public final class MeEssentiaHatch extends MMBaseBlockEntity implements MachineColorable, TickingRecipeHatchBlock.ServerTicking, EssentiaComponent.Host, IInWorldGridNodeHost, IActionHost {
+public final class MeEssentiaHatch extends MMBaseBlockEntity implements MachineColorable, ServerTicking, EssentiaComponent.Host, IInWorldGridNodeHost, IActionHost {
   private final EssentiaComponent essentia;
   private final EssentiaComponent.Transfers transfers;
   private final MachineColorState colorState = addComponent(new MachineColorState(this));
@@ -304,7 +304,7 @@ public final class MeEssentiaHatch extends MMBaseBlockEntity implements MachineC
   }
 
   @Override
-  public void tickHatch() {
+  public void serverTick() {
     if (!essentia.mutable()
         || compensationReserved != 0
         || Math.floorMod(level.getGameTime() + worldPosition.asLong(), POLL_INTERVAL) != 0) {

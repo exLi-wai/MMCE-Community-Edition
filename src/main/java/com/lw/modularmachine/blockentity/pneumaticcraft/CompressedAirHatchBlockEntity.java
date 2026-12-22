@@ -1,7 +1,7 @@
 package com.lw.modularmachine.blockentity.pneumaticcraft;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
-import com.lw.modularmachine.block.TickingRecipeHatchBlock;
+import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
@@ -34,7 +34,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * Internal pneumatic hatch state, block interactions and capability entry
  * points.
  */
-public final class CompressedAirHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, TickingRecipeHatchBlock.ServerTicking, CompressedAirPort {
+public final class CompressedAirHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, ServerTicking, CompressedAirPort {
   private final MachineColorState colorState = addComponent(new MachineColorState(this));
   private static final String AIR = "pneumatic_air";
   private static final int BASE_VOLUME = 16_000;
@@ -108,7 +108,7 @@ public final class CompressedAirHatchBlockEntity extends MMBaseBlockEntity imple
   }
 
   @Override
-  public void tickHatch() {
+  public void serverTick() {
     if (mutable()) {
       int before = handler.getAir();
       int volume = handler.getVolume();

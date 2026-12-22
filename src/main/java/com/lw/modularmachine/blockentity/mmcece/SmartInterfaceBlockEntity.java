@@ -1,6 +1,8 @@
-package com.lw.modularmachine.blockentity;
+package com.lw.modularmachine.blockentity.mmcece;
 
 import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.api.smart.SmartInterfaceBinding;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
@@ -40,7 +42,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * Server-owned independent values per controller/type. Reads never establish or
  * mutate a binding.
  */
-public final class SmartInterfaceBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable {
+public final class SmartInterfaceBlockEntity extends MMBaseBlockEntity implements MenuProvider, MachineColorable, ServerTicking {
   private final MachineColorState colorState = addComponent(new MachineColorState(this));
 
   public record Entry(
@@ -259,6 +261,7 @@ public final class SmartInterfaceBlockEntity extends MMBaseBlockEntity implement
     return valid && bindings.get(new Key(binding.controller(), binding.type())) == binding;
   }
 
+  @Override
   public void serverTick() {
     var server = server();
     if (!valid

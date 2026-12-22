@@ -1,6 +1,6 @@
 package com.lw.modularmachine.blockentity.mmcece.controller;
 
-import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.machine.controller.ControllerEnergyTransfer;
 import com.lw.modularmachine.machine.controller.ControllerExecutionCoordinator;
@@ -69,6 +69,7 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import com.lw.modularmachine.blockentity.ServerTicking;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
@@ -79,7 +80,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-public final class MachineControllerBlockEntity extends BlockEntity implements MenuProvider, ControllerServices.Host {
+public final class MachineControllerBlockEntity extends BlockEntity implements MenuProvider, ControllerServices.Host, ServerTicking {
   private final GenericControllerDiscovery genericDiscovery = new GenericControllerDiscovery();
   private ResourceLocation machineId = ControllerPlacementData.UNBOUND_MACHINE;
   private StructureService.Registration registration;
@@ -787,6 +788,7 @@ public final class MachineControllerBlockEntity extends BlockEntity implements M
     StructureService.register(this);
   }
 
+  @Override
   public void serverTick() {
     if (!(level instanceof ServerLevel server)) {
       return;

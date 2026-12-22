@@ -1,6 +1,7 @@
-package com.lw.modularmachine.blockentity;
+package com.lw.modularmachine.blockentity.mmcece;
 
 import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.registry.MachineRegistries;
 import net.minecraft.core.BlockPos;

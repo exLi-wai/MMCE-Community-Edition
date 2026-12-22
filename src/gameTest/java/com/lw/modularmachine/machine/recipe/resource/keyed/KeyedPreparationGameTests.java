@@ -8,7 +8,7 @@ import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.thaumaturge.EssentiaComponent;
 import com.lw.modularmachine.blockentity.thaumaturge.PipeEssentiaHatch;
 import com.lw.modularmachine.machine.component.PortKind;
@@ -228,7 +228,8 @@ public final class KeyedPreparationGameTests {
           helper.assertTrue(bound.current() && original.searchCurrent(source), "Original hatch proofs were stale");
           assertStock(helper, fixture, 8, 0);
           var position = fixture.input().getBlockPos();
-          var replacement = new PipeEssentiaHatch(position, fixture.input().getBlockState());
+          var replacement = MachineRegistries.PIPE_ESSENTIA_ENTITY.get()
+              .create(position, fixture.input().getBlockState());
           helper.getLevel().removeBlockEntity(position);
           helper.getLevel().setBlockEntity(replacement);
           fillInput(helper, replacement);

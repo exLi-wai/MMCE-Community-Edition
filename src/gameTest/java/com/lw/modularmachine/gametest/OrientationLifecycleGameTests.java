@@ -2,7 +2,7 @@ package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.api.controller.VerificationFailure;
@@ -211,7 +211,7 @@ public final class OrientationLifecycleGameTests {
     confirm(helper, controller);
     var beforeReplacement = controller.registration();
     helper.getLevel().removeBlockEntity(origin);
-    var replacement = new MachineControllerBlockEntity(origin, base);
+    var replacement = MachineRegistries.CONTROLLER_ENTITY.get().create(origin, base);
     helper.getLevel().setBlockEntity(replacement);
     replacement.onLoad();
     replacement.bindMachine(MACHINE);

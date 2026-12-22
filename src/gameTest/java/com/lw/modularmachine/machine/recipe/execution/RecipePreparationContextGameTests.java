@@ -5,7 +5,7 @@ import static com.lw.modularmachine.machine.component.PortMenuFixtures.resizeFlu
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
@@ -110,7 +110,7 @@ public final class RecipePreparationContextGameTests {
     var output = port(helper, controller, "item_out");
     var position = output.getBlockPos();
     helper.getLevel().removeBlockEntity(position);
-    helper.getLevel().setBlockEntity(new MachinePortBlockEntity(position, output.getBlockState()));
+    helper.getLevel().setBlockEntity(MachineRegistries.PORT_ENTITY.get().create(position, output.getBlockState()));
     helper.assertTrue(
         !replacementProof.preparationContextCurrent(),
         "A new port instance inherited the old physical address context");

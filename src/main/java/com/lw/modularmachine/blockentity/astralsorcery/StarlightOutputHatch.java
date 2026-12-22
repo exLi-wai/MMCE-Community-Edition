@@ -4,7 +4,7 @@ import com.lw.modularmachine.integration.astral.StarlightOutputNode;
 import com.lw.modularmachine.integration.astral.AstralIntegration;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
-import com.lw.modularmachine.block.TickingRecipeHatchBlock;
+import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.mojang.serialization.Codec;
 import hellfirepvp.astralsorcery.common.starlight.api.provider.TransmissionNodeProvider;
@@ -18,7 +18,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
-public final class StarlightOutputHatch extends TileEntityNetwork<StarlightOutputNode, TileEntityNetwork.Data> implements MachineColorable, TickingRecipeHatchBlock.ServerTicking, StarlightComponent.Host {
+public final class StarlightOutputHatch extends TileEntityNetwork<StarlightOutputNode, TileEntityNetwork.Data> implements MachineColorable, ServerTicking, StarlightComponent.Host {
   private final MachineColorState colorState = new MachineColorState(this);
   private final StarlightComponent starlight;
 
@@ -38,7 +38,7 @@ public final class StarlightOutputHatch extends TileEntityNetwork<StarlightOutpu
   }
 
   @Override
-  public void tickHatch() {
+  public void serverTick() {
     starlight.tick(super::serverTick);
   }
 

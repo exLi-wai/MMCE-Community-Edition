@@ -1,5 +1,7 @@
-package com.lw.modularmachine.blockentity;
+package com.lw.modularmachine.blockentity.mmcece;
 
+import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
+import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.menu.port.PortMenuHost;
 import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.api.component.MachineColorable;
@@ -18,8 +20,9 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.function.BiFunction;
+import net.minecraft.server.level.ServerLevel;
 
-public final class MachinePortBlockEntity extends MMBaseBlockEntity implements PortMenuHost, MachineColorable {
+public final class MachinePortBlockEntity extends MMBaseBlockEntity implements PortMenuHost, MachineColorable, ServerTicking {
   /**
    * The private constructor keeps live inventory access inside this menu
    * provider.
@@ -32,6 +35,13 @@ public final class MachinePortBlockEntity extends MMBaseBlockEntity implements P
   private static final ItemMenuAccess ITEM_MENU_ACCESS = new ItemMenuAccess();
   private final ResourcePortComponent resources;
   private final MachineColorState colorState;
+
+  @Override
+  public void serverTick() {
+    if (level instanceof ServerLevel server) {
+      resources.autoTransfer().tick(server, this);
+    }
+  }
 
   @Override
   public ResourcePortComponent resources() {

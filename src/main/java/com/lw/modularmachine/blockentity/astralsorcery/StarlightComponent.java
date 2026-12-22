@@ -61,8 +61,7 @@ public final class StarlightComponent implements KeyedResourcePort, BlockEntityC
     if (state.is(MachineRegistries.STARLIGHT_INPUT_BRILLIANT.get())) {
       return StarlightInputTier.BRILLIANT;
     }
-    return state
-        .is(MachineRegistries.STARLIGHT_INPUT_TRAIT.get()) ? StarlightInputTier.TRAIT : StarlightInputTier.BASIC;
+    return state.is(MachineRegistries.STARLIGHT_INPUT_TRAIT.get()) ? StarlightInputTier.TRAIT : StarlightInputTier.BASIC;
   }
 
   public void openMenu(Player player) {

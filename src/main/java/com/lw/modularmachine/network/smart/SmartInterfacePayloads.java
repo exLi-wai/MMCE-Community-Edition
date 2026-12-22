@@ -3,7 +3,7 @@ package com.lw.modularmachine.network.smart;
 import com.lw.modularmachine.network.MenuPayloads;
 import com.lw.modularmachine.api.smart.SmartInterfaceBinding;
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.lw.modularmachine.machine.smart.SmartInterfaceType;
 import com.lw.modularmachine.menu.smart.SmartInterfaceMenu;

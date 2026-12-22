@@ -1,7 +1,7 @@
 package com.lw.modularmachine.client.screen.smart;
 
 import com.lw.modularmachine.client.screen.MachineContainerScreen;
-import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.menu.smart.SmartInterfaceMenu;
 import com.lw.modularmachine.network.smart.SmartInterfacePayloads;
 import java.util.List;

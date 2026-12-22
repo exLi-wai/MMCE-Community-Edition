@@ -14,7 +14,7 @@ import com.lw.modularmachine.machine.orientation.OrientationPolicy;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import java.util.ArrayList;
 import java.util.HashSet;
-import com.lw.modularmachine.block.MachinePortBlock;
+import com.lw.modularmachine.block.PortBlock;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -195,7 +195,7 @@ public final class MachineDefinitionParser {
             for (var part : modifier.conditions()) {
               if (part.rule().port() == kind
                   || part.rule().alternatives().stream()
-                      .anyMatch(alt -> alt.block() instanceof MachinePortBlock block && block.kind() == kind)) {
+                      .anyMatch(alt -> alt.block() instanceof PortBlock block && block.kind() == kind)) {
                 candidates.add(part.id());
               }
             }

@@ -2,12 +2,11 @@ package com.lw.modularmachine.client.appearance;
 
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
-import com.lw.modularmachine.block.MachineCasingBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.block.MachinePortBlock;
+import com.lw.modularmachine.block.PortBlock;
 import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
-import com.lw.modularmachine.block.SmartInterfaceBlock;
-import com.lw.modularmachine.block.UpgradeBusBlock;
+import com.lw.modularmachine.block.mmcece.SmartInterfaceBlock;
+import com.lw.modularmachine.block.mmcece.UpgradeBusBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.client.preview.render.PreviewBlockView;
@@ -17,8 +16,8 @@ import com.lw.modularmachine.machine.orientation.ControllerPlacementData;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.network.appearance.MachineColorPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -33,6 +32,7 @@ import net.minecraft.world.level.BlockAndTintGetter;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import com.lw.modularmachine.block.ColoredStatedMachineComponentBlock;
 import net.minecraft.core.registries.BuiltInRegistries;
+import com.lw.modularmachine.machine.appearance.MachineComponentType;
 
 /**
  * Shared block/item tint registration and authoritative component color
@@ -47,12 +47,16 @@ public final class MachineColorHandlers {
   }
 
   public static void registerItems(RegisterColorHandlersEvent.Item event) {
-    event.register(MachineColorHandlers::itemColor, colorableBlocks().stream().map(Block::asItem).toArray(Item[]::new));
-    event.register((stack, tintIndex) -> withOpaqueAlpha(MachineConfig.defaultCasingColor()), MachineRegistries.MODULARIUM_INGOT.get());
+    event.register(
+        MachineColorHandlers::itemColor,
+        colorableBlocks().stream().map(Block::asItem).distinct().toArray(Item[]::new));
+    event.register(
+        (stack, tintIndex) -> withOpaqueAlpha(MachineConfig.defaultCasingColor()),
+        MachineRegistries.MODULARIUM_INGOT.get());
   }
 
-  private static List<Block> colorableBlocks() {
-    var blocks = new ArrayList<Block>();
+  private static Set<Block> colorableBlocks() {
+    var blocks = new LinkedHashSet<Block>();
     blocks.add(MachineRegistries.CONTROLLER.get());
     blocks.add(MachineRegistries.FACTORY_CONTROLLER.get());
     MachineRegistries.DEDICATED_CONTROLLERS.values().forEach(holder -> blocks.add(holder.get()));
@@ -63,15 +67,10 @@ public final class MachineColorHandlers {
       blocks.add(MachineRegistries.ME_PATTERN_PROVIDER.get());
       blocks.add(MachineRegistries.ME_PATTERN_MIRROR.get());
     }
-    MachineRegistries.CASINGS.values().forEach(holder -> blocks.add(holder.get()));
-    MachineRegistries.EMBER_INPUT_HATCHES.values().forEach(holder -> blocks.add(holder.get()));
-    MachineRegistries.TICKING_RECIPE_HATCHES.values().forEach(holder -> blocks.add(holder.get()));
+    blocks.addAll(MachineRegistries.CASING_MODELS.keySet());
     MachineRegistries.PARALLEL_CONTROLLERS.values().forEach(holder -> blocks.add(holder.get()));
     MachineRegistries.UPGRADE_BUSES.values().forEach(holder -> blocks.add(holder.get()));
     blocks.add(MachineRegistries.SMART_INTERFACE.get());
-    if (MachineRegistries.LASER_INPUT_HATCH != null) {
-      blocks.add(MachineRegistries.LASER_INPUT_HATCH.get());
-    }
     BuiltInRegistries.BLOCK.forEach(block -> {
       if (block instanceof ColoredStatedMachineComponentBlock) {
         blocks.add(block);
@@ -118,9 +117,9 @@ public final class MachineColorHandlers {
   }
 
   private static boolean isMachineColorBlock(Block block) {
-    return block instanceof MachineCasingBlock
+    return MachineComponentType.isCasing(block)
         || block instanceof ColoredStatedMachineComponentBlock
-        || block instanceof MachinePortBlock
+        || block instanceof PortBlock
         || block instanceof ParallelControllerBlock
         || block instanceof UpgradeBusBlock
         || block instanceof SmartInterfaceBlock
@@ -148,7 +147,8 @@ public final class MachineColorHandlers {
         return withOpaqueAlpha(machineColor(machine));
       }
     }
-    int color = data.contains(MachineColorable.COLOR_TAG) ? MachineColorable.load(data) : MachineConfig.defaultCasingColor();
+    int color = data.contains(MachineColorable.COLOR_TAG) ? MachineColorable.load(data) : MachineConfig
+        .defaultCasingColor();
     return withOpaqueAlpha(color);
   }
 
@@ -163,12 +163,13 @@ public final class MachineColorHandlers {
 
   public static void receive(MachineColorPayloads.Update update) {
     var level = Minecraft.getInstance().level;
-    if (level == null || !level.dimension().location().equals(update.dimension()) || !level.hasChunkAt(update.position())) {
+    if (level == null
+        || !level.dimension().location().equals(update.dimension())
+        || !level.hasChunkAt(update.position())) {
       return;
     }
     if (level.getBlockEntity(update.position()) instanceof MachineColorable colorable) {
       colorable.setMachineColor(update.color());
     }
   }
-
 }
