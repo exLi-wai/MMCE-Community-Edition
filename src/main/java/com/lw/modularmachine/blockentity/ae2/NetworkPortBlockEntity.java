@@ -530,8 +530,7 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements P
   }
 
   @Override
-  public void onLoad() {
-    super.onLoad();
+  protected void afterAttach() {
     if (level instanceof ServerLevel) {
       connection().onLoad();
       NetworkPortService.add(this);
@@ -539,21 +538,16 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements P
   }
 
   @Override
-  public void onChunkUnloaded() {
+  protected void beforeDetach(DetachReason reason) {
     NetworkPortService.remove(this);
-    if (connection != null) {
+    if (connection == null) {
+      return;
+    }
+    if (reason == DetachReason.REMOVED) {
+      connection.destroy();
+    } else {
       connection.onChunkUnloaded();
     }
-    super.onChunkUnloaded();
-  }
-
-  @Override
-  public void setRemoved() {
-    NetworkPortService.remove(this);
-    if (connection != null) {
-      connection.destroy();
-    }
-    super.setRemoved();
   }
 
   @Override

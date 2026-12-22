@@ -225,15 +225,8 @@ public final class MeteorHatchBlockEntity extends MMBaseBlockEntity implements M
   }
 
   @Override
-  public void setRemoved() {
+  protected void beforeDetach(DetachReason reason) {
     readinessChanged();
-    super.setRemoved();
-  }
-
-  @Override
-  public void onChunkUnloaded() {
-    readinessChanged();
-    super.onChunkUnloaded();
   }
 
   private record Launch(ResourceLocation catalyst, UUID id, boolean spawned) {

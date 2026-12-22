@@ -89,8 +89,7 @@ public final class MeEssentiaHatch extends MMBaseBlockEntity implements MachineC
   }
 
   @Override
-  public void onLoad() {
-    super.onLoad();
+  protected void afterAttach() {
     if (level instanceof ServerLevel) {
       long expected = ++lifecycle;
       GridHelper.onFirstTick(this, ignored -> {
@@ -107,15 +106,8 @@ public final class MeEssentiaHatch extends MMBaseBlockEntity implements MachineC
   }
 
   @Override
-  public void onChunkUnloaded() {
+  protected void beforeDetach(DetachReason reason) {
     closeNode();
-    super.onChunkUnloaded();
-  }
-
-  @Override
-  public void setRemoved() {
-    closeNode();
-    super.setRemoved();
   }
 
   private void closeNode() {

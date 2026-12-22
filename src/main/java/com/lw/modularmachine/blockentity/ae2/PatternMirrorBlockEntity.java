@@ -124,21 +124,13 @@ public final class PatternMirrorBlockEntity extends MMBaseBlockEntity implements
   }
 
   @Override
-  public void onLoad() {
-    super.onLoad();
+  protected void afterAttach() {
     notifyStructure();
   }
 
   @Override
-  public void setRemoved() {
+  protected void beforeDetach(DetachReason reason) {
     disconnect();
-    super.setRemoved();
-  }
-
-  @Override
-  public void onChunkUnloaded() {
-    disconnect();
-    super.onChunkUnloaded();
   }
 
   private void disconnect() {

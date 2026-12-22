@@ -138,14 +138,7 @@ public final class CompressedAirHatchBlockEntity extends MMBaseBlockEntity imple
   }
 
   @Override
-  public void setRemoved() {
-    super.setRemoved();
-    airChanged();
-  }
-
-  @Override
-  public void onChunkUnloaded() {
-    super.onChunkUnloaded();
+  protected void afterDetach() {
     airChanged();
   }
 

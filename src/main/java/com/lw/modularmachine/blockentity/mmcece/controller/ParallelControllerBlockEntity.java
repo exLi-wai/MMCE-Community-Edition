@@ -105,21 +105,13 @@ public final class ParallelControllerBlockEntity extends MMBaseBlockEntity imple
   }
 
   @Override
-  public void onLoad() {
-    super.onLoad();
+  protected void afterAttach() {
     notifyStructure();
   }
 
   @Override
-  public void setRemoved() {
+  protected void beforeDetach(DetachReason reason) {
     notifyStructure();
-    super.setRemoved();
-  }
-
-  @Override
-  public void onChunkUnloaded() {
-    notifyStructure();
-    super.onChunkUnloaded();
   }
 
   private void notifyStructure() {

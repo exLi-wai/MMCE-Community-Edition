@@ -243,22 +243,18 @@ public final class PatternProviderBlockEntity extends MMBaseBlockEntity implemen
   }
 
   @Override
-  public void onLoad() {
-    super.onLoad();
+  protected void afterAttach() {
     connection.onLoad();
     notifyStructure();
   }
   @Override
-  public void setRemoved() {
-    connection.destroy();
+  protected void beforeDetach(DetachReason reason) {
+    if (reason == DetachReason.REMOVED) {
+      connection.destroy();
+    } else {
+      connection.onChunkUnloaded();
+    }
     disconnect();
-    super.setRemoved();
-  }
-  @Override
-  public void onChunkUnloaded() {
-    connection.onChunkUnloaded();
-    disconnect();
-    super.onChunkUnloaded();
   }
   private void disconnect() {
     if (level instanceof ServerLevel server) {

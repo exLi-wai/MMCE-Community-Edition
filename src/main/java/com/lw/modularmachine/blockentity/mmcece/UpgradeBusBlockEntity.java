@@ -1034,33 +1034,20 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
   }
 
   @Override
-  public void onLoad() {
-    super.onLoad();
+  protected void afterAttach() {
     if (level instanceof ServerLevel) {
       refreshBinding();
     }
   }
 
   @Override
-  public void setRemoved() {
+  protected void beforeDetach(DetachReason reason) {
     if (level instanceof ServerLevel) {
       requireServer();
       invalidateOwnerBindingRevisions();
       withdrawAll();
       clearContexts();
     }
-    super.setRemoved();
-  }
-
-  @Override
-  public void onChunkUnloaded() {
-    if (level instanceof ServerLevel) {
-      requireServer();
-      invalidateOwnerBindingRevisions();
-      withdrawAll();
-      clearContexts();
-    }
-    super.onChunkUnloaded();
   }
 
   @Override

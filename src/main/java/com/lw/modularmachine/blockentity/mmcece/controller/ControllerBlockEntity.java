@@ -58,8 +58,7 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
   protected final ControllerServices services = new ControllerServices(this, this::prepareMachineLoad);
   protected final ControllerBlueprintInventory blueprintInventory = new ControllerBlueprintInventory(
       this::checkBlueprintWrite,
-      this::blueprintChanged
-  );
+      this::blueprintChanged);
   private ControllerOwnershipState ownership = ControllerOwnershipState.empty();
   private ControllerScriptState controllerScriptState = ControllerScriptState.empty();
   private ControllerVisualData clientVisualData;
@@ -90,8 +89,7 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
   protected abstract void advanceProduction(ServerLevel server);
 
   @Override
-  public final void onLoad() {
-    super.onLoad();
+  protected final void afterAttach() {
     var components = machineComponents();
     if (!(level instanceof ServerLevel) || components.loaded() || isRemoved()) {
       return;
@@ -101,15 +99,8 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
   }
 
   @Override
-  public final void setRemoved() {
+  protected final void beforeDetach(DetachReason reason) {
     detachRuntime();
-    super.setRemoved();
-  }
-
-  @Override
-  public final void onChunkUnloaded() {
-    detachRuntime();
-    super.onChunkUnloaded();
   }
 
   @Override
@@ -417,7 +408,9 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
     tag.put(ControllerCommandState.NBT_KEY, commandState.save(portable));
     tag.put(PatternRunSources.NBT_KEY, patternRunSources.save());
     tag.put("controller_blueprint", blueprintInventory.save(registries));
-    tag.put(ControllerScriptState.NBT_KEY, unsupportedScriptData == null ? controllerScriptState.save() : unsupportedScriptData.copy());
+    tag.put(
+        ControllerScriptState.NBT_KEY,
+        unsupportedScriptData == null ? controllerScriptState.save() : unsupportedScriptData.copy());
   }
 
   // Both roles check their transaction guards before reaching this point.

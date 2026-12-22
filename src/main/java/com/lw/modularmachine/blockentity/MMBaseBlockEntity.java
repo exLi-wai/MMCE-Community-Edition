@@ -110,7 +110,8 @@ public abstract class MMBaseBlockEntity extends BlockEntity implements StorageHo
         }
       }
       super.loadAdditional(tag, registries);
-      // Legacy components still receive their original dispatch, before any staged inventory is installed.
+      // Legacy components still receive their original dispatch, before any staged
+      // inventory is installed.
       for (var component : components) {
         if (!(component instanceof BlockEntityComponent.Staged)) {
           restoring = component;
@@ -159,29 +160,51 @@ public abstract class MMBaseBlockEntity extends BlockEntity implements StorageHo
     restoring = null;
   }
 
+  protected enum DetachReason {
+    REMOVED,
+    CHUNK_UNLOADED
+  }
+
+  /** Called after all components have attached. */
+  protected void afterAttach() {
+  }
+
+  /** Stop host dependencies before components detach, possibly more than once. */
+  protected void beforeDetach(DetachReason reason) {
+  }
+
+  /** Notify observers that need the platform's updated removal state. */
+  protected void afterDetach() {
+  }
+
   @Override
-  public void onLoad() {
+  public final void onLoad() {
     super.onLoad();
     for (var component : components) {
       component.attached();
     }
+    afterAttach();
   }
 
   @Override
-  public void setRemoved() {
+  public final void setRemoved() {
+    beforeDetach(DetachReason.REMOVED);
     // Dependents (network connections, automatic transfer) stop before storage.
     for (var component : components.reversed()) {
       component.removed();
     }
     super.setRemoved();
+    afterDetach();
   }
 
   @Override
-  public void onChunkUnloaded() {
+  public final void onChunkUnloaded() {
+    beforeDetach(DetachReason.CHUNK_UNLOADED);
     for (var component : components.reversed()) {
       component.chunkUnloaded();
     }
     super.onChunkUnloaded();
+    afterDetach();
   }
 
   @Override
