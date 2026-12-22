@@ -704,12 +704,20 @@ public final class OriginalRunTagRecipeGameTests {
   }
 
   private static Object field(Object receiver, String name) {
-    try {
-      var field = receiver.getClass().getDeclaredField(name);
-      field.setAccessible(true);
-      return field.get(receiver);
-    } catch (ReflectiveOperationException failure) {
-      throw new IllegalStateException("The bounded original-tag search diagnostic changed: " + name, failure);
+    Class<?> type = receiver.getClass();
+    while (type != null) {
+      try {
+        var field = type.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(receiver);
+      } catch (NoSuchFieldException ignored) {
+        type = type.getSuperclass();
+      } catch (ReflectiveOperationException failure) {
+        throw new IllegalStateException("The bounded original-tag search diagnostic changed: " + name, failure);
+      }
     }
+    throw new IllegalStateException(
+        "The bounded original-tag search diagnostic changed: " + name,
+        new NoSuchFieldException(name));
   }
 }
