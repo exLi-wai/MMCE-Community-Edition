@@ -306,7 +306,7 @@ public final class SolverOwnerLoadGameTests {
           SUPPLIES,
           "Use the real configured 256-slot input bus");
       helper.assertValueEqual(
-          owner.input.resources().writableItemSlots(),
+          owner.input.resources().inventory().writableSlots(),
           SUPPLIES,
           "The load uses receiving slots, not synthetic tail storage");
       for (int slot = 0; slot < SUPPLIES; slot++) {

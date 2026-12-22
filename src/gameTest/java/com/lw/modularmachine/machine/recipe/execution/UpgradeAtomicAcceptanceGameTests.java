@@ -269,7 +269,7 @@ public final class UpgradeAtomicAcceptanceGameTests {
               && input.resources().inventory().getStackInSlot(1).getCount() == (factory ? 0 : 1)
               && bus.inventory().getStackInSlot(0).getCount() == 30,
           "Scaled dirt and fixed emerald must pay per paid run, and startup upgrade costs per instance");
-      try (var debit = energy.resources().acquireEnergyStart(energy.resources().resourceRevision())) {
+      try (var debit = energy.resources().energyStorage().acquire(energy.resources().resourceRevision())) {
         helper.assertTrue(debit.extractExact(17), "Internally debit17FE through the real input-hatch lease");
         debit.resolve(true);
         debit.publish();
@@ -435,7 +435,7 @@ public final class UpgradeAtomicAcceptanceGameTests {
                                           .upgradeCatalogValid() + ", busData=" + bus
                                               .upgradeCustomData(ACTIVE) + ", itemData=" + UpgradeItemData
                                                   .read(bus.inventory().getStackInSlot(0)) + ", output=" + output
-                                                      .resources().inventory().serializeNBT(
+                                                      .saveWithoutMetadata(
                                                           helper.getLevel()
                                                               .registryAccess()) + ", lastOffer=" + lastOffer;
     }

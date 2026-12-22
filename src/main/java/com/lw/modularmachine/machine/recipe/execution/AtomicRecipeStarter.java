@@ -1,8 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
-import com.lw.modularmachine.machine.recipe.ingredient.ItemSlotRef;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
@@ -14,16 +12,10 @@ import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.UpgradeBusBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.upgrade.UpgradeStartCosts;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import net.minecraft.core.NonNullList;
-import net.minecraft.world.item.ItemStack;
 import java.util.Optional;
 
 /**
@@ -148,15 +140,11 @@ public final class AtomicRecipeStarter {
     if (itemPortsBusy(effectivePlan.source())) {
       return Result.BUSY;
     }
-    var leases = new ArrayList<ResourcePortComponent.ItemStartLease>();
-    var fluidLeases = new HashMap<String, ResourcePortComponent.FluidStartLease>();
     RecipeResourceExecutionRegistry.Prepared additionalResources = null;
-    var patterns = new PatternInputTransaction();
     var upgradeLeases = new ArrayList<UpgradeBusBlockEntity.StartCostLease>();
     var resourceTransaction = new RecipeResourceTransaction();
-    resourceTransaction.phase().enlist(patterns);
-    var itemResources = resourceTransaction.phase();
-    var fluidResources = resourceTransaction.phase();
+    var startupInputs = new RecipeStartupInputs(resourceTransaction);
+    var patterns = startupInputs.patterns;
     resourceTransaction.phase().track(upgradeLeases, UpgradeBusBlockEntity.StartCostLease::resolve);
     resourceTransaction.phase().enlist(owner, ControllerRunState.RunStartLease::resolve);
     var additionalResourcePhase = resourceTransaction.phase();
@@ -168,9 +156,6 @@ public final class AtomicRecipeStarter {
           || RecipeResourceRequirements.missing(checked.orElseThrow(), nativeRecipe.orElseThrow()).isPresent()) {
         return Result.STALE;
       }
-      // Replacements must start from the same fresh contents whose revision is
-      // acquired below, including quantities added or removed during planning.
-      var ports = indexPorts(checked.orElseThrow());
       int resourceBudget = budget;
       var outputCheck = plan
           .prepareStartOutputs(nativeRecipe.orElseThrow(), checked.orElseThrow(), instances, resourceBudget, false);
@@ -237,7 +222,7 @@ public final class AtomicRecipeStarter {
         };
       }
       startedRun = run;
-      var replacements = prepareItemDeductions(effectivePlan, ports, patterns);
+      var replacements = startupInputs.prepareItemDeductions(effectivePlan, checked.orElseThrow());
       if (replacements == null) {
         return Result.STALE;
       }
@@ -260,13 +245,7 @@ public final class AtomicRecipeStarter {
       }
       // No external callbacks, codecs, equality predicates or world writes after
       // acquisition.
-      patterns.bindStart(checked.orElseThrow(), List.of(run));
-      for (var debit : fluidDebits) {
-        var port = debit.port();
-        if (port.patternInput()) {
-          patterns.consumeFluid(port, debit.amount());
-        }
-      }
+      startupInputs.bindPatterns(checked.orElseThrow(), List.of(run), fluidDebits);
       additionalResources.addPatterns(patterns);
       if (!plan.startOutputsCurrent(nativeRecipe.orElseThrow(), instances, false)
           || !RecipeCommitGuard.validate(checked.orElseThrow())
@@ -279,34 +258,8 @@ public final class AtomicRecipeStarter {
       if (!run.preparedItemCallbacksCurrent()) {
         return Result.STALE;
       }
-      for (var port : checked.orElseThrow().ports()) {
-        if (!port.patternInput() && port.kind().resource() == ResourceType.ITEM) {
-          leases.add(
-              itemResources.enlist(
-                  port.identity().resources().acquireItemStart(port.revision()),
-                  ResourcePortComponent.ItemStartLease::resolve));
-        } else if (!port.patternInput() && port.kind() == PortKind.FLUID_INPUT && !fluidDebits.isEmpty()) {
-          fluidLeases.put(
-              port.partId(),
-              fluidResources.enlist(
-                  port.identity().resources().acquireFluidStart(port.revision(), port.tankIndex()),
-                  ResourcePortComponent.FluidStartLease::resolve));
-        }
-      }
-      int index = 0;
-      for (var port : checked.orElseThrow().ports()) {
-        if (!port.patternInput() && port.kind().resource() == ResourceType.ITEM) {
-          var replacement = replacements.get(port.partId());
-          if (replacement != null) {
-            leases.get(index).replacePrepared(replacement);
-          }
-          index++;
-        }
-      }
-      for (var debit : fluidDebits) {
-        if (!debit.port().patternInput() && !fluidLeases.get(debit.port().partId()).drainExact(debit.amount())) {
-          return Result.STALE;
-        }
+      if (!startupInputs.acquireAndPay(checked.orElseThrow(), replacements, fluidDebits)) {
+        return Result.STALE;
       }
       owner.install(run);
       committed = true;
@@ -332,70 +285,21 @@ public final class AtomicRecipeStarter {
       ModularMachine.LOGGER.warn("Committed run dirty notification failed", error);
     }
     UpgradeLifecyclePublisher.recipeStarted(controller, "main", List.of(startedRun));
-    warning |= RecipeResourceTransaction.publishAll(
-        leases,
-        ResourcePortComponent.ItemStartLease::publish,
-        error -> ModularMachine.LOGGER.warn("Committed item-bus notification failed", error));
-    warning |= RecipeResourceTransaction.publishAll(
-        fluidLeases.values(),
-        ResourcePortComponent.FluidStartLease::publish,
-        error -> ModularMachine.LOGGER.warn("Committed fluid-input notification failed", error));
+    warning |= startupInputs.publishPorts();
     return warning ? Result.STARTED_WITH_NOTIFICATION_ERROR : Result.STARTED;
-  }
-
-  private static Map<String, RecipePortSnapshot> indexPorts(RecipeExecutionTicket ticket) {
-    var ports = new HashMap<String, RecipePortSnapshot>();
-    for (var port : ticket.ports()) {
-      ports.put(port.partId(), port);
-    }
-
-    return ports;
   }
 
   private static boolean itemPortsBusy(RecipeExecutionTicket ticket) {
     for (var port : ticket.ports()) {
       if (!port.patternInput()
           && port.kind().resource() == ResourceType.ITEM
-          && port.identity().resources().itemStartInProgress()
+          && port.identity().resources().resourceTransactionInProgress()
           && port.sameLiveStamp(ticket.level())) {
         return true;
       }
     }
 
     return false;
-  }
-
-  /**
-   * Prepares item replacements and pattern claims without acquiring resources.
-   */
-  private static Map<String, NonNullList<ItemStack>> prepareItemDeductions(RecipeStartPlan plan, Map<String, RecipePortSnapshot> ports, PatternInputTransaction patterns) {
-    Map<String, NonNullList<ItemStack>> replacements = new HashMap<>();
-    var deductions = new HashSet<ItemSlotRef>();
-    for (var deduction : plan.deductions()) {
-      var ref = deduction.slot();
-      var port = ports.get(ref.partId());
-      if (port == null || port.kind() != PortKind.ITEM_INPUT || !deductions.add(ref)) {
-        return null;
-      }
-      if (port.patternInput()) {
-        if (!port.matchesItem(ref.slot(), deduction.key())) {
-          return null;
-        }
-        patterns.consumeItem(port, deduction.slot().slot(), deduction.count());
-        continue;
-      }
-      var contents = replacements.computeIfAbsent(ref.partId(), ignored -> port.copyItemContents());
-      if (ref.slot() >= contents.size()) {
-        return null;
-      }
-      var before = contents.get(ref.slot());
-      if (!deduction.key().matches(before) || before.getCount() < deduction.count()) {
-        return null;
-      }
-      contents.set(ref.slot(), before.copyWithCount(Math.toIntExact(before.getCount() - deduction.count())));
-    }
-
-    return replacements;
   }
 
 }

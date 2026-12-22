@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
@@ -194,7 +195,7 @@ public final class PatternSelectionGameTests {
     level.setBlockAndUpdate(origin.below(), pause);
     controller.bindMachine(ResourceLocation.parse("mmcece:test_provider_waiting_queue"));
     var bus = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
-    var inventory = scenario == SearchScenario.ORDINARY_BUS ? bus.resources().inventory() : provider.independentItems();
+    var inventory = scenario == SearchScenario.ORDINARY_BUS ? menuSlots(bus.resources()) : provider.independentItems();
     if (ordinary) {
       inventory.setStackInSlot(0, new ItemStack(Items.DIRT));
     }

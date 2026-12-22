@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.assembly;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.PortStorageFixtures.restoreEnergy;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
@@ -47,11 +49,11 @@ public final class AssemblyCreativeRollbackGameTests {
     var item = port(helper, origin, "item_input_bus_normal");
     item.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 23));
     var fluid = port(helper, origin.east(), "fluid_input_hatch_normal");
-    fluid.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 2345));
+    setFluid(fluid.resources(), new FluidStack(Fluids.WATER, 2345));
     var energy = port(helper, origin.east(2), "energy_input_hatch_normal");
-    energy.resources().energy().load(12345);
+    restoreEnergy(energy, 12345);
     var partial = port(helper, origin.east(3), "fluid_input_hatch_normal");
-    partial.resources().fluidTank().setFluid(new FluidStack(Fluids.LAVA, 321));
+    setFluid(partial.resources(), new FluidStack(Fluids.LAVA, 321));
     var originals = List.of(item, fluid, energy, partial);
     var saved = new ArrayList<CompoundTag>();
     var parts = new ArrayList<AssemblyPattern.Part>();

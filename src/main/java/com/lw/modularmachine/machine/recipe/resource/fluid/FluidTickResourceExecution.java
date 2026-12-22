@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.resource.fluid;
 
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.machine.component.ResourceStartLeases;
 import com.lw.modularmachine.machine.recipe.search.ResourcePlanningSequence;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.ModularMachine;
@@ -111,7 +111,7 @@ public final class FluidTickResourceExecution {
     private final RecipeExecutionTicket outputProof;
     private final List<Change> changes;
     private final RecipeResourceTransaction transaction = new RecipeResourceTransaction();
-    private final Map<Object, ResourcePortComponent.FluidStartLease> leases = new LinkedHashMap<>();
+    private final Map<Object, ResourceStartLeases.FluidStartLease> leases = new LinkedHashMap<>();
 
     Batch(List<RecipeExecutionTicket> proofs, RecipeExecutionTicket outputProof, List<Change> changes) {
       this.proofs = List.copyOf(proofs);
@@ -143,7 +143,7 @@ public final class FluidTickResourceExecution {
         var lease = leases.computeIfAbsent(
             change.port().physicalIdentity(),
             ignored -> phase
-                .enlist(RecipeFluidLeases.acquire(change.port()), ResourcePortComponent.FluidStartLease::resolve));
+                .enlist(RecipeFluidLeases.acquire(change.port()), ResourceStartLeases.FluidStartLease::resolve));
         boolean accepted = change.io() == RecipeModifier.Io.OUTPUT ? lease.fillExact(change.amount()) : lease
             .drainExact(change.amount());
         if (!accepted) {
@@ -161,7 +161,7 @@ public final class FluidTickResourceExecution {
     public void publish() {
       RecipeResourceTransaction.publishAll(
           leases.values(),
-          ResourcePortComponent.FluidStartLease::publish,
+          ResourceStartLeases.FluidStartLease::publish,
           failed -> ModularMachine.LOGGER.warn("Committed tick fluid notification failed", failed));
     }
   }

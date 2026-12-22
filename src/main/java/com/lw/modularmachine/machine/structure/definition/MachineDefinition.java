@@ -5,6 +5,7 @@ import com.lw.modularmachine.machine.structure.StructureScriptChecks;
 import com.lw.modularmachine.block.MachinePortBlock;
 import com.lw.modularmachine.block.SmartInterfaceBlock;
 import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.appearance.MachineComponentType;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
@@ -551,10 +552,14 @@ public record MachineDefinition(
       if (!port.resources().schemaSupported()) {
         return false;
       }
+      var resource = port.resources().kind().resource();
       long value = switch (name) {
-        case "energy_stored" -> port.resources().energy().stored();
-        case "fluid_amount" -> port.resources().fluidTank().getFluidAmount();
+        case "energy_stored" -> resource == ResourceType.ENERGY ? port.resources().energy().committedAmount() : 0;
+        case "fluid_amount" -> resource == ResourceType.FLUID ? port.resources().fluidTank().getFluidAmount() : 0;
         case "item_count" -> {
+          if (resource != ResourceType.ITEM) {
+            yield 0;
+          }
           long count = 0;
           for (int i = 0; i < port.resources().inventory().getSlots(); i++) {
             count += port.resources().inventory().getStackInSlot(i).getCount();

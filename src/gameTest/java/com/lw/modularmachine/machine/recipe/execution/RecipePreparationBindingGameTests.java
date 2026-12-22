@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
@@ -78,7 +79,7 @@ public final class RecipePreparationBindingGameTests {
           "Narrowed output selection substituted despite equal role metadata");
       var input = port(helper, original, PortKind.ITEM_INPUT);
       long revision = input.resources().resourceRevision();
-      input.resources().inventory().getStackInSlot(0)
+      menuSlots(input.resources()).getStackInSlot(0)
           .set(DataComponents.CUSTOM_NAME, Component.literal("silent binding edit"));
       helper.assertTrue(
           input.resources().resourceRevision() == revision,

@@ -1,7 +1,7 @@
 package com.lw.modularmachine.integration.fluxnetworks;
 
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.registry.MachineRegistries;
+import com.lw.modularmachine.registry.MachineCapabilities;
 import com.lw.modularmachine.storage.energy.ExternalEnergyStorage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -16,12 +16,11 @@ public final class FluxNetworksEnergyIntegration {
   }
 
   public static void registerCapabilities(RegisterCapabilitiesEvent event) {
-    event.registerBlockEntity(
+    MachineCapabilities.registerPort(
+        event,
         FluxCapabilities.BLOCK,
-        MachineRegistries.PORT_ENTITY.get(),
-        (port, side) -> port.resources().schemaSupported()
-            && port.resources().kind().resource() == ResourceType.ENERGY ? new PortStorage(
-                port.resources().longEnergyCapability()) : null);
+        ResourceType.ENERGY,
+        resources -> new PortStorage(resources.energyStorage()));
   }
 
   public static ExternalEnergyStorage find(Level level, BlockPos pos, Direction side) {

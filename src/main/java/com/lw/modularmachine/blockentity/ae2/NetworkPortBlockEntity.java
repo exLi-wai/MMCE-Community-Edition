@@ -1,6 +1,6 @@
 package com.lw.modularmachine.blockentity.ae2;
 
-import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.menu.port.PortMenuHost;
 import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.api.component.MachineColorable;
@@ -34,7 +34,6 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Inventory;
@@ -48,7 +47,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
  * Owned physical buffers with a narrow network adapter. A network transfer and
  * its local quantity change resolve in the same main-thread visit.
  */
-public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements ResourcePortHost, MachineColorable {
+public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements PortMenuHost, MachineColorable {
   private final ResourcePortComponent resources;
   private final MachineColorState colorState;
 
@@ -95,13 +94,6 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements R
     abstract Buffered<T> read(NetworkPortBlockEntity port, int index);
 
     abstract void transferTyped(NetworkPortBlockEntity port, int index, T resource, long stored, long maximum, boolean extracting, long expectedRevision);
-
-    void restoreExtra(NetworkPortBlockEntity port, int index, NetworkPortSnapshot.Row buffer) {
-      throw new IllegalArgumentException("This native network buffer has no extra tanks");
-    }
-
-    void validateBase(CompoundTag saved, HolderLookup.Provider registries) {
-    }
 
     boolean available(T value) {
       return true;
@@ -150,25 +142,6 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements R
         void transferTyped(NetworkPortBlockEntity port, int index, NetworkPortResource.Fluid resource, long stored, long maximum, boolean extracting, long expectedRevision) {
           port.transferFluid(index, resource, (int) stored, maximum, extracting, expectedRevision);
         }
-
-        @Override
-        void restoreExtra(NetworkPortBlockEntity port, int index, NetworkPortSnapshot.Row buffer) {
-          var stored = buffer.buffered() == null ? FluidStack.EMPTY : NetworkPortResource.Fluid.class
-              .cast(buffer.buffered()).stack().copyWithAmount((int) buffer.stored());
-          port.resources.fluidTank(index).setFluid(stored);
-        }
-
-        @Override
-        void validateBase(CompoundTag saved, HolderLookup.Provider registries) {
-          if (saved.isEmpty()) {
-            return;
-          }
-          if (!saved.contains("Fluid", Tag.TAG_COMPOUND)) {
-            throw new IllegalArgumentException("Invalid physical fluid network buffer");
-          }
-          FluidStack.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), saved.getCompound("Fluid"))
-              .getOrThrow();
-        }
       },
       ResourceType.CHEMICAL,
       new BufferAdapter<NetworkPortResource.Chemical>(
@@ -188,30 +161,13 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements R
 
         @Override
         void transferTyped(NetworkPortBlockEntity port, int index, NetworkPortResource.Chemical resource, long stored, long maximum, boolean extracting, long expectedRevision) {
-          port.transferChemical(index, resource, maximum, extracting);
-        }
-
-        @Override
-        void restoreExtra(NetworkPortBlockEntity port, int index, NetworkPortSnapshot.Row buffer) {
-          var stored = buffer.buffered() == null ? ChemicalStackData.EMPTY : new ChemicalStackData(
-              NetworkPortResource.Chemical.class.cast(buffer.buffered()).id(),
-              buffer.stored());
-          port.resources.chemicalTank(index).load(stored.save());
+          port.transferChemical(index, resource, maximum, extracting, expectedRevision);
         }
 
         @Override
         boolean available(NetworkPortResource.Chemical value) {
           return ChemicalPlatform.contains(value.id());
         }
-
-        @Override
-        void validateBase(CompoundTag saved, HolderLookup.Provider registries) {
-          var chemical = ChemicalStackData.load(saved);
-          if (!chemical.isEmpty() && !ChemicalPlatform.contains(chemical.chemical())) {
-            throw new IllegalArgumentException("Invalid physical chemical network buffer");
-          }
-        }
-
       });
 
   private final int rows;
@@ -222,13 +178,25 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements R
   private int nextRow;
   private boolean externalCall;
   private CompoundTag unsupportedNetwork;
+  // Validated, detached contents only for the duration of the authorized host
+  // restore.
+  private List<NetworkPortSnapshot.Row> restoringTanks = List.of();
 
   public NetworkPortBlockEntity(BlockPos pos, BlockState state) {
     super(MachineRegistries.NETWORK_PORT_ENTITY.get(), pos, state, ClientSync.VISUAL);
     rows = ((MachinePortBlock) state.getBlock()).kind().isInput() ? 9 : 36;
-    resources = new ResourcePortComponent(this, state, rows, () -> unsupportedNetwork == null, this::checkNetworkWrite);
-    colorState = addComponent(new MachineColorState(this, resources::onMachineColorChanged));
+    resources = new ResourcePortComponent(
+        this,
+        state,
+        new ResourcePortComponent.NetworkAccess(
+            rows,
+            () -> unsupportedNetwork == null,
+            this::checkNetworkWrite,
+            this::extraFluid,
+            this::extraChemical));
+    colorState = addComponent(new MachineColorState(this, resources::notifyResourceChange));
     addComponent(resources);
+    addComponent(resources.storage());
     bufferAdapter();
   }
 
@@ -487,13 +455,13 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements R
     externalCall = true;
     try {
       for (int slot = 0; slot < rows; slot++) {
-        prepared.set(slot, resources.inventory().getStackInSlot(slot).copy());
+        prepared.set(slot, resources.inventory().getStackInSlot(slot));
       }
     } finally {
       externalCall = false;
     }
     var prototype = resource.stack();
-    try (var lease = resources.acquireItemStart(expectedRevision)) {
+    try (var lease = resources.items().acquire(expectedRevision)) {
       externalCall = true;
       try {
         int actual = actual(
@@ -514,8 +482,7 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements R
   private void transferFluid(int index, NetworkPortResource.Fluid resource, int stored, long maximum, boolean extracting, long expectedRevision) {
     var prototype = resource.stack();
     var prepared = prototype.copyWithAmount(stored);
-    try (var lease = resources.kind().isInput() ? resources.acquireFluidStart(expectedRevision, index) : resources
-        .acquireFluidOutputStart(expectedRevision, index)) {
+    try (var lease = resources.fluids().acquire(expectedRevision, index)) {
       externalCall = true;
       try {
         int actual = actual(
@@ -533,11 +500,9 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements R
     }
   }
 
-  private void transferChemical(int index, NetworkPortResource.Chemical resource, long maximum, boolean extracting) {
+  private void transferChemical(int index, NetworkPortResource.Chemical resource, long maximum, boolean extracting, long expectedRevision) {
     var prototype = new ChemicalStackData(resource.id(), 1);
-    try (var lease = resources.kind().isInput() ? resources.acquireChemicalStart(
-        resources.resourceRevision(),
-        index) : resources.acquireChemicalOutputStart(resources.resourceRevision(), index)) {
+    try (var lease = resources.chemicals().acquire(expectedRevision, index)) {
       externalCall = true;
       try {
         int actual = actual(
@@ -644,7 +609,7 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements R
       throw new IllegalStateException("Cannot replace a busy network port");
     }
     if (level != null && level.isClientSide && tag.getBoolean("network_client")) {
-      super.loadAdditional(tag, registries);
+      handleUpdateTag(tag, registries);
       return;
     }
     unsupportedNetwork = null;
@@ -700,14 +665,20 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements R
         }
         buffers.add(new NetworkPortSnapshot.Row(null, 0, resource, amount));
       }
-      validateBaseStorage(tag, registries);
-      super.loadAdditional(tag, registries);
+      validateBaseStorage(tag);
+      restoringTanks = buffers;
+      try {
+        super.loadAdditional(tag, registries);
+      } finally {
+        restoringTanks = List.of();
+      }
+      if (!resources.schemaSupported()) {
+        unsupportedNetwork = tag.copy();
+        return;
+      }
       for (int index = 0; index < 9; index++) {
         configured[index] = newConfig[index];
         targets[index] = newTargets[index];
-      }
-      for (int index = 0; index < buffers.size(); index++) {
-        bufferAdapter().restoreExtra(this, index + 1, buffers.get(index));
       }
       configRevision = Math.incrementExact(configRevision);
       boolean loaded = level instanceof ServerLevel && !isRemoved();
@@ -723,13 +694,31 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements R
     }
   }
 
+  private FluidStack extraFluid(int index) {
+    if (restoringTanks.isEmpty()) {
+      return FluidStack.EMPTY;
+    }
+    var buffer = restoringTanks.get(index - 1);
+    return buffer.buffered() == null ? FluidStack.EMPTY : NetworkPortResource.Fluid.class
+        .cast(buffer.buffered()).stack().copyWithAmount((int) buffer.stored());
+  }
+
+  private ChemicalStackData extraChemical(int index) {
+    if (restoringTanks.isEmpty()) {
+      return ChemicalStackData.EMPTY;
+    }
+    var buffer = restoringTanks.get(index - 1);
+    return buffer.buffered() == null ? ChemicalStackData.EMPTY : new ChemicalStackData(
+        NetworkPortResource.Chemical.class.cast(buffer.buffered()).id(), buffer.stored());
+  }
+
   private static void requireCompoundList(ListTag list) {
     if (!list.isEmpty() && list.getElementType() != Tag.TAG_COMPOUND) {
       throw new IllegalArgumentException("Network data requires compound entries");
     }
   }
 
-  private void validateBaseStorage(CompoundTag tag, HolderLookup.Provider registries) {
+  private void validateBaseStorage(CompoundTag tag) {
     if (!tag.contains("mmcece", Tag.TAG_COMPOUND)) {
       throw new IllegalArgumentException("Missing physical network buffers");
     }
@@ -742,7 +731,6 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements R
     if (!data.contains(field, Tag.TAG_COMPOUND)) {
       throw new IllegalArgumentException("Missing physical network buffer");
     }
-    adapter.validateBase(data.getCompound(field), registries);
   }
 
   private NetworkPortResource readResource(CompoundTag entry, HolderLookup.Provider registries) {

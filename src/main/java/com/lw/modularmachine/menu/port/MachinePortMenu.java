@@ -5,7 +5,7 @@ import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.registry.MachineRegistries;
-import com.lw.modularmachine.storage.TransactionalItemStackHandler;
+import com.lw.modularmachine.machine.component.ItemStorageComponent.MenuInventory;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -63,8 +63,8 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
     this(id, inventory, data.port(), clientInventory(data.slots(), data.writableSlots()), data.writableSlots());
   }
 
-  public MachinePortMenu(int id, Inventory inventory, MachinePortBlockEntity port) {
-    this(id, inventory, port, port.resources().inventory(), port.resources().writableItemSlots());
+  public MachinePortMenu(int id, Inventory inventory, MachinePortBlockEntity port, MenuInventory items) {
+    this(id, inventory, port, items, port.resources().inventory().writableSlots());
   }
 
   private MachinePortMenu(int id, Inventory inventory, MachinePortBlockEntity port, IItemHandler items, int writableSlots) {
@@ -195,7 +195,7 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
       @Override
       public void setChanged() {
         super.setChanged();
-        if (items instanceof TransactionalItemStackHandler inventory) {
+        if (items instanceof MenuInventory inventory) {
           inventory.menuSlotChanged(index);
         }
       }
@@ -254,9 +254,27 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
     };
   }
 
+  private boolean currentLayout() {
+    return !(items instanceof MenuInventory inventory) || inventory.currentLayout();
+  }
+
+  @Override
+  public void broadcastChanges() {
+    if (currentLayout()) {
+      super.broadcastChanges();
+    }
+  }
+
+  @Override
+  public void broadcastFullState() {
+    if (currentLayout()) {
+      super.broadcastFullState();
+    }
+  }
+
   @Override
   public boolean stillValid(Player player) {
-    return !port.isRemoved() && port.resources().schemaSupported() && PlayerInventorySlots.withinReach(player, port);
+    return currentLayout() && port.menuValid(player);
   }
 
   @Override

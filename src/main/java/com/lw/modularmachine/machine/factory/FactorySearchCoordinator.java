@@ -601,7 +601,7 @@ public final class FactorySearchCoordinator {
     if (!RecipeSearch.wakesOnPortChange(searchCatalog, port.resources().kind())) {
       return;
     }
-    if (port.resources().canGroupInput()) {
+    if (port.resources().configuration().canGroupInput()) {
       inputRevision++;
       missingInputs.entrySet().removeIf(entry -> {
         if (!entry.getValue().portChanged(port)) {

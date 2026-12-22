@@ -1,7 +1,8 @@
 package com.lw.modularmachine.machine.controller;
 
 import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.component.PortResourceAccess;
+import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.machine.structure.StructureService;
 import net.minecraft.server.level.ServerLevel;
 
@@ -17,8 +18,8 @@ public final class ControllerEnergyTransfer {
     void markChanged();
   }
   private final Host host;
-  private MachinePortBlockEntity input;
-  private MachinePortBlockEntity output;
+  private ResourcePortHost input;
+  private ResourcePortHost output;
   private long successfulTransfers;
   private boolean transferredThisTick;
   private long bindingRebuilds;
@@ -48,14 +49,13 @@ public final class ControllerEnergyTransfer {
 
   public void advance(ServerLevel server, StructureService.Registration ticket, long amount) {
     var roles = ticket.roles();
-    if (roles.energyInput() == null
-        || roles.energyOutput() == null
-        || !(server.getBlockEntity(roles.energyInput()) instanceof MachinePortBlockEntity foundInput)
-        || !(server.getBlockEntity(ticket.roles().energyOutput()) instanceof MachinePortBlockEntity foundOutput)
-        || foundInput.resources().kind() != PortKind.ENERGY_INPUT
-        || foundOutput.resources().kind() != PortKind.ENERGY_OUTPUT
-        || !foundInput.resources().schemaSupported()
-        || !foundOutput.resources().schemaSupported()) {
+    if (roles.energyInput() == null || roles.energyOutput() == null) {
+      detach();
+      return;
+    }
+    var foundInput = PortResourceAccess.loaded(server, roles.energyInput(), PortKind.ENERGY_INPUT);
+    var foundOutput = PortResourceAccess.loaded(server, roles.energyOutput(), PortKind.ENERGY_OUTPUT);
+    if (foundInput == null || foundOutput == null) {
       detach();
       return;
     }
@@ -64,29 +64,28 @@ public final class ControllerEnergyTransfer {
       output = foundOutput;
       bindingRebuilds = addTelemetry(bindingRebuilds, 1);
     }
-    var source = input;
-    var target = output;
-    if (source == null
-        || target == null
-        || source == target
-        || host.registration() != ticket
-        || !host.canCommitProduction()) {
+    if (foundInput == foundOutput || host.registration() != ticket || !host.canCommitProduction()) {
       return;
     }
-    if (!source.resources().energy().canTransferExactTo(target.resources().energy(), amount)) {
-      return;
-    }
-    if (!host.revalidateProduction(ticket)) {
+    var source = foundInput.resources().energyStorage();
+    var target = foundOutput.resources().energyStorage();
+    long sourceRevision = source.revision();
+    long targetRevision = target.revision();
+    if (!source.canTransferExactTo(target, amount) || !host.revalidateProduction(ticket)) {
       return;
     }
     if (ticket.roles() != roles
         || host.registration() != ticket
         || !host.canCommitProduction()
-        || server.getBlockEntity(ticket.roles().energyInput()) != source
-        || server.getBlockEntity(ticket.roles().energyOutput()) != target) {
+        || PortResourceAccess.loaded(server, roles.energyInput(), PortKind.ENERGY_INPUT) != foundInput
+        || PortResourceAccess.loaded(server, roles.energyOutput(), PortKind.ENERGY_OUTPUT) != foundOutput
+        || foundInput.resources().energyStorage() != source
+        || foundOutput.resources().energyStorage() != target
+        || source.revision() != sourceRevision
+        || target.revision() != targetRevision) {
       return;
     }
-    if (source.resources().energy().transferExactTo(target.resources().energy(), amount)) {
+    if (source.transferExactTo(target, amount)) {
       transferredThisTick = true;
       successfulTransfers = addTelemetry(successfulTransfers, 1);
       host.markChanged();

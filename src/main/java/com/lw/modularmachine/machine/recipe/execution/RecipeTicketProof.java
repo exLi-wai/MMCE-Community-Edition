@@ -105,8 +105,8 @@ final class RecipeTicketProof {
           && port.resources().schemaSupported()
           && level.hasChunkAt(port.getBlockPos())
           && level.getBlockEntity(port.getBlockPos()) == port
-          && port.resources().groupRevision() == revision
-          && port.resources().inputGroup() == group;
+          && port.resources().configuration().groupRevision() == revision
+          && port.resources().configuration().inputGroup() == group;
     }
   }
 
@@ -270,7 +270,7 @@ final class RecipeTicketProof {
             Fence.INPUT_GROUP,
             group.part(),
             group.revision(),
-            group.port().resources().groupRevision());
+            group.port().resources().configuration().groupRevision());
       }
     }
     if (scriptRevision >= 0 && MachineControllerScriptDataService.revision(owner) != scriptRevision) {

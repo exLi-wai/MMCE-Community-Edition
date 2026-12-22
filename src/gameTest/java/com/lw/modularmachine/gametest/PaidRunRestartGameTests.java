@@ -97,8 +97,8 @@ public final class PaidRunRestartGameTests {
     var fluid = port(helper, ORIGIN.offset(new BlockPos(1, 1, 1)));
     var fluidB = port(helper, ORIGIN.offset(new BlockPos(1, -1, 1)));
     energy.resources().energy().receiveEnergy(1_000, false);
-    fluid.resources().fluidTank().fill(new FluidStack(Fluids.WATER, 2_000), FluidAction.EXECUTE);
-    fluidB.resources().fluidTank().fill(new FluidStack(Fluids.WATER, 2_000), FluidAction.EXECUTE);
+    fluid.resources().fluids().fill(new FluidStack(Fluids.WATER, 2_000), FluidAction.EXECUTE);
+    fluidB.resources().fluids().fill(new FluidStack(Fluids.WATER, 2_000), FluidAction.EXECUTE);
     var plan = RecipeSearch.begin(controller).orElseThrow().advance(10_000).plan().orElseThrow();
     helper.assertTrue(plan.start() == AtomicRecipeStarter.Result.STARTED, "Restart fixture did not start a paid run");
     var output = port(helper, ORIGIN.offset(new BlockPos(1, 0, 1)));

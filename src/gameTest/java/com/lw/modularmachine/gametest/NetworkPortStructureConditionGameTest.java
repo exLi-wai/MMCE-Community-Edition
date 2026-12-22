@@ -51,17 +51,24 @@ public final class NetworkPortStructureConditionGameTest {
     var partial = saved.copy();
     partial.remove("network_port");
     partial.getCompound("mmcece").putInt("schema", Integer.MAX_VALUE);
+    port.resources().restore(partial, level.registryAccess());
+    var afterHeader = port.saveWithoutMetadata(level.registryAccess());
+    helper.assertTrue(
+        saved.getCompound("mmcece").equals(afterHeader.getCompound("mmcece"))
+            && saved.getCompound("network_port").equals(afterHeader.getCompound("network_port")),
+        "The port coordinator applied a partial save outside storage restore");
     boolean rejected = false;
     try {
-      port.resources().restore(partial, level.registryAccess());
+      port.resources().storage().restore(partial, level.registryAccess());
     } catch (IllegalStateException expected) {
       rejected = true;
     }
+    var afterStorage = port.saveWithoutMetadata(level.registryAccess());
     helper.assertTrue(
         rejected
-            && saved.getCompound("mmcece")
-                .equals(port.saveWithoutMetadata(level.registryAccess()).getCompound("mmcece")),
-        "Partial component load bypassed the network port's save envelope");
+            && saved.getCompound("mmcece").equals(afterStorage.getCompound("mmcece"))
+            && saved.getCompound("network_port").equals(afterStorage.getCompound("network_port")),
+        "Partial storage load bypassed the network port's save envelope");
     var condition = new StructureScriptChecks.Condition(null, null, context -> {
       var data = context.blockData();
       var config = data.getCompound("network_port").getList("config", Tag.TAG_COMPOUND);
@@ -137,7 +144,7 @@ public final class NetworkPortStructureConditionGameTest {
         .thenExecute(() -> {
           var contents = NonNullList.withSize(port.resources().inventory().getSlots(), ItemStack.EMPTY);
           contents.set(0, new ItemStack(Items.STONE));
-          try (var lease = port.resources().acquireItemStart(port.resources().resourceRevision())) {
+          try (var lease = port.resources().items().acquire(port.resources().resourceRevision())) {
             helper.assertTrue(controller.canCommitProduction(), "Acquiring a resource lease revoked the proof");
             lease.replacePrepared(contents);
             helper.assertTrue(

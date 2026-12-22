@@ -1,5 +1,6 @@
 package com.lw.modularmachine.gametest;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -207,7 +208,7 @@ public final class NetworkPortRecipeTransferGameTest {
     var lavaKey = new NetworkPortResource.Fluid(lava);
     var waterKey = new NetworkPortResource.Fluid(new FluidStack(Fluids.WATER, 1));
     for (int slot = 0; slot < 8; slot++) {
-      port.resources().fluidTank(slot).setFluid(lava);
+      setFluid(port.resources(), slot, lava);
     }
     var source = source();
     source.add("fluid_inputs", JsonParser.parseString("""
@@ -222,7 +223,7 @@ public final class NetworkPortRecipeTransferGameTest {
             && waterKey.equals(rows.get(8).configured())
             && rows.get(8).target() == 10,
         "Lava must keep a matching tank and water must use the empty tank");
-    port.resources().fluidTank(8).setFluid(lava);
+    setFluid(port.resources(), 8, lava);
     helper.assertTrue(port.configureRecipe(plan, port.configRevision()), "Full tank configuration was rejected");
     rows = port.snapshot().rows();
     helper.assertTrue(

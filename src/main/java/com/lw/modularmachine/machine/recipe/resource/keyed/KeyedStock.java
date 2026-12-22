@@ -125,16 +125,26 @@ public final class KeyedStock {
   }
 
   public void load(CompoundTag tag, long savedAmountLimit) {
+    prepareLoad(tag, savedAmountLimit).run();
     invalidateProofs();
-    balances.clear();
-    total = 0;
+  }
+
+  public Runnable prepareLoad(CompoundTag tag, long savedAmountLimit) {
+    var saved = new LinkedHashMap<ResourceLocation, Long>();
+    long restored = 0;
     for (var name : tag.getAllKeys()) {
       var key = ResourceLocation.tryParse(name);
-      long amount = Math.min(tag.getLong(name), savedAmountLimit - total);
+      long amount = Math.min(tag.getLong(name), savedAmountLimit - restored);
       if (key != null && amount > 0) {
-        balances.put(key, amount(key) + amount);
-        total += amount;
+        saved.merge(key, amount, Long::sum);
+        restored += amount;
       }
     }
+    long savedTotal = restored;
+    return () -> {
+      balances.clear();
+      balances.putAll(saved);
+      total = savedTotal;
+    };
   }
 }

@@ -171,14 +171,14 @@ final class BufferedTickPlanning implements TickOutputWork.TicketPlan {
         if (chunk == null
             || !chunk.getBlockState(position).is(block)
             || !(chunk.getBlockEntity(position) instanceof RecipeBufferComponent.Host hatch)
-            || !distinct.add(hatch.recipeBuffer().recipeBufferIdentity())) {
+            || !distinct.add(hatch.recipeBuffer().identity())) {
           return;
         }
         stocks.add(
             new Stock(
                 position.immutable(),
                 block,
-                hatch.recipeBuffer().recipeBufferIdentity(),
+                hatch.recipeBuffer().identity(),
                 output ? hatch.recipeBuffer().space() : hatch.recipeBuffer().available(),
                 output,
                 fresh.componentSelector(position)));
@@ -238,7 +238,7 @@ final class BufferedTickPlanning implements TickOutputWork.TicketPlan {
     }
     return TickResult.ready(new PreparedRecipeResource() {
       private final RecipeResourceTransaction transaction = new RecipeResourceTransaction();
-      private final List<RecipeBufferComponent.Host> hatches = new ArrayList<>();
+      private final List<RecipeBufferComponent> buffers = new ArrayList<>();
       private boolean acquired;
       private boolean resolved;
       private boolean committed;
@@ -257,9 +257,9 @@ final class BufferedTickPlanning implements TickOutputWork.TicketPlan {
         acquired = true;
         var phase = transaction.phase();
         for (var change : selectedChanges) {
-          var hatch = hatch(ticket, change.stock());
-          var lease = phase.enlist(hatch.recipeBuffer().acquireRecipeBuffer(), LongEnergyBuffer.Lease::resolve);
-          hatches.add(hatch);
+          var buffer = buffer(ticket, change.stock());
+          var lease = phase.enlist(buffer.acquire(), LongEnergyBuffer.Lease::resolve);
+          buffers.add(buffer);
           if (!(change.stock().output() ? lease.insertExact(change.amount()) : lease.extractExact(change.amount()))) {
             throw new IllegalStateException("Scalar tick allocation changed");
           }
@@ -279,23 +279,22 @@ final class BufferedTickPlanning implements TickOutputWork.TicketPlan {
         if (!committed) {
           throw new IllegalStateException("Uncommitted scalar tick");
         }
-        hatches.forEach(hatch -> hatch.recipeBuffer().owner().setChanged());
+        buffers.forEach(buffer -> buffer.owner().setChanged());
       }
     });
   }
-  private static RecipeBufferComponent.Host hatch(RecipeExecutionTicket ticket, Stock stock) {
+  private static RecipeBufferComponent buffer(RecipeExecutionTicket ticket, Stock stock) {
     var chunk = ticket.level().getChunkSource().getChunkNow(stock.position().getX() >> 4, stock.position().getZ() >> 4);
     return chunk != null
         && chunk.getBlockState(stock.position()).is(stock.block())
         && chunk.getBlockEntity(stock.position()) instanceof RecipeBufferComponent.Host hatch
-        && stock.identity().equals(hatch.recipeBuffer().recipeBufferIdentity()) ? hatch : null;
+        && stock.identity().equals(hatch.recipeBuffer().identity()) ? hatch.recipeBuffer() : null;
   }
   private static boolean current(RecipeExecutionTicket ticket, Change change) {
-    var hatch = hatch(ticket, change.stock());
-    return hatch != null
+    var buffer = buffer(ticket, change.stock());
+    return buffer != null
         && change.stock().selector().equals(ticket.componentSelector(change.stock().position()))
-        && (change.stock().output() ? hatch.recipeBuffer().space() : hatch.recipeBuffer().available()) >= change
-            .amount();
+        && (change.stock().output() ? buffer.space() : buffer.available()) >= change.amount();
   }
   @Override
   public void close() {

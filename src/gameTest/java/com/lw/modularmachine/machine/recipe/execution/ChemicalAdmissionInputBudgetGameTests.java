@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setChemical;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
@@ -52,11 +53,11 @@ public final class ChemicalAdmissionInputBudgetGameTests {
           tickOutputs.add(new ChemicalRequirement(HYDROGEN, 1, "product", 0.5));
         }
         var data = new ChemicalRecipeData(inputs, outputs, ticks, tickOutputs);
-        fixture.feed().resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 129));
+        setChemical(fixture.feed().resources(), new ChemicalStackData(HYDROGEN, 129));
         try (var admission = RecipeResourceExecutionRegistry.prepareAdmission(capture(fixture), resources(data), 2)) {
           finish(helper, fixture, admission, 129, RecipeResourcePlanning.Status.REJECTED);
         }
-        fixture.feed().resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 130));
+        setChemical(fixture.feed().resources(), new ChemicalStackData(HYDROGEN, 130));
         var admission = RecipeResourceExecutionRegistry.prepareAdmission(capture(fixture), resources(data), 2);
         helper.assertTrue(admission.advance(0).workUsed() == 0, "Zero work checked Chemical declaration rows");
         for (int work = 0; work < 100; work++) {
@@ -86,7 +87,7 @@ public final class ChemicalAdmissionInputBudgetGameTests {
     checked(helper, () -> {
       var fixture = build(helper);
       helper.runAfterDelay(2, () -> checked(helper, () -> {
-        fixture.feed().resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 2));
+        setChemical(fixture.feed().resources(), new ChemicalStackData(HYDROGEN, 2));
         var ordinary = List.of(new ChemicalRequirement(HYDROGEN, 1, "feed"));
         for (int category = 0; category < 4; category++) {
           var overflow = List.of(new ChemicalRequirement(HYDROGEN, Long.MAX_VALUE, "feed", 0, category == 1));
@@ -167,7 +168,7 @@ public final class ChemicalAdmissionInputBudgetGameTests {
     helper
         .assertTrue(RecipeExecutionTicket.capture(owner).isPresent(), "The actual admission fixture was not confirmed");
     var other = inputs.getLast();
-    other.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 9));
+    setChemical(other.resources(), new ChemicalStackData(HYDROGEN, 9));
     return new Fixture(owner, inputs.get(63), other);
   }
 

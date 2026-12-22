@@ -1,5 +1,7 @@
 package com.lw.modularmachine.gametest;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.Change;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
@@ -65,7 +67,7 @@ public final class FactoryOutputPlanningGameTests {
     long[] editTick = {-1L};
     TestOutputComponent.ON_OUTPUT_COPY.set(() -> {
       long revision = fixture.output.resources().resourceRevision();
-      inventory.getStackInSlot(2).grow(1);
+      menuSlots(fixture.output.resources()).getStackInSlot(2).grow(1);
       helper.assertTrue(
           fixture.output.resources().resourceRevision() == revision,
           "Component edit unexpectedly changed revision");
@@ -181,12 +183,12 @@ public final class FactoryOutputPlanningGameTests {
             "Single-input restart accepted a different component stack");
         fixture.input.resources().inventory().setStackInSlot(3, new ItemStack(Items.DIRT));
         var storedWater = fixture.fluid.resources().fluidTank().getFluid().copy();
-        fixture.fluid.resources().fluidTank().setFluid(new FluidStack(Fluids.LAVA, 100));
+        setFluid(fixture.fluid.resources(), new FluidStack(Fluids.LAVA, 100));
         var blocked = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed, hint).orElseThrow();
         helper.assertTrue(
             blocked.advance(65_536).status() == RecipePlanner.Status.NO_MATCH,
             "Locked restart skipped a resource strategy's current output check");
-        fixture.fluid.resources().fluidTank().setFluid(storedWater);
+        setFluid(fixture.fluid.resources(), storedWater);
         var cold = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed).orElseThrow();
         var hot = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed, hint).orElseThrow();
         var coldPlan = cold.advance(65_536).plan().orElseThrow();
@@ -199,7 +201,8 @@ public final class FactoryOutputPlanningGameTests {
             "Locked restart did not narrow search work and rebuild the debit from slot 3: " + hot
                 .totalWork() + " / " + cold.totalWork());
         helper.assertTrue(
-            fixture.input.resources().configureInputGroup(1, fixture.input.resources().groupRevision()),
+            fixture.input.resources().configuration()
+                .configureInputGroup(1, fixture.input.resources().configuration().groupRevision()),
             "Could not create a second route");
         var grouped = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed, hint).orElseThrow();
         var groupedCold = RecipeSearch.beginFactory(fixture.factory, THREAD, catalog, allowed).orElseThrow();
@@ -233,7 +236,7 @@ public final class FactoryOutputPlanningGameTests {
     helper.assertTrue(
         after != before && !before.dependenciesCurrent(),
         "Same-tick inventory mutation kept the old item ticket current");
-    var live = fixture.input.resources().inventory().getStackInSlot(0);
+    var live = menuSlots(fixture.input.resources()).getStackInSlot(0);
     var name = Component.literal("before");
     live.set(DataComponents.CUSTOM_NAME, name);
     var firstFull = RecipeExecutionTicket.capture(fixture.factory).orElseThrow();
@@ -377,7 +380,7 @@ public final class FactoryOutputPlanningGameTests {
       Runnable churn = () -> {
         int amount = 1 + (int) (level.getGameTime() % 32);
         other.resources().inventory().setStackInSlot(0, new ItemStack(Items.FLINT, amount));
-        fixture.fluid.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, amount));
+        setFluid(fixture.fluid.resources(), new FluidStack(Fluids.WATER, amount));
         fixture.factory.serverTick();
         helper.assertTrue(
             other.resources().inventory().getStackInSlot(0).getCount() == amount
@@ -427,7 +430,7 @@ public final class FactoryOutputPlanningGameTests {
       MachineConfig.FACTORY_OUTPUT_WORK.set(1);
       fixture.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, copies));
       until(helper, 100, () -> fixture.factory.runSet(THREAD).runs().size() == copies, () -> {
-        fixture.fluid.resources().fluidTank().setFluid(new FluidStack(Fluids.LAVA, 100));
+        setFluid(fixture.fluid.resources(), new FluidStack(Fluids.LAVA, 100));
         until(
             helper,
             100,
@@ -440,7 +443,7 @@ public final class FactoryOutputPlanningGameTests {
                         && countIron(fixture) == 0,
                     "Eight paid item/fluid rows reached a blocked tank before the twelve one-work slices elapsed");
                 until(helper, 150, () -> reason(fixture) == FactoryThreadState.Reason.OUTPUT_BLOCKED, () -> {
-                  fixture.fluid.resources().fluidTank().setFluid(FluidStack.EMPTY);
+                  setFluid(fixture.fluid.resources(), FluidStack.EMPTY);
                   until(helper, 150, () -> fixture.factory.runSet(THREAD).runs().isEmpty(), () -> {
                     helper.assertTrue(
                         countIron(fixture) == copies
@@ -507,7 +510,7 @@ public final class FactoryOutputPlanningGameTests {
     for (int slot = 0; slot < fixture.output.resources().inventory().getSlots(); slot++) {
       fixture.output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
     }
-    fixture.fluid.resources().fluidTank().fill(new FluidStack(Fluids.LAVA, 1000), FluidAction.EXECUTE);
+    setFluid(fixture.fluid.resources(), new FluidStack(Fluids.LAVA, 1000));
     until(helper, 100, () -> {
       fixture.factory.serverTick();
 
@@ -544,7 +547,7 @@ public final class FactoryOutputPlanningGameTests {
               && fixture.factory.runSet(THREAD).runs().size() == 2
               && fixture.fluid.resources().fluidTank().getFluid().getFluid() == Fluids.LAVA,
           "Fluid blockage partially committed item outputs or discarded paid runs");
-      fixture.fluid.resources().fluidTank().drain(Integer.MAX_VALUE, FluidAction.EXECUTE);
+      fixture.fluid.resources().fluids().drain(Integer.MAX_VALUE, FluidAction.EXECUTE);
       awaitCompletion(helper, fixture, 2, () -> startSingleRun(helper, fixture));
     });
   }

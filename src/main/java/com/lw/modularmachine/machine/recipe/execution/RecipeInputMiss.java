@@ -111,10 +111,11 @@ public final class RecipeInputMiss {
     if (input != null) {
       return input.identity() != port
           || port.resources().resourceRevision() != input.revision()
-          || port.resources().inputGroup() != input.inputGroup();
+          || port.resources().configuration().inputGroup() != input.inputGroup();
     }
     var group = chemicalGroups.get(port.getBlockPos());
-    return group != null && (group.port() != port || group.revision() != port.resources().groupRevision());
+    return group != null
+        && (group.port() != port || group.revision() != port.resources().configuration().groupRevision());
   }
 
   public long nextCheck() {

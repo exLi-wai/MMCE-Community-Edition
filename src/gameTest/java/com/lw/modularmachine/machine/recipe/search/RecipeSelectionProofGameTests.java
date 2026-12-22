@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.search;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import com.lw.modularmachine.api.smart.SmartNumberRequirement;
@@ -48,7 +49,7 @@ public final class RecipeSelectionProofGameTests {
     var selected = MachineRecipeCompiler.compile(
         MachineRecipeBuilder.create(second, machine, 5).itemInput(new ItemStack(Items.DIRT), 1)
             .itemOutput(new ItemStack(Items.BRICK), 1).build(registries));
-    input.resources().fluidTank().setFluid(FluidStack.EMPTY);
+    setFluid(input.resources(), FluidStack.EMPTY);
     var higher = MachineRecipeCompiler.compile(
         MachineRecipeBuilder.create(first, machine, 5).priority(10).itemInput(new ItemStack(required), 1)
             .fluidInput(new FluidStack(Fluids.WATER, 100), 1, selector).itemOutput(new ItemStack(Items.STONE), 1)
@@ -64,7 +65,7 @@ public final class RecipeSelectionProofGameTests {
       var result = search.advance(65_536);
       var plan = result.plan().orElseThrow();
       helper.assertValueEqual(plan.recipe().id(), second.toString(), "Only the item recipe can initially start");
-      input.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
+      setFluid(input.resources(), new FluidStack(Fluids.WATER, 100));
       helper.assertValueEqual(
           plan.validateForStart(),
           remainsCurrent,

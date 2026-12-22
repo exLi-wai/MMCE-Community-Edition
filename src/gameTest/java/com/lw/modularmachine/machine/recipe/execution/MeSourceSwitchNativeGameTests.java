@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import appeng.api.config.Actionable;
 import appeng.api.networking.GridHelper;
@@ -225,7 +226,7 @@ public final class MeSourceSwitchNativeGameTests {
       first.insert(sentinel, 11);
       second.insert(sentinel, 11);
       input.resources().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
-      fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 5));
+      setFluid(fluidInput.resources(), new FluidStack(Fluids.WATER, 5));
       helper.assertValueEqual(
           energy.resources().energy().receiveEnergy(12, false),
           12,

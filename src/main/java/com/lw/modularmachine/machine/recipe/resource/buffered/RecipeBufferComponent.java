@@ -20,7 +20,7 @@ import java.util.UUID;
  * Owns one local buffer. Adapter units, direction and capacities are supplied
  * by the hatch role.
  */
-public final class RecipeBufferComponent implements BlockEntityComponent {
+public final class RecipeBufferComponent implements BlockEntityComponent.Staged {
   /** Internal access for the six local resource adapters. */
   public interface Host {
     RecipeBufferComponent recipeBuffer();
@@ -30,9 +30,10 @@ public final class RecipeBufferComponent implements BlockEntityComponent {
   private final LongSupplier storageLimit;
   private final long savedAmountLimit;
   private final LongEnergyBuffer buffer;
-  private final UUID recipeBufferIdentity = UUID.randomUUID();
+  private final UUID identity = UUID.randomUUID();
   private final String nbtKey;
   private final Set<Runnable> recipeBufferObservers = Collections.newSetFromMap(new WeakHashMap<>());
+  private boolean restoring;
   private long observedStorageLimit = Long.MIN_VALUE;
 
   /**
@@ -56,12 +57,16 @@ public final class RecipeBufferComponent implements BlockEntityComponent {
         owner::setChanged);
   }
 
-  public UUID recipeBufferIdentity() {
-    return recipeBufferIdentity;
+  public UUID identity() {
+    return identity;
   }
 
   public long receive(long amount, boolean simulate) {
-    return live() && !RecipeLifecyclePublisher.isDispatching() ? buffer.receiveEnergyLong(amount, simulate) : 0;
+    if (!live() || RecipeLifecyclePublisher.isDispatching()) {
+      return 0;
+    }
+    long room = Math.max(0, storageLimit() - buffer.stored());
+    return buffer.receiveEnergyLong(Math.min(amount, room), simulate);
   }
 
   public long available() {
@@ -88,14 +93,14 @@ public final class RecipeBufferComponent implements BlockEntityComponent {
     return buffer.capacity();
   }
 
-  public LongEnergyBuffer.Lease acquireRecipeBuffer() {
+  public LongEnergyBuffer.Lease acquire() {
     if (!live()) {
       throw new IllegalStateException("Buffered hatch is not live");
     }
     return buffer.acquire();
   }
 
-  public RecipeBufferSnapshot recipeBufferSnapshot(boolean output) {
+  public RecipeBufferSnapshot snapshot(boolean output) {
     if (!live()) {
       return new RecipeBufferSnapshot(0, Long.MAX_VALUE);
     }
@@ -114,13 +119,13 @@ public final class RecipeBufferComponent implements BlockEntityComponent {
    * Weak subscriptions belong to planning; close explicitly detaches their
    * callbacks.
    */
-  public void watchRecipeBuffer(Runnable observer) {
-    if (live() && recipeBufferObservers.add(observer)) {
+  public void watch(Runnable observer) {
+    if (live() && recipeBufferObservers.add(observer) && recipeBufferObservers.size() == 1) {
       observedStorageLimit = storageLimit();
     }
   }
 
-  public void stopObservingRecipeBuffer(Runnable observer) {
+  public void unwatch(Runnable observer) {
     recipeBufferObservers.remove(observer);
   }
 
@@ -164,13 +169,19 @@ public final class RecipeBufferComponent implements BlockEntityComponent {
         && server.getBlockEntity(owner.getBlockPos()) == owner;
   }
 
-  public void requireMutation() {
+  private void checkMutation() {
     if (owner.getLevel() instanceof ServerLevel server) {
       ServerThreadGuard.require(server, "Buffered input hatch resource mutation");
       if (RecipeLifecyclePublisher.isDispatching()) {
         throw new IllegalStateException("Buffered input hatch mutation during recipe callbacks");
       }
-      // Covers external transfers, NBT replacement and leases, including rollback.
+    }
+  }
+
+  public void requireMutation() {
+    checkMutation();
+    if (!restoring && owner.getLevel() instanceof ServerLevel) {
+      // Covers external transfers and leases, including rollback.
       // Callbacks only enqueue a later capture, so no observer reads a live lease.
       recipeBufferChanged();
     }
@@ -183,16 +194,28 @@ public final class RecipeBufferComponent implements BlockEntityComponent {
 
   @Override
   public void validateLoad() {
-    requireMutation();
+    checkMutation();
     if (buffer.isInTransaction()) {
       throw new IllegalStateException("Cannot replace a leased buffer");
     }
   }
 
   @Override
-  public void restore(CompoundTag tag, HolderLookup.Provider registries) {
+  public PreparedLoad prepareLoad(CompoundTag tag, HolderLookup.Provider registries) {
     owner.claimComponentRestore(this);
-    buffer.loadPreservingExcess(Math.min(tag.getLong(nbtKey), savedAmountLimit));
+    long saved = Math.min(tag.getLong(nbtKey), savedAmountLimit);
+    return new PreparedLoad(() -> {
+      restoring = true;
+      try {
+        buffer.loadPreservingExcess(saved);
+      } finally {
+        restoring = false;
+      }
+    }, () -> {
+      if (owner.getLevel() instanceof ServerLevel) {
+        recipeBufferChanged();
+      }
+    });
   }
 
 }

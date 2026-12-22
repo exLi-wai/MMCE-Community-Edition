@@ -1,18 +1,19 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.blockentity.PortTestAccess;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
-import com.lw.modularmachine.storage.energy.LongEnergyBuffer;
+import com.lw.modularmachine.machine.component.EnergyStorageComponent;
+import com.lw.modularmachine.machine.component.StorageAccess;
 import com.lw.modularmachine.machine.structure.StructureService;
 import java.util.Set;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -80,13 +81,13 @@ public final class RecipeEnergyPreparationGameTests {
       var ticket = build(helper, factory).forRecipePorts(ROLES);
       var input = port(helper, ticket, PortKind.ITEM_INPUT);
       long revision = input.resources().resourceRevision();
-      input.resources().inventory().getStackInSlot(0)
+      menuSlots(input.resources()).getStackInSlot(0)
           .set(DataComponents.CUSTOM_NAME, Component.literal("changed silently"));
       helper.assertTrue(
           input.resources().resourceRevision() == revision,
           "Fixture did not exercise a silent component edit");
       assertRejected(helper, ticket, "Changed input components");
-      input.resources().inventory().getStackInSlot(0).remove(DataComponents.CUSTOM_NAME);
+      menuSlots(input.resources()).getStackInSlot(0).remove(DataComponents.CUSTOM_NAME);
       helper.assertTrue(ticket.preparationDependenciesCurrent(), "Restored exact components did not match");
       input.resources().inventory().setStackInSlot(0, new ItemStack(Items.COARSE_DIRT, 2));
       assertRejected(helper, ticket, "Changed input key");
@@ -167,24 +168,18 @@ public final class RecipeEnergyPreparationGameTests {
    * notification.
    */
   private static final class ConfigurableEnergyPort extends ResourcePortComponent {
-    private LongEnergyBuffer configured;
+    private EnergyStorageComponent configured;
 
     private ConfigurableEnergyPort(MachinePortBlockEntity port, BlockState state) {
       super(port, state);
     }
 
     private void configure(long capacity, long transfer) {
-      configured = new LongEnergyBuffer(
-          capacity,
-          transfer,
-          true,
-          () -> ((ServerLevel) owner().getLevel()).getGameTime(),
-          () -> {
-          });
+      configured = new EnergyStorageComponent(owner(), "energy_probe", capacity, transfer, StorageAccess.INPUT);
     }
 
     @Override
-    public LongEnergyBuffer energy() {
+    public EnergyStorageComponent energy() {
       return configured == null ? super.energy() : configured;
     }
   }

@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -302,7 +303,7 @@ public final class StartupFluidBudgetGameTests {
     checked(helper, () -> {
       var fixture = build(helper, false);
       int full = ROWS * 8;
-      fixture.feed().resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, full));
+      setFluid(fixture.feed().resources(), new FluidStack(Fluids.WATER, full));
       var source = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
       var recipe = MachineRecipeCompiler
           .compile(RecipeTestDefinitions.decode(declaration(false), helper.getLevel().registryAccess()));
@@ -340,7 +341,7 @@ public final class StartupFluidBudgetGameTests {
                 && progress.debits().stream().mapToInt(debit -> debit.amount().getAmount()).sum() == sampled(8)
                 && progress.debits().stream().allMatch(debit -> debit.port().identity() == fixture.feed()),
             "The completed physical reservation differs from the original sampled/exact selected demand");
-        fixture.feed().resources().fluidTank().setFluid(namedWater(full));
+        setFluid(fixture.feed().resources(), namedWater(full));
         var replaced = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
         var invalid = planning.advance(replaced, 0);
         helper.assertTrue(
@@ -559,13 +560,13 @@ public final class StartupFluidBudgetGameTests {
                       0,
                       new UpgradeSnapshot(0, count, 1, 1, 1, 1, 1, 1))));
         }
-        fixture.named().resources().fluidTank().setFluid(namedWater(SENTINEL));
-        fixture.other().resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, SENTINEL));
+        setFluid(fixture.named().resources(), namedWater(SENTINEL));
+        setFluid(fixture.other().resources(), new FluidStack(Fluids.WATER, SENTINEL));
         fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD, count));
         int full = ROWS * instances * count;
         int debit = sampled(instances) * count;
         helper.assertTrue(debit > 0 && debit < full, "The INPUT stream must distinguish full supply and sampled debit");
-        fixture.feed().resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, shortage ? debit : full));
+        setFluid(fixture.feed().resources(), new FluidStack(Fluids.WATER, shortage ? debit : full));
         if (shortage) {
           verifyShortage(helper, fixture, full, debit, 0);
         } else {
@@ -582,7 +583,7 @@ public final class StartupFluidBudgetGameTests {
       if (visits < 7) {
         verifyShortage(helper, fixture, full, debit, visits + 1);
       } else {
-        fixture.feed().resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, full));
+        setFluid(fixture.feed().resources(), new FluidStack(Fluids.WATER, full));
         pollCaller(helper, fixture, 1, 1, full, debit, 0);
       }
     }));
@@ -786,8 +787,8 @@ public final class StartupFluidBudgetGameTests {
     } else {
       ((MachineControllerBlockEntity) owner).bindMachine(MACHINE);
     }
-    ports.get(3).resources().fluidTank().setFluid(namedWater(SENTINEL));
-    ports.get(4).resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, SENTINEL));
+    setFluid(ports.get(3).resources(), namedWater(SENTINEL));
+    setFluid(ports.get(4).resources(), new FluidStack(Fluids.WATER, SENTINEL));
     settle(helper, owner);
     return new Fixture(owner, ports.get(0), ports.get(1), ports.get(2), ports.get(3), ports.get(4));
   }

@@ -131,7 +131,7 @@ public final class BufferedPlanningGameTests {
       long capacity = outputs.getFirst().recipeBuffer().capacity();
       long before = 0;
       for (int index = 0; index < outputs.size() - 1; index++) {
-        try (var lease = outputs.get(index).recipeBuffer().acquireRecipeBuffer()) {
+        try (var lease = outputs.get(index).recipeBuffer().acquire()) {
           helper.assertTrue(lease.insertExact(capacity), "Fill one real output buffer");
           lease.resolve(true);
         }
@@ -268,7 +268,7 @@ public final class BufferedPlanningGameTests {
       var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipePorts(Set.of());
       var outputs = hatches(source, true);
       for (var hatch : outputs) {
-        try (var lease = hatch.recipeBuffer().acquireRecipeBuffer()) {
+        try (var lease = hatch.recipeBuffer().acquire()) {
           helper.assertTrue(lease.insertExact(hatch.recipeBuffer().capacity()), "Fill each real output buffer");
           lease.resolve(true);
         }
@@ -280,7 +280,7 @@ public final class BufferedPlanningGameTests {
           "The first full output must be observed before the owner yields");
       helper.runAfterDelay(1, () -> {
         var first = firstCandidate(source, true);
-        try (var lease = first.recipeBuffer().acquireRecipeBuffer()) {
+        try (var lease = first.recipeBuffer().acquire()) {
           helper.assertTrue(lease.extractExternalExact(7), "Free only an already observed output");
           lease.resolve(true);
         }
@@ -321,14 +321,14 @@ public final class BufferedPlanningGameTests {
           input.recipeBuffer().capacity(),
           "Fill one input before its turnover tick");
       helper.runAfterDelay(1, () -> {
-        try (var lease = input.recipeBuffer().acquireRecipeBuffer()) {
+        try (var lease = input.recipeBuffer().acquire()) {
           helper.assertTrue(
               lease.extractExact(input.recipeBuffer().capacity())
                   && lease.receiveExternalExact(input.recipeBuffer().capacity()),
               "Restore input stock while exhausting its extraction allowance");
           lease.resolve(true);
         }
-        try (var lease = output.recipeBuffer().acquireRecipeBuffer()) {
+        try (var lease = output.recipeBuffer().acquire()) {
           helper.assertTrue(
               lease.insertExact(output.recipeBuffer().capacity())
                   && lease.extractExternalExact(output.recipeBuffer().capacity()),
@@ -339,7 +339,7 @@ public final class BufferedPlanningGameTests {
         // the preceding tick would otherwise prefill the endpoint under test.
         for (var hatch : outputs) {
           if (hatch != output) {
-            try (var lease = hatch.recipeBuffer().acquireRecipeBuffer()) {
+            try (var lease = hatch.recipeBuffer().acquire()) {
               helper
                   .assertTrue(lease.insertExact(hatch.recipeBuffer().capacity()), "Block the other output candidates");
               lease.resolve(true);

@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.search;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.machine.recipe.search.builtin.RecipeConditionLeafKeys;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
@@ -240,7 +241,7 @@ public final class RecipePublicConditionQueryGameTests {
 
     var hatch = ticket.ports().stream().filter(port -> port.kind() == PortKind.FLUID_INPUT).findFirst().orElseThrow();
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(hatch.position());
-    input.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 1));
+    setFluid(input.resources(), new FluidStack(Fluids.WATER, 1));
     var fresh = RecipeExecutionTicket.capture(ticket.owner()).orElseThrow();
     var refreshed = new RecipeSearchResources(catalog);
     assertSelected(helper, catalog, Map.of(), catalog.captureForRecipe(id("fluid"), fresh, refreshed), "fluid", true);
@@ -338,7 +339,7 @@ public final class RecipePublicConditionQueryGameTests {
     var fluidPort = fresh.ports().stream().filter(value -> value.kind() == PortKind.FLUID_INPUT).findFirst()
         .orElseThrow();
     var fluidInput = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(fluidPort.position());
-    fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 1));
+    setFluid(fluidInput.resources(), new FluidStack(Fluids.WATER, 1));
     var finalTicket = RecipeExecutionTicket.capture(ticket.owner()).orElseThrow();
     assertPhysical(helper, catalog, finalTicket, "cross_or", true);
     helper.assertTrue(

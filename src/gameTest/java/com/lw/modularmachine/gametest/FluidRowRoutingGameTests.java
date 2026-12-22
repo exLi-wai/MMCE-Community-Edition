@@ -13,7 +13,8 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -63,13 +64,13 @@ public final class FluidRowRoutingGameTests {
       ((MachineControllerBlockEntity) level.getBlockEntity(origin)).bindMachine(machine);
     }
     // Enough water overall for two runs, all in the wrong distribution.
-    feed.setFluid(new FluidStack(Fluids.WATER, 200));
+    setFluid(feed, new FluidStack(Fluids.WATER, 200));
     helper.runAfterDelay(40, () -> {
       helper.assertTrue(
-          feed.getFluidAmount() == 200 && product.isEmpty() && untagged.isEmpty(),
+          feed.fluidTank().getFluidAmount() == 200 && product.fluidTank().isEmpty() && untagged.fluidTank().isEmpty(),
           "The machine borrowed the missing coolant from the feed selector");
-      feed.setFluid(new FluidStack(Fluids.WATER, 60));
-      coolant.setFluid(new FluidStack(Fluids.WATER, 140));
+      setFluid(feed, new FluidStack(Fluids.WATER, 60));
+      setFluid(coolant, new FluidStack(Fluids.WATER, 140));
       var sequence = helper.startSequence();
       if (factory) {
         var controller = (FactoryControllerBlockEntity) level.getBlockEntity(origin);
@@ -84,17 +85,17 @@ public final class FluidRowRoutingGameTests {
                     "The first factory start must admit both runs together"));
       }
       sequence.thenWaitUntil(() -> {
-        helper.assertTrue(feed.isEmpty() && coolant.isEmpty(), "Both input rows must be paid in full");
+        helper.assertTrue(feed.fluidTank().isEmpty() && coolant.fluidTank().isEmpty(), "Both input rows must be paid in full");
         helper.assertTrue(
-            product.getFluidAmount() == 26 && untagged.getFluidAmount() == 54,
+            product.fluidTank().getFluidAmount() == 26 && untagged.fluidTank().getFluidAmount() == 54,
             "Completion did not route each frozen row to its own tank");
       }).thenSucceed();
     });
   }
 
-  private static FluidTank port(GameTestHelper helper, BlockPos pos, String block) {
+  private static ResourcePortComponent port(GameTestHelper helper, BlockPos pos, String block) {
     var level = helper.getLevel();
     level.setBlockAndUpdate(pos, MachineRegistries.PORTS.get(block).get().defaultBlockState());
-    return ((MachinePortBlockEntity) level.getBlockEntity(pos)).resources().fluidTank();
+    return ((MachinePortBlockEntity) level.getBlockEntity(pos)).resources();
   }
 }

@@ -51,7 +51,8 @@ final class MekanismChemicalAdapter implements ChemicalPlatform.Adapter {
   @Override
   public long transferAdjacent(ServerLevel level, MachinePortBlockEntity port, BlockPos neighbor, Direction face, long cursor) {
     var peer = level.getCapability(Capabilities.CHEMICAL.block(), neighbor, face.getOpposite());
-    if (peer == null || peer instanceof MekanismPortHandler exposed && exposed.port() == port) {
+    if (peer == null
+        || peer instanceof MekanismPortHandler exposed && exposed.storage() == port.resources().chemicals()) {
       return cursor;
     }
     int tanks = peer.getChemicalTanks();
@@ -64,12 +65,11 @@ final class MekanismChemicalAdapter implements ChemicalPlatform.Adapter {
     var tank = port.resources().chemicalTank();
     var offered = input ? peer.getChemicalInTank(index).copy() : MekanismChemicalStacks.stack(tank.getStack());
     var data = MekanismChemicalStacks.data(offered);
-    long maximum = Math.min(1000L, input ? tank.fill(data, true) : data.amount());
-    if (maximum <= 0 || port.isRemoved() || !port.resources().autoIoEnabled(face)) {
+    long maximum = Math.min(1000L, input ? tank.simulateFill(data) : data.amount());
+    if (maximum <= 0 || port.isRemoved() || !port.resources().configuration().autoIoEnabled(face)) {
       return next;
     }
-    try (var lease = input ? port.resources().acquireChemicalStart(port.resources().resourceRevision()) : port
-        .resources().acquireChemicalOutputStart(port.resources().resourceRevision())) {
+    try (var lease = port.resources().chemicals().acquire(port.resources().resourceRevision(), 0)) {
       if (input) {
         var extracted = peer.extractChemical(index, maximum, Action.EXECUTE);
         if (!extracted.isEmpty()

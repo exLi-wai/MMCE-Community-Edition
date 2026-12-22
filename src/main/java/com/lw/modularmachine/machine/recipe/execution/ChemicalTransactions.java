@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.machine.component.ResourceStartLeases;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
@@ -184,7 +184,7 @@ public final class ChemicalTransactions {
   public static final class Batch implements PreparedRecipeResource {
     private final List<Change> changes;
     private final boolean output;
-    private final List<ResourcePortComponent.ChemicalStartLease> leases = new ArrayList<>();
+    private final List<ResourceStartLeases.ChemicalStartLease> leases = new ArrayList<>();
     private final RecipeResourceTransaction resources = new RecipeResourceTransaction();
     private final RecipeResourceTransaction.Phase chemicals = resources.phase();
 
@@ -212,10 +212,12 @@ public final class ChemicalTransactions {
         if (port.patternInput()) {
           continue;
         }
-        var lease = output ? port.identity().resources().acquireChemicalOutputStart(
-            port.revision(),
-            port.tankIndex()) : port.identity().resources().acquireChemicalStart(port.revision(), port.tankIndex());
-        leases.add(chemicals.enlist(lease, ResourcePortComponent.ChemicalStartLease::resolve));
+        var resources = port.identity().resources();
+        if (resources.kind() != (output ? PortKind.CHEMICAL_OUTPUT : PortKind.CHEMICAL_INPUT)) {
+          throw new IllegalStateException("Stale chemical port role");
+        }
+        var lease = resources.chemicals().acquire(port.revision(), port.tankIndex());
+        leases.add(chemicals.enlist(lease, ResourceStartLeases.ChemicalStartLease::resolve));
         var amount = change.amount();
         boolean accepted = output ? lease.fillExact(amount) : lease.drainExact(amount);
         if (!accepted) {
@@ -233,7 +235,7 @@ public final class ChemicalTransactions {
     public void publish() {
       RecipeResourceTransaction.publishAll(
           leases,
-          ResourcePortComponent.ChemicalStartLease::publish,
+          ResourceStartLeases.ChemicalStartLease::publish,
           notification -> ModularMachine.LOGGER.warn("Committed chemical resource notification failed", notification));
     }
   }

@@ -4,6 +4,7 @@ import com.lw.modularmachine.block.MachineCasingBlock;
 import com.lw.modularmachine.block.MachinePortBlock;
 import com.lw.modularmachine.blockentity.MachineCasingBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;
 import java.util.List;
@@ -190,7 +191,10 @@ final class AssemblyCreativePlacement {
   }
 
   private static List<ItemStack> displacedItems(ServerLevel level, BlockPos position, BlockState before, BlockState after) {
-    if (before.is(after.getBlock()) || !(level.getBlockEntity(position) instanceof MachinePortBlockEntity port)) {
+    if (before.is(after.getBlock())
+        || !(level.getBlockEntity(position) instanceof MachinePortBlockEntity port)
+        || !port.resources().schemaSupported()
+        || port.resources().kind().resource() != ResourceType.ITEM) {
       return List.of();
     }
     var stacks = new ArrayList<ItemStack>();
@@ -198,7 +202,7 @@ final class AssemblyCreativePlacement {
     for (int slot = 0; slot < inventory.getSlots(); slot++) {
       var stack = inventory.getStackInSlot(slot);
       if (!stack.isEmpty()) {
-        stacks.add(stack.copy());
+        stacks.add(stack);
       }
     }
 

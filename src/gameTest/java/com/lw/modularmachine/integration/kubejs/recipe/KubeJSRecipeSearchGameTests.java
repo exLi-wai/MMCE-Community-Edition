@@ -1,5 +1,6 @@
 package com.lw.modularmachine.integration.kubejs.recipe;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
@@ -101,7 +102,7 @@ public final class KubeJSRecipeSearchGameTests {
     input.resources().inventory().setStackInSlot(0, new ItemStack(item));
     var fluidInput = (MachinePortBlockEntity) helper.getLevel()
         .getBlockEntity(owner.structurePosition().offset(0, 1, 1));
-    fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
+    setFluid(fluidInput.resources(), new FluidStack(Fluids.WATER, 100));
     var search = RecipeSearch.begin(owner, catalog)
         .orElseThrow(() -> new IllegalStateException("Search unavailable during " + phase));
     var result = search.advance(128);

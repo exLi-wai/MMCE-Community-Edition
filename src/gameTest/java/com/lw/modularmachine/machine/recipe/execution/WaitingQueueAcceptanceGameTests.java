@@ -198,8 +198,7 @@ public final class WaitingQueueAcceptanceGameTests {
       helper.assertTrue(
           result.status() == RecipePlanner.Status.SELECTED,
           "The16-work owner search is still computing: status=" + result
-              .status() + ", slices=" + slices + ", totalWork=" + search.totalWork() + ", inputs=" + input.resources()
-                  .inventory().serializeNBT(helper.getLevel().registryAccess()) + ", missingRole=" + search
+              .status() + ", slices=" + slices + ", totalWork=" + search.totalWork() + ", inputs=" + input.saveWithoutMetadata(helper.getLevel().registryAccess()) + ", missingRole=" + search
                       .missingResource() + ", contextCurrent=" + search.dependenciesCurrent());
       selected = result.plan().orElseThrow();
       helper.assertTrue(

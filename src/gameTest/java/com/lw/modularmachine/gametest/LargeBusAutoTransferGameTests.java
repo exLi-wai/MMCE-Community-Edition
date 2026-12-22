@@ -37,7 +37,7 @@ public final class LargeBusAutoTransferGameTests {
     target.disconnectOnInsert = true;
     source.inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 64));
     source.inventory().setStackInSlot(1, new ItemStack(Items.DIAMOND, 64));
-    source.setAutoIoEnabled(Direction.EAST, true);
+    source.configuration().setAutoIoEnabled(Direction.EAST, true);
     source.autoTransfer().tick(helper.getLevel(), source.port);
     helper.assertTrue(
         source.inventory().getStackInSlot(0).isEmpty() && target.inventory().getStackInSlot(0).getCount() == 64,
@@ -96,7 +96,7 @@ public final class LargeBusAutoTransferGameTests {
     var fullStack = new ItemStack(Items.DIAMOND, 64);
     helper.assertTrue(handler.insertItem(0, fullStack.copy(), false).isEmpty(), "Failed to prime the Bin");
     source.inventory().setStackInSlot(LAST, fullStack.copy());
-    source.setAutoIoEnabled(Direction.DOWN, true);
+    source.configuration().setAutoIoEnabled(Direction.DOWN, true);
     long start = level.getGameTime();
     helper.startSequence().thenWaitUntil(() -> {
       helper.assertValueEqual(handler.getStackInSlot(0).getCount(), 128, "First delivery to the primed Bin");
@@ -122,7 +122,7 @@ public final class LargeBusAutoTransferGameTests {
     source.variableSlots = true;
     source.inventory().setStackInSlot(LAST - 1, new ItemStack(Items.DIAMOND, 17));
     long start = helper.getLevel().getGameTime();
-    target.setAutoIoEnabled(Direction.WEST, true);
+    target.configuration().setAutoIoEnabled(Direction.WEST, true);
     helper.succeedWhen(() -> {
       var stack = target.inventory().getStackInSlot(0);
       helper.assertTrue(stack.is(Items.DIAMOND) && stack.getCount() == 17, "Waiting for the last stable slot");
@@ -181,7 +181,7 @@ public final class LargeBusAutoTransferGameTests {
     peer.variableSlotsStart = start;
     peer.slotCounts = sizes;
     peer.trackedSlot = trackedSlot;
-    active.setAutoIoEnabled(pull ? Direction.WEST : Direction.EAST, true);
+    active.configuration().setAutoIoEnabled(pull ? Direction.WEST : Direction.EAST, true);
     active.autoTransfer().tick(level, active.port);
     helper.assertValueEqual(peer.firstReportedSize, sizes[0], "First live slot count");
     helper.assertTrue(
@@ -236,7 +236,7 @@ public final class LargeBusAutoTransferGameTests {
     source.inventory().setStackInSlot(LAST, new ItemStack(Items.DIAMOND, 64));
     target.inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 32));
     long start = helper.getLevel().getGameTime();
-    source.setAutoIoEnabled(Direction.EAST, true);
+    source.configuration().setAutoIoEnabled(Direction.EAST, true);
     helper.startSequence().thenWaitUntil(() -> {
       var stack = target.inventory().getStackInSlot(LAST);
       helper.assertTrue(stack.is(Items.DIAMOND) && stack.getCount() == 64, "Waiting for the filtered empty slot");
@@ -270,7 +270,7 @@ public final class LargeBusAutoTransferGameTests {
     target.inventory().setStackInSlot(0, new ItemStack(Items.ENDER_PEARL, 16));
     target.inventory().setStackInSlot(LAST, new ItemStack(Items.ENDER_PEARL, 15));
     long start = helper.getLevel().getGameTime();
-    source.setAutoIoEnabled(Direction.EAST, true);
+    source.configuration().setAutoIoEnabled(Direction.EAST, true);
     helper.startSequence().thenWaitUntil(() -> {
       var last = target.inventory().getStackInSlot(LAST);
       helper
@@ -305,7 +305,7 @@ public final class LargeBusAutoTransferGameTests {
     }
     source.inventory().setStackInSlot(last, new ItemStack(Items.DIAMOND, 64));
     long start = helper.getLevel().getGameTime();
-    source.setAutoIoEnabled(Direction.EAST, true);
+    source.configuration().setAutoIoEnabled(Direction.EAST, true);
     helper.startSequence().thenWaitUntil(() -> {
       var result = target.inventory().getStackInSlot(last);
       helper
@@ -332,7 +332,7 @@ public final class LargeBusAutoTransferGameTests {
       source.inventory().setStackInSlot(slot, new ItemStack(Items.COBBLESTONE, 64 - slot % 2));
     }
     source.inventory().setStackInSlot(LAST, new ItemStack(Items.DIAMOND, 64));
-    source.setAutoIoEnabled(Direction.EAST, true);
+    source.configuration().setAutoIoEnabled(Direction.EAST, true);
     helper.startSequence().thenWaitUntil(() -> {
       var delivery = target.inventory().getStackInSlot(LAST);
       helper.assertTrue(delivery.is(Items.DIAMOND) && delivery.getCount() == 64, "Waiting for tail diamonds");
@@ -375,7 +375,7 @@ public final class LargeBusAutoTransferGameTests {
     }
     source.inventory().setStackInSlot(LAST, new ItemStack(Items.DIAMOND, 64));
     long start = helper.getLevel().getGameTime();
-    source.setAutoIoEnabled(Direction.EAST, true);
+    source.configuration().setAutoIoEnabled(Direction.EAST, true);
     helper.startSequence().thenWaitUntil(() -> {
       var stack = target.inventory().getStackInSlot(0);
       helper.assertTrue(stack.is(Items.DIAMOND) && stack.getCount() == 64, "Waiting for the last source slot");
@@ -403,8 +403,8 @@ public final class LargeBusAutoTransferGameTests {
       changing.inventory().setStackInSlot(slot, new ItemStack(Items.EMERALD, 16));
     }
     stable.inventory().setStackInSlot(0, new ItemStack(Items.GOLD_INGOT, 8));
-    target.setAutoIoEnabled(Direction.DOWN, true);
-    target.setAutoIoEnabled(Direction.EAST, true);
+    target.configuration().setAutoIoEnabled(Direction.DOWN, true);
+    target.configuration().setAutoIoEnabled(Direction.EAST, true);
     target.autoTransfer().tick(helper.getLevel(), target.port);
     helper.assertTrue(changing.inventory().getStackInSlot(0).isEmpty(), "Expected one real extraction");
     for (int slot = 1; slot < 4; slot++) {
@@ -457,7 +457,7 @@ public final class LargeBusAutoTransferGameTests {
     target.inventory().setStackInSlot(LAST, new ItemStack(changeDuringScan ? Items.AMETHYST_SHARD : Items.DIAMOND, 63));
     var active = pull ? target : source;
     long start = helper.getLevel().getGameTime();
-    active.setAutoIoEnabled(pull ? Direction.WEST : Direction.EAST, true);
+    active.configuration().setAutoIoEnabled(pull ? Direction.WEST : Direction.EAST, true);
     var sequence = helper.startSequence();
     if (changeDuringScan) {
       var observedTarget = target;
@@ -513,7 +513,7 @@ public final class LargeBusAutoTransferGameTests {
         (location, state) -> PortTestAccess
             .create(location, state, (port, block) -> new CountingBus(port, block, count)));
     helper.assertTrue(
-        bus.resources().configurePortSettings(0, null, bus.resources().groupRevision()),
+        bus.resources().configuration().configure(0, null, bus.resources().configuration().groupRevision()),
         "Could not isolate the test bus");
     return (CountingBus) bus.resources();
   }

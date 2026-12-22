@@ -35,7 +35,7 @@ public final class MachineResourceScreen extends PortAutoIoScreen<MachineResourc
   @Override
   protected void init() {
     super.init();
-    if (menu.port().resources().canGroupInput()) {
+    if (menu.port().resources().configuration().canGroupInput()) {
       addRenderableWidget(InputGroupWidgets.entry(menu.containerId, leftPos + imageWidth, topPos + 4));
     }
   }

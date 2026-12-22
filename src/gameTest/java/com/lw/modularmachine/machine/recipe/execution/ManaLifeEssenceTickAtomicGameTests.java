@@ -184,7 +184,7 @@ public final class ManaLifeEssenceTickAtomicGameTests {
               && lpIn.recipeBuffer().stored() == 7
               && itemsIn.resources().inventory().getStackInSlot(0).isEmpty(),
           "Keep one-shot start debit separate from tick fees");
-      try (var lease = manaOut.recipeBuffer().acquireRecipeBuffer()) {
+      try (var lease = manaOut.recipeBuffer().acquire()) {
         helper.assertTrue(
             lease.insertExact(manaOut.recipeBuffer().capacity()),
             "Block only the actual Mana output after admission");
@@ -197,11 +197,11 @@ public final class ManaLifeEssenceTickAtomicGameTests {
     }
 
     private void blockLifeEssenceInstead() {
-      try (var lease = lpOut.recipeBuffer().acquireRecipeBuffer()) {
+      try (var lease = lpOut.recipeBuffer().acquire()) {
         helper.assertTrue(lease.insertExact(lpOutputLimit), "Block only the actual LP output");
         lease.resolve(true);
       }
-      try (var lease = manaOut.recipeBuffer().acquireRecipeBuffer()) {
+      try (var lease = manaOut.recipeBuffer().acquire()) {
         helper.assertTrue(
             lease.extractExternalExact(manaOut.recipeBuffer().capacity()),
             "Release the previously blocked Mana output");
@@ -230,7 +230,7 @@ public final class ManaLifeEssenceTickAtomicGameTests {
     }
 
     private void releaseLifeEssence() {
-      try (var lease = lpOut.recipeBuffer().acquireRecipeBuffer()) {
+      try (var lease = lpOut.recipeBuffer().acquire()) {
         helper.assertTrue(lease.extractExternalExact(lpOutputLimit), "Release the actual LP output space");
         lease.resolve(true);
       }

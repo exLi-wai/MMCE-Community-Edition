@@ -29,7 +29,7 @@ public final class HeatHatchGameTests {
     var output = (HeatHatchBlockEntity) level.getBlockEntity(outputPos);
     var input = (HeatHatchBlockEntity) level.getBlockEntity(inputPos);
     helper.assertTrue(output.getTemperature(0) == input.getTemperature(0), "Expected equal ambient temperatures");
-    try (var lease = output.recipeBuffer().acquireRecipeBuffer()) {
+    try (var lease = output.recipeBuffer().acquire()) {
       helper.assertTrue(lease.insertExact(1), "Heat output rejected one milli-heat");
       lease.resolve(true);
     }

@@ -6,7 +6,6 @@ import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.C
 import com.lw.modularmachine.menu.controller.FactoryControllerMenu;
 import com.lw.modularmachine.menu.port.MachineResourceMenu;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.fluids.FluidUtil;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.PacketDistributor;
 import static com.lw.modularmachine.network.machine.MachinePayloads.FactoryThreadActionPayload;
@@ -28,7 +27,7 @@ final class MachinePayloadActions {
       return;
     }
     if (menu.port().resources().kind().resource() == ResourceType.FLUID) {
-      FluidUtil.interactWithFluidHandler(player, payload.hand(), menu.port().resources().fluidTank());
+      menu.port().resources().fluids().interact(player, payload.hand());
     } else if (menu.port().resources().kind().resource() == ResourceType.CHEMICAL) {
       ChemicalPlatform.interact(player, payload.hand(), menu.port());
     } else {

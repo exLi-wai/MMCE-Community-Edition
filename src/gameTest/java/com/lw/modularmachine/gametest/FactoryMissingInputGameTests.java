@@ -1,5 +1,6 @@
 package com.lw.modularmachine.gametest;
 
+import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
@@ -138,7 +139,7 @@ public final class FactoryMissingInputGameTests {
                 0,
                 UpgradeSnapshot.identity(0))));
     helper.assertTrue(
-        input.resources().configureInputGroup(1, input.resources().groupRevision()),
+        input.resources().configuration().configureInputGroup(1, input.resources().configuration().groupRevision()),
         "Failed to configure the grouped route");
     var named = new ItemStack(Items.DIRT);
     named.set(DataComponents.CUSTOM_NAME, Component.literal("wrong components"));
@@ -189,7 +190,7 @@ public final class FactoryMissingInputGameTests {
           factory.scheduler().waitingAges().getOrDefault(THREAD, 0) == age[0],
           "Unchanged physical inputs restarted the catalog search");
       long revision = input.resources().resourceRevision();
-      input.resources().inventory().getStackInSlot(0).remove(DataComponents.CUSTOM_NAME);
+      menuSlots(input.resources()).getStackInSlot(0).remove(DataComponents.CUSTOM_NAME);
       helper.assertTrue(
           input.resources().resourceRevision() == revision,
           "The component edit unexpectedly notified the controller");
@@ -227,7 +228,7 @@ public final class FactoryMissingInputGameTests {
     helper.assertTrue(
         miss.advance(catalog, now, 2, Long.MAX_VALUE) == RecipeInputMiss.Status.PENDING,
         "Two work units completed a multi-slot, grouped probe");
-    var live = input.resources().inventory().getStackInSlot(0);
+    var live = menuSlots(input.resources()).getStackInSlot(0);
     var name = live.remove(DataComponents.CUSTOM_NAME);
     try {
       var status = RecipeInputMiss.Status.PENDING;

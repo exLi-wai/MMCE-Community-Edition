@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
@@ -309,7 +310,7 @@ public final class ParallelCapacityBudgetGameTests {
       helper.assertTrue(
           plan.prepareParallel(definition, 8, 1) < 0,
           "The stamp fixture did not leave capacity preparation pending");
-      fixture.fluids().getFirst().resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 2));
+      setFluid(fixture.fluids().getFirst().resources(), new FluidStack(Fluids.WATER, 2));
       var changed = image(fixture);
       boolean rejected = false;
       try {
@@ -520,10 +521,10 @@ public final class ParallelCapacityBudgetGameTests {
     var input = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
     var output = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
     input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 8));
-    fluids.get(0).resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 3));
-    fluids.get(1).resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 4));
-    fluids.get(2).resources().fluidTank().setFluid(namedWater(9));
-    fluids.get(3).resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
+    setFluid(fluids.get(0).resources(), new FluidStack(Fluids.WATER, 3));
+    setFluid(fluids.get(1).resources(), new FluidStack(Fluids.WATER, 4));
+    setFluid(fluids.get(2).resources(), namedWater(9));
+    setFluid(fluids.get(3).resources(), new FluidStack(Fluids.WATER, 100));
     helper.runAfterDelay(2, () -> {
       for (int visit = 0; visit < 200 && RecipeExecutionTicket.capture(owner).isEmpty(); visit++) {
         StructureService.advance(level, 512, 64, 50_000_000L);

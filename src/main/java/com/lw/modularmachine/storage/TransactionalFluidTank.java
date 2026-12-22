@@ -16,7 +16,13 @@ public final class TransactionalFluidTank extends FluidTank {
   private Lease active;
 
   public TransactionalFluidTank(int capacity, Runnable threadCheck, Runnable beforeWrite, Runnable changed) {
+    this(capacity, threadCheck, beforeWrite, changed, FluidStack.EMPTY);
+  }
+
+  /** Detached full-load contents may exceed a reduced capacity. */
+  public TransactionalFluidTank(int capacity, Runnable threadCheck, Runnable beforeWrite, Runnable changed, FluidStack initial) {
     super(capacity);
+    fluid = initial.copy();
     this.threadCheck = threadCheck;
     this.beforeWrite = beforeWrite;
     this.changed = changed;
@@ -208,7 +214,7 @@ public final class TransactionalFluidTank extends FluidTank {
           || prepared.getAmount() > Math.max(capacity, before.getAmount())) {
         throw new IllegalStateException("Invalid prepared fluid replacement");
       }
-      fluid = prepared;
+      fluid = prepared.copy();
       modified = true;
     }
 

@@ -42,7 +42,7 @@ final class MekanismChemicalContainers {
         || !current(port)
         || !port.resources().schemaSupported()
         || port.resources().kind().resource() != ResourceType.CHEMICAL
-        || port.resources().chemicalStartInProgress()
+        || port.resources().resourceTransactionInProgress()
         || player.distanceToSqr(Vec3.atCenterOf(port.getBlockPos())) > 64) {
       return false;
     }
@@ -65,7 +65,7 @@ final class MekanismChemicalContainers {
       if (contained.isEmpty()) {
         continue;
       }
-      long accepted = port.resources().chemicalTank().fill(MekanismChemicalStacks.data(contained), true);
+      long accepted = port.resources().chemicalTank().simulateFill(MekanismChemicalStacks.data(contained));
       if (accepted == 0) {
         continue;
       }
@@ -104,8 +104,7 @@ final class MekanismChemicalContainers {
         || prepared.getCount() != 1) {
       return false;
     }
-    var lease = port.resources().kind().isInput() ? port.resources().acquireChemicalStart(revision) : port.resources()
-        .acquireChemicalOutputStart(revision);
+    var lease = port.resources().chemicals().acquire(revision, 0);
     boolean committed = false;
     try {
       if (!(intoPort ? lease.fillExact(transfer) : lease.drainExact(transfer))) {

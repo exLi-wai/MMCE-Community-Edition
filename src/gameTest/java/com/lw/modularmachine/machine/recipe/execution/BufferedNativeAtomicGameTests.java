@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.breakinblocks.neovitae.api.soul.AnimaTicket;
 import com.breakinblocks.neovitae.common.datacomponent.Anima;
@@ -265,7 +266,7 @@ public final class BufferedNativeAtomicGameTests {
       bufferOutput = kind.output == null ? null : (RecipeBufferComponent.Host) level
           .getBlockEntity(origin.offset(2, 1, 1));
       lifeEssence = kind == BufferKind.LIFE_ESSENCE ? new LifeEssenceAccounts(helper, bufferInput, bufferOutput) : null;
-      outputLimit = bufferOutput == null ? 0 : bufferOutput.recipeBuffer().recipeBufferSnapshot(true).amount();
+      outputLimit = bufferOutput == null ? 0 : bufferOutput.recipeBuffer().snapshot(true).amount();
       helper.assertTrue(
           bufferOutput == null || outputLimit >= 9,
           "The real orb or hatch limit must admit one complete external output");
@@ -293,7 +294,7 @@ public final class BufferedNativeAtomicGameTests {
     private void startWithStaleBufferAndRetry() {
       unchangedExternalAccounts();
       input.resources().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
-      fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 5));
+      setFluid(fluidInput.resources(), new FluidStack(Fluids.WATER, 5));
       helper.assertValueEqual(
           energy.resources().energy().receiveEnergy(12, false),
           12,
@@ -313,7 +314,7 @@ public final class BufferedNativeAtomicGameTests {
       }
       try (var search = search()) {
         var stale = selected(search);
-        try (var lease = bufferInput.recipeBuffer().acquireRecipeBuffer()) {
+        try (var lease = bufferInput.recipeBuffer().acquire()) {
           helper
               .assertTrue(lease.extractExact(1), "Change the actual external resource after search selected its plan");
           lease.resolve(true);
@@ -366,7 +367,7 @@ public final class BufferedNativeAtomicGameTests {
         restoreLocalAura(retainedInput);
       }
       if (blockedBuffer) {
-        try (var lease = bufferOutput.recipeBuffer().acquireRecipeBuffer()) {
+        try (var lease = bufferOutput.recipeBuffer().acquire()) {
           helper.assertTrue(
               lease.insertExact(outputLimit),
               "Block the actual orb-limited buffered output only after admission");
@@ -492,7 +493,7 @@ public final class BufferedNativeAtomicGameTests {
 
     private void releaseOutput() {
       if (blockedBuffer) {
-        try (var lease = bufferOutput.recipeBuffer().acquireRecipeBuffer()) {
+        try (var lease = bufferOutput.recipeBuffer().acquire()) {
           helper.assertTrue(lease.extractExternalExact(outputLimit), "Free the actual external output buffer");
           lease.resolve(true);
         }
@@ -578,11 +579,11 @@ public final class BufferedNativeAtomicGameTests {
       installOrb(helper, inputHatch, inputOrb);
       installOrb(helper, outputHatch, outputOrb);
       helper.assertValueEqual(
-          inputHatch.recipeBuffer().recipeBufferSnapshot(true).amount(),
+          inputHatch.recipeBuffer().snapshot(true).amount(),
           (long) inputItem.getAnimaCapacity(inputOrb) / 10,
           "The input buffer must use the actual bound orb capacity divided by ten");
       helper.assertValueEqual(
-          outputHatch.recipeBuffer().recipeBufferSnapshot(true).amount(),
+          outputHatch.recipeBuffer().snapshot(true).amount(),
           (long) outputCapacity,
           "The output buffer must use the actual bound orb capacity");
       unchanged(helper);

@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.blockentity.astralsorcery.StarlightComponent;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
@@ -184,7 +185,7 @@ public final class EnvironmentNativeAtomicGameTests {
       try {
         for (var owner : owners) {
           owner.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
-          owner.fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 5));
+          setFluid(owner.fluidInput.resources(), new FluidStack(Fluids.WATER, 5));
           helper.assertValueEqual(
               owner.energy.resources().energy().receiveEnergy(12, false),
               12,

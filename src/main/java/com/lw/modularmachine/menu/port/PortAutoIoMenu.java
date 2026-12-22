@@ -1,6 +1,5 @@
 package com.lw.modularmachine.menu.port;
 
-import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,7 +35,7 @@ public interface PortAutoIoMenu {
   }
 
   default boolean canConfigureAutoIo() {
-    return port().resources().canConfigureAutoIo() && port().resources().schemaSupported();
+    return port().resources().configuration().canConfigureAutoIo() && port().resources().schemaSupported();
   }
 
   static int button(Direction face, boolean enabled, int sequence) {
@@ -55,7 +54,8 @@ public interface PortAutoIoMenu {
     }
     faceSettings().acknowledgement = code >>> 4;
     return mayEditAutoIo()
-        && port().resources().setAutoIoEnabled(Direction.from3DDataValue(action / 2), (action & 1) != 0);
+        && port().resources().configuration()
+            .setAutoIoEnabled(Direction.from3DDataValue(action / 2), (action & 1) != 0);
   }
 
   final class FaceSettings extends DataSlot {
@@ -74,14 +74,8 @@ public interface PortAutoIoMenu {
       if (!(viewer instanceof ServerPlayer player)) {
         return clientValue;
       }
-      boolean editable = port.resources().canConfigureAutoIo()
-          && port.resources().schemaSupported()
-          && !port.isRemoved()
-          && !player.isSpectator()
-          && player.mayBuild()
-          && PlayerInventorySlots.withinReach(player, port)
-          && player.serverLevel().mayInteract(player, port.getBlockPos());
-      return acknowledgement << 7 | (editable ? 64 : 0) | port.resources().autoIoMask();
+      boolean editable = port.resources().configuration().canConfigureAutoIo() && port.mayConfigure(player);
+      return acknowledgement << 7 | (editable ? 64 : 0) | port.resources().configuration().autoIoMask();
     }
 
     @Override

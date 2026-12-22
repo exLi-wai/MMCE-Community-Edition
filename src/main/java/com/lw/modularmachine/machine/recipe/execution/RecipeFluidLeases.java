@@ -1,6 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.machine.component.ResourceStartLeases;
+import com.lw.modularmachine.machine.component.PortKind;
 
 /**
  * Internal main-thread lease bridge for resource participants in subpackages.
@@ -11,15 +12,21 @@ public final class RecipeFluidLeases {
   private RecipeFluidLeases() {
   }
 
-  public static ResourcePortComponent.FluidStartLease acquire(RecipePortSnapshot port) {
+  public static ResourceStartLeases.FluidStartLease acquire(RecipePortSnapshot port) {
+    return acquire(port, port.kind());
+  }
+
+  static ResourceStartLeases.FluidStartLease acquire(RecipePortSnapshot port, PortKind expected) {
+    if (expected != PortKind.FLUID_INPUT && expected != PortKind.FLUID_OUTPUT) {
+      throw new IllegalArgumentException("Expected a fluid port");
+    }
     if (port.patternInput()) {
       throw new IllegalArgumentException("Pattern fluids use their receipt transaction");
     }
-
-    return switch (port.kind()) {
-      case FLUID_INPUT -> port.identity().resources().acquireFluidStart(port.revision(), port.tankIndex());
-      case FLUID_OUTPUT -> port.identity().resources().acquireFluidOutputStart(port.revision(), port.tankIndex());
-      default -> throw new IllegalArgumentException("Fluid leases require a fluid input or output port");
-    };
+    var resources = port.identity().resources();
+    if (port.kind() != expected || resources.kind() != expected) {
+      throw new IllegalStateException("Stale fluid port role");
+    }
+    return resources.fluids().acquire(port.revision(), port.tankIndex());
   }
 }

@@ -91,7 +91,7 @@ public final class HeatHatchBlockEntity extends MMBaseBlockEntity implements Mac
     if (!adding && !input) {
       return buffer.extract(amount);
     }
-    try (var lease = buffer.acquireRecipeBuffer()) {
+    try (var lease = buffer.acquire()) {
       if (!(adding ? lease.insertExact(amount) : lease.extractExact(amount))) {
         return 0;
       }

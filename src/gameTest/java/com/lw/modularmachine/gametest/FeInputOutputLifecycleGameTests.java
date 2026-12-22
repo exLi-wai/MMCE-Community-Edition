@@ -1,5 +1,6 @@
 package com.lw.modularmachine.gametest;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.restoreEnergy;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
@@ -154,9 +155,8 @@ public final class FeInputOutputLifecycleGameTests {
               var origin = ready.getBlockPos();
               var input = port(helper, origin.offset(-1, 1, 1));
               var output = port(helper, origin.offset(1, -1, 1));
-              input.resources().energy().loadPreservingExcess(100);
-              output.resources().energy()
-                  .loadPreservingExcess(blockOutput ? output.resources().energy().capacity() : 0);
+              restoreEnergy(input, 100);
+              restoreEnergy(output, blockOutput ? output.resources().energy().capacity() : 0);
               var catalog = MachineRecipeService.catalogFor(ready).orElseThrow();
               var search = RecipeSearch.begin(ready, catalog, Set.of(RECIPE.toString())).orElseThrow();
               var result = search.advance(10_000);

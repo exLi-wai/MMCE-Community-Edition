@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.google.gson.JsonParser;
@@ -290,7 +291,7 @@ public final class RecipeAllocationFailureGameTests {
           "One recheck work exposed an unfinished proof as a search result");
       expectSameError(helper, search, failure);
 
-      port(helper, fixture.ticket(), PortKind.ENERGY_INPUT).resources().energy().load(123);
+      port(helper, fixture.ticket(), PortKind.ENERGY_INPUT).resources().energy().receiveEnergy(123, false);
       helper.assertTrue(search.dependenciesCurrent(), "FE stock invalidated a retained fixed-demand error");
       expectSameError(helper, search, failure);
       port(helper, fixture.ticket(), PortKind.ITEM_OUTPUT).resources().inventory()
@@ -331,7 +332,7 @@ public final class RecipeAllocationFailureGameTests {
     withToolFixture(helper, false, fixture -> {
       var search = retain(helper, fixture);
       long revision = fixture.input().resources().resourceRevision();
-      fixture.input().resources().inventory().getStackInSlot(0)
+      menuSlots(fixture.input().resources()).getStackInSlot(0)
           .set(DataComponents.CUSTOM_NAME, Component.literal("changed tool"));
       helper.assertTrue(
           fixture.input().resources().resourceRevision() == revision,
@@ -424,7 +425,7 @@ public final class RecipeAllocationFailureGameTests {
       long now = helper.getLevel().getGameTime();
       boolean errorObserved = false;
       for (int visit = 0; visit < 8; visit++) {
-        port(helper, fixture.ticket(), PortKind.ENERGY_INPUT).resources().energy().load(visit + 1);
+        port(helper, fixture.ticket(), PortKind.ENERGY_INPUT).resources().energy().receiveEnergy(1, false);
         coordinator.wakeIdleRetry(now + visit * 100);
         coordinator.advance(now + visit * 100, visit);
         helper.assertTrue(
@@ -532,7 +533,7 @@ public final class RecipeAllocationFailureGameTests {
       var metrics = new ControllerMetrics();
       for (int visit = 0; visit < 8; visit++) {
         now[0] += 100;
-        port(helper, fixture.ticket(), PortKind.ENERGY_INPUT).resources().energy().load(visit + 1);
+        port(helper, fixture.ticket(), PortKind.ENERGY_INPUT).resources().energy().receiveEnergy(1, false);
         coordinator.wakeRetries();
         coordinator.advance(fixture.catalog(), metrics, visit);
         helper.assertTrue(

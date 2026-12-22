@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.machine.component.ResourceStartLeases;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
@@ -81,7 +81,7 @@ public final class TriggeredItemExecution {
     private final List<Debit> debits;
     private final List<Change> changes;
     private final RecipeResourceTransaction transaction = new RecipeResourceTransaction();
-    private final List<ResourcePortComponent.ItemStartLease> leases = new ArrayList<>();
+    private final List<ResourceStartLeases.ItemStartLease> leases = new ArrayList<>();
 
     Batch(RecipeExecutionTicket output, List<RecipeExecutionTicket> proofs, List<Debit> debits, List<Change> changes) {
       this.output = output;
@@ -109,8 +109,8 @@ public final class TriggeredItemExecution {
       var phase = transaction.phase();
       for (var change : changes) {
         var lease = phase.enlist(
-            change.port().identity().resources().acquireItemStart(change.port().revision()),
-            ResourcePortComponent.ItemStartLease::resolve);
+            change.port().identity().resources().items().acquire(change.port().revision()),
+            ResourceStartLeases.ItemStartLease::resolve);
         leases.add(lease);
         lease.replacePrepared(change.items());
       }
@@ -125,7 +125,7 @@ public final class TriggeredItemExecution {
     public void publish() {
       RecipeResourceTransaction.publishAll(
           leases,
-          ResourcePortComponent.ItemStartLease::publish,
+          ResourceStartLeases.ItemStartLease::publish,
           error -> ModularMachine.LOGGER.warn("Committed trigger item notification failed", error));
     }
   }

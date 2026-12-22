@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.restoreEnergy;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.registry.MachineRegistries;
 import net.minecraft.core.BlockPos;
@@ -19,15 +20,16 @@ public final class EnergyDebitGameTest {
     var unlabelled = hatch(helper, 3, "energy_input_hatch_normal");
     var output = hatch(helper, 4, "energy_output_hatch_normal");
     var energy = throttled.resources().energy();
-    energy.loadPreservingExcess(Long.MAX_VALUE);
-    try (var lease = energy.acquire()) {
+    restoreEnergy(throttled, Long.MAX_VALUE);
+    try (var lease = energy.acquire(energy.revision())) {
       helper
           .assertTrue(lease.extractExact(energy.transferLimit() - 30), "Could not reserve the initial tick throughput");
       lease.resolve(true);
+      lease.publish();
     }
-    second.resources().energy().load(25);
-    unlabelled.resources().energy().load(100);
-    output.resources().energy().load(100);
+    restoreEnergy(second, 25);
+    restoreEnergy(unlabelled, 100);
+    restoreEnergy(output, 100);
     var firstPort = snapshot(throttled, "line");
     var otherPort = snapshot(unlabelled, "");
     var outputPort = snapshot(output, "line");
@@ -42,7 +44,7 @@ public final class EnergyDebitGameTest {
         "Fee did not split 30 + 20 in capture order");
     var plain = new EnergyTickPlanning.InputAllocation("", 50);
     helper.assertTrue(take(plain, firstPort) == 0 && take(plain, otherPort) == 50, "Empty selector leaked");
-    second.resources().energy().load(19);
+    restoreEnergy(second, 19);
     var shortage = new EnergyTickPlanning.InputAllocation("line", 50);
     helper.assertTrue(
         take(shortage, firstPort) == 30

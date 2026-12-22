@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.machine.component.PortMenuFixtures.resizeFluidTank;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
@@ -50,15 +52,15 @@ public final class RecipePreparationContextGameTests {
     var fluidInput = port(helper, controller, "fluid_in");
     var fluidOutput = port(helper, controller, "fluid_out");
     input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
-    fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
+    setFluid(fluidInput.resources(), new FluidStack(Fluids.WATER, 100));
     var original = RecipeExecutionTicket.capture(controller).orElseThrow();
     var scoped = original.forRecipePorts(roles(original));
     var changed = new ItemStack(Items.GOLD_INGOT, 7);
     changed.set(DataComponents.CUSTOM_NAME, Component.literal("fresh key"));
     input.resources().inventory().setStackInSlot(0, changed);
     output.resources().inventory().setStackInSlot(0, new ItemStack(Items.STONE, 64));
-    fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.LAVA, 37));
-    fluidOutput.resources().fluidTank().setCapacity(fluidOutput.resources().fluidTank().getCapacity() - 1);
+    setFluid(fluidInput.resources(), new FluidStack(Fluids.LAVA, 37));
+    resizeFluidTank(fluidOutput.resources(), fluidOutput.resources().fluidTank().getCapacity() - 1);
     port(helper, controller, "energy_in").resources().energy().receiveEnergy(128, false);
 
     helper.assertTrue(
@@ -91,9 +93,9 @@ public final class RecipePreparationContextGameTests {
     var input = port(helper, controller, "item_in");
     var original = RecipeExecutionTicket.capture(controller).orElseThrow();
     var scoped = original.forRecipePorts(roles(original));
-    int originalGroup = input.resources().inputGroup();
+    int originalGroup = input.resources().configuration().inputGroup();
     helper.assertTrue(
-        input.resources().configureInputGroup(4, input.resources().groupRevision()),
+        input.resources().configuration().configureInputGroup(4, input.resources().configuration().groupRevision()),
         "Cannot change input group");
     helper.assertTrue(
         !original.searchContextCurrent()
@@ -101,7 +103,8 @@ public final class RecipePreparationContextGameTests {
             && scoped.refreshForResourcePreparation().isEmpty(),
         "An input-group generation change retained the old context");
     helper.assertTrue(
-        input.resources().configureInputGroup(originalGroup, input.resources().groupRevision()),
+        input.resources().configuration()
+            .configureInputGroup(originalGroup, input.resources().configuration().groupRevision()),
         "Cannot restore input group");
     var replacementProof = RecipeExecutionTicket.capture(controller).orElseThrow();
     var output = port(helper, controller, "item_out");

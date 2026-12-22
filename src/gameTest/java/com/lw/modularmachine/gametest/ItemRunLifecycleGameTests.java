@@ -1,5 +1,6 @@
 package com.lw.modularmachine.gametest;
 
+import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.google.gson.JsonParser;
@@ -531,7 +532,7 @@ public final class ItemRunLifecycleGameTests {
           "Shared output duplicated capacity, lost a buffer, or restarted output planning on input changes");
       aInput.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
       bInput.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
-      output.resources().inventory().extractItem(0, 1, false);
+      menuSlots(output.resources()).extractItem(0, 1, false);
       after(h, 40, () -> {
         h.assertTrue(
             a.runningRecipe().isEmpty() && b.runningRecipe().isEmpty() && count(output, Items.IRON_INGOT) == 64,

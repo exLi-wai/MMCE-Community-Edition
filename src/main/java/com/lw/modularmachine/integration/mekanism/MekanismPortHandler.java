@@ -1,67 +1,52 @@
 package com.lw.modularmachine.integration.mekanism;
 
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.component.ChemicalStorageComponent;
 import mekanism.api.Action;
 import mekanism.api.chemical.ChemicalStack;
 import mekanism.api.chemical.IChemicalHandler;
 
 /**
- * Physical Chemical capability; mutations use the port's existing guarded
- * storage.
+ * Optional chemical capability over the same indexed storage used by
+ * transactions.
  */
-record MekanismPortHandler(MachinePortBlockEntity port) implements IChemicalHandler {
+record MekanismPortHandler(ChemicalStorageComponent storage) implements IChemicalHandler {
   @Override
   public int getChemicalTanks() {
-    return port.resources().autoTransferBusy() ? 0 : 1;
+    return storage.exposedTanks();
   }
 
   @Override
   public ChemicalStack getChemicalInTank(int tank) {
-    return tank == 0
-        && port.resources().schemaSupported()
-        && !port.resources().autoTransferBusy() ? MekanismChemicalStacks
-            .stack(port.resources().chemicalTank().getStack()) : ChemicalStack.EMPTY;
+    return tank >= 0 && tank < getChemicalTanks() ? MekanismChemicalStacks
+        .stack(storage.tank(tank).getStack()) : ChemicalStack.EMPTY;
   }
 
   @Override
   public void setChemicalInTank(int tank, ChemicalStack stack) {
-    throw new UnsupportedOperationException("Chemical hatch capabilities require insert/extract operations");
+    throw new UnsupportedOperationException("Chemical capabilities require insert/extract operations");
   }
 
   @Override
   public long getChemicalTankCapacity(int tank) {
-    return tank == 0 && !port.resources().autoTransferBusy() ? port.resources().chemicalTank().getCapacity() : 0;
+    return tank >= 0 && tank < getChemicalTanks() ? storage.tank(tank).getCapacity() : 0;
   }
 
   @Override
   public boolean isValid(int tank, ChemicalStack stack) {
-    return tank == 0
-        && port.resources().schemaSupported()
-        && !port.resources().autoTransferBusy()
-        && port.resources().kind().isInput()
-        && !stack.isEmpty();
+    return storage.acceptsInput(tank) && !stack.isEmpty();
   }
 
   @Override
   public ChemicalStack insertChemical(int tank, ChemicalStack resource, Action action) {
-    if (!isValid(tank, resource) || !MekanismChemicalContainers.current(port)) {
+    if (!isValid(tank, resource)) {
       return resource;
     }
-    long accepted = port.resources().chemicalTank().fill(MekanismChemicalStacks.data(resource), action.simulate());
-
+    long accepted = storage.insert(tank, MekanismChemicalStacks.data(resource), action.simulate());
     return accepted == 0 ? resource : resource.copyWithAmount(resource.getAmount() - accepted);
   }
 
   @Override
   public ChemicalStack extractChemical(int tank, long amount, Action action) {
-    if (tank != 0
-        || port.resources().kind().isInput()
-        || !port.resources().schemaSupported()
-        || port.resources().autoTransferBusy()
-        || !MekanismChemicalContainers.current(port)) {
-      return ChemicalStack.EMPTY;
-    }
-
-    return MekanismChemicalStacks.stack(port.resources().chemicalTank().drain(amount, action.simulate()));
+    return MekanismChemicalStacks.stack(storage.extract(tank, amount, action.simulate()));
   }
 }

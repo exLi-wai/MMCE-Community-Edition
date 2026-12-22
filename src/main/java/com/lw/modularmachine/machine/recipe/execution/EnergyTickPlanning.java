@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Set;
 import java.lang.ref.WeakReference;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
@@ -507,11 +506,8 @@ final class EnergyTickPlanning {
         captureUnavailable();
         return true;
       }
-      if (!attachedLevel.hasChunkAt(position)
-          || !(attachedLevel.getBlockEntity(position) instanceof MachinePortBlockEntity port)
-          || !port.resources().schemaSupported()
-          || port.resources().kind() != kind
-          || port.resources().resourceTransactionInProgress()) {
+      var port = PortResourceAccess.loaded(attachedLevel, position, kind);
+      if (port == null || port.resources().resourceTransactionInProgress()) {
         captureUnavailable();
         return true;
       }

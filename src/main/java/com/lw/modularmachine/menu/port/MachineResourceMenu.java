@@ -2,7 +2,6 @@ package com.lw.modularmachine.menu.port;
 
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventoryMenu;
-import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -12,6 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.fluids.FluidStack;
 
 public final class MachineResourceMenu extends PlayerInventoryMenu implements PortAutoIoMenu {
   private final MachinePortBlockEntity port;
@@ -59,7 +59,7 @@ public final class MachineResourceMenu extends PlayerInventoryMenu implements Po
 
   @Override
   public boolean stillValid(Player player) {
-    return !port.isRemoved() && port.resources().schemaSupported() && PlayerInventorySlots.withinReach(player, port);
+    return port.menuValid(player);
   }
 
   @Override
@@ -84,7 +84,7 @@ public final class MachineResourceMenu extends PlayerInventoryMenu implements Po
         && before.amount() == after.amount()
         && before.capacity() == after.capacity()
         && before.transferLimit() == after.transferLimit()
-        && before.fluid().equals(after.fluid())
+        && FluidStack.matches(before.fluid(), after.fluid())
         && before.chemical().equals(after.chemical());
   }
 }

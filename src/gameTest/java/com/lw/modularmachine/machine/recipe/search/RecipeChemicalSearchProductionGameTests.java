@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.search;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setChemical;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
@@ -89,12 +90,12 @@ public final class RecipeChemicalSearchProductionGameTests {
       var outputPosition = ticket.ports().stream().filter(value -> value.kind() == PortKind.CHEMICAL_OUTPUT).findFirst()
           .orElseThrow().position();
       var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(outputPosition);
-      aux.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 7));
-      other.resources().chemicalTank().setStack(new ChemicalStackData(selectedChemical, 10));
+      setChemical(aux.resources(), new ChemicalStackData(HYDROGEN, 7));
+      setChemical(other.resources(), new ChemicalStackData(selectedChemical, 10));
       if (checkRejections) {
         // Both rows fit separately in five units, but their shared tank must pay 2 + 5.
-        aux.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 5));
-        main.resources().chemicalTank().setStack(new ChemicalStackData(selectedChemical, 10));
+        setChemical(aux.resources(), new ChemicalStackData(HYDROGEN, 5));
+        setChemical(main.resources(), new ChemicalStackData(selectedChemical, 10));
         helper.assertTrue(
             search(helper, owner, catalog).status() == RecipePlanner.Status.NO_MATCH,
             "Native and IngredientArray rows reused the same Chemical tank balance");
@@ -104,8 +105,8 @@ public final class RecipeChemicalSearchProductionGameTests {
                 && other.resources().chemicalTank().getAmount() == 10
                 && owner.runningRecipe().isEmpty(),
             "Shared-tank shortage changed physical resources or created a run");
-        aux.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 7));
-        main.resources().chemicalTank().setStack(ChemicalStackData.EMPTY);
+        setChemical(aux.resources(), new ChemicalStackData(HYDROGEN, 7));
+        setChemical(main.resources(), ChemicalStackData.EMPTY);
         helper.assertTrue(
             search(helper, owner, catalog).status() == RecipePlanner.Status.NO_MATCH,
             "Chemical in another selector satisfied the missing main group");
@@ -115,7 +116,7 @@ public final class RecipeChemicalSearchProductionGameTests {
                 && other.resources().chemicalTank().getAmount() == 10
                 && owner.runningRecipe().isEmpty(),
             "Selector mismatch changed physical resources or created a run");
-        main.resources().chemicalTank().setStack(new ChemicalStackData(selectedChemical, 9));
+        setChemical(main.resources(), new ChemicalStackData(selectedChemical, 9));
         helper.assertTrue(
             search(helper, owner, catalog).status() == RecipePlanner.Status.NO_MATCH,
             "Chemical identity anchor bypassed the exact required quantity");
@@ -126,7 +127,7 @@ public final class RecipeChemicalSearchProductionGameTests {
                 && owner.runningRecipe().isEmpty(),
             "Rejected Chemical search changed physical resources or created a run");
       }
-      main.resources().chemicalTank().setStack(new ChemicalStackData(selectedChemical, 10));
+      setChemical(main.resources(), new ChemicalStackData(selectedChemical, 10));
       var captured = RecipeExecutionTicket.captureForSearch(owner).orElseThrow();
       helper.assertTrue(
           captured.ports().stream().anyMatch(

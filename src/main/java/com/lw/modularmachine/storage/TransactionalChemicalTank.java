@@ -17,6 +17,12 @@ public final class TransactionalChemicalTank {
   private Lease active;
 
   public TransactionalChemicalTank(long capacity, Runnable threadCheck, Runnable beforeWrite, Runnable changed) {
+    this(capacity, threadCheck, beforeWrite, changed, ChemicalStackData.EMPTY);
+  }
+
+  /** Detached full-load contents may exceed a reduced capacity. */
+  public TransactionalChemicalTank(long capacity, Runnable threadCheck, Runnable beforeWrite, Runnable changed, ChemicalStackData initial) {
+    stack = Objects.requireNonNull(initial);
     if (capacity < 0) {
       throw new IllegalArgumentException("Negative chemical capacity");
     }

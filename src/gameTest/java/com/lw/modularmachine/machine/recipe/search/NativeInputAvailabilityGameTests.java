@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.recipe.search;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setChemical;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.search.builtin.ChemicalRecipeSearchResource;
 import com.lw.modularmachine.machine.recipe.search.builtin.FluidRecipeSearchResource;
@@ -70,9 +72,9 @@ public final class NativeInputAvailabilityGameTests {
             .getBlockEntity(ports.get(ports.size() - 3).position());
         var named = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(ports.get(ports.size() - 2).position());
         var plain = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(ports.getLast().position());
-        firstNamed.resources().fluidTank().setFluid(water(1, true));
-        named.resources().fluidTank().setFluid(water(2, true));
-        plain.resources().fluidTank().setFluid(water(5, false));
+        setFluid(firstNamed.resources(), water(1, true));
+        setFluid(named.resources(), water(2, true));
+        setFluid(plain.resources(), water(5, false));
 
         var duplicateRows = List.of(fluid(2, true, ""), fluid(2, true, ""), fluid(5, false, ""));
         var duplicate = definition(helper, FLUID_MACHINE, duplicateRows, List.of());
@@ -95,7 +97,7 @@ public final class NativeInputAvailabilityGameTests {
             !fluids.inputsAvailable(List.of(fluid(1, true, "other")), ""),
             "An explicit Fluid selector was satisfied by unmarked storage");
 
-        named.resources().fluidTank().setFluid(water(3, true));
+        setFluid(named.resources(), water(3, true));
         helper.assertTrue(
             !fluids.inputsAvailable(duplicateRows, "") && !captured.available(FLUID_RECIPE.toString(), duplicate),
             "Replenishing a live Fluid hatch rewrote the original captured amount index");
@@ -136,9 +138,9 @@ public final class NativeInputAvailabilityGameTests {
         var otherView = ports.stream().filter(port -> port.selector().equals("other")).findFirst().orElseThrow();
         var feed = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(feedView.position());
         var other = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(otherView.position());
-        firstFeed.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 1));
-        feed.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 2));
-        other.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 9));
+        setChemical(firstFeed.resources(), new ChemicalStackData(HYDROGEN, 1));
+        setChemical(feed.resources(), new ChemicalStackData(HYDROGEN, 2));
+        setChemical(other.resources(), new ChemicalStackData(HYDROGEN, 9));
         var duplicate = definition(
             helper,
             CHEMICAL_MACHINE,
@@ -165,7 +167,7 @@ public final class NativeInputAvailabilityGameTests {
                 && captured.available(CHEMICAL_RECIPE.toString(), bothSelectors),
             "Captured Chemical availability lost an independently sufficient exact selector balance");
 
-        feed.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 3));
+        setChemical(feed.resources(), new ChemicalStackData(HYDROGEN, 3));
         helper.assertTrue(
             !captured.available(CHEMICAL_RECIPE.toString(), duplicate),
             "Replenishing a live Chemical hatch rewrote the original captured amount index");
@@ -203,10 +205,10 @@ public final class NativeInputAvailabilityGameTests {
                 && outputs.stream().allMatch(port -> port.resources().fluidTank().getCapacity() == capacity),
             "The native output fixture requires equal, even hatch capacities");
         for (var port : outputs) {
-          port.resources().fluidTank().setFluid(new FluidStack(Fluids.LAVA, capacity));
+          setFluid(port.resources(), new FluidStack(Fluids.LAVA, capacity));
         }
-        outputs.getFirst().resources().fluidTank().setFluid(FluidStack.EMPTY);
-        outputs.getLast().resources().fluidTank().setFluid(water(capacity / 2, false));
+        setFluid(outputs.getFirst().resources(), FluidStack.EMPTY);
+        setFluid(outputs.getLast().resources(), water(capacity / 2, false));
         var feasible = outputDefinition(
             helper,
             List.of(
@@ -222,10 +224,10 @@ public final class NativeInputAvailabilityGameTests {
         finishOutputPlanning(helper, owner, feasibleCapture, feasible, outputs, RecipeResourcePlanning.Status.READY);
 
         for (var port : outputs) {
-          port.resources().fluidTank().setFluid(new FluidStack(Fluids.LAVA, capacity));
+          setFluid(port.resources(), new FluidStack(Fluids.LAVA, capacity));
         }
-        outputs.getFirst().resources().fluidTank().setFluid(FluidStack.EMPTY);
-        outputs.getLast().resources().fluidTank().setFluid(FluidStack.EMPTY);
+        setFluid(outputs.getFirst().resources(), FluidStack.EMPTY);
+        setFluid(outputs.getLast().resources(), FluidStack.EMPTY);
         int firstAmount = Math.toIntExact(2L * capacity / 3);
         int thirdAmount = Math.toIntExact(2L * capacity - 2L * firstAmount);
         helper.assertTrue(

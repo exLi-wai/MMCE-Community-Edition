@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.search;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.restoreEnergy;
 import com.lw.modularmachine.machine.recipe.search.builtin.EnergyRecipeSearchResource;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
@@ -225,8 +226,8 @@ public final class RecipeEnergyPortSearchGameTests {
     var owner = original.owner();
     var input = port(helper, original, PortKind.ENERGY_INPUT);
     var output = port(helper, original, PortKind.ENERGY_OUTPUT);
-    input.resources().energy().load(0);
-    output.resources().energy().load(output.resources().energy().capacity());
+    restoreEnergy(input, 0);
+    restoreEnergy(output, output.resources().energy().capacity());
     var definition = MachineRecipeCompiler.compile(builder(20, 30).build(helper.getLevel().registryAccess()));
     var catalog = catalog(definition);
     var first = RecipeExecutionTicket.captureForSearch(owner).orElseThrow();
@@ -246,8 +247,8 @@ public final class RecipeEnergyPortSearchGameTests {
         input.resources().energy().extractableNow() == 0 && output.resources().energy().receivableNow() == 0,
         "Fixture did not exercise unavailable live Energy input and output");
 
-    input.resources().energy().load(input.resources().energy().capacity());
-    output.resources().energy().load(0);
+    restoreEnergy(input, input.resources().energy().capacity());
+    restoreEnergy(output, 0);
     long transfer = Math.min(input.resources().energy().transferLimit(), output.resources().energy().transferLimit());
     helper.assertTrue(
         transfer > 0 && input.resources().energy().transferExactTo(output.resources().energy(), transfer),

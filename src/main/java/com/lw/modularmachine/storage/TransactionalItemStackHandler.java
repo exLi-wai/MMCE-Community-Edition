@@ -1,5 +1,6 @@
 package com.lw.modularmachine.storage;
 
+import com.lw.modularmachine.api.component.BlockEntityComponent.PreparedLoad;
 import java.util.Arrays;
 import java.util.BitSet;
 import net.minecraft.core.HolderLookup;
@@ -107,9 +108,13 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
     return writableSlots;
   }
 
+  public boolean bulk() {
+    return slotLimit > 64;
+  }
+
   @Override
   protected int getStackLimit(int slot, ItemStack stack) {
-    return slotLimit > 64 ? getSlotLimit(slot) : super.getStackLimit(slot, stack);
+    return bulk() ? getSlotLimit(slot) : super.getStackLimit(slot, stack);
   }
 
   @Override
@@ -159,7 +164,7 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
   @Override
   public CompoundTag serializeNBT(HolderLookup.Provider registries) {
     readAllowed();
-    if (slotLimit > 64) {
+    if (bulk()) {
       var data = new CompoundTag();
       data.putInt("Size", stacks.size());
       var entries = new ListTag();
@@ -234,6 +239,38 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
     changed.run();
   }
 
+  /** Decode with no live slot callbacks. Missing contents also discard the retained tail. */
+  public PreparedLoad prepareLoad(HolderLookup.Provider registries, @Nullable CompoundTag data, int retainedLimit) {
+    readAllowed();
+    Runnable quiet = () -> {
+    };
+    var staged = new TransactionalItemStackHandler(writableSlots, slotLimit, threadCheck, quiet, quiet);
+    if (data != null) {
+      if (retainedLimit == 0 && data.getInt("Size") != writableSlots) {
+        throw new IllegalArgumentException("Saved item slot count differs");
+      }
+      if (slotLimit == 64) {
+        staged.deserializeConfiguredSlots(registries, data, writableSlots, Math.max(writableSlots, retainedLimit));
+      } else {
+        staged.deserializeNBT(registries, data);
+      }
+    }
+    var counts = observedCounts == null ? null : Arrays.copyOf(observedCounts, staged.stacks.size());
+    boolean wake = false;
+    if (counts != null) {
+      for (int slot = 0; slot < counts.length; slot++) {
+        int count = staged.stacks.get(slot).getCount();
+        wake |= transferAvailable(slot, counts[slot], count);
+        counts[slot] = count;
+      }
+    }
+    return new PreparedLoad(() -> {
+      writeAllowed();
+      stacks = staged.stacks;
+      observedCounts = counts;
+    }, wake ? onTransferAvailable : quiet);
+  }
+
   private void requireRetainedChange(int slot, ItemStack before, ItemStack after) {
     if (slot >= writableSlots
         && !after.isEmpty()
@@ -247,7 +284,7 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
   @Override
   public void deserializeNBT(HolderLookup.Provider registries, CompoundTag data) {
     writeAllowed();
-    if (slotLimit > 64) {
+    if (bulk()) {
       if (data.getInt("Size") != stacks.size() || !data.contains("BulkItems", Tag.TAG_LIST)) {
         throw new IllegalArgumentException("Invalid bulk inventory");
       }
@@ -311,6 +348,10 @@ public final class TransactionalItemStackHandler extends ItemStackHandler {
     int previous = observedCounts[slot];
     int count = stacks.get(slot).getCount();
     observedCounts[slot] = count;
+    return transferAvailable(slot, previous, count);
+  }
+
+  private boolean transferAvailable(int slot, int previous, int count) {
     return watchInputSpace ? slot < writableSlots && count < previous : count > previous;
   }
 

@@ -1,5 +1,6 @@
 package com.lw.modularmachine.gametest;
 
+import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
@@ -52,15 +53,15 @@ public final class AtomicRecipeStartGameTests {
     long before = input.resources().resourceRevision();
     var prepared = NonNullList.withSize(input.resources().inventory().getSlots(), ItemStack.EMPTY);
     prepared.set(0, new ItemStack(Items.DIRT, 1));
-    try (var lease = input.resources().acquireItemStart(before)) {
+    try (var lease = input.resources().items().acquire(before)) {
       lease.replacePrepared(prepared);
     }
     helper.assertTrue(
         input.resources().inventory().getStackInSlot(0).getCount() == 3
             && input.resources().resourceRevision() == before
-            && !input.resources().itemStartInProgress(),
+            && !input.resources().resourceTransactionInProgress(),
         "Aborted lease changed contents/revision or stayed locked");
-    try (var lease = input.resources().acquireItemStart(before)) {
+    try (var lease = input.resources().items().acquire(before)) {
       lease.replacePrepared(prepared);
       lease.resolve(true);
       helper.assertTrue(
@@ -73,26 +74,24 @@ public final class AtomicRecipeStartGameTests {
     helper.assertTrue(
         input.resources().resourceRevision() == before + 1,
         "Repeated publish double-counted resource revision");
+    denied(helper, () -> input.resources().items().acquire(before));
     helper.succeed();
   }
 
   @GameTest(template = "empty16", timeoutTicks = 80)
-  public static void leased_item_inventory_rejects_reentrant_io_resizing_and_deserialization(GameTestHelper helper) {
+  public static void leased_item_inventory_rejects_reentrant_io_and_restore(GameTestHelper helper) {
     var controller = standard(helper);
     var input = port(helper, controller, "item_in");
     input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
-    var saved = input.resources().inventory().serializeNBT(helper.getLevel().registryAccess());
     var full = input.saveWithoutMetadata(helper.getLevel().registryAccess());
-    int size = input.resources().inventory().getSlots();
     long revision = input.resources().resourceRevision();
-    try (var lease = input.resources().acquireItemStart(revision)) {
+    try (var lease = input.resources().items().acquire(revision)) {
       denied(helper, () -> input.resources().inventory().getStackInSlot(0));
       denied(helper, () -> input.resources().inventory().setStackInSlot(0, ItemStack.EMPTY));
-      denied(helper, () -> input.resources().inventory().insertItem(0, new ItemStack(Items.DIRT), false));
-      denied(helper, () -> input.resources().inventory().extractItem(0, 1, false));
-      denied(helper, () -> input.resources().inventory().extractItem(0, 1, true));
-      denied(helper, () -> input.resources().inventory().setSize(size));
-      denied(helper, () -> input.resources().inventory().deserializeNBT(helper.getLevel().registryAccess(), saved));
+      denied(helper, () -> menuSlots(input.resources()).insertItem(0, new ItemStack(Items.DIRT), false));
+      denied(helper, () -> menuSlots(input.resources()).extractItem(0, 1, false));
+      denied(helper, () -> menuSlots(input.resources()).extractItem(0, 1, true));
+      denied(helper, () -> input.resources().items().restore(full, helper.getLevel().registryAccess()));
       denied(helper, () -> input.loadWithComponents(full, helper.getLevel().registryAccess()));
     }
     helper.assertTrue(
@@ -434,8 +433,8 @@ public final class AtomicRecipeStartGameTests {
     long ar = a.resources().resourceRevision(), br = b.resources().resourceRevision();
     int size = a.resources().inventory().getSlots();
     try (var owner = controller.runState().acquireStart();
-        var first = a.resources().acquireItemStart(ar);
-        var second = b.resources().acquireItemStart(br)) {
+        var first = a.resources().items().acquire(ar);
+        var second = b.resources().items().acquire(br)) {
       first.replacePrepared(NonNullList.withSize(size, ItemStack.EMPTY));
       owner.install(run);
       try {
@@ -453,7 +452,7 @@ public final class AtomicRecipeStartGameTests {
             && b.resources().resourceRevision() == br,
         "Aborted cross-bus operation did not restore run and both inventories");
     var plan = plan(controller);
-    try (var peer = b.resources().acquireItemStart(br)) {
+    try (var peer = b.resources().items().acquire(br)) {
       helper.assertTrue(plan.start() == AtomicRecipeStarter.Result.BUSY, "Leased shared bus was not detected");
     }
     helper.assertTrue(

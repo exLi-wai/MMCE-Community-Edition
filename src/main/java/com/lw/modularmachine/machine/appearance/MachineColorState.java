@@ -5,6 +5,7 @@ import com.lw.modularmachine.api.component.MachineColorable;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.HolderLookup;
 import java.util.Objects;
 
 /**
@@ -46,6 +47,16 @@ public final class MachineColorState implements BlockEntityVisualState {
   @Override
   public void save(CompoundTag tag) {
     MachineColorable.save(owner, tag, color);
+  }
+
+  @Override
+  public PreparedLoad prepareLoad(CompoundTag tag, HolderLookup.Provider registries) {
+    boolean hasColor = tag.contains(MachineColorable.COLOR_TAG);
+    int savedColor = MachineColorable.load(tag);
+    return new PreparedLoad(() -> {
+      assigned = hasColor;
+      color = savedColor;
+    });
   }
 
   @Override

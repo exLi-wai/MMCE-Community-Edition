@@ -12,6 +12,7 @@ public final class LongEnergyBuffer implements IEnergyStorage {
   private final long capacity;
   private final long transferLimit;
   private final boolean input;
+  private final boolean output;
   private final LongSupplier clock;
   private final Runnable changed;
   private final Runnable beforeMutation;
@@ -28,12 +29,17 @@ public final class LongEnergyBuffer implements IEnergyStorage {
   }
 
   public LongEnergyBuffer(long capacity, long transferLimit, boolean input, LongSupplier clock, Runnable beforeMutation, Runnable changed) {
+    this(capacity, transferLimit, input, !input, clock, beforeMutation, changed);
+  }
+
+  public LongEnergyBuffer(long capacity, long transferLimit, boolean input, boolean output, LongSupplier clock, Runnable beforeMutation, Runnable changed) {
     if (capacity <= 0 || transferLimit <= 0) {
       throw new IllegalArgumentException("Invalid energy capacity/rate");
     }
     this.capacity = capacity;
     this.transferLimit = transferLimit;
     this.input = input;
+    this.output = output;
     this.clock = clock;
     this.changed = changed;
     this.beforeMutation = beforeMutation;
@@ -100,7 +106,7 @@ public final class LongEnergyBuffer implements IEnergyStorage {
 
   public long extractEnergyLong(long amount, boolean simulate) {
     readAllowed();
-    if (input || amount <= 0) {
+    if (!output || amount <= 0) {
       return 0;
     }
     long accepted = Math.min(amount, extractableNow());
@@ -116,7 +122,7 @@ public final class LongEnergyBuffer implements IEnergyStorage {
 
   public EnergyAmount extractEnergyAmount(EnergyAmount amount, boolean simulate) {
     readAllowed();
-    if (input || amount.isZero()) {
+    if (!output || amount.isZero()) {
       return EnergyAmount.ZERO;
     }
     EnergyAmount accepted = amount.min(extractableAmount());
@@ -133,7 +139,7 @@ public final class LongEnergyBuffer implements IEnergyStorage {
   public boolean transferExactTo(LongEnergyBuffer target, long amount) {
     readAllowed();
     target.readAllowed();
-    if (!input || target.input || target == this || amount <= 0) {
+    if (!input || !target.output || target == this || amount <= 0) {
       return false;
     }
     beforeMutation.run();
@@ -156,7 +162,7 @@ public final class LongEnergyBuffer implements IEnergyStorage {
     readAllowed();
     target.readAllowed();
     return input
-        && !target.input
+        && target.output
         && target != this
         && amount > 0
         && stored >= amount
@@ -294,7 +300,7 @@ public final class LongEnergyBuffer implements IEnergyStorage {
     private boolean extractExact(EnergyAmount amount, boolean inputSide) {
       check();
       EnergyAmount available = storedAmount().min(extractAllowance());
-      if (input != inputSide || amount.isZero() || amount.compareTo(available) > 0) {
+      if (!(inputSide ? input : output) || amount.isZero() || amount.compareTo(available) > 0) {
         return false;
       }
       rollTick();
@@ -324,7 +330,7 @@ public final class LongEnergyBuffer implements IEnergyStorage {
     private boolean insertExact(EnergyAmount amount, boolean inputSide) {
       check();
       EnergyAmount available = freeCapacity().min(receiveAllowance());
-      if (input != inputSide || amount.isZero() || amount.compareTo(available) > 0) {
+      if (!(inputSide ? input : output) || amount.isZero() || amount.compareTo(available) > 0) {
         return false;
       }
       rollTick();
@@ -384,7 +390,7 @@ public final class LongEnergyBuffer implements IEnergyStorage {
   public boolean canExtract() {
     readAllowed();
 
-    return !input;
+    return output;
   }
 
   @Override

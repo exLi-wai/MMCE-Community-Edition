@@ -1,6 +1,9 @@
 package com.lw.modularmachine.registry;
 
 import com.lw.modularmachine.api.component.ResourceType;
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import java.util.function.Function;
+import net.neoforged.neoforge.capabilities.BlockCapability;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 
@@ -9,22 +12,19 @@ public final class MachineCapabilities {
   }
 
   public static void register(RegisterCapabilitiesEvent event) {
-    event.registerBlockEntity(
-        Capabilities.ItemHandler.BLOCK,
-        MachineRegistries.PORT_ENTITY.get(),
-        (port, side) -> port.resources().schemaSupported()
-            && port.resources().kind().resource() == ResourceType.ITEM ? port.resources().itemCapability() : null);
+    registerPort(event, Capabilities.ItemHandler.BLOCK, ResourceType.ITEM, ResourcePortComponent::itemCapability);
+    registerPort(event, Capabilities.FluidHandler.BLOCK, ResourceType.FLUID, ResourcePortComponent::fluids);
+    registerPort(event, Capabilities.EnergyStorage.BLOCK, ResourceType.ENERGY, ResourcePortComponent::energyStorage);
+  }
 
-    event.registerBlockEntity(
-        Capabilities.FluidHandler.BLOCK,
-        MachineRegistries.PORT_ENTITY.get(),
-        (port, side) -> port.resources().schemaSupported()
-            && port.resources().kind().resource() == ResourceType.FLUID ? port.resources().fluidCapability() : null);
-
-    event.registerBlockEntity(
-        Capabilities.EnergyStorage.BLOCK,
-        MachineRegistries.PORT_ENTITY.get(),
-        (port, side) -> port.resources().schemaSupported()
-            && port.resources().kind().resource() == ResourceType.ENERGY ? port.resources().energyCapability() : null);
+  /**
+   * Only ordinary ports expose these capabilities. Optional adapters supply their
+   * protocol view.
+   */
+  public static <T, C> void registerPort(RegisterCapabilitiesEvent event, BlockCapability<T, C> capability, ResourceType resource, Function<ResourcePortComponent, T> view) {
+    event.registerBlockEntity(capability, MachineRegistries.PORT_ENTITY.get(), (port, side) -> {
+      var resources = port.resources();
+      return resources.schemaSupported() && resources.kind().resource() == resource ? view.apply(resources) : null;
+    });
   }
 }

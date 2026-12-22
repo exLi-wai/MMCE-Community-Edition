@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.breakinblocks.neovitae.common.dataattachment.NVDataAttachments;
 import com.breakinblocks.neovitae.common.datacomponent.SpiritusType;
@@ -254,7 +255,7 @@ public final class WillCoverageNativeGameTests {
           "Two actual physical input chunks must exist independently of overlapping hatch coverage");
       first.set(4);
       input.resources().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
-      fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 5));
+      setFluid(fluidInput.resources(), new FluidStack(Fluids.WATER, 5));
       helper.assertValueEqual(
           energy.resources().energy().receiveEnergy(12, false),
           12,

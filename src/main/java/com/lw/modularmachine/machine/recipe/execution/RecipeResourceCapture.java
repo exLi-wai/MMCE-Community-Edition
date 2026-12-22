@@ -5,7 +5,6 @@ import com.lw.modularmachine.machine.network.NetworkPortResource;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.blockentity.SmartInterfaceBlockEntity;
@@ -163,14 +162,11 @@ final class RecipeResourceCapture {
         continue;
       }
       var position = registration.pattern.position(index);
-      if (!positions.add(position)
-          || !level.hasChunkAt(position)
-          || !(level.getBlockEntity(position) instanceof ResourcePortHost port)
-          || !port.resources().schemaSupported()
-          || port.resources().kind() != part.rule().port()) {
+      if (!positions.add(position)) {
         return Optional.empty();
       }
-      if (port.resources().resourceTransactionInProgress()) {
+      var port = PortResourceAccess.loaded(level, position, kind);
+      if (port == null || port.resources().resourceTransactionInProgress()) {
         return Optional.empty();
       }
       if (!contents || mode == CaptureMode.ALL) {
@@ -178,13 +174,13 @@ final class RecipeResourceCapture {
             new RecipeTicketProof.GroupStamp(
                 part.id(),
                 port,
-                port.resources().inputGroup(),
-                port.resources().groupRevision()));
+                port.resources().configuration().inputGroup(),
+                port.resources().configuration().groupRevision()));
       }
       if (!contents) {
         continue;
       }
-      int tankCount = PortResourceAccess.require(port.resources().kind().resource()).tanks().applyAsInt(port);
+      int tankCount = PortResourceAccess.require(kind.resource()).tanks().applyAsInt(port);
       var images = cache != null && kind.resource() == ResourceType.ITEM ? cache.itemImages(registration, port) : null;
       for (int tank = 0; tank < tankCount; tank++) {
         ports.add(new RecipePortSnapshot(part.id(), position, port, level, part.selector(), tank, tankCount, images));

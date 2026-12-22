@@ -2,6 +2,7 @@ package com.lw.modularmachine.integration.mekanism;
 
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
+import com.lw.modularmachine.registry.MachineCapabilities;
 import com.lw.modularmachine.registry.MachineRegistries;
 import mekanism.common.capabilities.Capabilities;
 import mekanism.api.lasers.ILaserReceptor;
@@ -38,10 +39,10 @@ public final class MekanismIntegration {
             return false;
           }
         });
-    event.registerBlockEntity(
+    MachineCapabilities.registerPort(
+        event,
         Capabilities.CHEMICAL.block(),
-        MachineRegistries.PORT_ENTITY.get(),
-        (port, side) -> port.resources().schemaSupported()
-            && port.resources().kind().resource() == ResourceType.CHEMICAL ? new MekanismPortHandler(port) : null);
+        ResourceType.CHEMICAL,
+        resources -> new MekanismPortHandler(resources.chemicals()));
   }
 }

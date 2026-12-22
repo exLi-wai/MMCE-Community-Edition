@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.machine.component.ResourceStartLeases;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
@@ -26,7 +26,7 @@ final class EnergyOutputTransactions {
     private final Status status;
     private final RecipeExecutionTicket ticket;
     private final List<Credit> credits;
-    private final List<ResourcePortComponent.EnergyStartLease> leases = new ArrayList<>();
+    private final List<ResourceStartLeases.EnergyStartLease> leases = new ArrayList<>();
     private final RecipeResourceTransaction resources = new RecipeResourceTransaction();
     private final RecipeResourceTransaction.Phase outputs = resources.phase();
 
@@ -48,8 +48,8 @@ final class EnergyOutputTransactions {
 
     void acquire() {
       for (var credit : credits) {
-        var lease = credit.port().identity().resources().acquireEnergyStart(credit.port().revision());
-        leases.add(outputs.enlist(lease, ResourcePortComponent.EnergyStartLease::resolve));
+        var lease = credit.port().identity().resources().energyStorage().acquire(credit.port().revision());
+        leases.add(outputs.enlist(lease, ResourceStartLeases.EnergyStartLease::resolve));
         if (!lease.insertExact(credit.amount())) {
           throw new IllegalStateException("Energy output capacity or throughput changed before commit");
         }
@@ -65,7 +65,7 @@ final class EnergyOutputTransactions {
     public void publish() {
       RecipeResourceTransaction.publishAll(
           leases,
-          ResourcePortComponent.EnergyStartLease::publish,
+          ResourceStartLeases.EnergyStartLease::publish,
           failed -> ModularMachine.LOGGER.warn("Committed recipe energy output notification failed", failed));
     }
   }

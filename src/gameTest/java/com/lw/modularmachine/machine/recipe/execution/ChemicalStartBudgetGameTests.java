@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setChemical;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
@@ -74,7 +75,7 @@ public final class ChemicalStartBudgetGameTests {
       var fixture = build(helper);
       helper.runAfterDelay(2, () -> checked(helper, "Chemical admission and zero draw", () -> {
         settle(helper, fixture.owner());
-        fixture.other().resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 9));
+        setChemical(fixture.other().resources(), new ChemicalStackData(HYDROGEN, 9));
         var source = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
         var zeroDraw = prepared(helper, source, 4, 0);
         try (var admission = RecipeResourceExecutionRegistry.prepareAdmission(source, zeroDraw.startupResources(), 1)) {
@@ -99,7 +100,7 @@ public final class ChemicalStartBudgetGameTests {
         rejected.continuation().close();
 
         var last = lastFeed(helper, fixture.owner());
-        last.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 4));
+        setChemical(last.resources(), new ChemicalStackData(HYDROGEN, 4));
         var funded = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
         var fundedZero = prepared(helper, funded, 4, 0);
         var zeroReady = finishPaidInOneTick(helper, funded, List.of(fundedZero), fixture, 4);
@@ -139,8 +140,8 @@ public final class ChemicalStartBudgetGameTests {
       var fixture = build(helper);
       helper.runAfterDelay(2, () -> checked(helper, "Ordinary Chemical startup stock", () -> {
         settle(helper, fixture.owner());
-        lastFeed(helper, fixture.owner()).resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 2));
-        fixture.other().resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 9));
+        setChemical(lastFeed(helper, fixture.owner()).resources(), new ChemicalStackData(HYDROGEN, 2));
+        setChemical(fixture.other().resources(), new ChemicalStackData(HYDROGEN, 9));
         fixture.itemsIn().resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
         pollCaller(helper, fixture, 0);
       }));
@@ -165,9 +166,9 @@ public final class ChemicalStartBudgetGameTests {
         helper.assertTrue(
             sampled > 0 && sampled < instances,
             "The probabilistic fixture must distinguish full supply from a nonzero sampled debit");
-        fixture.other().resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 9));
+        setChemical(fixture.other().resources(), new ChemicalStackData(HYDROGEN, 9));
         var last = lastFeed(helper, fixture.owner());
-        last.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, sampled));
+        setChemical(last.resources(), new ChemicalStackData(HYDROGEN, sampled));
         var shortTicket = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
         var shortStart = prepared(helper, shortTicket, 1, chance, instances);
         var rejected = finishPaidInOneTick(helper, shortTicket, List.of(shortStart), fixture, sampled);
@@ -176,7 +177,7 @@ public final class ChemicalStartBudgetGameTests {
             "A sampled debit fitting the tank bypassed the complete parallel Chemical demand");
         rejected.continuation().close();
 
-        last.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, instances));
+        setChemical(last.resources(), new ChemicalStackData(HYDROGEN, instances));
         var funded = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
         var start = prepared(helper, funded, 1, chance, instances);
         helper.assertTrue(
@@ -208,8 +209,8 @@ public final class ChemicalStartBudgetGameTests {
         helper.assertTrue(
             sampled > 0 && sampled < instances,
             "Tick input fixture must distinguish its complete supply proof from the sampled debit");
-        fixture.other().resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 9));
-        lastFeed(helper, fixture.owner()).resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, sampled));
+        setChemical(fixture.other().resources(), new ChemicalStackData(HYDROGEN, 9));
+        setChemical(lastFeed(helper, fixture.owner()).resources(), new ChemicalStackData(HYDROGEN, sampled));
         var ticket = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
         var json = JsonParser.parseString("""
             {"machine":"mmcece:test_chemical_start_budgeted","duration":100,"parallelized":true,"random_seed":918273,
@@ -259,7 +260,7 @@ public final class ChemicalStartBudgetGameTests {
             RecipeResourceExecutionRegistry
                 .stillUnavailable(fixture.owner(), List.of(run), RecipeResourceDefinitions.CHEMICAL),
             "An unchanged completed shortage could not be rechecked within the same owner tick");
-        lastFeed(helper, fixture.owner()).resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, full));
+        setChemical(lastFeed(helper, fixture.owner()).resources(), new ChemicalStackData(HYDROGEN, full));
         helper.assertTrue(
             !RecipeResourceExecutionRegistry
                 .stillUnavailable(fixture.owner(), List.of(run), RecipeResourceDefinitions.CHEMICAL),

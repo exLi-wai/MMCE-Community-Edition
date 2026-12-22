@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setChemical;
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
@@ -75,7 +77,7 @@ public final class TickInputBudgetGameTests {
               && RecipeCommitGuard.validate(outputs),
           "The two Chemical role views did not retain fresh role-specific authority");
 
-      fixture.chemicalsIn().getLast().resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 1));
+      setChemical(fixture.chemicalsIn().getLast().resources(), new ChemicalStackData(HYDROGEN, 1));
       helper.assertTrue(
           !RecipeCommitGuard.validate(inputs) && RecipeCommitGuard.validate(outputs),
           "An input mutation must reject the Chemical input proof without invalidating the output proof");
@@ -86,7 +88,7 @@ public final class TickInputBudgetGameTests {
       helper.assertTrue(
           RecipeCommitGuard.validate(freshInputs) && RecipeCommitGuard.validate(freshOutputs),
           "A new Chemical IO capture did not bind both roles after the input mutation");
-      fixture.chemicalsOut().getLast().resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 2));
+      setChemical(fixture.chemicalsOut().getLast().resources(), new ChemicalStackData(HYDROGEN, 2));
       helper.assertTrue(
           RecipeCommitGuard.validate(freshInputs) && !RecipeCommitGuard.validate(freshOutputs),
           "An output mutation must reject the Chemical output proof without invalidating the input proof");
@@ -128,7 +130,7 @@ public final class TickInputBudgetGameTests {
       }
       helper.assertTrue(expected > 0 && expected < 128, "The Fluid shortage fixture has no distinct sampled quantity");
       var input = fixture.fluidsIn().getLast();
-      input.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, expected));
+      setFluid(input.resources(), new FluidStack(Fluids.WATER, expected));
       var first = RecipeResourceExecutionRegistry.prepareTick(fixture.factory(), List.of(run));
       helper.assertTrue(
           first.status() == RecipeResourceExecution.TickStatus.PENDING && first.prepared() == null,
@@ -168,7 +170,7 @@ public final class TickInputBudgetGameTests {
               RecipeResourceExecutionRegistry
                   .stillUnavailable(fixture.factory(), List.of(run), RecipeResourceDefinitions.FLUID),
               "Same-tick FailurePolicy recheck lost an unchanged completed Fluid shortage");
-          input.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 128));
+          setFluid(input.resources(), new FluidStack(Fluids.WATER, 128));
           helper.assertTrue(
               !RecipeResourceExecutionRegistry
                   .stillUnavailable(fixture.factory(), List.of(run), RecipeResourceDefinitions.FLUID),
@@ -228,8 +230,8 @@ public final class TickInputBudgetGameTests {
           var lastFluid = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(fluidPorts.getLast().position());
           var lastChemical = (MachinePortBlockEntity) helper.getLevel()
               .getBlockEntity(chemicalPorts.getLast().position());
-          lastFluid.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 3));
-          lastChemical.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 3));
+          setFluid(lastFluid.resources(), new FluidStack(Fluids.WATER, 3));
+          setChemical(lastChemical.resources(), new ChemicalStackData(HYDROGEN, 3));
           helper.assertTrue(
               fixture.energy().resources().energy().receiveEnergy(6, false) == 6,
               "Could not seed exactly one combined paid tick's FE");
@@ -313,8 +315,8 @@ public final class TickInputBudgetGameTests {
           helper.assertTrue(
               channel.state() == FactoryThreadState.State.WAITING && before > 0,
               "The fixture did not first finish its bounded input proof before reporting actual shortage");
-          lastFluid.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 4));
-          lastChemical.resources().chemicalTank().setStack(new ChemicalStackData(HYDROGEN, 4));
+          setFluid(lastFluid.resources(), new FluidStack(Fluids.WATER, 4));
+          setChemical(lastChemical.resources(), new ChemicalStackData(HYDROGEN, 4));
           assertResources(helper, fixture, 4, 0, 6);
           supplied = true;
         }

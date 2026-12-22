@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
@@ -89,7 +91,7 @@ public final class RecipeResourceRegressionGameTests {
         all != original && all == RecipeExecutionTicket.captureOutputs(owner).orElseThrow(),
         "Unfiltered output capture reused the item-only view");
     long revision = output.resources().resourceRevision();
-    output.resources().inventory().getStackInSlot(0).grow(1);
+    menuSlots(output.resources()).getStackInSlot(0).grow(1);
     helper.assertTrue(
         output.resources().resourceRevision() == revision,
         "Fixture did not exercise an unstamped slot edit");
@@ -141,7 +143,7 @@ public final class RecipeResourceRegressionGameTests {
 
     var input = input(helper, first);
     long revision = input.resources().resourceRevision();
-    input.resources().inventory().getStackInSlot(0).set(DataComponents.CUSTOM_NAME, Component.literal("changed"));
+    menuSlots(input.resources()).getStackInSlot(0).set(DataComponents.CUSTOM_NAME, Component.literal("changed"));
     helper.assertTrue(
         revision == input.resources().resourceRevision(),
         "Fixture did not exercise an unstamped component edit");
@@ -153,7 +155,7 @@ public final class RecipeResourceRegressionGameTests {
         "A same-tick search returned stale item components");
 
     helper.assertTrue(
-        input.resources().configureInputGroup(1, input.resources().groupRevision()),
+        input.resources().configuration().configureInputGroup(1, input.resources().configuration().groupRevision()),
         "Could not isolate the edited input");
     var regrouped = RecipeExecutionTicket.captureForSearch(owner).orElseThrow();
     helper.assertTrue(
@@ -168,12 +170,14 @@ public final class RecipeResourceRegressionGameTests {
     var ticket = build(helper, false);
     var items = input(helper, ticket);
     helper.assertTrue(
-        items.resources().configureInputGroup(1, items.resources().groupRevision()),
+        items.resources().configuration().configureInputGroup(1, items.resources().configuration().groupRevision()),
         "Could not isolate the dirt input");
     var fluid = (MachinePortBlockEntity) helper.getLevel()
         .getBlockEntity(ticket.owner().structurePosition().offset(0, 1, 1));
-    helper.assertTrue(fluid.resources().inputGroup() == InputGroup.SHARED, "Fixture needs a shared water input");
-    fluid.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
+    helper.assertTrue(
+        fluid.resources().configuration().inputGroup() == InputGroup.SHARED,
+        "Fixture needs a shared water input");
+    setFluid(fluid.resources(), new FluidStack(Fluids.WATER, 100));
 
     var itemId = ResourceLocation.parse("mmcece:a_group_dirt");
     var fluidId = ResourceLocation.parse("mmcece:z_shared_water");
@@ -250,10 +254,12 @@ public final class RecipeResourceRegressionGameTests {
         fluid.ports().stream().allMatch(port -> port.kind().resource() == ResourceType.FLUID),
         "Fluid planning captured unrelated contents");
     helper.assertTrue(item.currentForCommit().orElseThrow() == item, "Same-tick commit recaptured the inventory");
-    items.resources().inventory().getStackInSlot(0).grow(1);
+    menuSlots(items.resources()).getStackInSlot(0).grow(1);
     helper.assertTrue(item.currentForCommit().isEmpty(), "In-place stack edit escaped same-tick validation");
     helper.assertTrue(RecipeCommitGuard.validate(fluid), "Unrelated item contents invalidated the fluid ticket");
-    helper.assertTrue(items.resources().configureInputGroup(1, items.resources().groupRevision()), "Group edit failed");
+    helper.assertTrue(
+        items.resources().configuration().configureInputGroup(1, items.resources().configuration().groupRevision()),
+        "Group edit failed");
     helper.assertTrue(!RecipeCommitGuard.validate(fluid), "Group change escaped the narrow fluid capture");
     helper.succeed();
   }

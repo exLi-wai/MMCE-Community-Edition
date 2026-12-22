@@ -1,6 +1,8 @@
 package com.lw.modularmachine.blockentity;
 
 import com.lw.modularmachine.api.component.BlockEntityComponent;
+import com.lw.modularmachine.api.component.StorageHost;
+import com.lw.modularmachine.machine.component.StorageComponent;
 import com.lw.modularmachine.api.component.BlockEntityVisualState;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;
@@ -21,7 +23,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * load guards. Only entities with an existing full client tag should opt into
  * FULL. Visual updates never run the storage load path.
  */
-public abstract class MMBaseBlockEntity extends BlockEntity {
+public abstract class MMBaseBlockEntity extends BlockEntity implements StorageHost {
   protected enum ClientSync {
     VISUAL,
     FULL
@@ -29,7 +31,10 @@ public abstract class MMBaseBlockEntity extends BlockEntity {
 
   private final ClientSync clientSync;
   private final List<BlockEntityComponent> components = new ArrayList<>(2);
+  private final List<BlockEntityVisualState> visualStates = new ArrayList<>(1);
   private BlockEntityComponent restoring;
+  private boolean loading;
+  private boolean installing;
 
   protected MMBaseBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, ClientSync clientSync) {
     super(type, pos, state);
@@ -41,29 +46,36 @@ public abstract class MMBaseBlockEntity extends BlockEntity {
    */
   protected final <T extends BlockEntityComponent> T addComponent(T component) {
     Objects.requireNonNull(component);
+    if (component instanceof StorageComponent storage && !storage.ownedBy(this)) {
+      throw new IllegalArgumentException("Cannot register another owner's storage");
+    }
     for (var existing : components) {
+      if (existing instanceof StorageComponent previous
+          && component instanceof StorageComponent storage
+          && previous.nbtKey().equals(storage.nbtKey())) {
+        throw new IllegalArgumentException("Duplicate storage key: " + storage.nbtKey());
+      }
       if (existing == component) {
         throw new IllegalArgumentException("Component already registered");
       }
     }
     components.add(component);
+    if (component instanceof BlockEntityVisualState visualState) {
+      visualStates.add(visualState);
+    }
 
     return component;
   }
 
   protected final void saveVisualState(CompoundTag tag) {
-    for (var component : components) {
-      if (component instanceof BlockEntityVisualState visual) {
-        visual.save(tag);
-      }
+    for (var visual : visualStates) {
+      visual.save(tag);
     }
   }
 
   private void restoreVisualState(CompoundTag tag) {
-    for (var component : components) {
-      if (component instanceof BlockEntityVisualState visual) {
-        visual.restore(tag);
-      }
+    for (var visual : visualStates) {
+      visual.restore(tag);
     }
   }
 
@@ -77,24 +89,66 @@ public abstract class MMBaseBlockEntity extends BlockEntity {
 
   @Override
   protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-    for (var component : components) {
-      component.validateLoad();
+    if (loading) {
+      throw new IllegalStateException("Reentrant component load");
     }
-    super.loadAdditional(tag, registries);
-    for (var component : components) {
-      restoring = component;
-      try {
-        component.restore(tag, registries);
-      } finally {
-        restoring = null;
+    loading = true;
+    installing = true;
+    try {
+      for (var component : components) {
+        component.validateLoad();
       }
+      var prepared = new ArrayList<BlockEntityComponent.PreparedLoad>(components.size());
+      for (var component : components) {
+        if (component instanceof BlockEntityComponent.Staged staged) {
+          restoring = component;
+          try {
+            prepared.add(Objects.requireNonNull(staged.prepareLoad(tag, registries)));
+          } finally {
+            restoring = null;
+          }
+        }
+      }
+      super.loadAdditional(tag, registries);
+      // Legacy components still receive their original dispatch, before any staged inventory is installed.
+      for (var component : components) {
+        if (!(component instanceof BlockEntityComponent.Staged)) {
+          restoring = component;
+          try {
+            component.restore(tag, registries);
+          } finally {
+            restoring = null;
+          }
+        }
+      }
+      for (var load : prepared) {
+        load.install().run();
+      }
+      installing = false;
+      for (var load : prepared) {
+        load.publish().run();
+      }
+    } finally {
+      installing = false;
+      loading = false;
     }
+  }
+
+  @Override
+  public final boolean loadingComponents() {
+    return installing;
+  }
+
+  @Override
+  public final BlockEntity storageOwner() {
+    return this;
   }
 
   /**
    * Consume the host's dispatch before a storage component reads any NBT.
    * Reentrant calls during decoding cannot reuse the validated load.
    */
+  @Override
   public final void claimComponentRestore(BlockEntityComponent component) {
     if (component == null || restoring != component) {
       throw new IllegalStateException("Component restore requires its host's validated load");
@@ -115,16 +169,17 @@ public abstract class MMBaseBlockEntity extends BlockEntity {
 
   @Override
   public void setRemoved() {
-    for (var component : components) {
-      component.detach();
+    // Dependents (network connections, automatic transfer) stop before storage.
+    for (var component : components.reversed()) {
+      component.removed();
     }
     super.setRemoved();
   }
 
   @Override
   public void onChunkUnloaded() {
-    for (var component : components) {
-      component.detach();
+    for (var component : components.reversed()) {
+      component.chunkUnloaded();
     }
     super.onChunkUnloaded();
   }

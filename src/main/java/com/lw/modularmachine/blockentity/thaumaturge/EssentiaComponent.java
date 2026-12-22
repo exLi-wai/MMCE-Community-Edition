@@ -29,7 +29,7 @@ import net.minecraft.world.item.ItemStack;
 import java.util.List;
 
 /** Internal shared essentia hatch state and block interaction entry points. */
-public final class EssentiaComponent implements BlockEntityComponent {
+public final class EssentiaComponent implements BlockEntityComponent.Staged {
   /**
    * Internal port dispatch. Direct ME and pipe overflow override only the
    * operations they own.
@@ -572,10 +572,13 @@ public final class EssentiaComponent implements BlockEntityComponent {
   }
 
   @Override
-  public void restore(CompoundTag tag, HolderLookup.Provider registries) {
+  public PreparedLoad prepareLoad(CompoundTag tag, HolderLookup.Provider registries) {
     owner.claimComponentRestore(this);
-    stock.load(tag.getCompound("essentia"), savedLimit);
-    clearDemands();
+    var install = stock.prepareLoad(tag.getCompound("essentia"), savedLimit);
+    return new PreparedLoad(install, () -> {
+      stock.invalidateProofs();
+      clearDemands();
+    });
   }
 
 }

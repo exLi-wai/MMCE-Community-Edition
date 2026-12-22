@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
@@ -187,7 +188,7 @@ public final class PneumaticNativeAtomicGameTests {
       tick();
       settle();
       input.resources().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
-      fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 5));
+      setFluid(fluidInput.resources(), new FluidStack(Fluids.WATER, 5));
       helper.assertValueEqual(
           energy.resources().energy().receiveEnergy(12, false),
           12,

@@ -64,7 +64,7 @@ public final class NetworkPortScreen extends AbstractContainerScreen<NetworkPort
         amountButtons[index] = addRenderableWidget(
             NetworkPortAmountWidgets.gear(leftPos + 8 + index * 18, topPos + 35, () -> openAmount(slot)));
       }
-      if (menu.port().resources().canGroupInput()) {
+      if (menu.port().resources().configuration().canGroupInput()) {
         addRenderableWidget(InputGroupWidgets.entry(menu.containerId, leftPos + imageWidth, topPos + 4));
       }
     }

@@ -1,6 +1,6 @@
 package com.lw.modularmachine.block;
 
-import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.menu.port.PortMenuHost;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
@@ -176,7 +176,7 @@ public class MachinePortBlock extends BaseEntityBlock {
 
   @Override
   protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-    if (!level.isClientSide && level.getBlockEntity(pos) instanceof ResourcePortHost port) {
+    if (!level.isClientSide && level.getBlockEntity(pos) instanceof PortMenuHost port) {
       if (port.resources().schemaSupported()) {
         port.openMenu((ServerPlayer) player);
       } else {
@@ -208,7 +208,7 @@ public class MachinePortBlock extends BaseEntityBlock {
       }
       if (level.getBlockEntity(pos) instanceof MachinePortBlockEntity port
           && port.resources().schemaSupported()
-          && FluidUtil.interactWithFluidHandler(player, hand, port.resources().fluidTank())) {
+          && port.resources().fluids().interact(player, hand)) {
         return ItemInteractionResult.CONSUME;
       }
     }
@@ -222,12 +222,13 @@ public class MachinePortBlock extends BaseEntityBlock {
         && !level.isClientSide
         && dropContentsOnRemoval()
         && kind.resource() == ResourceType.ITEM
-        && level.getBlockEntity(pos) instanceof MachinePortBlockEntity port) {
+        && level.getBlockEntity(pos) instanceof MachinePortBlockEntity port
+        && port.resources().schemaSupported()) {
       for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
         ItemStack stack = port.resources().inventory().getStackInSlot(slot);
         if (!stack.isEmpty()) {
-          popResource(level, pos, stack.copy());
           port.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
+          popResource(level, pos, stack);
         }
       }
     }

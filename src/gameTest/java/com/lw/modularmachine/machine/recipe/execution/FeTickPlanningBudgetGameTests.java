@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.restoreEnergy;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
@@ -33,7 +34,7 @@ public final class FeTickPlanningBudgetGameTests {
     var origin = controller.getBlockPos();
     var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(origin.offset(-1, 1, 1));
     var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(origin.offset(1, -1, 1));
-    input.resources().energy().loadPreservingExcess(100);
+    restoreEnergy(input, 100);
 
     var work = TickOutputWork.forOwner(controller);
     var padding = work.visit(

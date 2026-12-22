@@ -144,7 +144,7 @@ public final class LifeEssenceHatchBlockEntity extends MMBaseBlockEntity impleme
     if (restore == 0) {
       return;
     }
-    try (var lease = buffer.acquireRecipeBuffer()) {
+    try (var lease = buffer.acquire()) {
       if (input ? lease.receiveExternalExact(restore) : lease.insertExact(restore)) {
         setCarriedEssence(orb, carried - restore);
         lease.resolve(true);
@@ -207,7 +207,7 @@ public final class LifeEssenceHatchBlockEntity extends MMBaseBlockEntity impleme
     if (amount == 0) {
       return 0;
     }
-    try (var lease = buffer.acquireRecipeBuffer()) {
+    try (var lease = buffer.acquire()) {
       int moved = drawFromNetwork ? pullFromNetwork(
           anima,
           amount,

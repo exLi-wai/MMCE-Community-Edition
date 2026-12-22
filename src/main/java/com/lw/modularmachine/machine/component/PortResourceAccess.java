@@ -7,6 +7,9 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Internal capture adapters. Callers establish server affinity and live port
@@ -45,7 +48,7 @@ public final class PortResourceAccess {
     register(
         ResourceType.FLUID,
         new Adapter(
-            port -> port.resources().fluidTankCount(),
+            port -> port.resources().fluids().count(),
             (port, tank) -> port.resources().fluidTank(tank).getFluidAmount(),
             (port, tank) -> port.resources().fluidTank(tank).getCapacity(),
             port -> Component.translatable(
@@ -56,17 +59,17 @@ public final class PortResourceAccess {
         ResourceType.ENERGY,
         new Adapter(
             port -> 1,
-            (port, tank) -> port.resources().energy().stored(),
+            (port, tank) -> port.resources().energy().committedAmount(),
             (port, tank) -> port.resources().energy().capacity(),
             port -> Component.translatable(
                 "message.mmcece.energy_port",
-                port.resources().energy().stored(),
+                port.resources().energy().committedAmount(),
                 port.resources().energy().capacity(),
                 port.resources().energy().transferLimit())));
     register(
         ResourceType.CHEMICAL,
         new Adapter(
-            port -> port.resources().chemicalTankCount(),
+            port -> port.resources().chemicals().count(),
             (port, tank) -> port.resources().chemicalTank(tank).getAmount(),
             (port, tank) -> port.resources().chemicalTank(tank).getCapacity(),
             port -> Component.translatable(
@@ -76,6 +79,22 @@ public final class PortResourceAccess {
   }
 
   private PortResourceAccess() {
+  }
+
+  /**
+   * Main-thread lookup only. Callers decide whether a busy port can participate.
+   */
+  public static @Nullable ResourcePortHost loaded(ServerLevel level, BlockPos position, PortKind kind) {
+    if (!level.hasChunkAt(position)
+        || !(level.getBlockEntity(position) instanceof ResourcePortHost port)
+        || port.isRemoved()
+        || port.getLevel() != level
+        || port.resources().owner() != port
+        || port.resources().kind() != kind
+        || !port.resources().schemaSupported()) {
+      return null;
+    }
+    return port;
   }
 
   public static synchronized void register(ResourceType type, Adapter adapter) {

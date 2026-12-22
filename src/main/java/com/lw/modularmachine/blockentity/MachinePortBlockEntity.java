@@ -1,6 +1,6 @@
 package com.lw.modularmachine.blockentity;
 
-import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.menu.port.PortMenuHost;
 import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
@@ -19,7 +19,17 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.function.BiFunction;
 
-public final class MachinePortBlockEntity extends MMBaseBlockEntity implements ResourcePortHost, MachineColorable {
+public final class MachinePortBlockEntity extends MMBaseBlockEntity implements PortMenuHost, MachineColorable {
+  /**
+   * The private constructor keeps live inventory access inside this menu
+   * provider.
+   */
+  public static final class ItemMenuAccess {
+    private ItemMenuAccess() {
+    }
+  }
+
+  private static final ItemMenuAccess ITEM_MENU_ACCESS = new ItemMenuAccess();
   private final ResourcePortComponent resources;
   private final MachineColorState colorState;
 
@@ -45,8 +55,9 @@ public final class MachinePortBlockEntity extends MMBaseBlockEntity implements R
   MachinePortBlockEntity(BlockPos pos, BlockState state, BiFunction<MachinePortBlockEntity, BlockState, ResourcePortComponent> factory) {
     super(MachineRegistries.PORT_ENTITY.get(), pos, state, ClientSync.FULL);
     resources = factory.apply(this, state);
-    colorState = addComponent(new MachineColorState(this, resources::onMachineColorChanged));
+    colorState = addComponent(new MachineColorState(this, resources::notifyResourceChange));
     addComponent(resources);
+    addComponent(resources.storage());
   }
 
   /** Ordinary item menus receive the server's actual and writable slot counts. */
@@ -57,7 +68,7 @@ public final class MachinePortBlockEntity extends MMBaseBlockEntity implements R
         buffer.writeVarInt(MachinePortMenu.OPEN_VERSION);
         buffer.writeBlockPos(worldPosition);
         buffer.writeVarInt(resources.inventory().getSlots());
-        buffer.writeVarInt(resources.writableItemSlots());
+        buffer.writeVarInt(resources.inventory().writableSlots());
       });
     } else {
       player.openMenu(this, worldPosition);
@@ -69,12 +80,12 @@ public final class MachinePortBlockEntity extends MMBaseBlockEntity implements R
     if (player.isSpectator() || !resources.schemaSupported()) {
       return null;
     }
-    if (resources.kind().resource() != ResourceType.ITEM && player instanceof ServerPlayer serverPlayer) {
+    if (resources.kind().resource() == ResourceType.ITEM) {
+      return new MachinePortMenu(id, inventory, this, resources.menuInventory(ITEM_MENU_ACCESS));
+    }
+    if (player instanceof ServerPlayer serverPlayer) {
       PacketDistributor.sendToPlayer(serverPlayer, MachinePayloads.resourceStatus(this));
     }
-    return resources.kind().resource() == ResourceType.ITEM ? new MachinePortMenu(
-        id,
-        inventory,
-        this) : new MachineResourceMenu(id, inventory, this);
+    return new MachineResourceMenu(id, inventory, this);
   }
 }

@@ -1,5 +1,8 @@
 package com.lw.modularmachine.gametest;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.machine.component.PortMenuFixtures.resizeFluidTank;
+import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
@@ -152,7 +155,7 @@ public final class RecipeResourceTicketGameTests {
         port.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
       } else {
         if (id.startsWith("fluid")) {
-          port.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
+          setFluid(port.resources(), new FluidStack(Fluids.WATER, 100));
         } else {
           port.resources().energy().receiveEnergy(128, false);
         }
@@ -166,25 +169,29 @@ public final class RecipeResourceTicketGameTests {
   }
 
   @GameTest(template = "empty16", timeoutTicks = 80)
-  public static void unnotified_stack_count_components_and_fluid_mutation_cannot_reuse_a_ticket(GameTestHelper helper) {
+  public static void silent_item_edits_invalidate_tickets_and_fluid_queries_are_detached(GameTestHelper helper) {
     var controller = build(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
     var input = port(helper, controller, "item_in");
     input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
     var ticket = capture(helper, controller);
-    input.resources().inventory().getStackInSlot(0).grow(1);
+    menuSlots(input.resources()).getStackInSlot(0).grow(1);
     helper.assertTrue(
         input.resources().resourceRevision() == view(ticket, "item_in").revision()
             && !RecipeCommitGuard.validate(ticket),
         "Direct item count mutation escaped snapshot equality");
     ticket = capture(helper, controller);
-    input.resources().inventory().getStackInSlot(0)
+    menuSlots(input.resources()).getStackInSlot(0)
         .set(DataComponents.CUSTOM_NAME, Component.literal("changed without callback"));
     helper.assertTrue(!RecipeCommitGuard.validate(ticket), "Direct component mutation retained ticket");
     var fluid = port(helper, controller, "fluid_in");
-    fluid.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 100));
+    setFluid(fluid.resources(), new FluidStack(Fluids.WATER, 100));
     ticket = capture(helper, controller);
     fluid.resources().fluidTank().getFluid().setAmount(101);
-    helper.assertTrue(!RecipeCommitGuard.validate(ticket), "Direct fluid mutation retained ticket");
+    helper.assertTrue(
+        fluid.resources().fluidTank().getFluidAmount() == 100 && RecipeCommitGuard.validate(ticket),
+        "Mutating a fluid snapshot affected the physical tank or its proof");
+    fluid.resources().fluids().fill(new FluidStack(Fluids.WATER, 1), FluidAction.EXECUTE);
+    helper.assertTrue(!RecipeCommitGuard.validate(ticket), "A committed fluid change retained the ticket");
     helper.succeed();
   }
 
@@ -208,7 +215,7 @@ public final class RecipeResourceTicketGameTests {
     var port = port(helper, controller, "fluid_out");
     var ticket = capture(helper, controller);
     int before = port.resources().fluidTank().getCapacity();
-    port.resources().fluidTank().setCapacity(before - 1);
+    resizeFluidTank(port.resources(), before - 1);
     helper.assertTrue(!RecipeCommitGuard.validate(ticket), "Unnotified output capacity change retained ticket");
     helper.succeed();
   }
@@ -431,7 +438,7 @@ public final class RecipeResourceTicketGameTests {
         MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
     var fluidPort = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(fluidPos);
     var energyPort = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(energyPos);
-    fluidPort.resources().fluidTank().fill(new FluidStack(Fluids.WATER, 320), FluidAction.EXECUTE);
+    fluidPort.resources().fluids().fill(new FluidStack(Fluids.WATER, 320), FluidAction.EXECUTE);
     energyPort.resources().energy().receiveEnergy(512, false);
 
     var fluidStatus = MachinePayloads.resourceStatus(fluidPort);
@@ -448,7 +455,7 @@ public final class RecipeResourceTicketGameTests {
             && energyStatus.capacity() == 8_192
             && energyStatus.transferLimit() == 512,
         "Energy menu status did not capture its current server-side long snapshot");
-    fluidPort.resources().fluidTank().fill(new FluidStack(Fluids.WATER, 80), FluidAction.EXECUTE);
+    fluidPort.resources().fluids().fill(new FluidStack(Fluids.WATER, 80), FluidAction.EXECUTE);
     helper.assertTrue(
         MachinePayloads.resourceStatus(fluidPort).amount() == 400,
         "Fluid status snapshot did not update after a tank change");

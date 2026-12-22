@@ -42,8 +42,8 @@ public final class LifeEssenceOrbGameTests {
         helper.assertTrue(
             hatch.recipeBuffer().available() == 0
                 && hatch.recipeBuffer().space() == 0
-                && hatch.recipeBuffer().recipeBufferSnapshot(false).amount() == 0
-                && hatch.recipeBuffer().recipeBufferSnapshot(true).amount() == 0,
+                && hatch.recipeBuffer().snapshot(false).amount() == 0
+                && hatch.recipeBuffer().snapshot(true).amount() == 0,
             "An unbound actual orb must expose zero usable capacity without crashing any buffer query");
       }
       helper.succeed();

@@ -1,5 +1,6 @@
 package com.lw.modularmachine.gametest;
 
+import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.blockentity.PortTestAccess;
 import com.lw.modularmachine.ModularMachine;
@@ -56,7 +57,7 @@ public final class PortAutoTransferFairnessGameTests {
         if (wholeInventory) {
           replacePreparedSlot(input, 0, ItemStack.EMPTY, true);
         } else {
-          var extracted = input.resources().inventory().extractItem(0, 64, false);
+          var extracted = menuSlots(input.resources()).extractItem(0, 64, false);
           helper.assertTrue(ItemStack.matches(stack, extracted), "Did not extract the observed stack");
         }
         helper.assertTrue(input.resources().inventory().getStackInSlot(0).isEmpty(), "Input was not consumed");
@@ -149,7 +150,7 @@ public final class PortAutoTransferFairnessGameTests {
       contents.set(i, inventory.getStackInSlot(i).copy());
     }
     contents.set(slot, stack);
-    try (var lease = bus.resources().acquireItemStart(bus.resources().resourceRevision())) {
+    try (var lease = bus.resources().items().acquire(bus.resources().resourceRevision())) {
       lease.replacePrepared(contents);
       lease.resolve(commit);
       lease.publish();
@@ -188,8 +189,8 @@ public final class PortAutoTransferFairnessGameTests {
     var input = PortAutoTransferGameTests.configuredItemBus(helper, pos, PortKind.ITEM_INPUT, "tiny", 1);
     var chest = chest(helper, pos.west());
     chest.setItem(0, new ItemStack(Items.IRON_INGOT, 64));
-    input.resources()
-        .configurePortSettings(1 << Direction.WEST.get3DDataValue(), null, input.resources().groupRevision());
+    input.resources().configuration()
+        .configure(1 << Direction.WEST.get3DDataValue(), null, input.resources().configuration().groupRevision());
     helper.startSequence().thenWaitUntil(() -> {
       var stack = input.resources().inventory().getStackInSlot(0);
       helper.assertTrue(stack.is(Items.IRON_INGOT) && stack.getCount() == 64, "Waiting for the first iron stack");
@@ -216,7 +217,7 @@ public final class PortAutoTransferFairnessGameTests {
     var output = PortAutoTransferGameTests.configuredItemBus(helper, pos, PortKind.ITEM_OUTPUT, "tiny", 1);
     var west = chest(helper, pos.west());
     var east = PortAutoTransferGameTests.configuredItemBus(helper, pos.east(), PortKind.ITEM_INPUT, "normal", 512);
-    east.resources().configurePortSettings(0, null, east.resources().groupRevision());
+    east.resources().configuration().configure(0, null, east.resources().configuration().groupRevision());
     enableBothFaces(output);
     var sequence = helper.startSequence();
     int batches = 6;
@@ -306,13 +307,13 @@ public final class PortAutoTransferFairnessGameTests {
     var pos = helper.absolutePos(new BlockPos(5, 4, 5));
     var output = PortAutoTransferGameTests.configuredItemBus(helper, pos, PortKind.ITEM_OUTPUT, "tiny", 1);
     var processor = PortAutoTransferGameTests.configuredItemBus(helper, pos.east(), PortKind.ITEM_INPUT, "normal", 2);
-    processor.resources().configurePortSettings(0, null, processor.resources().groupRevision());
-    output.resources()
-        .configurePortSettings(1 << Direction.EAST.get3DDataValue(), null, output.resources().groupRevision());
+    processor.resources().configuration().configure(0, null, processor.resources().configuration().groupRevision());
+    output.resources().configuration()
+        .configure(1 << Direction.EAST.get3DDataValue(), null, output.resources().configuration().groupRevision());
     int[] processed = new int[2];
     helper.onEachTick(() -> {
       for (int slot = 0; slot < processed.length; slot++) {
-        var consumed = processor.resources().inventory().extractItem(slot, 64, false);
+        var consumed = menuSlots(processor.resources()).extractItem(slot, 64, false);
         if (!consumed.isEmpty()) {
           helper.assertTrue(consumed.is(Items.DIAMOND), "Unexpected processor input");
           processed[slot] += consumed.getCount();
@@ -339,7 +340,7 @@ public final class PortAutoTransferFairnessGameTests {
     output.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND));
     for (int batch = 1; batch < DIAMOND_BATCHES; batch++) {
       helper.runAfterDelay((long) batch * SUPPLY_PERIOD, () -> {
-        var left = output.resources().inventory().insertItem(0, new ItemStack(Items.DIAMOND), false);
+        var left = menuSlots(output.resources()).insertItem(0, new ItemStack(Items.DIAMOND), false);
         helper.assertTrue(left.isEmpty(), "Could not supply the scheduled diamond");
       });
     }
@@ -351,8 +352,8 @@ public final class PortAutoTransferFairnessGameTests {
     var output = PortAutoTransferGameTests.configuredItemBus(helper, pos, PortKind.ITEM_OUTPUT, "tiny", 1);
     var neighbor = new FullInventory();
     passiveInventory(helper, pos.east(), neighbor);
-    output.resources()
-        .configurePortSettings(1 << Direction.EAST.get3DDataValue(), null, output.resources().groupRevision());
+    output.resources().configuration()
+        .configure(1 << Direction.EAST.get3DDataValue(), null, output.resources().configuration().groupRevision());
     output.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND));
     long[] shrinkTick = new long[1];
     helper.startSequence()
@@ -398,7 +399,7 @@ public final class PortAutoTransferFairnessGameTests {
                 return handler;
               }
             }));
-    bus.resources().configurePortSettings(0, null, bus.resources().groupRevision());
+    bus.resources().configuration().configure(0, null, bus.resources().configuration().groupRevision());
   }
 
   private static ChestBlockEntity chest(GameTestHelper helper, BlockPos pos) {
@@ -408,7 +409,7 @@ public final class PortAutoTransferFairnessGameTests {
 
   private static void enableBothFaces(MachinePortBlockEntity output) {
     int mask = (1 << Direction.WEST.get3DDataValue()) | (1 << Direction.EAST.get3DDataValue());
-    output.resources().configurePortSettings(mask, null, output.resources().groupRevision());
+    output.resources().configuration().configure(mask, null, output.resources().configuration().groupRevision());
   }
 
   private static final class FullInventory implements IItemHandler {

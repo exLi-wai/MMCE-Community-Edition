@@ -2,7 +2,6 @@ package com.lw.modularmachine.menu.network;
 
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventoryMenu;
-import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.port.GroupInputMenu;
 import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
 import com.lw.modularmachine.machine.network.NetworkPortRecipePlan;
@@ -182,17 +181,12 @@ public final class NetworkPortMenu extends PlayerInventoryMenu {
   }
 
   private boolean canEdit(Player player) {
-    return port.resources().kind().isInput()
-        && stillValid(player)
-        && !player.isSpectator()
-        && player.mayBuild()
-        && player.level().mayInteract(player, port.getBlockPos())
-        && port.networkReadyToEdit();
+    return port.resources().kind().isInput() && port.mayConfigure(player) && port.networkReadyToEdit();
   }
 
   @Override
   public boolean stillValid(Player player) {
-    return !port.isRemoved() && port.resources().schemaSupported() && PlayerInventorySlots.withinReach(player, port);
+    return port.menuValid(player);
   }
 
   @Override

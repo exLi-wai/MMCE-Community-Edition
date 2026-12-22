@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.blockentity.PortTestAccess;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
@@ -33,6 +34,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import net.neoforged.neoforge.items.ItemStackHandler;
+import com.lw.modularmachine.machine.component.ItemStorageComponent.PortInventory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import com.lw.modularmachine.ModularMachine;
@@ -226,7 +228,7 @@ public final class FragmentedItemPaymentGameTests {
     }
 
     @Override
-    public ItemStackHandler inventory() {
+    public PortInventory inventory() {
       inventoryReads++;
       return super.inventory();
     }
@@ -317,7 +319,7 @@ public final class FragmentedItemPaymentGameTests {
         0,
         "Repeated capacity lookups re-compared occupied output slots");
     long revision = output.resources().resourceRevision();
-    output.resources().inventory().getStackInSlot(0).grow(2);
+    menuSlots(output.resources()).getStackInSlot(0).grow(2);
     helper.assertValueEqual(
         output.resources().resourceRevision(),
         revision,
@@ -398,7 +400,7 @@ public final class FragmentedItemPaymentGameTests {
         "A sufficient same-key notified quantity edit retains only pending preparation");
     var beforeDirectEdit = RecipeExecutionTicket.capture(f.factory()).orElseThrow();
     long stamp = f.bus().resourceRevision();
-    inventory.getStackInSlot(slot).shrink(1);
+    menuSlots(f.bus()).getStackInSlot(slot).shrink(1);
     helper.assertValueEqual(f.bus().resourceRevision(), stamp, "In-place edit bypasses the resource stamp");
     helper.assertTrue(
         !RecipeCommitGuard.validate(beforeDirectEdit),
@@ -508,7 +510,7 @@ public final class FragmentedItemPaymentGameTests {
     helper.assertTrue(f.factory().run(THREAD).isEmpty(), "An unfinished frozen draft installs no paid runs");
 
     long revision = f.bus().resourceRevision();
-    inventory.getStackInSlot(slot).setCount(3);
+    menuSlots(f.bus()).getStackInSlot(slot).setCount(3);
     helper.assertValueEqual(f.bus().resourceRevision(), revision, "The late shortage bypasses notifications");
     int finishVisits = 0;
     FactoryParallelStarter.Result result;

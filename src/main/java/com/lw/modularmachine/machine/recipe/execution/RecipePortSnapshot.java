@@ -71,9 +71,9 @@ public final class RecipePortSnapshot {
     partId = logicalPartId.length() + ":" + logicalPartId + ":" + tankIndex;
     this.tankIndex = tankIndex;
     this.tankCount = tankCount;
-    bulkItems = port.resources().bulkItems();
+    bulkItems = port.resources().kind().resource() == ResourceType.ITEM && port.resources().inventory().bulk();
     this.selector = ResourceSelector.require(selector);
-    inputGroup = port.resources().inputGroup();
+    inputGroup = port.resources().configuration().inputGroup();
     this.position = position.immutable();
     identity = port;
     this.level = level;
@@ -110,8 +110,7 @@ public final class RecipePortSnapshot {
     items = List.copyOf(stacks);
     itemAmounts = stacks.stream().map(stack -> (long) stack.getCount()).toList();
     limits = List.copyOf(slotLimits);
-    fluid = kind.resource() == ResourceType.FLUID ? port.resources().fluidTank(tankIndex).getFluid()
-        .copy() : FluidStack.EMPTY;
+    fluid = kind.resource() == ResourceType.FLUID ? port.resources().fluidTank(tankIndex).getFluid() : FluidStack.EMPTY;
     chemical = kind.resource() == ResourceType.CHEMICAL ? port.resources().chemicalTank(tankIndex)
         .getStack() : ChemicalStackData.EMPTY;
     energy = kind.resource() == ResourceType.ENERGY ? port.resources().energy().stored() : 0;
@@ -494,8 +493,8 @@ public final class RecipePortSnapshot {
         && level.getBlockEntity(position) == identity
         && identity.resources().schemaSupported()
         && identity.resources().kind() == kind
-        && identity.resources().bulkItems() == bulkItems
-        && identity.resources().inputGroup() == inputGroup;
+        && (kind.resource() != ResourceType.ITEM || identity.resources().inventory().bulk() == bulkItems)
+        && identity.resources().configuration().inputGroup() == inputGroup;
   }
 
   /**
@@ -513,9 +512,9 @@ public final class RecipePortSnapshot {
       return identity.resources().inventory().getSlots() == items.size();
     }
     if (kind.resource() == ResourceType.FLUID) {
-      return identity.resources().fluidTankCount() == tankCount;
+      return identity.resources().fluids().count() == tankCount;
     }
-    return kind.resource() != ResourceType.CHEMICAL || identity.resources().chemicalTankCount() == tankCount;
+    return kind.resource() != ResourceType.CHEMICAL || identity.resources().chemicals().count() == tankCount;
   }
 
   boolean preparationContextStampCurrent(ServerLevel level) {
@@ -640,7 +639,7 @@ public final class RecipePortSnapshot {
       }
     }
     if (kind.resource() == ResourceType.FLUID) {
-      if (identity.resources().fluidTankCount() != tankCount) {
+      if (identity.resources().fluids().count() != tankCount) {
         return false;
       }
       var actual = identity.resources().fluidTank(tankIndex).getFluid();
@@ -651,7 +650,7 @@ public final class RecipePortSnapshot {
       }
     }
     if (kind.resource() == ResourceType.CHEMICAL
-        && (identity.resources().chemicalTankCount() != tankCount
+        && (identity.resources().chemicals().count() != tankCount
             || !chemical.equals(identity.resources().chemicalTank(tankIndex).getStack())
             || capacity != identity.resources().chemicalTank(tankIndex).getCapacity())) {
       return false;

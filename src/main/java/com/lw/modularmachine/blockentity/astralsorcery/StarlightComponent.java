@@ -1,7 +1,6 @@
 package com.lw.modularmachine.blockentity.astralsorcery;
 
-import com.lw.modularmachine.machine.appearance.MachineColorState;
-import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.api.component.BlockEntityComponent;
 import com.lw.modularmachine.api.recipe.KeyedAmountRecipeData;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.config.MachineConfig;
@@ -18,6 +17,7 @@ import hellfirepvp.astralsorcery.common.lib.RegistriesAS;
 import hellfirepvp.astralsorcery.common.starlight.transmission.StarlightTransmissionPacket;
 import hellfirepvp.astralsorcery.common.tile.base.TileEntityNetwork;
 import java.util.Optional;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -30,7 +30,7 @@ import net.minecraft.world.entity.player.Player;
 import java.util.function.Consumer;
 
 /** Internal stock and network-independent rules for both Astral nodes. */
-public final class StarlightComponent implements KeyedResourcePort {
+public final class StarlightComponent implements KeyedResourcePort, BlockEntityComponent.Staged {
   public interface Host extends KeyedResourcePort.Host {
     @Override
     StarlightComponent keyedPort();
@@ -38,7 +38,6 @@ public final class StarlightComponent implements KeyedResourcePort {
 
   private final TileEntityNetwork<?, TileEntityNetwork.Data> owner;
   private final Runnable markChanged;
-  private final MachineColorState colorState;
   private long lastEmit = Long.MIN_VALUE;
   public static final ResourceLocation SKY = ResourceLocation.fromNamespaceAndPath("mmcece", "sky");
   public static final ResourceLocation UNATTUNED = ResourceLocation.fromNamespaceAndPath("mmcece", "unattuned");
@@ -46,11 +45,13 @@ public final class StarlightComponent implements KeyedResourcePort {
   private final KeyedStock stock;
   private final int capacity;
   private int leases;
+  private boolean loading;
+  private Thread restoreThread;
+  private Runnable pendingInstall;
 
-  <T extends TileEntityNetwork<?, TileEntityNetwork.Data> & MachineColorable> StarlightComponent(T owner, BlockState state, boolean input, Runnable markChanged) {
+  StarlightComponent(TileEntityNetwork<?, TileEntityNetwork.Data> owner, BlockState state, boolean input, Runnable markChanged) {
     this.owner = owner;
     this.markChanged = markChanged;
-    colorState = new MachineColorState(owner);
     this.input = input;
     capacity = input ? MachineConfig.starlightInputCapacity(inputTier(state)) * 1_000 : 2_000_000;
     stock = new KeyedStock(capacity);
@@ -60,7 +61,8 @@ public final class StarlightComponent implements KeyedResourcePort {
     if (state.is(MachineRegistries.STARLIGHT_INPUT_BRILLIANT.get())) {
       return StarlightInputTier.BRILLIANT;
     }
-    return state.is(MachineRegistries.STARLIGHT_INPUT_TRAIT.get()) ? StarlightInputTier.TRAIT : StarlightInputTier.BASIC;
+    return state
+        .is(MachineRegistries.STARLIGHT_INPUT_TRAIT.get()) ? StarlightInputTier.TRAIT : StarlightInputTier.BASIC;
   }
 
   public void openMenu(Player player) {
@@ -124,7 +126,7 @@ public final class StarlightComponent implements KeyedResourcePort {
   }
 
   private boolean mutable() {
-    return liveLevel() != null && leases == 0 && !RecipeLifecyclePublisher.isDispatching();
+    return !loading && liveLevel() != null && leases == 0 && !RecipeLifecyclePublisher.isDispatching();
   }
 
   @Override
@@ -163,13 +165,17 @@ public final class StarlightComponent implements KeyedResourcePort {
     stock.watchOutput(proof);
   }
 
-  void detach() {
+  @Override
+  public void detach() {
     stock.invalidateProofs();
   }
 
   @Override
   public RecipeResourceParticipant acquire(ResourceLocation key, long delta) {
-    if (liveLevel() == null || RecipeLifecyclePublisher.isDispatching() || (input ? delta >= 0 : delta <= 0)) {
+    if (loading
+        || liveLevel() == null
+        || RecipeLifecyclePublisher.isDispatching()
+        || (input ? delta >= 0 : delta <= 0)) {
       throw new IllegalStateException("Starlight hatch cannot acquire this resource change");
     }
     var participant = stock.acquire(key, delta);
@@ -192,35 +198,56 @@ public final class StarlightComponent implements KeyedResourcePort {
     markChanged.run();
   }
 
-  MachineColorable.Tint tint() {
-    return colorState.tint();
-  }
-
-  void save(CompoundTag tag) {
-    colorState.save(tag);
+  @Override
+  public void save(CompoundTag tag, HolderLookup.Provider registries) {
     tag.put("starlight", stock.save());
   }
 
-  void validateLoad() {
+  @Override
+  public void validateLoad() {
     if (owner.getLevel() instanceof ServerLevel server) {
       ServerThreadGuard.require(server, "Starlight hatch load");
-      if (leases != 0 || RecipeLifecyclePublisher.isDispatching()) {
-        throw new IllegalStateException("Cannot replace reserved starlight");
-      }
+    }
+    if (loading || leases != 0 || owner.getLevel() instanceof ServerLevel && RecipeLifecyclePublisher.isDispatching()) {
+      throw new IllegalStateException("Cannot replace reserved starlight");
     }
   }
 
-  void restore(CompoundTag tag) {
-    colorState.restore(tag);
-    stock.load(tag.getCompound("starlight"), input ? Integer.MAX_VALUE : capacity);
+  /**
+   * Astral hosts dispatch their own load because they cannot extend
+   * MMBaseBlockEntity.
+   */
+  void loadFromHost(CompoundTag tag, HolderLookup.Provider registries, Runnable restoreHost) {
+    validateLoad();
+    loading = true;
+    try {
+      restoreThread = Thread.currentThread();
+      var prepared = prepareLoad(tag, registries);
+      restoreHost.run();
+      prepared.install().run();
+      prepared.publish().run();
+    } finally {
+      restoreThread = null;
+      pendingInstall = null;
+      loading = false;
+    }
   }
 
-  void saveColor(CompoundTag tag) {
-    colorState.save(tag);
-  }
-
-  void restoreColor(CompoundTag tag) {
-    colorState.restore(tag);
+  @Override
+  public PreparedLoad prepareLoad(CompoundTag tag, HolderLookup.Provider registries) {
+    if (restoreThread != Thread.currentThread()) {
+      throw new IllegalStateException("Starlight restore requires its host's validated load");
+    }
+    restoreThread = null;
+    var install = stock.prepareLoad(tag.getCompound("starlight"), input ? Integer.MAX_VALUE : capacity);
+    pendingInstall = install;
+    return new PreparedLoad(() -> {
+      if (pendingInstall != install) {
+        throw new IllegalStateException("Expired starlight restore");
+      }
+      pendingInstall = null;
+      install.run();
+    }, stock::invalidateProofs);
   }
 
   static final class InitialData extends TileEntityNetwork.Data {

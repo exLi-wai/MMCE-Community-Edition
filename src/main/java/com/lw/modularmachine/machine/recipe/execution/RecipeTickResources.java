@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.ResourceFailure;
-import com.lw.modularmachine.machine.component.ResourcePortComponent.EnergyStartLease;
+import com.lw.modularmachine.machine.component.ResourceStartLeases.EnergyStartLease;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
@@ -114,7 +114,7 @@ record RecipeTickResources(
       for (var debit : debits) {
         var port = debit.port();
         var lease = phase
-            .enlist(port.identity().resources().acquireEnergyStart(port.revision()), EnergyStartLease::resolve);
+            .enlist(port.identity().resources().energyStorage().acquire(port.revision()), EnergyStartLease::resolve);
         leases.add(lease);
         if (order == DebitOrder.ONE_AT_A_TIME && !lease.extractExact(debit.amount())) {
           return false;

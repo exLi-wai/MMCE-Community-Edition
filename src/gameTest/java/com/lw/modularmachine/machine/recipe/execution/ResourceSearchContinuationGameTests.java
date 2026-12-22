@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.google.gson.JsonParser;
@@ -215,19 +216,18 @@ public final class ResourceSearchContinuationGameTests {
   public static void fluid_amounts_and_ingredient_array_work_continue_until_one_fresh_payment(GameTestHelper helper) {
     fixture(helper, scenario -> {
       scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 3));
-      scenario.fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 500));
-      scenario.fluidOutput.resources().fluidTank().setFluid(new FluidStack(Fluids.LAVA, 100));
+      setFluid(scenario.fluidInput.resources(), new FluidStack(Fluids.WATER, 500));
+      setFluid(scenario.fluidOutput.resources(), new FluidStack(Fluids.LAVA, 100));
       var search = scenario.begin(FLUID_ARRAY);
       scenario.continueToPlan(search, visit -> {
         scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 3 + (visit & 1)));
-        scenario.fluidInput.resources().fluidTank()
-            .setFluid(new FluidStack(Fluids.WATER, (visit & 1) == 0 ? 400 : 600));
-        scenario.fluidOutput.resources().fluidTank().setFluid(new FluidStack(Fluids.LAVA, (visit & 1) == 0 ? 50 : 200));
+        setFluid(scenario.fluidInput.resources(), new FluidStack(Fluids.WATER, (visit & 1) == 0 ? 400 : 600));
+        setFluid(scenario.fluidOutput.resources(), new FluidStack(Fluids.LAVA, (visit & 1) == 0 ? 50 : 200));
       }, plan -> {
         helper.assertTrue(plan.recipe().id().equals(FLUID_ARRAY.toString()), "The material-group recipe must match");
         scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 3));
-        scenario.fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 249));
-        scenario.fluidOutput.resources().fluidTank().setFluid(new FluidStack(Fluids.LAVA, 200));
+        setFluid(scenario.fluidInput.resources(), new FluidStack(Fluids.WATER, 249));
+        setFluid(scenario.fluidOutput.resources(), new FluidStack(Fluids.LAVA, 200));
         helper.assertTrue(
             scenario.unpaused(() -> plan.start(65_536)) == AtomicRecipeStarter.Result.STALE,
             "A fresh fluid shortage must reject the combined item/fluid payment");
@@ -244,7 +244,7 @@ public final class ResourceSearchContinuationGameTests {
             scenario.fluidOutput.resources().fluidTank().getFluidAmount(),
             200,
             "Rejected output stays intact");
-        scenario.fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 700));
+        setFluid(scenario.fluidInput.resources(), new FluidStack(Fluids.WATER, 700));
         helper.assertTrue(
             scenario.unpaused(() -> search.retrySelectedResources(plan)),
             "Refilled fluid stock must allow candidate-local resource retry");

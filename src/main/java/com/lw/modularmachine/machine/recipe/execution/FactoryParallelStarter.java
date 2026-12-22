@@ -11,11 +11,8 @@ import com.lw.modularmachine.machine.factory.FactoryParallelBatch;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import net.minecraft.core.NonNullList;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemStack;
 import java.util.Optional;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 
@@ -62,7 +59,7 @@ public final class FactoryParallelStarter {
     }
     boolean committed = false;
     var resources = new FactoryStartupResources(factory, threadId);
-    var patterns = resources.patterns();
+    var patterns = resources.inputs.patterns;
     RecipeResourceExecutionRegistry.Prepared additionalResources = null;
     try {
       var inputs = plans.getFirst().prepareInputLimit(plans.size(), workBudget);
@@ -194,8 +191,8 @@ public final class FactoryParallelStarter {
         return stale("paid-resource-preparation");
       }
       resources.enlistAdditional(additionalResources);
-      var replacements = new HashMap<String, NonNullList<ItemStack>>();
-      if (!prepareItemDeductions(allocated, resources, indexPorts(ticket), replacements)) {
+      var replacements = resources.inputs.prepareItemDeductions(allocated, ticket);
+      if (replacements == null) {
         return stale("item-deductions");
       }
       if (!RecipeItemPayments.apply(
@@ -238,12 +235,7 @@ public final class FactoryParallelStarter {
           .recipeThreadAllowed(threadId, runs.getFirst().recipeId(), nativeRecipe.orElseThrow().executionOptions())) {
         return stale("recipe-thread-eligibility");
       }
-      patterns.bindStart(ticket, runs);
-      for (var debit : fluidDebits) {
-        if (debit.port().patternInput()) {
-          patterns.consumeFluid(debit.port(), debit.amount());
-        }
-      }
+      resources.inputs.bindPatterns(ticket, runs, fluidDebits);
       additionalResources.addPatterns(patterns);
       if (!additionalResources.current()) {
         return stale("prepared-resources-before-acquire");
@@ -263,11 +255,8 @@ public final class FactoryParallelStarter {
       if (runs.stream().anyMatch(run -> !run.preparedItemCallbacksCurrent())) {
         return stale("item-callbacks-after-acquire");
       }
-      resources.acquire(ticket, replacements, !fluidDebits.isEmpty());
-      for (var debit : fluidDebits) {
-        if (!debit.port().patternInput() && !resources.drainFluid(debit.port().partId(), debit.amount())) {
-          return stale("fluid-debit");
-        }
+      if (!resources.inputs.acquireAndPay(ticket, replacements, fluidDebits)) {
+        return stale("fluid-debit");
       }
       factory.runState().installRuns(threadId, runs);
       committed = true;
@@ -291,15 +280,6 @@ public final class FactoryParallelStarter {
   private static Result stale(String stage) {
     ModularMachine.LOGGER.debug("Factory parallel start became stale during {}", stage);
     return Result.STALE;
-  }
-
-  private static Map<String, RecipePortSnapshot> indexPorts(RecipeExecutionTicket ticket) {
-    var ports = new HashMap<String, RecipePortSnapshot>();
-    for (var port : ticket.ports()) {
-      ports.put(port.partId(), port);
-    }
-
-    return ports;
   }
 
   /**
@@ -336,30 +316,6 @@ public final class FactoryParallelStarter {
           || !plan.recipe().id().equals(first.recipe().id())) {
         return false;
       }
-    }
-
-    return true;
-  }
-
-  /**
-   * Prepares item replacements and pattern claims without acquiring resources.
-   */
-  private static boolean prepareItemDeductions(RecipeStartPlan allocated, FactoryStartupResources resources, Map<String, RecipePortSnapshot> ports, Map<String, NonNullList<ItemStack>> replacements) {
-    for (var deduction : allocated.deductions()) {
-      var target = resources.prepareDeduction(deduction, ports, replacements);
-      if (!target.accepted()) {
-        return false;
-      }
-      var contents = target.contents();
-      if (contents == null) {
-        continue;
-      }
-      int slot = deduction.slot().slot();
-      var before = contents.get(slot);
-      if (!deduction.key().matches(before) || before.getCount() < deduction.count()) {
-        return false;
-      }
-      contents.set(slot, before.copyWithCount(Math.toIntExact(before.getCount() - deduction.count())));
     }
 
     return true;

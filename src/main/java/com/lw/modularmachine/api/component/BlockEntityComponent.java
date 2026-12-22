@@ -4,20 +4,61 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 
 /**
- * One instance per host. Persistence uses the host tag and is independent of
- * compact visual updates.
+ * One instance per host. Override only the lifecycle operations the component
+ * owns. Persistence uses the host tag and is independent of compact visual
+ * updates.
  */
 public interface BlockEntityComponent {
   /** Check live write guards before any component restores state. */
   default void validateLoad() {
   }
 
-  void save(CompoundTag tag, HolderLookup.Provider registries);
+  default void save(CompoundTag tag, HolderLookup.Provider registries) {
+  }
 
-  void restore(CompoundTag tag, HolderLookup.Provider registries);
+  default void restore(CompoundTag tag, HolderLookup.Provider registries) {
+  }
+
+  /** Parse into detached state. Install must not decode NBT or publish changes. */
+  interface Staged extends BlockEntityComponent {
+    PreparedLoad prepareLoad(CompoundTag tag, HolderLookup.Provider registries);
+
+    /** Single-component dispatch for other hosts. */
+    @Override
+    default void restore(CompoundTag tag, HolderLookup.Provider registries) {
+      var load = prepareLoad(tag, registries);
+      load.install().run();
+      load.publish().run();
+    }
+  }
+
+  record PreparedLoad(Runnable install, Runnable publish) {
+    public PreparedLoad {
+      java.util.Objects.requireNonNull(install);
+      java.util.Objects.requireNonNull(publish);
+    }
+
+    public static final PreparedLoad EMPTY = new PreparedLoad(() -> {
+    });
+
+    public PreparedLoad(Runnable install) {
+      this(install, () -> {
+      });
+    }
+  }
 
   /** Called after the host joins its level, including chunk reload. */
   default void attached() {
+  }
+
+  /** Release state when the host is permanently replaced or removed. */
+  default void removed() {
+    detach();
+  }
+
+  /** Storage generally has the same cleanup for unload and removal. */
+  default void chunkUnloaded() {
+    detach();
   }
 
   /**

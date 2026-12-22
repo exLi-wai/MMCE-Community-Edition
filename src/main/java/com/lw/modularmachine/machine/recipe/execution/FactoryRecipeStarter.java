@@ -7,10 +7,7 @@ import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
-import java.util.HashMap;
 import java.util.List;
-import net.minecraft.core.NonNullList;
-import net.minecraft.world.item.ItemStack;
 import java.util.Optional;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 
@@ -44,7 +41,7 @@ public final class FactoryRecipeStarter {
     }
     boolean committed = false;
     var resources = new FactoryStartupResources(factory, threadId);
-    var patterns = resources.patterns();
+    var patterns = resources.inputs.patterns;
     RecipeResourceExecutionRegistry.Prepared additionalResources = null;
     try {
       var nativeRecipe = MachineRecipeService.definitionForStart(factory, plan);
@@ -102,29 +99,9 @@ public final class FactoryRecipeStarter {
       if (outputCheck.status() != RecipeResourcePlanning.Status.READY) {
         return Result.STALE;
       }
-      var ports = new HashMap<String, RecipePortSnapshot>();
-      for (var port : ticket.ports()) {
-        ports.put(port.partId(), port);
-      }
-      var replacements = new HashMap<String, NonNullList<ItemStack>>();
-      for (var deduction : plan.deductions()) {
-        var target = resources.prepareDeduction(deduction, ports, replacements);
-        if (!target.accepted()) {
-          return Result.STALE;
-        }
-        var contents = target.contents();
-        if (contents == null) {
-          continue;
-        }
-        int slot = deduction.slot().slot();
-        if (slot >= contents.size()
-            || !deduction.key().matches(contents.get(slot))
-            || contents.get(slot).getCount() < deduction.count()) {
-          return Result.STALE;
-        }
-        contents.set(
-            slot,
-            contents.get(slot).copyWithCount(Math.toIntExact(contents.get(slot).getCount() - deduction.count())));
+      var replacements = resources.inputs.prepareItemDeductions(plan, ticket);
+      if (replacements == null) {
+        return Result.STALE;
       }
       var startCosts = plan.prepareFactoryStartup(factory, threadId, 1);
       if (!startCosts.current()) {
@@ -204,13 +181,7 @@ public final class FactoryRecipeStarter {
           || !factory.recipeThreadAllowed(threadId, run.recipeId(), nativeRecipe.orElseThrow().executionOptions())) {
         return Result.STALE;
       }
-      patterns.bindStart(ticket, List.of(run));
-      for (var debit : fluidDebits) {
-        var port = debit.port();
-        if (port.patternInput()) {
-          patterns.consumeFluid(port, debit.amount());
-        }
-      }
+      resources.inputs.bindPatterns(ticket, List.of(run), fluidDebits);
       additionalResources.addPatterns(patterns);
       if (!additionalResources.current()
           || !plan.startOutputsCurrent(nativeRecipe.orElseThrow(), 1, false)
@@ -224,11 +195,8 @@ public final class FactoryRecipeStarter {
       if (!run.preparedItemCallbacksCurrent()) {
         return Result.STALE;
       }
-      resources.acquire(ticket, replacements, !fluidDebits.isEmpty());
-      for (var debit : fluidDebits) {
-        if (!debit.port().patternInput() && !resources.drainFluid(debit.port().partId(), debit.amount())) {
-          return Result.STALE;
-        }
+      if (!resources.inputs.acquireAndPay(ticket, replacements, fluidDebits)) {
+        return Result.STALE;
       }
       factory.runState().installRun(threadId, run);
       committed = true;

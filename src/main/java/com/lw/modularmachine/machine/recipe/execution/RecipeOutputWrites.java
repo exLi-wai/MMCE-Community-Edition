@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.machine.component.ResourceStartLeases;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
@@ -22,8 +22,8 @@ final class RecipeOutputWrites {
 
   private final RecipeResourceTransaction.Phase itemResources;
   private final RecipeResourceTransaction.Phase fluidResources;
-  private final Map<String, ResourcePortComponent.ItemStartLease> items;
-  private final Map<String, ResourcePortComponent.FluidStartLease> fluids;
+  private final Map<String, ResourceStartLeases.ItemStartLease> items;
+  private final Map<String, ResourceStartLeases.FluidStartLease> fluids;
   private final Scope scope;
 
   RecipeOutputWrites(RecipeResourceTransaction transaction, Scope scope) {
@@ -42,15 +42,15 @@ final class RecipeOutputWrites {
         items.put(
             id,
             itemResources.enlist(
-                port.identity().resources().acquireItemStart(port.revision()),
-                ResourcePortComponent.ItemStartLease::resolve));
+                port.identity().resources().items().acquire(port.revision()),
+                ResourceStartLeases.ItemStartLease::resolve));
       }
       if (additions.containsKey(id)) {
         fluids.put(
             id,
             fluidResources.enlist(
-                port.identity().resources().acquireFluidOutputStart(port.revision(), port.tankIndex()),
-                ResourcePortComponent.FluidStartLease::resolve));
+                RecipeFluidLeases.acquire(port, PortKind.FLUID_OUTPUT),
+                ResourceStartLeases.FluidStartLease::resolve));
       }
     }
     if (scope == Scope.ALL_ITEM_OUTPUTS) {
@@ -95,11 +95,11 @@ final class RecipeOutputWrites {
   void publish() {
     RecipeResourceTransaction.publishAll(
         items.values(),
-        ResourcePortComponent.ItemStartLease::publish,
+        ResourceStartLeases.ItemStartLease::publish,
         failure -> ModularMachine.LOGGER.warn("Committed item output notification failed", failure));
     RecipeResourceTransaction.publishAll(
         fluids.values(),
-        ResourcePortComponent.FluidStartLease::publish,
+        ResourceStartLeases.FluidStartLease::publish,
         failure -> ModularMachine.LOGGER.warn("Committed fluid output notification failed", failure));
   }
 }

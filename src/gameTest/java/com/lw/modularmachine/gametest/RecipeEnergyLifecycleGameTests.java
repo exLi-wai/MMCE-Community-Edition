@@ -1,5 +1,6 @@
 package com.lw.modularmachine.gametest;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
@@ -230,7 +231,7 @@ public final class RecipeEnergyLifecycleGameTests {
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.ENDER_PEARL));
         var missing = RecipeSearch.begin(controller).orElseThrow().advance(10_000);
         helper.assertTrue(missing.plan().isEmpty(), "Fluid-input recipe was selectable without its required fluid");
-        fluid.resources().fluidTank().fill(new FluidStack(Fluids.WATER, 40), FluidAction.EXECUTE);
+        fluid.resources().fluids().fill(new FluidStack(Fluids.WATER, 40), FluidAction.EXECUTE);
         var plan = RecipeSearch.begin(controller).orElseThrow().advance(10_000).plan().orElseThrow();
         helper.assertTrue(plan.start() == AtomicRecipeStarter.Result.STARTED, "Fluid-input recipe did not start");
         helper.assertTrue(
@@ -293,7 +294,7 @@ public final class RecipeEnergyLifecycleGameTests {
       var input = port(helper, "item_in");
       var fluid = port(helper, "fluid_out");
       input.resources().inventory().setStackInSlot(0, new ItemStack(Items.CHORUS_FRUIT));
-      fluid.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 960));
+      setFluid(fluid.resources(), new FluidStack(Fluids.WATER, 960));
       var search = RecipeSearch.begin(controller).orElseThrow();
       helper.assertTrue(search.advance(0).status() == RecipePlanner.Status.BUDGET_EXHAUSTED, "Zero budget did work");
       RecipeSearch.Result result;
@@ -304,7 +305,7 @@ public final class RecipeEnergyLifecycleGameTests {
       } while (result.status() == RecipePlanner.Status.BUDGET_EXHAUSTED);
       var stale = result.plan().orElseThrow();
       helper.assertTrue(fluid.resources().fluidTank().getFluidAmount() == 960, "Search changed existing fluid");
-      fluid.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 981));
+      setFluid(fluid.resources(), new FluidStack(Fluids.WATER, 981));
       helper
           .assertTrue(stale.start() == AtomicRecipeStarter.Result.STALE, "Output mutation retained startup authority");
       helper.assertTrue(
@@ -313,12 +314,12 @@ public final class RecipeEnergyLifecycleGameTests {
       helper.assertTrue(
           input.resources().inventory().getStackInSlot(0).getCount() == 1,
           "Failed admission consumed input");
-      fluid.resources().fluidTank().setFluid(new FluidStack(Fluids.LAVA, 960));
+      setFluid(fluid.resources(), new FluidStack(Fluids.LAVA, 960));
       var fallback = RecipeSearch.begin(controller).orElseThrow().advance(10_000).plan().orElseThrow();
       helper.assertTrue(
           fallback.recipe().id().endsWith("/test_fluid_output_fallback"),
           "Blocked water output did not fall through to the lower-priority lava recipe");
-      fluid.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 960));
+      setFluid(fluid.resources(), new FluidStack(Fluids.WATER, 960));
       var plan = RecipeSearch.begin(controller).orElseThrow().advance(10_000).plan().orElseThrow();
       helper.assertTrue(plan.start() == AtomicRecipeStarter.Result.STARTED, "Water recipe failed to start");
       helper.runAfterDelay(2, () -> {
@@ -382,7 +383,7 @@ public final class RecipeEnergyLifecycleGameTests {
     helper.assertTrue(plan.start() == AtomicRecipeStarter.Result.STARTED, "Pending fixture failed to start");
     var runId = controller.runningRecipe().orElseThrow().runId();
     // Only occupancy introduced after startup may leave this run blocked.
-    fluid.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 980));
+    setFluid(fluid.resources(), new FluidStack(Fluids.WATER, 980));
     helper.runAfterDelay(2, () -> {
       controller.serverTick();
       helper.assertTrue(
@@ -397,7 +398,7 @@ public final class RecipeEnergyLifecycleGameTests {
               && restored.runningRecipe().orElseThrow().fluidOutputClaims(helper.getLevel().registryAccess()).getFirst()
                   .getAmount() == 40,
           "Pending fluid claims were not restored with their run identity");
-      fluid.resources().fluidTank().drain(20, FluidAction.EXECUTE);
+      fluid.resources().fluids().drain(20, FluidAction.EXECUTE);
       helper.runAfterDelay(2, () -> {
         restored.serverTick();
         helper.assertTrue(
@@ -472,8 +473,8 @@ public final class RecipeEnergyLifecycleGameTests {
     var fluidA = port(helper, "fluid_a");
     var fluidB = port(helper, "fluid_b");
     energy.resources().energy().receiveEnergy(5, false);
-    fluidA.resources().fluidTank().fill(new FluidStack(Fluids.WATER, 30), FluidAction.EXECUTE);
-    fluidB.resources().fluidTank().fill(new FluidStack(Fluids.LAVA, 20), FluidAction.EXECUTE);
+    fluidA.resources().fluids().fill(new FluidStack(Fluids.WATER, 30), FluidAction.EXECUTE);
+    fluidB.resources().fluids().fill(new FluidStack(Fluids.LAVA, 20), FluidAction.EXECUTE);
     start(helper, controller, Items.NETHERRACK);
     helper.runAfterDelay(3, () -> {
       try {
@@ -489,7 +490,7 @@ public final class RecipeEnergyLifecycleGameTests {
         helper.assertTrue(
             restoredFluidFee.getFluid() == Fluids.WATER && restoredFluidFee.getAmount() == 50,
             "Fluid fee was not restored from the frozen recipe definition");
-        fluidA.resources().fluidTank().fill(new FluidStack(Fluids.WATER, 20), FluidAction.EXECUTE);
+        fluidA.resources().fluids().fill(new FluidStack(Fluids.WATER, 20), FluidAction.EXECUTE);
         helper.runAfterDelay(2, () -> {
           try {
             restored.serverTick();
@@ -514,9 +515,9 @@ public final class RecipeEnergyLifecycleGameTests {
   private static void splitFluidHatches(GameTestHelper helper, MachineControllerBlockEntity controller) {
     var fluidA = port(helper, "fluid_a");
     var fluidB = port(helper, "fluid_b");
-    fluidA.resources().fluidTank().fill(new FluidStack(Fluids.WATER, 30), FluidAction.EXECUTE);
-    fluidB.resources().fluidTank().fill(new FluidStack(Fluids.WATER, 20), FluidAction.EXECUTE);
-    var rollback = fluidA.resources().acquireFluidStart(fluidA.resources().resourceRevision());
+    fluidA.resources().fluids().fill(new FluidStack(Fluids.WATER, 30), FluidAction.EXECUTE);
+    fluidB.resources().fluids().fill(new FluidStack(Fluids.WATER, 20), FluidAction.EXECUTE);
+    var rollback = fluidA.resources().fluids().acquire(fluidA.resources().resourceRevision(), 0);
     helper.assertTrue(rollback.drainExact(new FluidStack(Fluids.WATER, 10)), "Fluid lease could not prepare a debit");
     rollback.resolve(false);
     helper

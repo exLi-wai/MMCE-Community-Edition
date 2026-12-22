@@ -3,6 +3,7 @@ package com.lw.modularmachine.blockentity.astralsorcery;
 import com.lw.modularmachine.integration.astral.StarlightOutputNode;
 import com.lw.modularmachine.integration.astral.AstralIntegration;
 import com.lw.modularmachine.api.component.MachineColorable;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.block.TickingRecipeHatchBlock;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.mojang.serialization.Codec;
@@ -18,6 +19,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
 public final class StarlightOutputHatch extends TileEntityNetwork<StarlightOutputNode, TileEntityNetwork.Data> implements MachineColorable, TickingRecipeHatchBlock.ServerTicking, StarlightComponent.Host {
+  private final MachineColorState colorState = new MachineColorState(this);
   private final StarlightComponent starlight;
 
   public StarlightOutputHatch(BlockPos position, BlockState state) {
@@ -32,7 +34,7 @@ public final class StarlightOutputHatch extends TileEntityNetwork<StarlightOutpu
 
   @Override
   public MachineColorable.Tint machineTint() {
-    return starlight.tint();
+    return colorState.tint();
   }
 
   @Override
@@ -65,27 +67,29 @@ public final class StarlightOutputHatch extends TileEntityNetwork<StarlightOutpu
   @Override
   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     super.saveAdditional(tag, registries);
-    starlight.save(tag);
+    colorState.save(tag);
+    starlight.save(tag, registries);
   }
 
   @Override
   protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-    starlight.validateLoad();
-    super.loadAdditional(tag, registries);
-    starlight.restore(tag);
+    starlight.loadFromHost(tag, registries, () -> {
+      super.loadAdditional(tag, registries);
+      colorState.restore(tag);
+    });
   }
 
   @Override
   public final CompoundTag getUpdateTag(HolderLookup.Provider registries) {
     var tag = super.getUpdateTag(registries);
-    starlight.saveColor(tag);
+    colorState.save(tag);
     return tag;
   }
 
   @Override
   public final void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
     super.handleUpdateTag(tag, registries);
-    starlight.restoreColor(tag);
+    colorState.restore(tag);
   }
 
   @Override

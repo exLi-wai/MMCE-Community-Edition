@@ -1,5 +1,6 @@
 package com.lw.modularmachine.gametest;
 
+import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.MachinePortBlockEntity;
@@ -296,7 +297,7 @@ public final class ComponentRecipePlanningGameTests {
         !old.validateForStart(catalog) && plan(helper, controller, catalog).recipe().id().equals("a"),
         "Output-only change failed to re-evaluate priority");
     var current = plan(helper, controller, catalog);
-    in.resources().inventory().getStackInSlot(0).set(DataComponents.CUSTOM_NAME, Component.literal("direct change"));
+    menuSlots(in.resources()).getStackInSlot(0).set(DataComponents.CUSTOM_NAME, Component.literal("direct change"));
     helper.assertTrue(!current.validateForStart(catalog), "Unnotified component change authorized old deduction");
     in.resources().inventory().setStackInSlot(0, named(Items.DIRT, "nested", 1));
     var nestedCatalog = catalog(

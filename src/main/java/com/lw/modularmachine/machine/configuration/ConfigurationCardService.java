@@ -153,11 +153,13 @@ public final class ConfigurationCardService {
       copied = ConfigurationCardData.number(Kind.PARALLEL, parallel.parallelism());
     } else if (target instanceof ResourcePortHost port
         && port.resources().schemaSupported()
-        && (port.resources().canConfigureAutoIo() || port.resources().canGroupInput())) {
-      Kind kind = port.resources().canGroupInput() ? groupKind(port) : Kind.PORT_FACES;
-      int group = port.resources().canGroupInput() ? port.resources().inputGroup() : 0;
-      copied = port.resources().canConfigureAutoIo() ? ConfigurationCardData
-          .port(kind, group, port.resources().autoIoMask()) : ConfigurationCardData.number(kind, group);
+        && (port.resources().configuration().canConfigureAutoIo()
+            || port.resources().configuration().canGroupInput())) {
+      var settings = port.resources().configuration();
+      Kind kind = settings.canGroupInput() ? groupKind(port) : Kind.PORT_FACES;
+      int group = settings.canGroupInput() ? settings.inputGroup() : 0;
+      copied = settings.canConfigureAutoIo() ? ConfigurationCardData
+          .port(kind, group, settings.autoIoMask()) : ConfigurationCardData.number(kind, group);
     } else if (target instanceof SmartInterfaceBlockEntity smart && smart.schemaSupported()) {
       var selected = interfaceSelection(player, smart);
       if (selected.entry() == null) {
@@ -240,9 +242,10 @@ public final class ConfigurationCardService {
   }
 
   private static void pastePort(ServerPlayer player, ResourcePortHost port, ConfigurationCardData saved) {
-    Integer faces = port.resources().canConfigureAutoIo() && saved.autoIoFaces() >= 0 ? saved.autoIoFaces() : null;
-    Integer group = port.resources().canGroupInput() && saved.kind() == groupKind(port) ? saved.number() : null;
-    if (!port.resources().configurePortSettings(faces, group, port.resources().groupRevision())) {
+    var settings = port.resources().configuration();
+    Integer faces = settings.canConfigureAutoIo() && saved.autoIoFaces() >= 0 ? saved.autoIoFaces() : null;
+    Integer group = settings.canGroupInput() && saved.kind() == groupKind(port) ? saved.number() : null;
+    if (!settings.configure(faces, group, settings.groupRevision())) {
       message(player, "incompatible");
     } else if (faces == null) {
       message(player, "applied", typeName(saved.kind()));

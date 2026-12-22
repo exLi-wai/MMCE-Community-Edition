@@ -8,15 +8,15 @@ import net.minecraft.core.HolderLookup;
  * own only their keys in the shared tag. Never write private inventories or
  * server bindings here. Restoring a snapshot must not publish changes.
  */
-public interface BlockEntityVisualState extends BlockEntityComponent {
+public interface BlockEntityVisualState extends BlockEntityComponent.Staged {
   @Override
   default void save(CompoundTag tag, HolderLookup.Provider registries) {
     save(tag);
   }
 
   @Override
-  default void restore(CompoundTag tag, HolderLookup.Provider registries) {
-    restore(tag);
+  default PreparedLoad prepareLoad(CompoundTag tag, HolderLookup.Provider registries) {
+    return new PreparedLoad(() -> restore(tag));
   }
 
   void save(CompoundTag tag);

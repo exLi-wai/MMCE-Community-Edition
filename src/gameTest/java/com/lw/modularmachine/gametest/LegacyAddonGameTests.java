@@ -72,11 +72,11 @@ public final class LegacyAddonGameTests {
     long capacity = laser.recipeBuffer().capacity();
     long debited = Math.min(34, capacity);
     laser.recipeBuffer().receive(Long.MAX_VALUE, false);
-    try (var lease = laser.recipeBuffer().acquireRecipeBuffer()) {
+    try (var lease = laser.recipeBuffer().acquire()) {
       helper.assertTrue(lease.extractExact(debited), "Expected enough laser energy to reserve");
     }
     helper.assertTrue(laser.recipeBuffer().available() == capacity, "Rollback did not restore the buffer");
-    try (var lease = laser.recipeBuffer().acquireRecipeBuffer()) {
+    try (var lease = laser.recipeBuffer().acquire()) {
       helper.assertTrue(lease.extractExact(debited), "Expected enough laser energy to debit");
       lease.resolve(true);
     }
@@ -98,7 +98,7 @@ public final class LegacyAddonGameTests {
         helper.assertTrue(
             hatch.recipeBuffer().receive(345_679, false) == 345_679,
             "Ember input rejected an exact amount");
-        try (var lease = hatch.recipeBuffer().acquireRecipeBuffer()) {
+        try (var lease = hatch.recipeBuffer().acquire()) {
           helper.assertTrue(lease.extractExact(123_456), "Ember debit was unavailable");
           lease.resolve(true);
         }
@@ -116,11 +116,11 @@ public final class LegacyAddonGameTests {
       var output = (SparkManaHatchBlockEntity) fixture.hatch();
       long reserved = Math.min(1_000, output.recipeBuffer().capacity());
       long produced = Math.min(400, output.recipeBuffer().capacity());
-      try (var lease = output.recipeBuffer().acquireRecipeBuffer()) {
+      try (var lease = output.recipeBuffer().acquire()) {
         helper.assertTrue(lease.insertExact(reserved), "Mana output had no reservation space");
       }
       helper.assertTrue(output.recipeBuffer().stored() == 0, "Mana output rollback left uncommitted production");
-      try (var lease = output.recipeBuffer().acquireRecipeBuffer()) {
+      try (var lease = output.recipeBuffer().acquire()) {
         helper.assertTrue(lease.insertExact(produced), "Mana output could not receive production");
         lease.resolve(true);
       }
@@ -143,7 +143,7 @@ public final class LegacyAddonGameTests {
       level.setBlockAndUpdate(inputPos, MachineRegistries.HEAT_INPUT.get().defaultBlockState());
       var input = (HeatHatchBlockEntity) level.getBlockEntity(inputPos);
       long produced = Math.min(10_000, output.recipeBuffer().capacity());
-      try (var lease = output.recipeBuffer().acquireRecipeBuffer()) {
+      try (var lease = output.recipeBuffer().acquire()) {
         helper.assertTrue(lease.insertExact(produced), "Heat output rejected production");
         lease.resolve(true);
       }

@@ -2,8 +2,6 @@ package com.lw.modularmachine.menu.port;
 
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventoryMenu;
-import com.lw.modularmachine.menu.PlayerInventorySlots;
-import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.network.port.GroupInputPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.UUID;
@@ -18,7 +16,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /** Server-owned group configuration; editing never moves inventory contents. */
 public final class GroupInputMenu extends PlayerInventoryMenu {
   public static final int OPEN_BUTTON = 100;
-  private final ResourcePortHost port;
+  private final PortMenuHost port;
   private final UUID session = UUID.randomUUID();
   private GroupInputPayloads.Status status;
   private GroupInputPayloads.Status lastSent;
@@ -27,21 +25,24 @@ public final class GroupInputMenu extends PlayerInventoryMenu {
     this(id, inventory, requirePort(inventory, data));
   }
 
-  private static ResourcePortHost requirePort(Inventory inventory, FriendlyByteBuf data) {
-    var port = MenuBlockEntities.read(inventory, data, ResourcePortHost.class, "groupable input port");
-    if (port.resources().canGroupInput()) {
+  private static PortMenuHost requirePort(Inventory inventory, FriendlyByteBuf data) {
+    var port = MenuBlockEntities.read(inventory, data, PortMenuHost.class, "groupable input port");
+    if (port.resources().configuration().canGroupInput()) {
       return port;
     }
     throw new IllegalStateException("Missing groupable input port while opening menu");
   }
 
-  public GroupInputMenu(int id, Inventory inventory, ResourcePortHost port) {
+  public GroupInputMenu(int id, Inventory inventory, PortMenuHost port) {
     super(MachineRegistries.GROUP_INPUT_MENU.get(), id, inventory, 84);
     this.port = port;
   }
 
-  public static boolean open(Player player, ResourcePortHost port, int button) {
-    if (button != OPEN_BUTTON || player.isSpectator() || !port.resources().canGroupInput() || !valid(player, port)) {
+  public static boolean open(Player player, PortMenuHost port, int button) {
+    if (button != OPEN_BUTTON
+        || player.isSpectator()
+        || !port.resources().configuration().canGroupInput()
+        || !port.menuValid(player)) {
       return false;
     }
     if (player instanceof ServerPlayer serverPlayer) {
@@ -55,7 +56,7 @@ public final class GroupInputMenu extends PlayerInventoryMenu {
     return true;
   }
 
-  public ResourcePortHost port() {
+  public PortMenuHost port() {
     return port;
   }
 
@@ -79,45 +80,38 @@ public final class GroupInputMenu extends PlayerInventoryMenu {
   }
 
   public void apply(ServerPlayer player, GroupInputPayloads.Action action) {
-    if (action.containerId() == containerId
+    if (player.containerMenu == this
+        && action.containerId() == containerId
         && action.position().equals(port.getBlockPos())
         && action.session().equals(session)
         && canEdit(player)) {
-      port.resources().configureInputGroup(action.group(), action.revision());
+      port.resources().configuration().configureInputGroup(action.group(), action.revision());
     }
     lastSent = null;
     broadcastChanges();
   }
 
   private boolean canEdit(Player player) {
-    return stillValid(player)
-        && !player.isSpectator()
-        && player.mayBuild()
-        && player.level().mayInteract(player, port.getBlockPos());
-  }
-
-  private static boolean valid(Player player, ResourcePortHost port) {
-    return !port.isRemoved()
-        && port.resources().schemaSupported()
-        && PlayerInventorySlots.withinReach(player, port.resources().owner());
+    return port.resources().configuration().canGroupInput() && port.mayConfigure(player);
   }
 
   @Override
   public boolean stillValid(Player player) {
-    return port.resources().canGroupInput() && valid(player, port);
+    return port.resources().configuration().canGroupInput() && port.menuValid(player);
   }
 
   @Override
   public void broadcastChanges() {
     super.broadcastChanges();
     if (viewer instanceof ServerPlayer serverPlayer && stillValid(viewer)) {
+      var settings = port.resources().configuration();
       var current = new GroupInputPayloads.Status(
           containerId,
           port.getBlockPos(),
           session,
-          port.resources().groupRevision(),
-          port.resources().inputGroup(),
-          port.resources().preferredInputGroup(),
+          settings.groupRevision(),
+          settings.inputGroup(),
+          settings.preferredInputGroup(),
           canEdit(viewer));
       if (!current.equals(lastSent)) {
         lastSent = current;

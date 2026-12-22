@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.leclowndu93150.thaumaturge.content.aura.AuraData;
@@ -379,7 +380,7 @@ public final class ThaumaturgeNaturalCycleGameTests {
               && energy.resources().energy().stored() == 0,
           "Rejecting old natural stock must not debit current world/native stock or publish run/events");
       input.resources().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
-      fluidInput.resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, 5));
+      setFluid(fluidInput.resources(), new FluidStack(Fluids.WATER, 5));
       helper.assertValueEqual(energy.resources().energy().receiveEnergy(12, false), 12, "Exactly three paid FE ticks");
       double sourceBefore = amount(source);
       var capturedSearch = owner instanceof FactoryControllerBlockEntity factory ? RecipeSearch

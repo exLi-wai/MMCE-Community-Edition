@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -112,7 +113,7 @@ public final class RecipeInputPreparationGameTests {
       scenario.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
       var beforeComponents = scenario.project(scenario.capture());
       long revision = scenario.input.resources().resourceRevision();
-      scenario.input.resources().inventory().getStackInSlot(0)
+      menuSlots(scenario.input.resources()).getStackInSlot(0)
           .set(DataComponents.CUSTOM_NAME, Component.literal("different input"));
       helper.assertValueEqual(
           scenario.input.resources().resourceRevision(),
@@ -290,7 +291,7 @@ public final class RecipeInputPreparationGameTests {
 
   @GameTest(template = "empty16", batch = "input_count_full_ticket_regression", timeoutTicks = 100)
   public static void unnotified_full_ticket_count_and_component_changes_still_reject_old_payment(GameTestHelper helper) {
-    RecipeResourceTicketGameTests.unnotified_stack_count_components_and_fluid_mutation_cannot_reuse_a_ticket(helper);
+    RecipeResourceTicketGameTests.silent_item_edits_invalidate_tickets_and_fluid_queries_are_detached(helper);
   }
 
   @GameTest(template = "empty16", batch = "input_count_failure_regression", timeoutTicks = 100)

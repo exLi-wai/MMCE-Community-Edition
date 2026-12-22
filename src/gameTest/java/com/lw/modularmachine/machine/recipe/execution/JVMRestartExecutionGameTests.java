@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
+import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.google.gson.JsonArray;
@@ -488,7 +489,7 @@ public final class JVMRestartExecutionGameTests {
 
   private static void seedRemainingTickFluid(Fixture fixture, CompoundTag expected) {
     int remaining = DURATION - expected.getInt("progress");
-    fixture.other().resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, remaining * TICK_FLUID));
+    setFluid(fixture.other().resources(), new FluidStack(Fluids.WATER, remaining * TICK_FLUID));
   }
 
   private static void awaitRestoredFinish(GameTestHelper helper, Fixture ordinary, Fixture factory, CompoundTag saved, int visits) {
@@ -615,12 +616,11 @@ public final class JVMRestartExecutionGameTests {
     fixture.input().resources().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD));
     fixture.input().resources().inventory().setStackInSlot(1, new ItemStack(Items.REDSTONE, 7));
     fixture.input().resources().inventory().setStackInSlot(2, new ItemStack(Items.NETHERITE_INGOT, 2));
-    fixture.feed().resources().fluidTank().setFluid(new FluidStack(Fluids.WATER, INITIAL_WATER));
+    setFluid(fixture.feed().resources(), new FluidStack(Fluids.WATER, INITIAL_WATER));
     var named = new FluidStack(Fluids.WATER, SENTINEL);
     named.set(DataComponents.CUSTOM_NAME, Component.literal("Restart exact sentinel"));
-    fixture.named().resources().fluidTank().setFluid(named);
-    fixture.other().resources().fluidTank()
-        .setFluid(new FluidStack(Fluids.WATER, runningCheckpoint() ? RUNNING_PROGRESS * TICK_FLUID : SENTINEL));
+    setFluid(fixture.named().resources(), named);
+    setFluid(fixture.other().resources(), new FluidStack(Fluids.WATER, runningCheckpoint() ? RUNNING_PROGRESS * TICK_FLUID : SENTINEL));
   }
 
   private static void start(GameTestHelper helper, Fixture fixture) {
