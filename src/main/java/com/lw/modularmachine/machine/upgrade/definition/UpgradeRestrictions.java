@@ -1,5 +1,7 @@
 package com.lw.modularmachine.machine.upgrade.definition;
 
+import net.minecraft.resources.ResourceLocation;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -9,133 +11,126 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import net.minecraft.resources.ResourceLocation;
 
 /**
  * Declarative restrictions are independent of numerical effects and callback
  * results.
  */
 public record UpgradeRestrictions(
-    Set<ResourceLocation> incompatible,
-    Optional<ResourceLocation> exclusiveGroup,
-    int maximumCount) {
-  public static final UpgradeRestrictions NONE = new UpgradeRestrictions(Set.of(), Optional.empty(), Integer.MAX_VALUE);
+                                  Set<ResourceLocation> incompatible,
+                                  Optional<ResourceLocation> exclusiveGroup,
+                                  int maximumCount) {
 
-  public UpgradeRestrictions {
-    incompatible = Set.copyOf(incompatible);
-    Objects.requireNonNull(exclusiveGroup, "exclusiveGroup");
-    if (maximumCount < 1
-        || incompatible.stream().anyMatch(id -> id.getPath().isEmpty() || id.toString().length() > 256)
-        || exclusiveGroup.isPresent()
-            && (exclusiveGroup.orElseThrow().getPath().isEmpty()
-                || exclusiveGroup.orElseThrow().toString().length() > 256)) {
-      throw new IllegalArgumentException("Invalid upgrade restrictions");
-    }
-  }
+    public static final UpgradeRestrictions NONE = new UpgradeRestrictions(Set.of(), Optional.empty(), Integer.MAX_VALUE);
 
-  public record Installed(ResourceLocation definition, int count, UpgradeRestrictions restrictions) {
-    public Installed {
-      Objects.requireNonNull(definition, "definition");
-      Objects.requireNonNull(restrictions, "restrictions");
-      if (count < 1
-          || definition.getPath().isEmpty()
-          || definition.toString().length() > 256
-          || restrictions.incompatible().contains(definition)) {
-        throw new IllegalArgumentException("Invalid installed upgrade restriction source");
-      }
-    }
-  }
-
-  public enum Reason {
-    INCOMPATIBLE,
-    EXCLUSIVE_GROUP,
-    COUNT_LIMIT
-  }
-
-  public record Violation(
-      Reason reason,
-      List<ResourceLocation> upgrades,
-      Optional<ResourceLocation> group,
-      long actual,
-      int allowed) {
-    public Violation {
-      Objects.requireNonNull(reason, "reason");
-      Objects.requireNonNull(group, "group");
-      upgrades = List.copyOf(upgrades);
-      if (upgrades.isEmpty() || allowed < 1 || actual <= allowed) {
-        throw new IllegalArgumentException("Invalid upgrade conflict diagnostic");
-      }
-    }
-  }
-
-  public record Result(int totalViolations, List<Violation> violations) {
-    public Result {
-      violations = List.copyOf(violations);
-      if (totalViolations < 0
-          || violations.size() > totalViolations
-          || (totalViolations == 0) != violations.isEmpty()) {
-        throw new IllegalArgumentException("Invalid upgrade restriction result");
-      }
-    }
-
-    public boolean valid() {
-      return totalViolations == 0;
-    }
-
-    public List<ResourceLocation> upgradeIds() {
-      return violations.stream().flatMap(violation -> violation.upgrades().stream()).distinct().sorted().toList();
-    }
-  }
-
-  private record Pair(ResourceLocation first, ResourceLocation second) {
-  }
-
-  public static Result evaluate(Collection<Installed> installed) {
-    var counts = new TreeMap<ResourceLocation, Long>();
-    var policies = new TreeMap<ResourceLocation, UpgradeRestrictions>();
-    for (var source : installed) {
-      counts.merge(source.definition(), (long) source.count(), Math::addExact);
-      var previous = policies.putIfAbsent(source.definition(), source.restrictions());
-      if (previous != null && !previous.equals(source.restrictions())) {
-        throw new IllegalArgumentException("Inconsistent restrictions for the same upgrade definition");
-      }
-    }
-    var diagnostics = new ArrayList<Violation>();
-    var groups = new TreeMap<ResourceLocation, Set<ResourceLocation>>();
-    var seenPairs = new HashSet<Pair>();
-    for (var entry : policies.entrySet()) {
-      var id = entry.getKey();
-      var policy = entry.getValue();
-      if (counts.get(id) > policy.maximumCount()) {
-        diagnostics.add(
-            new Violation(Reason.COUNT_LIMIT, List.of(id), Optional.empty(), counts.get(id), policy.maximumCount()));
-      }
-      if (policy.exclusiveGroup().isPresent()) {
-        groups.computeIfAbsent(policy.exclusiveGroup().orElseThrow(), ignored -> new TreeSet<>()).add(id);
-      }
-      for (var other : policy.incompatible().stream().sorted().toList()) {
-        if (!policies.containsKey(other)) {
-          continue;
+    public UpgradeRestrictions {
+        incompatible = Set.copyOf(incompatible);
+        Objects.requireNonNull(exclusiveGroup, "exclusiveGroup");
+        if (maximumCount < 1 || incompatible.stream().anyMatch(id -> id.getPath().isEmpty() || id.toString().length() > 256) || exclusiveGroup.isPresent() && (exclusiveGroup.orElseThrow().getPath().isEmpty() || exclusiveGroup.orElseThrow().toString().length() > 256)) {
+            throw new IllegalArgumentException("Invalid upgrade restrictions");
         }
-        var pair = id.compareTo(other) < 0 ? new Pair(id, other) : new Pair(other, id);
-        if (seenPairs.add(pair)) {
-          diagnostics
-              .add(new Violation(Reason.INCOMPATIBLE, List.of(pair.first(), pair.second()), Optional.empty(), 2, 1));
-        }
-      }
-    }
-    for (var group : groups.entrySet()) {
-      if (group.getValue().size() > 1) {
-        diagnostics.add(
-            new Violation(
-                Reason.EXCLUSIVE_GROUP,
-                List.copyOf(group.getValue()),
-                Optional.of(group.getKey()),
-                group.getValue().size(),
-                1));
-      }
     }
 
-    return new Result(diagnostics.size(), diagnostics);
-  }
+    public record Installed(ResourceLocation definition, int count, UpgradeRestrictions restrictions) {
+
+        public Installed {
+            Objects.requireNonNull(definition, "definition");
+            Objects.requireNonNull(restrictions, "restrictions");
+            if (count < 1 || definition.getPath().isEmpty() || definition.toString().length() > 256 || restrictions.incompatible().contains(definition)) {
+                throw new IllegalArgumentException("Invalid installed upgrade restriction source");
+            }
+        }
+    }
+
+    public enum Reason {
+        INCOMPATIBLE,
+        EXCLUSIVE_GROUP,
+        COUNT_LIMIT
+    }
+
+    public record Violation(
+                            Reason reason,
+                            List<ResourceLocation> upgrades,
+                            Optional<ResourceLocation> group,
+                            long actual,
+                            int allowed) {
+
+        public Violation {
+            Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(group, "group");
+            upgrades = List.copyOf(upgrades);
+            if (upgrades.isEmpty() || allowed < 1 || actual <= allowed) {
+                throw new IllegalArgumentException("Invalid upgrade conflict diagnostic");
+            }
+        }
+    }
+
+    public record Result(int totalViolations, List<Violation> violations) {
+
+        public Result {
+            violations = List.copyOf(violations);
+            if (totalViolations < 0 || violations.size() > totalViolations || (totalViolations == 0) != violations.isEmpty()) {
+                throw new IllegalArgumentException("Invalid upgrade restriction result");
+            }
+        }
+
+        public boolean valid() {
+            return totalViolations == 0;
+        }
+
+        public List<ResourceLocation> upgradeIds() {
+            return violations.stream().flatMap(violation -> violation.upgrades().stream()).distinct().sorted().toList();
+        }
+    }
+
+    private record Pair(ResourceLocation first, ResourceLocation second) {}
+
+    public static Result evaluate(Collection<Installed> installed) {
+        var counts = new TreeMap<ResourceLocation, Long>();
+        var policies = new TreeMap<ResourceLocation, UpgradeRestrictions>();
+        for (var source : installed) {
+            counts.merge(source.definition(), (long) source.count(), Math::addExact);
+            var previous = policies.putIfAbsent(source.definition(), source.restrictions());
+            if (previous != null && !previous.equals(source.restrictions())) {
+                throw new IllegalArgumentException("Inconsistent restrictions for the same upgrade definition");
+            }
+        }
+        var diagnostics = new ArrayList<Violation>();
+        var groups = new TreeMap<ResourceLocation, Set<ResourceLocation>>();
+        var seenPairs = new HashSet<Pair>();
+        for (var entry : policies.entrySet()) {
+            var id = entry.getKey();
+            var policy = entry.getValue();
+            if (counts.get(id) > policy.maximumCount()) {
+                diagnostics.add(
+                        new Violation(Reason.COUNT_LIMIT, List.of(id), Optional.empty(), counts.get(id), policy.maximumCount()));
+            }
+            if (policy.exclusiveGroup().isPresent()) {
+                groups.computeIfAbsent(policy.exclusiveGroup().orElseThrow(), ignored -> new TreeSet<>()).add(id);
+            }
+            for (var other : policy.incompatible().stream().sorted().toList()) {
+                if (!policies.containsKey(other)) {
+                    continue;
+                }
+                var pair = id.compareTo(other) < 0 ? new Pair(id, other) : new Pair(other, id);
+                if (seenPairs.add(pair)) {
+                    diagnostics
+                            .add(new Violation(Reason.INCOMPATIBLE, List.of(pair.first(), pair.second()), Optional.empty(), 2, 1));
+                }
+            }
+        }
+        for (var group : groups.entrySet()) {
+            if (group.getValue().size() > 1) {
+                diagnostics.add(
+                        new Violation(
+                                Reason.EXCLUSIVE_GROUP,
+                                List.copyOf(group.getValue()),
+                                Optional.of(group.getKey()),
+                                group.getValue().size(),
+                                1));
+            }
+        }
+
+        return new Result(diagnostics.size(), diagnostics);
+    }
 }

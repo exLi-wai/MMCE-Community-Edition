@@ -1,11 +1,12 @@
 package com.lw.modularmachine.menu.controller;
 
+import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventoryMenu;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
-import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
 import com.lw.modularmachine.network.machine.ParallelControllerPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
+
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -13,83 +14,73 @@ import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class ParallelControllerMenu extends PlayerInventoryMenu {
-  private final ParallelControllerBlockEntity parallel;
-  private ParallelControllerPayloads.Status status, lastSent;
 
-  public ParallelControllerMenu(int id, Inventory inventory, FriendlyByteBuf data) {
-    this(id, inventory,
-        MenuBlockEntities.read(inventory, data, ParallelControllerBlockEntity.class, "parallel controller"));
-  }
+    private final ParallelControllerBlockEntity parallel;
+    private ParallelControllerPayloads.Status status, lastSent;
 
-  public ParallelControllerMenu(int id, Inventory inventory, ParallelControllerBlockEntity parallel) {
-    super(MachineRegistries.PARALLEL_CONTROLLER_MENU.get(), id, inventory, 84);
-    this.parallel = parallel;
-  }
-
-  public ParallelControllerPayloads.Status status() {
-    return status;
-  }
-
-  public void acceptStatus(ParallelControllerPayloads.Status value) {
-    if (value.containerId() == containerId
-        && value.position().equals(parallel.getBlockPos())
-        && (status == null || status.instance().equals(value.instance()) && value.revision() >= status.revision())) {
-      status = value;
+    public ParallelControllerMenu(int id, Inventory inventory, FriendlyByteBuf data) {
+        this(id, inventory,
+                MenuBlockEntities.read(inventory, data, ParallelControllerBlockEntity.class, "parallel controller"));
     }
-  }
 
-  public void requestValue(int value) {
-    if (status != null && status.editable() && value >= 0 && value <= status.maximum()) {
-      PacketDistributor.sendToServer(
-          new ParallelControllerPayloads.Action(
-              containerId,
-              parallel.getBlockPos(),
-              status.instance(),
-              status.revision(),
-              status.maximum(),
-              value));
+    public ParallelControllerMenu(int id, Inventory inventory, ParallelControllerBlockEntity parallel) {
+        super(MachineRegistries.PARALLEL_CONTROLLER_MENU.get(), id, inventory, 84);
+        this.parallel = parallel;
     }
-  }
 
-  public void apply(ServerPlayer player, ParallelControllerPayloads.Action action) {
-    if (action.containerId() == containerId
-        && stillValid(player)
-        && action.position().equals(parallel.getBlockPos())
-        && action.instance().equals(parallel.instance())
-        && action.maximum() == parallel.maximum()) {
-      parallel.update(player, action.revision(), action.value());
+    public ParallelControllerPayloads.Status status() {
+        return status;
     }
-    lastSent = null;
-    broadcastChanges();
-  }
 
-  @Override
-  public boolean stillValid(Player player) {
-    return parallel.tier().configurable()
-        && !parallel.isRemoved()
-        && parallel.schemaSupported()
-        && PlayerInventorySlots.withinReach(player, parallel);
-  }
-
-  @Override
-  public void broadcastChanges() {
-    super.broadcastChanges();
-    if (viewer instanceof ServerPlayer serverPlayer && stillValid(viewer)) {
-      boolean editable = !viewer.isSpectator()
-          && viewer.mayBuild()
-          && viewer.level().mayInteract(viewer, parallel.getBlockPos());
-      var current = new ParallelControllerPayloads.Status(
-          containerId,
-          parallel.getBlockPos(),
-          parallel.instance(),
-          parallel.revision(),
-          parallel.maximum(),
-          parallel.parallelism(),
-          editable);
-      if (!current.equals(lastSent)) {
-        lastSent = current;
-        PacketDistributor.sendToPlayer(serverPlayer, current);
-      }
+    public void acceptStatus(ParallelControllerPayloads.Status value) {
+        if (value.containerId() == containerId && value.position().equals(parallel.getBlockPos()) && (status == null || status.instance().equals(value.instance()) && value.revision() >= status.revision())) {
+            status = value;
+        }
     }
-  }
+
+    public void requestValue(int value) {
+        if (status != null && status.editable() && value >= 0 && value <= status.maximum()) {
+            PacketDistributor.sendToServer(
+                    new ParallelControllerPayloads.Action(
+                            containerId,
+                            parallel.getBlockPos(),
+                            status.instance(),
+                            status.revision(),
+                            status.maximum(),
+                            value));
+        }
+    }
+
+    public void apply(ServerPlayer player, ParallelControllerPayloads.Action action) {
+        if (action.containerId() == containerId && stillValid(player) && action.position().equals(parallel.getBlockPos()) && action.instance().equals(parallel.instance()) && action.maximum() == parallel.maximum()) {
+            parallel.update(player, action.revision(), action.value());
+        }
+        lastSent = null;
+        broadcastChanges();
+    }
+
+    @Override
+    public boolean stillValid(Player player) {
+        return parallel.tier().configurable() && !parallel.isRemoved() && parallel.schemaSupported() && PlayerInventorySlots.withinReach(player, parallel);
+    }
+
+    @Override
+    public void broadcastChanges() {
+        super.broadcastChanges();
+        if (viewer instanceof ServerPlayer serverPlayer && stillValid(viewer)) {
+            boolean editable = !viewer.isSpectator() && viewer.mayBuild() && viewer.level().mayInteract(viewer, parallel.getBlockPos());
+            var current = new ParallelControllerPayloads.Status(
+                    containerId,
+                    parallel.getBlockPos(),
+                    parallel.instance(),
+                    parallel.revision(),
+                    parallel.maximum(),
+                    parallel.parallelism(),
+                    editable);
+            if (!current.equals(lastSent)) {
+                lastSent = current;
+                PacketDistributor.sendToPlayer(serverPlayer, current);
+            }
+        }
+    }
 }

@@ -1,13 +1,11 @@
 package com.lw.modularmachine.blockentity;
 
 import com.lw.modularmachine.api.component.BlockEntityComponent;
+import com.lw.modularmachine.api.component.BlockEntityVisualState;
 import com.lw.modularmachine.api.component.StorageHost;
 import com.lw.modularmachine.machine.component.StorageComponent;
-import com.lw.modularmachine.api.component.BlockEntityVisualState;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -18,230 +16,228 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
 /**
  * Internal host for per-instance components. Subclasses call super after their
  * load guards. Only entities with an existing full client tag should opt into
  * FULL. Visual updates never run the storage load path.
  */
 public abstract class MMBaseBlockEntity extends BlockEntity implements StorageHost {
-  protected enum ClientSync {
-    VISUAL,
-    FULL
-  }
 
-  private final ClientSync clientSync;
-  private final List<BlockEntityComponent> components = new ArrayList<>(2);
-  private final List<BlockEntityVisualState> visualStates = new ArrayList<>(1);
-  private BlockEntityComponent restoring;
-  private boolean loading;
-  private boolean installing;
-
-  protected MMBaseBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, ClientSync clientSync) {
-    super(type, pos, state);
-    this.clientSync = Objects.requireNonNull(clientSync);
-  }
-
-  /**
-   * Register once during construction and keep the typed component on the host.
-   */
-  protected final <T extends BlockEntityComponent> T addComponent(T component) {
-    Objects.requireNonNull(component);
-    if (component instanceof StorageComponent storage && !storage.ownedBy(this)) {
-      throw new IllegalArgumentException("Cannot register another owner's storage");
-    }
-    for (var existing : components) {
-      if (existing instanceof StorageComponent previous
-          && component instanceof StorageComponent storage
-          && previous.nbtKey().equals(storage.nbtKey())) {
-        throw new IllegalArgumentException("Duplicate storage key: " + storage.nbtKey());
-      }
-      if (existing == component) {
-        throw new IllegalArgumentException("Component already registered");
-      }
-    }
-    components.add(component);
-    if (component instanceof BlockEntityVisualState visualState) {
-      visualStates.add(visualState);
+    protected enum ClientSync {
+        VISUAL,
+        FULL
     }
 
-    return component;
-  }
+    private final ClientSync clientSync;
+    private final List<BlockEntityComponent> components = new ArrayList<>(2);
+    private final List<BlockEntityVisualState> visualStates = new ArrayList<>(1);
+    private BlockEntityComponent restoring;
+    private boolean loading;
+    private boolean installing;
 
-  protected final void saveVisualState(CompoundTag tag) {
-    for (var visual : visualStates) {
-      visual.save(tag);
+    protected MMBaseBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, ClientSync clientSync) {
+        super(type, pos, state);
+        this.clientSync = Objects.requireNonNull(clientSync);
     }
-  }
 
-  private void restoreVisualState(CompoundTag tag) {
-    for (var visual : visualStates) {
-      visual.restore(tag);
-    }
-  }
-
-  @Override
-  protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-    super.saveAdditional(tag, registries);
-    for (var component : components) {
-      component.save(tag, registries);
-    }
-  }
-
-  @Override
-  protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-    if (loading) {
-      throw new IllegalStateException("Reentrant component load");
-    }
-    loading = true;
-    installing = true;
-    try {
-      for (var component : components) {
-        component.validateLoad();
-      }
-      var prepared = new ArrayList<BlockEntityComponent.PreparedLoad>(components.size());
-      for (var component : components) {
-        if (component instanceof BlockEntityComponent.Staged staged) {
-          restoring = component;
-          try {
-            prepared.add(Objects.requireNonNull(staged.prepareLoad(tag, registries)));
-          } finally {
-            restoring = null;
-          }
+    /**
+     * Register once during construction and keep the typed component on the host.
+     */
+    protected final <T extends BlockEntityComponent> T addComponent(T component) {
+        Objects.requireNonNull(component);
+        if (component instanceof StorageComponent storage && !storage.ownedBy(this)) {
+            throw new IllegalArgumentException("Cannot register another owner's storage");
         }
-      }
-      super.loadAdditional(tag, registries);
-      // Legacy components still receive their original dispatch, before any staged
-      // inventory is installed.
-      for (var component : components) {
-        if (!(component instanceof BlockEntityComponent.Staged)) {
-          restoring = component;
-          try {
-            component.restore(tag, registries);
-          } finally {
-            restoring = null;
-          }
+        for (var existing : components) {
+            if (existing instanceof StorageComponent previous && component instanceof StorageComponent storage && previous.nbtKey().equals(storage.nbtKey())) {
+                throw new IllegalArgumentException("Duplicate storage key: " + storage.nbtKey());
+            }
+            if (existing == component) {
+                throw new IllegalArgumentException("Component already registered");
+            }
         }
-      }
-      for (var load : prepared) {
-        load.install().run();
-      }
-      installing = false;
-      for (var load : prepared) {
-        load.publish().run();
-      }
-    } finally {
-      installing = false;
-      loading = false;
+        components.add(component);
+        if (component instanceof BlockEntityVisualState visualState) {
+            visualStates.add(visualState);
+        }
+
+        return component;
     }
-  }
 
-  @Override
-  public final boolean loadingComponents() {
-    return installing;
-  }
-
-  @Override
-  public final BlockEntity storageOwner() {
-    return this;
-  }
-
-  /**
-   * Consume the host's dispatch before a storage component reads any NBT.
-   * Reentrant calls during decoding cannot reuse the validated load.
-   */
-  @Override
-  public final void claimComponentRestore(BlockEntityComponent component) {
-    if (component == null || restoring != component) {
-      throw new IllegalStateException("Component restore requires its host's validated load");
+    protected final void saveVisualState(CompoundTag tag) {
+        for (var visual : visualStates) {
+            visual.save(tag);
+        }
     }
-    if (level instanceof ServerLevel server) {
-      ServerThreadGuard.require(server, "Component restore");
+
+    private void restoreVisualState(CompoundTag tag) {
+        for (var visual : visualStates) {
+            visual.restore(tag);
+        }
     }
-    restoring = null;
-  }
 
-  protected enum DetachReason {
-    REMOVED,
-    CHUNK_UNLOADED
-  }
-
-  /** Called after all components have attached. */
-  protected void afterAttach() {
-  }
-
-  /** Stop host dependencies before components detach, possibly more than once. */
-  protected void beforeDetach(DetachReason reason) {
-  }
-
-  /** Notify observers that need the platform's updated removal state. */
-  protected void afterDetach() {
-  }
-
-  @Override
-  public final void onLoad() {
-    super.onLoad();
-    for (var component : components) {
-      component.attached();
+    @Override
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        for (var component : components) {
+            component.save(tag, registries);
+        }
     }
-    afterAttach();
-  }
 
-  @Override
-  public final void setRemoved() {
-    beforeDetach(DetachReason.REMOVED);
-    // Dependents (network connections, automatic transfer) stop before storage.
-    for (var component : components.reversed()) {
-      component.removed();
+    @Override
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        if (loading) {
+            throw new IllegalStateException("Reentrant component load");
+        }
+        loading = true;
+        installing = true;
+        try {
+            for (var component : components) {
+                component.validateLoad();
+            }
+            var prepared = new ArrayList<BlockEntityComponent.PreparedLoad>(components.size());
+            for (var component : components) {
+                if (component instanceof BlockEntityComponent.Staged staged) {
+                    restoring = component;
+                    try {
+                        prepared.add(Objects.requireNonNull(staged.prepareLoad(tag, registries)));
+                    } finally {
+                        restoring = null;
+                    }
+                }
+            }
+            super.loadAdditional(tag, registries);
+            // Legacy components still receive their original dispatch, before any staged
+            // inventory is installed.
+            for (var component : components) {
+                if (!(component instanceof BlockEntityComponent.Staged)) {
+                    restoring = component;
+                    try {
+                        component.restore(tag, registries);
+                    } finally {
+                        restoring = null;
+                    }
+                }
+            }
+            for (var load : prepared) {
+                load.install().run();
+            }
+            installing = false;
+            for (var load : prepared) {
+                load.publish().run();
+            }
+        } finally {
+            installing = false;
+            loading = false;
+        }
     }
-    super.setRemoved();
-    afterDetach();
-  }
 
-  @Override
-  public final void onChunkUnloaded() {
-    beforeDetach(DetachReason.CHUNK_UNLOADED);
-    for (var component : components.reversed()) {
-      component.chunkUnloaded();
+    @Override
+    public final boolean loadingComponents() {
+        return installing;
     }
-    super.onChunkUnloaded();
-    afterDetach();
-  }
 
-  @Override
-  public final CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-    if (clientSync == ClientSync.FULL) {
-      return saveWithoutMetadata(registries);
+    @Override
+    public final BlockEntity storageOwner() {
+        return this;
     }
-    var tag = new CompoundTag();
-    saveVisualState(tag);
-    writeClientData(tag, registries);
 
-    return tag;
-  }
-
-  @Override
-  public final void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
-    if (clientSync == ClientSync.FULL) {
-      super.handleUpdateTag(tag, registries);
-      return;
+    /**
+     * Consume the host's dispatch before a storage component reads any NBT.
+     * Reentrant calls during decoding cannot reuse the validated load.
+     */
+    @Override
+    public final void claimComponentRestore(BlockEntityComponent component) {
+        if (component == null || restoring != component) {
+            throw new IllegalStateException("Component restore requires its host's validated load");
+        }
+        if (level instanceof ServerLevel server) {
+            ServerThreadGuard.require(server, "Component restore");
+        }
+        restoring = null;
     }
-    if (level == null || level.isClientSide) {
-      restoreVisualState(tag);
-      readClientData(tag, registries);
+
+    protected enum DetachReason {
+        REMOVED,
+        CHUNK_UNLOADED
     }
-  }
 
-  @Override
-  public final void onDataPacket(Connection connection, ClientboundBlockEntityDataPacket packet, HolderLookup.Provider registries) {
-    if (!packet.getTag().isEmpty()) {
-      handleUpdateTag(packet.getTag(), registries);
+    /** Called after all components have attached. */
+    protected void afterAttach() {}
+
+    /** Stop host dependencies before components detach, possibly more than once. */
+    protected void beforeDetach(DetachReason reason) {}
+
+    /** Notify observers that need the platform's updated removal state. */
+    protected void afterDetach() {}
+
+    @Override
+    public final void onLoad() {
+        super.onLoad();
+        for (var component : components) {
+            component.attached();
+        }
+        afterAttach();
     }
-  }
 
-  /** Additional display fields specific to a compact client tag. */
-  protected void writeClientData(CompoundTag tag, HolderLookup.Provider registries) {
-  }
+    @Override
+    public final void setRemoved() {
+        beforeDetach(DetachReason.REMOVED);
+        // Dependents (network connections, automatic transfer) stop before storage.
+        for (var component : components.reversed()) {
+            component.removed();
+        }
+        super.setRemoved();
+        afterDetach();
+    }
 
-  protected void readClientData(CompoundTag tag, HolderLookup.Provider registries) {
-  }
+    @Override
+    public final void onChunkUnloaded() {
+        beforeDetach(DetachReason.CHUNK_UNLOADED);
+        for (var component : components.reversed()) {
+            component.chunkUnloaded();
+        }
+        super.onChunkUnloaded();
+        afterDetach();
+    }
+
+    @Override
+    public final CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        if (clientSync == ClientSync.FULL) {
+            return saveWithoutMetadata(registries);
+        }
+        var tag = new CompoundTag();
+        saveVisualState(tag);
+        writeClientData(tag, registries);
+
+        return tag;
+    }
+
+    @Override
+    public final void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
+        if (clientSync == ClientSync.FULL) {
+            super.handleUpdateTag(tag, registries);
+            return;
+        }
+        if (level == null || level.isClientSide) {
+            restoreVisualState(tag);
+            readClientData(tag, registries);
+        }
+    }
+
+    @Override
+    public final void onDataPacket(Connection connection, ClientboundBlockEntityDataPacket packet, HolderLookup.Provider registries) {
+        if (!packet.getTag().isEmpty()) {
+            handleUpdateTag(packet.getTag(), registries);
+        }
+    }
+
+    /** Additional display fields specific to a compact client tag. */
+    protected void writeClientData(CompoundTag tag, HolderLookup.Provider registries) {}
+
+    protected void readClientData(CompoundTag tag, HolderLookup.Provider registries) {}
 }

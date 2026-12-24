@@ -1,0 +1,40 @@
+[versions]
+moddev = "2.0.148"
+spotless = "8.10.4"
+junit = "5.11.4"
+junit-platform = "1.11.4"
+archunit = "1.5.1"
+jspecify = "1.0.1"
+pinin = "1.6.0"
+
+[libraries]
+junit-jupiter = {
+    module = "org.junit.jupiter:junit-jupiter",
+    version.ref = "junit"
+}
+junit-platform-launcher = {
+    module = "org.junit.platform:junit-platform-launcher",
+    version.ref = "junit-platform"
+}
+archunit-junit5 = {
+    module = "com.tngtech.archunit:archunit-junit5",
+    version.ref = "archunit"
+}
+jspecify = {
+    module = "org.jspecify:jspecify",
+    version.ref = "jspecify"
+}
+pinin = {
+    module = "com.github.Towdium:PinIn",
+    version.ref = "pinin"
+}
+
+[plugins]
+neoforge-moddev = {
+    id = "net.neoforged.moddev",
+    version.ref = "moddev"
+}
+spotless = {
+    id = "com.diffplug.spotless",
+    version.ref = "spotless"
+}

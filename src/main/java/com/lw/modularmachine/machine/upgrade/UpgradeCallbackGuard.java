@@ -6,44 +6,44 @@ import java.util.Set;
 
 /** Shared reentry guard for read-only upgrade predicates and notifications. */
 final class UpgradeCallbackGuard {
-  private static final Set<UpgradeBusOwner> ACTIVE = Collections.newSetFromMap(new IdentityHashMap<>());
-  private static int descriptions;
 
-  private UpgradeCallbackGuard() {
-  }
+    private static final Set<UpgradeBusOwner> ACTIVE = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static int descriptions;
 
-  static boolean contains(UpgradeBusOwner factory) {
-    return descriptions > 0 || ACTIVE.contains(factory);
-  }
+    private UpgradeCallbackGuard() {}
 
-  static boolean any() {
-    return !ACTIVE.isEmpty() || descriptions > 0;
-  }
-
-  static void enterDescription() {
-    UpgradeHandlerRegistry.requireServer();
-    if (any()) {
-      throw new IllegalStateException("Reentrant upgrade description callback");
+    static boolean contains(UpgradeBusOwner factory) {
+        return descriptions > 0 || ACTIVE.contains(factory);
     }
-    descriptions++;
-  }
 
-  static void exitDescription() {
-    descriptions--;
-  }
+    static boolean any() {
+        return !ACTIVE.isEmpty() || descriptions > 0;
+    }
 
-  static boolean enter(UpgradeBusOwner factory) {
-    UpgradeHandlerRegistry.requireServer();
+    static void enterDescription() {
+        UpgradeHandlerRegistry.requireServer();
+        if (any()) {
+            throw new IllegalStateException("Reentrant upgrade description callback");
+        }
+        descriptions++;
+    }
 
-    return ACTIVE.add(factory);
-  }
+    static void exitDescription() {
+        descriptions--;
+    }
 
-  static void exit(UpgradeBusOwner factory) {
-    ACTIVE.remove(factory);
-  }
+    static boolean enter(UpgradeBusOwner factory) {
+        UpgradeHandlerRegistry.requireServer();
 
-  static void clear() {
-    ACTIVE.clear();
-    descriptions = 0;
-  }
+        return ACTIVE.add(factory);
+    }
+
+    static void exit(UpgradeBusOwner factory) {
+        ACTIVE.remove(factory);
+    }
+
+    static void clear() {
+        ACTIVE.clear();
+        descriptions = 0;
+    }
 }

@@ -8,9 +8,10 @@ import com.lw.modularmachine.machine.component.PortSpec;
  * the host.
  */
 public interface PortBlock {
-  PortSpec spec();
 
-  default PortKind kind() {
-    return spec().kind();
-  }
+    PortSpec spec();
+
+    default PortKind kind() {
+        return spec().kind();
+    }
 }

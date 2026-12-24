@@ -3,21 +3,22 @@ package com.lw.modularmachine.machine.component;
 import java.util.Locale;
 
 public enum StarlightInputTier {
-  BASIC(2_000),
-  TRAIT(8_000),
-  BRILLIANT(32_000);
 
-  private final int capacity;
+    BASIC(2_000),
+    TRAIT(8_000),
+    BRILLIANT(32_000);
 
-  StarlightInputTier(int capacity) {
-    this.capacity = capacity;
-  }
+    private final int capacity;
 
-  public String path() {
-    return name().toLowerCase(Locale.ROOT);
-  }
+    StarlightInputTier(int capacity) {
+        this.capacity = capacity;
+    }
 
-  public int capacity() {
-    return capacity;
-  }
+    public String path() {
+        return name().toLowerCase(Locale.ROOT);
+    }
+
+    public int capacity() {
+        return capacity;
+    }
 }

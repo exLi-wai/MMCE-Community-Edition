@@ -10,17 +10,19 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 @FunctionalInterface
 public interface StructureBlockCheck {
-  boolean matches(Context context);
 
-  record Context(ResourceLocation dimension, BlockPos position, BlockState state, CompoundTag blockData) {
-    public Context {
-      position = position.immutable();
-      blockData = blockData.copy();
-    }
+    boolean matches(Context context);
 
-    @Override
-    public CompoundTag blockData() {
-      return blockData.copy();
+    record Context(ResourceLocation dimension, BlockPos position, BlockState state, CompoundTag blockData) {
+
+        public Context {
+            position = position.immutable();
+            blockData = blockData.copy();
+        }
+
+        @Override
+        public CompoundTag blockData() {
+            return blockData.copy();
+        }
     }
-  }
 }

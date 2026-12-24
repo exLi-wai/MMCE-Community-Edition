@@ -8,17 +8,17 @@ import net.minecraft.world.entity.player.Inventory;
  * data.
  */
 public final class MenuBlockEntities {
-  private MenuBlockEntities() {
-  }
 
-  public static <T> T read(Inventory inventory, FriendlyByteBuf data, Class<T> type, String name) {
-    if (data == null || data.readableBytes() < Long.BYTES) {
-      throw new IllegalStateException("Missing opening position for " + name + " menu");
+    private MenuBlockEntities() {}
+
+    public static <T> T read(Inventory inventory, FriendlyByteBuf data, Class<T> type, String name) {
+        if (data == null || data.readableBytes() < Long.BYTES) {
+            throw new IllegalStateException("Missing opening position for " + name + " menu");
+        }
+        var entity = inventory.player.level().getBlockEntity(data.readBlockPos());
+        if (type.isInstance(entity)) {
+            return type.cast(entity);
+        }
+        throw new IllegalStateException("Missing " + name + " while opening menu");
     }
-    var entity = inventory.player.level().getBlockEntity(data.readBlockPos());
-    if (type.isInstance(entity)) {
-      return type.cast(entity);
-    }
-    throw new IllegalStateException("Missing " + name + " while opening menu");
-  }
 }

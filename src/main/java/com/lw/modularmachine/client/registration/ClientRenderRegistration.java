@@ -7,6 +7,7 @@ import com.lw.modularmachine.client.preview.render.CachedPreviewRenderer;
 import com.lw.modularmachine.client.preview.render.WorldProjection;
 import com.lw.modularmachine.integration.athena.AthenaConnectedTextures;
 import com.lw.modularmachine.util.Mods;
+
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
@@ -18,33 +19,32 @@ import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
  * client phase.
  */
 public final class ClientRenderRegistration {
-  private ClientRenderRegistration() {
-  }
 
-  public static void registerPreviewReload(RegisterClientReloadListenersEvent event) {
-    event.registerReloadListener((ResourceManagerReloadListener) resources -> {
-      CachedPreviewRenderer.invalidateAll();
-      WorldProjection.invalidateMeshes();
-      MachineVisibilityClient.invalidateMeshes();
-      ControllerClientPublisher.invalidate();
-    });
-  }
+    private ClientRenderRegistration() {}
 
-  public static void onClientSetup(FMLClientSetupEvent event) {
-    event.enqueueWork(MachineVisibilityClient::initializeModels);
-  }
-
-  public static void registerControllerRenderers(EntityRenderersEvent.RegisterRenderers event) {
-    if (Mods.GECKOLIB.isLoaded()) {
-      ControllerGeoRenderer.register(event);
+    public static void registerPreviewReload(RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener((ResourceManagerReloadListener) resources -> {
+            CachedPreviewRenderer.invalidateAll();
+            WorldProjection.invalidateMeshes();
+            MachineVisibilityClient.invalidateMeshes();
+            ControllerClientPublisher.invalidate();
+        });
     }
-  }
 
-  public static void wrapComponentModels(ModelEvent.ModifyBakingResult event) {
-    if (Mods.ATHENA.isLoaded()) {
-      AthenaConnectedTextures.wrapModels(event);
+    public static void onClientSetup(FMLClientSetupEvent event) {
+        event.enqueueWork(MachineVisibilityClient::initializeModels);
     }
-    MachineVisibilityClient.wrapModels(event);
-  }
 
+    public static void registerControllerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        if (Mods.GECKOLIB.isLoaded()) {
+            ControllerGeoRenderer.register(event);
+        }
+    }
+
+    public static void wrapComponentModels(ModelEvent.ModifyBakingResult event) {
+        if (Mods.ATHENA.isLoaded()) {
+            AthenaConnectedTextures.wrapModels(event);
+        }
+        MachineVisibilityClient.wrapModels(event);
+    }
 }

@@ -8,7 +8,8 @@ import com.lw.modularmachine.util.math.ExactIntegers;
  * calls.
  */
 public record ScriptArgument(Object value) {
-  int nonNegativeInt(String field) {
-    return ExactIntegers.intValueExact(value, field, 0);
-  }
+
+    int nonNegativeInt(String field) {
+        return ExactIntegers.intValueExact(value, field, 0);
+    }
 }

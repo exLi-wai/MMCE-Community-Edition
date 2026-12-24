@@ -8,10 +8,11 @@ import java.util.UUID;
  * the provider BE instance and the state's transient instanceId/revision.
  */
 public record PatternContainerRef(UUID provider, int slot, long generation) {
-  public PatternContainerRef {
-    Objects.requireNonNull(provider, "provider");
-    if (slot < 0 || slot >= PatternProviderState.SLOT_COUNT || generation < 1) {
-      throw new IllegalArgumentException("Invalid pattern container address");
+
+    public PatternContainerRef {
+        Objects.requireNonNull(provider, "provider");
+        if (slot < 0 || slot >= PatternProviderState.SLOT_COUNT || generation < 1) {
+            throw new IllegalArgumentException("Invalid pattern container address");
+        }
     }
-  }
 }

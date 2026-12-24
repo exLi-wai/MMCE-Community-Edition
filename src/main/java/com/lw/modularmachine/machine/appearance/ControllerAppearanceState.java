@@ -6,20 +6,21 @@ import net.minecraft.util.StringRepresentable;
  * Internal world-model state, independent from production and paid-run data.
  */
 public enum ControllerAppearanceState implements StringRepresentable {
-  UNFORMED("unformed"),
-  FORMED("formed"),
-  RUNNING("running"),
-  PAUSED("paused"),
-  ERROR("error");
 
-  private final String name;
+    UNFORMED("unformed"),
+    FORMED("formed"),
+    RUNNING("running"),
+    PAUSED("paused"),
+    ERROR("error");
 
-  ControllerAppearanceState(String name) {
-    this.name = name;
-  }
+    private final String name;
 
-  @Override
-  public String getSerializedName() {
-    return name;
-  }
+    ControllerAppearanceState(String name) {
+        this.name = name;
+    }
+
+    @Override
+    public String getSerializedName() {
+        return name;
+    }
 }

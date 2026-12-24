@@ -4,6 +4,7 @@ import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.integration.mekanism.client.MekanismChemicalDisplay;
 import com.lw.modularmachine.util.Mods;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
+
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.network.chat.Component;
@@ -14,29 +15,30 @@ import net.minecraft.resources.ResourceLocation;
  * classes.
  */
 public final class ChemicalDisplay {
-  public record Appearance(ResourceLocation texture, int tint, Component name) {
-    public void draw(GuiGraphics graphics, int x, int y, int width, int height) {
-      GuiTextures.tintedSprite(graphics, texture, x, y, width, height, tint);
-    }
-  }
 
-  public static Appearance describe(ChemicalStackData stack) {
-    if (stack.isEmpty()) {
-      return new Appearance(
-          MissingTextureAtlasSprite.getLocation(),
-          0xFFFFFF,
-          Component.translatable("message.mmcece.chemical_empty"));
-    }
-    if (Mods.MEKANISM.isLoaded()) {
-      return MekanismChemicalDisplay.describe(stack.chemical());
+    public record Appearance(ResourceLocation texture, int tint, Component name) {
+
+        public void draw(GuiGraphics graphics, int x, int y, int width, int height) {
+            GuiTextures.tintedSprite(graphics, texture, x, y, width, height, tint);
+        }
     }
 
-    return new Appearance(
-        MissingTextureAtlasSprite.getLocation(),
-        0xFFFFFF,
-        Component.literal(stack.chemical().toString()));
-  }
+    public static Appearance describe(ChemicalStackData stack) {
+        if (stack.isEmpty()) {
+            return new Appearance(
+                    MissingTextureAtlasSprite.getLocation(),
+                    0xFFFFFF,
+                    Component.translatable("message.mmcece.chemical_empty"));
+        }
+        if (Mods.MEKANISM.isLoaded()) {
+            return MekanismChemicalDisplay.describe(stack.chemical());
+        }
 
-  private ChemicalDisplay() {
-  }
+        return new Appearance(
+                MissingTextureAtlasSprite.getLocation(),
+                0xFFFFFF,
+                Component.literal(stack.chemical().toString()));
+    }
+
+    private ChemicalDisplay() {}
 }

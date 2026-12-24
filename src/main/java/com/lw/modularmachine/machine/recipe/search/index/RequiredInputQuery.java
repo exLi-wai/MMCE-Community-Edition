@@ -1,164 +1,169 @@
 package com.lw.modularmachine.machine.recipe.search.index;
 
+import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
+
 import java.util.BitSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.List;
-import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
 
 /** Binds an index to captured keys without losing the key type. */
 public final class RequiredInputQuery<K> implements ResourceInputQuery {
-  private final RequiredInputIndex<K> index;
-  private final Set<K> available;
-  private final Map<RecipeSearchCondition, List<K>> leafKeys;
 
-  /** Binds an immutable catalog-owned leaf dictionary to this same captured key view. */
-  public RequiredInputQuery<K> withLeafKeys(Map<RecipeSearchCondition, List<K>> keys) {
-    return new RequiredInputQuery<>(index, available, false, keys);
-  }
+    private final RequiredInputIndex<K> index;
+    private final Set<K> available;
+    private final Map<RecipeSearchCondition, List<K>> leafKeys;
 
-  @Override
-  public LeafMatcher leafMatcher(RecipeSearchCondition condition) {
-    var keys = leafKeys.get(condition);
-    return keys == null ? null : observeLeaf(available, keys);
-  }
+    /** Binds an immutable catalog-owned leaf dictionary to this same captured key view. */
+    public RequiredInputQuery<K> withLeafKeys(Map<RecipeSearchCondition, List<K>> keys) {
+        return new RequiredInputQuery<>(index, available, false, keys);
+    }
 
-  /** Every alternative lookup consumes one unit from the caller's existing budget. */
-  public static <K> LeafMatcher observeLeaf(Set<K> available, List<K> keys) {
-    return new LeafMatcher() {
-      private int cursor;
-      private boolean complete;
-      private Presence presence = Presence.ABSENT;
+    @Override
+    public LeafMatcher leafMatcher(RecipeSearchCondition condition) {
+        var keys = leafKeys.get(condition);
+        return keys == null ? null : observeLeaf(available, keys);
+    }
 
-      @Override
-      public int advance(int budget) {
-        if (budget < 0) {
-          throw new IllegalArgumentException("Negative condition-leaf budget");
-        }
-        int used = 0;
-        while (!complete && used < budget) {
-          used++;
-          if (cursor == keys.size()) {
-            complete = true;
-          } else if (available.contains(keys.get(cursor++))) {
-            presence = Presence.PRESENT;
-            complete = true;
-          } else if (cursor == keys.size()) {
-            complete = true;
-          }
-        }
-        return used;
-      }
+    /** Every alternative lookup consumes one unit from the caller's existing budget. */
+    public static <K> LeafMatcher observeLeaf(Set<K> available, List<K> keys) {
+        return new LeafMatcher() {
 
-      @Override
-      public boolean complete() {
-        return complete;
-      }
+            private int cursor;
+            private boolean complete;
+            private Presence presence = Presence.ABSENT;
 
-      @Override
-      public Presence presence() {
-        if (!complete) {
-          throw new IllegalStateException("Condition leaf observation is still pending");
-        }
-        return presence;
-      }
-    };
-  }
+            @Override
+            public int advance(int budget) {
+                if (budget < 0) {
+                    throw new IllegalArgumentException("Negative condition-leaf budget");
+                }
+                int used = 0;
+                while (!complete && used < budget) {
+                    used++;
+                    if (cursor == keys.size()) {
+                        complete = true;
+                    } else if (available.contains(keys.get(cursor++))) {
+                        presence = Presence.PRESENT;
+                        complete = true;
+                    } else if (cursor == keys.size()) {
+                        complete = true;
+                    }
+                }
+                return used;
+            }
 
-  public RequiredInputQuery(RequiredInputIndex<K> index, Set<K> available) {
-    this(index, available, true);
-  }
+            @Override
+            public boolean complete() {
+                return complete;
+            }
 
-  /** Defensively freezes arbitrary map input. */
-  public RequiredInputQuery(RequiredInputIndex<K> index, Map<K, ?> captured) {
-    this(index, Map.copyOf(captured).keySet(), false);
-  }
+            @Override
+            public Presence presence() {
+                if (!complete) {
+                    throw new IllegalStateException("Condition leaf observation is still pending");
+                }
+                return presence;
+            }
+        };
+    }
 
-  /**
-   * Retains a key view from an immutable captured resource snapshot without
-   * copying every captured key.
-   */
-  public static <K> RequiredInputQuery<K> fromImmutableSnapshot(RequiredInputIndex<K> index, Map<K, ?> captured) {
-    return new RequiredInputQuery<>(index, captured.keySet(), false);
-  }
+    public RequiredInputQuery(RequiredInputIndex<K> index, Set<K> available) {
+        this(index, available, true);
+    }
 
-  private RequiredInputQuery(RequiredInputIndex<K> index, Set<K> available, boolean copy) {
-    this(index, available, copy, Map.of());
-  }
+    /** Defensively freezes arbitrary map input. */
+    public RequiredInputQuery(RequiredInputIndex<K> index, Map<K, ?> captured) {
+        this(index, Map.copyOf(captured).keySet(), false);
+    }
 
-  private RequiredInputQuery(RequiredInputIndex<K> index, Set<K> available, boolean copy, Map<RecipeSearchCondition, List<K>> leafKeys) {
-    this.index = Objects.requireNonNull(index, "index");
-    this.available = copy ? Set.copyOf(available) : available;
-    this.leafKeys = Objects.requireNonNull(leafKeys, "leafKeys");
-  }
+    /**
+     * Retains a key view from an immutable captured resource snapshot without
+     * copying every captured key.
+     */
+    public static <K> RequiredInputQuery<K> fromImmutableSnapshot(RequiredInputIndex<K> index, Map<K, ?> captured) {
+        return new RequiredInputQuery<>(index, captured.keySet(), false);
+    }
 
-  @Override
-  public boolean hasAnchors() {
-    return index.hasAnchors();
-  }
+    private RequiredInputQuery(RequiredInputIndex<K> index, Set<K> available, boolean copy) {
+        this(index, available, copy, Map.of());
+    }
 
-  @Override
-  public int candidateCount() {
-    return index.candidateCount(available);
-  }
+    private RequiredInputQuery(RequiredInputIndex<K> index, Set<K> available, boolean copy, Map<RecipeSearchCondition, List<K>> leafKeys) {
+        this.index = Objects.requireNonNull(index, "index");
+        this.available = copy ? Set.copyOf(available) : available;
+        this.leafKeys = Objects.requireNonNull(leafKeys, "leafKeys");
+    }
 
-  @Override
-  public BitSet select(Set<String> allowedIds) {
-    var selected = index.select(available, allowedIds);
-    retainMatches(selected);
-    return selected;
-  }
+    @Override
+    public boolean hasAnchors() {
+        return index.hasAnchors();
+    }
 
-  @Override
-  public void retainMatches(BitSet selected) {
-    index.retainMatches(selected, available);
-  }
+    @Override
+    public int candidateCount() {
+        return index.candidateCount(available);
+    }
 
-  @Override
-  public boolean matchesRank(int rank) {
-    return index.matchesRequiredConditions(rank, available);
-  }
+    @Override
+    public BitSet select(Set<String> allowedIds) {
+        var selected = index.select(available, allowedIds);
+        retainMatches(selected);
+        return selected;
+    }
 
-  @Override
-  public RankMatcher matcher(int rank) {
-    var cursor = index.conditionMatcher(rank, available);
-    return new RankMatcher() {
-      @Override
-      public int advance(int budget) {
-        return cursor.advance(budget);
-      }
+    @Override
+    public void retainMatches(BitSet selected) {
+        index.retainMatches(selected, available);
+    }
 
-      @Override
-      public boolean complete() {
-        return cursor.complete();
-      }
+    @Override
+    public boolean matchesRank(int rank) {
+        return index.matchesRequiredConditions(rank, available);
+    }
 
-      @Override
-      public boolean matches() {
-        return cursor.matches();
-      }
-    };
-  }
+    @Override
+    public RankMatcher matcher(int rank) {
+        var cursor = index.conditionMatcher(rank, available);
+        return new RankMatcher() {
 
-  @Override
-  public CandidateRanks candidateRanks(Set<String> allowedIds, int rankLimit) {
-    var cursor = index.candidateRanks(available, allowedIds, rankLimit);
-    return new CandidateRanks() {
-      @Override
-      public int advance(int budget) {
-        return cursor.advance(budget);
-      }
+            @Override
+            public int advance(int budget) {
+                return cursor.advance(budget);
+            }
 
-      @Override
-      public boolean complete() {
-        return cursor.complete();
-      }
+            @Override
+            public boolean complete() {
+                return cursor.complete();
+            }
 
-      @Override
-      public int nextRank() {
-        return cursor.nextRank();
-      }
-    };
-  }
+            @Override
+            public boolean matches() {
+                return cursor.matches();
+            }
+        };
+    }
+
+    @Override
+    public CandidateRanks candidateRanks(Set<String> allowedIds, int rankLimit) {
+        var cursor = index.candidateRanks(available, allowedIds, rankLimit);
+        return new CandidateRanks() {
+
+            @Override
+            public int advance(int budget) {
+                return cursor.advance(budget);
+            }
+
+            @Override
+            public boolean complete() {
+                return cursor.complete();
+            }
+
+            @Override
+            public int nextRank() {
+                return cursor.nextRank();
+            }
+        };
+    }
 }

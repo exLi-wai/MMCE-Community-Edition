@@ -1,98 +1,96 @@
 package com.lw.modularmachine.machine.network.pattern;
 
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import java.util.Objects;
-import java.util.Optional;
+
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.Objects;
+import java.util.Optional;
+
 /** Internal optional-platform boundary. Mirrors never create a connection. */
 public final class PatternNetworkPlatform {
-  private static Adapter adapter;
 
-  private PatternNetworkPlatform() {
-  }
+    private static Adapter adapter;
 
-  public interface Adapter {
-    Connection create(PatternProviderBlockEntity provider);
-  }
+    private PatternNetworkPlatform() {}
 
-  public interface Connection {
-    void onLoad();
+    public interface Adapter {
 
-    void destroy();
-
-    default void onChunkUnloaded() {
-      destroy();
+        Connection create(PatternProviderBlockEntity provider);
     }
 
-    void load(CompoundTag tag, HolderLookup.Provider registries);
+    public interface Connection {
 
-    void save(CompoundTag tag, HolderLookup.Provider registries);
+        void onLoad();
 
-    void setOwningPlayer(Player player);
+        void destroy();
 
-    boolean active();
+        default void onChunkUnloaded() {
+            destroy();
+        }
 
-    void patternsChanged();
+        void load(CompoundTag tag, HolderLookup.Provider registries);
 
-    Optional<PatternRecipeDefinition> pattern(ItemStack stack);
+        void save(CompoundTag tag, HolderLookup.Provider registries);
 
-    void networkStep();
-  }
+        void setOwningPlayer(Player player);
 
-  public static void install(Adapter value) {
-    if (adapter != null) {
-      throw new IllegalStateException("Pattern network platform already installed");
-    }
-    adapter = Objects.requireNonNull(value);
-  }
+        boolean active();
 
-  public static Connection create(PatternProviderBlockEntity provider) {
-    return adapter == null ? Unavailable.INSTANCE : adapter.create(provider);
-  }
+        void patternsChanged();
 
-  private enum Unavailable implements Connection {
-    INSTANCE;
+        Optional<PatternRecipeDefinition> pattern(ItemStack stack);
 
-    @Override
-    public void onLoad() {
+        void networkStep();
     }
 
-    @Override
-    public void destroy() {
+    public static void install(Adapter value) {
+        if (adapter != null) {
+            throw new IllegalStateException("Pattern network platform already installed");
+        }
+        adapter = Objects.requireNonNull(value);
     }
 
-    @Override
-    public void load(CompoundTag tag, HolderLookup.Provider registries) {
+    public static Connection create(PatternProviderBlockEntity provider) {
+        return adapter == null ? Unavailable.INSTANCE : adapter.create(provider);
     }
 
-    @Override
-    public void save(CompoundTag tag, HolderLookup.Provider registries) {
-    }
+    private enum Unavailable implements Connection {
 
-    @Override
-    public void setOwningPlayer(Player player) {
-    }
+        INSTANCE;
 
-    @Override
-    public boolean active() {
-      return false;
-    }
+        @Override
+        public void onLoad() {}
 
-    @Override
-    public void patternsChanged() {
-    }
+        @Override
+        public void destroy() {}
 
-    @Override
-    public Optional<PatternRecipeDefinition> pattern(ItemStack stack) {
-      return Optional.empty();
-    }
+        @Override
+        public void load(CompoundTag tag, HolderLookup.Provider registries) {}
 
-    @Override
-    public void networkStep() {
+        @Override
+        public void save(CompoundTag tag, HolderLookup.Provider registries) {}
+
+        @Override
+        public void setOwningPlayer(Player player) {}
+
+        @Override
+        public boolean active() {
+            return false;
+        }
+
+        @Override
+        public void patternsChanged() {}
+
+        @Override
+        public Optional<PatternRecipeDefinition> pattern(ItemStack stack) {
+            return Optional.empty();
+        }
+
+        @Override
+        public void networkStep() {}
     }
-  }
 }

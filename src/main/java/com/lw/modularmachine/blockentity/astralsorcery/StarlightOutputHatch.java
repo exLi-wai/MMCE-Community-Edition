@@ -1,103 +1,107 @@
 package com.lw.modularmachine.blockentity.astralsorcery;
 
-import com.lw.modularmachine.integration.astral.StarlightOutputNode;
-import com.lw.modularmachine.integration.astral.AstralIntegration;
 import com.lw.modularmachine.api.component.MachineColorable;
-import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.blockentity.ServerTicking;
+import com.lw.modularmachine.integration.astral.AstralIntegration;
+import com.lw.modularmachine.integration.astral.StarlightOutputNode;
+import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.registry.MachineRegistries;
-import com.mojang.serialization.Codec;
-import hellfirepvp.astralsorcery.common.starlight.api.provider.TransmissionNodeProvider;
-import hellfirepvp.astralsorcery.common.starlight.transmission.StarlightTransmissionPacket;
-import hellfirepvp.astralsorcery.common.tile.base.TileEntityNetwork;
-import hellfirepvp.astralsorcery.common.util.data.TileRegistryObject;
-import java.util.Optional;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
+import com.mojang.serialization.Codec;
+import hellfirepvp.astralsorcery.common.starlight.api.provider.TransmissionNodeProvider;
+import hellfirepvp.astralsorcery.common.starlight.transmission.StarlightTransmissionPacket;
+import hellfirepvp.astralsorcery.common.tile.base.TileEntityNetwork;
+import hellfirepvp.astralsorcery.common.util.data.TileRegistryObject;
+
+import java.util.Optional;
+
 public final class StarlightOutputHatch extends TileEntityNetwork<StarlightOutputNode, TileEntityNetwork.Data> implements MachineColorable, ServerTicking, StarlightComponent.Host {
-  private final MachineColorState colorState = new MachineColorState(this);
-  private final StarlightComponent starlight;
 
-  public StarlightOutputHatch(BlockPos position, BlockState state) {
-    super(new TileRegistryObject<>(MachineRegistries.STARLIGHT_OUTPUT_ENTITY), position, state);
-    starlight = new StarlightComponent(this, state, false, () -> setChanged(false));
-  }
+    private final MachineColorState colorState = new MachineColorState(this);
+    private final StarlightComponent starlight;
 
-  @Override
-  public StarlightComponent keyedPort() {
-    return starlight;
-  }
+    public StarlightOutputHatch(BlockPos position, BlockState state) {
+        super(new TileRegistryObject<>(MachineRegistries.STARLIGHT_OUTPUT_ENTITY), position, state);
+        starlight = new StarlightComponent(this, state, false, () -> setChanged(false));
+    }
 
-  @Override
-  public MachineColorable.Tint machineTint() {
-    return colorState.tint();
-  }
+    @Override
+    public StarlightComponent keyedPort() {
+        return starlight;
+    }
 
-  @Override
-  public void serverTick() {
-    starlight.tick(super::serverTick);
-  }
+    @Override
+    public MachineColorable.Tint machineTint() {
+        return colorState.tint();
+    }
 
-  @Override
-  protected final Data newTileData() {
-    return new StarlightComponent.InitialData();
-  }
+    @Override
+    public void serverTick() {
+        starlight.tick(super::serverTick);
+    }
 
-  @Override
-  public final Codec<Data> dataCodec() {
-    return Data.CODEC;
-  }
+    @Override
+    protected final Data newTileData() {
+        return new StarlightComponent.InitialData();
+    }
 
-  @Override
-  public void setRemoved() {
-    starlight.detach();
-    super.setRemoved();
-  }
+    @Override
+    public final Codec<Data> dataCodec() {
+        return Data.CODEC;
+    }
 
-  @Override
-  public void onChunkUnloaded() {
-    starlight.detach();
-    super.onChunkUnloaded();
-  }
+    @Override
+    public void setRemoved() {
+        starlight.detach();
+        super.setRemoved();
+    }
 
-  @Override
-  protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-    super.saveAdditional(tag, registries);
-    colorState.save(tag);
-    starlight.save(tag, registries);
-  }
+    @Override
+    public void onChunkUnloaded() {
+        starlight.detach();
+        super.onChunkUnloaded();
+    }
 
-  @Override
-  protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-    starlight.loadFromHost(tag, registries, () -> {
-      super.loadAdditional(tag, registries);
-      colorState.restore(tag);
-    });
-  }
+    @Override
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        colorState.save(tag);
+        starlight.save(tag, registries);
+    }
 
-  @Override
-  public final CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-    var tag = super.getUpdateTag(registries);
-    colorState.save(tag);
-    return tag;
-  }
+    @Override
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        starlight.loadFromHost(tag, registries, () -> {
+            super.loadAdditional(tag, registries);
+            colorState.restore(tag);
+        });
+    }
 
-  @Override
-  public final void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
-    super.handleUpdateTag(tag, registries);
-    colorState.restore(tag);
-  }
+    @Override
+    public final CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        var tag = super.getUpdateTag(registries);
+        colorState.save(tag);
+        return tag;
+    }
 
-  @Override
-  public DeferredHolder<TransmissionNodeProvider<?>, ? extends TransmissionNodeProvider<StarlightOutputNode>> getNodeProvider() {
-    return AstralIntegration.OUTPUT;
-  }
+    @Override
+    public final void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
+        super.handleUpdateTag(tag, registries);
+        colorState.restore(tag);
+    }
 
-  public Optional<StarlightTransmissionPacket> emit() {
-    return starlight.emit();
-  }
+    @Override
+    public DeferredHolder<TransmissionNodeProvider<?>, ? extends TransmissionNodeProvider<StarlightOutputNode>> getNodeProvider() {
+        return AstralIntegration.OUTPUT;
+    }
+
+    public Optional<StarlightTransmissionPacket> emit() {
+        return starlight.emit();
+    }
 }

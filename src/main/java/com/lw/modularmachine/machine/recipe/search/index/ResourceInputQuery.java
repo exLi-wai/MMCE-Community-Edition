@@ -1,100 +1,106 @@
 package com.lw.modularmachine.machine.recipe.search.index;
 
+import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
+
 import java.util.BitSet;
 import java.util.Set;
-import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
 
 /**
  * One immutable necessary-condition query in its owning catalog's rank space.
  */
 public interface ResourceInputQuery {
-  enum Presence {
-    PRESENT,
-    ABSENT,
-    UNKNOWN
-  }
 
-  /** Detached leaf observation; PENDING is represented only by !complete(). */
-  interface LeafMatcher {
-    int advance(int budget);
+    enum Presence {
+        PRESENT,
+        ABSENT,
+        UNKNOWN
+    }
 
-    boolean complete();
+    /** Detached leaf observation; PENDING is represented only by !complete(). */
+    interface LeafMatcher {
 
-    Presence presence();
-  }
+        int advance(int budget);
 
-  /** Null means this capture has no complete observation of the typed leaf. */
-  default LeafMatcher leafMatcher(RecipeSearchCondition condition) {
-    return null;
-  }
+        boolean complete();
 
-  /** One rank's necessary-condition check, retained across owner budget visits. */
-  interface RankMatcher {
-    int advance(int budget);
+        Presence presence();
+    }
 
-    boolean complete();
+    /** Null means this capture has no complete observation of the typed leaf. */
+    default LeafMatcher leafMatcher(RecipeSearchCondition condition) {
+        return null;
+    }
 
-    boolean matches();
-  }
+    /** One rank's necessary-condition check, retained across owner budget visits. */
+    interface RankMatcher {
 
-  interface CandidateRanks {
-    int advance(int budget);
+        int advance(int budget);
 
-    boolean complete();
+        boolean complete();
 
-    int nextRank();
-  }
+        boolean matches();
+    }
 
-  /** Returns null when the query has no bounded posting traversal. */
-  default CandidateRanks candidateRanks(Set<String> allowedIds, int rankLimit) {
-    return null;
-  }
+    interface CandidateRanks {
 
-  default RankMatcher matcher(int rank) {
-    return new RankMatcher() {
-      private boolean complete;
-      private boolean matches;
+        int advance(int budget);
 
-      @Override
-      public int advance(int budget) {
-        if (budget < 0) {
-          throw new IllegalArgumentException("Negative input-query budget");
-        }
-        if (complete || budget == 0) {
-          return 0;
-        }
-        matches = matchesRank(rank);
-        complete = true;
-        return 1;
-      }
+        boolean complete();
 
-      @Override
-      public boolean complete() {
-        return complete;
-      }
+        int nextRank();
+    }
 
-      @Override
-      public boolean matches() {
-        if (!complete) {
-          throw new IllegalStateException("Input query is still pending");
-        }
-        return matches;
-      }
-    };
-  }
+    /** Returns null when the query has no bounded posting traversal. */
+    default CandidateRanks candidateRanks(Set<String> allowedIds, int rankLimit) {
+        return null;
+    }
 
-  boolean hasAnchors();
+    default RankMatcher matcher(int rank) {
+        return new RankMatcher() {
 
-  int candidateCount();
+            private boolean complete;
+            private boolean matches;
 
-  BitSet select(Set<String> allowedIds);
+            @Override
+            public int advance(int budget) {
+                if (budget < 0) {
+                    throw new IllegalArgumentException("Negative input-query budget");
+                }
+                if (complete || budget == 0) {
+                    return 0;
+                }
+                matches = matchesRank(rank);
+                complete = true;
+                return 1;
+            }
 
-  void retainMatches(BitSet selected);
+            @Override
+            public boolean complete() {
+                return complete;
+            }
 
-  default boolean matchesRank(int rank) {
-    var single = new BitSet();
-    single.set(rank);
-    retainMatches(single);
-    return single.get(rank);
-  }
+            @Override
+            public boolean matches() {
+                if (!complete) {
+                    throw new IllegalStateException("Input query is still pending");
+                }
+                return matches;
+            }
+        };
+    }
+
+    boolean hasAnchors();
+
+    int candidateCount();
+
+    BitSet select(Set<String> allowedIds);
+
+    void retainMatches(BitSet selected);
+
+    default boolean matchesRank(int rank) {
+        var single = new BitSet();
+        single.set(rank);
+        retainMatches(single);
+        return single.get(rank);
+    }
 }

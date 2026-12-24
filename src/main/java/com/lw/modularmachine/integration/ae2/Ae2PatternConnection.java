@@ -1,19 +1,5 @@
 package com.lw.modularmachine.integration.ae2;
 
-import appeng.api.crafting.IPatternDetails;
-import appeng.api.crafting.PatternDetailsHelper;
-import appeng.api.networking.IGridNode;
-import appeng.api.networking.IGridNodeListener;
-import appeng.api.networking.IInWorldGridNodeHost;
-import appeng.api.networking.crafting.ICraftingProvider;
-import appeng.api.networking.security.IActionHost;
-import appeng.api.networking.security.IActionSource;
-import appeng.api.stacks.AEFluidKey;
-import appeng.api.stacks.AEItemKey;
-import appeng.api.stacks.AEKey;
-import appeng.api.stacks.KeyCounter;
-import appeng.api.storage.StorageHelper;
-import appeng.api.util.AECableType;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
@@ -29,14 +15,7 @@ import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceLedger.JobStatus;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.function.Function;
+
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -46,340 +25,362 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
+import appeng.api.crafting.IPatternDetails;
+import appeng.api.crafting.PatternDetailsHelper;
+import appeng.api.networking.IGridNode;
+import appeng.api.networking.IGridNodeListener;
+import appeng.api.networking.IInWorldGridNodeHost;
+import appeng.api.networking.crafting.ICraftingProvider;
+import appeng.api.networking.security.IActionHost;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
+import appeng.api.storage.StorageHelper;
+import appeng.api.util.AECableType;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+
 /**
  * Internal real provider node and exact CPU delivery/partial return boundary.
  */
 final class Ae2PatternConnection implements PatternNetworkPlatform.Connection, ICraftingProvider, IInWorldGridNodeHost, IActionHost, NetworkPortService.Work {
-  private static final IGridNodeListener<Ae2PatternConnection> LISTENER = new IGridNodeListener<>() {
-    @Override
-    public void onSaveChanges(Ae2PatternConnection owner, IGridNode node) {
-      owner.provider.setChanged();
-    }
 
-    @Override
-    public void onStateChanged(Ae2PatternConnection owner, IGridNode node, State state) {
-      owner.provider.setChanged();
-    }
-  };
-  private final PatternProviderBlockEntity provider;
-  private final Function<ChemicalStackData, AEKey> chemicalKeys;
-  private final Ae2PatternInputs decoder;
-  private final IActionSource source = IActionSource.ofMachine(this);
-  private final Map<IPatternDetails, Group> groups = new LinkedHashMap<>();
-  private final Map<PatternDefinition, Integer> rotations = new HashMap<>();
-  private final Ae2ConnectionNode gridNode;
-  private boolean patternsDirty = true;
-  private boolean transferring;
-  private Iterator<PatternProviderState.NetworkShare> shares = List.<PatternProviderState.NetworkShare>of().iterator();
-  private PatternProviderState.NetworkShare share;
-  private Iterator<PatternResourceKey> keys = List.<PatternResourceKey>of().iterator();
+    private static final IGridNodeListener<Ae2PatternConnection> LISTENER = new IGridNodeListener<>() {
 
-  private static final class Group {
-    private final IPatternDetails pattern;
-    private final Ae2PatternInputs.Decoded decoded;
-    private final List<PatternContainerRef> addresses = new ArrayList<>();
-    private boolean ambiguous;
-
-    private Group(IPatternDetails pattern, Ae2PatternInputs.Decoded decoded) {
-      this.pattern = pattern;
-      this.decoded = decoded;
-    }
-  }
-
-  Ae2PatternConnection(PatternProviderBlockEntity provider, Function<ChemicalStackData, AEKey> chemicalKeys, Function<AEKey, NetworkPortResource> chemicalDecoder) {
-    this.provider = provider;
-    gridNode = new Ae2ConnectionNode(provider);
-    this.chemicalKeys = chemicalKeys;
-    decoder = new Ae2PatternInputs(chemicalDecoder);
-  }
-
-  @Override
-  public void onLoad() {
-    if (!(provider.getLevel() instanceof ServerLevel level)) {
-      return;
-    }
-    ServerThreadGuard.require(level, "Pattern provider load");
-    patternsDirty = true;
-    Ae2PatternJobs.ensure(level);
-    NetworkPortService.add(this);
-    gridNode.onLoad(
-        this::current,
-        () -> gridNode.configure(this, LISTENER).addService(ICraftingProvider.class, this),
-        this::patternsChanged);
-  }
-
-  @Override
-  public void destroy() {
-    if (provider.getLevel() instanceof ServerLevel level) {
-      ServerThreadGuard.require(level, "Pattern provider unload");
-    }
-    NetworkPortService.remove(this);
-    shares = List.<PatternProviderState.NetworkShare>of().iterator();
-    keys = List.<PatternResourceKey>of().iterator();
-    share = null;
-    groups.clear();
-    gridNode.destroy();
-  }
-
-  @Override
-  public void load(CompoundTag tag, HolderLookup.Provider registries) {
-    gridNode.load(tag, "Cannot replace a live provider node");
-    patternsDirty = true;
-  }
-
-  @Override
-  public void save(CompoundTag tag, HolderLookup.Provider registries) {
-    gridNode.save(tag);
-  }
-
-  @Override
-  public void setOwningPlayer(Player player) {
-    if (player instanceof ServerPlayer serverPlayer) {
-      ServerThreadGuard.require(serverPlayer.serverLevel(), "Pattern provider owner");
-      gridNode.setOwningPlayer(serverPlayer);
-    }
-  }
-
-  @Override
-  public MinecraftServer server() {
-    return provider.getLevel() instanceof ServerLevel level ? level.getServer() : null;
-  }
-
-  @Override
-  public boolean current() {
-    if (!(provider.getLevel() instanceof ServerLevel level)) {
-      return false;
-    }
-    ServerThreadGuard.require(level, "Pattern provider access");
-
-    return gridNode.loaded()
-        && !provider.isRemoved()
-        && (provider.state().inTransaction() || provider.schemaSupported())
-        && level.hasChunkAt(provider.getBlockPos())
-        && level.getBlockEntity(provider.getBlockPos()) == provider;
-  }
-
-  @Override
-  public boolean active() {
-    return current() && gridNode.managed() != null && gridNode.managed().isActive();
-  }
-
-  @Override
-  public void patternsChanged() {
-    patternsDirty = true;
-    var node = gridNode.managed();
-    if (node != null && current()) {
-      ICraftingProvider.requestUpdate(node);
-    }
-  }
-
-  @Override
-  public Optional<PatternRecipeDefinition> pattern(ItemStack stack) {
-    if (!(provider.getLevel() instanceof ServerLevel level) || stack.isEmpty()) {
-      return Optional.empty();
-    }
-    try {
-      return decoder.decode(PatternDetailsHelper.decodePattern(stack.copyWithCount(1), level), level)
-          .map(value -> new PatternRecipeDefinition(value.definition(), value.inputs(), value.outputs()));
-    } catch (RuntimeException invalid) {
-      return Optional.empty();
-    }
-  }
-
-  private void refreshPatterns() {
-    if (!patternsDirty || !current() || !provider.canMutate()) {
-      return;
-    }
-    groups.clear();
-    var level = (ServerLevel) provider.getLevel();
-    for (int slot = 0; slot < PatternProviderState.SLOT_COUNT; slot++) {
-      var metadata = provider.state().currentMetadata(slot).orElse(null);
-      if (metadata == null || metadata.retired()) {
-        continue;
-      }
-      IPatternDetails pattern;
-      try {
-        pattern = PatternDetailsHelper.decodePattern(metadata.pattern().stack(level.registryAccess()), level);
-      } catch (RuntimeException invalid) {
-        continue;
-      }
-      var decoded = decoder.decode(pattern, level).orElse(null);
-      if (decoded == null || !decoded.definition().equals(metadata.pattern())) {
-        continue;
-      }
-      var group = groups.computeIfAbsent(pattern, ignored -> new Group(pattern, decoded));
-      group.ambiguous |= !group.decoded.definition().equals(decoded.definition());
-      group.addresses.add(metadata.address());
-    }
-    rotations.keySet().retainAll(groups.values().stream().map(group -> group.decoded.definition()).toList());
-    patternsDirty = false;
-  }
-
-  @Override
-  public List<IPatternDetails> getAvailablePatterns() {
-    if (!current() || !provider.canMutate() || !PatternProductionService.isCurrentGateway(provider)) {
-      return List.of();
-    }
-    refreshPatterns();
-
-    return groups.values().stream().filter(group -> !group.ambiguous).map(group -> group.pattern).toList();
-  }
-
-  @Override
-  public boolean isBusy() {
-    return !active() || transferring || !provider.canMutate();
-  }
-
-  @Override
-  public boolean pushPattern(IPatternDetails pattern, KeyCounter[] inputs) {
-    if (isBusy()) {
-      return false;
-    }
-    var context = Ae2PatternJobs.context(this);
-    if (context == null) {
-      return false;
-    }
-    refreshPatterns();
-    var group = groups.get(pattern);
-    if (group == null || group.ambiguous || !PatternProductionService.isCurrentGateway(provider)) {
-      return false;
-    }
-    var batch = decoder.prepareDelivery(group.decoded, pattern, inputs, (ServerLevel) provider.getLevel()).orElse(null);
-    if (batch == null) {
-      return false;
-    }
-    int first = Math.floorMod(rotations.getOrDefault(group.decoded.definition(), 0), group.addresses.size());
-    for (int offset = 0; offset < group.addresses.size(); offset++) {
-      int index = (first + offset) % group.addresses.size();
-      var address = group.addresses.get(index);
-      var state = provider.state();
-      var metadata = state.currentMetadata(address.slot()).orElse(null);
-      if (metadata == null || !metadata.address().equals(address) || !context.valid()) {
-        continue;
-      }
-      boolean received;
-      try (var lease = state.acquire(state.instanceId(), state.revision())) {
-        received = lease.receive(address, context.job(), batch);
-        lease.resolve(received);
-      } catch (RuntimeException rejected) {
-        // Nothing external was extracted here; AE retains its original holders.
-        return false;
-      }
-      if (received) {
-        context.accepted();
-        rotations.put(group.decoded.definition(), (index + 1) % group.addresses.size());
-        publishCommitted();
-        return true;
-      }
-    }
-
-    return false;
-  }
-
-  private void publishCommitted() {
-    try {
-      provider.publishResourceChange();
-    } catch (RuntimeException notification) {
-      // The CPU must never refund input already owned by a committed receipt.
-      provider.setChanged();
-      ModularMachine.LOGGER.error("Pattern provider notification failed after commit at {}", provider.getBlockPos(), notification);
-    }
-  }
-
-  @Override
-  public void networkStep() {
-    if (!current() || !provider.canMutate() || transferring) {
-      return;
-    }
-    var state = provider.state();
-    if (!keys.hasNext()) {
-      if (!shares.hasNext()) {
-        shares = state.networkCursor();
-      }
-      if (!shares.hasNext()) {
-        return;
-      }
-      share = shares.next();
-      keys = share.resources().keySet().iterator();
-      if (!state.contains(share.address())) {
-        keys = List.<PatternResourceKey>of().iterator();
-        return;
-      }
-      if (share.job() != null) {
-        var job = PatternJobs.get((ServerLevel) provider.getLevel()).job(share.job());
-        if (job != null && job.status() != JobStatus.ACTIVE && share.status() == JobStatus.ACTIVE) {
-          boolean changed;
-          try (var lease = state.acquire(state.instanceId(), state.revision())) {
-            changed = lease.finishJob(share.address(), share.job(), job.status() == JobStatus.COMPLETED);
-            lease.resolve(changed);
-          }
-          if (changed) {
-            publishCommitted();
-          }
-          return;
+        @Override
+        public void onSaveChanges(Ae2PatternConnection owner, IGridNode node) {
+            owner.provider.setChanged();
         }
-      }
-    }
-    if (!keys.hasNext() || !active() || !state.contains(share.address())) {
-      return;
-    }
-    var key = keys.next();
-    if (state.returnable(share.address(), share.job(), key) <= 0) {
-      return;
-    }
-    var aeKey = key(key);
-    var grid = gridNode.managed().getGrid();
-    if (aeKey == null || grid == null) {
-      return;
-    }
-    boolean changed = false;
-    try (var lease = state.acquire(state.instanceId(), state.revision())) {
-      long maximum = lease.returnable(share.address(), share.job(), key);
-      if (maximum <= 0) {
-        lease.resolve(false);
-        return;
-      }
-      transferring = true;
-      try {
-        long accepted = StorageHelper.poweredInsert(grid.getEnergyService(), grid.getStorageService().getInventory(), aeKey, maximum, source);
-        if (!lease.settleReturn(share.address(), share.job(), key, accepted)) {
-          throw new IllegalStateException("AE returned an invalid accepted amount");
-        }
-        changed = accepted > 0;
-        lease.resolve(changed);
-      } finally {
-        transferring = false;
-      }
-    }
-    if (changed) {
-      publishCommitted();
-    }
-  }
 
-  private AEKey key(PatternResourceKey key) {
-    return switch (key.resource(provider.getLevel().registryAccess())) {
-      case NetworkPortResource.Item item -> AEItemKey.of(item.stack());
-      case NetworkPortResource.Fluid fluid -> AEFluidKey.of(fluid.stack());
-      case NetworkPortResource.Chemical chemical ->
-        chemicalKeys == null ? null : chemicalKeys.apply(new ChemicalStackData(chemical.id(), 1));
-      // No transport codec: leave the complete share in its physical ledger.
-      default -> null;
+        @Override
+        public void onStateChanged(Ae2PatternConnection owner, IGridNode node, State state) {
+            owner.provider.setChanged();
+        }
     };
-  }
+    private final PatternProviderBlockEntity provider;
+    private final Function<ChemicalStackData, AEKey> chemicalKeys;
+    private final Ae2PatternInputs decoder;
+    private final IActionSource source = IActionSource.ofMachine(this);
+    private final Map<IPatternDetails, Group> groups = new LinkedHashMap<>();
+    private final Map<PatternDefinition, Integer> rotations = new HashMap<>();
+    private final Ae2ConnectionNode gridNode;
+    private boolean patternsDirty = true;
+    private boolean transferring;
+    private Iterator<PatternProviderState.NetworkShare> shares = List.<PatternProviderState.NetworkShare>of().iterator();
+    private PatternProviderState.NetworkShare share;
+    private Iterator<PatternResourceKey> keys = List.<PatternResourceKey>of().iterator();
 
-  @Override
-  public IGridNode getGridNode(Direction side) {
-    var node = gridNode.managed();
-    return node == null || !current() ? null : node.getNode();
-  }
+    private static final class Group {
 
-  @Override
-  public AECableType getCableConnectionType(Direction side) {
-    return AECableType.SMART;
-  }
+        private final IPatternDetails pattern;
+        private final Ae2PatternInputs.Decoded decoded;
+        private final List<PatternContainerRef> addresses = new ArrayList<>();
+        private boolean ambiguous;
 
-  @Override
-  public IGridNode getActionableNode() {
-    return getGridNode(null);
-  }
+        private Group(IPatternDetails pattern, Ae2PatternInputs.Decoded decoded) {
+            this.pattern = pattern;
+            this.decoded = decoded;
+        }
+    }
+
+    Ae2PatternConnection(PatternProviderBlockEntity provider, Function<ChemicalStackData, AEKey> chemicalKeys, Function<AEKey, NetworkPortResource> chemicalDecoder) {
+        this.provider = provider;
+        gridNode = new Ae2ConnectionNode(provider);
+        this.chemicalKeys = chemicalKeys;
+        decoder = new Ae2PatternInputs(chemicalDecoder);
+    }
+
+    @Override
+    public void onLoad() {
+        if (!(provider.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
+        ServerThreadGuard.require(level, "Pattern provider load");
+        patternsDirty = true;
+        Ae2PatternJobs.ensure(level);
+        NetworkPortService.add(this);
+        gridNode.onLoad(
+                this::current,
+                () -> gridNode.configure(this, LISTENER).addService(ICraftingProvider.class, this),
+                this::patternsChanged);
+    }
+
+    @Override
+    public void destroy() {
+        if (provider.getLevel() instanceof ServerLevel level) {
+            ServerThreadGuard.require(level, "Pattern provider unload");
+        }
+        NetworkPortService.remove(this);
+        shares = List.<PatternProviderState.NetworkShare>of().iterator();
+        keys = List.<PatternResourceKey>of().iterator();
+        share = null;
+        groups.clear();
+        gridNode.destroy();
+    }
+
+    @Override
+    public void load(CompoundTag tag, HolderLookup.Provider registries) {
+        gridNode.load(tag, "Cannot replace a live provider node");
+        patternsDirty = true;
+    }
+
+    @Override
+    public void save(CompoundTag tag, HolderLookup.Provider registries) {
+        gridNode.save(tag);
+    }
+
+    @Override
+    public void setOwningPlayer(Player player) {
+        if (player instanceof ServerPlayer serverPlayer) {
+            ServerThreadGuard.require(serverPlayer.serverLevel(), "Pattern provider owner");
+            gridNode.setOwningPlayer(serverPlayer);
+        }
+    }
+
+    @Override
+    public MinecraftServer server() {
+        return provider.getLevel() instanceof ServerLevel level ? level.getServer() : null;
+    }
+
+    @Override
+    public boolean current() {
+        if (!(provider.getLevel() instanceof ServerLevel level)) {
+            return false;
+        }
+        ServerThreadGuard.require(level, "Pattern provider access");
+
+        return gridNode.loaded() && !provider.isRemoved() && (provider.state().inTransaction() || provider.schemaSupported()) && level.hasChunkAt(provider.getBlockPos()) && level.getBlockEntity(provider.getBlockPos()) == provider;
+    }
+
+    @Override
+    public boolean active() {
+        return current() && gridNode.managed() != null && gridNode.managed().isActive();
+    }
+
+    @Override
+    public void patternsChanged() {
+        patternsDirty = true;
+        var node = gridNode.managed();
+        if (node != null && current()) {
+            ICraftingProvider.requestUpdate(node);
+        }
+    }
+
+    @Override
+    public Optional<PatternRecipeDefinition> pattern(ItemStack stack) {
+        if (!(provider.getLevel() instanceof ServerLevel level) || stack.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return decoder.decode(PatternDetailsHelper.decodePattern(stack.copyWithCount(1), level), level)
+                    .map(value -> new PatternRecipeDefinition(value.definition(), value.inputs(), value.outputs()));
+        } catch (RuntimeException invalid) {
+            return Optional.empty();
+        }
+    }
+
+    private void refreshPatterns() {
+        if (!patternsDirty || !current() || !provider.canMutate()) {
+            return;
+        }
+        groups.clear();
+        var level = (ServerLevel) provider.getLevel();
+        for (int slot = 0; slot < PatternProviderState.SLOT_COUNT; slot++) {
+            var metadata = provider.state().currentMetadata(slot).orElse(null);
+            if (metadata == null || metadata.retired()) {
+                continue;
+            }
+            IPatternDetails pattern;
+            try {
+                pattern = PatternDetailsHelper.decodePattern(metadata.pattern().stack(level.registryAccess()), level);
+            } catch (RuntimeException invalid) {
+                continue;
+            }
+            var decoded = decoder.decode(pattern, level).orElse(null);
+            if (decoded == null || !decoded.definition().equals(metadata.pattern())) {
+                continue;
+            }
+            var group = groups.computeIfAbsent(pattern, ignored -> new Group(pattern, decoded));
+            group.ambiguous |= !group.decoded.definition().equals(decoded.definition());
+            group.addresses.add(metadata.address());
+        }
+        rotations.keySet().retainAll(groups.values().stream().map(group -> group.decoded.definition()).toList());
+        patternsDirty = false;
+    }
+
+    @Override
+    public List<IPatternDetails> getAvailablePatterns() {
+        if (!current() || !provider.canMutate() || !PatternProductionService.isCurrentGateway(provider)) {
+            return List.of();
+        }
+        refreshPatterns();
+
+        return groups.values().stream().filter(group -> !group.ambiguous).map(group -> group.pattern).toList();
+    }
+
+    @Override
+    public boolean isBusy() {
+        return !active() || transferring || !provider.canMutate();
+    }
+
+    @Override
+    public boolean pushPattern(IPatternDetails pattern, KeyCounter[] inputs) {
+        if (isBusy()) {
+            return false;
+        }
+        var context = Ae2PatternJobs.context(this);
+        if (context == null) {
+            return false;
+        }
+        refreshPatterns();
+        var group = groups.get(pattern);
+        if (group == null || group.ambiguous || !PatternProductionService.isCurrentGateway(provider)) {
+            return false;
+        }
+        var batch = decoder.prepareDelivery(group.decoded, pattern, inputs, (ServerLevel) provider.getLevel()).orElse(null);
+        if (batch == null) {
+            return false;
+        }
+        int first = Math.floorMod(rotations.getOrDefault(group.decoded.definition(), 0), group.addresses.size());
+        for (int offset = 0; offset < group.addresses.size(); offset++) {
+            int index = (first + offset) % group.addresses.size();
+            var address = group.addresses.get(index);
+            var state = provider.state();
+            var metadata = state.currentMetadata(address.slot()).orElse(null);
+            if (metadata == null || !metadata.address().equals(address) || !context.valid()) {
+                continue;
+            }
+            boolean received;
+            try (var lease = state.acquire(state.instanceId(), state.revision())) {
+                received = lease.receive(address, context.job(), batch);
+                lease.resolve(received);
+            } catch (RuntimeException rejected) {
+                // Nothing external was extracted here; AE retains its original holders.
+                return false;
+            }
+            if (received) {
+                context.accepted();
+                rotations.put(group.decoded.definition(), (index + 1) % group.addresses.size());
+                publishCommitted();
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void publishCommitted() {
+        try {
+            provider.publishResourceChange();
+        } catch (RuntimeException notification) {
+            // The CPU must never refund input already owned by a committed receipt.
+            provider.setChanged();
+            ModularMachine.LOGGER.error("Pattern provider notification failed after commit at {}", provider.getBlockPos(), notification);
+        }
+    }
+
+    @Override
+    public void networkStep() {
+        if (!current() || !provider.canMutate() || transferring) {
+            return;
+        }
+        var state = provider.state();
+        if (!keys.hasNext()) {
+            if (!shares.hasNext()) {
+                shares = state.networkCursor();
+            }
+            if (!shares.hasNext()) {
+                return;
+            }
+            share = shares.next();
+            keys = share.resources().keySet().iterator();
+            if (!state.contains(share.address())) {
+                keys = List.<PatternResourceKey>of().iterator();
+                return;
+            }
+            if (share.job() != null) {
+                var job = PatternJobs.get((ServerLevel) provider.getLevel()).job(share.job());
+                if (job != null && job.status() != JobStatus.ACTIVE && share.status() == JobStatus.ACTIVE) {
+                    boolean changed;
+                    try (var lease = state.acquire(state.instanceId(), state.revision())) {
+                        changed = lease.finishJob(share.address(), share.job(), job.status() == JobStatus.COMPLETED);
+                        lease.resolve(changed);
+                    }
+                    if (changed) {
+                        publishCommitted();
+                    }
+                    return;
+                }
+            }
+        }
+        if (!keys.hasNext() || !active() || !state.contains(share.address())) {
+            return;
+        }
+        var key = keys.next();
+        if (state.returnable(share.address(), share.job(), key) <= 0) {
+            return;
+        }
+        var aeKey = key(key);
+        var grid = gridNode.managed().getGrid();
+        if (aeKey == null || grid == null) {
+            return;
+        }
+        boolean changed = false;
+        try (var lease = state.acquire(state.instanceId(), state.revision())) {
+            long maximum = lease.returnable(share.address(), share.job(), key);
+            if (maximum <= 0) {
+                lease.resolve(false);
+                return;
+            }
+            transferring = true;
+            try {
+                long accepted = StorageHelper.poweredInsert(grid.getEnergyService(), grid.getStorageService().getInventory(), aeKey, maximum, source);
+                if (!lease.settleReturn(share.address(), share.job(), key, accepted)) {
+                    throw new IllegalStateException("AE returned an invalid accepted amount");
+                }
+                changed = accepted > 0;
+                lease.resolve(changed);
+            } finally {
+                transferring = false;
+            }
+        }
+        if (changed) {
+            publishCommitted();
+        }
+    }
+
+    private AEKey key(PatternResourceKey key) {
+        return switch (key.resource(provider.getLevel().registryAccess())) {
+            case NetworkPortResource.Item item -> AEItemKey.of(item.stack());
+            case NetworkPortResource.Fluid fluid -> AEFluidKey.of(fluid.stack());
+            case NetworkPortResource.Chemical chemical -> chemicalKeys == null ? null : chemicalKeys.apply(new ChemicalStackData(chemical.id(), 1));
+            // No transport codec: leave the complete share in its physical ledger.
+            default -> null;
+        };
+    }
+
+    @Override
+    public IGridNode getGridNode(Direction side) {
+        var node = gridNode.managed();
+        return node == null || !current() ? null : node.getNode();
+    }
+
+    @Override
+    public AECableType getCableConnectionType(Direction side) {
+        return AECableType.SMART;
+    }
+
+    @Override
+    public IGridNode getActionableNode() {
+        return getGridNode(null);
+    }
 }

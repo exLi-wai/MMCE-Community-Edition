@@ -1,61 +1,64 @@
 package com.lw.modularmachine.machine.upgrade;
 
-import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.structure.StructureService;
-import java.util.List;
-import java.util.Collections;
-import java.util.IdentityHashMap;
+import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
+
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
 
 /**
  * Main-thread owner contract; neither ownership nor a displayed catalog grants
  * a resource lease.
  */
 public interface UpgradeBusOwner extends StructureService.StructureSubject {
-  BlockPos getBlockPos();
 
-  Level getLevel();
+    BlockPos getBlockPos();
 
-  boolean isRemoved();
+    Level getLevel();
 
-  ResourceLocation machineId();
+    boolean isRemoved();
 
-  boolean canCommitStructure();
+    ResourceLocation machineId();
 
-  boolean containsUpgradeBusPart(BlockPos position);
+    boolean canCommitStructure();
 
-  boolean publishUpgradeBus(UpgradeBusBlockEntity bus);
+    boolean containsUpgradeBusPart(BlockPos position);
 
-  void withdrawUpgradeBus(UpgradeBusBlockEntity bus);
+    boolean publishUpgradeBus(UpgradeBusBlockEntity bus);
 
-  UpgradeRestrictions.Result upgradeRestrictionStatus();
+    void withdrawUpgradeBus(UpgradeBusBlockEntity bus);
 
-  List<UpgradeBusBlockEntity> upgradeCallbackBuses();
+    UpgradeRestrictions.Result upgradeRestrictionStatus();
 
-  UpgradeStartState upgradeStartState(String threadId);
+    List<UpgradeBusBlockEntity> upgradeCallbackBuses();
 
-  boolean upgradeRunIdle(String threadId);
+    UpgradeStartState upgradeStartState(String threadId);
 
-  List<BlockPos> upgradeBusPositions();
+    boolean upgradeRunIdle(String threadId);
 
-  List<FrozenRecipeRun> upgradeRuns(String threadId);
+    List<BlockPos> upgradeBusPositions();
 
-  default boolean containsUpgradeRuns(String threadId, List<FrozenRecipeRun> expected) {
-    var live = upgradeRuns(threadId);
-    if (expected.size() == 1) {
-      return live.contains(expected.getFirst());
+    List<FrozenRecipeRun> upgradeRuns(String threadId);
+
+    default boolean containsUpgradeRuns(String threadId, List<FrozenRecipeRun> expected) {
+        var live = upgradeRuns(threadId);
+        if (expected.size() == 1) {
+            return live.contains(expected.getFirst());
+        }
+        if (live.equals(expected)) {
+            return true;
+        }
+        var identities = Collections.newSetFromMap(new IdentityHashMap<FrozenRecipeRun, Boolean>());
+        identities.addAll(live);
+        return identities.containsAll(expected);
     }
-    if (live.equals(expected)) {
-      return true;
-    }
-    var identities = Collections.newSetFromMap(new IdentityHashMap<FrozenRecipeRun, Boolean>());
-    identities.addAll(live);
-    return identities.containsAll(expected);
-  }
 
-  UpgradeRuntimeWork upgradeRuntimeWork();
+    UpgradeRuntimeWork upgradeRuntimeWork();
 }

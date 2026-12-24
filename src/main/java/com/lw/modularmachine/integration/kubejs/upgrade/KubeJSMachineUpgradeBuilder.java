@@ -5,10 +5,10 @@ package com.lw.modularmachine.integration.kubejs.upgrade;
  * event.
  */
 public final class KubeJSMachineUpgradeBuilder {
-  private KubeJSMachineUpgradeBuilder() {
-  }
 
-  public static KubeJSUpgradeDeclarations.FixedUpgradeBuilder newBuilder(String name, String localizedName, float level, Object maxStack) {
-    return KubeJSUpgradeDeclarations.active().newType(name, localizedName, level, maxStack, false);
-  }
+    private KubeJSMachineUpgradeBuilder() {}
+
+    public static KubeJSUpgradeDeclarations.FixedUpgradeBuilder newBuilder(String name, String localizedName, float level, Object maxStack) {
+        return KubeJSUpgradeDeclarations.active().newType(name, localizedName, level, maxStack, false);
+    }
 }

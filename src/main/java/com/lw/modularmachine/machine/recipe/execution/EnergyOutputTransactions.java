@@ -1,9 +1,10 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.component.ResourceStartLeases;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
+import com.lw.modularmachine.machine.component.ResourceStartLeases;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -11,70 +12,67 @@ import java.util.List;
  * Internal long-energy output participant in the existing per-tick transaction.
  */
 final class EnergyOutputTransactions {
-  enum Status {
-    READY,
-    UNAVAILABLE,
-    MISSING_PORT,
-    BLOCKED,
-    STALE
-  }
 
-  record Credit(RecipePortSnapshot port, long amount) {
-  }
-
-  static final class Batch implements RecipeResourceParticipant {
-    private final Status status;
-    private final RecipeExecutionTicket ticket;
-    private final List<Credit> credits;
-    private final List<ResourceStartLeases.EnergyStartLease> leases = new ArrayList<>();
-    private final RecipeResourceTransaction resources = new RecipeResourceTransaction();
-    private final RecipeResourceTransaction.Phase outputs = resources.phase();
-
-    Batch(Status status, RecipeExecutionTicket ticket, List<Credit> credits) {
-      this.status = status;
-      this.ticket = ticket;
-      this.credits = List.copyOf(credits);
+    enum Status {
+        READY,
+        UNAVAILABLE,
+        MISSING_PORT,
+        BLOCKED,
+        STALE
     }
 
-    Status status() {
-      return status;
-    }
+    record Credit(RecipePortSnapshot port, long amount) {}
 
-    boolean current(RecipeExecutionTicket inputs) {
-      return status == Status.READY
-          && (ticket == null || RecipeCommitGuard.validate(ticket))
-          && (inputs == null || inputs == ticket || RecipeCommitGuard.validate(inputs));
-    }
+    static final class Batch implements RecipeResourceParticipant {
 
-    void acquire() {
-      for (var credit : credits) {
-        var lease = credit.port().identity().resources().energyStorage().acquire(credit.port().revision());
-        leases.add(outputs.enlist(lease, ResourceStartLeases.EnergyStartLease::resolve));
-        if (!lease.insertExact(credit.amount())) {
-          throw new IllegalStateException("Energy output capacity or throughput changed before commit");
+        private final Status status;
+        private final RecipeExecutionTicket ticket;
+        private final List<Credit> credits;
+        private final List<ResourceStartLeases.EnergyStartLease> leases = new ArrayList<>();
+        private final RecipeResourceTransaction resources = new RecipeResourceTransaction();
+        private final RecipeResourceTransaction.Phase outputs = resources.phase();
+
+        Batch(Status status, RecipeExecutionTicket ticket, List<Credit> credits) {
+            this.status = status;
+            this.ticket = ticket;
+            this.credits = List.copyOf(credits);
         }
-      }
+
+        Status status() {
+            return status;
+        }
+
+        boolean current(RecipeExecutionTicket inputs) {
+            return status == Status.READY && (ticket == null || RecipeCommitGuard.validate(ticket)) && (inputs == null || inputs == ticket || RecipeCommitGuard.validate(inputs));
+        }
+
+        void acquire() {
+            for (var credit : credits) {
+                var lease = credit.port().identity().resources().energyStorage().acquire(credit.port().revision());
+                leases.add(outputs.enlist(lease, ResourceStartLeases.EnergyStartLease::resolve));
+                if (!lease.insertExact(credit.amount())) {
+                    throw new IllegalStateException("Energy output capacity or throughput changed before commit");
+                }
+            }
+        }
+
+        @Override
+        public void resolve(boolean commit) {
+            resources.resolve(commit);
+        }
+
+        @Override
+        public void publish() {
+            RecipeResourceTransaction.publishAll(
+                    leases,
+                    ResourceStartLeases.EnergyStartLease::publish,
+                    failed -> ModularMachine.LOGGER.warn("Committed recipe energy output notification failed", failed));
+        }
     }
 
-    @Override
-    public void resolve(boolean commit) {
-      resources.resolve(commit);
+    private EnergyOutputTransactions() {}
+
+    static Batch prepared(Status status, RecipeExecutionTicket ticket, List<Credit> credits) {
+        return new Batch(status, ticket, credits);
     }
-
-    @Override
-    public void publish() {
-      RecipeResourceTransaction.publishAll(
-          leases,
-          ResourceStartLeases.EnergyStartLease::publish,
-          failed -> ModularMachine.LOGGER.warn("Committed recipe energy output notification failed", failed));
-    }
-  }
-
-  private EnergyOutputTransactions() {
-  }
-
-  static Batch prepared(Status status, RecipeExecutionTicket ticket, List<Credit> credits) {
-    return new Batch(status, ticket, credits);
-  }
-
 }

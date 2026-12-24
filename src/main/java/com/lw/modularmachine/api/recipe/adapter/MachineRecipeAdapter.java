@@ -1,6 +1,7 @@
 package com.lw.modularmachine.api.recipe.adapter;
 
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
+
 import java.util.List;
 
 /**
@@ -10,5 +11,6 @@ import java.util.List;
  */
 @FunctionalInterface
 public interface MachineRecipeAdapter {
-  List<MachineRecipeBuilder> adapt(RecipeAdapterContext context);
+
+    List<MachineRecipeBuilder> adapt(RecipeAdapterContext context);
 }

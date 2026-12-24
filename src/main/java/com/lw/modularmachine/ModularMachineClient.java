@@ -1,9 +1,10 @@
 package com.lw.modularmachine;
 
+import com.lw.modularmachine.client.appearance.MachineColorHandlers;
 import com.lw.modularmachine.client.registration.ClientBootstrap;
 import com.lw.modularmachine.client.registration.ClientRenderRegistration;
 import com.lw.modularmachine.client.registration.ClientScreenRegistration;
-import com.lw.modularmachine.client.appearance.MachineColorHandlers;
+
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.ModContainer;
@@ -19,42 +20,43 @@ import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 @Mod(value = ModularMachine.MODID, dist = Dist.CLIENT)
 @EventBusSubscriber(modid = ModularMachine.MODID, value = Dist.CLIENT)
 public class ModularMachineClient {
-  public ModularMachineClient(ModContainer container) {
-    ClientBootstrap.initialize(container);
-  }
 
-  @SubscribeEvent
-  static void registerPreviewReload(RegisterClientReloadListenersEvent event) {
-    ClientRenderRegistration.registerPreviewReload(event);
-  }
+    public ModularMachineClient(ModContainer container) {
+        ClientBootstrap.initialize(container);
+    }
 
-  @SubscribeEvent
-  static void onClientSetup(FMLClientSetupEvent event) {
-    ClientRenderRegistration.onClientSetup(event);
-  }
+    @SubscribeEvent
+    static void registerPreviewReload(RegisterClientReloadListenersEvent event) {
+        ClientRenderRegistration.registerPreviewReload(event);
+    }
 
-  @SubscribeEvent
-  static void registerControllerRenderers(EntityRenderersEvent.RegisterRenderers event) {
-    ClientRenderRegistration.registerControllerRenderers(event);
-  }
+    @SubscribeEvent
+    static void onClientSetup(FMLClientSetupEvent event) {
+        ClientRenderRegistration.onClientSetup(event);
+    }
 
-  @SubscribeEvent
-  static void wrapComponentModels(ModelEvent.ModifyBakingResult event) {
-    ClientRenderRegistration.wrapComponentModels(event);
-  }
+    @SubscribeEvent
+    static void registerControllerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        ClientRenderRegistration.registerControllerRenderers(event);
+    }
 
-  @SubscribeEvent
-  static void registerBlockColors(RegisterColorHandlersEvent.Block event) {
-    MachineColorHandlers.registerBlocks(event);
-  }
+    @SubscribeEvent
+    static void wrapComponentModels(ModelEvent.ModifyBakingResult event) {
+        ClientRenderRegistration.wrapComponentModels(event);
+    }
 
-  @SubscribeEvent
-  static void registerItemColors(RegisterColorHandlersEvent.Item event) {
-    MachineColorHandlers.registerItems(event);
-  }
+    @SubscribeEvent
+    static void registerBlockColors(RegisterColorHandlersEvent.Block event) {
+        MachineColorHandlers.registerBlocks(event);
+    }
 
-  @SubscribeEvent
-  static void registerScreens(RegisterMenuScreensEvent event) {
-    ClientScreenRegistration.register(event);
-  }
+    @SubscribeEvent
+    static void registerItemColors(RegisterColorHandlersEvent.Item event) {
+        MachineColorHandlers.registerItems(event);
+    }
+
+    @SubscribeEvent
+    static void registerScreens(RegisterMenuScreensEvent event) {
+        ClientScreenRegistration.register(event);
+    }
 }

@@ -7,16 +7,15 @@ import net.minecraft.world.item.ItemStack;
  * validation and planning.
  */
 public record StackIdentity(ItemStack prototype, String selector) {
-  @Override
-  public int hashCode() {
-    int stackHash = 31 * System.identityHashCode(prototype.getItem()) + prototype.getComponents().hashCode();
-    return 31 * stackHash + selector.hashCode();
-  }
 
-  @Override
-  public boolean equals(Object other) {
-    return other instanceof StackIdentity key
-        && selector.equals(key.selector)
-        && ItemStack.isSameItemSameComponents(prototype, key.prototype);
-  }
+    @Override
+    public int hashCode() {
+        int stackHash = 31 * System.identityHashCode(prototype.getItem()) + prototype.getComponents().hashCode();
+        return 31 * stackHash + selector.hashCode();
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof StackIdentity key && selector.equals(key.selector) && ItemStack.isSameItemSameComponents(prototype, key.prototype);
+    }
 }

@@ -9,16 +9,16 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("mmcece_exact_input_index")
 @PrefixGameTestTemplate(false)
 public final class RecipeInputWitnessAdmissionGameTests {
-  private RecipeInputWitnessAdmissionGameTests() {
-  }
 
-  @GameTest(templateNamespace = "mmcece_input_preparation", template = "empty16", batch = "joint_witness_one", timeoutTicks = 100)
-  public static void selectedPreparedInputWitnessReusesOneButCannotPayFreshShortage(GameTestHelper helper) {
-    RecipeInputPreparationGameTests.selectedJointWitnessAdmitsOneWithoutWorkButStillRejectsFreshShortage(helper);
-  }
+    private RecipeInputWitnessAdmissionGameTests() {}
 
-  @GameTest(templateNamespace = "mmcece_input_preparation", template = "empty16", batch = "joint_witness_missing_tool", timeoutTicks = 100)
-  public static void ordinaryOnlyWitnessCannotSkipMissingToolProof(GameTestHelper helper) {
-    RecipeInputPreparationGameTests.ordinaryOnlySlicesCannotAdmitAnAbsentToolForFree(helper);
-  }
+    @GameTest(templateNamespace = "mmcece_input_preparation", template = "empty16", batch = "joint_witness_one", timeoutTicks = 100)
+    public static void selectedPreparedInputWitnessReusesOneButCannotPayFreshShortage(GameTestHelper helper) {
+        RecipeInputPreparationGameTests.selectedJointWitnessAdmitsOneWithoutWorkButStillRejectsFreshShortage(helper);
+    }
+
+    @GameTest(templateNamespace = "mmcece_input_preparation", template = "empty16", batch = "joint_witness_missing_tool", timeoutTicks = 100)
+    public static void ordinaryOnlyWitnessCannotSkipMissingToolProof(GameTestHelper helper) {
+        RecipeInputPreparationGameTests.ordinaryOnlySlicesCannotAdmitAnAbsentToolForFree(helper);
+    }
 }

@@ -1,13 +1,15 @@
 package com.lw.modularmachine.api.recipe.search;
 
-import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import java.util.List;
-import java.util.Objects;
+import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
+
 import net.minecraft.resources.ResourceLocation;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * Bounded, immutable necessary-input binding for one compiled recipe.
@@ -20,153 +22,157 @@ import java.util.ArrayList;
  * </p>
  */
 public record RecipeSearchBinding(
-    List<ItemGroup> requiredItems,
-    List<FluidGroup> requiredFluids,
-    List<ChemicalGroup> requiredChemicals,
-    List<EnergyPort> requiredEnergyPorts,
-    RecipeSearchCondition condition) {
-  public static final int MAX_CONDITION_DEPTH = 32;
+                                  List<ItemGroup> requiredItems,
+                                  List<FluidGroup> requiredFluids,
+                                  List<ChemicalGroup> requiredChemicals,
+                                  List<EnergyPort> requiredEnergyPorts,
+                                  RecipeSearchCondition condition) {
 
-  public RecipeSearchBinding(List<ItemGroup> requiredItems) {
-    this(requiredItems, List.of(), List.of(), List.of());
-  }
+    public static final int MAX_CONDITION_DEPTH = 32;
 
-  public RecipeSearchBinding(List<ItemGroup> requiredItems, List<FluidGroup> requiredFluids) {
-    this(requiredItems, requiredFluids, List.of(), List.of());
-  }
-
-  public RecipeSearchBinding(List<ItemGroup> requiredItems, List<FluidGroup> requiredFluids, List<ChemicalGroup> requiredChemicals) {
-    this(requiredItems, requiredFluids, requiredChemicals, List.of());
-  }
-
-  public RecipeSearchBinding(List<ItemGroup> requiredItems, List<FluidGroup> requiredFluids, List<ChemicalGroup> requiredChemicals, List<EnergyPort> requiredEnergyPorts) {
-    this(requiredItems, requiredFluids, requiredChemicals, requiredEnergyPorts, null);
-  }
-
-  /** Builds a binding from an explicit per-row AND/OR expression. */
-  public RecipeSearchBinding(RecipeSearchCondition condition) {
-    this(List.of(), List.of(), List.of(), List.of(), Objects.requireNonNull(condition, "condition"));
-  }
-
-  public RecipeSearchBinding {
-    requiredItems = List.copyOf(Objects.requireNonNull(requiredItems, "requiredItems"));
-    requiredFluids = List.copyOf(Objects.requireNonNull(requiredFluids, "requiredFluids"));
-    requiredChemicals = List.copyOf(Objects.requireNonNull(requiredChemicals, "requiredChemicals"));
-    requiredEnergyPorts = List.copyOf(Objects.requireNonNull(requiredEnergyPorts, "requiredEnergyPorts"));
-    if (condition == null) {
-      var rows = new ArrayList<RecipeSearchCondition>();
-      requiredItems.forEach(row -> rows.add(new RecipeSearchCondition.Item(row)));
-      requiredFluids.forEach(row -> rows.add(new RecipeSearchCondition.Fluid(row)));
-      requiredChemicals.forEach(row -> rows.add(new RecipeSearchCondition.Chemical(row)));
-      requiredEnergyPorts.forEach(row -> rows.add(new RecipeSearchCondition.EnergyPort(row)));
-      condition = RecipeSearchCondition.all(rows);
-    } else {
-      // Bound expression traversal before deriving compatibility row views.
-      validateCondition(condition);
-      var rows = new ArrayList<ItemGroup>();
-      var fluids = new ArrayList<FluidGroup>();
-      var chemicals = new ArrayList<ChemicalGroup>();
-      var energies = new ArrayList<EnergyPort>();
-      collect(condition, rows, fluids, chemicals, energies);
-      requiredItems = List.copyOf(rows);
-      requiredFluids = List.copyOf(fluids);
-      requiredChemicals = List.copyOf(chemicals);
-      requiredEnergyPorts = List.copyOf(energies);
+    public RecipeSearchBinding(List<ItemGroup> requiredItems) {
+        this(requiredItems, List.of(), List.of(), List.of());
     }
-    validateCondition(condition);
-  }
 
-  private static void collect(RecipeSearchCondition root, List<ItemGroup> items, List<FluidGroup> fluids, List<ChemicalGroup> chemicals, List<EnergyPort> energyPorts) {
-    var pending = new ArrayDeque<RecipeSearchCondition>();
-    pending.push(root);
-    while (!pending.isEmpty()) {
-      var condition = pending.pop();
-      switch (condition) {
-        case RecipeSearchCondition.All all -> all.conditions().forEach(pending::push);
-        case RecipeSearchCondition.Any any -> any.conditions().forEach(pending::push);
-        case RecipeSearchCondition.Item item -> items.add(item.requirement());
-        case RecipeSearchCondition.Fluid fluid -> fluids.add(fluid.requirement());
-        case RecipeSearchCondition.Chemical chemical -> chemicals.add(chemical.requirement());
-        case RecipeSearchCondition.EnergyPort energy -> energyPorts.add(energy.requirement());
-        case RecipeSearchCondition.Unsupported ignored -> {
-          // Unsupported leaves have no typed requirement to expose.
+    public RecipeSearchBinding(List<ItemGroup> requiredItems, List<FluidGroup> requiredFluids) {
+        this(requiredItems, requiredFluids, List.of(), List.of());
+    }
+
+    public RecipeSearchBinding(List<ItemGroup> requiredItems, List<FluidGroup> requiredFluids, List<ChemicalGroup> requiredChemicals) {
+        this(requiredItems, requiredFluids, requiredChemicals, List.of());
+    }
+
+    public RecipeSearchBinding(List<ItemGroup> requiredItems, List<FluidGroup> requiredFluids, List<ChemicalGroup> requiredChemicals, List<EnergyPort> requiredEnergyPorts) {
+        this(requiredItems, requiredFluids, requiredChemicals, requiredEnergyPorts, null);
+    }
+
+    /** Builds a binding from an explicit per-row AND/OR expression. */
+    public RecipeSearchBinding(RecipeSearchCondition condition) {
+        this(List.of(), List.of(), List.of(), List.of(), Objects.requireNonNull(condition, "condition"));
+    }
+
+    public RecipeSearchBinding {
+        requiredItems = List.copyOf(Objects.requireNonNull(requiredItems, "requiredItems"));
+        requiredFluids = List.copyOf(Objects.requireNonNull(requiredFluids, "requiredFluids"));
+        requiredChemicals = List.copyOf(Objects.requireNonNull(requiredChemicals, "requiredChemicals"));
+        requiredEnergyPorts = List.copyOf(Objects.requireNonNull(requiredEnergyPorts, "requiredEnergyPorts"));
+        if (condition == null) {
+            var rows = new ArrayList<RecipeSearchCondition>();
+            requiredItems.forEach(row -> rows.add(new RecipeSearchCondition.Item(row)));
+            requiredFluids.forEach(row -> rows.add(new RecipeSearchCondition.Fluid(row)));
+            requiredChemicals.forEach(row -> rows.add(new RecipeSearchCondition.Chemical(row)));
+            requiredEnergyPorts.forEach(row -> rows.add(new RecipeSearchCondition.EnergyPort(row)));
+            condition = RecipeSearchCondition.all(rows);
+        } else {
+            // Bound expression traversal before deriving compatibility row views.
+            validateCondition(condition);
+            var rows = new ArrayList<ItemGroup>();
+            var fluids = new ArrayList<FluidGroup>();
+            var chemicals = new ArrayList<ChemicalGroup>();
+            var energies = new ArrayList<EnergyPort>();
+            collect(condition, rows, fluids, chemicals, energies);
+            requiredItems = List.copyOf(rows);
+            requiredFluids = List.copyOf(fluids);
+            requiredChemicals = List.copyOf(chemicals);
+            requiredEnergyPorts = List.copyOf(energies);
         }
-      }
-    }
-  }
-
-  private static void validateCondition(RecipeSearchCondition root) {
-    record Visit(RecipeSearchCondition condition, int depth) {
-    }
-    var pending = new ArrayDeque<Visit>();
-    pending.push(new Visit(root, 1));
-    while (!pending.isEmpty()) {
-      var visit = pending.pop();
-      if (visit.depth() > MAX_CONDITION_DEPTH) {
-        throw new IllegalArgumentException("Recipe search condition expression exceeds its bound");
-      }
-      if (visit.condition() instanceof RecipeSearchCondition.All all) {
-        all.conditions().forEach(child -> pending.push(new Visit(child, visit.depth() + 1)));
-      } else if (visit.condition() instanceof RecipeSearchCondition.Any any) {
-        any.conditions().forEach(child -> pending.push(new Visit(child, visit.depth() + 1)));
-      }
-    }
-  }
-
-  /**
-   * Stable port presence only; this carries no FE stock, capacity, throughput or
-   * payment proof.
-   */
-  public record EnergyPort(RecipeModifier.Io io, String selector) {
-    public EnergyPort {
-      Objects.requireNonNull(io, "io");
-      Objects.requireNonNull(selector, "selector");
-      ResourceSelector.require(selector);
-    }
-  }
-
-  /**
-   * Chemical identity alternatives are coarse anchors; exact amounts remain
-   * authoritative later.
-   */
-  public record ChemicalGroup(String selector, List<ResourceLocation> alternatives) {
-    public ChemicalGroup {
-      Objects.requireNonNull(selector, "selector");
-      ResourceSelector.require(selector);
-      alternatives = List.copyOf(Objects.requireNonNull(alternatives, "alternatives").stream().distinct().toList());
-      if (alternatives.isEmpty()) {
-        throw new IllegalArgumentException("Chemical alternatives must be nonempty and bounded");
-      }
-    }
-  }
-
-  /**
-   * Fluid identity alternatives are coarse anchors; components and amount remain
-   * authoritative later.
-   */
-  public record FluidGroup(String selector, List<ResourceLocation> alternatives) {
-    public FluidGroup {
-      Objects.requireNonNull(selector, "selector");
-      ResourceSelector.require(selector);
-      alternatives = List.copyOf(Objects.requireNonNull(alternatives, "alternatives").stream().distinct().toList());
-      if (alternatives.isEmpty()) {
-        throw new IllegalArgumentException("Fluid alternatives must be nonempty and bounded");
-      }
-    }
-  }
-
-  public record ItemGroup(String selector, ItemInputMatcher matcher, boolean captureItemAlias) {
-    public ItemGroup(String selector, ItemInputMatcher matcher) {
-      this(selector, matcher, false);
+        validateCondition(condition);
     }
 
-    public ItemGroup {
-      Objects.requireNonNull(selector, "selector");
-      ResourceSelector.require(selector);
-      Objects.requireNonNull(matcher, "matcher");
-      if (captureItemAlias && !(matcher instanceof ItemInputMatcher.ItemId)) {
-        throw new IllegalArgumentException("Only an item-id input can request an item alias");
-      }
+    private static void collect(RecipeSearchCondition root, List<ItemGroup> items, List<FluidGroup> fluids, List<ChemicalGroup> chemicals, List<EnergyPort> energyPorts) {
+        var pending = new ArrayDeque<RecipeSearchCondition>();
+        pending.push(root);
+        while (!pending.isEmpty()) {
+            var condition = pending.pop();
+            switch (condition) {
+                case RecipeSearchCondition.All all -> all.conditions().forEach(pending::push);
+                case RecipeSearchCondition.Any any -> any.conditions().forEach(pending::push);
+                case RecipeSearchCondition.Item item -> items.add(item.requirement());
+                case RecipeSearchCondition.Fluid fluid -> fluids.add(fluid.requirement());
+                case RecipeSearchCondition.Chemical chemical -> chemicals.add(chemical.requirement());
+                case RecipeSearchCondition.EnergyPort energy -> energyPorts.add(energy.requirement());
+                case RecipeSearchCondition.Unsupported ignored -> {
+                    // Unsupported leaves have no typed requirement to expose.
+                }
+            }
+        }
     }
-  }
+
+    private static void validateCondition(RecipeSearchCondition root) {
+        record Visit(RecipeSearchCondition condition, int depth) {}
+        var pending = new ArrayDeque<Visit>();
+        pending.push(new Visit(root, 1));
+        while (!pending.isEmpty()) {
+            var visit = pending.pop();
+            if (visit.depth() > MAX_CONDITION_DEPTH) {
+                throw new IllegalArgumentException("Recipe search condition expression exceeds its bound");
+            }
+            if (visit.condition() instanceof RecipeSearchCondition.All all) {
+                all.conditions().forEach(child -> pending.push(new Visit(child, visit.depth() + 1)));
+            } else if (visit.condition() instanceof RecipeSearchCondition.Any any) {
+                any.conditions().forEach(child -> pending.push(new Visit(child, visit.depth() + 1)));
+            }
+        }
+    }
+
+    /**
+     * Stable port presence only; this carries no FE stock, capacity, throughput or
+     * payment proof.
+     */
+    public record EnergyPort(RecipeModifier.Io io, String selector) {
+
+        public EnergyPort {
+            Objects.requireNonNull(io, "io");
+            Objects.requireNonNull(selector, "selector");
+            ResourceSelector.require(selector);
+        }
+    }
+
+    /**
+     * Chemical identity alternatives are coarse anchors; exact amounts remain
+     * authoritative later.
+     */
+    public record ChemicalGroup(String selector, List<ResourceLocation> alternatives) {
+
+        public ChemicalGroup {
+            Objects.requireNonNull(selector, "selector");
+            ResourceSelector.require(selector);
+            alternatives = List.copyOf(Objects.requireNonNull(alternatives, "alternatives").stream().distinct().toList());
+            if (alternatives.isEmpty()) {
+                throw new IllegalArgumentException("Chemical alternatives must be nonempty and bounded");
+            }
+        }
+    }
+
+    /**
+     * Fluid identity alternatives are coarse anchors; components and amount remain
+     * authoritative later.
+     */
+    public record FluidGroup(String selector, List<ResourceLocation> alternatives) {
+
+        public FluidGroup {
+            Objects.requireNonNull(selector, "selector");
+            ResourceSelector.require(selector);
+            alternatives = List.copyOf(Objects.requireNonNull(alternatives, "alternatives").stream().distinct().toList());
+            if (alternatives.isEmpty()) {
+                throw new IllegalArgumentException("Fluid alternatives must be nonempty and bounded");
+            }
+        }
+    }
+
+    public record ItemGroup(String selector, ItemInputMatcher matcher, boolean captureItemAlias) {
+
+        public ItemGroup(String selector, ItemInputMatcher matcher) {
+            this(selector, matcher, false);
+        }
+
+        public ItemGroup {
+            Objects.requireNonNull(selector, "selector");
+            ResourceSelector.require(selector);
+            Objects.requireNonNull(matcher, "matcher");
+            if (captureItemAlias && !(matcher instanceof ItemInputMatcher.ItemId)) {
+                throw new IllegalArgumentException("Only an item-id input can request an item alias");
+            }
+        }
+    }
 }

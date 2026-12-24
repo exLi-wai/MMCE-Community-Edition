@@ -1,34 +1,35 @@
 package com.lw.modularmachine.integration.appmek;
 
-import appeng.api.stacks.AEKey;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
+
+import appeng.api.stacks.AEKey;
 import me.ramidzkh.mekae2.ae2.MekanismKey;
 import mekanism.api.MekanismAPI;
 import mekanism.api.chemical.ChemicalStack;
 
 /** Internal Chemical key bridge, loaded only with AE2, Mekanism and AppMek. */
 public final class AppMekanisticsIntegration {
-  private AppMekanisticsIntegration() {
-  }
 
-  public static AEKey key(ChemicalStackData value) {
-    if (value.isEmpty()) {
-      return null;
+    private AppMekanisticsIntegration() {}
+
+    public static AEKey key(ChemicalStackData value) {
+        if (value.isEmpty()) {
+            return null;
+        }
+        var holder = MekanismAPI.CHEMICAL_REGISTRY.getHolder(value.chemical())
+                .filter(chemical -> !chemical.is(MekanismAPI.EMPTY_CHEMICAL_KEY))
+                .orElseThrow(() -> new IllegalArgumentException("Unknown chemical: " + value.chemical()));
+
+        return MekanismKey.of(new ChemicalStack(holder, 1));
     }
-    var holder = MekanismAPI.CHEMICAL_REGISTRY.getHolder(value.chemical())
-        .filter(chemical -> !chemical.is(MekanismAPI.EMPTY_CHEMICAL_KEY))
-        .orElseThrow(() -> new IllegalArgumentException("Unknown chemical: " + value.chemical()));
 
-    return MekanismKey.of(new ChemicalStack(holder, 1));
-  }
+    public static NetworkPortResource resource(AEKey value) {
+        if (!(value instanceof MekanismKey chemical) || chemical.getStack().isEmpty()) {
+            return null;
+        }
+        var identity = new ChemicalStackData(chemical.getId(), 1);
 
-  public static NetworkPortResource resource(AEKey value) {
-    if (!(value instanceof MekanismKey chemical) || chemical.getStack().isEmpty()) {
-      return null;
+        return chemical.equals(key(identity)) ? new NetworkPortResource.Chemical(identity.chemical()) : null;
     }
-    var identity = new ChemicalStackData(chemical.getId(), 1);
-
-    return chemical.equals(key(identity)) ? new NetworkPortResource.Chemical(identity.chemical()) : null;
-  }
 }

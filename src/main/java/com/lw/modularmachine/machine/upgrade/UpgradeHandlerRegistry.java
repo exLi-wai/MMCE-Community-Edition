@@ -1,6 +1,7 @@
 package com.lw.modularmachine.machine.upgrade;
 
 import com.lw.modularmachine.util.callback.ServerCallbackRegistry;
+
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 
@@ -10,34 +11,34 @@ import net.minecraft.server.MinecraftServer;
  */
 final class UpgradeHandlerRegistry<T> {
 
-  private final ServerCallbackRegistry<T> handlers = new ServerCallbackRegistry<>(
-      UpgradeCatalogService::invalidateDynamicEffects);
+    private final ServerCallbackRegistry<T> handlers = new ServerCallbackRegistry<>(
+            UpgradeCatalogService::invalidateDynamicEffects);
 
-  boolean register(ResourceLocation id, T handler) {
-    return handlers.register(id, handler);
-  }
+    boolean register(ResourceLocation id, T handler) {
+        return handlers.register(id, handler);
+    }
 
-  boolean remove(ResourceLocation id) {
-    return handlers.remove(id);
-  }
+    boolean remove(ResourceLocation id) {
+        return handlers.remove(id);
+    }
 
-  void invalidate(ResourceLocation id) {
-    handlers.invalidate(id);
-  }
+    void invalidate(ResourceLocation id) {
+        handlers.invalidate(id);
+    }
 
-  T find(ResourceLocation id) {
-    return handlers.find(id);
-  }
+    T find(ResourceLocation id) {
+        return handlers.find(id);
+    }
 
-  boolean isEmpty() {
-    return handlers.isEmpty();
-  }
+    boolean isEmpty() {
+        return handlers.isEmpty();
+    }
 
-  void clear() {
-    handlers.clear();
-  }
+    void clear() {
+        handlers.clear();
+    }
 
-  static MinecraftServer requireServer() {
-    return ServerCallbackRegistry.requireServer();
-  }
+    static MinecraftServer requireServer() {
+        return ServerCallbackRegistry.requireServer();
+    }
 }

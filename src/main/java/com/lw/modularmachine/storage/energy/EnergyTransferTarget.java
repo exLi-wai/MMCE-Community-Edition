@@ -5,11 +5,12 @@ package com.lw.modularmachine.storage.energy;
  * remainder.
  */
 public interface EnergyTransferTarget {
-  EnergyAmount receiveEnergyAmount(EnergyAmount amount, boolean simulate);
 
-  EnergyAmount extractEnergyAmount(EnergyAmount amount, boolean simulate);
+    EnergyAmount receiveEnergyAmount(EnergyAmount amount, boolean simulate);
 
-  boolean canReceive();
+    EnergyAmount extractEnergyAmount(EnergyAmount amount, boolean simulate);
 
-  boolean canExtract();
+    boolean canReceive();
+
+    boolean canExtract();
 }

@@ -7,20 +7,21 @@ import java.util.Optional;
  * references.
  */
 public interface ControllerPatternQuery extends AutoCloseable {
-  enum Status {
-    PENDING,
-    COMPLETE,
-    STALE,
-    CLOSED
-  }
 
-  /** Returns actual work used, at most the nonnegative supplied budget. */
-  int advance(int budget);
+    enum Status {
+        PENDING,
+        COMPLETE,
+        STALE,
+        CLOSED
+    }
 
-  Status status();
+    /** Returns actual work used, at most the nonnegative supplied budget. */
+    int advance(int budget);
 
-  Optional<ControllerPatternSnapshot> result();
+    Status status();
 
-  @Override
-  void close();
+    Optional<ControllerPatternSnapshot> result();
+
+    @Override
+    void close();
 }

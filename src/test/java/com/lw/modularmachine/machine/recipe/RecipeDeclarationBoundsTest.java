@@ -1,219 +1,225 @@
 package com.lw.modularmachine.machine.recipe;
 
-import com.lw.modularmachine.api.recipe.ItemPaymentData;
 import com.lw.modularmachine.api.recipe.BufferedAmountRecipeData;
-import com.lw.modularmachine.api.recipe.KeyedAmountRecipeData;
-import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRequirement;
-import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRecipeData;
-import com.lw.modularmachine.api.recipe.resource.environment.ConstellationRecipeData;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
+import com.lw.modularmachine.api.recipe.ItemPaymentData;
+import com.lw.modularmachine.api.recipe.KeyedAmountRecipeData;
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
+import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
+import com.lw.modularmachine.api.recipe.resource.environment.ConstellationRecipeData;
+import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRecipeData;
+import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRequirement;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
-import com.mojang.serialization.JsonOps;
-import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
-import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.util.NbtText;
-import net.minecraft.nbt.NbtOps;
+
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
+
+import com.mojang.serialization.JsonOps;
+import io.netty.buffer.Unpooled;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
-import net.minecraft.resources.ResourceLocation;
-import org.junit.jupiter.api.Test;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import io.netty.buffer.Unpooled;
-import java.util.ArrayList;
-import net.minecraft.network.FriendlyByteBuf;
 
 /**
  * Declaration bounds are independent: business alternatives do not cap symbolic
  * matcher members.
  */
 class RecipeDeclarationBoundsTest {
-  private static final ResourceLocation TAG = ResourceLocation.parse("mmcece_test:bounds");
 
-  @Test
-  void longRecipeAndCatalystTooltipsKeepTheirLogicalLinesAcrossBinaryNbt() {
-    var lines = new ArrayList<>(Collections.nCopies(65, "x".repeat(513)));
-    lines.add("长".repeat(21844) + "🚀" + "说明".repeat(20000));
-    var options = new RecipeScriptOptions(lines, List.of());
-    var tag = (CompoundTag) RecipeScriptOptions.CODEC.codec().encodeStart(NbtOps.INSTANCE, options).getOrThrow();
-    var groups = new ListTag();
-    var group = new CompoundTag();
-    var descriptions = new ListTag();
-    descriptions.add(StringTag.valueOf(lines.getLast()));
-    group.put("tooltips", descriptions);
-    groups.add(group);
-    tag.put("ingredient_arrays", groups);
-    var buffer = new FriendlyByteBuf(Unpooled.buffer());
-    try {
-      MachineRecipe.WireText.transformTooltipLines(tag, NbtText::encodeLines);
-      buffer.writeNbt(tag);
-      var restored = buffer.readNbt();
-      MachineRecipe.WireText.transformTooltipLines(restored, NbtText::decodeLines);
-      assertEquals(options, RecipeScriptOptions.CODEC.codec().parse(NbtOps.INSTANCE, restored).getOrThrow());
-      assertEquals(
-          descriptions,
-          restored.getList("ingredient_arrays", Tag.TAG_COMPOUND).getCompound(0).get("tooltips"));
-    } finally {
-      buffer.release();
+    private static final ResourceLocation TAG = ResourceLocation.parse("mmcece_test:bounds");
+
+    @Test
+    void longRecipeAndCatalystTooltipsKeepTheirLogicalLinesAcrossBinaryNbt() {
+        var lines = new ArrayList<>(Collections.nCopies(65, "x".repeat(513)));
+        lines.add("长".repeat(21844) + "🚀" + "说明".repeat(20000));
+        var options = new RecipeScriptOptions(lines, List.of());
+        var tag = (CompoundTag) RecipeScriptOptions.CODEC.codec().encodeStart(NbtOps.INSTANCE, options).getOrThrow();
+        var groups = new ListTag();
+        var group = new CompoundTag();
+        var descriptions = new ListTag();
+        descriptions.add(StringTag.valueOf(lines.getLast()));
+        group.put("tooltips", descriptions);
+        groups.add(group);
+        tag.put("ingredient_arrays", groups);
+        var buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            MachineRecipe.WireText.transformTooltipLines(tag, NbtText::encodeLines);
+            buffer.writeNbt(tag);
+            var restored = buffer.readNbt();
+            MachineRecipe.WireText.transformTooltipLines(restored, NbtText::decodeLines);
+            assertEquals(options, RecipeScriptOptions.CODEC.codec().parse(NbtOps.INSTANCE, restored).getOrThrow());
+            assertEquals(
+                    descriptions,
+                    restored.getList("ingredient_arrays", Tag.TAG_COMPOUND).getCompound(0).get("tooltips"));
+        } finally {
+            buffer.release();
+        }
+        assertThrows(IllegalArgumentException.class, () -> new RecipeScriptOptions(List.of("a\nb"), List.of()));
+        assertEquals(513, new RecipeExecutionOptions("", 513).maxThreads());
+        assertThrows(IllegalArgumentException.class, () -> new RecipeExecutionOptions("", -1));
     }
-    assertThrows(IllegalArgumentException.class, () -> new RecipeScriptOptions(List.of("a\nb"), List.of()));
-    assertEquals(513, new RecipeExecutionOptions("", 513).maxThreads());
-    assertThrows(IllegalArgumentException.class, () -> new RecipeExecutionOptions("", -1));
-  }
 
-  @Test
-  void largeGroupsKeepEveryAlternative() {
-    var choices = IntStream.rangeClosed(1, 257).mapToObj(RecipeDeclarationBoundsTest::chemicalChoice).toList();
-    var group = new IngredientArrayData.Group(choices, 1, false, "");
-    assertEquals(257, group.alternatives().size());
-    assertEquals(65, new IngredientArrayData(Collections.nCopies(65, group)).inputs().size());
-    assertThrows(IllegalArgumentException.class, () -> new IngredientArrayData.Group(List.of(), 1, false, ""));
-    assertThrows(IllegalArgumentException.class, () -> chemicalChoice(0));
-  }
-
-  @Test
-  void largeTagSnapshotsRoundTrip() {
-    for (int size : List.of(257, 16_385)) {
-      var source = new ItemInputMatcher.Tag(TAG, ids(size));
-      assertEquals(size, source.members().size());
-      assertEquals(source, roundTrip(source));
+    @Test
+    void largeGroupsKeepEveryAlternative() {
+        var choices = IntStream.rangeClosed(1, 257).mapToObj(RecipeDeclarationBoundsTest::chemicalChoice).toList();
+        var group = new IngredientArrayData.Group(choices, 1, false, "");
+        assertEquals(257, group.alternatives().size());
+        assertEquals(65, new IngredientArrayData(Collections.nCopies(65, group)).inputs().size());
+        assertThrows(IllegalArgumentException.class, () -> new IngredientArrayData.Group(List.of(), 1, false, ""));
+        assertThrows(IllegalArgumentException.class, () -> chemicalChoice(0));
     }
-  }
 
-  @Test
-  void largeUnionsRoundTrip() {
-    for (int size : List.of(257, 16_385)) {
-      var source = new ItemInputMatcher.AnyOf(itemMatchers(size));
-      assertEquals(size, source.values().size());
-      assertEquals(source, roundTrip(source));
+    @Test
+    void largeTagSnapshotsRoundTrip() {
+        for (int size : List.of(257, 16_385)) {
+            var source = new ItemInputMatcher.Tag(TAG, ids(size));
+            assertEquals(size, source.members().size());
+            assertEquals(source, roundTrip(source));
+        }
     }
-    assertThrows(IllegalArgumentException.class, () -> new ItemInputMatcher.AnyOf(List.of()));
-  }
 
-  @Test
-  void nestedUnionFlattensLargeTagAndRetainsDistinctMembers() {
-    var tag = new ItemInputMatcher.Tag(TAG, ids(16_385));
-    var finalItem = new ItemInputMatcher.ItemId(ResourceLocation.parse("mmcece_test:last_member"));
-    var inner = new ItemInputMatcher.AnyOf(List.of(tag, finalItem));
-    var outer = new ItemInputMatcher.AnyOf(List.of(inner, finalItem));
-    assertEquals(2, outer.values().size(), "Nested OR flattening and duplicate leaves retain one business matcher");
-    assertEquals(outer, roundTrip(outer));
-    var extended = new ItemInputMatcher.AnyOf(
-        List.of(outer, new ItemInputMatcher.ItemId(ResourceLocation.parse("mmcece_test:extra_member"))));
-    assertEquals(3, extended.values().size());
-  }
-
-  @Test
-  void typedSearchExpressionKeepsDepthProtectionAndAllChildren() {
-    RecipeSearchCondition atLimit = new RecipeSearchCondition.EnergyPort(
-        new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, ""));
-    for (int depth = 1; depth < RecipeSearchBinding.MAX_CONDITION_DEPTH; depth++) {
-      atLimit = depth % 2 == 0 ? RecipeSearchCondition.all(List.of(atLimit)) : RecipeSearchCondition
-          .any(List.of(atLimit));
+    @Test
+    void largeUnionsRoundTrip() {
+        for (int size : List.of(257, 16_385)) {
+            var source = new ItemInputMatcher.AnyOf(itemMatchers(size));
+            assertEquals(size, source.values().size());
+            assertEquals(source, roundTrip(source));
+        }
+        assertThrows(IllegalArgumentException.class, () -> new ItemInputMatcher.AnyOf(List.of()));
     }
-    var valid = atLimit;
-    assertEquals(1, new RecipeSearchBinding(valid).requiredEnergyPorts().size());
-    var tooDeep = RecipeSearchCondition.all(List.of(valid));
-    assertThrows(IllegalArgumentException.class, () -> new RecipeSearchBinding(tooDeep));
-    var leaf = new RecipeSearchCondition.EnergyPort(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, ""));
-    assertEquals(
-        256,
-        new RecipeSearchBinding(RecipeSearchCondition.any(Collections.nCopies(256, leaf))).requiredEnergyPorts()
-            .size());
-    assertEquals(
-        257,
-        new RecipeSearchBinding(RecipeSearchCondition.any(Collections.nCopies(257, leaf))).requiredEnergyPorts()
-            .size());
-  }
-  @Test
-  void toolAndCallbackBindingsUseTheActualDirectionAndRow() {
-    var binding = new RecipeScriptOptions.ItemCallbacks(
-        RecipeModifier.Io.INPUT,
-        256,
-        Optional.of(ResourceLocation.parse("kubejs:check")),
-        List.of(ResourceLocation.parse("kubejs:edit")));
-    var options = new RecipeScriptOptions(List.of(), List.of(binding));
-    assertDoesNotThrow(() -> options.validateRows(257, 1));
-    assertThrows(IllegalArgumentException.class, () -> options.validateRows(256, 257));
-    var tool = new ItemPaymentData.Tool(256, 1);
-    assertThrows(IllegalArgumentException.class, () -> new ItemPaymentData(List.of(tool, tool)));
-    var tag = new CompoundTag();
-    tag.putLong("row", 4294967296L);
-    tag.putInt("durability", 1);
-    assertThrows(RuntimeException.class, () -> ItemPaymentData.Tool.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow());
-  }
 
-  @Test
-  void environmentAndConstellationListsRoundTrip() {
-    var locations = ids(17);
-    var rows = new ArrayList<EnvironmentRequirement>();
-    rows.add(new EnvironmentRequirement.Dimension(locations));
-    rows.add(new EnvironmentRequirement.Biome(locations));
-    for (int index = 0; index < 15; index++) {
-      rows.add(new EnvironmentRequirement.Altitude(index, 100));
+    @Test
+    void nestedUnionFlattensLargeTagAndRetainsDistinctMembers() {
+        var tag = new ItemInputMatcher.Tag(TAG, ids(16_385));
+        var finalItem = new ItemInputMatcher.ItemId(ResourceLocation.parse("mmcece_test:last_member"));
+        var inner = new ItemInputMatcher.AnyOf(List.of(tag, finalItem));
+        var outer = new ItemInputMatcher.AnyOf(List.of(inner, finalItem));
+        assertEquals(2, outer.values().size(), "Nested OR flattening and duplicate leaves retain one business matcher");
+        assertEquals(outer, roundTrip(outer));
+        var extended = new ItemInputMatcher.AnyOf(
+                List.of(outer, new ItemInputMatcher.ItemId(ResourceLocation.parse("mmcece_test:extra_member"))));
+        assertEquals(3, extended.values().size());
     }
-    var environment = new EnvironmentRecipeData(rows);
-    var codec = EnvironmentRecipeData.CODEC.codec();
-    assertEquals(
-        environment,
-        codec.parse(JsonOps.INSTANCE, codec.encodeStart(JsonOps.INSTANCE, environment).getOrThrow()).getOrThrow());
-    var stars = new ConstellationRecipeData(locations);
-    var starCodec = ConstellationRecipeData.CODEC.codec();
-    assertEquals(
-        stars,
-        starCodec.parse(JsonOps.INSTANCE, starCodec.encodeStart(JsonOps.INSTANCE, stars).getOrThrow()).getOrThrow());
-    assertThrows(IllegalArgumentException.class, () -> new EnvironmentRequirement.MoonPhase(List.of(8)));
-  }
 
-  @Test
-  void bufferedAndKeyedRowsKeepEverySelector() {
-    var amounts = IntStream.range(0, 65).mapToObj(i -> new BufferedAmountRecipeData.Amount(i + 1, "s" + i)).toList();
-    var rows = BufferedAmountRecipeData.ROWS;
-    assertEquals(
-        amounts,
-        rows.parse(JsonOps.INSTANCE, rows.encodeStart(JsonOps.INSTANCE, amounts).getOrThrow()).getOrThrow());
-    var keyed = amounts.stream().map(row -> new KeyedAmountRecipeData.Amount(TAG, row.amount(), row.selector()))
-        .toList();
-    var data = new KeyedAmountRecipeData(keyed, keyed);
-    var codec = KeyedAmountRecipeData.codec("sample").codec();
-    assertEquals(
-        data,
-        codec.parse(JsonOps.INSTANCE, codec.encodeStart(JsonOps.INSTANCE, data).getOrThrow()).getOrThrow());
-  }
+    @Test
+    void typedSearchExpressionKeepsDepthProtectionAndAllChildren() {
+        RecipeSearchCondition atLimit = new RecipeSearchCondition.EnergyPort(
+                new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, ""));
+        for (int depth = 1; depth < RecipeSearchBinding.MAX_CONDITION_DEPTH; depth++) {
+            atLimit = depth % 2 == 0 ? RecipeSearchCondition.all(List.of(atLimit)) : RecipeSearchCondition
+                    .any(List.of(atLimit));
+        }
+        var valid = atLimit;
+        assertEquals(1, new RecipeSearchBinding(valid).requiredEnergyPorts().size());
+        var tooDeep = RecipeSearchCondition.all(List.of(valid));
+        assertThrows(IllegalArgumentException.class, () -> new RecipeSearchBinding(tooDeep));
+        var leaf = new RecipeSearchCondition.EnergyPort(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, ""));
+        assertEquals(
+                256,
+                new RecipeSearchBinding(RecipeSearchCondition.any(Collections.nCopies(256, leaf))).requiredEnergyPorts()
+                        .size());
+        assertEquals(
+                257,
+                new RecipeSearchBinding(RecipeSearchCondition.any(Collections.nCopies(257, leaf))).requiredEnergyPorts()
+                        .size());
+    }
 
-  private static IngredientArrayData.Choice chemicalChoice(long amount) {
-    return new IngredientArrayData.Choice(
-        "chemical",
-        Optional.empty(),
-        Optional.empty(),
-        Optional.of(ResourceLocation.parse("mekanism:hydrogen")),
-        amount,
-        1,
-        Optional.empty(),
-        List.of());
-  }
+    @Test
+    void toolAndCallbackBindingsUseTheActualDirectionAndRow() {
+        var binding = new RecipeScriptOptions.ItemCallbacks(
+                RecipeModifier.Io.INPUT,
+                256,
+                Optional.of(ResourceLocation.parse("kubejs:check")),
+                List.of(ResourceLocation.parse("kubejs:edit")));
+        var options = new RecipeScriptOptions(List.of(), List.of(binding));
+        assertDoesNotThrow(() -> options.validateRows(257, 1));
+        assertThrows(IllegalArgumentException.class, () -> options.validateRows(256, 257));
+        var tool = new ItemPaymentData.Tool(256, 1);
+        assertThrows(IllegalArgumentException.class, () -> new ItemPaymentData(List.of(tool, tool)));
+        var tag = new CompoundTag();
+        tag.putLong("row", 4294967296L);
+        tag.putInt("durability", 1);
+        assertThrows(RuntimeException.class, () -> ItemPaymentData.Tool.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow());
+    }
 
-  private static List<ResourceLocation> ids(int size) {
-    return IntStream.range(0, size)
-        .mapToObj(index -> ResourceLocation.fromNamespaceAndPath("mmcece_test", "member_" + index)).toList();
-  }
+    @Test
+    void environmentAndConstellationListsRoundTrip() {
+        var locations = ids(17);
+        var rows = new ArrayList<EnvironmentRequirement>();
+        rows.add(new EnvironmentRequirement.Dimension(locations));
+        rows.add(new EnvironmentRequirement.Biome(locations));
+        for (int index = 0; index < 15; index++) {
+            rows.add(new EnvironmentRequirement.Altitude(index, 100));
+        }
+        var environment = new EnvironmentRecipeData(rows);
+        var codec = EnvironmentRecipeData.CODEC.codec();
+        assertEquals(
+                environment,
+                codec.parse(JsonOps.INSTANCE, codec.encodeStart(JsonOps.INSTANCE, environment).getOrThrow()).getOrThrow());
+        var stars = new ConstellationRecipeData(locations);
+        var starCodec = ConstellationRecipeData.CODEC.codec();
+        assertEquals(
+                stars,
+                starCodec.parse(JsonOps.INSTANCE, starCodec.encodeStart(JsonOps.INSTANCE, stars).getOrThrow()).getOrThrow());
+        assertThrows(IllegalArgumentException.class, () -> new EnvironmentRequirement.MoonPhase(List.of(8)));
+    }
 
-  private static List<ItemInputMatcher> itemMatchers(int size) {
-    return ids(size).stream().<ItemInputMatcher>map(ItemInputMatcher.ItemId::new).toList();
-  }
+    @Test
+    void bufferedAndKeyedRowsKeepEverySelector() {
+        var amounts = IntStream.range(0, 65).mapToObj(i -> new BufferedAmountRecipeData.Amount(i + 1, "s" + i)).toList();
+        var rows = BufferedAmountRecipeData.ROWS;
+        assertEquals(
+                amounts,
+                rows.parse(JsonOps.INSTANCE, rows.encodeStart(JsonOps.INSTANCE, amounts).getOrThrow()).getOrThrow());
+        var keyed = amounts.stream().map(row -> new KeyedAmountRecipeData.Amount(TAG, row.amount(), row.selector()))
+                .toList();
+        var data = new KeyedAmountRecipeData(keyed, keyed);
+        var codec = KeyedAmountRecipeData.codec("sample").codec();
+        assertEquals(
+                data,
+                codec.parse(JsonOps.INSTANCE, codec.encodeStart(JsonOps.INSTANCE, data).getOrThrow()).getOrThrow());
+    }
 
-  private static ItemInputMatcher roundTrip(ItemInputMatcher source) {
-    var encoded = ItemInputMatcher.CODEC.encodeStart(JsonOps.INSTANCE, source).getOrThrow();
-    return ItemInputMatcher.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
-  }
+    private static IngredientArrayData.Choice chemicalChoice(long amount) {
+        return new IngredientArrayData.Choice(
+                "chemical",
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(ResourceLocation.parse("mekanism:hydrogen")),
+                amount,
+                1,
+                Optional.empty(),
+                List.of());
+    }
+
+    private static List<ResourceLocation> ids(int size) {
+        return IntStream.range(0, size)
+                .mapToObj(index -> ResourceLocation.fromNamespaceAndPath("mmcece_test", "member_" + index)).toList();
+    }
+
+    private static List<ItemInputMatcher> itemMatchers(int size) {
+        return ids(size).stream().<ItemInputMatcher>map(ItemInputMatcher.ItemId::new).toList();
+    }
+
+    private static ItemInputMatcher roundTrip(ItemInputMatcher source) {
+        var encoded = ItemInputMatcher.CODEC.encodeStart(JsonOps.INSTANCE, source).getOrThrow();
+        return ItemInputMatcher.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
+    }
 }

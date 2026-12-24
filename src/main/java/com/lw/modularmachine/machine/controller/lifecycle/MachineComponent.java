@@ -4,42 +4,32 @@ package com.lw.modularmachine.machine.controller.lifecycle;
  * Internal server-side callbacks, ordered by the owning controller's assembly.
  */
 public interface MachineComponent {
-  default void onAttached() {
-  }
 
-  default void onMachineLoad(MachineComponentManager manager) {
-  }
+    default void onAttached() {}
 
-  /**
-   * Discard transient proofs before registration replacement or NBT restore.
-   * Placement can create a registration before load. This callback must also be
-   * safe with no active subscriptions or level.
-   */
-  default void onContextInvalidated() {
-  }
+    default void onMachineLoad(MachineComponentManager manager) {}
 
-  /** Same-instance NBT restore. Keep per-game-tick attempt fences. */
-  default void onMachineRestored() {
-  }
+    /**
+     * Discard transient proofs before registration replacement or NBT restore.
+     * Placement can create a registration before load. This callback must also be
+     * safe with no active subscriptions or level.
+     */
+    default void onContextInvalidated() {}
 
-  default void onStructurePending() {
-  }
+    /** Same-instance NBT restore. Keep per-game-tick attempt fences. */
+    default void onMachineRestored() {}
 
-  default void onStructureFormed() {
-  }
+    default void onStructurePending() {}
 
-  default void onStructureInvalidated() {
-  }
+    default void onStructureFormed() {}
 
-  default void onMachineReload() {
-  }
+    default void onStructureInvalidated() {}
 
-  default void onMachineDestroyed() {
-  }
+    default void onMachineReload() {}
 
-  default void onMachineUnload() {
-  }
+    default void onMachineDestroyed() {}
 
-  default void onDetached() {
-  }
+    default void onMachineUnload() {}
+
+    default void onDetached() {}
 }

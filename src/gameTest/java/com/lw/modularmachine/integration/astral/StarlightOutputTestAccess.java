@@ -1,6 +1,7 @@
 package com.lw.modularmachine.integration.astral;
 
 import com.lw.modularmachine.blockentity.astralsorcery.StarlightOutputHatch;
+
 import hellfirepvp.astralsorcery.common.starlight.transmission.StarlightTransmissionPacket;
 
 /**
@@ -8,10 +9,10 @@ import hellfirepvp.astralsorcery.common.starlight.transmission.StarlightTransmis
  * nodes.
  */
 public final class StarlightOutputTestAccess {
-  private StarlightOutputTestAccess() {
-  }
 
-  public static StarlightTransmissionPacket emit(StarlightOutputHatch hatch) {
-    return hatch.emit().orElseThrow();
-  }
+    private StarlightOutputTestAccess() {}
+
+    public static StarlightTransmissionPacket emit(StarlightOutputHatch hatch) {
+        return hatch.emit().orElseThrow();
+    }
 }

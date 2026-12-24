@@ -4,14 +4,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
 public final class ProjectionMessages {
-  private ProjectionMessages() {
-  }
 
-  public static MutableComponent length(int layers) {
-    return Component.translatable("message.mmcece.projection.length", layers);
-  }
+    private ProjectionMessages() {}
 
-  static Component cancelled() {
-    return Component.translatable("message.mmcece.projection.cancelled");
-  }
+    public static MutableComponent length(int layers) {
+        return Component.translatable("message.mmcece.projection.length", layers);
+    }
+
+    static Component cancelled() {
+        return Component.translatable("message.mmcece.projection.cancelled");
+    }
 }

@@ -11,19 +11,20 @@ import net.minecraft.world.item.ItemStack;
  * and hotbar.
  */
 public abstract class PlayerInventoryMenu extends AbstractContainerMenu {
-  protected final Player viewer;
 
-  protected PlayerInventoryMenu(MenuType<?> type, int id, Inventory inventory, int inventoryY) {
-    super(type, id);
-    viewer = inventory.player;
-    PlayerInventorySlots.add(inventory, this::addSlot, 8, inventoryY, inventoryY + 58);
-  }
+    protected final Player viewer;
 
-  @Override
-  public final ItemStack quickMoveStack(Player player, int index) {
-    if (!stillValid(player)) {
-      return ItemStack.EMPTY;
+    protected PlayerInventoryMenu(MenuType<?> type, int id, Inventory inventory, int inventoryY) {
+        super(type, id);
+        viewer = inventory.player;
+        PlayerInventorySlots.add(inventory, this::addSlot, 8, inventoryY, inventoryY + 58);
     }
-    return PlayerInventorySlots.quickMove(player, index, slots, this::moveItemStackTo);
-  }
+
+    @Override
+    public final ItemStack quickMoveStack(Player player, int index) {
+        if (!stillValid(player)) {
+            return ItemStack.EMPTY;
+        }
+        return PlayerInventorySlots.quickMove(player, index, slots, this::moveItemStackTo);
+    }
 }

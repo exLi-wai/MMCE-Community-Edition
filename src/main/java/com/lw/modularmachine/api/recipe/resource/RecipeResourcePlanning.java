@@ -7,27 +7,28 @@ import java.util.Objects;
  * inventory.
  */
 public interface RecipeResourcePlanning extends AutoCloseable {
-  enum Status {
-    PENDING,
-    READY,
-    REJECTED
-  }
 
-  record Progress(Status status, int workUsed) {
-    public Progress {
-      Objects.requireNonNull(status, "status");
-      if (workUsed < 0) {
-        throw new IllegalArgumentException("Negative resource planning work");
-      }
+    enum Status {
+        PENDING,
+        READY,
+        REJECTED
     }
-  }
 
-  Status status();
+    record Progress(Status status, int workUsed) {
 
-  Progress advance(int workBudget);
+        public Progress {
+            Objects.requireNonNull(status, "status");
+            if (workUsed < 0) {
+                throw new IllegalArgumentException("Negative resource planning work");
+            }
+        }
+    }
 
-  /** Release detached scratch and observations; this never cancels paid work. */
-  @Override
-  default void close() {
-  }
+    Status status();
+
+    Progress advance(int workBudget);
+
+    /** Release detached scratch and observations; this never cancels paid work. */
+    @Override
+    default void close() {}
 }

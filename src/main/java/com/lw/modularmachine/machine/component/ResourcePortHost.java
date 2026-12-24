@@ -8,11 +8,12 @@ import net.minecraft.world.level.Level;
  * and weak addresses.
  */
 public interface ResourcePortHost {
-  ResourcePortComponent resources();
 
-  BlockPos getBlockPos();
+    ResourcePortComponent resources();
 
-  Level getLevel();
+    BlockPos getBlockPos();
 
-  boolean isRemoved();
+    Level getLevel();
+
+    boolean isRemoved();
 }

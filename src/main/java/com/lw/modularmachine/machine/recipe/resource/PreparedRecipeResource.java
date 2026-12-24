@@ -12,29 +12,27 @@ import com.lw.modularmachine.machine.recipe.execution.PatternInputTransaction;
  * cannot be reused.
  */
 public interface PreparedRecipeResource extends RecipeResourceParticipant {
-  /** A fresh participant for an engine-owned phase with no additional writes. */
-  static PreparedRecipeResource empty() {
-    return new PreparedRecipeResource() {
-      @Override
-      public void acquire() {
-      }
 
-      @Override
-      public void resolve(boolean commit) {
-      }
+    /** A fresh participant for an engine-owned phase with no additional writes. */
+    static PreparedRecipeResource empty() {
+        return new PreparedRecipeResource() {
 
-      @Override
-      public void publish() {
-      }
-    };
-  }
+            @Override
+            public void acquire() {}
 
-  void acquire();
+            @Override
+            public void resolve(boolean commit) {}
 
-  default boolean current() {
-    return true;
-  }
+            @Override
+            public void publish() {}
+        };
+    }
 
-  default void addPatterns(PatternInputTransaction patterns) {
-  }
+    void acquire();
+
+    default boolean current() {
+        return true;
+    }
+
+    default void addPatterns(PatternInputTransaction patterns) {}
 }

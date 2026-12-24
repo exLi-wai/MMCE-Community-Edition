@@ -7,7 +7,8 @@ import com.lw.modularmachine.machine.controller.ownership.ControllerOwnershipSub
  * transactions.
  */
 public interface ControllerCommandSubject extends ControllerOwnershipSubject {
-  ControllerCommandState commandState();
 
-  boolean commandExecutionAllowed();
+    ControllerCommandState commandState();
+
+    boolean commandExecutionAllowed();
 }

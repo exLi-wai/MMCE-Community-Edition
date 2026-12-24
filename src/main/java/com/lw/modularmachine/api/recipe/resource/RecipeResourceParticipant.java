@@ -9,8 +9,8 @@ package com.lw.modularmachine.api.recipe.resource;
  */
 @FunctionalInterface
 public interface RecipeResourceParticipant {
-  void resolve(boolean commit);
 
-  default void publish() {
-  }
+    void resolve(boolean commit);
+
+    default void publish() {}
 }

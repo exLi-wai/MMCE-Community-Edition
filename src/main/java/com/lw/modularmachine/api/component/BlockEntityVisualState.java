@@ -1,7 +1,7 @@
 package com.lw.modularmachine.api.component;
 
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * Per-entity state shared by world saves and client updates. Implementations
@@ -9,17 +9,18 @@ import net.minecraft.core.HolderLookup;
  * server bindings here. Restoring a snapshot must not publish changes.
  */
 public interface BlockEntityVisualState extends BlockEntityComponent.Staged {
-  @Override
-  default void save(CompoundTag tag, HolderLookup.Provider registries) {
-    save(tag);
-  }
 
-  @Override
-  default PreparedLoad prepareLoad(CompoundTag tag, HolderLookup.Provider registries) {
-    return new PreparedLoad(() -> restore(tag));
-  }
+    @Override
+    default void save(CompoundTag tag, HolderLookup.Provider registries) {
+        save(tag);
+    }
 
-  void save(CompoundTag tag);
+    @Override
+    default PreparedLoad prepareLoad(CompoundTag tag, HolderLookup.Provider registries) {
+        return new PreparedLoad(() -> restore(tag));
+    }
 
-  void restore(CompoundTag tag);
+    void save(CompoundTag tag);
+
+    void restore(CompoundTag tag);
 }

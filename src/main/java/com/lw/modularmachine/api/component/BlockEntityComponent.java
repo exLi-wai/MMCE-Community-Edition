@@ -9,62 +9,58 @@ import net.minecraft.nbt.CompoundTag;
  * updates.
  */
 public interface BlockEntityComponent {
-  /** Check live write guards before any component restores state. */
-  default void validateLoad() {
-  }
 
-  default void save(CompoundTag tag, HolderLookup.Provider registries) {
-  }
+    /** Check live write guards before any component restores state. */
+    default void validateLoad() {}
 
-  default void restore(CompoundTag tag, HolderLookup.Provider registries) {
-  }
+    default void save(CompoundTag tag, HolderLookup.Provider registries) {}
 
-  /** Parse into detached state. Install must not decode NBT or publish changes. */
-  interface Staged extends BlockEntityComponent {
-    PreparedLoad prepareLoad(CompoundTag tag, HolderLookup.Provider registries);
+    default void restore(CompoundTag tag, HolderLookup.Provider registries) {}
 
-    /** Single-component dispatch for other hosts. */
-    @Override
-    default void restore(CompoundTag tag, HolderLookup.Provider registries) {
-      var load = prepareLoad(tag, registries);
-      load.install().run();
-      load.publish().run();
-    }
-  }
+    /** Parse into detached state. Install must not decode NBT or publish changes. */
+    interface Staged extends BlockEntityComponent {
 
-  record PreparedLoad(Runnable install, Runnable publish) {
-    public PreparedLoad {
-      java.util.Objects.requireNonNull(install);
-      java.util.Objects.requireNonNull(publish);
+        PreparedLoad prepareLoad(CompoundTag tag, HolderLookup.Provider registries);
+
+        /** Single-component dispatch for other hosts. */
+        @Override
+        default void restore(CompoundTag tag, HolderLookup.Provider registries) {
+            var load = prepareLoad(tag, registries);
+            load.install().run();
+            load.publish().run();
+        }
     }
 
-    public static final PreparedLoad EMPTY = new PreparedLoad(() -> {
-    });
+    record PreparedLoad(Runnable install, Runnable publish) {
 
-    public PreparedLoad(Runnable install) {
-      this(install, () -> {
-      });
+        public PreparedLoad {
+            java.util.Objects.requireNonNull(install);
+            java.util.Objects.requireNonNull(publish);
+        }
+
+        public static final PreparedLoad EMPTY = new PreparedLoad(() -> {});
+
+        public PreparedLoad(Runnable install) {
+            this(install, () -> {});
+        }
     }
-  }
 
-  /** Called after the host joins its level, including chunk reload. */
-  default void attached() {
-  }
+    /** Called after the host joins its level, including chunk reload. */
+    default void attached() {}
 
-  /** Release state when the host is permanently replaced or removed. */
-  default void removed() {
-    detach();
-  }
+    /** Release state when the host is permanently replaced or removed. */
+    default void removed() {
+        detach();
+    }
 
-  /** Storage generally has the same cleanup for unload and removal. */
-  default void chunkUnloaded() {
-    detach();
-  }
+    /** Storage generally has the same cleanup for unload and removal. */
+    default void chunkUnloaded() {
+        detach();
+    }
 
-  /**
-   * Release transient observations on removal or chunk unload. May run more than
-   * once.
-   */
-  default void detach() {
-  }
+    /**
+     * Release transient observations on removal or chunk unload. May run more than
+     * once.
+     */
+    default void detach() {}
 }

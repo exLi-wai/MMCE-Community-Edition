@@ -1,19 +1,11 @@
 package com.lw.modularmachine.client.preview.render;
 
-import net.minecraft.world.level.ColorResolver;
-import net.minecraft.core.Direction;
-import net.minecraft.world.level.LightLayer;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.world.flag.FeatureFlagSet;
-import net.minecraft.world.level.BlockGetter;
-import java.util.List;
-import java.util.UUID;
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.AbortableIterationConsumer;
@@ -22,9 +14,13 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.TickRateManager;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.item.alchemy.PotionBrewing;
 import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Block;
@@ -47,300 +43,283 @@ import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.ticks.BlackholeTickAccess;
 import net.minecraft.world.ticks.LevelTickAccess;
 
+import java.util.List;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
 /**
  * Internal visual level. No chunks, entities, ticks, world writes or effects
  * are forwarded to the client world; block queries resolve through the
  * schematic.
  */
 final class PreviewLevel extends Level {
-  private final PreviewBlockView view;
-  private final ClientLevel environment;
-  private final Scoreboard scoreboard = new Scoreboard();
-  private final TickRateManager tickRate = new TickRateManager();
 
-  private final ChunkSource chunks = new ChunkSource() {
-    private final LevelLightEngine light = new LevelLightEngine(this, false, false);
+    private final PreviewBlockView view;
+    private final ClientLevel environment;
+    private final Scoreboard scoreboard = new Scoreboard();
+    private final TickRateManager tickRate = new TickRateManager();
 
-    @Override
-    public ChunkAccess getChunk(int x, int z, ChunkStatus status, boolean required) {
-      return null;
+    private final ChunkSource chunks = new ChunkSource() {
+
+        private final LevelLightEngine light = new LevelLightEngine(this, false, false);
+
+        @Override
+        public ChunkAccess getChunk(int x, int z, ChunkStatus status, boolean required) {
+            return null;
+        }
+
+        @Override
+        public void tick(BooleanSupplier time, boolean tickChunks) {}
+
+        @Override
+        public String gatherStats() {
+            return "Preview";
+        }
+
+        @Override
+        public int getLoadedChunksCount() {
+            return 0;
+        }
+
+        @Override
+        public LevelLightEngine getLightEngine() {
+            return light;
+        }
+
+        @Override
+        public BlockGetter getLevel() {
+            return PreviewLevel.this;
+        }
+    };
+
+    private final LevelEntityGetter<Entity> entities = new LevelEntityGetter<>() {
+
+        @Override
+        public Entity get(int id) {
+            return null;
+        }
+
+        @Override
+        public Entity get(UUID id) {
+            return null;
+        }
+
+        @Override
+        public Iterable<Entity> getAll() {
+            return List.of();
+        }
+
+        @Override
+        public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AbortableIterationConsumer<U> consumer) {}
+
+        @Override
+        public void get(AABB bounds, Consumer<Entity> consumer) {}
+
+        @Override
+        public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AABB bounds, AbortableIterationConsumer<U> consumer) {}
+    };
+
+    PreviewLevel(PreviewBlockView view, ClientLevel environment) {
+        super(
+                new ClientLevel.ClientLevelData(Difficulty.NORMAL, false, false),
+                environment.dimension(),
+                environment.registryAccess(),
+                environment.dimensionTypeRegistration(),
+                () -> InactiveProfiler.INSTANCE,
+                true,
+                false,
+                0L,
+                0);
+        this.view = view;
+        this.environment = environment;
     }
 
     @Override
-    public void tick(BooleanSupplier time, boolean tickChunks) {
+    public BlockState getBlockState(BlockPos pos) {
+        return view.getBlockState(pos);
     }
 
     @Override
-    public String gatherStats() {
-      return "Preview";
+    public FluidState getFluidState(BlockPos pos) {
+        return view.getFluidState(pos);
     }
 
     @Override
-    public int getLoadedChunksCount() {
-      return 0;
+    public BlockEntity getBlockEntity(BlockPos pos) {
+        return view.getBlockEntity(pos);
     }
 
     @Override
-    public LevelLightEngine getLightEngine() {
-      return light;
+    public boolean setBlock(BlockPos pos, BlockState state, int flags, int recursion) {
+        return false;
     }
 
     @Override
-    public BlockGetter getLevel() {
-      return PreviewLevel.this;
-    }
-
-  };
-
-  private final LevelEntityGetter<Entity> entities = new LevelEntityGetter<>() {
+    public void setBlockEntity(BlockEntity entity) {}
 
     @Override
-    public Entity get(int id) {
-      return null;
-    }
+    public void removeBlockEntity(BlockPos pos) {}
 
     @Override
-    public Entity get(UUID id) {
-      return null;
-    }
+    public void blockEntityChanged(BlockPos pos) {}
 
     @Override
-    public Iterable<Entity> getAll() {
-      return List.of();
-    }
+    public void sendBlockUpdated(BlockPos pos, BlockState oldState, BlockState newState, int flags) {}
 
     @Override
-    public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AbortableIterationConsumer<U> consumer) {
+    public void updateNeighborsAt(BlockPos pos, Block block) {}
+
+    @Override
+    public void updateNeighbourForOutputSignal(BlockPos pos, Block block) {}
+
+    @Override
+    public boolean addFreshEntity(Entity entity) {
+        return false;
     }
 
     @Override
-    public void get(AABB bounds, Consumer<Entity> consumer) {
+    public ChunkSource getChunkSource() {
+        return chunks;
     }
 
     @Override
-    public <U extends Entity> void get(EntityTypeTest<Entity, U> test, AABB bounds, AbortableIterationConsumer<U> consumer) {
+    public String gatherChunkSourceStats() {
+        return "Preview";
     }
 
-  };
+    @Override
+    public LevelTickAccess<Block> getBlockTicks() {
+        return BlackholeTickAccess.emptyLevelList();
+    }
 
-  PreviewLevel(PreviewBlockView view, ClientLevel environment) {
-    super(
-            new ClientLevel.ClientLevelData(Difficulty.NORMAL, false, false),
-            environment.dimension(),
-            environment.registryAccess(),
-            environment.dimensionTypeRegistration(),
-            () -> InactiveProfiler.INSTANCE,
-            true,
-            false,
-            0L,
-            0
-    );
-    this.view = view;
-    this.environment = environment;
-  }
+    @Override
+    public LevelTickAccess<Fluid> getFluidTicks() {
+        return BlackholeTickAccess.emptyLevelList();
+    }
 
-  @Override
-  public BlockState getBlockState(BlockPos pos) {
-    return view.getBlockState(pos);
-  }
+    @Override
+    public List<? extends Player> players() {
+        return List.of();
+    }
 
-  @Override
-  public FluidState getFluidState(BlockPos pos) {
-    return view.getFluidState(pos);
-  }
+    @Override
+    public Entity getEntity(int id) {
+        return null;
+    }
 
-  @Override
-  public BlockEntity getBlockEntity(BlockPos pos) {
-    return view.getBlockEntity(pos);
-  }
+    @Override
+    protected LevelEntityGetter<Entity> getEntities() {
+        return entities;
+    }
 
-  @Override
-  public boolean setBlock(BlockPos pos, BlockState state, int flags, int recursion) {
-    return false;
-  }
+    @Override
+    public TickRateManager tickRateManager() {
+        return tickRate;
+    }
 
-  @Override
-  public void setBlockEntity(BlockEntity entity) {
-  }
+    @Override
+    public Scoreboard getScoreboard() {
+        return scoreboard;
+    }
 
-  @Override
-  public void removeBlockEntity(BlockPos pos) {
-  }
+    @Override
+    public RecipeManager getRecipeManager() {
+        return environment.getRecipeManager();
+    }
 
-  @Override
-  public void blockEntityChanged(BlockPos pos) {
-  }
+    @Override
+    public PotionBrewing potionBrewing() {
+        return environment.potionBrewing();
+    }
 
-  @Override
-  public void sendBlockUpdated(BlockPos pos, BlockState oldState, BlockState newState, int flags) {
-  }
+    @Override
+    public FeatureFlagSet enabledFeatures() {
+        return environment.enabledFeatures();
+    }
 
-  @Override
-  public void updateNeighborsAt(BlockPos pos, Block block) {
-  }
+    @Override
+    public long getGameTime() {
+        return environment.getGameTime();
+    }
 
-  @Override
-  public void updateNeighbourForOutputSignal(BlockPos pos, Block block) {
-  }
+    @Override
+    public long getDayTime() {
+        return environment.getDayTime();
+    }
 
-  @Override
-  public boolean addFreshEntity(Entity entity) {
-    return false;
-  }
+    @Override
+    public Holder<Biome> getUncachedNoiseBiome(int x, int y, int z) {
+        return registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.PLAINS);
+    }
 
-  @Override
-  public ChunkSource getChunkSource() {
-    return chunks;
-  }
+    @Override
+    public int getBrightness(LightLayer layer, BlockPos pos) {
+        return 15;
+    }
 
-  @Override
-  public String gatherChunkSourceStats() {
-    return "Preview";
-  }
+    @Override
+    public int getRawBrightness(BlockPos pos, int amount) {
+        return 15;
+    }
 
-  @Override
-  public LevelTickAccess<Block> getBlockTicks() {
-    return BlackholeTickAccess.emptyLevelList();
-  }
+    @Override
+    public float getShade(Direction direction, boolean shade) {
+        return view.getShade(direction, shade);
+    }
 
-  @Override
-  public LevelTickAccess<Fluid> getFluidTicks() {
-    return BlackholeTickAccess.emptyLevelList();
-  }
+    @Override
+    public int getBlockTint(BlockPos pos, ColorResolver resolver) {
+        return view.getBlockTint(pos, resolver);
+    }
 
-  @Override
-  public List<? extends Player> players() {
-    return List.of();
-  }
+    @Override
+    public void playSeededSound(Player player, double x, double y, double z, Holder<SoundEvent> sound, SoundSource category, float volume, float pitch, long seed) {}
 
-  @Override
-  public Entity getEntity(int id) {
-    return null;
-  }
+    @Override
+    public void playSeededSound(Player player, Entity entity, Holder<SoundEvent> sound, SoundSource category, float volume, float pitch, long seed) {}
 
-  @Override
-  protected LevelEntityGetter<Entity> getEntities() {
-    return entities;
-  }
+    @Override
+    public void playSound(Player player, BlockPos pos, SoundEvent sound, SoundSource category, float volume, float pitch) {}
 
-  @Override
-  public TickRateManager tickRateManager() {
-    return tickRate;
-  }
+    @Override
+    public void addParticle(ParticleOptions particle, double x, double y, double z, double dx, double dy, double dz) {}
 
-  @Override
-  public Scoreboard getScoreboard() {
-    return scoreboard;
-  }
+    @Override
+    public void levelEvent(Player player, int type, BlockPos pos, int data) {}
 
-  @Override
-  public RecipeManager getRecipeManager() {
-    return environment.getRecipeManager();
-  }
+    @Override
+    public void gameEvent(Holder<GameEvent> event, Vec3 pos, GameEvent.Context context) {}
 
-  @Override
-  public PotionBrewing potionBrewing() {
-    return environment.potionBrewing();
-  }
+    @Override
+    public void destroyBlockProgress(int id, BlockPos pos, int progress) {}
 
-  @Override
-  public FeatureFlagSet enabledFeatures() {
-    return environment.enabledFeatures();
-  }
+    @Override
+    public MapItemSavedData getMapData(MapId id) {
+        return null;
+    }
 
-  @Override
-  public long getGameTime() {
-    return environment.getGameTime();
-  }
+    @Override
+    public void setMapData(MapId id, MapItemSavedData data) {}
 
-  @Override
-  public long getDayTime() {
-    return environment.getDayTime();
-  }
+    @Override
+    public MapId getFreeMapId() {
+        return new MapId(0);
+    }
 
-  @Override
-  public Holder<Biome> getUncachedNoiseBiome(int x, int y, int z) {
-    return registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.PLAINS);
-  }
+    @Override
+    public void setDayTimeFraction(float fraction) {}
 
-  @Override
-  public int getBrightness(LightLayer layer, BlockPos pos) {
-    return 15;
-  }
+    @Override
+    public float getDayTimeFraction() {
+        return environment.getDayTimeFraction();
+    }
 
-  @Override
-  public int getRawBrightness(BlockPos pos, int amount) {
-    return 15;
-  }
+    @Override
+    public float getDayTimePerTick() {
+        return environment.getDayTimePerTick();
+    }
 
-  @Override
-  public float getShade(Direction direction, boolean shade) {
-    return view.getShade(direction, shade);
-  }
-
-  @Override
-  public int getBlockTint(BlockPos pos, ColorResolver resolver) {
-    return view.getBlockTint(pos, resolver);
-  }
-
-  @Override
-  public void playSeededSound(Player player, double x, double y, double z, Holder<SoundEvent> sound, SoundSource category, float volume, float pitch, long seed) {
-  }
-
-  @Override
-  public void playSeededSound(Player player, Entity entity, Holder<SoundEvent> sound, SoundSource category, float volume, float pitch, long seed) {
-  }
-
-  @Override
-  public void playSound(Player player, BlockPos pos, SoundEvent sound, SoundSource category, float volume, float pitch) {
-  }
-
-  @Override
-  public void addParticle(ParticleOptions particle, double x, double y, double z, double dx, double dy, double dz) {
-  }
-
-  @Override
-  public void levelEvent(Player player, int type, BlockPos pos, int data) {
-  }
-
-  @Override
-  public void gameEvent(Holder<GameEvent> event, Vec3 pos, GameEvent.Context context) {
-  }
-
-  @Override
-  public void destroyBlockProgress(int id, BlockPos pos, int progress) {
-  }
-
-  @Override
-  public MapItemSavedData getMapData(MapId id) {
-    return null;
-  }
-
-  @Override
-  public void setMapData(MapId id, MapItemSavedData data) {
-  }
-
-  @Override
-  public MapId getFreeMapId() {
-    return new MapId(0);
-  }
-
-  @Override
-  public void setDayTimeFraction(float fraction) {
-  }
-
-  @Override
-  public float getDayTimeFraction() {
-    return environment.getDayTimeFraction();
-  }
-
-  @Override
-  public float getDayTimePerTick() {
-    return environment.getDayTimePerTick();
-  }
-
-  @Override
-  public void setDayTimePerTick(float value) {
-  }
-
+    @Override
+    public void setDayTimePerTick(float value) {}
 }

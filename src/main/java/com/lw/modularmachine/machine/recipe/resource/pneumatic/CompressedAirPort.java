@@ -7,32 +7,34 @@ import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
  * recipe storage.
  */
 public interface CompressedAirPort {
-  /** True while this physical hatch identity is still the selected live endpoint. */
-  default boolean current() {
-    return true;
-  }
 
-  int air();
+    /** True while this physical hatch identity is still the selected live endpoint. */
+    default boolean current() {
+        return true;
+    }
 
-  int volume();
+    int air();
 
-  int outputSpace();
+    int volume();
 
-  /**
-   * Observe every change to air, pressure volume, output capacity or endpoint
-   * availability, including zero-stock endpoints. The port keeps the callback
-   * weakly; planning owns it until the returned observation is closed.
-   */
-  Observation observeAirChanges(Runnable changed);
+    int outputSpace();
 
-  @FunctionalInterface
-  interface Observation extends AutoCloseable {
-    @Override
-    void close();
-  }
+    /**
+     * Observe every change to air, pressure volume, output capacity or endpoint
+     * availability, including zero-stock endpoints. The port keeps the callback
+     * weakly; planning owns it until the returned observation is closed.
+     */
+    Observation observeAirChanges(Runnable changed);
 
-  /** Recheck both air and volume so a volume upgrade cannot reuse an earlier pressure proof. */
-  RecipeResourceParticipant acquireAirChange(int expectedAir, int expectedVolume, int delta);
+    @FunctionalInterface
+    interface Observation extends AutoCloseable {
 
-  void publishAirChange();
+        @Override
+        void close();
+    }
+
+    /** Recheck both air and volume so a volume upgrade cannot reuse an earlier pressure proof. */
+    RecipeResourceParticipant acquireAirChange(int expectedAir, int expectedVolume, int delta);
+
+    void publishAirChange();
 }

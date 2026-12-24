@@ -6,13 +6,14 @@ import com.lw.modularmachine.machine.structure.StructureService;
  * Internal owner contract; script edits are independent from physical sources.
  */
 public interface ControllerScriptStateOwner extends StructureService.StructureSubject {
-  ControllerScriptState scriptState();
 
-  boolean scriptStateAvailable();
+    ControllerScriptState scriptState();
 
-  boolean scriptStateEditingAllowed();
+    boolean scriptStateAvailable();
 
-  boolean replaceControllerScriptState(ControllerScriptState expected, ControllerScriptState replacement);
+    boolean scriptStateEditingAllowed();
 
-  boolean clearControllerScriptState();
+    boolean replaceControllerScriptState(ControllerScriptState expected, ControllerScriptState replacement);
+
+    boolean clearControllerScriptState();
 }

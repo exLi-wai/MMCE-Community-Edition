@@ -3,10 +3,12 @@ package com.lw.modularmachine.integration.jade.tooltip;
 import com.lw.modularmachine.api.controller.MachineControllerApi.StructureDiagnostic;
 import com.lw.modularmachine.presentation.ControllerStatusFormat;
 import com.lw.modularmachine.presentation.MachineDiagnosticText;
+
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+
 import snownee.jade.api.ITooltip;
 
 /**
@@ -14,26 +16,26 @@ import snownee.jade.api.ITooltip;
  * them.
  */
 final class ControllerDiagnosticTooltip {
-  private ControllerDiagnosticTooltip() {
-  }
 
-  static void capture(CompoundTag data, String prefix, StructureDiagnostic diagnostic) {
-    data.putLong(prefix + "_position", diagnostic.position().asLong());
-    data.putString(prefix + "_part", diagnostic.partId());
-    data.putString(prefix + "_expected", diagnostic.expected());
-    data.putString(prefix + "_actual", diagnostic.actual());
-  }
+    private ControllerDiagnosticTooltip() {}
 
-  static void append(ITooltip tooltip, CompoundTag data, String prefix) {
-    if (data.contains(prefix + "_position")) {
-      tooltip.add(Component.translatable("jade.mmcece.diagnostic.position",data.getString(prefix + "_part"), BlockPos.of(data.getLong(prefix + "_position")).toShortString()));
-      tooltip.add(Component.translatable("jade.mmcece.diagnostic.expected",MachineDiagnosticText.localized(data.getString(prefix + "_expected"))));
-      tooltip.add(Component.translatable("jade.mmcece.diagnostic.actual",MachineDiagnosticText.localized(data.getString(prefix + "_actual"))));
+    static void capture(CompoundTag data, String prefix, StructureDiagnostic diagnostic) {
+        data.putLong(prefix + "_position", diagnostic.position().asLong());
+        data.putString(prefix + "_part", diagnostic.partId());
+        data.putString(prefix + "_expected", diagnostic.expected());
+        data.putString(prefix + "_actual", diagnostic.actual());
     }
-  }
 
-  static void appendPerformance(ITooltip tooltip, int tickMicros, int searchMicros, String workMode) {
-    tooltip.add(Component.translatable("jade.mmcece.performance", tickMicros, ControllerStatusFormat.searchMilliseconds(searchMicros)));
-    tooltip.add(Component.translatable("jade.mmcece.workmode", Component.literal(workMode).withStyle(ChatFormatting.GREEN)));
-  }
+    static void append(ITooltip tooltip, CompoundTag data, String prefix) {
+        if (data.contains(prefix + "_position")) {
+            tooltip.add(Component.translatable("jade.mmcece.diagnostic.position", data.getString(prefix + "_part"), BlockPos.of(data.getLong(prefix + "_position")).toShortString()));
+            tooltip.add(Component.translatable("jade.mmcece.diagnostic.expected", MachineDiagnosticText.localized(data.getString(prefix + "_expected"))));
+            tooltip.add(Component.translatable("jade.mmcece.diagnostic.actual", MachineDiagnosticText.localized(data.getString(prefix + "_actual"))));
+        }
+    }
+
+    static void appendPerformance(ITooltip tooltip, int tickMicros, int searchMicros, String workMode) {
+        tooltip.add(Component.translatable("jade.mmcece.performance", tickMicros, ControllerStatusFormat.searchMilliseconds(searchMicros)));
+        tooltip.add(Component.translatable("jade.mmcece.workmode", Component.literal(workMode).withStyle(ChatFormatting.GREEN)));
+    }
 }

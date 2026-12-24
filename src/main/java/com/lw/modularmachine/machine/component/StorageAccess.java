@@ -5,15 +5,16 @@ package com.lw.modularmachine.machine.component;
  * direction checks.
  */
 public enum StorageAccess {
-  INPUT,
-  OUTPUT,
-  BOTH;
 
-  public boolean acceptsInput() {
-    return this != OUTPUT;
-  }
+    INPUT,
+    OUTPUT,
+    BOTH;
 
-  public boolean allowsOutput() {
-    return this != INPUT;
-  }
+    public boolean acceptsInput() {
+        return this != OUTPUT;
+    }
+
+    public boolean allowsOutput() {
+        return this != INPUT;
+    }
 }

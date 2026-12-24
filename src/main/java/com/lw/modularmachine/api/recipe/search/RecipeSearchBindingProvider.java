@@ -1,7 +1,8 @@
 package com.lw.modularmachine.api.recipe.search;
 
-import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
+
+import java.util.Optional;
 
 /**
  * Produces immutable necessary-input conditions for one recipe ID during
@@ -10,12 +11,15 @@ import net.minecraft.resources.ResourceLocation;
  * generation and effective controller context; do not retain or mutate the
  * decoded declaration. An empty result leaves that recipe unaffected.
  *
- * <p>Any tag condition must carry the authoritative members for that catalog
+ * <p>
+ * Any tag condition must carry the authoritative members for that catalog
  * generation. Unresolved tag IDs and live registry lookups are not a staged
  * membership proof. The declared condition must be necessary for the recipe;
- * it cannot add an alternative payment rule or authorize access to a port.</p>
+ * it cannot add an alternative payment rule or authorize access to a port.
+ * </p>
  */
 @FunctionalInterface
 public interface RecipeSearchBindingProvider<D> {
-  Optional<RecipeSearchBinding> bind(ResourceLocation recipeId, D declaration);
+
+    Optional<RecipeSearchBinding> bind(ResourceLocation recipeId, D declaration);
 }

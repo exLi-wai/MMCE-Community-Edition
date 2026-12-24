@@ -1,17 +1,19 @@
 package com.lw.modularmachine.client.preview.model;
 
-import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.ModularMachine;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.network.catalog.MachineJeiPayloads;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * One atomic server-authored display generation, separate from StructureService
@@ -19,138 +21,135 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
  */
 @EventBusSubscriber(modid = ModularMachine.MODID, value = Dist.CLIENT)
 public final class ClientMachineCatalog {
-  public record Machine(
-      ResourceLocation id,
-      String translation,
-      int color,
-      MachinePreviewDefinition preview,
-      String prefix,
-      List<MachineJeiPayloads.ModifierDisplay> modifiers) {
-    public Machine(ResourceLocation id, String translation, int color, MachinePreviewDefinition preview) {
-      this(id, translation, color, preview, "", List.of());
+
+    public record Machine(
+                          ResourceLocation id,
+                          String translation,
+                          int color,
+                          MachinePreviewDefinition preview,
+                          String prefix,
+                          List<MachineJeiPayloads.ModifierDisplay> modifiers) {
+
+        public Machine(ResourceLocation id, String translation, int color, MachinePreviewDefinition preview) {
+            this(id, translation, color, preview, "", List.of());
+        }
+
+        public Machine {
+            MachineDefinition.requireTranslationKey(id, translation);
+            modifiers = List.copyOf(modifiers);
+        }
+
+        public List<MachineJeiPayloads.Part> parts() {
+            return preview.minimum();
+        }
     }
 
-    public Machine {
-      MachineDefinition.requireTranslationKey(id, translation);
-      modifiers = List.copyOf(modifiers);
-    }
-    public List<MachineJeiPayloads.Part> parts() {
-      return preview.minimum();
-    }
-  }
-  private static final class Pending {
-    final MachineJeiPayloads.Snapshot header;
-    final List<MachineJeiPayloads.Part> parts = new ArrayList<>();
+    private static final class Pending {
 
-    Pending(MachineJeiPayloads.Snapshot header) {
-      this.header = header;
+        final MachineJeiPayloads.Snapshot header;
+        final List<MachineJeiPayloads.Part> parts = new ArrayList<>();
+
+        Pending(MachineJeiPayloads.Snapshot header) {
+            this.header = header;
+        }
+
+        Machine finish() {
+            if (parts.size() != header.total()) {
+                throw new IllegalArgumentException("Incomplete display template stream");
+            }
+
+            return new Machine(
+                    header.machine(),
+                    header.translation(),
+                    header.color(),
+                    new MachinePreviewDefinition(parts, header.fixed(), header.segments()),
+                    header.prefix(),
+                    header.modifiers());
+        }
     }
 
-    Machine finish() {
-      if (parts.size() != header.total()) {
-        throw new IllegalArgumentException("Incomplete display template stream");
-      }
+    private static Map<ResourceLocation, Machine> active = Map.of();
+    private static final Map<ResourceLocation, Pending> pending = new LinkedHashMap<>();
+    private static boolean receiving, published;
+    private static long epoch = -1;
+    private static int expected;
+    private static long positions;
 
-      return new Machine(
-          header.machine(),
-          header.translation(),
-          header.color(),
-          new MachinePreviewDefinition(parts, header.fixed(), header.segments()),
-          header.prefix(),
-          header.modifiers());
+    private ClientMachineCatalog() {}
 
+    public static String translation(ResourceLocation machine) {
+        var value = active.get(machine);
+        return value == null ? MachineDefinition.defaultTranslationKey(machine) : value.translation();
     }
-  }
-  private static Map<ResourceLocation, Machine> active = Map.of();
-  private static final Map<ResourceLocation, Pending> pending = new LinkedHashMap<>();
-  private static boolean receiving, published;
-  private static long epoch = -1;
-  private static int expected;
-  private static long positions;
 
-  private ClientMachineCatalog() {
-  }
+    public static Map<ResourceLocation, Machine> machines() {
+        return active;
+    }
 
-  public static String translation(ResourceLocation machine) {
-    var value = active.get(machine);
-    return value == null ? MachineDefinition.defaultTranslationKey(machine) : value.translation();
-  }
+    /** An empty, completely received generation is still a published catalog. */
+    public static boolean hasPublishedGeneration() {
+        return published;
+    }
 
-  public static Map<ResourceLocation, Machine> machines() {
-    return active;
-  }
+    public static void receive(MachineJeiPayloads.Snapshot packet) {
+        try {
+            receiveChunk(packet);
+        } catch (RuntimeException invalid) {
+            pending.clear();
+            receiving = false;
+            throw invalid;
+        }
+    }
 
-  /** An empty, completely received generation is still a published catalog. */
-  public static boolean hasPublishedGeneration() {
-    return published;
-  }
+    private static void receiveChunk(MachineJeiPayloads.Snapshot packet) {
+        if (packet.start() == -1) {
+            pending.clear();
+            receiving = true;
+            epoch = packet.epoch();
+            expected = packet.machines();
+            positions = 0;
+            return;
+        }
+        if (!receiving || epoch != packet.epoch() || expected != packet.machines()) {
+            throw new IllegalArgumentException("Unpaired preview generation");
+        }
+        if (packet.start() == -2) {
+            if (pending.size() != expected) {
+                throw new IllegalArgumentException("Incomplete preview generation");
+            }
+            var complete = new LinkedHashMap<ResourceLocation, Machine>();
+            pending.forEach((id, value) -> complete.put(id, value.finish()));
+            active = Map.copyOf(complete);
+            published = true;
+            receiving = false;
+            pending.clear();
+            return;
+        }
+        if (packet.parts().isEmpty()) {
+            throw new IllegalArgumentException("Invalid preview total");
+        }
+        var previous = pending.get(packet.machine());
+        if (previous == null) {
+            if (packet.start() != 0 || pending.size() >= expected) {
+                throw new IllegalArgumentException("Missing preview header");
+            }
+            previous = new Pending(packet);
+            pending.put(packet.machine(), previous);
+        } else if (packet.start() == 0 || !packet.segments().isEmpty() || !packet.modifiers().isEmpty() || previous.header.total() != packet.total() || previous.header.fixed() != packet.fixed() || previous.header.color() != packet.color() || !previous.header.prefix().equals(packet.prefix()) || !previous.header.translation().equals(packet.translation())) {
+            throw new IllegalArgumentException("Changed preview metadata");
+        }
+        if (previous.parts.size() != packet.start() || (positions += packet.parts().size()) > (long) MachineJeiPayloads.MAX_PARTS - 1 + expected) {
+            throw new IllegalArgumentException("Invalid preview chunk ordering/size");
+        }
+        previous.parts.addAll(packet.parts());
+    }
 
-  public static void receive(MachineJeiPayloads.Snapshot packet) {
-    try {
-      receiveChunk(packet);
-    } catch (RuntimeException invalid) {
-      pending.clear();
-      receiving = false;
-      throw invalid;
+    @SubscribeEvent
+    public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
+        active = Map.of();
+        pending.clear();
+        receiving = false;
+        published = false;
+        epoch = -1;
     }
-  }
-  private static void receiveChunk(MachineJeiPayloads.Snapshot packet) {
-    if (packet.start() == -1) {
-      pending.clear();
-      receiving = true;
-      epoch = packet.epoch();
-      expected = packet.machines();
-      positions = 0;
-      return;
-    }
-    if (!receiving || epoch != packet.epoch() || expected != packet.machines()) {
-      throw new IllegalArgumentException("Unpaired preview generation");
-    }
-    if (packet.start() == -2) {
-      if (pending.size() != expected) {
-        throw new IllegalArgumentException("Incomplete preview generation");
-      }
-      var complete = new LinkedHashMap<ResourceLocation, Machine>();
-      pending.forEach((id, value) -> complete.put(id, value.finish()));
-      active = Map.copyOf(complete);
-      published = true;
-      receiving = false;
-      pending.clear();
-      return;
-    }
-    if (packet.parts().isEmpty()) {
-      throw new IllegalArgumentException("Invalid preview total");
-    }
-    var previous = pending.get(packet.machine());
-    if (previous == null) {
-      if (packet.start() != 0 || pending.size() >= expected) {
-        throw new IllegalArgumentException("Missing preview header");
-      }
-      previous = new Pending(packet);
-      pending.put(packet.machine(), previous);
-    } else if (packet.start() == 0
-        || !packet.segments().isEmpty()
-        || !packet.modifiers().isEmpty()
-        || previous.header.total() != packet.total()
-        || previous.header.fixed() != packet.fixed()
-        || previous.header.color() != packet.color()
-        || !previous.header.prefix().equals(packet.prefix())
-        || !previous.header.translation().equals(packet.translation())) {
-      throw new IllegalArgumentException("Changed preview metadata");
-    }
-    if (previous.parts.size() != packet.start()
-        || (positions += packet.parts().size()) > (long) MachineJeiPayloads.MAX_PARTS - 1 + expected) {
-      throw new IllegalArgumentException("Invalid preview chunk ordering/size");
-    }
-    previous.parts.addAll(packet.parts());
-  }
-
-  @SubscribeEvent
-  public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
-    active = Map.of();
-    pending.clear();
-    receiving = false;
-    published = false;
-    epoch = -1;
-  }
 }

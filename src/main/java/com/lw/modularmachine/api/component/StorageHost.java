@@ -7,19 +7,19 @@ import net.minecraft.world.level.block.entity.BlockEntity;
  * third-party block entities.
  */
 public interface StorageHost {
-  BlockEntity storageOwner();
 
-  void claimComponentRestore(BlockEntityComponent component);
+    BlockEntity storageOwner();
 
-  /** Block reentrant writes while the host decodes and installs a full load. */
-  default boolean loadingComponents() {
-    return false;
-  }
+    void claimComponentRestore(BlockEntityComponent component);
 
-  default void beforeStorageWrite() {
-  }
+    /** Block reentrant writes while the host decodes and installs a full load. */
+    default boolean loadingComponents() {
+        return false;
+    }
 
-  default void storageChanged() {
-    storageOwner().setChanged();
-  }
+    default void beforeStorageWrite() {}
+
+    default void storageChanged() {
+        storageOwner().setChanged();
+    }
 }

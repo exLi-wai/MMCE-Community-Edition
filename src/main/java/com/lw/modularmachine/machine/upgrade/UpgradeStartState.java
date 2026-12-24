@@ -1,6 +1,7 @@
 package com.lw.modularmachine.machine.upgrade;
 
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
+
 import net.minecraft.resources.ResourceLocation;
 
 /**
@@ -8,9 +9,8 @@ import net.minecraft.resources.ResourceLocation;
  * storage.
  */
 public record UpgradeStartState(
-    String threadId,
-    ResourceLocation machineId,
-    boolean enabled,
-    ResourceLocation lockedRecipe,
-    UpgradeSnapshot upgradeSnapshot) {
-}
+                                String threadId,
+                                ResourceLocation machineId,
+                                boolean enabled,
+                                ResourceLocation lockedRecipe,
+                                UpgradeSnapshot upgradeSnapshot) {}

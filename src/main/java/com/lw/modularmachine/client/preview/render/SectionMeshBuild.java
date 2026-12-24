@@ -1,11 +1,12 @@
 package com.lw.modularmachine.client.preview.render;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * One cache-owned capture, packing and partial GPU upload; close releases
@@ -13,31 +14,30 @@ import net.minecraft.world.phys.Vec3;
  */
 final class SectionMeshBuild implements AutoCloseable {
 
-  final PreviewRenderScene.Section section;
-  final long revision;
-  final Vec3 origin;
-  final List<BlockState> states;
-  final List<PreviewMeshData.Quad> quads = new ArrayList<>();
-  final List<SectionMeshPage> uploaded = new ArrayList<>();
-  final RandomSource random = RandomSource.create();
-  int cursor, uploadCursor, bytes;
-  boolean modelSensitive;
-  CompletableFuture<List<PreviewMeshData.Page>> packing;
-  List<PreviewMeshData.Page> packed;
+    final PreviewRenderScene.Section section;
+    final long revision;
+    final Vec3 origin;
+    final List<BlockState> states;
+    final List<PreviewMeshData.Quad> quads = new ArrayList<>();
+    final List<SectionMeshPage> uploaded = new ArrayList<>();
+    final RandomSource random = RandomSource.create();
+    int cursor, uploadCursor, bytes;
+    boolean modelSensitive;
+    CompletableFuture<List<PreviewMeshData.Page>> packing;
+    List<PreviewMeshData.Page> packed;
 
-  SectionMeshBuild(PreviewRenderScene.Section section, long revision, List<BlockState> states) {
-    this.section = section;
-    this.revision = revision;
-    this.states = states;
-    origin = Vec3.atLowerCornerOf(section.spatialKey().origin());
-  }
+    SectionMeshBuild(PreviewRenderScene.Section section, long revision, List<BlockState> states) {
+        this.section = section;
+        this.revision = revision;
+        this.states = states;
+        origin = Vec3.atLowerCornerOf(section.spatialKey().origin());
+    }
 
-  @Override
-  public void close() {
-    uploaded.forEach(SectionMeshPage::close);
-    uploaded.clear();
-    quads.clear();
-    packed = null;
-  }
-
+    @Override
+    public void close() {
+        uploaded.forEach(SectionMeshPage::close);
+        uploaded.clear();
+        quads.clear();
+        packed = null;
+    }
 }

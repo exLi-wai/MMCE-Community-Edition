@@ -5,27 +5,28 @@ package com.lw.modularmachine.storage.energy;
  * settlement.
  */
 public interface ExternalEnergyStorage extends EnergyTransferTarget {
-  long receiveEnergy(long amount, boolean simulate);
 
-  long extractEnergy(long amount, boolean simulate);
+    long receiveEnergy(long amount, boolean simulate);
 
-  long stored();
+    long extractEnergy(long amount, boolean simulate);
 
-  long capacity();
+    long stored();
 
-  boolean canReceive();
+    long capacity();
 
-  boolean canExtract();
+    boolean canReceive();
 
-  default EnergyAmount exactStored() {
-    return EnergyAmount.of(stored());
-  }
+    boolean canExtract();
 
-  default EnergyAmount receiveEnergyAmount(EnergyAmount amount, boolean simulate) {
-    return EnergyAmount.of(receiveEnergy(amount.floorLong(), simulate));
-  }
+    default EnergyAmount exactStored() {
+        return EnergyAmount.of(stored());
+    }
 
-  default EnergyAmount extractEnergyAmount(EnergyAmount amount, boolean simulate) {
-    return EnergyAmount.of(extractEnergy(amount.floorLong(), simulate));
-  }
+    default EnergyAmount receiveEnergyAmount(EnergyAmount amount, boolean simulate) {
+        return EnergyAmount.of(receiveEnergy(amount.floorLong(), simulate));
+    }
+
+    default EnergyAmount extractEnergyAmount(EnergyAmount amount, boolean simulate) {
+        return EnergyAmount.of(extractEnergy(amount.floorLong(), simulate));
+    }
 }

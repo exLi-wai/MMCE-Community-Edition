@@ -2,80 +2,84 @@ package com.lw.modularmachine.machine.recipe.resource.keyed;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.ReplenishmentProof;
-import java.util.List;
+
 import net.minecraft.resources.ResourceLocation;
 
+import java.util.List;
+
 public interface KeyedResourcePort {
-  /**
-   * A native network tile can expose a stable port without inheriting its
-   * implementation.
-   */
-  interface Host {
-    KeyedResourcePort keyedPort();
-  }
 
-  /** Physical buffer or current network identity, null if inaccessible. */
-  Object resourceAddress();
+    /**
+     * A native network tile can expose a stable port without inheriting its
+     * implementation.
+     */
+    interface Host {
 
-  long available(ResourceLocation key);
+        KeyedResourcePort keyedPort();
+    }
 
-  default List<ResourceLocation> inputKeys(ResourceLocation requested) {
-    return List.of(requested);
-  }
+    /** Physical buffer or current network identity, null if inaccessible. */
+    Object resourceAddress();
 
-  long space(ResourceLocation key);
+    long available(ResourceLocation key);
 
-  long totalSpace();
+    default List<ResourceLocation> inputKeys(ResourceLocation requested) {
+        return List.of(requested);
+    }
 
-  /**
-   * Extra output accepted after all matching ports have used their physical room.
-   */
-  default long overflowSpace() {
-    return 0;
-  }
+    long space(ResourceLocation key);
 
-  boolean watchInput(ReplenishmentProof proof);
+    long totalSpace();
 
-  default boolean watchInputAmount(ReplenishmentProof proof) {
-    return false;
-  }
+    /**
+     * Extra output accepted after all matching ports have used their physical room.
+     */
+    default long overflowSpace() {
+        return 0;
+    }
 
-  void watchOutput(ReplenishmentProof proof);
+    boolean watchInput(ReplenishmentProof proof);
 
-  default long totalAvailable() {
-    return Long.MAX_VALUE;
-  }
+    default boolean watchInputAmount(ReplenishmentProof proof) {
+        return false;
+    }
 
-  /** Capacity available for new requests after existing promises. */
-  default long requestSpace() {
-    return 0;
-  }
+    void watchOutput(ReplenishmentProof proof);
 
-  /** Whether this port can receive a replenishment request for this key. */
-  default boolean canRequest(ResourceLocation key) {
-    return true;
-  }
+    default long totalAvailable() {
+        return Long.MAX_VALUE;
+    }
 
-  default long requestSupply(ResourceLocation key, long maximum) {
-    return 0;
-  }
+    /** Capacity available for new requests after existing promises. */
+    default long requestSpace() {
+        return 0;
+    }
 
-  /**
-   * Pending amount regardless of free request space. A supplied proof observes
-   * additions and expiry.
-   */
-  default long outstandingRequest(ResourceLocation key, ReplenishmentProof proof) {
-    return 0;
-  }
+    /** Whether this port can receive a replenishment request for this key. */
+    default boolean canRequest(ResourceLocation key) {
+        return true;
+    }
 
-  /**
-   * Returns the additional amount accepted by the expiring replenishment hint.
-   */
-  default long request(ResourceLocation key, long additional, ReplenishmentProof publisher) {
-    return 0;
-  }
+    default long requestSupply(ResourceLocation key, long maximum) {
+        return 0;
+    }
 
-  RecipeResourceParticipant acquire(ResourceLocation key, long delta);
+    /**
+     * Pending amount regardless of free request space. A supplied proof observes
+     * additions and expiry.
+     */
+    default long outstandingRequest(ResourceLocation key, ReplenishmentProof proof) {
+        return 0;
+    }
 
-  void publish();
+    /**
+     * Returns the additional amount accepted by the expiring replenishment hint.
+     */
+    default long request(ResourceLocation key, long additional, ReplenishmentProof publisher) {
+        return 0;
+    }
+
+    RecipeResourceParticipant acquire(ResourceLocation key, long delta);
+
+    void publish();
 }

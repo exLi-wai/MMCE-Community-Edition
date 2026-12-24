@@ -7,18 +7,18 @@ import com.lw.modularmachine.util.math.ExactIntegers;
  * Internal conversions performed before Rhino can coerce a number or string.
  */
 public final class KubeJSNumbers {
-  private KubeJSNumbers() {
-  }
 
-  public static int integer(Object source, String field, int minimum) {
-    return ExactIntegers.intValueExact(source, field, minimum);
-  }
+    private KubeJSNumbers() {}
 
-  public static double coefficient(Object source) {
-    return RecipeDecimals.scriptValue(source, false);
-  }
+    public static int integer(Object source, String field, int minimum) {
+        return ExactIntegers.intValueExact(source, field, minimum);
+    }
 
-  public static double probability(Object source) {
-    return RecipeDecimals.scriptValue(source, true);
-  }
+    public static double coefficient(Object source) {
+        return RecipeDecimals.scriptValue(source, false);
+    }
+
+    public static double probability(Object source) {
+        return RecipeDecimals.scriptValue(source, true);
+    }
 }

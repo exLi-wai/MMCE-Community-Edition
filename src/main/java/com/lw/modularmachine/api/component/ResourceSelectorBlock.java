@@ -5,5 +5,4 @@ package com.lw.modularmachine.api.component;
  * This declares selector support only. The integration must still verify its
  * live resource.
  */
-public interface ResourceSelectorBlock {
-}
+public interface ResourceSelectorBlock {}

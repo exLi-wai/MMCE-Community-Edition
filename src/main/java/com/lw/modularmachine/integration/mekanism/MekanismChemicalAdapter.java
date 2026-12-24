@@ -3,10 +3,7 @@ package com.lw.modularmachine.integration.mekanism;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
-import mekanism.api.Action;
-import mekanism.api.MekanismAPI;
-import mekanism.api.chemical.ChemicalStack;
-import mekanism.common.capabilities.Capabilities;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
@@ -15,82 +12,81 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
+import mekanism.api.Action;
+import mekanism.api.MekanismAPI;
+import mekanism.api.chemical.ChemicalStack;
+import mekanism.common.capabilities.Capabilities;
+
 /** Runtime Chemical platform adapter, installed by the Mekanism module. */
 final class MekanismChemicalAdapter implements ChemicalPlatform.Adapter {
-  @Override
-  public boolean contains(ResourceLocation chemical) {
-    return MekanismAPI.CHEMICAL_REGISTRY.getHolder(chemical)
-        .filter(holder -> !holder.is(MekanismAPI.EMPTY_CHEMICAL_KEY)).isPresent();
-  }
 
-  @Override
-  public boolean hasContainer(ItemStack stack) {
-    return !stack.isEmpty() && Capabilities.CHEMICAL.getCapability(stack) != null;
-  }
+    @Override
+    public boolean contains(ResourceLocation chemical) {
+        return MekanismAPI.CHEMICAL_REGISTRY.getHolder(chemical)
+                .filter(holder -> !holder.is(MekanismAPI.EMPTY_CHEMICAL_KEY)).isPresent();
+    }
 
-  @Override
-  public ChemicalStackData sampleContainer(ItemStack stack) {
-    var handler = Capabilities.CHEMICAL.getCapability(stack);
-    if (handler == null) {
-      return ChemicalStackData.EMPTY;
+    @Override
+    public boolean hasContainer(ItemStack stack) {
+        return !stack.isEmpty() && Capabilities.CHEMICAL.getCapability(stack) != null;
     }
-    for (int tank = 0, tanks = handler.getChemicalTanks(); tank < tanks; tank++) {
-      var chemical = handler.getChemicalInTank(tank);
-      if (!chemical.isEmpty()) {
-        return MekanismChemicalStacks.data(chemical).withAmount(1);
-      }
-    }
-    return ChemicalStackData.EMPTY;
-  }
 
-  @Override
-  public boolean interact(Player player, InteractionHand hand, MachinePortBlockEntity port) {
-    return MekanismChemicalContainers.interact(player, hand, port);
-  }
-
-  @Override
-  public long transferAdjacent(ServerLevel level, MachinePortBlockEntity port, BlockPos neighbor, Direction face, long cursor) {
-    var peer = level.getCapability(Capabilities.CHEMICAL.block(), neighbor, face.getOpposite());
-    if (peer == null
-        || peer instanceof MekanismPortHandler exposed && exposed.storage() == port.resources().chemicals()) {
-      return cursor;
-    }
-    int tanks = peer.getChemicalTanks();
-    if (tanks <= 0) {
-      return cursor;
-    }
-    int index = (int) (cursor % tanks);
-    long next = (index + 1L) % tanks;
-    boolean input = port.resources().kind().isInput();
-    var tank = port.resources().chemicalTank();
-    var offered = input ? peer.getChemicalInTank(index).copy() : MekanismChemicalStacks.stack(tank.getStack());
-    var data = MekanismChemicalStacks.data(offered);
-    long maximum = Math.min(1000L, input ? tank.simulateFill(data) : data.amount());
-    if (maximum <= 0 || port.isRemoved() || !port.resources().configuration().autoIoEnabled(face)) {
-      return next;
-    }
-    try (var lease = port.resources().chemicals().acquire(port.resources().resourceRevision(), 0)) {
-      if (input) {
-        var extracted = peer.extractChemical(index, maximum, Action.EXECUTE);
-        if (!extracted.isEmpty()
-            && (extracted.getAmount() > maximum
-                || !ChemicalStack.isSameChemical(offered, extracted)
-                || !lease.fillExact(MekanismChemicalStacks.data(extracted)))) {
-          throw new IllegalStateException("Invalid adjacent Chemical extraction");
+    @Override
+    public ChemicalStackData sampleContainer(ItemStack stack) {
+        var handler = Capabilities.CHEMICAL.getCapability(stack);
+        if (handler == null) {
+            return ChemicalStackData.EMPTY;
         }
-      } else {
-        var remainder = peer.insertChemical(index, offered.copyWithAmount(maximum), Action.EXECUTE);
-        long moved = maximum - remainder.getAmount();
-        if (moved < 0
-            || moved > maximum
-            || !remainder.isEmpty() && !ChemicalStack.isSameChemical(offered, remainder)
-            || moved > 0 && !lease.drainExact(data.withAmount(moved))) {
-          throw new IllegalStateException("Invalid adjacent Chemical insertion");
+        for (int tank = 0, tanks = handler.getChemicalTanks(); tank < tanks; tank++) {
+            var chemical = handler.getChemicalInTank(tank);
+            if (!chemical.isEmpty()) {
+                return MekanismChemicalStacks.data(chemical).withAmount(1);
+            }
         }
-      }
-      lease.resolve(true);
-      lease.publish();
+        return ChemicalStackData.EMPTY;
     }
-    return next;
-  }
+
+    @Override
+    public boolean interact(Player player, InteractionHand hand, MachinePortBlockEntity port) {
+        return MekanismChemicalContainers.interact(player, hand, port);
+    }
+
+    @Override
+    public long transferAdjacent(ServerLevel level, MachinePortBlockEntity port, BlockPos neighbor, Direction face, long cursor) {
+        var peer = level.getCapability(Capabilities.CHEMICAL.block(), neighbor, face.getOpposite());
+        if (peer == null || peer instanceof MekanismPortHandler exposed && exposed.storage() == port.resources().chemicals()) {
+            return cursor;
+        }
+        int tanks = peer.getChemicalTanks();
+        if (tanks <= 0) {
+            return cursor;
+        }
+        int index = (int) (cursor % tanks);
+        long next = (index + 1L) % tanks;
+        boolean input = port.resources().kind().isInput();
+        var tank = port.resources().chemicalTank();
+        var offered = input ? peer.getChemicalInTank(index).copy() : MekanismChemicalStacks.stack(tank.getStack());
+        var data = MekanismChemicalStacks.data(offered);
+        long maximum = Math.min(1000L, input ? tank.simulateFill(data) : data.amount());
+        if (maximum <= 0 || port.isRemoved() || !port.resources().configuration().autoIoEnabled(face)) {
+            return next;
+        }
+        try (var lease = port.resources().chemicals().acquire(port.resources().resourceRevision(), 0)) {
+            if (input) {
+                var extracted = peer.extractChemical(index, maximum, Action.EXECUTE);
+                if (!extracted.isEmpty() && (extracted.getAmount() > maximum || !ChemicalStack.isSameChemical(offered, extracted) || !lease.fillExact(MekanismChemicalStacks.data(extracted)))) {
+                    throw new IllegalStateException("Invalid adjacent Chemical extraction");
+                }
+            } else {
+                var remainder = peer.insertChemical(index, offered.copyWithAmount(maximum), Action.EXECUTE);
+                long moved = maximum - remainder.getAmount();
+                if (moved < 0 || moved > maximum || !remainder.isEmpty() && !ChemicalStack.isSameChemical(offered, remainder) || moved > 0 && !lease.drainExact(data.withAmount(moved))) {
+                    throw new IllegalStateException("Invalid adjacent Chemical insertion");
+                }
+            }
+            lease.resolve(true);
+            lease.publish();
+        }
+        return next;
+    }
 }

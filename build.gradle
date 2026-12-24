@@ -1,11 +1,9 @@
 plugins {
     id 'java-library'
     id 'maven-publish'
-    id 'net.neoforged.moddev' version '2.0.148'
+    alias(libs.plugins.neoforge.moddev)
     id 'idea'
-    /*
-    id 'com.diffplug.spotless' version '8.10.4'
-    */
+    alias(libs.plugins.spotless)
 }
 
 tasks.named('wrapper', Wrapper).configure {
@@ -140,8 +138,11 @@ configurations {
 }
 
 dependencies {
-    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
-    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+    compileOnly libs.jspecify
+    testImplementation libs.jspecify
+    testImplementation libs.junit.jupiter
+    testImplementation libs.archunit.junit5
+    testRuntimeOnly libs.junit.platform.launcher
     // Vanilla's narration collector resolves text through the built-in Minecraft language resources.
     testRuntimeOnly files(tasks.named('createMinecraftArtifacts').flatMap { it.resourcesArtifact })
     // Required tooltip integration, present at compile time and runtime.
@@ -162,7 +163,7 @@ dependencies {
     compileOnly "curse.maven:jec-250702:${jec_file_id}"
     compileOnly "curse.maven:emi-580555:${emi_file_id}"
     compileOnly("vazkii.botania:botania-neoforge-1.21.1:${botania_version}") {exclude group: 'mezz.jei'}
-    compileOnly 'com.github.Towdium:PinIn:1.6.0'
+    compileOnly libs.pinin
     compileOnly "curse.maven:mek-268560:${mek_file_id}"
     // Optional native long energy protocols; neither is bundled or required at runtime.
     compileOnly "dev.technici4n:GrandPower:${grandpower_version}"
@@ -240,20 +241,73 @@ idea {
         downloadJavadoc = true
     }
 }
-/*
+def spotlessImportOrderFile = file('spotless/spotless.importorder')
+def spotlessFormatFile = file('spotless/spotless.eclipseformat.xml')
+def spotlessTargetsProperty = providers.gradleProperty('spotlessTargets').orElse('').get().trim()
+def spotlessBaseRef = providers.gradleProperty('spotlessBase').orElse('HEAD').get().trim()
+def configureMmceJavaFormatting = { ext ->
+    ext.toggleOffOn()
+    ext.importOrderFile(spotlessImportOrderFile)
+    ext.removeUnusedImports('cleanthat-javaparser-unnecessaryimport')
+    ext.endWithNewline()
+    ext.eclipse('4.35').configFile(spotlessFormatFile)
+}
+
 spotless {
-    java {
-        eclipse('4.35').configProperties(file('eclipse-formatter.properties').text)
-        replaceRegex(
-            'keep class declaration headers on one line',
-            '(?m)^([ \\t]*(?:(?:public|protected|private|abstract|final|static|sealed|non-sealed)\\s+)*(?:class|interface)\\s+[A-Za-z_$][A-Za-z0-9_$]*[^\\r\\n]*)\\r?\\n[ \\t]+(?=(?:extends|implements)\\b)',
-            '$1 ')
-        removeUnusedImports()
-        replaceRegex(
-            'keep imports contiguous',
-            '(?m)^(import [^\\r\\n]+;)\\r?\\n(?:[ \\t]*\\r?\\n)+(?=import )',
-            '$1\n')
+    encoding 'UTF-8'
+    format('misc') {
+        target '.gitignore'
         trimTrailingWhitespace()
+        leadingTabsToSpaces()
+        endWithNewline()
+    }
+    java {
+        if (!spotlessTargetsProperty.isEmpty()) {
+            target(spotlessTargetsProperty.split('[,;]').collect { it.trim() }.findAll { !it.isEmpty() })
+        } else {
+            target 'src/main/java/**/*.java', 'src/test/java/**/*.java', 'src/gameTest/java/**/*.java'
+        }
+        configureMmceJavaFormatting(delegate)
+    }
+    format('javaChanged', com.diffplug.gradle.spotless.JavaExtension) {
+        target 'src/main/java/**/*.java', 'src/test/java/**/*.java', 'src/gameTest/java/**/*.java'
+        ratchetFrom spotlessBaseRef
+        configureMmceJavaFormatting(delegate)
     }
 }
- */
+
+tasks.register('spotlessChangedCheck') {
+    group = 'verification'
+    description = 'Checks Java formatting only for files changed relative to -PspotlessBase (default HEAD).'
+    dependsOn tasks.named('spotlessJavaChangedCheck')
+}
+
+tasks.register('spotlessChangedApply') {
+    group = 'formatting'
+    description = 'Applies Java formatting only to files changed relative to -PspotlessBase (default HEAD).'
+    dependsOn tasks.named('spotlessJavaChangedApply')
+}
+
+tasks.register('architectureTest', Test) {
+    group = 'verification'
+    description = 'Runs bytecode-level ArchUnit architecture boundary tests.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    filter {
+        includeTestsMatching 'com.lw.modularmachine.architecture.*'
+        failOnNoMatchingTests = true
+    }
+}
+
+tasks.register('quickCheck') {
+    group = 'verification'
+    description = 'Fast development check: compileJava, processResources, compileTestJava, architectureTest, spotlessChangedCheck.'
+    dependsOn(
+        tasks.named('compileJava'),
+        tasks.named('processResources'),
+        tasks.named('compileTestJava'),
+        tasks.named('architectureTest'),
+        tasks.named('spotlessChangedCheck')
+    )
+}
