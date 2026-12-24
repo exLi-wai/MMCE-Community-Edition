@@ -28,9 +28,6 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.fluids.FluidStack;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.client.preview.model.ClientMachineCatalog;
-import java.util.IllegalFormatException;
-import java.util.Locale;
 
 /** Shared recipe artwork, quantities and descriptions for JEI and EMI. */
 public final class MachineRecipeDisplay {
@@ -97,30 +94,6 @@ public final class MachineRecipeDisplay {
     var result = new ArrayList<Component>();
     addEnergyText(result, "tooltip.machinery.energy.in", recipe.energyPerTick(), recipe.duration());
     addEnergyText(result, "tooltip.machinery.energy.out", recipe.energyOutputPerTick(), recipe.duration());
-    for (var requirement : recipe.interfaceInputs()) {
-      var machine = ClientMachineCatalog.machines().get(recipe.machineId());
-      var type = machine == null ? null : machine.interfaces().get(requirement.type());
-      if (type != null && !type.jeiTooltip().isEmpty()) {
-        Object[] arguments = switch (type.jeiTooltipArgsCount()) {
-          case 0 -> new Object[0];
-          case 1 -> new Object[]{requirement.minimum()};
-          default -> new Object[]{requirement.minimum(), requirement.maximum()};
-        };
-        String template = I18n.get(type.jeiTooltip());
-        try {
-          result.add(Component.literal(String.format(Locale.ROOT, template, arguments)));
-        } catch (IllegalFormatException invalid) {
-          result.add(Component.literal(template));
-        }
-      } else {
-        result.add(
-            Component.translatable(
-                "jei.mmcece.machine_item.interface_input",
-                requirement.type(),
-                requirement.minimum(),
-                requirement.maximum()));
-      }
-    }
     return List.copyOf(result);
   }
 
@@ -137,7 +110,7 @@ public final class MachineRecipeDisplay {
   }
 
   static int textHeight(MachineRecipe recipe, int lineCount) {
-    return lineCount * 9 + energyLines(recipe) + (recipe.interfaceInputs().isEmpty() ? 0 : 2);
+    return lineCount * 9 + energyLines(recipe);
   }
 
   private static int energyLines(MachineRecipe recipe) {

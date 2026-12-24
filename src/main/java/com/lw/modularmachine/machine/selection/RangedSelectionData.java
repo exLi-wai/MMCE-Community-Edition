@@ -108,15 +108,13 @@ public final class RangedSelectionData {
       boolean customOrigin,
       BlockPos origin,
       int sampleLength,
-      String selector,
-      String interfaceType) {
+      String selector) {
     public Settings {
       Objects.requireNonNull(id);
       Objects.requireNonNull(direction);
       step = Objects.requireNonNull(step).immutable();
       origin = Objects.requireNonNull(origin).immutable();
       Objects.requireNonNull(selector);
-      Objects.requireNonNull(interfaceType);
       if (!id.isEmpty() && !DefinitionNames.validLocalId(id)
           || minimum < 0
           || maximum < minimum
@@ -126,13 +124,12 @@ public final class RangedSelectionData {
           || sampleLength < 0
           || sampleLength > 4_194_304
           || customStep && step.equals(BlockPos.ZERO)
-          || selector.length() > 64
-          || interfaceType.length() > 64) {
+          || selector.length() > 64) {
         throw new IllegalArgumentException("Invalid dynamic selection parameters");
       }
     }
     public static Settings defaults() {
-      return new Settings("", 1, 8, Direction.SOUTH, 0, false, new BlockPos(0, 0, 1), false, BlockPos.ZERO, 1, "", "");
+      return new Settings("", 1, 8, Direction.SOUTH, 0, false, new BlockPos(0, 0, 1), false, BlockPos.ZERO, 1, "");
     }
   }
 
@@ -272,7 +269,6 @@ public final class RangedSelectionData {
           false,
           BlockPos.ZERO,
           1,
-          "",
           "");
 
       return new Design(
@@ -478,8 +474,7 @@ public final class RangedSelectionData {
           value.customOrigin(),
           value.origin(),
           value.sampleLength(),
-          value.selector(),
-          value.interfaceType());
+          value.selector());
     }
 
     private static long volume(@Nullable Box box) {
@@ -505,29 +500,25 @@ public final class RangedSelectionData {
       String properties,
       String propertiesSpace,
       boolean changeSelector,
-      String selector,
-      boolean changeInterface,
-      String interfaceType) {
+      String selector) {
     public PartEdit {
       blocks = Objects.requireNonNull(blocks).strip();
       properties = Objects.requireNonNull(properties).strip();
       selector = Objects.requireNonNull(selector).strip();
-      interfaceType = Objects.requireNonNull(interfaceType).strip();
       if (blocks.length() > 4096
           || properties.length() > 4096
           || selector.length() > 64
-          || interfaceType.length() > 64
           || !("local".equals(propertiesSpace) || "world".equals(propertiesSpace))) {
         throw new IllegalArgumentException("Invalid part edit");
       }
     }
 
     public static PartEdit inherit() {
-      return new PartEdit("", "", "world", false, "", false, "");
+      return new PartEdit("", "", "world", false, "");
     }
 
     public boolean empty() {
-      return blocks.isEmpty() && properties.isEmpty() && !changeSelector && !changeInterface;
+      return blocks.isEmpty() && properties.isEmpty() && !changeSelector;
     }
   }
 

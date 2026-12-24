@@ -20,7 +20,6 @@ import com.lw.modularmachine.block.embers.EmberInputHatchBlock;
 import com.lw.modularmachine.block.mekanism.LaserInputHatchBlock;
 import com.lw.modularmachine.block.mmcece.MachineCasingBlock;
 import com.lw.modularmachine.block.mmcece.MachinePortBlock;
-import com.lw.modularmachine.block.mmcece.SmartInterfaceBlock;
 import com.lw.modularmachine.block.mmcece.UpgradeBusBlock;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
@@ -41,7 +40,6 @@ import com.lw.modularmachine.blockentity.mekanism.HeatHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mekanism.LaserInputHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.MachineCasingBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
@@ -65,7 +63,6 @@ import com.lw.modularmachine.menu.port.GroupInputMenu;
 import com.lw.modularmachine.menu.port.LegacyHatchMenu;
 import com.lw.modularmachine.menu.port.MachinePortMenu;
 import com.lw.modularmachine.menu.port.MachineResourceMenu;
-import com.lw.modularmachine.menu.smart.SmartInterfaceMenu;
 import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
 import com.lw.modularmachine.registry.MachineBlockEntityFactories.Factory;
 import com.lw.modularmachine.util.Mods;
@@ -117,7 +114,10 @@ public final class MachineRegistries {
   public static final Map<String, DeferredBlock<UpgradeBusBlock>> UPGRADE_BUSES = new LinkedHashMap<>();
   public static final Map<String, DeferredBlock<ParallelControllerBlock>> PARALLEL_CONTROLLERS = new LinkedHashMap<>();
 
-  public static final DeferredBlock<MachineControllerBlock> CONTROLLER = block("machine_controller", 5F, MachineControllerBlock::new);
+  public static final DeferredBlock<MachineControllerBlock> CONTROLLER = block(
+      "machine_controller",
+      5F,
+      MachineControllerBlock::new);
   public static final DeferredBlock<FactoryControllerBlock> FACTORY_CONTROLLER = block(
       "factory_controller",
       5F,
@@ -134,10 +134,6 @@ public final class MachineRegistries {
    */
   public static final DeferredItem<RangedConstructToolItem> RANGED_CONSTRUCT_TOOL = ITEMS
       .register("ranged_construct_tool", () -> new RangedConstructToolItem(new Item.Properties().stacksTo(1)));
-  public static final DeferredBlock<SmartInterfaceBlock> SMART_INTERFACE = block(
-      "smart_interface",
-      3F,
-      SmartInterfaceBlock::new);
   public static final DeferredBlock<MachineCasingBlock> ENVIRONMENT_HATCH = casing(
       "environment_hatch",
       3F,
@@ -349,10 +345,6 @@ public final class MachineRegistries {
       "parallel_controller",
       () -> new Factory<>(ParallelControllerBlockEntity.class, ParallelControllerBlockEntity::new),
       PARALLEL_CONTROLLERS.values());
-  public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SmartInterfaceBlockEntity>> SMART_INTERFACE_ENTITY = entity(
-      "smart_interface",
-      () -> new Factory<>(SmartInterfaceBlockEntity.class, SmartInterfaceBlockEntity::new),
-      SMART_INTERFACE);
 
   // Menus
   public static final DeferredHolder<MenuType<?>, MenuType<PatternProviderMenu>> PATTERN_PROVIDER_MENU = MENUS
@@ -363,21 +355,22 @@ public final class MachineRegistries {
       .register("network_port", () -> IMenuTypeExtension.create(NetworkPortMenu::new));
   public static final DeferredHolder<MenuType<?>, MenuType<GroupInputMenu>> GROUP_INPUT_MENU = MENUS
       .register("input_group", () -> IMenuTypeExtension.create(GroupInputMenu::new));
-  public static final DeferredHolder<MenuType<?>, MenuType<SmartInterfaceMenu>> SMART_INTERFACE_MENU = MENUS
-      .register("smart_interface", () -> IMenuTypeExtension.create(SmartInterfaceMenu::new));
   public static final DeferredHolder<MenuType<?>, MenuType<MachineControllerMenu>> CONTROLLER_MENU = MENUS
       .register("machine_controller", () -> IMenuTypeExtension.create(MachineControllerMenu::new));
   public static final DeferredHolder<MenuType<?>, MenuType<MachineResourceMenu>> RESOURCE_MENU = MENUS
       .register("machine_resource", () -> IMenuTypeExtension.create(MachineResourceMenu::new));
 
   public static final DeferredHolder<MenuType<?>, MenuType<LegacyHatchMenu>> LIFE_ESSENCE_MENU = MENUS.register(
-      "life_essence_hatch", () -> new MenuType<>(LegacyHatchMenu.Kind.LIFE_ESSENCE::clientMenu, FeatureFlags.DEFAULT_FLAGS));
+      "life_essence_hatch",
+      () -> new MenuType<>(LegacyHatchMenu.Kind.LIFE_ESSENCE::clientMenu, FeatureFlags.DEFAULT_FLAGS));
 
   public static final DeferredHolder<MenuType<?>, MenuType<LegacyHatchMenu>> COMPRESSED_AIR_MENU = MENUS.register(
-      "compressed_air_hatch", () -> new MenuType<>(LegacyHatchMenu.Kind.COMPRESSED_AIR::clientMenu, FeatureFlags.DEFAULT_FLAGS));
+      "compressed_air_hatch",
+      () -> new MenuType<>(LegacyHatchMenu.Kind.COMPRESSED_AIR::clientMenu, FeatureFlags.DEFAULT_FLAGS));
 
   public static final DeferredHolder<MenuType<?>, MenuType<LegacyHatchMenu>> STARLIGHT_MENU = MENUS.register(
-      "starlight_hatch", () -> new MenuType<>(LegacyHatchMenu.Kind.STARLIGHT::clientMenu, FeatureFlags.DEFAULT_FLAGS));
+      "starlight_hatch",
+      () -> new MenuType<>(LegacyHatchMenu.Kind.STARLIGHT::clientMenu, FeatureFlags.DEFAULT_FLAGS));
 
   public static final DeferredHolder<MenuType<?>, MenuType<FactoryControllerMenu>> FACTORY_CONTROLLER_MENU = MENUS
       .register("factory_controller", () -> IMenuTypeExtension.create(FactoryControllerMenu::new));

@@ -48,7 +48,6 @@ import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
-import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.controller.VerificationState;
@@ -306,9 +305,7 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
     public void requireLoadAllowed() {
       if (level instanceof ServerLevel server) {
         ServerThreadGuard.require(server, "Factory load");
-        if (UpgradeLifecyclePublisher.isDispatchingAny()
-            || SmartInterfaceEventPublisher.isDispatching()
-            || !runState.startingThreads().isEmpty()) {
+        if (UpgradeLifecyclePublisher.isDispatchingAny() || !runState.startingThreads().isEmpty()) {
           throw new IllegalStateException("Factory load during an active upgrade callback or startup");
         }
       }
@@ -645,10 +642,6 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
     return occupied < options.maxThreads();
   }
 
-  public String recipeInterfaceFailure(String threadId) {
-    return run(threadId).isEmpty() ? searchCoordinator.interfaceFailure(threadId) : "";
-  }
-
   public boolean persistentStateValid() {
     return persistentStateValid && sharedDataValid();
   }
@@ -952,9 +945,7 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
   protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     if (level instanceof ServerLevel server) {
       ServerThreadGuard.require(server, "Factory load");
-      if (UpgradeLifecyclePublisher.isDispatchingAny()
-          || SmartInterfaceEventPublisher.isDispatching()
-          || !runState.startingThreads().isEmpty()) {
+      if (UpgradeLifecyclePublisher.isDispatchingAny() || !runState.startingThreads().isEmpty()) {
         throw new IllegalStateException("Factory load during an active upgrade callback or startup");
       }
     }

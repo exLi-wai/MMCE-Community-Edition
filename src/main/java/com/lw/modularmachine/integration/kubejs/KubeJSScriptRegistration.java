@@ -7,7 +7,6 @@ import com.lw.modularmachine.integration.kubejs.machine.KubeJSMachineBuilder;
 import com.lw.modularmachine.integration.kubejs.machine.KubeJSMachineEventRegistration;
 import com.lw.modularmachine.integration.kubejs.machine.KubeJSMachineRegistration;
 import com.lw.modularmachine.integration.kubejs.recipe.KubeJSRecipeAdapterRegistration;
-import com.lw.modularmachine.integration.kubejs.smart.KubeJSSmartInterfaceRegistration;
 import com.lw.modularmachine.integration.kubejs.upgrade.KubeJSUpgradeHandlerRegistration;
 import com.lw.modularmachine.machine.recipe.RecipeScriptCallbacks;
 import com.lw.modularmachine.ModularMachine;
@@ -29,17 +28,15 @@ import java.util.Map;
 final class KubeJSScriptRegistration {
   private final EventHandler machineHandlers;
   private final EventHandler upgradeHandlers;
-  private final EventHandler smartHandlers;
   private final EventHandler recipeHandlers;
   private final EventHandler recipeAdapters;
   private KubeJSMachineBuilder.Session machineDeclarations;
   private WeakReference<ServerScriptManager> pendingAdapterManager = new WeakReference<>(null);
   private long pendingAdapterGeneration;
 
-  KubeJSScriptRegistration(EventHandler machineHandlers, EventHandler upgradeHandlers, EventHandler smartHandlers, EventHandler recipeHandlers, EventHandler recipeAdapters) {
+  KubeJSScriptRegistration(EventHandler machineHandlers, EventHandler upgradeHandlers, EventHandler recipeHandlers, EventHandler recipeAdapters) {
     this.machineHandlers = machineHandlers;
     this.upgradeHandlers = upgradeHandlers;
-    this.smartHandlers = smartHandlers;
     this.recipeHandlers = recipeHandlers;
     this.recipeAdapters = recipeAdapters;
   }
@@ -84,7 +81,6 @@ final class KubeJSScriptRegistration {
     var machineResult = machineHandlers.post(manager.scriptType, machineRegistration);
     var machineSnapshot = machineRegistration.serverSnapshot();
     var machineNext = machineResult.pass() ? machineSnapshot : List.<KubeJSMachineEventRegistration.Handler>of();
-    var machineSmartHandlers = machineRegistration.smartSnapshot();
     var registrations = new KubeJSUpgradeHandlerRegistration();
     boolean upgradePassed;
     UpgradeScriptHandlers.Declarations next;
@@ -94,12 +90,6 @@ final class KubeJSScriptRegistration {
     } finally {
       registrations.close();
     }
-    var smartRegistrations = new KubeJSSmartInterfaceRegistration();
-    var smartResult = smartHandlers.post(manager.scriptType, smartRegistrations);
-    smartRegistrations.seal();
-    var smartNext = mergeSmartHandlers(
-        smartResult.pass() ? smartRegistrations.snapshot() : List.of(),
-        machineResult.pass() ? machineSmartHandlers : List.of());
     var recipeRegistrations = new KubeJSRecipeLifecycleRegistration();
     var recipeResult = recipeHandlers.post(manager.scriptType, recipeRegistrations);
     recipeRegistrations.seal();
@@ -111,7 +101,6 @@ final class KubeJSScriptRegistration {
             machineNext,
             next,
             upgradePassed && manager.scriptType.console.errors.isEmpty(),
-            smartNext,
             recipeResult.pass() ? recipeRegistrations.snapshot() : List.of(),
             recipeResult.pass() ? recipeRegistrations.failurePolicies() : List.of(),
             recipeResult.pass() ? recipeRegistrations.commands() : List.of()));
@@ -119,23 +108,9 @@ final class KubeJSScriptRegistration {
         && manager.scriptType.console.errors.isEmpty()
         && machineResult.pass()
         && upgradePassed
-        && smartResult.pass()
         && recipeResult.pass()) {
       machineDeclarations.closeAndPublish();
     }
-  }
-
-  static List<KubeJSSmartInterfaceRegistration.Handler> mergeSmartHandlers(List<KubeJSSmartInterfaceRegistration.Handler> dedicated, List<KubeJSSmartInterfaceRegistration.Handler> machines) {
-    var handlers = new java.util.LinkedHashMap<net.minecraft.resources.ResourceLocation, KubeJSSmartInterfaceRegistration.Handler>();
-    for (var source : List.of(dedicated, machines)) {
-      for (var handler : source) {
-        if (handlers.putIfAbsent(handler.id(), handler) != null) {
-          ModularMachine.LOGGER
-              .warn("Skipping duplicate smart interface handler {} while merging MMEvents", handler.id());
-        }
-      }
-    }
-    return List.copyOf(handlers.values());
   }
 
   synchronized void registerRecipeAdapters(RecipeSchemaRegistry schemas) {

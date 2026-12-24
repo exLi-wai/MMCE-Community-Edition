@@ -5,7 +5,6 @@ import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.MapMaker;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
-import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,7 +48,7 @@ final class ModifiedRecipeCatalogCache {
     }
   }
 
-  Optional<RecipeCatalog> lookup(RecipeCatalog base, MachineDefinition machine, List<RecipeModifier> rules, long tick, HolderLookup.Provider registries, boolean reportFailure, RecipeCatalogRequest request) {
+  Optional<RecipeCatalog> lookup(RecipeCatalog base, List<RecipeModifier> rules, long tick, HolderLookup.Provider registries, boolean reportFailure, RecipeCatalogRequest request) {
     if (!base.isCurrent()) {
       return Optional.empty();
     }
@@ -67,7 +66,6 @@ final class ModifiedRecipeCatalogCache {
         key,
         ignored -> new ModifiedRecipeCatalogCompiler(
             base,
-            machine,
             templates,
             key.rules(),
             durationMultiplier,

@@ -21,14 +21,7 @@ class RangedSelectionExportSnapshotTest {
     var keys = IntStream.range(0, 65).mapToObj(i -> "key_" + i).toList();
     var base = design(keys, Collections.nCopies(65, 1));
     var edits = new LinkedHashMap<BlockPos, RangedSelectionData.PartEdit>();
-    var edit = new RangedSelectionData.PartEdit(
-        "minecraft:stone",
-        "",
-        "local",
-        false,
-        "",
-        false,
-        "");
+    var edit = new RangedSelectionData.PartEdit("minecraft:stone", "", "local", false, "");
     for (int i = 0; i < 4097; i++)
       edits.put(new BlockPos(i, 0, 1), edit);
     var draft = new Design(
@@ -55,7 +48,7 @@ class RangedSelectionExportSnapshotTest {
   void exportsCurrentCountsByStableKeyAndPreservesCompiledGeometryAndDeclarations() {
     var body = json("""
         {"offset":[-1,0,0],"block":["minecraft:oak_log","minecraft:birch_log"],
-        "properties":{"axis":["x","z"]},"properties_space":"local","selector":"ore","interface":"item"}
+        "properties":{"axis":["x","z"]},"properties_space":"local","selector":"ore"}
         """);
     var pattern = new RangedSelectionExportSnapshot.Pattern(
         "first",
@@ -204,7 +197,6 @@ class RangedSelectionExportSnapshotTest {
                     false,
                     BlockPos.ZERO,
                     1,
-                    "",
                     ""),
                 null,
                 null,

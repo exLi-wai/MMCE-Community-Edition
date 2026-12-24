@@ -146,7 +146,7 @@ public final class UpgradeNotificationGameTests {
     var formed = new HashMap<BlockPos, Integer>();
     UpgradeNotifications.register(HANDLER, (context, upgrade) -> {
       if (context.type() == UpgradeNotifications.Type.STRUCTURE_FORMED) {
-        formed.merge(context.machineEvent().orElseThrow().controllerPosition(), 1, Integer::sum);
+        formed.merge(context.machineEvent().controllerPosition(), 1, Integer::sum);
       }
     });
     var origin = helper.absolutePos(relativeOrigin);

@@ -5,7 +5,6 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.List;
 import java.util.Set;
 import java.util.Optional;
-import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.TriggeredResourceData;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
@@ -35,7 +34,6 @@ public final class RecipeTestDefinitions {
         Optional.ofNullable(data.get("failure_action")).map(value -> RecipeFailureAction.parse(value.getAsString())),
         Optional.ofNullable(data.get("parallelized")).map(JsonElement::getAsBoolean),
         data.has("random_seed") ? data.get("random_seed").getAsLong() : 0,
-        SmartNumberRequirement.CODEC.listOf().optionalFieldOf("interface_inputs", List.of()).decode(ops, fields).getOrThrow(),
         RecipeSelectors.CODEC.optionalFieldOf("selectors", RecipeSelectors.NONE).decode(ops, fields).getOrThrow(),
         RecipeExecutionOptions.MAP_CODEC.decode(ops, fields).getOrThrow(),
         RecipeScriptOptions.CODEC.decode(ops, fields).getOrThrow(),

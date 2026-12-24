@@ -49,7 +49,7 @@ class FunctionalReplacementTest {
 
   private static CompiledStructure compile(String groups) {
     var json = JsonParser.parseString("""
-        {"orientation":{"policy":"all_24"},"interfaces":[{"id":"dial"}],
+        {"orientation":{"policy":"all_24"},
          "parts":[{"part_id":"a","offset":[1,0,0],"block":"test:shell"},
                   {"part_id":"b","offset":[17,0,0],"block":["test:key","test:shell"]}],
          "structure_modifiers":[%s]}

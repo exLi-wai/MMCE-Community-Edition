@@ -263,11 +263,6 @@ final class FrozenRecipeRunCodec {
     if (data.contains("selectors")) {
       requireFields(data.getCompound("selectors"), SELECTOR_FIELDS, "selectors");
     }
-    if (data.contains("interface_inputs")) {
-      for (var value : rows(data, "interface_inputs")) {
-        requireFields((CompoundTag) value, INTERFACE_FIELDS, "interface_inputs");
-      }
-    }
     if (data.contains("fluid_per_tick")) {
       var fee = data.getCompound("fluid_per_tick");
       if (data.contains("fluid_per_tick_inputs")
@@ -355,7 +350,6 @@ final class FrozenRecipeRunCodec {
       "max_threads",
       "load_jei",
       "selectors",
-      "interface_inputs",
       "triggered_resources",
       "inputs",
       "outputs",
@@ -370,7 +364,6 @@ final class FrozenRecipeRunCodec {
 
   private static final Set<String> SELECTOR_FIELDS = Set
       .of("fluid_input", "fluid_output", "energy_input", "fluid_per_tick", "energy_output");
-  private static final Set<String> INTERFACE_FIELDS = Set.of("type", "min", "max");
   private static final Set<String> ITEM_STACK_FIELDS = Set.of("id", "components");
   private static final Set<String> FLUID_STACK_FIELDS = Set.of("id", "amount", "components");
   private static final Set<String> ITEM_OUTPUT_FIELDS = Set.of(

@@ -135,7 +135,6 @@ public final class RecipeEnergyPortSearchGameTests {
         source.failureAction(),
         source.parallelized(),
         source.randomSeed(),
-        source.interfaceInputs(),
         source.selectors(),
         source.executionOptions(),
         scripts,

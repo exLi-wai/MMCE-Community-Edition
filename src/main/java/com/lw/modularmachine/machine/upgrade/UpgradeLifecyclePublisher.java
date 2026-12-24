@@ -7,7 +7,6 @@ import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBloc
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
-import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -61,9 +60,7 @@ public final class UpgradeLifecyclePublisher {
   }
 
   public static boolean isDispatching(UpgradeBusOwner factory) {
-    return UpgradeCallbackGuard.contains(factory)
-        || RecipeLifecyclePublisher.isDispatching()
-        || SmartInterfaceEventPublisher.isDispatching(factory);
+    return UpgradeCallbackGuard.contains(factory) || RecipeLifecyclePublisher.isDispatching();
   }
 
   public static boolean isDispatchingAny() {

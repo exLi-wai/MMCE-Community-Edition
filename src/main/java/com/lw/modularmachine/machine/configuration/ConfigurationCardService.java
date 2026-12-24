@@ -10,22 +10,15 @@ import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlo
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
-import com.lw.modularmachine.blockentity.mmcece.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.item.ConfigurationCardItem;
 import com.lw.modularmachine.machine.configuration.ConfigurationCardData.Kind;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
-import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
-import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineDataComponents;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.UnpooledByteBufAllocator;
-import java.lang.ref.WeakReference;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.CompressionDecoder;
 import net.minecraft.network.HandlerNames;
@@ -33,24 +26,17 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.VarInt;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.NeoForgeConfig;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.event.level.LevelEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.network.filters.GenericPacketSplitter;
 
 /**
@@ -59,17 +45,6 @@ import net.neoforged.neoforge.network.filters.GenericPacketSplitter;
  */
 @EventBusSubscriber(modid = ModularMachine.MODID)
 public final class ConfigurationCardService {
-  private record OwnerSelection(
-      ResourceKey<Level> dimension,
-      BlockPos position,
-      ResourceLocation machine,
-      WeakReference<StructureService.StructureSubject> identity,
-      long expires) {
-  }
-  private record InterfaceSelection(SmartInterfaceBlockEntity.Entry entry, String failure) {
-  }
-  private static final Map<UUID, OwnerSelection> OWNERS = new HashMap<>();
-
   private ConfigurationCardService() {
   }
 
@@ -95,8 +70,7 @@ public final class ConfigurationCardService {
         && !player.isSpectator()
         && player.mayBuild()
         && !UpgradeLifecyclePublisher.isDispatchingAny()
-        && !RecipeLifecyclePublisher.isDispatching()
-        && !SmartInterfaceEventPublisher.isDispatching();
+        && !RecipeLifecyclePublisher.isDispatching();
   }
 
   private static void interact(ServerPlayer player, InteractionHand hand, BlockPos position) {
@@ -121,30 +95,12 @@ public final class ConfigurationCardService {
     }
     var saved = player.getMainHandItem().get(MachineDataComponents.CONFIGURATION_CARD.get());
     if (player.isShiftKeyDown()) {
-      if (target instanceof StructureService.StructureSubject owner) {
-        selectOwner(player, owner);
-        if (!(target instanceof FactoryControllerBlockEntity) || saved != null && saved.kind() == Kind.SMART) {
-          message(player, "owner_selected", position.toShortString());
-          return;
-        }
-      }
       copy(player, target);
     } else if (saved == null) {
       message(player, "empty");
     } else {
       paste(player, target, saved);
     }
-  }
-
-  private static void selectOwner(ServerPlayer player, StructureService.StructureSubject owner) {
-    OWNERS.put(
-        player.getUUID(),
-        new OwnerSelection(
-            player.serverLevel().dimension(),
-            owner.structurePosition().immutable(),
-            owner.structureMachineId(),
-            new WeakReference<>(owner),
-            player.serverLevel().getGameTime() + 6000));
   }
 
   private static void copy(ServerPlayer player, BlockEntity target) {
@@ -177,25 +133,13 @@ public final class ConfigurationCardService {
       int group = settings.canGroupInput() ? settings.inputGroup() : 0;
       copied = settings.canConfigureAutoIo() ? ConfigurationCardData
           .port(kind, group, settings.autoIoMask()) : ConfigurationCardData.number(kind, group);
-    } else if (target instanceof SmartInterfaceBlockEntity smart && smart.schemaSupported()) {
-      var selected = interfaceSelection(player, smart);
-      if (selected.entry() == null) {
-        message(player, selected.failure());
-        return;
-      }
-      var binding = selected.entry().binding();
-      copied = ConfigurationCardData.smart(binding.machine(), binding.type(), binding.value());
     } else {
       message(player, "unsupported");
       return;
     }
     player.getMainHandItem().set(MachineDataComponents.CONFIGURATION_CARD.get(), copied);
     syncCard(player);
-    if (copied.kind() == Kind.FACTORY) {
-      message(player, "saved_factory", target.getBlockPos().toShortString());
-    } else {
-      message(player, "saved", typeName(copied.kind()));
-    }
+    message(player, "saved", typeName(copied.kind()));
   }
 
   private static boolean canSyncFactoryCard(ServerPlayer player, ConfigurationCardData copied) {
@@ -315,26 +259,6 @@ public final class ConfigurationCardService {
     } else if (target instanceof ResourcePortHost port) {
       pastePort(player, port, saved);
       return;
-    } else if (saved.kind() == Kind.SMART
-        && target instanceof SmartInterfaceBlockEntity smart
-        && smart.schemaSupported()) {
-      var selected = interfaceSelection(player, smart);
-      if (selected.entry() == null) {
-        message(player, selected.failure());
-        return;
-      }
-      var entry = selected.entry();
-      var binding = entry.binding();
-      if (!saved.compatibilityMachine().orElseThrow().equals(binding.machine())
-          || !saved.interfaceType().equals(binding.type())) {
-        message(player, "incompatible");
-        return;
-      }
-      if (!entry.specification().accepts(saved.interfaceValue())) {
-        message(player, "out_of_range");
-        return;
-      }
-      applied = smart.update(player, binding.controller(), binding.type(), binding.revision(), saved.interfaceValue());
     } else {
       message(player, "incompatible");
       return;
@@ -359,40 +283,6 @@ public final class ConfigurationCardService {
     }
   }
 
-  private static InterfaceSelection interfaceSelection(ServerPlayer player, SmartInterfaceBlockEntity smart) {
-    var entries = smart.entries();
-    var selected = OWNERS.get(player.getUUID());
-    if (selected != null) {
-      var level = player.serverLevel();
-      var owner = selected.identity().get();
-      if (!selected.dimension().equals(level.dimension())
-          || selected.expires() < level.getGameTime()
-          || owner == null
-          || owner.structureRemoved()
-          || !level.hasChunkAt(selected.position())
-          || level.getBlockEntity(selected.position()) != owner
-          || !selected.machine().equals(owner.structureMachineId())
-          || !level.mayInteract(player, selected.position())) {
-        OWNERS.remove(player.getUUID());
-        return new InterfaceSelection(null, "owner_required");
-      }
-      var matches = entries.stream()
-          .filter(
-              entry -> entry.binding().controller().equals(selected.position())
-                  && entry.binding().machine().equals(selected.machine())
-                  && entry.editable())
-          .toList();
-      return matches.size() == 1 ? new InterfaceSelection(matches.getFirst(), "") : new InterfaceSelection(
-          null,
-          "owner_required");
-    }
-    if (entries.size() != 1) {
-      return new InterfaceSelection(null, entries.isEmpty() ? "unavailable" : "owner_required");
-    }
-    return entries.getFirst()
-        .editable() ? new InterfaceSelection(entries.getFirst(), "") : new InterfaceSelection(null, "unavailable");
-  }
-
   public static void clear(ServerPlayer player, InteractionHand hand) {
     ServerThreadGuard.require(player.serverLevel(), "Configuration card clear");
     if (hand != InteractionHand.MAIN_HAND
@@ -401,7 +291,6 @@ public final class ConfigurationCardService {
       return;
     }
     player.getMainHandItem().remove(MachineDataComponents.CONFIGURATION_CARD.get());
-    OWNERS.remove(player.getUUID());
     syncCard(player);
     message(player, "cleared");
   }
@@ -417,22 +306,5 @@ public final class ConfigurationCardService {
 
   private static void message(ServerPlayer player, String key, Object... arguments) {
     player.displayClientMessage(Component.translatable("message.mmcece.configuration_card." + key, arguments), true);
-  }
-
-  @SubscribeEvent
-  public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
-    OWNERS.remove(event.getEntity().getUUID());
-  }
-
-  @SubscribeEvent
-  public static void stopped(ServerStoppedEvent event) {
-    OWNERS.clear();
-  }
-
-  @SubscribeEvent
-  public static void unloaded(LevelEvent.Unload event) {
-    if (event.getLevel() instanceof ServerLevel level) {
-      OWNERS.values().removeIf(owner -> owner.dimension().equals(level.dimension()));
-    }
   }
 }

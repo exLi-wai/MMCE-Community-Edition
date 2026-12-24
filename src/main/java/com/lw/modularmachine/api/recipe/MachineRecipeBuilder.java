@@ -14,7 +14,6 @@ import com.lw.modularmachine.machine.recipe.resource.RecipeResourceBuilderDeclar
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
-import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.LinkedHashMap;
@@ -44,7 +43,6 @@ public final class MachineRecipeBuilder {
   private final List<ChemicalRequirement> chemicalOutputs = new ArrayList<>();
   private final List<ChemicalRequirement> chemicalPerTick = new ArrayList<>();
   private final List<ChemicalRequirement> chemicalPerTickOutputs = new ArrayList<>();
-  private final List<SmartNumberRequirement> interfaceInputs = new ArrayList<>();
   private final List<RecipeModifier> modifiers = new ArrayList<>();
   private final Map<ResourceLocation, RecipeResources.Entry<?>> resourceDeclarations = new LinkedHashMap<>();
   private RecipeSelectors selectors = RecipeSelectors.NONE;
@@ -273,11 +271,6 @@ public final class MachineRecipeBuilder {
     return this;
   }
 
-  public MachineRecipeBuilder interfaceInput(SmartNumberRequirement requirement) {
-    interfaceInputs.add(Objects.requireNonNull(requirement, "requirement"));
-    return this;
-  }
-
   public MachineRecipeBuilder environment(EnvironmentRequirement... requirements) {
     return setResource(RecipeResourceDefinitions.ENVIRONMENT, new EnvironmentRecipeData(List.of(requirements)));
   }
@@ -445,7 +438,6 @@ public final class MachineRecipeBuilder {
         Optional.ofNullable(failureAction),
         Optional.ofNullable(parallelized),
         randomSeed,
-        interfaceInputs,
         selectors,
         executionOptions,
         RecipeScriptOptions.NONE,

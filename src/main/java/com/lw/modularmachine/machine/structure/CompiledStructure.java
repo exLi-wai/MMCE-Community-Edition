@@ -15,7 +15,6 @@ import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.OrientationCompilation;
@@ -35,7 +34,6 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectSets;
 import com.lw.modularmachine.block.PortBlock;
-import com.lw.modularmachine.block.mmcece.SmartInterfaceBlock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -349,7 +347,7 @@ public final class CompiledStructure {
       while (used < budget && cursor < definition.parts().size()) {
         var part = definition.parts().get(cursor);
         boolean recipeCandidate = part.recipeCandidate();
-        if (recipeCandidate && part.rule().port() == null && part.interfaceType().isEmpty()) {
+        if (recipeCandidate && part.rule().port() == null) {
           alternativePorts.set(cursor);
         }
         indexBlocks(rules.result().get(cursor));
@@ -494,8 +492,6 @@ public final class CompiledStructure {
       return part.field() == null || part.field().matches(port) ? CheckResult.MATCH : CheckResult.MISMATCH;
     }
     return switch (state.getBlock()) {
-      case SmartInterfaceBlock ignored ->
-        schema(entityAt.get(), SmartInterfaceBlockEntity.class, SmartInterfaceBlockEntity::schemaSupported);
       case ParallelControllerBlock ignored ->
         schema(entityAt.get(), ParallelControllerBlockEntity.class, ParallelControllerBlockEntity::schemaSupported);
       case PatternProviderBlock ignored ->
@@ -664,10 +660,7 @@ public final class CompiledStructure {
     return positions.get(index);
   }
 
-  /**
-   * Candidate resource ports and interfaces, once per position in definition
-   * order.
-   */
+  /** Candidate resource ports, once per position in definition order. */
   public List<Integer> recipePartIndices() {
     return recipePartIndices;
   }

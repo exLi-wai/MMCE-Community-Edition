@@ -77,8 +77,8 @@ final class StartupItemIndex {
     for (var candidate : recipes.candidates()) {
       int rank = rows.size();
       var definition = definitions.get(candidate.id());
-      // Interface admission is fenced by the ticket. Even a partially dynamic
-      // recipe must watch every mandatory row used by the presence query.
+      // Even a partially dynamic recipe must watch every mandatory row
+      // used by the presence query.
       if (definition == null
           || hasItemCallbacks(definition)
           || !definition.itemPayments().isEmpty()

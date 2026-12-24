@@ -30,7 +30,6 @@ import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.recipe.execution.TickOutputWork;
 import com.lw.modularmachine.machine.recipe.execution.RecipeRunEngine;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
-import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.machine.structure.FullScanReference;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.api.controller.VerificationFailure;
@@ -126,9 +125,7 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity {
       if (level instanceof ServerLevel server && !server.getServer().isSameThread()) {
         throw new IllegalStateException("Controller load outside server thread");
       }
-      if (runState.busy()
-          || level instanceof ServerLevel
-              && (SmartInterfaceEventPublisher.isDispatching() || UpgradeLifecyclePublisher.isDispatchingAny())) {
+      if (runState.busy() || level instanceof ServerLevel && UpgradeLifecyclePublisher.isDispatchingAny()) {
         throw new IllegalStateException("Cannot reload a recipe transaction");
       }
     }
@@ -629,10 +626,6 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity {
         energyTransfer.bindingRebuilds());
   }
 
-  public String recipeInterfaceFailure() {
-    return runningRecipe().isEmpty() ? recipeSearch.interfaceFailure() : "";
-  }
-
   @Override
   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     if (recipeStartInProgress()) {
@@ -658,9 +651,7 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity {
     if (level instanceof ServerLevel server && !server.getServer().isSameThread()) {
       throw new IllegalStateException("Controller load outside server thread");
     }
-    if (recipeStartInProgress()
-        || level instanceof ServerLevel
-            && (SmartInterfaceEventPublisher.isDispatching() || UpgradeLifecyclePublisher.isDispatchingAny())) {
+    if (recipeStartInProgress() || level instanceof ServerLevel && UpgradeLifecyclePublisher.isDispatchingAny()) {
       throw new IllegalStateException("Cannot reload a recipe transaction");
     }
     super.loadAdditional(tag, registries);

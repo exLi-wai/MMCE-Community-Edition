@@ -78,9 +78,6 @@ final class ControllerStatusLabels {
     if (!"CONFIRMED".equals(status.structureState())) {
       return unconfirmedStructure(status.structureState());
     }
-    if (!status.recipeFailureMessage().isEmpty()) {
-      return Component.translatable(status.recipeFailureMessage());
-    }
     return ControllerStatusFormat.menuRecipeStatus(status.recipeStatus(), !status.recipeId().isEmpty());
   }
 
@@ -98,9 +95,6 @@ final class ControllerStatusLabels {
       return tr(STATE + "crafting");
     }
     for (var thread : threads) {
-      if (!thread.recipeFailureMessage().isEmpty()) {
-        return Component.translatable(thread.recipeFailureMessage());
-      }
       if (!"IDLE".equals(thread.state()) && !"NONE".equals(thread.reason())) {
         return ControllerStatusFormat.factoryThreadReason(thread.reason());
       }

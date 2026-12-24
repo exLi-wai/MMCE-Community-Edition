@@ -163,7 +163,6 @@ public final class RecipeSearch implements AutoCloseable {
   private boolean allDiagnosticRolesPresent;
   private RecipeInputMiss inputMiss;
   private RecipeInputMiss.Capture inputMissCapture;
-  private String interfaceFailure = "";
   private RecipeItemPayments.InputRecheck allocationFailure;
   private long allocationFailurePreparationEpoch;
   private RecipeSearch resourceRetry;
@@ -694,23 +693,15 @@ public final class RecipeSearch implements AutoCloseable {
         }
       }
       screeningPatternAccepted = false;
-      boolean interfacesMatch = ticket.interfacesMatch(candidate.interfaceInputs());
-      if (!interfacesMatch && interfaceFailure.isEmpty()) {
-        interfaceFailure = ticket.interfaceFailureMessage(candidate.interfaceInputs());
+      // Keep potentially payable ranks even if their resource-specific
+      // checks fail. An increase can also restore e.g. a tool row.
+      if (quantities != null) {
+        admittedRanks.set(catalog.recipes().rankOf(candidate.id()));
       }
-      if (!interfacesMatch) {
-        screeningCursor++;
-      } else {
-        // Keep potentially payable ranks even if their resource-specific
-        // checks fail. An increase can also restore e.g. a tool row.
-        if (quantities != null) {
-          admittedRanks.set(catalog.recipes().rankOf(candidate.id()));
-        }
-        screeningResources = transformsInput ? List.of() : resourceSearches.forRecipe(candidate.id());
-        screeningResourceCursor = 0;
-        if (screeningResources.isEmpty()) {
-          acceptScreened(candidate);
-        }
+      screeningResources = transformsInput ? List.of() : resourceSearches.forRecipe(candidate.id());
+      screeningResourceCursor = 0;
+      if (screeningResources.isEmpty()) {
+        acceptScreened(candidate);
       }
     }
     if (screeningCursor == screeningCandidates.size()) {
@@ -1849,9 +1840,7 @@ public final class RecipeSearch implements AutoCloseable {
         .refreshForResourcePreparation().orElse(null);
     var definition = pending.definition();
     var candidate = pending.candidate();
-    if (current == null
-        || !current.interfacesMatch(candidate.interfaceInputs())
-        || RecipeResourceRequirements.missing(current, definition).isPresent()) {
+    if (current == null || RecipeResourceRequirements.missing(current, definition).isPresent()) {
       return null;
     }
     var captured = catalog.captureForRecipe(candidate.id(), current, new RecipeSearchResources(catalog));
@@ -2473,9 +2462,6 @@ public final class RecipeSearch implements AutoCloseable {
         groupPlans.set(groupCursor, result.plan().orElseThrow());
       }
       groupSearch.retention = retained.add(groupSearch.indexGroupState());
-      if (interfaceFailure.isEmpty()) {
-        interfaceFailure = groupSearch.interfaceFailure();
-      }
       // Preserve the last group's missing-role reason when several groups have
       // identical roles.
       roles.remove(groupSearch.screeningRequirements);
@@ -2644,10 +2630,6 @@ public final class RecipeSearch implements AutoCloseable {
   public Optional<PortKind> missingResource() {
     ticket.requireServerThread();
     return Optional.ofNullable(missingResource);
-  }
-
-  public String interfaceFailure() {
-    return interfaceFailure;
   }
 
   public RecipeInputMiss missingInputs() {

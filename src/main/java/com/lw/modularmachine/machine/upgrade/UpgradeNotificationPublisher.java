@@ -2,11 +2,9 @@ package com.lw.modularmachine.machine.upgrade;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.controller.MachineEvents;
-import com.lw.modularmachine.api.smart.SmartInterfaceEvents;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents;
 import com.lw.modularmachine.api.upgrade.UpgradeNotifications;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.controller.MachineEventPublisher;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -16,9 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.WeakHashMap;
-import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -109,37 +105,19 @@ public final class UpgradeNotificationPublisher {
       flush(owner);
     }
     var type = UpgradeNotifications.Type.valueOf(context.type().name());
-    var event = new UpgradeNotifications.Context(type, Optional.of(context), Optional.empty());
+    var event = new UpgradeNotifications.Context(type, context);
     boolean structure = type == UpgradeNotifications.Type.STRUCTURE_FORMED
         || type == UpgradeNotifications.Type.STRUCTURE_UPDATE;
     var sources = capture(owner);
-    var waiting = deliver(owner, event, sources, () -> currentEvent(owner, event), structure);
+    var waiting = deliver(owner, event, sources, structure);
     if (structure && !waiting.isEmpty()) {
       defer(owner, event, waiting);
     }
   }
 
-  public static void smart(StructureService.StructureSubject subject, SmartInterfaceEvents.Context context, BooleanSupplier current) {
-    if (subject instanceof UpgradeBusOwner owner && hasListeners()) {
-      var event = new UpgradeNotifications.Context(
-          UpgradeNotifications.Type.SMART_INTERFACE_UPDATE,
-          Optional.empty(),
-          Optional.of(context));
-      var waiting = deliver(owner, event, capture(owner), current, true);
-      if (!waiting.isEmpty()) {
-        defer(owner, event, waiting);
-      }
-    }
-  }
-
   private static void defer(UpgradeBusOwner owner, UpgradeNotifications.Context context, List<Source> waiting) {
     var pending = new ArrayList<>(PENDING.getOrDefault(owner, List.of()));
-    pending.removeIf(
-        event -> !currentEvent(owner, event.context())
-            || event.context().type() == context.type()
-                && (context.smartInterfaceEvent().isEmpty()
-                    || event.context().smartInterfaceEvent().orElseThrow().interfacePosition()
-                        .equals(context.smartInterfaceEvent().orElseThrow().interfacePosition())));
+    pending.removeIf(event -> !currentEvent(owner, event.context()) || event.context().type() == context.type());
     pending.add(
         new Pending(
             context,
@@ -150,19 +128,10 @@ public final class UpgradeNotificationPublisher {
   }
 
   private static boolean currentEvent(UpgradeBusOwner owner, UpgradeNotifications.Context context) {
-    if (context.smartInterfaceEvent().isEmpty()) {
-      var event = context.machineEvent().orElseThrow();
-      return event.machine().equals(owner.machineId())
-          && event.controllerPosition().equals(owner.getBlockPos())
-          && MachineEventPublisher.matchesStructure(owner, event.after());
-    }
-    var event = context.smartInterfaceEvent().orElseThrow();
-    return owner.getLevel() instanceof ServerLevel level
-        && level.hasChunkAt(event.interfacePosition())
-        && level.getBlockEntity(event.interfacePosition()) instanceof SmartInterfaceBlockEntity source
-        && !source.isRemoved()
-        && source.instance().equals(event.interfaceInstance())
-        && source.matchesBinding(event.change().after());
+    var event = context.machineEvent();
+    return event.machine().equals(owner.machineId())
+        && event.controllerPosition().equals(owner.getBlockPos())
+        && MachineEventPublisher.matchesStructure(owner, event.after());
   }
 
   private static List<Source> capture(UpgradeBusOwner owner) {
@@ -201,7 +170,7 @@ public final class UpgradeNotificationPublisher {
           || !owner.canCommitStructure()) {
         continue;
       }
-      var waiting = deliver(owner, event.context(), event.sources(), () -> currentEvent(owner, event.context()), true);
+      var waiting = deliver(owner, event.context(), event.sources(), true);
       if (!waiting.isEmpty()) {
         remaining.add(new Pending(event.context(), event.registration(), event.epoch(), waiting));
       }
@@ -211,7 +180,7 @@ public final class UpgradeNotificationPublisher {
     }
   }
 
-  private static List<Source> deliver(UpgradeBusOwner owner, UpgradeNotifications.Context context, List<Source> sources, BooleanSupplier currentEvent, boolean deferUnbound) {
+  private static List<Source> deliver(UpgradeBusOwner owner, UpgradeNotifications.Context context, List<Source> sources, boolean deferUnbound) {
     var waiting = new ArrayList<Source>();
     if (!(owner.getLevel() instanceof ServerLevel level)
         || !currentOwner(owner, level)
@@ -226,7 +195,7 @@ public final class UpgradeNotificationPublisher {
       var bus = source.identity().get();
       if (bus == null
           || !currentSource(owner, level, registration, epoch, source, bus)
-          || !currentEvent.getAsBoolean()) {
+          || !currentEvent(owner, context)) {
         continue;
       }
       if (!bus.hasOwnerBinding(owner)) {
@@ -248,7 +217,7 @@ public final class UpgradeNotificationPublisher {
           var callback = listener(subscription.handlerId());
           if (callback == null
               || !currentSource(owner, level, registration, epoch, source, bus)
-              || !currentEvent.getAsBoolean()
+              || !currentEvent(owner, context)
               || !bus.upgradeCatalogValid(owner)
               || !bus.notificationSubscriptions(owner).contains(subscription)) {
             continue;
@@ -306,7 +275,7 @@ public final class UpgradeNotificationPublisher {
     if (revision == source.ownerBindingRevision()) {
       return bound == source.bound();
     }
-    // The initial structure/interface observation precedes normal owner discovery.
+    // The initial structure observation precedes normal owner discovery.
     // Admit that first binding once; withdrawal or an ABA rebind advances again.
     return !source.bound()
         && bound

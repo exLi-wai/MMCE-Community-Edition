@@ -1,7 +1,5 @@
 package com.lw.modularmachine.integration.kubejs.machine;
 
-import com.lw.modularmachine.integration.kubejs.smart.KubeJSSmartInterfaceType;
-
 /**
  * Original static modification entry points, captured with machine
  * declarations.
@@ -28,9 +26,5 @@ public final class KubeJSMachineModifier {
 
   public static void setMachinePrefix(String machine, String prefix) {
     KubeJSMachineBuilder.getBuilder(machine).setMachinePrefix(prefix);
-  }
-
-  public static void addSmartInterfaceType(String machine, KubeJSSmartInterfaceType type) {
-    KubeJSMachineBuilder.getBuilder(machine).addSmartInterfaceType(type);
   }
 }

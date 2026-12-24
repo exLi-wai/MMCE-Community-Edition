@@ -7,7 +7,6 @@ import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
 import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
-import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.menu.controller.ParallelControllerMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
@@ -79,7 +78,6 @@ public final class ParallelControllerBlockEntity extends MMBaseBlockEntity imple
     ServerThreadGuard.require(server, "Parallel controller update");
     if (!schemaSupported()
         || isRemoved()
-        || SmartInterfaceEventPublisher.isDispatching()
         || RecipeLifecyclePublisher.isDispatching()
         || revision == Long.MAX_VALUE
         || revision != expectedRevision
@@ -141,7 +139,7 @@ public final class ParallelControllerBlockEntity extends MMBaseBlockEntity imple
   protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     if (level instanceof ServerLevel server) {
       ServerThreadGuard.require(server, "Parallel controller load");
-      if (SmartInterfaceEventPublisher.isDispatching() || RecipeLifecyclePublisher.isDispatching()) {
+      if (RecipeLifecyclePublisher.isDispatching()) {
         throw new IllegalStateException("Cannot reload parallel controls during a read-only notification");
       }
     }

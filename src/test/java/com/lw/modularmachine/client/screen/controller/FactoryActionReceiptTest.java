@@ -296,7 +296,6 @@ class FactoryActionReceiptTest {
         new UUID(0, progress == 0 ? 0 : 1),
         progress == 0 ? "" : "RUNNING",
         progress,
-        progress == 0 ? 0 : 10,
-        "");
+        progress == 0 ? 0 : 10);
   }
 }

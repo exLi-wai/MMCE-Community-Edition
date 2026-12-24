@@ -6,8 +6,6 @@ import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.component.ResourcePortHost;
-import com.lw.modularmachine.api.smart.SmartInterfaceBinding;
-import com.lw.modularmachine.blockentity.mmcece.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
 import com.lw.modularmachine.machine.controller.script.ControllerScriptState.Stamp;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
@@ -18,7 +16,6 @@ import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.structure.StructureService;
 import java.util.List;
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceCapture.CaptureMode;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket.Fence;
@@ -26,8 +23,8 @@ import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket.Inva
 import java.util.Set;
 
 /**
- * Original structure/script/upgrade/parallel/interface proofs shared by grouped
- * ticket views.
+ * Original structure/script/upgrade/parallel proofs shared by grouped ticket
+ * views.
  */
 final class RecipeTicketProof {
   interface PortImageFence {
@@ -48,12 +45,11 @@ final class RecipeTicketProof {
   final List<RecipePortSnapshot> ports;
   final List<GroupStamp> groups;
   final CaptureMode mode;
-  final List<SmartSnapshot> interfaces;
   final PatternSearchSources patternSources;
   final Snapshot parallel;
   final UpgradeSnapshot ordinaryUpgrades;
 
-  RecipeTicketProof(StructureService.StructureSubject owner, ServerLevel level, StructureService.Registration registration, List<RecipePortSnapshot> ports, CaptureMode mode, List<SmartSnapshot> interfaces, List<GroupStamp> groups, PatternSearchSources patternSources, boolean includeScriptData) {
+  RecipeTicketProof(StructureService.StructureSubject owner, ServerLevel level, StructureService.Registration registration, List<RecipePortSnapshot> ports, CaptureMode mode, List<GroupStamp> groups, PatternSearchSources patternSources, boolean includeScriptData) {
     this.owner = owner;
     controller = owner instanceof MachineControllerBlockEntity ordinary ? ordinary : null;
     this.level = level;
@@ -65,7 +61,6 @@ final class RecipeTicketProof {
     capturedTick = level.getGameTime();
     this.ports = List.copyOf(ports);
     this.mode = mode;
-    this.interfaces = List.copyOf(interfaces);
     this.groups = List.copyOf(groups);
     ordinaryUpgrades = mode == CaptureMode.ALL && controller != null ? controller.upgradeSnapshot() : null;
     parallel = mode == CaptureMode.ALL ? ParallelCapacity.capture(registration, level) : null;
@@ -108,9 +103,6 @@ final class RecipeTicketProof {
     return new Invalidation(Fence.SCRIPT, "", scriptStamp.revision(), actual == null ? -1 : actual.revision());
   }
 
-  record SmartSnapshot(BlockPos position, SmartInterfaceBlockEntity identity, SmartInterfaceBinding binding) {
-  }
-
   RecipeTicketProof(RecipeTicketProof source, List<RecipePortSnapshot> ports, long tick) {
     this(source, ports, tick, null);
   }
@@ -130,7 +122,6 @@ final class RecipeTicketProof {
     capturedTick = tick;
     this.ports = ports;
     mode = source.mode;
-    interfaces = source.interfaces;
     groups = groupKind == null ? source.groups : source.groups.stream()
         .filter(group -> group.port().resources().kind() == groupKind).toList();
     parallel = source.parallel;
@@ -238,13 +229,6 @@ final class RecipeTicketProof {
         || !owner.revalidateStructure(registration)) {
       return new Invalidation(Fence.STRUCTURE, "", structureRevision, registration.verifier.revision());
     }
-    for (var snapshot : interfaces) {
-      if (!level.hasChunkAt(snapshot.position())
-          || level.getBlockEntity(snapshot.position()) != snapshot.identity()
-          || snapshot.identity().read(owner, snapshot.binding().type()).orElse(null) != snapshot.binding()) {
-        return invalid(Fence.INTERFACE);
-      }
-    }
     if (portImageFence != null && contents.size() != portImageFence.expectedPortCount()) {
       portImageFence.reject();
       return new Invalidation(Fence.PORT_STAMP, "", portImageFence.expectedPortCount(), contents.size());
@@ -289,13 +273,6 @@ final class RecipeTicketProof {
     }
     if (registration.verifier.revision() != structureRevision || !productionCurrent(owner, level, registration)) {
       return new Invalidation(Fence.STRUCTURE, "", structureRevision, registration.verifier.revision());
-    }
-    for (var snapshot : interfaces) {
-      if (!level.hasChunkAt(snapshot.position())
-          || level.getBlockEntity(snapshot.position()) != snapshot.identity()
-          || !snapshot.identity().matchesBinding(snapshot.binding())) {
-        return invalid(Fence.INTERFACE);
-      }
     }
 
     for (var group : groups) {

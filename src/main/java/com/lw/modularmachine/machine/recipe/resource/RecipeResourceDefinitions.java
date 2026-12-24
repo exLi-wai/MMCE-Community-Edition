@@ -44,7 +44,6 @@ public final class RecipeResourceDefinitions {
       "failure_action",
       "parallelized",
       "random_seed",
-      "interface_inputs",
       "ingredient_arrays",
       "random_item_outputs",
       "triggered_resources",

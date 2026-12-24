@@ -3,8 +3,6 @@ package com.lw.modularmachine.integration.kubejs;
 import com.lw.modularmachine.integration.kubejs.lifecycle.KubeJSRecipeLifecycleHandlers;
 import com.lw.modularmachine.integration.kubejs.lifecycle.KubeJSRecipeLifecycleRegistration;
 import com.lw.modularmachine.integration.kubejs.machine.KubeJSMachineEventRegistration;
-import com.lw.modularmachine.integration.kubejs.smart.KubeJSSmartInterfaceHandlers;
-import com.lw.modularmachine.integration.kubejs.smart.KubeJSSmartInterfaceRegistration;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.RecipeCommandActions;
 import com.lw.modularmachine.machine.upgrade.UpgradeScriptHandlers;
@@ -31,14 +29,12 @@ public final class KubeJSServerHandlers {
       List<KubeJSMachineEventRegistration.Handler> machines,
       UpgradeScriptHandlers.Declarations upgrades,
       boolean upgradesValid,
-      List<KubeJSSmartInterfaceRegistration.Handler> smart,
       List<KubeJSRecipeLifecycleRegistration.Handler> recipes,
       List<KubeJSRecipeLifecycleRegistration.FailurePolicy> failures,
       List<RecipeCommandActions.Action> commands) {
     Snapshot {
       machines = List.copyOf(machines);
       upgrades = Objects.requireNonNull(upgrades);
-      smart = List.copyOf(smart);
       recipes = List.copyOf(recipes);
       failures = List.copyOf(failures);
       commands = List.copyOf(commands);
@@ -132,10 +128,6 @@ public final class KubeJSServerHandlers {
         ModularMachine.LOGGER.warn("KubeJS upgrade candidate rejected; keeping the previous catalog", failure);
       }
     }
-    installDomain(
-        "smart interface",
-        () -> KubeJSSmartInterfaceHandlers.install(snapshot.smart()),
-        () -> KubeJSSmartInterfaceHandlers.install(List.of()));
     installDomain(
         "recipe lifecycle",
         () -> KubeJSRecipeLifecycleHandlers.install(snapshot.recipes(), snapshot.failures()),

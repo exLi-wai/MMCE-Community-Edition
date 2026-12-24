@@ -2,7 +2,6 @@ package com.lw.modularmachine.machine.factory.thread;
 
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
-import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.machine.structure.StructureService;
 import java.util.ArrayList;
 import java.util.List;
@@ -272,8 +271,7 @@ public final class FactoryThreadConfiguration {
   public ConfigurationResult pastePreset(ResourceLocation expectedMachine, long expectedRevision, FactoryThreadPreset preset) {
     if (!configurationAllowed()
         || UpgradeLifecyclePublisher.isDispatchingAny()
-        || RecipeLifecyclePublisher.isDispatching()
-        || SmartInterfaceEventPublisher.isDispatching()) {
+        || RecipeLifecyclePublisher.isDispatching()) {
       return ConfigurationResult.UNAVAILABLE;
     }
     if (!host.machineId().equals(expectedMachine) || configurationRevision != expectedRevision || preset == null) {

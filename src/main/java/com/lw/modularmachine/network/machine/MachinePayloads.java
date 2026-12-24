@@ -30,8 +30,8 @@ import net.minecraft.server.level.ServerPlayer;
 
 /** Versioned, bounded controller state payloads for menus and observers. */
 public final class MachinePayloads {
-  public static final int PROTOCOL_VERSION = 5;
-  public static final int FACTORY_STATUS_VERSION = 8;
+  public static final int PROTOCOL_VERSION = 6;
+  public static final int FACTORY_STATUS_VERSION = 9;
   public static final int RESOURCE_PROTOCOL_VERSION = 4;
   public static final int MAX_SHORTAGES = 8;
   public static final int MAX_TEXT_LENGTH = 512;
@@ -369,10 +369,8 @@ public final class MachinePayloads {
       UUID runId,
       String runState,
       int progress,
-      int duration,
-      String recipeFailureMessage) {
+      int duration) {
     public FactoryStatusThread {
-      requireText(recipeFailureMessage);
       if (threadId == null
           || !RecipeExecutionOptions.validThreadName(threadId)
           || machineId == null
@@ -419,14 +417,7 @@ public final class MachinePayloads {
       int duration,
       int averageTickMicros,
       int averageSearchMicros,
-      List<Shortage> shortages,
-      String recipeFailureMessage) implements CustomPacketPayload {
-    public ControllerStatusPayload(int version, BlockPos position, ResourceLocation machineId, long definitionEpoch, String structureState, String structureFailure, String front, int roll, boolean productionAllowed, long successfulTransfers, long bindingRebuilds, String recipeStatus, String recipeId, String runState, int progress, int duration, int averageTickMicros, int averageSearchMicros, List<Shortage> shortages) {
-      this(version, position, machineId, definitionEpoch, structureState, structureFailure, front, roll,
-          productionAllowed, successfulTransfers, bindingRebuilds, recipeStatus, recipeId, runState, progress, duration,
-          averageTickMicros, averageSearchMicros, shortages, "");
-    }
-
+      List<Shortage> shortages) implements CustomPacketPayload {
     public ControllerStatusPayload {
       if (version != PROTOCOL_VERSION
           || definitionEpoch < 0
@@ -448,7 +439,6 @@ public final class MachinePayloads {
       requireText(recipeStatus);
       requireText(recipeId);
       requireText(runState);
-      requireText(recipeFailureMessage);
     }
 
     public static ControllerStatusPayload from(MachineControllerApi.Snapshot snapshot, ControllerMetrics.Snapshot performance) {
@@ -477,8 +467,7 @@ public final class MachinePayloads {
           run == null ? 0 : run.duration(),
           performance.tickMicros(),
           performance.searchMicros(),
-          shortages,
-          snapshot.recipeFailureMessage());
+          shortages);
     }
 
     @Override

@@ -49,7 +49,6 @@ final class StructureAnchor implements StructureWork {
                     || registration.valid
                         && registration.verifier.canCommit()
                         && registration.modifiers.canCommit()
-                        && registration.interfacesReady
                         && (!registration.visuals.colorsComplete() || !registration.visuals.visibilityComplete())));
   }
 }

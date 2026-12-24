@@ -80,10 +80,9 @@ public final class FactoryStatusSync {
         String id = state.threadId();
         var runs = factory.runState().view().get(id);
         var run = runs == null || runs.runs().isEmpty() ? null : runs.runs().getFirst();
-        var failure = run == null ? factory.recipeInterfaceFailure(id) : "";
         var previous = cursor < sent.size() ? sent.get(cursor) : null;
-        if (changed(previous, state, run, failure)) {
-          var row = MachineStatusSnapshots.threadStatus(state, run, failure);
+        if (changed(previous, state, run)) {
+          var row = MachineStatusSnapshots.threadStatus(state, run);
           if (previous == null) {
             sent.add(row);
           } else {
@@ -139,8 +138,7 @@ public final class FactoryStatusSync {
       } else {
         var runs = factory.runState().view().get(request.threadId());
         var run = runs == null || runs.runs().isEmpty() ? null : runs.runs().getFirst();
-        row = MachineStatusSnapshots
-            .threadStatus(state, run, run == null ? factory.recipeInterfaceFailure(request.threadId()) : "");
+        row = MachineStatusSnapshots.threadStatus(state, run);
       }
       return new FactoryThreadResultPayload(MachinePayloads.FACTORY_STATUS_VERSION, request, result, sequence, row);
     }
@@ -162,10 +160,8 @@ public final class FactoryStatusSync {
           null);
     }
 
-    private static boolean changed(FactoryStatusThread previous, FactoryThreadState state, FrozenRecipeRun run, String failure) {
-      if (previous == null
-          || previous.revision() != state.revision()
-          || !previous.recipeFailureMessage().equals(failure)) {
+    private static boolean changed(FactoryStatusThread previous, FactoryThreadState state, FrozenRecipeRun run) {
+      if (previous == null || previous.revision() != state.revision()) {
         return true;
       }
       if (run == null) {

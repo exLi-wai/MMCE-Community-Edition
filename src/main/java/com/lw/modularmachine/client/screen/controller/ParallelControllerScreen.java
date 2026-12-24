@@ -15,7 +15,7 @@ public final class ParallelControllerScreen extends MachineContainerScreen<Paral
   private ParallelControllerPayloads.Status displayed;
 
   public ParallelControllerScreen(ParallelControllerMenu menu, Inventory inventory, Component title) {
-    super(menu, inventory, title, SMART_INTERFACE_TEXTURE, 166);
+    super(menu, inventory, title, NUMERIC_INPUT_TEXTURE, 166);
   }
 
   @Override

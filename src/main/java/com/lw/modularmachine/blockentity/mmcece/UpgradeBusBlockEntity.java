@@ -21,7 +21,6 @@ import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusBinding;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
-import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.storage.TransactionalItemStackHandler;
@@ -713,8 +712,7 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
         && !rebuildingCatalog
         && !lifecycleNotification
         && !inventory.isInTransaction()
-        && !RecipeLifecyclePublisher.isDispatching()
-        && !SmartInterfaceEventPublisher.isDispatching();
+        && !RecipeLifecyclePublisher.isDispatching();
   }
 
   private void advanceOwnerBindingRevision(BlockPos position) {
@@ -785,8 +783,7 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
     requireMutationThread();
     if (lifecycleNotification
         || rebuildingCatalog
-        || level instanceof ServerLevel
-            && (RecipeLifecyclePublisher.isDispatching() || SmartInterfaceEventPublisher.isDispatching())
+        || level instanceof ServerLevel && RecipeLifecyclePublisher.isDispatching()
         || UpgradeLifecyclePublisher.isDispatchingAny()
         || !loading && (!schemaSupported() || upgradeRevision == Long.MAX_VALUE)) {
       throw new IllegalStateException("Upgrade bus inventory is read-only");
@@ -1182,8 +1179,7 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
         || rebuildingCatalog
         || inventory.isInTransaction()
         || UpgradeLifecyclePublisher.isDispatchingAny()
-        || level instanceof ServerLevel
-            && (RecipeLifecyclePublisher.isDispatching() || SmartInterfaceEventPublisher.isDispatching())) {
+        || level instanceof ServerLevel && RecipeLifecyclePublisher.isDispatching()) {
       throw new IllegalStateException("Upgrade bus load during an active transaction or callback");
     }
   }

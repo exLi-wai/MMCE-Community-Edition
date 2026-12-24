@@ -123,7 +123,7 @@ public final class ProjectionRules {
     var selected = new HashSet<>(normalized);
     var constraints = new LinkedHashMap<Integer, MachineDefinition.Rule>();
     var replacements = new HashSet<Integer>();
-    var roles = new HashMap<Integer, MachineDefinition.Part>();
+    var selectors = new HashMap<Integer, String>();
     var lastGroup = new HashMap<Integer, String>();
     var budget = new Budget();
     for (var group : definition.sourceDefinition().structureModifiers()) {
@@ -153,11 +153,9 @@ public final class ProjectionRules {
         lastGroup.put(part, group.id());
         if (group.allowReplacement()) {
           replacements.add(part);
-          var role = group.conditions().get(index);
-          var priorRole = roles.putIfAbsent(part, role);
-          if (priorRole != null
-              && (!priorRole.selector().equals(role.selector())
-                  || !priorRole.interfaceType().equals(role.interfaceType()))) {
+          var selector = group.conditions().get(index).selector();
+          var previousSelector = selectors.putIfAbsent(part, selector);
+          if (previousSelector != null && !previousSelector.equals(selector)) {
             throw failure(Failure.CONFLICT, group.id(), partId);
           }
         }

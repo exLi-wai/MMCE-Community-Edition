@@ -18,7 +18,6 @@ class RecipeCatalogRequestTest {
   void pendingStructureReleasesOnlyItsOwnDemandAndCanRequestAgain() {
     var compiler = new ModifiedRecipeCatalogCompiler(
         null,
-        null,
         Map.of(),
         List.of(),
         false,

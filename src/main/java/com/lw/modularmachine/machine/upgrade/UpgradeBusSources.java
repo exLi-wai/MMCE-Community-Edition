@@ -90,8 +90,7 @@ public final class UpgradeBusSources {
   }
 
   /**
-   * Recheck bindings without dropping deferred structure or interface
-   * notifications.
+   * Recheck bindings without dropping deferred structure notifications.
    */
   public void requestDiscovery() {
     discoveryTick = Long.MIN_VALUE;

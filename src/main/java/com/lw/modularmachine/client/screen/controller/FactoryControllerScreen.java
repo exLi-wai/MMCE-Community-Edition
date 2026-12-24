@@ -677,9 +677,6 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
     if (thread.duration() > 0 && "WAITING".equals(thread.state()) && !"NONE".equals(thread.reason())) {
       threadState = ControllerStatusFormat.factoryThreadReason(thread.reason());
     }
-    if (!thread.recipeFailureMessage().isEmpty()) {
-      threadState = Component.translatable(thread.recipeFailureMessage());
-    }
     if (menu.status().signalPaused() && thread.enabled() && thread.duration() > 0) {
       threadState = Component.translatable("menu.mmcece.controller.state.paused");
     }
@@ -697,14 +694,8 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
           FONT_COLOR,
           false);
     } else if (!"NONE".equals(thread.reason())) {
-      graphics.drawString(
-          font,
-          thread.recipeFailureMessage().isEmpty() ? ControllerStatusFormat
-              .factoryThreadReason(thread.reason()) : Component.translatable(thread.recipeFailureMessage()),
-          x,
-          y + 22,
-          FONT_COLOR,
-          false);
+      graphics
+          .drawString(font, ControllerStatusFormat.factoryThreadReason(thread.reason()), x, y + 22, FONT_COLOR, false);
     }
   }
 

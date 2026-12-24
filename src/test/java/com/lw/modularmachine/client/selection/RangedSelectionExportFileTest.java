@@ -177,7 +177,7 @@ class RangedSelectionExportFileTest {
     Path file = Files.createDirectory(gameDirectory.resolve("mmcece")).resolve("machine.json");
     Files.writeString(file, MACHINE);
     var selected = RangedSelectionExportFile.capture(gameDirectory, "machine");
-    var invalid = snapshot("{\"offset\":[0,0,0],\"block\":\"item_input\",\"interface\":\"missing\"}");
+    var invalid = snapshot("{\"offset\":[0,0,0],\"block\":\"item_input\",\"selector\":\"invalid selector!\"}");
     var failure = assertThrows(
         CompletionException.class,
         () -> RangedSelectionExportFile.merge(
@@ -186,7 +186,7 @@ class RangedSelectionExportFileTest {
             Design.defaults().orientation(),
             Runnable::run,
             Runnable::run).join());
-    assertTrue(failure.getCause().getMessage().contains("Smart interface roles"), failure::getMessage);
+    assertTrue(failure.getCause().getMessage().contains("Invalid resource selector"), failure::getMessage);
     assertEquals(MACHINE, Files.readString(file));
   }
 

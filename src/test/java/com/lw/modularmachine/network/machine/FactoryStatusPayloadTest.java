@@ -153,8 +153,7 @@ class FactoryStatusPayloadTest {
         new UUID(0, 0),
         "",
         0,
-        0,
-        "");
+        0);
     assertEquals(Integer.MAX_VALUE, thread.parallelLimit());
     assertEquals(Long.MAX_VALUE, thread.upgradeRevision());
   }
@@ -183,7 +182,6 @@ class FactoryStatusPayloadTest {
         runId,
         runState,
         progress,
-        duration,
-        "");
+        duration);
   }
 }

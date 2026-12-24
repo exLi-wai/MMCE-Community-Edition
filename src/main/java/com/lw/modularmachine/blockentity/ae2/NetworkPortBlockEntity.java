@@ -19,7 +19,6 @@ import com.lw.modularmachine.machine.network.NetworkPortSnapshot;
 import com.lw.modularmachine.machine.network.NetworkResourceSamples;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
-import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.menu.network.NetworkPortMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 import java.util.ArrayList;
@@ -240,9 +239,7 @@ public final class NetworkPortBlockEntity extends MMBaseBlockEntity implements P
   }
 
   private static boolean readOnlyCallback() {
-    return RecipeLifecyclePublisher.isDispatching()
-        || SmartInterfaceEventPublisher.isDispatching()
-        || UpgradeLifecyclePublisher.isDispatchingAny();
+    return RecipeLifecyclePublisher.isDispatching() || UpgradeLifecyclePublisher.isDispatchingAny();
   }
 
   /**

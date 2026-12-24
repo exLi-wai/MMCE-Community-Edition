@@ -1,15 +1,12 @@
 package com.lw.modularmachine.integration.kubejs.machine;
 
-import dev.latvian.mods.rhino.util.HideFromJS;
 import com.lw.modularmachine.integration.kubejs.client.KubeJSControllerClientRegistration;
-import com.lw.modularmachine.integration.kubejs.smart.KubeJSSmartInterfaceRegistration;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.controller.ControllerScriptData;
 import com.lw.modularmachine.api.controller.MachineEvents;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.api.smart.SmartInterfaceEvents;
 import com.lw.modularmachine.api.client.controller.ControllerClientEvents;
 import dev.latvian.mods.kubejs.event.KubeEvent;
 import java.util.ArrayList;
@@ -26,20 +23,6 @@ public final class KubeJSMachineRegistration implements KubeEvent {
   private final boolean clientSide;
   private final KubeJSMachineEventRegistration server = new KubeJSMachineEventRegistration();
   private final KubeJSControllerClientRegistration client = new KubeJSControllerClientRegistration();
-  private final KubeJSSmartInterfaceRegistration smart = new KubeJSSmartInterfaceRegistration();
-
-  public void onSmartInterfaceUpdate(String id, String machine, SmartInterfaceEvents.Listener callback) {
-    serverSide();
-    smart.onSmartInterfaceUpdate(id, machine, callback);
-  }
-
-  /** Internal registration snapshot; unavailable to scripts. */
-  @HideFromJS
-  public List<KubeJSSmartInterfaceRegistration.Handler> smartSnapshot() {
-    serverSide();
-    smart.seal();
-    return smart.snapshot();
-  }
 
   public KubeJSMachineRegistration(boolean clientSide) {
     this.clientSide = clientSide;

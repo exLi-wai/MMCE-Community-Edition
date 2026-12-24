@@ -3,7 +3,6 @@ package com.lw.modularmachine.machine.controller.ownership;
 import com.lw.modularmachine.api.controller.ControllerOwnership;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
-import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.Objects;
 import java.util.Optional;
@@ -67,7 +66,7 @@ public final class ControllerOwnershipService {
       message(player, "message.mmcece.placement_invalid_data");
       return false;
     }
-    if (UpgradeLifecyclePublisher.isDispatchingAny() || SmartInterfaceEventPublisher.isDispatching()) {
+    if (UpgradeLifecyclePublisher.isDispatchingAny()) {
       return false;
     }
     if (!state.permits(
@@ -116,8 +115,7 @@ public final class ControllerOwnershipService {
     if (controller.structureRemoved()
         || !level.hasChunkAt(controller.structurePosition())
         || level.getBlockEntity(controller.structurePosition()) != controller
-        || UpgradeLifecyclePublisher.isDispatchingAny()
-        || SmartInterfaceEventPublisher.isDispatching()) {
+        || UpgradeLifecyclePublisher.isDispatchingAny()) {
       throw new IllegalStateException("Controller ownership initialized outside a live placement");
     }
   }

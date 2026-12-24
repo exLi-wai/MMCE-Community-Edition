@@ -6,7 +6,6 @@ import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.block.PortBlock;
 import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
-import com.lw.modularmachine.block.mmcece.SmartInterfaceBlock;
 import com.lw.modularmachine.block.mmcece.UpgradeBusBlock;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.level.block.Block;
@@ -23,7 +22,6 @@ public enum MachineComponentType implements StringRepresentable {
   ENERGY_HATCH("energy_hatch"),
   PARALLEL_CONTROLLER("parallel_controller"),
   UPGRADE_BUS("upgrade_bus"),
-  SMART_INTERFACE("smart_interface"),
   CHEMICAL_HATCH("chemical_hatch");
 
   private final String name;
@@ -70,6 +68,6 @@ public enum MachineComponentType implements StringRepresentable {
       return UPGRADE_BUS;
     }
 
-    return block instanceof SmartInterfaceBlock ? SMART_INTERFACE : null;
+    return null;
   }
 }

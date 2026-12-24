@@ -20,7 +20,6 @@ import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.api.recipe.TriggeredResourceData;
-import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemStackSnapshots;
 import com.lw.modularmachine.machine.recipe.RecipeDeclarationSnapshots;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
@@ -142,7 +141,6 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
   private int priority;
   private boolean prioritySpecified;
   private final List<RecipeModifier> modifiers = new ArrayList<>();
-  private final List<SmartNumberRequirement> interfaceInputs = new ArrayList<>();
   private final List<FluidRequirement> fluidInputs = new ArrayList<>(), fluidOutputs = new ArrayList<>();
   private final List<FluidRequirement> fluidPerTickInputs = new ArrayList<>(), fluidPerTickOutputs = new ArrayList<>();
   private final List<ChemicalRequirement> chemicalInputs = new ArrayList<>(), chemicalOutputs = new ArrayList<>(),
@@ -467,24 +465,6 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
 
       return this;
     }, values);
-  }
-
-  public KubeJSRecipeAdapterBuilder addSmartInterfaceDataInput(String type, Number minimum, Number maximum) {
-    return edit(() -> {
-      try {
-        interfaceInputs.add(new SmartNumberRequirement(type, minimum.doubleValue(), maximum.doubleValue()));
-      } catch (IllegalArgumentException | ArithmeticException invalid) {
-        throw owner.reject("Invalid recipe adapter smart interface requirement: " + invalid.getMessage());
-      }
-      clearNativeResourceRow();
-      last = LastRequirement.NONE;
-
-      return this;
-    }, type, minimum, maximum);
-  }
-
-  public KubeJSRecipeAdapterBuilder addSmartInterfaceDataInput(String type, Number value) {
-    return edit(() -> addSmartInterfaceDataInput(type, value, value), type, value);
   }
 
   public KubeJSRecipeAdapterBuilder addFluidInput(FluidStack fluid) {
@@ -1612,7 +1592,6 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
           .captureGroups(new IngredientArrayData(ingredientArrays, randomItemOutputs), registries());
       var customization = new RecipeAdapterCustomization(
           modifiers,
-          interfaceInputs,
           fluidInputs,
           fluidOutputs,
           Optional.empty(),

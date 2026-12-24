@@ -67,19 +67,12 @@ public final class PartOverrides {
       }
     }
     if (edit.changeSelector()) {
-      setOrRemove(result, "selector", edit.selector());
-    }
-    if (edit.changeInterface()) {
-      setOrRemove(result, "interface", edit.interfaceType());
+      if (edit.selector().isEmpty()) {
+        result.remove("selector");
+      } else {
+        result.addProperty("selector", edit.selector());
+      }
     }
     return result;
-  }
-
-  private static void setOrRemove(JsonObject target, String key, String value) {
-    if (value.isEmpty()) {
-      target.remove(key);
-    } else {
-      target.addProperty(key, value);
-    }
   }
 }

@@ -273,13 +273,8 @@ final class RangedSelectionPreviewCompiler {
   private void part(List<Part> target, List<JsonObject> exported, Settings defaults, BlockPos world, BlockPos offset, BlockState state) {
     var edit = design.partEdits().get(world);
     var original = declaration(state);
-    if (defaults != null) {
-      if (!defaults.selector().isEmpty()) {
-        original.addProperty("selector", defaults.selector());
-      }
-      if (!defaults.interfaceType().isEmpty()) {
-        original.addProperty("interface", defaults.interfaceType());
-      }
+    if (defaults != null && !defaults.selector().isEmpty()) {
+      original.addProperty("selector", defaults.selector());
     }
     var declaration = edit == null ? original : PartOverrides.apply(original, edit);
     declaration.add("offset", RangedSelectionExportSnapshot.coordinates(offset));

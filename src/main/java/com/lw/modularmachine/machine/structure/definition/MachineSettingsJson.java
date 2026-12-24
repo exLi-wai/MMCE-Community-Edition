@@ -6,7 +6,6 @@ import com.google.gson.JsonElement;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
-import com.lw.modularmachine.machine.smart.SmartInterfaceType;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,17 +37,6 @@ final class MachineSettingsJson {
     if (extraLimit >= 0 && (long) preset.cores().size() + extraLimit > Integer.MAX_VALUE)
       throw error(path + ".factory.maximum_threads", "Factory thread limit must fit a non-negative int");
 
-    var types = new LinkedHashMap<String, SmartInterfaceType>();
-    if (root.has("interfaces")) {
-      int index = 0;
-      for (var value : array(root.get("interfaces"), path + ".interfaces")) {
-        String location = path + ".interfaces[" + (index++) + "]";
-        var type = interfaceType(object(value, location), location);
-        if (types.putIfAbsent(type.id(), type) != null)
-          throw error(location, "Duplicate interface type " + type.id());
-      }
-    }
-    types.putAll(script.interfaces());
     var action = root.has("failure_action") ? RecipeFailureAction
         .parse(string(root.get("failure_action"), path + ".failure_action")) : null;
     return new MachineSettings(
@@ -58,7 +46,6 @@ final class MachineSettingsJson {
         total,
         preset,
         script.modifiers(),
-        types,
         pick(script.requiresBlueprint(), flag(root, "requires_blueprint", path, false)),
         pick(script.failureAction(), action),
         pick(script.prefix(), text(root, "prefix", path, "")),
@@ -158,47 +145,5 @@ final class MachineSettingsJson {
     if (!RecipeExecutionOptions.validRecipeId(id))
       throw error(path, "Invalid recipe ID or network length exceeded for thread " + thread);
     return id;
-  }
-
-  private static SmartInterfaceType interfaceType(JsonObject root, String path) {
-    fields(
-        root,
-        path,
-        "id",
-        "default",
-        "min",
-        "max",
-        "header",
-        "value_label",
-        "footer",
-        "priority",
-        "not_equal_message",
-        "jei_tooltip",
-        "jei_tooltip_args");
-    return new SmartInterfaceType(
-        string(root.get("id"), path + ".id"),
-        decimal(root, "default", path, 0),
-        decimal(root, "min", path, -Double.MAX_VALUE),
-        decimal(root, "max", path, Double.MAX_VALUE),
-        text(root, "header", path, ""),
-        text(root, "value_label", path, ""),
-        text(root, "footer", path, ""),
-        pick(number(root, "priority", path, Integer.MIN_VALUE), 0),
-        text(root, "not_equal_message", path, ""),
-        text(root, "jei_tooltip", path, ""),
-        pick(number(root, "jei_tooltip_args", path, 0), 2));
-  }
-
-  private static double decimal(JsonObject root, String name, String path, double fallback) {
-    if (!root.has(name))
-      return fallback;
-    var source = root.get(name);
-    if (!source.isJsonPrimitive() || !source.getAsJsonPrimitive().isNumber())
-      throw error(path + "." + name, "Expected finite number");
-    var exact = source.getAsBigDecimal();
-    double value = exact.doubleValue();
-    if (!Double.isFinite(value) || value == 0 && exact.signum() != 0)
-      throw error(path + "." + name, "Number overflow or underflow");
-    return value;
   }
 }

@@ -305,7 +305,6 @@ public final class MachineVisibilityClient {
     }
     MachineRegistries.PARALLEL_CONTROLLERS.values().forEach(holder -> ids.add(holder.getId()));
     MachineRegistries.UPGRADE_BUSES.values().forEach(holder -> ids.add(holder.getId()));
-    ids.add(MachineRegistries.SMART_INTERFACE.getId());
     componentModels = Set.copyOf(ids);
   }
 

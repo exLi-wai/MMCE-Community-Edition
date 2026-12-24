@@ -14,7 +14,6 @@ import com.lw.modularmachine.menu.controller.FactoryControllerMenu;
 import com.lw.modularmachine.menu.port.GroupInputMenu;
 import com.lw.modularmachine.menu.controller.MachineControllerMenu;
 import com.lw.modularmachine.menu.controller.ParallelControllerMenu;
-import com.lw.modularmachine.menu.smart.SmartInterfaceMenu;
 import com.lw.modularmachine.network.machine.ControllerGuiDataPayloads;
 import com.lw.modularmachine.network.port.GroupInputPayloads;
 import com.lw.modularmachine.network.appearance.MachineColorPayloads;
@@ -26,7 +25,6 @@ import com.lw.modularmachine.network.machine.ParallelControllerPayloads;
 import com.lw.modularmachine.network.port.PatternProviderPayloads;
 import com.lw.modularmachine.network.assembly.ProjectionPayloads;
 import com.lw.modularmachine.network.selection.RangedSelectionExportPayloads;
-import com.lw.modularmachine.network.smart.SmartInterfacePayloads;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
 import net.minecraft.client.Minecraft;
 
@@ -68,12 +66,6 @@ public final class ClientPayloadReceivers {
     GroupInputPayloads.setClientReceiver(payload -> {
       var player = Minecraft.getInstance().player;
       if (player != null && player.containerMenu instanceof GroupInputMenu menu) {
-        menu.acceptStatus(payload);
-      }
-    });
-    SmartInterfacePayloads.setClientReceiver(payload -> {
-      var player = Minecraft.getInstance().player;
-      if (player != null && player.containerMenu instanceof SmartInterfaceMenu menu) {
         menu.acceptStatus(payload);
       }
     });

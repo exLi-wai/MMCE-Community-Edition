@@ -1,36 +1,26 @@
 package com.lw.modularmachine.api.upgrade;
 
 import com.lw.modularmachine.api.controller.MachineEvents;
-import com.lw.modularmachine.api.smart.SmartInterfaceEvents;
 import com.lw.modularmachine.machine.upgrade.UpgradeNotificationPublisher;
 import java.util.Objects;
-import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Read-only machine and interface notifications, once per active installed
- * upgrade source.
+ * Read-only machine notifications, once per active installed upgrade source.
  */
 public final class UpgradeNotifications {
   public enum Type {
     MACHINE_PRE_TICK,
     MACHINE_POST_TICK,
     STRUCTURE_FORMED,
-    STRUCTURE_UPDATE,
-    SMART_INTERFACE_UPDATE
+    STRUCTURE_UPDATE
   }
 
-  public record Context(
-      Type type,
-      Optional<MachineEvents.Context> machineEvent,
-      Optional<SmartInterfaceEvents.Context> smartInterfaceEvent) {
+  public record Context(Type type, MachineEvents.Context machineEvent) {
     public Context {
       Objects.requireNonNull(type, "type");
       Objects.requireNonNull(machineEvent, "machineEvent");
-      Objects.requireNonNull(smartInterfaceEvent, "smartInterfaceEvent");
-      if (machineEvent.isPresent() == smartInterfaceEvent.isPresent()
-          || (type == Type.SMART_INTERFACE_UPDATE) != smartInterfaceEvent.isPresent()
-          || machineEvent.isPresent() && !machineEvent.orElseThrow().type().name().equals(type.name())) {
+      if (!machineEvent.type().name().equals(type.name())) {
         throw new IllegalArgumentException("Invalid upgrade notification context");
       }
     }

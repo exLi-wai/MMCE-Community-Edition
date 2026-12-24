@@ -29,7 +29,7 @@ record StructureModifierJson(String path, String id, JsonArray parts, JsonObject
         for (int i = 0; i < conditions.size(); i++) {
           String position = at + ".parts[" + i + "]";
           var part = object(conditions.get(i), position);
-          fields(part, position, "part_id", "block", "properties", "properties_space", "selector", "interface");
+          fields(part, position, "part_id", "block", "properties", "properties_space", "selector");
           string(part.get("part_id"), position + ".part_id");
           if (!part.has("block")) {
             throw error(position + ".block", "Expected a block or list of alternatives");
@@ -54,7 +54,6 @@ record StructureModifierJson(String path, String id, JsonArray parts, JsonObject
             "z",
             "elements",
             "selector",
-            "interface",
             "description",
             "modifier",
             "modifiers",
@@ -72,10 +71,8 @@ record StructureModifierJson(String path, String id, JsonArray parts, JsonObject
         var part = new JsonObject();
         part.add("offset", offset);
         part.add("block", group.get("elements"));
-        for (String role : List.of("selector", "interface")) {
-          if (group.has(role)) {
-            part.add(role, group.get(role));
-          }
+        if (group.has("selector")) {
+          part.add("selector", group.get("selector"));
         }
         var conditions = new JsonArray();
         conditions.add(part);
@@ -133,7 +130,8 @@ record StructureModifierJson(String path, String id, JsonArray parts, JsonObject
     }
     boolean affectChance = rule.has(chance) && MachineDefinitionParser.bool(rule.get(chance), at + "." + chance);
     try {
-      var operation = legacy ? legacyOperation(rule, at) : RecipeModifier.Operation.parse(string(rule.get("operation"), at + ".operation"));
+      var operation = legacy ? legacyOperation(rule, at) : RecipeModifier.Operation
+          .parse(string(rule.get("operation"), at + ".operation"));
       return new RecipeModifier(
           RecipeModifier.Target.parse(target),
           RecipeModifier.Io.parse(io),

@@ -99,6 +99,6 @@ class RangedSelectionAppendGeometryTest {
   }
 
   private static Settings settings(boolean customOrigin, BlockPos origin) {
-    return new Settings("", 1, 2, Direction.SOUTH, 0, false, BlockPos.ZERO, customOrigin, origin, 1, "", "");
+    return new Settings("", 1, 2, Direction.SOUTH, 0, false, BlockPos.ZERO, customOrigin, origin, 1, "");
   }
 }

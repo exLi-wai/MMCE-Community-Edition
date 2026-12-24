@@ -48,7 +48,8 @@ public final class MachineRecipeFixtures {
   }
 
   private static MachineRecipeBuilder recipe(String name, String machine, int ticks) {
-    return MachineRecipeBuilder.create(ResourceLocation.parse("mmcece:mmcece/" + name), ResourceLocation.parse("mmcece:" + machine), ticks);
+    return MachineRecipeBuilder
+        .create(ResourceLocation.parse("mmcece:mmcece/" + name), ResourceLocation.parse("mmcece:" + machine), ticks);
   }
 
   @SubscribeEvent
@@ -741,7 +742,6 @@ public final class MachineRecipeFixtures {
             source.failureAction(),
             source.parallelized(),
             source.randomSeed(),
-            source.interfaceInputs(),
             source.selectors(),
             source.executionOptions(),
             source.scriptOptions(),

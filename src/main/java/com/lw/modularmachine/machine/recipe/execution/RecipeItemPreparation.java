@@ -33,8 +33,7 @@ public final class RecipeItemPreparation {
         candidate.id(),
         candidate.priority(),
         candidate.inputs(),
-        List.of(),
-        candidate.interfaceInputs()) : candidate;
+        List.of()) : candidate;
   }
 
   public static boolean hasInputChecker(MachineRecipe recipe) {

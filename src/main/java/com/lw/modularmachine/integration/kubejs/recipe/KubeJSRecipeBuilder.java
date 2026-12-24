@@ -32,7 +32,6 @@ import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
-import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemStackSnapshots;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import dev.latvian.mods.kubejs.recipe.RecipesKubeEvent;
@@ -135,7 +134,6 @@ public final class KubeJSRecipeBuilder {
         fluidPerTickInputs = new ArrayList<>(), fluidPerTickOutputs = new ArrayList<>();
     private final List<ChemicalRow> chemicalInputs = new ArrayList<>(), chemicalOutputs = new ArrayList<>(),
         chemicalPerTick = new ArrayList<>(), chemicalPerTickOutputs = new ArrayList<>();
-    private final List<SmartNumberRequirement> interfaceInputs = new ArrayList<>();
     private final List<RecipeModifier> modifiers = new ArrayList<>();
     private final List<String> tooltips = new ArrayList<>();
     private final List<RecipeDeclaredObservers.Handler> lifecycleHandlers = new ArrayList<>();
@@ -755,24 +753,6 @@ public final class KubeJSRecipeBuilder {
         parallelized = enabled;
         return this;
       });
-    }
-
-    public RecipeBuilder addSmartInterfaceDataInput(String type, Number minimum, Number maximum) {
-      return edit(() -> {
-        interfaceInputs.add(
-            new SmartNumberRequirement(
-                type,
-                Objects.requireNonNull(minimum, "minimum").doubleValue(),
-                Objects.requireNonNull(maximum, "maximum").doubleValue()));
-        clearNativeResourceRow();
-        last = LastRequirement.NONE;
-        lastItem = null;
-        return this;
-      }, type, minimum, maximum);
-    }
-
-    public RecipeBuilder addSmartInterfaceDataInput(String type, Number value) {
-      return edit(() -> addSmartInterfaceDataInput(type, value, value), type, value);
     }
 
     public RecipeBuilder addModifier(RecipeModifier modifier) {
@@ -1441,7 +1421,6 @@ public final class KubeJSRecipeBuilder {
           Optional.ofNullable(failureAction),
           Optional.ofNullable(parallelized),
           randomSeed,
-          interfaceInputs,
           new RecipeSelectors(
               fluidInputSelector,
               fluidOutputSelector,

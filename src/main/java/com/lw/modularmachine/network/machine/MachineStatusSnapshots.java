@@ -53,7 +53,7 @@ final class MachineStatusSnapshots {
         threads);
   }
 
-  static FactoryStatusThread threadStatus(FactoryThreadState state, FrozenRecipeRun run, String recipeFailureMessage) {
+  static FactoryStatusThread threadStatus(FactoryThreadState state, FrozenRecipeRun run) {
     // A previously saved, unencodable lock must remain visible and unlockable.
     boolean invalidLock = state.lockedRecipe() != null && !RecipeExecutionOptions.validRecipeId(state.lockedRecipe());
     return new FactoryStatusThread(
@@ -75,8 +75,7 @@ final class MachineStatusSnapshots {
         run == null ? new UUID(0, 0) : run.runId(),
         run == null ? "" : run.state().name(),
         run == null ? 0 : run.progress(),
-        run == null ? 0 : run.duration(),
-        recipeFailureMessage);
+        run == null ? 0 : run.duration());
   }
 
   static ResourcePortStatusPayload resourceStatus(MachinePortBlockEntity port) {

@@ -150,36 +150,6 @@ public final class FunctionalReplacementGameTests {
     return result.roles();
   }
 
-  @GameTest(template = "empty16")
-  public static void explicitTypesAreUniqueAcrossDynamicAndFixedPositions(GameTestHelper helper) {
-    var id = ResourceLocation.parse("mmcece:test_interface_positions");
-    var json = JsonParser
-        .parseString(
-            """
-                {"interfaces":[{"id":"dial"}],
-                 "parts":[{"part_id":"slot","offset":[1,0,0],"block":"minecraft:stone"}],
-                 "structure_modifiers":[
-                   {"id":"one","parts":[{"part_id":"slot","block":"mmcece:smart_interface","interface":"dial"}],"modifiers":[]},
-                   {"id":"two","parts":[{"part_id":"slot","block":"mmcece:smart_interface","interface":"dial"}],"modifiers":[]}],
-                 "dynamic_patterns":[{"id":"line","maximum":1,"start_offset":[2,0,0],"step":[1,0,0],
-                   "parts":[{"part_id":"slot","offset":[0,0,0],"block":"mmcece:smart_interface","interface":"dial"}]}]}
-                """)
-        .getAsJsonObject();
-    try {
-      MachineDefinitionParser.parse(id, json);
-      helper.fail("A local dynamic ID concealed a duplicate explicit type during loading");
-    } catch (IllegalArgumentException expected) {
-      helper.assertTrue(expected.getMessage().contains("dial"), "Unexpected validation failure: " + expected);
-    }
-    var line = json.getAsJsonArray("dynamic_patterns").get(0).getAsJsonObject();
-    line.getAsJsonArray("parts").get(0).getAsJsonObject().addProperty("interface", "*");
-    var valid = MachineDefinitionParser.parse(id, json).resolveDynamic(Map.of("line", 1));
-    helper.assertTrue(
-        valid.parts().size() == 2 && valid.structureModifiers().size() == 2,
-        "An automatic dynamic interface or same-position replacement was lost");
-    helper.succeed();
-  }
-
   @GameTest(template = "empty16", timeoutTicks = 300)
   public static void componentsFollowCompleteGroups(GameTestHelper helper) {
     var level = helper.getLevel();
@@ -231,18 +201,10 @@ public final class FunctionalReplacementGameTests {
       helper.assertTrue(
           active.componentPositions(environment).equals(List.of(pos)),
           "Missing or duplicated environment hatch");
-    }).thenExecute(() -> level.setBlockAndUpdate(pos, MachineRegistries.SMART_INTERFACE.get().defaultBlockState()))
-        .thenWaitUntil(() -> {
-          var active = ticket(helper, controller);
-          helper.assertTrue(active.componentPositions(environment).isEmpty(), "Stale environment hatch");
-          helper.assertTrue(controller.registration().interfaceType(0).equals("dial"), "Missing smart binding");
-        }).thenExecute(() -> level.setBlockAndUpdate(pos, shell)).thenWaitUntil(() -> {
-          ticket(helper, controller);
-          helper.assertTrue(
-              controller.registration().interfaceParts().length == 0
-                  && controller.registration().interfaceType(0).isEmpty(),
-              "Stale smart binding");
-        }).thenSucceed();
+    }).thenExecute(() -> level.setBlockAndUpdate(pos, shell)).thenWaitUntil(() -> {
+      helper
+          .assertTrue(ticket(helper, controller).componentPositions(environment).isEmpty(), "Stale environment hatch");
+    }).thenSucceed();
   }
 
   @GameTest(template = "empty16", timeoutTicks = 300)

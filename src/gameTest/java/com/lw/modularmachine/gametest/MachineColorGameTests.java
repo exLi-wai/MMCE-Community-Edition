@@ -8,7 +8,6 @@ import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlo
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.component.HatchTier;
@@ -85,14 +84,9 @@ public final class MachineColorGameTests {
         MachineRegistries.UPGRADE_BUSES.get("upgrade_bus_normal").get().defaultBlockState());
     var upgrade = (UpgradeBusBlockEntity) level.getBlockEntity(upgradePos);
     upgrade.setMachineColor(0x38A6D2);
-    var smartPos = position.west();
-    level.setBlockAndUpdate(smartPos, MachineRegistries.SMART_INTERFACE.get().defaultBlockState());
-    var smart = (SmartInterfaceBlockEntity) level.getBlockEntity(smartPos);
-    smart.setMachineColor(0x38A6D2);
 
     helper.assertTrue(
-        restoredColor(upgrade, upgradePos, level.getBlockState(upgradePos), level)
-            && restoredColor(smart, smartPos, level.getBlockState(smartPos), level),
+        restoredColor(upgrade, upgradePos, level.getBlockState(upgradePos), level),
         "A tinted machine component lost its color during save/load");
     for (var tier : ParallelControllerTier.values()) {
       var state = MachineRegistries.PARALLEL_CONTROLLERS.get("parallel_controller_" + tier.path()).get()

@@ -49,7 +49,6 @@ public final class MachineRecipeCopiesGameTests {
   private static RecipeAdapterCustomization edits(List<RecipeModifier> rules, List<FluidRequirement> inputs, List<FluidRequirement> outputs) {
     return new RecipeAdapterCustomization(
         rules,
-        List.of(),
         inputs,
         outputs,
         Optional.empty(),
@@ -75,7 +74,6 @@ public final class MachineRecipeCopiesGameTests {
     var fluid = new FluidStack(Fluids.WATER, 25);
     fluid.set(DataComponents.CUSTOM_NAME, Component.literal("water"));
     var extra = new RecipeAdapterCustomization(
-        List.of(),
         List.of(),
         List.of(),
         List.of(new FluidRequirement(fluid, 1)),

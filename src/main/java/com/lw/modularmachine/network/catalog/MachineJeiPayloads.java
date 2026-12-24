@@ -1,7 +1,6 @@
 package com.lw.modularmachine.network.catalog;
 
 import com.lw.modularmachine.api.DefinitionNames;
-import com.lw.modularmachine.network.smart.SmartInterfacePayloads;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -31,7 +30,6 @@ import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import com.lw.modularmachine.api.client.preview.PreviewBlockData;
-import com.lw.modularmachine.machine.smart.SmartInterfaceType;
 import com.lw.modularmachine.machine.structure.definition.StructureModifierDefinition;
 import java.util.Collections;
 import java.util.HashMap;
@@ -108,7 +106,6 @@ public final class MachineJeiPayloads {
       ResourceLocation machine,
       String translation,
       String prefix,
-      List<SmartInterfaceType> interfaces,
       List<ModifierDisplay> modifiers,
       int color,
       int start,
@@ -117,20 +114,18 @@ public final class MachineJeiPayloads {
       List<Segment> segments,
       List<Part> parts) implements CustomPacketPayload {
     public Snapshot(long epoch, int machines, ResourceLocation machine, String translation, int color, int start, int total, int fixed, List<Segment> segments, List<Part> parts) {
-      this(epoch, machines, machine, translation, "", List.of(), List.of(), color, start, total, fixed, segments,
-          parts);
+      this(epoch, machines, machine, translation, "", List.of(), color, start, total, fixed, segments, parts);
     }
 
     public Snapshot {
       MachineDefinition.requireTranslationKey(machine, translation);
       parts = List.copyOf(parts);
       segments = List.copyOf(segments);
-      interfaces = List.copyOf(interfaces);
       modifiers = List.copyOf(modifiers);
       if (epoch < 0
           || machines < 0
           || prefix.length() > 512
-          || start != 0 && (!modifiers.isEmpty() || !interfaces.isEmpty())
+          || start != 0 && !modifiers.isEmpty()
           || color < 0
           || color > 0xFFFFFF
           || start < -2
@@ -167,7 +162,7 @@ public final class MachineJeiPayloads {
       .of(MachineJeiPayloads::write, MachineJeiPayloads::read);
 
   public static void register(RegisterPayloadHandlersEvent event) {
-    event.registrar("8")
+    event.registrar("9")
         .playToClient(TYPE, CODEC, (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)));
   }
   private static void write(RegistryFriendlyByteBuf buffer, Snapshot value) {
@@ -176,10 +171,6 @@ public final class MachineJeiPayloads {
     buffer.writeResourceLocation(value.machine());
     buffer.writeUtf(value.translation(), MachineDefinition.MAX_TRANSLATION_KEY_LENGTH);
     buffer.writeUtf(value.prefix(), 512);
-    buffer.writeVarInt(value.interfaces().size());
-    for (var type : value.interfaces()) {
-      SmartInterfacePayloads.writeType(buffer, type);
-    }
     buffer.writeVarInt(value.modifiers().size());
     for (var modifier : value.modifiers()) {
       buffer.writeUtf(modifier.id(), 64);
@@ -227,14 +218,6 @@ public final class MachineJeiPayloads {
           invalid);
     }
     String prefix = buffer.readUtf(512);
-    int interfaceCount = buffer.readVarInt();
-    if (interfaceCount < 0 || interfaceCount > buffer.readableBytes()) {
-      throw new IllegalArgumentException("Too many preview smart interface types");
-    }
-    var interfaces = new ArrayList<SmartInterfaceType>();
-    for (int index = 0; index < interfaceCount; index++) {
-      interfaces.add(SmartInterfacePayloads.readType(buffer));
-    }
     int modifierCount = buffer.readVarInt();
     if (modifierCount < 0 || modifierCount > buffer.readableBytes()) {
       throw new IllegalArgumentException("Invalid count of structure modifier presentations");
@@ -295,7 +278,6 @@ public final class MachineJeiPayloads {
         machine,
         translation,
         prefix,
-        interfaces,
         modifiers,
         color,
         start,
@@ -359,8 +341,6 @@ public final class MachineJeiPayloads {
                 definition.id(),
                 definition.translationKey(),
                 definition.prefix(),
-                start == 0 ? definition.interfaceTypes().values().stream()
-                    .sorted(Comparator.comparing(SmartInterfaceType::id)).toList() : List.of(),
                 start == 0 ? definition.structureModifiers().stream()
                     .map(group -> new ModifierDisplay(group.id(), group.display())).toList() : List.of(),
                 definition.color(),

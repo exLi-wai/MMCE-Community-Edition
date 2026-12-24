@@ -12,7 +12,6 @@ import com.lw.modularmachine.network.port.GroupInputPayloads;
 import com.lw.modularmachine.network.port.NetworkPortPayloads;
 import com.lw.modularmachine.network.port.PatternProviderPayloads;
 import com.lw.modularmachine.network.selection.RangedSelectionExportPayloads;
-import com.lw.modularmachine.network.smart.SmartInterfacePayloads;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
 import net.neoforged.bus.api.IEventBus;
 
@@ -27,7 +26,6 @@ public final class MachinePayloadRegistration {
     modEventBus.addListener(MachinePayloads::register);
     modEventBus.addListener(ControllerGuiDataPayloads::register);
     modEventBus.addListener(UpgradeBusPayloads::register);
-    modEventBus.addListener(SmartInterfacePayloads::register);
     modEventBus.addListener(MachineJeiPayloads::register);
     modEventBus.addListener(MachineColorPayloads::register);
     modEventBus.addListener(MachineVisibilityPayloads::register);

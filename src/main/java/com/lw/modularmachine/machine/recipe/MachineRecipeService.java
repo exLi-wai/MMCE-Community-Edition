@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.recipe;
 
-import java.util.stream.Stream;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
 import com.lw.modularmachine.machine.recipe.execution.TickOutputWork;
@@ -14,7 +13,6 @@ import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBloc
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
-import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset.LockStatus;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
@@ -199,22 +197,6 @@ public final class MachineRecipeService {
     return contextCatalog(published, owner, base, List.of(), false, request);
   }
 
-  static void validatePorts(ResourceLocation id, MachineRecipe recipe, MachineDefinition machine) {
-    for (var requirement : recipe.interfaceInputs()) {
-      if (!machine.interfaceTypes().containsKey(requirement.type())
-          || Stream
-              .concat(
-                  machine.declarationParts().stream(),
-                  machine.structureModifiers().stream().filter(group -> group.allowReplacement())
-                      .flatMap(group -> group.conditions().stream()))
-              .noneMatch(part -> part.automaticInterface() || part.interfaceType().equals(requirement.type()))) {
-        throw new IllegalArgumentException(id + ": Missing declared smart interface type/part " + requirement.type());
-      }
-    }
-    // Resource roles/selectors are runtime requirements. A valid recipe may be
-    // registered before its machine has the required physical resource parts.
-  }
-
   public static Optional<RecipeCatalog> catalogForFactory(FactoryControllerBlockEntity factory, String threadId, RecipeCatalog base) {
     return catalogForFactory(factory, threadId, base, null);
   }
@@ -250,14 +232,7 @@ public final class MachineRecipeService {
     if (rules.isEmpty() && !published.durationMultiplier && published.defaults.equals(published.prepared.defaults())) {
       return Optional.of(base);
     }
-    return published.modified.lookup(
-        base,
-        StructureService.definition(owner.structureMachineId()),
-        rules,
-        level.getGameTime(),
-        level.registryAccess(),
-        reportFailure,
-        request);
+    return published.modified.lookup(base, rules, level.getGameTime(), level.registryAccess(), reportFailure, request);
   }
 
   public static Optional<MachineRecipe> definition(MinecraftServer server, ResourceLocation id) {

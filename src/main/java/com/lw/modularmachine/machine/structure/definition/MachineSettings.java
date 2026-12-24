@@ -3,9 +3,7 @@ package com.lw.modularmachine.machine.structure.definition;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
-import com.lw.modularmachine.machine.smart.SmartInterfaceType;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Internal immutable machine settings. Missing overrides resolve against the
@@ -18,14 +16,12 @@ public record MachineSettings(
     Integer threadLimit,
     FactoryThreadPreset factory,
     List<RecipeModifier> modifiers,
-    Map<String, SmartInterfaceType> interfaces,
     boolean requiresBlueprint,
     RecipeFailureAction failureAction,
     String prefix,
     int energyTransfer) {
   public MachineSettings {
     modifiers = List.copyOf(modifiers);
-    interfaces = Map.copyOf(interfaces);
     if (energyTransfer < 0 || threadLimit != null && (threadLimit < 0 || factory.maximumExtraThreads() >= 0)) {
       throw new IllegalArgumentException("Invalid energy transfer or conflicting thread limits");
     }
@@ -44,7 +40,6 @@ public record MachineSettings(
       boolean clearThreads,
       List<FactoryThreadPreset.Thread> threads,
       List<RecipeModifier> modifiers,
-      Map<String, SmartInterfaceType> interfaces,
       Boolean requiresBlueprint,
       RecipeFailureAction failureAction,
       String prefix,
@@ -58,7 +53,6 @@ public record MachineSettings(
         false,
         List.of(),
         List.of(),
-        Map.of(),
         null,
         null,
         null,
@@ -66,7 +60,6 @@ public record MachineSettings(
     public Overrides {
       threads = List.copyOf(threads);
       modifiers = List.copyOf(modifiers);
-      interfaces = Map.copyOf(interfaces);
     }
   }
 

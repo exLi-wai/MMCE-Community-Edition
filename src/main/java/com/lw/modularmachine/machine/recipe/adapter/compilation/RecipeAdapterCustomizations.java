@@ -198,7 +198,6 @@ final class RecipeAdapterCustomizations {
         settings.failureAction().or(source::failureAction),
         settings.parallelized().or(source::parallelized),
         source.randomSeed(),
-        append(source.interfaceInputs(), settings.interfaceInputs()),
         selectors,
         new RecipeExecutionOptions(
             settings.threadName().orElse(execution.threadName()),

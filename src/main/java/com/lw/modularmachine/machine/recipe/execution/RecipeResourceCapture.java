@@ -7,7 +7,6 @@ import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBloc
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.blockentity.mmcece.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -24,7 +23,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
-import com.lw.modularmachine.machine.recipe.execution.RecipeTicketProof.SmartSnapshot;
 
 /**
  * Main-thread physical capture and pattern views; final ticket validation
@@ -128,7 +126,6 @@ final class RecipeResourceCapture {
       portImageFence.beginValidation();
     }
     var ports = new ArrayList<RecipePortSnapshot>();
-    var interfaces = new ArrayList<SmartSnapshot>();
     var groups = new ArrayList<RecipeTicketProof.GroupStamp>();
     var positions = new HashSet<BlockPos>();
     var roles = registration.roles();
@@ -139,18 +136,6 @@ final class RecipeResourceCapture {
     };
     for (int index : indices) {
       var part = roles.part(index);
-      if (mode == CaptureMode.ALL && !part.interfaceType().isEmpty()) {
-        var position = registration.pattern.position(index);
-        if (!level.hasChunkAt(position)
-            || !(level.getBlockEntity(position) instanceof SmartInterfaceBlockEntity smart)) {
-          return Optional.empty();
-        }
-        var binding = smart.read(owner, registration.interfaceType(index)).orElse(null);
-        if (binding == null) {
-          return Optional.empty();
-        }
-        interfaces.add(new SmartSnapshot(position, smart, binding));
-      }
       if (part.rule().port() == null) {
         continue;
       }
@@ -193,16 +178,7 @@ final class RecipeResourceCapture {
       return Optional.empty();
     }
     ports.sort(Comparator.comparing(RecipePortSnapshot::logicalPartId).thenComparingInt(RecipePortSnapshot::tankIndex));
-    var proof = new RecipeTicketProof(
-        owner,
-        level,
-        registration,
-        ports,
-        mode,
-        interfaces,
-        groups,
-        sources,
-        includeScriptData);
+    var proof = new RecipeTicketProof(owner, level, registration, ports, mode, groups, sources, includeScriptData);
     var ticket = new RecipeExecutionTicket(proof, required);
     if (!ticket.matchesLive(portImageFence)) {
       return Optional.empty();

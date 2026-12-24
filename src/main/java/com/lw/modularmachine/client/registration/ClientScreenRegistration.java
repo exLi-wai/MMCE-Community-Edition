@@ -9,7 +9,6 @@ import com.lw.modularmachine.client.screen.port.MachineResourceScreen;
 import com.lw.modularmachine.client.screen.network.NetworkPortScreen;
 import com.lw.modularmachine.client.screen.controller.ParallelControllerScreen;
 import com.lw.modularmachine.client.screen.network.PatternProviderScreen;
-import com.lw.modularmachine.client.screen.smart.SmartInterfaceScreen;
 import com.lw.modularmachine.client.screen.upgrade.UpgradeBusScreen;
 import com.lw.modularmachine.registry.MachineRegistries;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
@@ -30,7 +29,6 @@ public final class ClientScreenRegistration {
     event.register(MachineRegistries.STARLIGHT_MENU.get(), LegacyHatchScreen::new);
     event.register(MachineRegistries.FACTORY_CONTROLLER_MENU.get(), FactoryControllerScreen::new);
     event.register(MachineRegistries.UPGRADE_BUS_MENU.get(), UpgradeBusScreen::new);
-    event.register(MachineRegistries.SMART_INTERFACE_MENU.get(), SmartInterfaceScreen::new);
     event.register(MachineRegistries.PARALLEL_CONTROLLER_MENU.get(), ParallelControllerScreen::new);
     event.register(MachineRegistries.GROUP_INPUT_MENU.get(), GroupInputScreen::new);
   }

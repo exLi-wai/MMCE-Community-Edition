@@ -116,8 +116,6 @@ final class RecipeCatalogStaging {
       phase = "apply machine modifiers";
       recipe = machine.recipeModifiers().isEmpty() && machine.failureAction() == null ? original : template
           .resolve(List.of(), false, defaults);
-      phase = "validate interfaces";
-      MachineRecipeService.validatePorts(id, recipe, machine);
       phase = "validate resources";
       RecipeResourceExecutionRegistry.validateDefinition(id, recipe.resourceData(), registries);
       RecipeTriggeredResources.validateRegistry(recipe.triggeredResources());

@@ -1,7 +1,5 @@
 package com.lw.modularmachine.machine.structure.definition;
 
-import com.lw.modularmachine.machine.smart.SmartInterfaceAssignment;
-import com.lw.modularmachine.machine.smart.SmartInterfaceType;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonArray;
@@ -235,7 +233,6 @@ class MachineDefinitionSchemaTest {
         {"maximum_extra_threads":1,"threads":[{"id":"core","allowed_recipes":["mmcece:one"]}]}
         """));
     root.add("operation", json("{\"type\":\"energy_transfer\",\"energy_per_tick\":128}"));
-    root.add("interfaces", JsonParser.parseString("[{\"id\":\"heat\",\"default\":5}]"));
     var loaded = parse(root);
     assertTrue(loaded.hasFactory());
     assertFalse(loaded.parallelizable());
@@ -243,7 +240,6 @@ class MachineDefinitionSchemaTest {
     assertEquals(9, loaded.maxParallelism());
     assertEquals(2, loaded.maximumFactoryThreads());
     assertEquals(128, loaded.energyPerTick());
-    assertTrue(loaded.interfaceTypes().containsKey("heat"));
     var overrides = new MachineSettings.Overrides(
         null,
         0,
@@ -253,7 +249,6 @@ class MachineDefinitionSchemaTest {
         false,
         List.of(),
         List.of(),
-        Map.of(),
         false,
         null,
         null,
@@ -909,17 +904,5 @@ class MachineDefinitionSchemaTest {
       reached = true;
       return release.thenApply(ignored -> result);
     }
-  }
-
-  @Test
-  void everySmartPositionReceivesItsPriorityFallback() {
-    var slots = new ArrayList<SmartInterfaceAssignment.Slot>();
-    for (int i = 0; i < 4097; i++) {
-      slots.add(new SmartInterfaceAssignment.Slot(i, "slot_" + i, "", ""));
-    }
-    var type = new SmartInterfaceType("role", 0, 0, 1, "", "", "");
-    var result = SmartInterfaceAssignment.assign(Map.of(type.id(), type), slots);
-    assertEquals(4097, result.size());
-    assertEquals("role", result.get(4096));
   }
 }

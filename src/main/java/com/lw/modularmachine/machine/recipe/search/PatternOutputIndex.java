@@ -30,7 +30,6 @@ final class PatternOutputIndex {
       var recipe = definitions.get(entry.recipe.id());
       if (recipe == null
           || StartupItemIndex.hasItemCallbacks(recipe)
-          || !entry.recipe.interfaceInputs().isEmpty()
           || recipe.ingredientArrays().inputs().stream()
               .anyMatch(group -> group.optional() || !group.recipeModifiers().isEmpty())) {
         fallback.set(entry.rank);

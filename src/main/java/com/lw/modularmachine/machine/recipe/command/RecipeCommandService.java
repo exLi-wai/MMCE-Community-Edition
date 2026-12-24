@@ -9,7 +9,6 @@ import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.Context;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.Type;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
-import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.machine.structure.StructureService.StructureSubject;
 import com.lw.modularmachine.util.callback.ServerCallbackRegistry;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
@@ -133,8 +132,7 @@ public final class RecipeCommandService {
     if (!(owner instanceof ControllerCommandSubject controller)
         || !controller.commandState().valid()
         || !(owner.structureLevel() instanceof ServerLevel level)
-        || UpgradeLifecyclePublisher.isDispatchingAny()
-        || SmartInterfaceEventPublisher.isDispatching()) {
+        || UpgradeLifecyclePublisher.isDispatchingAny()) {
       return;
     }
     ServerThreadGuard.require(level, "Recipe command capture");
@@ -264,11 +262,7 @@ public final class RecipeCommandService {
 
   @SubscribeEvent
   public static void tick(ServerTickEvent.Post event) {
-    if (!running
-        || !kubejsReady
-        || executing
-        || UpgradeLifecyclePublisher.isDispatchingAny()
-        || SmartInterfaceEventPublisher.isDispatching()) {
+    if (!running || !kubejsReady || executing || UpgradeLifecyclePublisher.isDispatchingAny()) {
       return;
     }
     ServerThreadGuard.require(event.getServer(), "Recipe command dispatch");

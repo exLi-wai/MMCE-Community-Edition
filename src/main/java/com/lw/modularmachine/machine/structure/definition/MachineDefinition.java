@@ -3,7 +3,6 @@ package com.lw.modularmachine.machine.structure.definition;
 import com.lw.modularmachine.api.component.ResourceSelectorBlock;
 import com.lw.modularmachine.machine.structure.StructureScriptChecks;
 import com.lw.modularmachine.block.PortBlock;
-import com.lw.modularmachine.block.mmcece.SmartInterfaceBlock;
 import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.component.PortKind;
@@ -18,8 +17,6 @@ import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.machine.recipe.RecipeModifiers;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
-import com.lw.modularmachine.machine.smart.SmartInterfaceAssignment;
-import com.lw.modularmachine.machine.smart.SmartInterfaceType;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -54,7 +51,6 @@ public record MachineDefinition(
     FactoryThreadPreset factoryPreset,
     List<RecipeModifier> recipeModifiers,
     List<StructureModifierDefinition> structureModifiers,
-    Map<String, SmartInterfaceType> interfaceTypes,
     int internalParallelism,
     int maxParallelism,
     boolean requiresBlueprint,
@@ -72,32 +68,31 @@ public record MachineDefinition(
     String prefix,
     RecipeFailureAction failureAction) {
 
-  public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, Map<String, SmartInterfaceType> interfaceTypes, int internalParallelism, int maxParallelism, boolean requiresBlueprint, boolean factoryOnly, int color, boolean hideComponentsWhenFormed, AABB controllerBoundingBox, List<DynamicPatternDefinition> dynamicPatterns, Map<String, Integer> dynamicLengths, MachineDefinition source, Set<MachineComponentType> hiddenComponentTypes, boolean hasFactory, boolean parallelizable, int maximumFactoryThreads) {
+  public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, int internalParallelism, int maxParallelism, boolean requiresBlueprint, boolean factoryOnly, int color, boolean hideComponentsWhenFormed, AABB controllerBoundingBox, List<DynamicPatternDefinition> dynamicPatterns, Map<String, Integer> dynamicLengths, MachineDefinition source, Set<MachineComponentType> hiddenComponentTypes, boolean hasFactory, boolean parallelizable, int maximumFactoryThreads) {
     this(id, translationKey, parts, energyPerTick, orientationPolicy, orientationCompilation, factoryPreset,
-        recipeModifiers, structureModifiers, interfaceTypes, internalParallelism, maxParallelism, requiresBlueprint,
-        factoryOnly, color, hideComponentsWhenFormed, controllerBoundingBox, dynamicPatterns, dynamicLengths, source,
-        hiddenComponentTypes, hasFactory, parallelizable, maximumFactoryThreads, "", null);
+        recipeModifiers, structureModifiers, internalParallelism, maxParallelism, requiresBlueprint, factoryOnly, color,
+        hideComponentsWhenFormed, controllerBoundingBox, dynamicPatterns, dynamicLengths, source, hiddenComponentTypes,
+        hasFactory, parallelizable, maximumFactoryThreads, "", null);
   }
 
-  public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, Map<String, SmartInterfaceType> interfaceTypes, int internalParallelism, int maxParallelism, boolean requiresBlueprint, boolean factoryOnly, int color, boolean hideComponentsWhenFormed, AABB controllerBoundingBox, List<DynamicPatternDefinition> dynamicPatterns, Map<String, Integer> dynamicLengths, MachineDefinition source, Set<MachineComponentType> hiddenComponentTypes, boolean hasFactory) {
+  public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, int internalParallelism, int maxParallelism, boolean requiresBlueprint, boolean factoryOnly, int color, boolean hideComponentsWhenFormed, AABB controllerBoundingBox, List<DynamicPatternDefinition> dynamicPatterns, Map<String, Integer> dynamicLengths, MachineDefinition source, Set<MachineComponentType> hiddenComponentTypes, boolean hasFactory) {
     this(id, translationKey, parts, energyPerTick, orientationPolicy, orientationCompilation, factoryPreset,
-        recipeModifiers, structureModifiers, interfaceTypes, internalParallelism, maxParallelism, requiresBlueprint,
-        factoryOnly, color, hideComponentsWhenFormed, controllerBoundingBox, dynamicPatterns, dynamicLengths, source,
-        hiddenComponentTypes, hasFactory, MachineConfig.machineParallelDefault(),
-        MachineConfig.defaultFactoryMaxThreads());
+        recipeModifiers, structureModifiers, internalParallelism, maxParallelism, requiresBlueprint, factoryOnly, color,
+        hideComponentsWhenFormed, controllerBoundingBox, dynamicPatterns, dynamicLengths, source, hiddenComponentTypes,
+        hasFactory, MachineConfig.machineParallelDefault(), MachineConfig.defaultFactoryMaxThreads());
   }
 
-  public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, Map<String, SmartInterfaceType> interfaceTypes, int internalParallelism, int maxParallelism, boolean requiresBlueprint, boolean factoryOnly, int color, boolean hideComponentsWhenFormed, AABB controllerBoundingBox, List<DynamicPatternDefinition> dynamicPatterns, Map<String, Integer> dynamicLengths, MachineDefinition source, Set<MachineComponentType> hiddenComponentTypes) {
+  public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, int internalParallelism, int maxParallelism, boolean requiresBlueprint, boolean factoryOnly, int color, boolean hideComponentsWhenFormed, AABB controllerBoundingBox, List<DynamicPatternDefinition> dynamicPatterns, Map<String, Integer> dynamicLengths, MachineDefinition source, Set<MachineComponentType> hiddenComponentTypes) {
     this(id, translationKey, parts, energyPerTick, orientationPolicy, orientationCompilation, factoryPreset,
-        recipeModifiers, structureModifiers, interfaceTypes, internalParallelism, maxParallelism, requiresBlueprint,
-        factoryOnly, color, hideComponentsWhenFormed, controllerBoundingBox, dynamicPatterns, dynamicLengths, source,
-        hiddenComponentTypes, false);
+        recipeModifiers, structureModifiers, internalParallelism, maxParallelism, requiresBlueprint, factoryOnly, color,
+        hideComponentsWhenFormed, controllerBoundingBox, dynamicPatterns, dynamicLengths, source, hiddenComponentTypes,
+        false);
   }
 
-  public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, Map<String, SmartInterfaceType> interfaceTypes, int internalParallelism, int maxParallelism, boolean requiresBlueprint, boolean factoryOnly, int color, boolean hideComponentsWhenFormed, AABB controllerBoundingBox, List<DynamicPatternDefinition> dynamicPatterns, Map<String, Integer> dynamicLengths, MachineDefinition source) {
+  public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, int internalParallelism, int maxParallelism, boolean requiresBlueprint, boolean factoryOnly, int color, boolean hideComponentsWhenFormed, AABB controllerBoundingBox, List<DynamicPatternDefinition> dynamicPatterns, Map<String, Integer> dynamicLengths, MachineDefinition source) {
     this(id, translationKey, parts, energyPerTick, orientationPolicy, orientationCompilation, factoryPreset,
-        recipeModifiers, structureModifiers, interfaceTypes, internalParallelism, maxParallelism, requiresBlueprint,
-        factoryOnly, color, hideComponentsWhenFormed, controllerBoundingBox, dynamicPatterns, dynamicLengths, source,
+        recipeModifiers, structureModifiers, internalParallelism, maxParallelism, requiresBlueprint, factoryOnly, color,
+        hideComponentsWhenFormed, controllerBoundingBox, dynamicPatterns, dynamicLengths, source,
         EnumSet.allOf(MachineComponentType.class));
   }
 
@@ -105,26 +100,21 @@ public record MachineDefinition(
     return hideComponentsWhenFormed && type != null && hiddenComponentTypes.contains(type);
   }
 
-  public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, Map<String, SmartInterfaceType> interfaceTypes, int internalParallelism, int maxParallelism, boolean requiresBlueprint, boolean factoryOnly, int color, boolean hideComponentsWhenFormed, AABB controllerBoundingBox) {
+  public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, int internalParallelism, int maxParallelism, boolean requiresBlueprint, boolean factoryOnly, int color, boolean hideComponentsWhenFormed, AABB controllerBoundingBox) {
     this(id, translationKey, parts, energyPerTick, orientationPolicy, orientationCompilation, factoryPreset,
-        recipeModifiers, structureModifiers, interfaceTypes, internalParallelism, maxParallelism, requiresBlueprint,
-        factoryOnly, color, hideComponentsWhenFormed, controllerBoundingBox, List.of(), Map.of(), null);
+        recipeModifiers, structureModifiers, internalParallelism, maxParallelism, requiresBlueprint, factoryOnly, color,
+        hideComponentsWhenFormed, controllerBoundingBox, List.of(), Map.of(), null);
   }
 
-  public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, Map<String, SmartInterfaceType> interfaceTypes, int internalParallelism, int maxParallelism) {
+  public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, int internalParallelism, int maxParallelism) {
     this(id, translationKey, parts, energyPerTick, orientationPolicy, orientationCompilation, factoryPreset,
-        recipeModifiers, structureModifiers, interfaceTypes, internalParallelism, maxParallelism, false, false,
+        recipeModifiers, structureModifiers, internalParallelism, maxParallelism, false, false,
         MachineConfig.defaultCasingColor(), false, new AABB(0, 0, 0, 1, 1, 1));
-  }
-
-  public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers, Map<String, SmartInterfaceType> interfaceTypes) {
-    this(id, translationKey, parts, energyPerTick, orientationPolicy, orientationCompilation, factoryPreset,
-        recipeModifiers, structureModifiers, interfaceTypes, 0, MachineConfig.defaultMaxMachineParallelism());
   }
 
   public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers, List<StructureModifierDefinition> structureModifiers) {
     this(id, translationKey, parts, energyPerTick, orientationPolicy, orientationCompilation, factoryPreset,
-        recipeModifiers, structureModifiers, Map.of());
+        recipeModifiers, structureModifiers, 0, MachineConfig.defaultMaxMachineParallelism());
   }
 
   public MachineDefinition(ResourceLocation id, String translationKey, List<Part> parts, long energyPerTick, OrientationPolicy orientationPolicy, OrientationCompilation orientationCompilation, FactoryThreadPreset factoryPreset, List<RecipeModifier> recipeModifiers) {
@@ -189,17 +179,9 @@ public record MachineDefinition(
     }
     new RecipeModifiers(recipeModifiers);
     parts = List.copyOf(parts);
-    interfaceTypes = Map.copyOf(interfaceTypes);
-    if (interfaceTypes.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().id()))) {
-      throw new IllegalArgumentException("Smart interface type key does not match its ID");
+    for (var part : parts) {
+      validateSelector(part);
     }
-    var assignedInterfaces = new LinkedHashMap<String, Integer>();
-    for (int index = 0; index < parts.size(); index++) {
-      validateRole(parts.get(index), index, false, interfaceTypes, assignedInterfaces);
-    }
-    // Template IDs are local to each segment and section. Only replacements reuse a
-    // fixed index.
-    int templateIndex = parts.size();
     var dynamicIds = new HashSet<String>();
     long maximumParts = parts.size();
     for (var pattern : dynamicPatterns) {
@@ -209,11 +191,7 @@ public record MachineDefinition(
       maximumParts += (long) pattern.start().size() + (long) pattern.maximum() * pattern.body().size() + pattern.end()
           .size();
       for (var part : pattern.declarationParts()) {
-        validateRole(part, templateIndex++, false, interfaceTypes, assignedInterfaces);
-      }
-      if (pattern.maximum() > 1
-          && pattern.body().stream().anyMatch(part -> !part.interfaceType().isEmpty() && !part.automaticInterface())) {
-        throw new IllegalArgumentException("Repeated smart interfaces must use automatic interface roles");
+        validateSelector(part);
       }
     }
     if (!dynamicPatterns.isEmpty() && maximumParts > DynamicPatternDefinition.MAX_EXPANDED_PARTS) {
@@ -234,7 +212,7 @@ public record MachineDefinition(
         var original = parts.get(partIndex);
         var condition = modifier.conditions().get(index);
         if (modifier.allowReplacement()) {
-          validateRole(condition, partIndex, true, interfaceTypes, assignedInterfaces);
+          validateSelector(condition);
         }
         if (original.field() != null
             || condition.field() != null
@@ -252,7 +230,7 @@ public record MachineDefinition(
     }
   }
 
-  private static void validateRole(Part part, int position, boolean replacement, Map<String, SmartInterfaceType> interfaceTypes, Map<String, Integer> assignedInterfaces) {
+  private static void validateSelector(Part part) {
     var alternatives = part.rule().alternatives();
     if (!part.selector().isEmpty()
         && part.rule().port() == null
@@ -261,27 +239,6 @@ public record MachineDefinition(
                 alternative -> !(alternative.block() instanceof ResourceSelectorBlock)
                     && !(alternative.block() instanceof PortBlock)))) {
       throw new IllegalArgumentException("Selector requires a resource port, recipe hatch or pattern gateway");
-    }
-    String type = part.interfaceType();
-    if (type.isEmpty()) {
-      if (replacement && alternatives.stream().anyMatch(alt -> alt.block() instanceof SmartInterfaceBlock)) {
-        throw new IllegalArgumentException("Smart interface replacements require an interface role");
-      }
-      return;
-    }
-    if (part.rule().port() != null
-        || part.field() != null
-        || interfaceTypes.isEmpty()
-        || !part.automaticInterface() && !interfaceTypes.containsKey(type)
-        || alternatives.isEmpty()
-        || alternatives.stream().anyMatch(alt -> !(alt.block() instanceof SmartInterfaceBlock))) {
-      throw new IllegalArgumentException("Smart interface roles require declared types and dedicated interface parts");
-    }
-    if (!part.automaticInterface()) {
-      Integer previous = assignedInterfaces.putIfAbsent(type, position);
-      if (previous != null && previous != position) {
-        throw new IllegalArgumentException("Smart interface type '" + type + "' is assigned to multiple positions");
-      }
     }
   }
 
@@ -378,7 +335,6 @@ public record MachineDefinition(
         factoryPreset,
         recipeModifiers,
         structureModifiers,
-        interfaceTypes,
         internalParallelism,
         maxParallelism,
         requiresBlueprint,
@@ -414,7 +370,6 @@ public record MachineDefinition(
               part.field(),
               part.propertiesSpace(),
               part.selector(),
-              part.interfaceType(),
               part.scriptCondition()));
     }
   }
@@ -452,37 +407,22 @@ public record MachineDefinition(
       FieldCondition field,
       PropertySpace propertiesSpace,
       String selector,
-      String interfaceType,
       StructureScriptChecks.Condition scriptCondition) {
-    public Part(String id, BlockPos offset, Rule rule, FieldCondition field, PropertySpace propertiesSpace, String selector, String interfaceType) {
-      this(id, offset, rule, field, propertiesSpace, selector, interfaceType, null);
-    }
     public Part(String id, BlockPos offset, Rule rule, FieldCondition field, PropertySpace propertiesSpace) {
-      this(id, offset, rule, field, propertiesSpace, "", "");
+      this(id, offset, rule, field, propertiesSpace, "", null);
     }
 
     public Part {
       offset = offset.immutable();
       ResourceSelector.require(selector);
-      if (!SmartInterfaceAssignment.AUTOMATIC.equals(interfaceType)) {
-        ResourceSelector.require(interfaceType);
-      }
-    }
-
-    public boolean automaticInterface() {
-      return SmartInterfaceAssignment.AUTOMATIC.equals(interfaceType);
     }
 
     public boolean sameRole(Part other) {
-      return rule.port() == other.rule().port()
-          && selector.equals(other.selector)
-          && interfaceType.equals(other.interfaceType);
+      return rule.port() == other.rule().port() && selector.equals(other.selector);
     }
 
     public boolean recipeCandidate() {
-      return rule.port() != null
-          || !interfaceType.isEmpty()
-          || rule.alternatives().stream().anyMatch(alt -> alt.block() instanceof PortBlock);
+      return rule.port() != null || rule.alternatives().stream().anyMatch(alt -> alt.block() instanceof PortBlock);
     }
 
     public boolean acceptsPort(PortKind kind) {
@@ -511,7 +451,6 @@ public record MachineDefinition(
             field,
             propertiesSpace,
             selector,
-            interfaceType,
             scriptCondition);
       }
       return this;

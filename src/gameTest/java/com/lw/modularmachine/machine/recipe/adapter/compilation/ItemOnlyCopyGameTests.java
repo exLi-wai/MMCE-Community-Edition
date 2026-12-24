@@ -53,7 +53,6 @@ public final class ItemOnlyCopyGameTests {
       List.of(),
       List.of(),
       List.of(),
-      List.of(),
       Optional.empty(),
       List.of(),
       List.of(),
@@ -234,7 +233,6 @@ public final class ItemOnlyCopyGameTests {
         Optional.empty(),
         Map.of());
     var settings = new RecipeAdapterCustomization(
-        List.of(),
         List.of(),
         List.of(),
         List.of(),

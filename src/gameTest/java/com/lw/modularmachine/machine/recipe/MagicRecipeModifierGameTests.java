@@ -118,7 +118,6 @@ public final class MagicRecipeModifierGameTests {
         Optional.empty(),
         Optional.empty(),
         0,
-        List.of(),
         RecipeSelectors.NONE,
         RecipeExecutionOptions.NONE,
         RecipeScriptOptions.NONE,

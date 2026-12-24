@@ -6,7 +6,6 @@ import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -22,7 +21,6 @@ import net.minecraft.resources.ResourceLocation;
 final class ModifiedRecipeCatalogCompiler {
   static final int RECIPES_PER_TICK = 8;
   private final RecipeCatalog base;
-  private final MachineDefinition machine;
   private final Map<ResourceLocation, RecipeModifierTemplate> templates;
   private final List<RecipeModifier> rules;
   private final boolean durationMultiplier;
@@ -38,21 +36,20 @@ final class ModifiedRecipeCatalogCompiler {
   private boolean failed;
   private RecipeCatalog result;
 
-  ModifiedRecipeCatalogCompiler(RecipeCatalog base, MachineDefinition machine, Map<ResourceLocation, RecipeModifierTemplate> templates, List<RecipeModifier> rules) {
-    this(base, machine, templates, rules, false);
+  ModifiedRecipeCatalogCompiler(RecipeCatalog base, Map<ResourceLocation, RecipeModifierTemplate> templates, List<RecipeModifier> rules) {
+    this(base, templates, rules, false);
   }
 
-  ModifiedRecipeCatalogCompiler(RecipeCatalog base, MachineDefinition machine, Map<ResourceLocation, RecipeModifierTemplate> templates, List<RecipeModifier> rules, boolean durationMultiplier) {
-    this(base, machine, templates, rules, durationMultiplier, base::isCurrent);
+  ModifiedRecipeCatalogCompiler(RecipeCatalog base, Map<ResourceLocation, RecipeModifierTemplate> templates, List<RecipeModifier> rules, boolean durationMultiplier) {
+    this(base, templates, rules, durationMultiplier, base::isCurrent);
   }
 
-  ModifiedRecipeCatalogCompiler(RecipeCatalog base, MachineDefinition machine, Map<ResourceLocation, RecipeModifierTemplate> templates, List<RecipeModifier> rules, boolean durationMultiplier, BooleanSupplier authority) {
-    this(base, machine, templates, rules, durationMultiplier, authority, MachineRecipeCompiler.currentDefaults());
+  ModifiedRecipeCatalogCompiler(RecipeCatalog base, Map<ResourceLocation, RecipeModifierTemplate> templates, List<RecipeModifier> rules, boolean durationMultiplier, BooleanSupplier authority) {
+    this(base, templates, rules, durationMultiplier, authority, MachineRecipeCompiler.currentDefaults());
   }
 
-  ModifiedRecipeCatalogCompiler(RecipeCatalog base, MachineDefinition machine, Map<ResourceLocation, RecipeModifierTemplate> templates, List<RecipeModifier> rules, boolean durationMultiplier, BooleanSupplier authority, MachineRecipeCompiler.Defaults defaults) {
+  ModifiedRecipeCatalogCompiler(RecipeCatalog base, Map<ResourceLocation, RecipeModifierTemplate> templates, List<RecipeModifier> rules, boolean durationMultiplier, BooleanSupplier authority, MachineRecipeCompiler.Defaults defaults) {
     this.base = base;
-    this.machine = machine;
     this.templates = templates;
     this.rules = ModifierSequence.freeze(rules);
     this.durationMultiplier = durationMultiplier;
@@ -101,14 +98,13 @@ final class ModifiedRecipeCatalogCompiler {
           throw new IllegalArgumentException("Missing original modifier template: " + id);
         }
         var recipe = template.resolve(rules, durationMultiplier, defaults);
-        MachineRecipeService.validatePorts(id, recipe, machine);
         RecipeResourceExecutionRegistry.validateDefinition(id, recipe.resourceData(), registries);
         var candidate = recipe.compile(id, registries);
         candidates.add(candidate);
-        long rows = (long) candidate.inputs().size() + candidate.outputs().size() + candidate.interfaceInputs()
-            .size() + recipe.fluidInputRequirements().size() + recipe.fluidOutputRequirements().size() + recipe
-                .fluidPerTickInputs().size() + recipe.fluidPerTickOutputs()
-                    .size() + recipe.triggeredResources().rows().size() + recipe.requiredPorts().size();
+        long rows = (long) candidate.inputs().size() + candidate.outputs().size() + recipe.fluidInputRequirements()
+            .size() + recipe.fluidOutputRequirements().size() + recipe.fluidPerTickInputs().size() + recipe
+                .fluidPerTickOutputs()
+                .size() + recipe.triggeredResources().rows().size() + recipe.requiredPorts().size();
         estimatedRecipeBytes += 4096L + 512L * rows;
         definitions.put(id.toString(), recipe);
         cursor++;

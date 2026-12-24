@@ -46,7 +46,6 @@ public final class ControllerRecipeSearch implements MachineComponent {
   private final RecipeCatalogRequest catalogRequest = new RecipeCatalogRequest();
   private RecipeCatalog searchCatalog;
   private RecipeRunStatus idleRecipeStatus = RecipeRunStatus.IDLE;
-  private String interfaceFailure = "";
 
   public interface Host {
     RecipeCatalog catalog(RecipeCatalogRequest request);
@@ -123,10 +122,6 @@ public final class ControllerRecipeSearch implements MachineComponent {
     return idleRecipeStatus;
   }
 
-  public String interfaceFailure() {
-    return interfaceFailure;
-  }
-
   private void closeSearch() {
     if (recipeSearch != null) {
       recipeSearch.close();
@@ -139,7 +134,6 @@ public final class ControllerRecipeSearch implements MachineComponent {
     closeSearch();
     nextIndex = null;
     preparedRecipe = null;
-    interfaceFailure = "";
     allocationFailureDiagnostics.reset();
     searchCatalog = null;
   }
@@ -169,7 +163,6 @@ public final class ControllerRecipeSearch implements MachineComponent {
           && recipeSearch.retainAllocationFailure(inconclusive)) {
         allocationFailureDiagnostics.reset();
         preparedRecipe = null;
-        interfaceFailure = "";
         idleRecipeStatus = RecipeRunStatus.IDLE;
         idleAppearance = ControllerAppearanceState.ERROR;
         backoffRecipeRetry(now);
@@ -184,7 +177,6 @@ public final class ControllerRecipeSearch implements MachineComponent {
           && !inconclusive.retainable()) {
         closeSearch();
         preparedRecipe = null;
-        interfaceFailure = "";
         idleRecipeStatus = RecipeRunStatus.IDLE;
         idleAppearance = ControllerAppearanceState.ERROR;
         recordAllocationFailure(inconclusive);
@@ -198,7 +190,6 @@ public final class ControllerRecipeSearch implements MachineComponent {
         nextIndex = interrupted;
         closeSearch();
         preparedRecipe = null;
-        interfaceFailure = "";
         allocationFailureDiagnostics.reset();
       } else {
         invalidate();
@@ -255,7 +246,6 @@ public final class ControllerRecipeSearch implements MachineComponent {
     }
     if (recipeSearch == null) {
       idleRecipeStatus = RecipeRunStatus.IDLE;
-      interfaceFailure = "";
       var catalog = host.catalog(catalogRequest);
       if (searchCatalog != catalog) {
         allocationFailureDiagnostics.reset();
@@ -308,7 +298,6 @@ public final class ControllerRecipeSearch implements MachineComponent {
       }
       if (result.status() == Status.NO_MATCH) {
         allocationFailureDiagnostics.reset();
-        interfaceFailure = recipeSearch.interfaceFailure();
         idleAppearance = ControllerAppearanceState.PAUSED;
         idleRecipeStatus = recipeSearch.missingResource().map(RecipeResourceRequirements::ordinaryResult)
             .orElse(RecipeRunStatus.IDLE);
@@ -327,7 +316,6 @@ public final class ControllerRecipeSearch implements MachineComponent {
     }
     var startingSearch = recipeSearch;
     var result = preparedRecipe.start(startBudget);
-    interfaceFailure = "";
     idleRecipeStatus = RecipeRunStatus.IDLE;
     idleAppearance = result == Result.FAILED ? ControllerAppearanceState.ERROR : ControllerAppearanceState.PAUSED;
     if (result.committed()) {

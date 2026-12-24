@@ -269,10 +269,6 @@ public final class KubeJSUpgradeDeclarations {
       return edit(() -> notification(UpgradeNotifications.Type.STRUCTURE_UPDATE, handler), handler);
     }
 
-    public FixedUpgradeBuilder addSmartInterfaceUpdateHandler(UpgradeNotifications.Listener handler) {
-      return edit(() -> notification(UpgradeNotifications.Type.SMART_INTERFACE_UPDATE, handler), handler);
-    }
-
     private void notification(UpgradeNotifications.Type type, UpgradeNotifications.Listener handler) {
       mutable();
       Objects.requireNonNull(handler, "handler");

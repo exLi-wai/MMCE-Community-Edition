@@ -74,7 +74,6 @@ public final class RecipeDeclarationSnapshots {
   private RecipeAdapterCustomization customization(RecipeAdapterCustomization source) {
     return new RecipeAdapterCustomization(
         source.modifiers(),
-        source.interfaceInputs(),
         map(source.fluidInputs(), this::fluid),
         map(source.fluidOutputs(), this::fluid),
         source.fluidPerTick().map(this::fluid),
@@ -134,7 +133,6 @@ public final class RecipeDeclarationSnapshots {
         source.failureAction(),
         source.parallelized(),
         source.randomSeed(),
-        source.interfaceInputs(),
         source.selectors(),
         source.executionOptions(),
         source.scriptOptions(),

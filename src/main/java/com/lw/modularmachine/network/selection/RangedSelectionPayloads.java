@@ -72,7 +72,7 @@ public final class RangedSelectionPayloads {
   }
 
   public static void register(RegisterPayloadHandlersEvent event) {
-    var registrar = event.registrar("4");
+    var registrar = event.registrar("5");
     registrar.playToServer(
         ACTION,
         StreamCodec.of(
@@ -170,8 +170,6 @@ public final class RangedSelectionPayloads {
     buffer.writeUtf(edit.propertiesSpace(), 5);
     buffer.writeBoolean(edit.changeSelector());
     buffer.writeUtf(edit.selector(), 64);
-    buffer.writeBoolean(edit.changeInterface());
-    buffer.writeUtf(edit.interfaceType(), 64);
   }
 
   private static PartEdit readPartEdit(RegistryFriendlyByteBuf buffer) {
@@ -179,8 +177,6 @@ public final class RangedSelectionPayloads {
         buffer.readUtf(4096),
         buffer.readUtf(4096),
         buffer.readUtf(5),
-        buffer.readBoolean(),
-        buffer.readUtf(64),
         buffer.readBoolean(),
         buffer.readUtf(64));
   }
@@ -197,7 +193,6 @@ public final class RangedSelectionPayloads {
     BlockPosCodecs.INT_VECTOR.encode(buffer, settings.origin());
     buffer.writeVarInt(settings.sampleLength());
     buffer.writeUtf(settings.selector(), 64);
-    buffer.writeUtf(settings.interfaceType(), 64);
   }
 
   private static Settings readSettings(RegistryFriendlyByteBuf buffer) {
@@ -212,7 +207,6 @@ public final class RangedSelectionPayloads {
         buffer.readBoolean(),
         BlockPosCodecs.INT_VECTOR.decode(buffer),
         buffer.readVarInt(),
-        buffer.readUtf(64),
         buffer.readUtf(64));
   }
 

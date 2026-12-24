@@ -61,7 +61,6 @@ class KubeJSServerHandlersTest {
         true,
         List.of(),
         List.of(),
-        List.of(),
         List.of());
     machines.add(null);
 
@@ -75,7 +74,6 @@ class KubeJSServerHandlersTest {
         List.of(),
         UpgradeScriptHandlers.Declarations.EMPTY,
         true,
-        List.of(),
         List.of(),
         List.of(),
         List.of());

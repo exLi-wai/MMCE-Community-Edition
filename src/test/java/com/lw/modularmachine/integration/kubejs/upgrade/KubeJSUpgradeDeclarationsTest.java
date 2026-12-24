@@ -98,7 +98,6 @@ class KubeJSUpgradeDeclarationsTest {
         .addMachinePostTickHandler((context, upgrade) -> calls.addAndGet(10))
         .addStructureFormedHandler((context, upgrade) -> {
         }).addStructureUpdateHandler((context, upgrade) -> {
-        }).addSmartInterfaceUpdateHandler((context, upgrade) -> {
         });
     var snapshot = registration.snapshot();
     var candidate = snapshot.candidates().getFirst();
@@ -117,10 +116,7 @@ class KubeJSUpgradeDeclarationsTest {
         Optional.empty(),
         new ControllerOwnership(true, Optional.empty(), Optional.empty(), false));
     candidate.inlineNotification().onEvent(
-        new UpgradeNotifications.Context(
-            UpgradeNotifications.Type.MACHINE_PRE_TICK,
-            Optional.of(machineEvent),
-            Optional.empty()),
+        new UpgradeNotifications.Context(UpgradeNotifications.Type.MACHINE_PRE_TICK, machineEvent),
         new UpgradeEvents.Upgrade(
             definition.effect().id(),
             definition.item(),

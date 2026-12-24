@@ -114,8 +114,7 @@ public final class ControllerServices implements MachineComponent {
   }
 
   /**
-   * Registration remains the sole authority for both proofs and interface
-   * readiness.
+   * Registration remains the sole authority for both structure proofs.
    */
   public void observeStructure(MachineComponentManager manager, ServerLevel level) {
     var registration = owner.structureRegistration();

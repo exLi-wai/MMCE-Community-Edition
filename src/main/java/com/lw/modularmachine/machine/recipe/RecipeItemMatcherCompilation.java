@@ -16,12 +16,26 @@ final class RecipeItemMatcherCompilation {
   }
 
   static MachineRecipeDeclaration resolve(MachineRecipeDeclaration source, RecipeAdapterTags tags) {
-    var groups = new IngredientArrayData(resolve(source.ingredientArrays().inputs(), tags), source.ingredientArrays().randomOutputs());
+    var groups = new IngredientArrayData(
+        resolve(source.ingredientArrays().inputs(), tags),
+        source.ingredientArrays().randomOutputs());
     var resources = resolveItemInputs(source.resources(), tags);
-    return new MachineRecipeDeclaration(source.machineId(), source.priority(), source.duration(), resources,
-        source.failureAction(), source.parallelized(), source.randomSeed(), source.interfaceInputs(), source.selectors(),
-        source.executionOptions(), source.scriptOptions(), groups, source.triggeredResources(), source.modifiers(),
-        source.legacyFluidPerTick(), source.declaredSelectorFields());
+    return new MachineRecipeDeclaration(
+        source.machineId(),
+        source.priority(),
+        source.duration(),
+        resources,
+        source.failureAction(),
+        source.parallelized(),
+        source.randomSeed(),
+        source.selectors(),
+        source.executionOptions(),
+        source.scriptOptions(),
+        groups,
+        source.triggeredResources(),
+        source.modifiers(),
+        source.legacyFluidPerTick(),
+        source.declaredSelectorFields());
   }
 
   private static RecipeResources resolveItemInputs(RecipeResources source, RecipeAdapterTags tags) {
@@ -29,8 +43,10 @@ final class RecipeItemMatcherCompilation {
     for (var entry : source.entries()) {
       if (entry.type() == RecipeResourceDefinitions.ITEM) {
         var data = RecipeResourceDefinitions.ITEM.dataClass().cast(entry.data());
-        entries.add(new RecipeResources.Entry<>(RecipeResourceDefinitions.ITEM,
-            new ItemRecipeData(resolveItems(data.inputs(), tags), data.outputs(), data.payments())));
+        entries.add(
+            new RecipeResources.Entry<>(
+                RecipeResourceDefinitions.ITEM,
+                new ItemRecipeData(resolveItems(data.inputs(), tags), data.outputs(), data.payments())));
       } else {
         entries.add(entry);
       }
@@ -38,9 +54,7 @@ final class RecipeItemMatcherCompilation {
     return new RecipeResources(entries);
   }
 
-  private static List<ItemAmount> resolveItems(
-      List<ItemAmount> inputs,
-      RecipeAdapterTags tags) {
+  private static List<ItemAmount> resolveItems(List<ItemAmount> inputs, RecipeAdapterTags tags) {
     return inputs.stream().map(input -> {
       if (input.matcher().isEmpty()) {
         return input;
@@ -63,6 +77,12 @@ final class RecipeItemMatcherCompilation {
         throw new IllegalArgumentException("Item ingredient has no members in the staged tag snapshot");
       }
       return choice.withMatcher(matcher);
-    }).toList(), group.chance(), group.parallelUnaffected(), group.selector(), group.optional(), group.tooltips(), group.recipeModifiers())).toList();
+    }).toList(),
+        group.chance(),
+        group.parallelUnaffected(),
+        group.selector(),
+        group.optional(),
+        group.tooltips(),
+        group.recipeModifiers())).toList();
   }
 }

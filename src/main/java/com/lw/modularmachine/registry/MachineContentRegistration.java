@@ -13,7 +13,6 @@ import static com.lw.modularmachine.registry.MachineRegistries.ME_PATTERN_PROVID
 import static com.lw.modularmachine.registry.MachineRegistries.NETWORK_PORTS;
 import static com.lw.modularmachine.registry.MachineRegistries.PARALLEL_CONTROLLERS;
 import static com.lw.modularmachine.registry.MachineRegistries.PORTS;
-import static com.lw.modularmachine.registry.MachineRegistries.SMART_INTERFACE;
 import static com.lw.modularmachine.registry.MachineRegistries.UPGRADE_BUSES;
 import com.lw.modularmachine.block.MMBaseBlock;
 import com.lw.modularmachine.block.RecipeResourceHatchBlock;
@@ -106,7 +105,6 @@ final class MachineContentRegistration {
     }
     item(CONTROLLER, MachineControllerItem::new);
     item(FACTORY_CONTROLLER, ControllerBlockItem::new);
-    ITEMS.registerSimpleBlockItem(SMART_INTERFACE);
     if (MachineRegistries.LASER_INPUT_HATCH != null) {
       ITEMS.registerSimpleBlockItem(MachineRegistries.LASER_INPUT_HATCH);
     }

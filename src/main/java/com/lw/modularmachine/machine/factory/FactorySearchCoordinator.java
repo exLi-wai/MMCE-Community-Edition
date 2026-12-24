@@ -54,7 +54,6 @@ public final class FactorySearchCoordinator {
   private long wakeRevision;
   private long inputRevision;
   private long checkEpoch = Long.MIN_VALUE;
-  private final Map<String, String> interfaceFailures = new HashMap<>();
   private final Map<String, String> searchInvalidations = new HashMap<>();
   private final Map<String, RepeatedAllocationFailureDiagnostics> allocationFailureDiagnostics = new HashMap<>();
   private RecipeCatalog searchCatalog;
@@ -189,7 +188,6 @@ public final class FactorySearchCoordinator {
       search = null;
     }
     if (search == null) {
-      interfaceFailures.remove(thread.threadId());
       var allowed = thread.lockedRecipe() == null ? null : Set.of(thread.lockedRecipe().toString());
       long capturedInputRevision = inputRevision;
       openingThread = threadId;
@@ -299,7 +297,6 @@ public final class FactorySearchCoordinator {
             discardThread(threadId);
             return;
           }
-          String interfaceFailure = search.interfaceFailure();
           var missing = search.missingResource();
           var continuation = search.indexContinuation();
           if (continuation == null) {
@@ -321,9 +318,6 @@ public final class FactorySearchCoordinator {
           }
           clearThread(thread.threadId());
           allocationFailureDiagnostics.remove(threadId);
-          if (!interfaceFailure.isEmpty()) {
-            interfaceFailures.put(thread.threadId(), interfaceFailure);
-          }
           if (search.resourcesChangedAtCompletion()
               || inputMiss != null && activeAttempt.inputRevision() != inputRevision) {
             retries.reset(threadId);
@@ -538,7 +532,6 @@ public final class FactorySearchCoordinator {
     indexContinuations.clear();
     missingInputs.clear();
     retries.clear();
-    interfaceFailures.clear();
     searchInvalidations.clear();
     allocationFailureDiagnostics.clear();
     searchCatalog = null;
@@ -575,7 +568,6 @@ public final class FactorySearchCoordinator {
       removed.search().close();
     }
     missingInputs.remove(threadId);
-    interfaceFailures.remove(threadId);
     searchInvalidations.remove(threadId);
   }
 
@@ -593,10 +585,6 @@ public final class FactorySearchCoordinator {
           threadId,
           diagnosticFailure);
     }
-  }
-
-  public String interfaceFailure(String threadId) {
-    return interfaceFailures.getOrDefault(threadId, "");
   }
 
   private void backoffSearch(String threadId, long now, long observedRevision) {

@@ -123,11 +123,9 @@ final class MachinePartParser {
         condition = new FieldCondition(name, min, max);
       }
       String selector = part.has("selector") ? string(part.get("selector"), partPath + ".selector") : "";
-      String interfaceType = part.has("interface") ? string(part.get("interface"), partPath + ".interface") : "";
       var script = part.has("script_condition") ? StructureScriptChecks
           .find(string(part.get("script_condition"), partPath + ".script_condition")) : null;
-      parts.add(
-          new Part(partId, offset, new Rule(port, alternatives), condition, space, selector, interfaceType, script));
+      parts.add(new Part(partId, offset, new Rule(port, alternatives), condition, space, selector, script));
     }
     if (skippedParts > 0) {
       LOGGER.warn(
@@ -171,7 +169,6 @@ final class MachinePartParser {
         "part_id",
         "properties_space",
         "selector",
-        "interface",
         "script_condition");
   }
 

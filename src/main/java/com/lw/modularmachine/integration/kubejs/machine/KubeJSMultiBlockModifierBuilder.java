@@ -101,11 +101,6 @@ public final class KubeJSMultiBlockModifierBuilder {
           "part_id",
           machine.partId(new BlockPos(pos.get(0).getAsInt(), pos.get(1).getAsInt(), pos.get(2).getAsInt())));
       part.remove("offset");
-      if (!allowReplacement) {
-        // BlockArray supplies "*" for smart blocks. A bonus predicate cannot assign a
-        // role.
-        part.remove("interface");
-      }
       parts.add(part);
     }
     return new StructureModifierDefinition.Group(

@@ -19,7 +19,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
-import com.lw.modularmachine.block.mmcece.SmartInterfaceBlock;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.lw.modularmachine.machine.structure.definition.DynamicPatternDefinition;
@@ -94,13 +93,6 @@ public final class KubeJSBlockArrayBuilder {
     // Replacing a declaration keeps references from existing modifier groups valid.
     part.addProperty("part_id", parts.containsKey(position) ? partId(position) : "script_" + x + "_" + y + "_" + z);
     part.add("block", names.size() == 1 ? names.get(0) : names);
-    boolean smart = names.asList().stream().allMatch(name -> {
-      var id = ResourceLocation.tryParse(name.getAsString());
-      return id != null && BuiltInRegistries.BLOCK.get(id) instanceof SmartInterfaceBlock;
-    });
-    if (smart) {
-      part.addProperty("interface", "*");
-    }
     if (properties != null && !properties.isEmpty()) {
       part.add("properties", properties);
     }

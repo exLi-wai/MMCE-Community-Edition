@@ -3,7 +3,6 @@ package com.lw.modularmachine.machine.configuration;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
-import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.buffer.ByteBufUtil;
@@ -27,18 +26,16 @@ public record ConfigurationCardData(
     Optional<ResourceLocation> compatibilityMachine,
     List<Channel> channels,
     int number,
-    String interfaceType,
-    double interfaceValue,
     Optional<PatternProviderReference> patternTarget,
     int autoIoFaces) {
   static final int MAX_MACHINE_ID = 256;
+  private static final int WIRE_VERSION = 4;
 
   public enum Kind implements StringRepresentable {
     FACTORY("factory"),
     PARALLEL("parallel"),
     ITEM_GROUP("item_group"),
     FLUID_GROUP("fluid_group"),
-    SMART("smart"),
     PATTERN_PROVIDER("pattern_provider"),
     PORT_FACES("port_faces");
 
@@ -90,8 +87,6 @@ public record ConfigurationCardData(
                   .forGetter(ConfigurationCardData::compatibilityMachine),
               Channel.CODEC.listOf().fieldOf("channels").forGetter(ConfigurationCardData::channels),
               Codec.INT.fieldOf("number").forGetter(ConfigurationCardData::number),
-              Codec.STRING.fieldOf("interface_type").forGetter(ConfigurationCardData::interfaceType),
-              Codec.DOUBLE.fieldOf("interface_value").forGetter(ConfigurationCardData::interfaceValue),
               PatternProviderReference.CODEC.optionalFieldOf("pattern_target")
                   .forGetter(ConfigurationCardData::patternTarget),
               Codec.intRange(0, 63).optionalFieldOf("auto_io_faces", -1).forGetter(ConfigurationCardData::autoIoFaces))
@@ -104,7 +99,6 @@ public record ConfigurationCardData(
     Objects.requireNonNull(kind);
     Objects.requireNonNull(compatibilityMachine);
     channels = List.copyOf(channels);
-    Objects.requireNonNull(interfaceType);
     Objects.requireNonNull(patternTarget);
     if (patternTarget.isPresent() != (kind == Kind.PATTERN_PROVIDER) || kind == Kind.PATTERN_PROVIDER && number != 0) {
       throw new IllegalArgumentException("Invalid pattern provider reference fields");
@@ -115,28 +109,18 @@ public record ConfigurationCardData(
         || kind == Kind.PORT_FACES && number != 0) {
       throw new IllegalArgumentException("Invalid configuration card version or port faces");
     }
-    if (interfaceType.length() > ResourceSelector.MAX_LENGTH
-        || !Double.isFinite(interfaceValue)
-        || compatibilityMachine.filter(id -> id.toString().length() > MAX_MACHINE_ID).isPresent()) {
+    if (compatibilityMachine.filter(id -> id.toString().length() > MAX_MACHINE_ID).isPresent()) {
       throw new IllegalArgumentException("Invalid configuration card data");
     }
     if (kind == Kind.FACTORY) {
-      if (compatibilityMachine.isEmpty() || number != 0 || !interfaceType.isEmpty() || interfaceValue != 0) {
+      if (compatibilityMachine.isEmpty() || number != 0) {
         throw new IllegalArgumentException("Invalid factory card fields");
       }
       new FactoryThreadPreset(channels.stream().map(Channel::intent).toList());
     } else if (!channels.isEmpty()) {
       throw new IllegalArgumentException("Unexpected channel configuration");
     }
-    if (kind == Kind.SMART) {
-      ResourceSelector.require(interfaceType);
-      if (compatibilityMachine.isEmpty() || interfaceType.isEmpty() || number != 0) {
-        throw new IllegalArgumentException("Invalid smart-interface card fields");
-      }
-    } else if (!interfaceType.isEmpty() || interfaceValue != 0) {
-      throw new IllegalArgumentException("Unexpected interface configuration");
-    }
-    if (kind != Kind.FACTORY && kind != Kind.SMART && compatibilityMachine.isPresent()) {
+    if (kind != Kind.FACTORY && compatibilityMachine.isPresent()) {
       throw new IllegalArgumentException("Unexpected machine compatibility field");
     }
     if (kind == Kind.PARALLEL && number < 0) {
@@ -157,41 +141,19 @@ public record ConfigurationCardData(
                 thread.priority(),
                 thread.parallelLimit()))
         .toList();
-    return new ConfigurationCardData(2, Kind.FACTORY, Optional.of(machine), channels, 0, "", 0, Optional.empty(), -1);
+    return new ConfigurationCardData(2, Kind.FACTORY, Optional.of(machine), channels, 0, Optional.empty(), -1);
   }
 
   public static ConfigurationCardData number(Kind kind, int number) {
-    return new ConfigurationCardData(2, kind, Optional.empty(), List.of(), number, "", 0, Optional.empty(), -1);
+    return new ConfigurationCardData(2, kind, Optional.empty(), List.of(), number, Optional.empty(), -1);
   }
 
   public static ConfigurationCardData port(Kind kind, int number, int faces) {
-    return new ConfigurationCardData(3, kind, Optional.empty(), List.of(), number, "", 0, Optional.empty(), faces);
-  }
-
-  public static ConfigurationCardData smart(ResourceLocation machine, String type, double value) {
-    return new ConfigurationCardData(
-        2,
-        Kind.SMART,
-        Optional.of(machine),
-        List.of(),
-        0,
-        type,
-        value,
-        Optional.empty(),
-        -1);
+    return new ConfigurationCardData(3, kind, Optional.empty(), List.of(), number, Optional.empty(), faces);
   }
 
   public static ConfigurationCardData pattern(PatternProviderReference target) {
-    return new ConfigurationCardData(
-        2,
-        Kind.PATTERN_PROVIDER,
-        Optional.empty(),
-        List.of(),
-        0,
-        "",
-        0,
-        Optional.of(target),
-        -1);
+    return new ConfigurationCardData(2, Kind.PATTERN_PROVIDER, Optional.empty(), List.of(), 0, Optional.of(target), -1);
   }
 
   public FactoryThreadPreset factoryPreset() {
@@ -206,9 +168,10 @@ public record ConfigurationCardData(
     if (kind != Kind.FACTORY) {
       throw new IllegalStateException("Not a factory configuration");
     }
-    // Version, kind, machine flag, machine ID and number of channels.
-    long bytes = VarInt.getByteSize(version) + VarInt.getByteSize(kind.ordinal()) + 1L + locationBytes(
-        compatibilityMachine.orElseThrow()) + VarInt.getByteSize(channels.size());
+    // Wire version, component version, kind, machine flag, machine ID and number of
+    // channels.
+    long bytes = VarInt.getByteSize(WIRE_VERSION) + VarInt.getByteSize(version) + VarInt.getByteSize(
+        kind.ordinal()) + 1L + locationBytes(compatibilityMachine.orElseThrow()) + VarInt.getByteSize(channels.size());
     for (var channel : channels) {
       int name = ByteBufUtil.utf8Bytes(channel.id());
       bytes += VarInt.getByteSize(name) + name + 2 + Integer.BYTES + VarInt.getByteSize(channel.parallelLimit());
@@ -216,8 +179,8 @@ public record ConfigurationCardData(
         bytes += locationBytes(channel.lockedRecipe().get());
       }
     }
-    // Number, empty interface name, value and absent pattern target.
-    return bytes + Integer.BYTES + 1 + Double.BYTES + 1;
+    // Number and absent pattern target.
+    return bytes + Integer.BYTES + 1;
   }
 
   private static int locationBytes(ResourceLocation id) {
@@ -226,6 +189,7 @@ public record ConfigurationCardData(
   }
 
   private static void write(RegistryFriendlyByteBuf buffer, ConfigurationCardData data) {
+    buffer.writeVarInt(WIRE_VERSION);
     buffer.writeVarInt(data.version());
     buffer.writeEnum(data.kind());
     buffer.writeBoolean(data.compatibilityMachine().isPresent());
@@ -240,8 +204,6 @@ public record ConfigurationCardData(
       buffer.writeVarInt(channel.parallelLimit());
     }
     buffer.writeInt(data.number());
-    buffer.writeUtf(data.interfaceType(), ResourceSelector.MAX_LENGTH);
-    buffer.writeDouble(data.interfaceValue());
     buffer.writeBoolean(data.patternTarget().isPresent());
     data.patternTarget().ifPresent(target -> {
       buffer.writeResourceLocation(target.dimension());
@@ -254,6 +216,11 @@ public record ConfigurationCardData(
   }
 
   private static ConfigurationCardData read(RegistryFriendlyByteBuf buffer) {
+    // The persisted kind uses a name, but the stream uses an ordinal.
+    int wireVersion = buffer.readVarInt();
+    if (wireVersion != WIRE_VERSION) {
+      throw new IllegalArgumentException("Unsupported configuration card wire version: " + wireVersion);
+    }
     int version = buffer.readVarInt();
     if (version != 2 && version != 3) {
       throw new IllegalArgumentException("Unsupported configuration card version: " + version);
@@ -280,8 +247,6 @@ public record ConfigurationCardData(
         machine,
         channels,
         buffer.readInt(),
-        buffer.readUtf(ResourceSelector.MAX_LENGTH),
-        buffer.readDouble(),
         buffer.readBoolean() ? Optional.of(
             new PatternProviderReference(
                 buffer.readResourceLocation(),

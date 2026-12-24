@@ -5,7 +5,6 @@ import com.lw.modularmachine.item.tool.MachineConstructionTool;
 import com.lw.modularmachine.api.assembly.AssemblyPlan;
 import com.lw.modularmachine.api.assembly.AssemblyPage;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
-import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
@@ -82,8 +81,7 @@ public final class AssemblyService {
     return !AssemblyPlacement.active()
         && AssemblyAccess.validPlayer(player)
         && !UpgradeLifecyclePublisher.isDispatchingAny()
-        && !RecipeLifecyclePublisher.isDispatching()
-        && !SmartInterfaceEventPublisher.isDispatching();
+        && !RecipeLifecyclePublisher.isDispatching();
   }
 
   private static Map<String, Integer> selectedLengths(ServerPlayer player, StructureService.StructureSubject owner, MachineDefinition definition) {

@@ -178,7 +178,6 @@ public final class StructureChangeRouter {
     if (resetColors) {
       registration.visuals.resetColors();
     }
-    registration.invalidateInterfaces();
     if (registration.verifier.state() != VerificationState.PENDING) {
       anchor.roundStarted = now;
     }

@@ -13,8 +13,8 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
  * tooltips.
  */
 public abstract class MachineContainerScreen<M extends AbstractContainerMenu> extends AbstractContainerScreen<M> {
-  protected static final ResourceLocation SMART_INTERFACE_TEXTURE = ResourceLocation
-      .fromNamespaceAndPath("mmcece", "textures/gui/guismartinterface.png");
+  protected static final ResourceLocation NUMERIC_INPUT_TEXTURE = ResourceLocation
+      .fromNamespaceAndPath("mmcece", "textures/gui/numeric_input.png");
   private final ResourceLocation background;
 
   protected MachineContainerScreen(M menu, Inventory inventory, Component title, ResourceLocation background, int height) {

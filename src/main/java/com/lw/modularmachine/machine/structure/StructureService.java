@@ -1,6 +1,5 @@
 package com.lw.modularmachine.machine.structure;
 
-import java.util.Arrays;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionReloadListener;
 import com.lw.modularmachine.machine.component.ResourcePortHost;
@@ -12,7 +11,6 @@ import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
-import com.lw.modularmachine.blockentity.mmcece.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
@@ -20,23 +18,16 @@ import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.controller.MachineEventPublisher;
 import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.machine.smart.SmartInterfaceAssignment;
-import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.machine.selection.RangedSelectionTask;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import com.mojang.logging.LogUtils;
-import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
-import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongList;
-import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import java.lang.ref.WeakReference;
-import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -674,19 +665,11 @@ public final class StructureService {
     Registration registration = anchor.registration;
     if (registration != null && used < budget && registration.verifier.state() == VerificationState.PENDING) {
       used += registration.snapshotWork.advance(level, budget - used, now);
-      if (registration.verifier.canCommit() && registration.modifiers.canCommit() && !registration.interfacesReady) {
-        try {
-          registration.establishInterfaces(level);
-        } catch (RuntimeException invalid) {
-          registration.verifier.rejectProof(VerificationFailure.CHECK_ERROR, -1, now);
-        }
-      }
     }
     if (registration != null
         && registration.valid
         && registration.verifier.canCommit()
         && registration.modifiers.canCommit()
-        && registration.interfacesReady
         && used < budget
         && !registration.visuals.colorsComplete()) {
       used += registration.visuals.advanceColors(level, budget - used);
@@ -1046,19 +1029,14 @@ public final class StructureService {
     public final CompiledStructure pattern;
     public final IncrementalVerifier verifier;
     final StructureModifierTracker modifiers;
-    private final int[] interfaceCandidates;
-    private int[] interfaceParts = new int[0];
     private StructureRoles roles;
     private final int[] parallelParts, gatewayParts, upgradeParts;
-    private final Object2IntMap<BlockPos> interfaceIndices;
     final StructureAnchor owner;
     private final long epoch, generation;
     private final LongList sections;
     private final Long2IntMap chunkReferences = new Long2IntOpenHashMap();
     boolean valid = true;
     private boolean published;
-    boolean interfacesReady;
-    private Int2ObjectMap<String> interfaceAssignments = Int2ObjectMaps.emptyMap();
     private int subscribed, cleaned;
     final StructureVisualState visuals;
     private long conservativeModifierRevision = Long.MIN_VALUE;
@@ -1077,9 +1055,6 @@ public final class StructureService {
       verifier = prepared.verifier;
       modifiers = prepared.modifiers;
       roles = prepared.roles;
-      interfaceCandidates = prepared.interfaceParts;
-      interfaceIndices = prepared.interfaceIndices;
-      interfacesReady = interfaceCandidates.length == 0;
       parallelParts = prepared.parallelParts;
       gatewayParts = prepared.gatewayParts;
       upgradeParts = prepared.upgradeParts;
@@ -1091,11 +1066,6 @@ public final class StructureService {
 
     void publishRoles(StructureRoles next) {
       roles = next;
-      if (interfaceCandidates.length != 0) {
-        invalidateInterfaces();
-        interfaceParts = Arrays.stream(interfaceCandidates)
-            .filter(index -> !roles.part(index).interfaceType().isEmpty()).toArray();
-      }
     }
 
     public int[] gatewayParts() {
@@ -1115,64 +1085,8 @@ public final class StructureService {
       return pattern.definition.dynamicLengths();
     }
 
-    public int[] interfaceParts() {
-      return interfaceParts.clone();
-    }
-
-    void invalidateInterfaces() {
-      if (interfaceCandidates.length != 0) {
-        interfaceAssignments = Int2ObjectMaps.emptyMap();
-        interfaceParts = new int[0];
-        interfacesReady = false;
-      }
-    }
-
     public long generation() {
       return generation;
-    }
-
-    /**
-     * Resolved explicit/automatic membership; publishing this map does not grant
-     * commit authority.
-     */
-    public String interfaceType(int partIndex) {
-      return interfaceAssignments.getOrDefault(partIndex, "");
-    }
-
-    public int interfacePart(BlockPos position) {
-      int index = interfaceIndices.getOrDefault(position, -1);
-      return interfaceAssignments.containsKey(index) ? index : -1;
-    }
-
-    private void establishInterfaces(ServerLevel level) {
-      var slots = new ArrayList<SmartInterfaceAssignment.Slot>();
-      var interfaces = new Int2ObjectOpenHashMap<SmartInterfaceBlockEntity>();
-      for (int index : interfaceParts) {
-        var position = pattern.position(index);
-        if (!level.hasChunkAt(position)
-            || !(level.getBlockEntity(position) instanceof SmartInterfaceBlockEntity smart)
-            || !smart.schemaSupported()) {
-          throw new IllegalStateException("Unavailable smart interface during type assignment");
-        }
-        var part = roles.part(index);
-        slots.add(
-            new SmartInterfaceAssignment.Slot(
-                index,
-                part.id(),
-                part.automaticInterface() ? "" : part.interfaceType(),
-                smart.assignmentHint(controller).orElse("")));
-        interfaces.put(index, smart);
-      }
-      var assignment = SmartInterfaceAssignment.assign(pattern.definition.interfaceTypes(), slots);
-      interfaceAssignments = Int2ObjectMaps.unmodifiable(new Int2ObjectOpenHashMap<>(assignment));
-      for (int index : interfaceParts) {
-        interfaces.get(index)
-            .establish(controller, pattern.definition.interfaceTypes().get(assignment.get(index)), index);
-      }
-      interfacesReady = true;
-      for (int index : interfaceParts) {
-        interfaces.get(index).publishBindingChange(controller);
-      }
     }
 
     public long epoch() {
@@ -1258,9 +1172,7 @@ public final class StructureService {
 
     public boolean canCommit(ServerLevel level) {
       ServerThreadGuard.require(level, "Structure state accessed");
-      return !SmartInterfaceEventPublisher.isDispatching(controller)
-          && !RecipeLifecyclePublisher.isDispatching()
-          && currentForObservation(level);
+      return !RecipeLifecyclePublisher.isDispatching() && currentForObservation(level);
     }
 
     /**
@@ -1276,7 +1188,6 @@ public final class StructureService {
           && epoch == catalog.epoch()
           && verifier.canCommit()
           && modifiers.canCommit()
-          && interfacesReady
           && controller.structureSchemaSupported()
           && controller.allowsStructureDefinition(pattern.definition)
           && state != null

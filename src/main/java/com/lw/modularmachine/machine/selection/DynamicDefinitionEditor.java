@@ -318,14 +318,9 @@ public final class DynamicDefinitionEditor {
       }
       var absolute = vector(value.part().get("offset"));
       var part = value.part();
-      if (!settings.selector().isEmpty() || !settings.interfaceType().isEmpty()) {
+      if (!settings.selector().isEmpty()) {
         part = part.deepCopy();
-        if (!settings.selector().isEmpty()) {
-          part.addProperty("selector", settings.selector());
-        }
-        if (!settings.interfaceType().isEmpty()) {
-          part.addProperty("interface", settings.interfaceType());
-        }
+        part.addProperty("selector", settings.selector());
       }
       part = edited(part, value.world());
       part.add("offset", coordinates(relative(absolute, base, step, repetition)));

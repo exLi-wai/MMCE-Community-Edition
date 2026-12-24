@@ -14,7 +14,6 @@ import com.lw.modularmachine.machine.network.NetworkPortService;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
-import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.network.catalog.MachineJeiPayloads;
 import com.lw.modularmachine.network.MachinePayloadRegistration;
@@ -66,7 +65,6 @@ public final class MachineBootstrap {
     NeoForge.EVENT_BUS.register(NetworkPortService.class);
     NeoForge.EVENT_BUS.register(MachineJeiPayloads.class);
     NeoForge.EVENT_BUS.register(UpgradeCatalogService.class);
-    NeoForge.EVENT_BUS.register(SmartInterfaceEventPublisher.class);
     NeoForge.EVENT_BUS.register(RecipeLifecyclePublisher.class);
     NeoForge.EVENT_BUS.register(AssemblyInteractions.class);
     NeoForge.EVENT_BUS.register(WrenchInteractions.class);

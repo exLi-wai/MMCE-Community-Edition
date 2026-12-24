@@ -25,7 +25,6 @@ import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.recipe.execution.PatternRunSources;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
-import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
@@ -129,7 +128,6 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
     }
     if (!prepareTick(server)
         || startupInProgress()
-        || SmartInterfaceEventPublisher.isDispatching()
         || RecipeLifecyclePublisher.isDispatching()
         || UpgradeLifecyclePublisher.isDispatchingAny()) {
       return;
@@ -219,8 +217,7 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
       ServerThreadGuard.require(server, "Controller blueprint edit");
       if (startupInProgress()
           || UpgradeLifecyclePublisher.isDispatchingAny()
-          || RecipeLifecyclePublisher.isDispatching()
-          || SmartInterfaceEventPublisher.isDispatching(this)) {
+          || RecipeLifecyclePublisher.isDispatching()) {
         throw new IllegalStateException("Controller blueprint edit during an active transaction or callback");
       }
     }
@@ -348,8 +345,7 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
     return commandState.valid()
         && structureSchemaSupported()
         && !startupInProgress()
-        && !UpgradeLifecyclePublisher.isDispatchingAny()
-        && !SmartInterfaceEventPublisher.isDispatching();
+        && !UpgradeLifecyclePublisher.isDispatchingAny();
   }
 
   @Override
@@ -383,8 +379,7 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
         && server.getBlockEntity(worldPosition) == this
         && matchesStructureBlock(server.getBlockState(worldPosition))
         && !startupInProgress()
-        && !RecipeLifecyclePublisher.isDispatching()
-        && !SmartInterfaceEventPublisher.isDispatching();
+        && !RecipeLifecyclePublisher.isDispatching();
   }
 
   @Override

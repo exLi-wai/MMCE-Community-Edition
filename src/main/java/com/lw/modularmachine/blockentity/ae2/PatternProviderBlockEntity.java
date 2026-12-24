@@ -10,7 +10,6 @@ import com.lw.modularmachine.machine.network.pattern.PatternNetworkPlatform;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderState;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
-import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.menu.network.PatternProviderMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.storage.TransactionalFluidTank;
@@ -138,7 +137,6 @@ public final class PatternProviderBlockEntity extends MMBaseBlockEntity implemen
         || level.getBlockEntity(worldPosition) != this
         || UpgradeLifecyclePublisher.isDispatchingAny()
         || RecipeLifecyclePublisher.isDispatching()
-        || SmartInterfaceEventPublisher.isDispatching()
         || resourceRevision == Long.MAX_VALUE) {
       throw new IllegalStateException("Pattern provider is unavailable for mutation");
     }
@@ -156,8 +154,7 @@ public final class PatternProviderBlockEntity extends MMBaseBlockEntity implemen
         && schemaSupported()
         && resourceRevision < Long.MAX_VALUE
         && !UpgradeLifecyclePublisher.isDispatchingAny()
-        && !RecipeLifecyclePublisher.isDispatching()
-        && !SmartInterfaceEventPublisher.isDispatching();
+        && !RecipeLifecyclePublisher.isDispatching();
   }
 
   /**
@@ -337,9 +334,7 @@ public final class PatternProviderBlockEntity extends MMBaseBlockEntity implemen
   protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     checkThread();
     if (level instanceof ServerLevel
-        && (UpgradeLifecyclePublisher.isDispatchingAny()
-            || RecipeLifecyclePublisher.isDispatching()
-            || SmartInterfaceEventPublisher.isDispatching())) {
+        && (UpgradeLifecyclePublisher.isDispatchingAny() || RecipeLifecyclePublisher.isDispatching())) {
       throw new IllegalStateException("Cannot reload provider during a read-only callback");
     }
     super.loadAdditional(tag, registries);

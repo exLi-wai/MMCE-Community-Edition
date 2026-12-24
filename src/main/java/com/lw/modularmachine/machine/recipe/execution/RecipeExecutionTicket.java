@@ -12,7 +12,6 @@ import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.machine.structure.StructureRoles;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -53,7 +52,6 @@ public final class RecipeExecutionTicket {
     UPGRADES,
     PARALLEL,
     STRUCTURE,
-    INTERFACE,
     PORT_CONTENTS,
     PORT_STAMP,
     INPUT_GROUP
@@ -168,7 +166,6 @@ public final class RecipeExecutionTicket {
         proof.registration,
         proof.ports,
         proof.mode,
-        proof.interfaces,
         proof.groups,
         sources,
         includeScriptData);
@@ -818,37 +815,6 @@ public final class RecipeExecutionTicket {
       }
     }
     return List.copyOf(positions);
-  }
-
-  public boolean interfacesMatch(List<SmartNumberRequirement> requirements) {
-    requireServerThread();
-    for (var requirement : requirements) {
-      boolean found = proof.interfaces.stream().anyMatch(
-          snapshot -> snapshot.binding().type().equals(requirement.type())
-              && requirement.matches(snapshot.binding().value()));
-      if (!found) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  public String interfaceFailureMessage(List<SmartNumberRequirement> requirements) {
-    requireServerThread();
-    var definition = proof.registration.pattern.definition;
-    for (var requirement : requirements) {
-      var values = proof.interfaces.stream().filter(snapshot -> snapshot.binding().type().equals(requirement.type()))
-          .toList();
-      if (!values.isEmpty() && values.stream().noneMatch(snapshot -> requirement.matches(snapshot.binding().value()))) {
-        var type = definition.interfaceTypes().get(requirement.type());
-        if (type != null && !type.notEqualMessage().isEmpty()) {
-          return type.notEqualMessage();
-        }
-      }
-    }
-
-    return "";
   }
 
   public long structureRevision() {

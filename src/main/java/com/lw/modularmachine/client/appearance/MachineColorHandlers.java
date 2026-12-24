@@ -5,7 +5,6 @@ import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.block.PortBlock;
 import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
-import com.lw.modularmachine.block.mmcece.SmartInterfaceBlock;
 import com.lw.modularmachine.block.mmcece.UpgradeBusBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
@@ -70,7 +69,6 @@ public final class MachineColorHandlers {
     blocks.addAll(MachineRegistries.CASING_MODELS.keySet());
     MachineRegistries.PARALLEL_CONTROLLERS.values().forEach(holder -> blocks.add(holder.get()));
     MachineRegistries.UPGRADE_BUSES.values().forEach(holder -> blocks.add(holder.get()));
-    blocks.add(MachineRegistries.SMART_INTERFACE.get());
     BuiltInRegistries.BLOCK.forEach(block -> {
       if (block instanceof ColoredStatedMachineComponentBlock) {
         blocks.add(block);
@@ -122,7 +120,6 @@ public final class MachineColorHandlers {
         || block instanceof PortBlock
         || block instanceof ParallelControllerBlock
         || block instanceof UpgradeBusBlock
-        || block instanceof SmartInterfaceBlock
         || MachineRegistries.ME_PATTERN_PROVIDER != null && block == MachineRegistries.ME_PATTERN_PROVIDER.get()
         || MachineRegistries.ME_PATTERN_MIRROR != null && block == MachineRegistries.ME_PATTERN_MIRROR.get()
         || block instanceof MachineControllerBlock

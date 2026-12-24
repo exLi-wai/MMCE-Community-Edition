@@ -124,8 +124,8 @@ public record StructureModifierDefinition(
         if (target.field() != null || !condition.has("block") || condition.has("field")) {
           throw error(conditionPath, "Expected a fixed block condition without a port field");
         }
-        if (!group.replace() && (condition.has("selector") || condition.has("interface"))) {
-          throw error(conditionPath, "Only replacement groups can assign component roles");
+        if (!group.replace() && condition.has("selector")) {
+          throw error(conditionPath, "Only replacement groups can assign a selector");
         }
         references.add(ref);
         condition.addProperty("part_id", target.id());

@@ -23,7 +23,6 @@ import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.TriggeredResourceData;
-import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -63,7 +62,7 @@ import com.mojang.serialization.Encoder;
  */
 public final class MachineRecipe implements Recipe<RecipeInput> {
   public static final String TYPE_ID = "mmcece:machine";
-  private static final int WIRE_VERSION = 26;
+  private static final int WIRE_VERSION = 27;
 
   private record Extras(
       RecipeExecutionOptions executionOptions,
@@ -100,8 +99,6 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
           Codec.STRING.fieldOf("failure_action").forGetter(value -> value.failureAction().serialized()),
           Codec.BOOL.fieldOf("parallelized").forGetter(MachineRecipe::parallelized),
           Codec.LONG.optionalFieldOf("random_seed", 0L).forGetter(MachineRecipe::randomSeed),
-          SmartNumberRequirement.CODEC.listOf().optionalFieldOf("interface_inputs", List.of())
-              .forGetter(MachineRecipe::interfaceInputs),
           RecipeSelectors.CODEC.optionalFieldOf("selectors", RecipeSelectors.NONE).forGetter(MachineRecipe::selectors),
           Extras.CODEC.forGetter(value -> value.extras)).apply(instance, MachineRecipe::new));
   public static final StreamCodec<RegistryFriendlyByteBuf, MachineRecipe> STREAM_CODEC = StreamCodec
@@ -113,7 +110,6 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
   private final RecipeFailureAction failureAction;
   private final boolean parallelized;
   private final long randomSeed;
-  private final List<SmartNumberRequirement> interfaceInputs;
   private final RecipeSelectors selectors;
   private final List<RecipeResourceRequirements.RequiredPort> requiredPorts;
 
@@ -126,7 +122,6 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
         failureAction.serialized(),
         parallelized,
         declaration.randomSeed(),
-        declaration.interfaceInputs(),
         declaration.selectors(),
         new Extras(declaration.executionOptions(), declaration.scriptOptions(), groups, triggers, timing));
   }
@@ -173,12 +168,11 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
         failureAction.serialized(),
         parallelized,
         randomSeed,
-        interfaceInputs,
         selectors,
         new Extras(extras.executionOptions(), options, groups, triggers, extras.timing()));
   }
 
-  private MachineRecipe(ResourceLocation machineId, int priority, int duration, RecipeResources resourceData, String failureAction, boolean parallelized, long randomSeed, List<SmartNumberRequirement> interfaceInputs, RecipeSelectors selectors, Extras extras) {
+  private MachineRecipe(ResourceLocation machineId, int priority, int duration, RecipeResources resourceData, String failureAction, boolean parallelized, long randomSeed, RecipeSelectors selectors, Extras extras) {
     if (duration <= 0) {
       throw new IllegalArgumentException("Nonpositive duration");
     }
@@ -193,7 +187,6 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
       throw new IllegalArgumentException("Invalid random seed");
     }
     this.randomSeed = randomSeed;
-    this.interfaceInputs = List.copyOf(interfaceInputs);
     this.selectors = Objects.requireNonNull(selectors, "selectors");
     extras.scriptOptions().validateRows(inputs().size(), outputs().size());
     validateAmounts(inputs());
@@ -369,10 +362,6 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
     return resourceData.get(RecipeResourceDefinitions.ITEM).outputs();
   }
 
-  public List<SmartNumberRequirement> interfaceInputs() {
-    return interfaceInputs;
-  }
-
   public RecipeSelectors selectors() {
     return selectors;
   }
@@ -407,8 +396,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
                     value.amount(),
                     value.parallelUnaffected(),
                     value.ignoreOutputCheck()))
-            .toList(),
-        interfaceInputs);
+            .toList());
   }
 
   private static ItemResourceKey inputKey(ItemAmount value, HolderLookup.Provider registries) {
@@ -429,7 +417,6 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
         && failureAction == other.failureAction
         && parallelized == other.parallelized
         && randomSeed == other.randomSeed
-        && interfaceInputs.equals(other.interfaceInputs)
         && selectors.equals(other.selectors);
   }
 

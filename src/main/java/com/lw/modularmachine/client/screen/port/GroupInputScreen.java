@@ -17,7 +17,7 @@ public final class GroupInputScreen extends MachineContainerScreen<GroupInputMen
   private GroupInputPayloads.Status displayed;
 
   public GroupInputScreen(GroupInputMenu menu, Inventory inventory, Component title) {
-    super(menu, inventory, title, SMART_INTERFACE_TEXTURE, 166);
+    super(menu, inventory, title, NUMERIC_INPUT_TEXTURE, 166);
   }
 
   @Override

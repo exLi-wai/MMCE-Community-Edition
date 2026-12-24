@@ -233,7 +233,6 @@ final class RangedSelectionDesignPanel {
       vectorValues(result, "origin", value.origin());
       result.values.put("sample", Integer.toString(value.sampleLength()));
       result.values.put("selector", value.selector());
-      result.values.put("interface", value.interfaceType());
     } else {
       var part = RangedSelectionClient.partEditor();
       var value = part == null ? PartEdit.inherit() : part.edit();
@@ -241,9 +240,7 @@ final class RangedSelectionDesignPanel {
       result.values.put("properties", value.properties());
       result.values.put("space", value.propertiesSpace());
       result.values.put("part_selector", Boolean.toString(value.changeSelector()));
-      result.values.put("part_interface", Boolean.toString(value.changeInterface()));
       result.values.put("selector", value.selector());
-      result.values.put("interface", value.interfaceType());
     }
     return result;
   }
@@ -303,7 +300,6 @@ final class RangedSelectionDesignPanel {
     field("sample", tr("sample"), 10, true, true);
     label(tr("sample_help"));
     field("selector", tr("selector"), 64, false, true);
-    field("interface", tr("interface"), 64, false, true);
     selection(Target.DYNAMIC, "body", segment.body());
     selection(Target.START, "start", segment.start());
     selection(Target.END, "end", segment.end());
@@ -336,8 +332,6 @@ final class RangedSelectionDesignPanel {
     button(tr("clear_properties"), () -> setValue("properties", "-"), true);
     toggle("part_selector");
     field("selector", tr("selector"), 64, false, flag("part_selector"));
-    toggle("part_interface");
-    field("interface", tr("interface"), 64, false, flag("part_interface"));
     button(tr("reset_part"), () -> afterApply(() -> {
       boolean reset = RangedSelectionClient.savePart(null);
       if (reset) {
@@ -468,8 +462,7 @@ final class RangedSelectionDesignPanel {
                   previous.customOrigin(),
                   previous.origin(),
                   previous.sampleLength(),
-                  previous.selector(),
-                  previous.interfaceType()));
+                  previous.selector()));
         }, true, false);
         if (accepted) {
           // Commit this button immediately without consuming unrelated unfinished fields.
@@ -671,8 +664,7 @@ final class RangedSelectionDesignPanel {
         flag("custom_origin"),
         origin,
         sample,
-        value("selector").strip(),
-        value("interface").strip());
+        value("selector").strip());
     if (settings.equals(previous)) {
       return true;
     }
@@ -695,8 +687,7 @@ final class RangedSelectionDesignPanel {
               settings.customOrigin(),
               settings.origin(),
               settings.sampleLength(),
-              settings.selector(),
-              settings.interfaceType()));
+              settings.selector()));
     }, true, false);
   }
 
@@ -710,15 +701,13 @@ final class RangedSelectionDesignPanel {
         value("properties"),
         value("space"),
         flag("part_selector"),
-        value("selector"),
-        flag("part_interface"),
-        value("interface"));
+        value("selector"));
     if (edit.equals(part.edit())) {
       return true;
     }
     boolean saved = RangedSelectionClient.savePart(edit);
     if (!saved) {
-      form.invalid.addAll(List.of("blocks", "properties", "selector", "interface"));
+      form.invalid.addAll(List.of("blocks", "properties", "selector"));
     }
     return saved;
   }

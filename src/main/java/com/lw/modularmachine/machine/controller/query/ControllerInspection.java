@@ -86,8 +86,7 @@ public final class ControllerInspection {
             controller.successfulTransfers(),
             controller.bindingRebuilds(),
             controller.recipeRunStatus(),
-            run,
-            controller.recipeInterfaceFailure()));
+            run));
   }
 
   private static Optional<RecipeInputDiagnostic> recipeInputDiagnostic(MachineControllerBlockEntity controller) {

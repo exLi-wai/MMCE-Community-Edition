@@ -12,8 +12,6 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import com.lw.modularmachine.machine.smart.SmartInterfaceType;
-import java.util.stream.Collectors;
 
 /**
  * One atomic server-authored display generation, separate from StructureService
@@ -27,15 +25,13 @@ public final class ClientMachineCatalog {
       int color,
       MachinePreviewDefinition preview,
       String prefix,
-      Map<String, SmartInterfaceType> interfaces,
       List<MachineJeiPayloads.ModifierDisplay> modifiers) {
     public Machine(ResourceLocation id, String translation, int color, MachinePreviewDefinition preview) {
-      this(id, translation, color, preview, "", Map.of(), List.of());
+      this(id, translation, color, preview, "", List.of());
     }
 
     public Machine {
       MachineDefinition.requireTranslationKey(id, translation);
-      interfaces = Map.copyOf(interfaces);
       modifiers = List.copyOf(modifiers);
     }
     public List<MachineJeiPayloads.Part> parts() {
@@ -61,7 +57,6 @@ public final class ClientMachineCatalog {
           header.color(),
           new MachinePreviewDefinition(parts, header.fixed(), header.segments()),
           header.prefix(),
-          header.interfaces().stream().collect(Collectors.toUnmodifiableMap(SmartInterfaceType::id, value -> value)),
           header.modifiers());
 
     }
@@ -140,7 +135,6 @@ public final class ClientMachineCatalog {
         || previous.header.fixed() != packet.fixed()
         || previous.header.color() != packet.color()
         || !previous.header.prefix().equals(packet.prefix())
-        || !packet.interfaces().isEmpty()
         || !previous.header.translation().equals(packet.translation())) {
       throw new IllegalArgumentException("Changed preview metadata");
     }

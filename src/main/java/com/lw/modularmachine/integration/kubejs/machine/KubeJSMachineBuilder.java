@@ -1,10 +1,8 @@
 package com.lw.modularmachine.integration.kubejs.machine;
 
-import com.lw.modularmachine.machine.smart.SmartInterfaceType;
 import com.lw.modularmachine.machine.structure.definition.MachineSettings;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import dev.latvian.mods.rhino.util.HideFromJS;
-import com.lw.modularmachine.integration.kubejs.smart.KubeJSSmartInterfaceType;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.lw.modularmachine.ModularMachine;
@@ -41,7 +39,6 @@ public final class KubeJSMachineBuilder {
   private final JsonObject original;
   private final KubeJSBlockArrayBuilder array;
   private final List<RecipeModifier> modifiers = new ArrayList<>();
-  private final Map<String, SmartInterfaceType> interfaces = new LinkedHashMap<>();
   private final List<FactoryThreadPreset.Thread> threads = new ArrayList<>();
   private Boolean parallelizable;
   private Integer maximumParallelism, threadLimit;
@@ -201,14 +198,6 @@ public final class KubeJSMachineBuilder {
     return this;
   }
 
-  public KubeJSMachineBuilder addSmartInterfaceType(KubeJSSmartInterfaceType type) {
-    mutable();
-    var captured = type.capture();
-    if (interfaces.putIfAbsent(captured.id(), captured) != null)
-      throw new IllegalArgumentException("Duplicate smart interface type " + captured.id());
-    return this;
-  }
-
   private MachineSettings.Overrides settings() {
     return new MachineSettings.Overrides(
         parallelizable,
@@ -219,7 +208,6 @@ public final class KubeJSMachineBuilder {
         explicitThreads,
         threads,
         modifiers,
-        interfaces,
         requiresBlueprint,
         failureAction,
         prefix,

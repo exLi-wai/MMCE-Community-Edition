@@ -17,7 +17,6 @@ import static com.lw.modularmachine.registry.MachineRegistries.PARALLEL_CONTROLL
 import static com.lw.modularmachine.registry.MachineRegistries.PORTS;
 import static com.lw.modularmachine.registry.MachineRegistries.PROJECTOR;
 import static com.lw.modularmachine.registry.MachineRegistries.RANGED_CONSTRUCT_TOOL;
-import static com.lw.modularmachine.registry.MachineRegistries.SMART_INTERFACE;
 import static com.lw.modularmachine.registry.MachineRegistries.UPGRADE_BUSES;
 import static com.lw.modularmachine.registry.MachineRegistries.WRENCH;
 
@@ -29,7 +28,8 @@ final class MachineCreativeTab {
   }
 
   static CreativeModeTab create() {
-    return CreativeModeTab.builder().title(Component.translatable("itemGroup.mmcece.machines")).icon(() -> CONTROLLER.asItem().getDefaultInstance()).displayItems(MachineCreativeTab::displayItems).build();
+    return CreativeModeTab.builder().title(Component.translatable("itemGroup.mmcece.machines"))
+        .icon(() -> CONTROLLER.asItem().getDefaultInstance()).displayItems(MachineCreativeTab::displayItems).build();
   }
 
   private static void displayItems(CreativeModeTab.ItemDisplayParameters parameters, CreativeModeTab.Output output) {
@@ -37,7 +37,6 @@ final class MachineCreativeTab {
     output.accept(FACTORY_CONTROLLER.get());
     DEDICATED_CONTROLLERS.values().forEach(block -> output.accept(block.get()));
     DEDICATED_FACTORIES.values().forEach(block -> output.accept(block.get()));
-    output.accept(SMART_INTERFACE.get());
     if (MachineRegistries.LASER_INPUT_HATCH != null) {
       output.accept(MachineRegistries.LASER_INPUT_HATCH.get());
     }

@@ -1,20 +1,11 @@
 package com.lw.modularmachine.machine.recipe.search;
 
-import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import com.lw.modularmachine.machine.recipe.execution.RecipeOutputClaims;
 import java.util.List;
 import java.util.Objects;
 
 /** A compiled candidate with no mutable machine or world references. */
-public record RecipeCandidate<K>(
-    String id,
-    int priority,
-    List<Input<K>> inputs,
-    List<Output<K>> outputs,
-    List<SmartNumberRequirement> interfaceInputs) {
-  public RecipeCandidate(String id, int priority, List<Input<K>> inputs, List<Output<K>> outputs) {
-    this(id, priority, inputs, outputs, List.of());
-  }
+public record RecipeCandidate<K>(String id, int priority, List<Input<K>> inputs, List<Output<K>> outputs) {
   public RecipeCandidate {
     if (id == null || id.isBlank()) {
       throw new IllegalArgumentException("Recipe id is required");
@@ -23,7 +14,6 @@ public record RecipeCandidate<K>(
     if (!(outputs instanceof RecipeOutputClaims.FrozenRows<?>)) {
       outputs = List.copyOf(Objects.requireNonNull(outputs, "outputs"));
     }
-    interfaceInputs = List.copyOf(interfaceInputs);
   }
 
   /**

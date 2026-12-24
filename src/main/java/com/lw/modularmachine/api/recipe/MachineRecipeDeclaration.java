@@ -1,7 +1,6 @@
 package com.lw.modularmachine.api.recipe;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
-import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -21,7 +20,6 @@ public record MachineRecipeDeclaration(
     Optional<RecipeFailureAction> failureAction,
     Optional<Boolean> parallelized,
     long randomSeed,
-    List<SmartNumberRequirement> interfaceInputs,
     RecipeSelectors selectors,
     RecipeExecutionOptions executionOptions,
     RecipeScriptOptions scriptOptions,
@@ -40,7 +38,6 @@ public record MachineRecipeDeclaration(
     Objects.requireNonNull(scriptOptions);
     Objects.requireNonNull(ingredientArrays);
     Objects.requireNonNull(triggeredResources);
-    interfaceInputs = List.copyOf(interfaceInputs);
     modifiers = List.copyOf(modifiers);
     declaredSelectorFields = Set.copyOf(declaredSelectorFields);
 
@@ -54,8 +51,10 @@ public record MachineRecipeDeclaration(
 
   }
 
-  public MachineRecipeDeclaration(ResourceLocation machineId, int priority, int duration, RecipeResources resources, Optional<RecipeFailureAction> failureAction, Optional<Boolean> parallelized, long randomSeed, List<SmartNumberRequirement> interfaceInputs, RecipeSelectors selectors, RecipeExecutionOptions executionOptions, RecipeScriptOptions scriptOptions, IngredientArrayData ingredientArrays, TriggeredResourceData triggeredResources, List<RecipeModifier> modifiers, boolean legacyFluidPerTick) {
-    this(machineId, priority, duration, resources, failureAction, parallelized, randomSeed, interfaceInputs, selectors, executionOptions, scriptOptions, ingredientArrays, triggeredResources, modifiers, legacyFluidPerTick, nonemptySelectors(selectors));
+  public MachineRecipeDeclaration(ResourceLocation machineId, int priority, int duration, RecipeResources resources, Optional<RecipeFailureAction> failureAction, Optional<Boolean> parallelized, long randomSeed, RecipeSelectors selectors, RecipeExecutionOptions executionOptions, RecipeScriptOptions scriptOptions, IngredientArrayData ingredientArrays, TriggeredResourceData triggeredResources, List<RecipeModifier> modifiers, boolean legacyFluidPerTick) {
+    this(machineId, priority, duration, resources, failureAction, parallelized, randomSeed, selectors, executionOptions,
+        scriptOptions, ingredientArrays, triggeredResources, modifiers, legacyFluidPerTick,
+        nonemptySelectors(selectors));
   }
 
   private static Set<String> nonemptySelectors(RecipeSelectors selectors) {

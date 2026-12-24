@@ -3,7 +3,6 @@ package com.lw.modularmachine.machine.recipe.search;
 import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
-import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
@@ -96,8 +95,7 @@ public final class RecipeSelectionProofGameTests {
     var first = ResourceLocation.parse("mmcece_test:higher_priority");
     var second = ResourceLocation.parse("mmcece_test:parallel_selection");
     var higher = MachineRecipeCompiler.compile(
-        MachineRecipeBuilder.create(first, machine, 5).priority(10)
-            .interfaceInput(new SmartNumberRequirement("mode", 1, 1)).itemInput(new ItemStack(Items.GOLD_INGOT), 2)
+        MachineRecipeBuilder.create(first, machine, 5).priority(10).itemInput(new ItemStack(Items.GOLD_INGOT), 2)
             .itemOutput(new ItemStack(Items.STONE), 1).build(registries));
     var builder = MachineRecipeBuilder.create(second, machine, 5).parallelized(true);
     if (tagInput) {
@@ -156,7 +154,7 @@ public final class RecipeSelectionProofGameTests {
     inventory.setStackInSlot(2, new ItemStack(Items.IRON_INGOT, 2));
     helper.assertTrue(full.current() && !room.current(), "Only the larger ceiling permits another instance");
     inventory.setStackInSlot(1, new ItemStack(Items.GOLD_INGOT, 1));
-    helper.assertTrue(full.current(), "One gold ingot cannot restore the smart recipe's two-item demand");
+    helper.assertTrue(full.current(), "One gold ingot cannot restore the higher-priority recipe's two-item demand");
     inventory.setStackInSlot(1, new ItemStack(Items.GOLD_INGOT, 2));
     helper.assertTrue(!full.current(), "Restoring a higher rank must invalidate even a full batch");
     helper.succeed();

@@ -20,7 +20,6 @@ import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
-import com.lw.modularmachine.api.smart.SmartNumberRequirement;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +34,6 @@ import com.lw.modularmachine.api.recipe.ItemPaymentData;
  */
 public record RecipeAdapterCustomization(
     List<RecipeModifier> modifiers,
-    List<SmartNumberRequirement> interfaceInputs,
     List<FluidRequirement> fluidInputs,
     List<FluidRequirement> fluidOutputs,
     Optional<FluidRequirement> fluidPerTick,
@@ -61,7 +59,6 @@ public record RecipeAdapterCustomization(
       List.of(),
       List.of(),
       List.of(),
-      List.of(),
       Optional.empty(),
       List.of(),
       List.of(),
@@ -80,35 +77,34 @@ public record RecipeAdapterCustomization(
       List.of(),
       List.of());
 
-  public RecipeAdapterCustomization(List<RecipeModifier> modifiers, List<SmartNumberRequirement> interfaceInputs, List<FluidRequirement> fluidInputs, List<FluidRequirement> fluidOutputs, Optional<FluidRequirement> fluidPerTick, List<ChemicalRequirement> chemicalInputs, List<ChemicalRequirement> chemicalOutputs, List<ChemicalRequirement> chemicalPerTick, List<ItemAmount> itemOutputs, Map<Phase, String> selectors, Optional<Boolean> parallelized, Optional<RecipeFailureAction> failureAction, long energyOutputPerTick, Optional<String> threadName, Optional<Integer> maxThreads, List<String> tooltips, List<CallbackBinding> itemCallbacks, List<ItemParallelism> itemParallelism, List<ChemicalRequirement> chemicalPerTickOutputs, List<FluidRequirement> fluidPerTickInputs, List<FluidRequirement> fluidPerTickOutputs) {
-    this(modifiers, interfaceInputs, fluidInputs, fluidOutputs, fluidPerTick, chemicalInputs, chemicalOutputs,
-        chemicalPerTick, itemOutputs, selectors, parallelized, failureAction, energyOutputPerTick, threadName,
-        maxThreads, tooltips, itemCallbacks, itemParallelism, chemicalPerTickOutputs, fluidPerTickInputs,
-        fluidPerTickOutputs, ResourceAdditions.NONE);
+  public RecipeAdapterCustomization(List<RecipeModifier> modifiers, List<FluidRequirement> fluidInputs, List<FluidRequirement> fluidOutputs, Optional<FluidRequirement> fluidPerTick, List<ChemicalRequirement> chemicalInputs, List<ChemicalRequirement> chemicalOutputs, List<ChemicalRequirement> chemicalPerTick, List<ItemAmount> itemOutputs, Map<Phase, String> selectors, Optional<Boolean> parallelized, Optional<RecipeFailureAction> failureAction, long energyOutputPerTick, Optional<String> threadName, Optional<Integer> maxThreads, List<String> tooltips, List<CallbackBinding> itemCallbacks, List<ItemParallelism> itemParallelism, List<ChemicalRequirement> chemicalPerTickOutputs, List<FluidRequirement> fluidPerTickInputs, List<FluidRequirement> fluidPerTickOutputs) {
+    this(modifiers, fluidInputs, fluidOutputs, fluidPerTick, chemicalInputs, chemicalOutputs, chemicalPerTick,
+        itemOutputs, selectors, parallelized, failureAction, energyOutputPerTick, threadName, maxThreads, tooltips,
+        itemCallbacks, itemParallelism, chemicalPerTickOutputs, fluidPerTickInputs, fluidPerTickOutputs,
+        ResourceAdditions.NONE);
   }
 
-  public RecipeAdapterCustomization(List<RecipeModifier> modifiers, List<SmartNumberRequirement> interfaceInputs, List<FluidRequirement> fluidInputs, List<FluidRequirement> fluidOutputs, Optional<FluidRequirement> fluidPerTick, List<ChemicalRequirement> chemicalInputs, List<ChemicalRequirement> chemicalOutputs, List<ChemicalRequirement> chemicalPerTick, List<ItemAmount> itemOutputs, Map<Phase, String> selectors, Optional<Boolean> parallelized, Optional<RecipeFailureAction> failureAction, long energyOutputPerTick, Optional<String> threadName, Optional<Integer> maxThreads, List<String> tooltips, List<CallbackBinding> itemCallbacks, List<ItemParallelism> itemParallelism, List<ChemicalRequirement> chemicalPerTickOutputs, List<FluidRequirement> fluidPerTickInputs, List<FluidRequirement> fluidPerTickOutputs, ResourceAdditions resourceAdditions) {
-    this(modifiers, interfaceInputs, fluidInputs, fluidOutputs, fluidPerTick, chemicalInputs, chemicalOutputs,
-        chemicalPerTick, itemOutputs, selectors, parallelized, failureAction, energyOutputPerTick, threadName,
-        maxThreads, tooltips, itemCallbacks, itemParallelism, chemicalPerTickOutputs, fluidPerTickInputs,
-        fluidPerTickOutputs, resourceAdditions, List.of());
+  public RecipeAdapterCustomization(List<RecipeModifier> modifiers, List<FluidRequirement> fluidInputs, List<FluidRequirement> fluidOutputs, Optional<FluidRequirement> fluidPerTick, List<ChemicalRequirement> chemicalInputs, List<ChemicalRequirement> chemicalOutputs, List<ChemicalRequirement> chemicalPerTick, List<ItemAmount> itemOutputs, Map<Phase, String> selectors, Optional<Boolean> parallelized, Optional<RecipeFailureAction> failureAction, long energyOutputPerTick, Optional<String> threadName, Optional<Integer> maxThreads, List<String> tooltips, List<CallbackBinding> itemCallbacks, List<ItemParallelism> itemParallelism, List<ChemicalRequirement> chemicalPerTickOutputs, List<FluidRequirement> fluidPerTickInputs, List<FluidRequirement> fluidPerTickOutputs, ResourceAdditions resourceAdditions) {
+    this(modifiers, fluidInputs, fluidOutputs, fluidPerTick, chemicalInputs, chemicalOutputs, chemicalPerTick,
+        itemOutputs, selectors, parallelized, failureAction, energyOutputPerTick, threadName, maxThreads, tooltips,
+        itemCallbacks, itemParallelism, chemicalPerTickOutputs, fluidPerTickInputs, fluidPerTickOutputs,
+        resourceAdditions, List.of());
   }
 
-  public RecipeAdapterCustomization(List<RecipeModifier> modifiers, List<SmartNumberRequirement> interfaceInputs, List<FluidRequirement> fluidInputs, List<FluidRequirement> fluidOutputs, Optional<FluidRequirement> fluidPerTick, List<ChemicalRequirement> chemicalInputs, List<ChemicalRequirement> chemicalOutputs, List<ChemicalRequirement> chemicalPerTick, List<ItemAmount> itemOutputs, Map<Phase, String> selectors, Optional<Boolean> parallelized, Optional<RecipeFailureAction> failureAction, long energyOutputPerTick, Optional<String> threadName, Optional<Integer> maxThreads, List<String> tooltips, List<CallbackBinding> itemCallbacks, List<ItemParallelism> itemParallelism) {
-    this(modifiers, interfaceInputs, fluidInputs, fluidOutputs, fluidPerTick, chemicalInputs, chemicalOutputs,
-        chemicalPerTick, itemOutputs, selectors, parallelized, failureAction, energyOutputPerTick, threadName,
-        maxThreads, tooltips, itemCallbacks, itemParallelism, List.of(), List.of(), List.of());
+  public RecipeAdapterCustomization(List<RecipeModifier> modifiers, List<FluidRequirement> fluidInputs, List<FluidRequirement> fluidOutputs, Optional<FluidRequirement> fluidPerTick, List<ChemicalRequirement> chemicalInputs, List<ChemicalRequirement> chemicalOutputs, List<ChemicalRequirement> chemicalPerTick, List<ItemAmount> itemOutputs, Map<Phase, String> selectors, Optional<Boolean> parallelized, Optional<RecipeFailureAction> failureAction, long energyOutputPerTick, Optional<String> threadName, Optional<Integer> maxThreads, List<String> tooltips, List<CallbackBinding> itemCallbacks, List<ItemParallelism> itemParallelism) {
+    this(modifiers, fluidInputs, fluidOutputs, fluidPerTick, chemicalInputs, chemicalOutputs, chemicalPerTick,
+        itemOutputs, selectors, parallelized, failureAction, energyOutputPerTick, threadName, maxThreads, tooltips,
+        itemCallbacks, itemParallelism, List.of(), List.of(), List.of());
   }
 
-  public RecipeAdapterCustomization(List<RecipeModifier> modifiers, List<SmartNumberRequirement> interfaceInputs, List<FluidRequirement> fluidInputs, List<FluidRequirement> fluidOutputs, Optional<FluidRequirement> fluidPerTick, List<ChemicalRequirement> chemicalInputs, List<ChemicalRequirement> chemicalOutputs, List<ChemicalRequirement> chemicalPerTick, List<ItemAmount> itemOutputs, Map<Phase, String> selectors, Optional<Boolean> parallelized, Optional<RecipeFailureAction> failureAction) {
-    this(modifiers, interfaceInputs, fluidInputs, fluidOutputs, fluidPerTick, chemicalInputs, chemicalOutputs,
-        chemicalPerTick, itemOutputs, selectors, parallelized, failureAction, 0, Optional.empty(), Optional.empty(),
-        List.of(), List.of(), List.of());
+  public RecipeAdapterCustomization(List<RecipeModifier> modifiers, List<FluidRequirement> fluidInputs, List<FluidRequirement> fluidOutputs, Optional<FluidRequirement> fluidPerTick, List<ChemicalRequirement> chemicalInputs, List<ChemicalRequirement> chemicalOutputs, List<ChemicalRequirement> chemicalPerTick, List<ItemAmount> itemOutputs, Map<Phase, String> selectors, Optional<Boolean> parallelized, Optional<RecipeFailureAction> failureAction) {
+    this(modifiers, fluidInputs, fluidOutputs, fluidPerTick, chemicalInputs, chemicalOutputs, chemicalPerTick,
+        itemOutputs, selectors, parallelized, failureAction, 0, Optional.empty(), Optional.empty(), List.of(),
+        List.of(), List.of());
   }
 
   public RecipeAdapterCustomization {
     modifiers = List.copyOf(modifiers);
-    interfaceInputs = List.copyOf(interfaceInputs);
     fluidInputs = List.copyOf(fluidInputs);
     fluidOutputs = List.copyOf(fluidOutputs);
     Objects.requireNonNull(fluidPerTick, "fluidPerTick");

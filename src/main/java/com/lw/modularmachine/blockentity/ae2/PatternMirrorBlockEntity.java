@@ -8,7 +8,6 @@ import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
-import com.lw.modularmachine.machine.smart.SmartInterfaceEventPublisher;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.Optional;
@@ -99,8 +98,7 @@ public final class PatternMirrorBlockEntity extends MMBaseBlockEntity implements
         || !server.hasChunkAt(worldPosition)
         || server.getBlockEntity(worldPosition) != this
         || UpgradeLifecyclePublisher.isDispatchingAny()
-        || RecipeLifecyclePublisher.isDispatching()
-        || SmartInterfaceEventPublisher.isDispatching()) {
+        || RecipeLifecyclePublisher.isDispatching()) {
       return false;
     }
     // A missing chunk pauses an existing binding; a new binding requires a live
@@ -182,9 +180,7 @@ public final class PatternMirrorBlockEntity extends MMBaseBlockEntity implements
   protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
     if (level instanceof ServerLevel server) {
       ServerThreadGuard.require(server, "Pattern mirror load");
-      if (UpgradeLifecyclePublisher.isDispatchingAny()
-          || RecipeLifecyclePublisher.isDispatching()
-          || SmartInterfaceEventPublisher.isDispatching()) {
+      if (UpgradeLifecyclePublisher.isDispatchingAny() || RecipeLifecyclePublisher.isDispatching()) {
         throw new IllegalStateException("Cannot reload mirror during a read-only callback");
       }
     }
