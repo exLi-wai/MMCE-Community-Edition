@@ -202,7 +202,7 @@ public final class MachineConfig {
       busSlots.put(
           tier.path(),
           builder.translation("mmcece.config.upgrade_bus." + tier.path())
-              .defineInRange(tier.path(), tier.slots(), 1, 18));
+              .defineInRange(tier.path(), tier.slots(), 1, UpgradeBusTier.MAX_SLOTS));
     }
     UPGRADE_BUS_SLOTS = Map.copyOf(busSlots);
     builder.pop();
@@ -390,7 +390,7 @@ public final class MachineConfig {
     if (value == null || !SPEC.isLoaded()) {
       return fallback;
     }
-    return Math.max(1, Math.min(18, value.get()));
+    return Math.max(1, Math.min(UpgradeBusTier.MAX_SLOTS, value.get()));
   }
 
   private static long hatchValue(Map<String, ModConfigSpec.IntValue> values, String tier, long fallback) {

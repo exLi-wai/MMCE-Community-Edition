@@ -70,6 +70,10 @@ public final class CachedPreviewRenderer implements PreviewRenderer {
 
   @Override
   public void render(GuiGraphics graphics, PreviewViewport viewport, PreviewCamera camera, int layer, int step) {
+    render(graphics, viewport, camera, layer, step, false);
+  }
+
+  public void render(GuiGraphics graphics, PreviewViewport viewport, PreviewCamera camera, int layer, int step, boolean highlightReplacements) {
     RenderSystem.assertOnRenderThread();
     Objects.requireNonNull(graphics, "graphics");
     Objects.requireNonNull(viewport, "viewport");
@@ -133,7 +137,8 @@ public final class CachedPreviewRenderer implements PreviewRenderer {
 
       cache.drawPreview(
           new Matrix4f(RenderSystem.getModelViewMatrix()).mul(transform),
-          RenderSystem.getProjectionMatrix());
+          RenderSystem.getProjectionMatrix(),
+          highlightReplacements);
     } finally {
       graphics.pose().popPose();
       graphics.disableScissor();

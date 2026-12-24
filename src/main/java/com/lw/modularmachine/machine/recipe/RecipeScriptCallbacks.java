@@ -11,7 +11,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.IdentityHashMap;
+import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
+import com.lw.modularmachine.api.recipe.RecipeModifier;
+import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers.DerivedRecipe;
+import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers.Source;
 import net.minecraft.resources.ResourceLocation;
 
 /**
@@ -19,16 +23,12 @@ import net.minecraft.resources.ResourceLocation;
  * successfully staged catalog.
  */
 public final class RecipeScriptCallbacks {
-  private record Declaration(ResourceLocation id, MachineRecipeDeclaration source, Bindings bindings) {
-  }
-
-  private static final List<Declaration> INLINE = new ArrayList<>();
-  private static final Map<ResourceLocation, RecipeItemCallbacks.Checker> ADAPTER_CHECKERS = new LinkedHashMap<>();
-  private static final Map<ResourceLocation, RecipeItemCallbacks.Modifier> ADAPTER_MODIFIERS = new LinkedHashMap<>();
-  private static final Map<ResourceLocation, RecipeItemCallbacks.InputModifier> ADAPTER_INPUT_MODIFIERS = new LinkedHashMap<>();
-  private static final Map<ResourceLocation, RecipePreparationEvents.Handler> ADAPTER_PREPARATION = new LinkedHashMap<>();
+  // Identity keeps duplicate imports with different functions independent until
+  // their machine dependencies have been checked. Cleared on the next script
+  // load.
+  private static final Map<RecipeAdapterImport, AdapterBindings> ADAPTERS = new IdentityHashMap<>();
   private static long generation;
-  private static Function<ResourceLocation, MachineRecipeDeclaration> selectedDeclaration;
+  private static boolean capturing;
   private static boolean initialized;
 
   /** All inline functions from a single recipe declaration. */
@@ -38,14 +38,30 @@ public final class RecipeScriptCallbacks {
       Map<ResourceLocation, RecipeItemCallbacks.InputModifier> inputModifiers,
       List<RecipeDeclaredObservers.Handler> lifecycle,
       List<RecipePreparationHandlers.Handler> preparation) {
+    public static final Bindings EMPTY = new Bindings(Map.of(), Map.of(), Map.of(), List.of(), List.of());
+
     public Bindings {
       checkers = Map.copyOf(checkers);
       modifiers = Map.copyOf(modifiers);
       inputModifiers = Map.copyOf(inputModifiers);
       lifecycle = List.copyOf(lifecycle);
       preparation = List.copyOf(preparation);
+      checkers.keySet().forEach(RecipeScriptCallbacks::requireScriptId);
+      modifiers.keySet().forEach(RecipeScriptCallbacks::requireScriptId);
+      inputModifiers.keySet().forEach(RecipeScriptCallbacks::requireScriptId);
+      lifecycle.forEach(handler -> requireScriptId(handler.id()));
+      preparation.forEach(handler -> requireScriptId(handler.id()));
     }
+  }
 
+  public record AdapterBindings(Bindings items, Map<ResourceLocation, RecipePreparationEvents.Handler> preparation) {
+    private static final AdapterBindings EMPTY = new AdapterBindings(Bindings.EMPTY, Map.of());
+
+    public AdapterBindings {
+      Objects.requireNonNull(items);
+      preparation = Map.copyOf(preparation);
+      preparation.keySet().forEach(RecipeScriptCallbacks::requireScriptId);
+    }
   }
 
   public record Snapshot(
@@ -73,50 +89,34 @@ public final class RecipeScriptCallbacks {
   private RecipeScriptCallbacks() {
   }
 
-  static synchronized long begin(Function<ResourceLocation, MachineRecipeDeclaration> selected) {
+  static synchronized long begin() {
     generation = Math.incrementExact(generation);
     initialized = true;
-    clearInlineCallbacks();
-    selectedDeclaration = Objects.requireNonNull(selected);
+    capturing = true;
     return generation;
-  }
-
-  public static synchronized void capture(ResourceLocation recipe, MachineRecipeDeclaration source, Bindings bindings) {
-    if (bindings.checkers().isEmpty()
-        && bindings.modifiers().isEmpty()
-        && bindings.inputModifiers().isEmpty()
-        && bindings.lifecycle().isEmpty()
-        && bindings.preparation().isEmpty()) {
-      return;
-    }
-    if (selectedDeclaration == null) {
-      throw new IllegalStateException("Recipe item callbacks require an active recipe reload");
-    }
-    INLINE.add(new Declaration(recipe, source, bindings));
   }
 
   public static synchronized void beginAdapters() {
     generation = Math.incrementExact(generation);
     initialized = true;
-    clearInlineCallbacks();
-    clearAdapterCallbacks();
+    capturing = false;
+    ADAPTERS.clear();
   }
 
-  public static synchronized void adapterChecker(ResourceLocation id, RecipeItemCallbacks.Checker checker) {
-    ADAPTER_CHECKERS.put(id, checker);
+  public static synchronized void captureAdapter(RecipeAdapterImport settings, AdapterBindings bindings) {
+    ADAPTERS.put(settings, bindings);
   }
 
-  public static synchronized void adapterModifier(ResourceLocation id, RecipeItemCallbacks.Modifier modifier) {
-    ADAPTER_MODIFIERS.put(id, modifier);
+  static synchronized Selection select(long callbackGeneration) {
+    requireGeneration(callbackGeneration);
+    return new Selection(callbackGeneration, generation, initialized, new IdentityHashMap<>(ADAPTERS));
   }
 
-  public static synchronized void adapterInputModifier(ResourceLocation id, RecipeItemCallbacks.InputModifier modifier) {
-    ADAPTER_INPUT_MODIFIERS.put(id, modifier);
-  }
-
-  public static synchronized void adapterPreparation(ResourceLocation id, RecipePreparationEvents.Handler handler) {
-    requireScriptId(id);
-    ADAPTER_PREPARATION.put(id, Objects.requireNonNull(handler));
+  private static void requireGeneration(long callbackGeneration) {
+    if (callbackGeneration != RecipeScriptSources.NO_CALLBACK_GENERATION
+        && (callbackGeneration != generation || !capturing)) {
+      throw new IllegalStateException("Recipe item callback capture changed before catalog staging");
+    }
   }
 
   private static void requireScriptId(ResourceLocation id) {
@@ -125,51 +125,59 @@ public final class RecipeScriptCallbacks {
     }
   }
 
-  static synchronized Snapshot snapshot(long callbackGeneration, Set<ResourceLocation> acceptedRecipes) {
-    return snapshot(callbackGeneration, acceptedRecipes, List.of());
-  }
+  /**
+   * Private to a prospective catalog. No changes reach the installed functions
+   * until publication.
+   */
+  static final class Selection {
+    private final long capture;
+    private final long revision;
+    private final boolean active;
+    private final Map<RecipeAdapterImport, AdapterBindings> adapters;
+    private final Map<ResourceLocation, RecipeItemCallbacks.Checker> checkers = new LinkedHashMap<>();
+    private final Map<ResourceLocation, RecipeItemCallbacks.Modifier> modifiers = new LinkedHashMap<>();
+    private final Map<ResourceLocation, RecipeItemCallbacks.InputModifier> inputModifiers = new LinkedHashMap<>();
+    private final List<RecipeDeclaredObservers.Handler> lifecycle = new ArrayList<>();
+    private final Map<Source, List<RecipePreparationHandlers.Handler>> preparation = new LinkedHashMap<>();
 
-  static synchronized Snapshot snapshot(long callbackGeneration, Set<ResourceLocation> acceptedRecipes, List<RecipePreparationHandlers.DerivedRecipe> derivedRecipes) {
-    if (callbackGeneration != RecipeScriptSources.NO_CALLBACK_GENERATION
-        && (callbackGeneration != generation || selectedDeclaration == null)) {
-      throw new IllegalStateException("Recipe item callback capture changed before catalog staging");
+    private Selection(long capture, long revision, boolean active, Map<RecipeAdapterImport, AdapterBindings> adapters) {
+      this.capture = capture;
+      this.revision = revision;
+      this.active = active;
+      this.adapters = adapters;
     }
-    var checkers = new LinkedHashMap<>(ADAPTER_CHECKERS);
-    var modifiers = new LinkedHashMap<>(ADAPTER_MODIFIERS);
-    var inputModifiers = new LinkedHashMap<>(ADAPTER_INPUT_MODIFIERS);
-    var lifecycle = new ArrayList<RecipeDeclaredObservers.Handler>();
-    var preparation = new ArrayList<RecipePreparationHandlers.Handler>();
-    if (callbackGeneration != RecipeScriptSources.NO_CALLBACK_GENERATION) {
-      for (var declaration : INLINE) {
-        // Register only the exact declaration selected by the KubeJS recipe event.
-        if (acceptedRecipes.contains(declaration.id())
-            && selectedDeclaration.apply(declaration.id()) == declaration.source()) {
-          var bindings = declaration.bindings();
-          checkers.putAll(bindings.checkers());
-          modifiers.putAll(bindings.modifiers());
-          inputModifiers.putAll(bindings.inputModifiers());
-          lifecycle.addAll(bindings.lifecycle());
-          preparation.addAll(bindings.preparation());
+
+    void accept(ResourceLocation id, MachineRecipeDeclaration source, Bindings bindings) {
+      var target = new Source(source.machineId(), id);
+      for (var handler : bindings.lifecycle()) {
+        if (!target.machine().equals(handler.machine())
+            || !id.equals(handler.recipe())
+            || handler.type() == null
+            || handler.listener() == null) {
+          throw new IllegalArgumentException("Invalid inline recipe observer " + handler.id());
         }
+      }
+      for (var handler : bindings.preparation()) {
+        if (!target.machine().equals(handler.machine())
+            || !id.equals(handler.recipe())
+            || handler.type() == null
+            || handler.callback() == null) {
+          throw new IllegalArgumentException("Invalid inline preparation handler " + handler.id());
+        }
+      }
+      acceptItems(source, bindings);
+      lifecycle.addAll(bindings.lifecycle());
+      if (!bindings.preparation().isEmpty()) {
+        preparation.put(target, bindings.preparation());
       }
     }
 
-    appendAdapterPreparation(preparation, derivedRecipes);
-
-    return new Snapshot(generation, initialized, checkers, modifiers, inputModifiers, lifecycle, preparation);
-  }
-
-  private static void appendAdapterPreparation(List<RecipePreparationHandlers.Handler> handlers, List<RecipePreparationHandlers.DerivedRecipe> derivedRecipes) {
-    var byRecipe = new LinkedHashMap<RecipePreparationHandlers.Source, List<RecipePreparationHandlers.Handler>>();
-    for (var handler : handlers) {
-      byRecipe.computeIfAbsent(
-          new RecipePreparationHandlers.Source(handler.machine(), handler.recipe()),
-          key -> new ArrayList<>()).add(handler);
-    }
-    for (var derived : derivedRecipes) {
+    void acceptDerived(MachineRecipeDeclaration declaration, RecipeAdapterImport settings, DerivedRecipe derived) {
+      var bindings = adapters.getOrDefault(settings, AdapterBindings.EMPTY);
       var target = derived.target();
       var additions = new LinkedHashSet<RecipePreparationHandlers.Handler>();
-      for (var inherited : derived.source().map(source -> byRecipe.getOrDefault(source, List.of())).orElse(List.of())) {
+      for (var inherited : derived.source().map(source -> preparation.getOrDefault(source, List.of()))
+          .orElse(List.of())) {
         additions.add(
             new RecipePreparationHandlers.Handler(
                 inherited.id(),
@@ -180,7 +188,7 @@ public final class RecipeScriptCallbacks {
                 inherited.callback()));
       }
       for (var binding : derived.bindings()) {
-        var callback = ADAPTER_PREPARATION.get(binding.id());
+        var callback = bindings.preparation().get(binding.id());
         if (callback == null) {
           throw new IllegalArgumentException("Missing adapter preparation callback " + binding.id());
         }
@@ -193,8 +201,73 @@ public final class RecipeScriptCallbacks {
                 binding.factoryOnly(),
                 callback));
       }
-      handlers.addAll(additions);
-      byRecipe.put(target, List.copyOf(additions));
+      acceptItems(declaration, bindings.items());
+      if (!additions.isEmpty()) {
+        preparation.put(target, List.copyOf(additions));
+      }
+    }
+
+    private void acceptItems(MachineRecipeDeclaration source, Bindings bindings) {
+      if (bindings.checkers().isEmpty() && bindings.modifiers().isEmpty() && bindings.inputModifiers().isEmpty()) {
+        return;
+      }
+      // Only IDs backed by this exact submission can contribute script functions.
+      // Explicit Java IDs continue to be resolved by the runtime registries.
+      var checks = new LinkedHashSet<ResourceLocation>();
+      var edits = new LinkedHashSet<ResourceLocation>();
+      var inputs = new LinkedHashSet<ResourceLocation>();
+      for (var row : source.scriptOptions().itemCallbacks()) {
+        row.checker().ifPresent(checks::add);
+        edits.addAll(row.modifiers());
+        if (row.io() == RecipeModifier.Io.INPUT) {
+          inputs.addAll(row.modifiers());
+        }
+      }
+      for (var groups : List.of(source.ingredientArrays().inputs(), source.ingredientArrays().randomOutputs())) {
+        for (var group : groups) {
+          for (var choice : group.alternatives()) {
+            choice.checker().ifPresent(checks::add);
+            edits.addAll(choice.modifiers());
+            if (groups == source.ingredientArrays().inputs()) {
+              inputs.addAll(choice.modifiers());
+            }
+          }
+        }
+      }
+      validateItems(checkers, bindings.checkers(), checks);
+      validateItems(modifiers, bindings.modifiers(), edits);
+      validateItems(inputModifiers, bindings.inputModifiers(), inputs);
+      checkers.putAll(bindings.checkers());
+      modifiers.putAll(bindings.modifiers());
+      inputModifiers.putAll(bindings.inputModifiers());
+    }
+
+    private static <T> void validateItems(Map<ResourceLocation, T> accepted, Map<ResourceLocation, T> additions, Set<ResourceLocation> referenced) {
+      additions.forEach((id, callback) -> {
+        if (!referenced.contains(id)) {
+          throw new IllegalArgumentException("Unbound inline item callback " + id);
+        }
+        if (accepted.containsKey(id) && accepted.get(id) != callback) {
+          throw new IllegalArgumentException("Conflicting inline item callback " + id);
+        }
+      });
+    }
+
+    Snapshot snapshot() {
+      synchronized (RecipeScriptCallbacks.class) {
+        requireGeneration(capture);
+        if (revision != generation) {
+          throw new IllegalStateException("Recipe callback generation changed during catalog staging");
+        }
+      }
+      return new Snapshot(
+          revision,
+          active,
+          checkers,
+          modifiers,
+          inputModifiers,
+          lifecycle,
+          preparation.values().stream().flatMap(List::stream).toList());
     }
   }
 
@@ -219,7 +292,7 @@ public final class RecipeScriptCallbacks {
 
   public static synchronized void end(long callbackGeneration) {
     if (callbackGeneration == generation) {
-      clearInlineCallbacks();
+      capturing = false;
     }
   }
 
@@ -230,20 +303,8 @@ public final class RecipeScriptCallbacks {
   public static synchronized void reset() {
     generation = Math.incrementExact(generation);
     initialized = false;
-    clearInlineCallbacks();
-    clearAdapterCallbacks();
+    capturing = false;
+    ADAPTERS.clear();
     RecipePreparationHandlers.install(List.of());
-  }
-
-  private static void clearInlineCallbacks() {
-    INLINE.clear();
-    selectedDeclaration = null;
-  }
-
-  private static void clearAdapterCallbacks() {
-    ADAPTER_CHECKERS.clear();
-    ADAPTER_MODIFIERS.clear();
-    ADAPTER_INPUT_MODIFIERS.clear();
-    ADAPTER_PREPARATION.clear();
   }
 }

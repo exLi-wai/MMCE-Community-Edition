@@ -2,7 +2,7 @@ package com.lw.modularmachine.client.preview.screen;
 
 import com.lw.modularmachine.client.preview.model.MachinePreviewDefinition;
 import com.lw.modularmachine.client.preview.model.MachinePreviewSelection;
-import com.lw.modularmachine.api.client.preview.PreviewRenderer;
+import com.lw.modularmachine.client.preview.render.CachedPreviewRenderer;
 import com.lw.modularmachine.api.client.preview.PreviewSceneData;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -31,7 +31,7 @@ final class PreviewDisplayState {
   int color, pendingColor;
   MachinePreviewSelection selection;
   final Map<String, Boolean> includedGroups = new LinkedHashMap<>();
-  final PreviewRenderer renderer = PreviewRenderer.create();
+  final CachedPreviewRenderer renderer = new CachedPreviewRenderer();
   PreviewSceneData scene;
   boolean hasAnimatedEntries;
   int step;
@@ -48,7 +48,9 @@ final class PreviewDisplayState {
    * Live sources can finish the current display before capturing further changes.
    */
   boolean preparing() {
-    return pendingSelection != null && pendingSelection.building() || selection != null && selection.building() || statistics != null && !statistics.ready();
+    return pendingSelection != null && pendingSelection.building()
+        || selection != null && selection.building()
+        || statistics != null && !statistics.ready();
   }
 
   /** Only completed, nonempty scenes may be exported by an editor subclass. */
@@ -90,7 +92,8 @@ final class PreviewDisplayState {
       host.cleared();
       return;
     }
-    if (pendingDefinition == next && pendingColor == nextColor || pendingSelection == null && definition == next && color == nextColor) {
+    if (pendingDefinition == next && pendingColor == nextColor
+        || pendingSelection == null && definition == next && color == nextColor) {
       return;
     }
     pendingDefinition = next;

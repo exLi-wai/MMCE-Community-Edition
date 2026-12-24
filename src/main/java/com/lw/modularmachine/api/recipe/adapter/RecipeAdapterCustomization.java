@@ -162,17 +162,19 @@ public record RecipeAdapterCustomization(
     var extra = resourceAdditions;
     var components = new ComponentBudget();
     for (var row : extra.inputs()) {
-      components.include(ItemAmount.CODEC.encodeStart(ops, row).getOrThrow());
+      components.include(ItemAmount.CODEC.encodeStart(ops, row).getOrThrow(IllegalArgumentException::new));
     }
     for (var groups : List.of(extra.groups().inputs(), extra.groups().randomOutputs())) {
       for (var group : groups) {
         for (var choice : group.alternatives()) {
-          components.include(IngredientArrayData.Choice.CODEC.encodeStart(ops, choice).getOrThrow());
+          components.include(
+              IngredientArrayData.Choice.CODEC.encodeStart(ops, choice).getOrThrow(IllegalArgumentException::new));
         }
       }
     }
     for (var trigger : extra.triggers()) {
-      components.include(TriggeredResourceData.Row.CODEC.encodeStart(ops, trigger.row()).getOrThrow());
+      components.include(
+          TriggeredResourceData.Row.CODEC.encodeStart(ops, trigger.row()).getOrThrow(IllegalArgumentException::new));
     }
     for (var nativeResource : extra.nativeResources().values()) {
       components.include(RecipeResourceBuilderDeclarations.encode(nativeResource.entry(), registries));
@@ -199,7 +201,7 @@ public record RecipeAdapterCustomization(
   }
 
   private static <T> int encodedSize(Codec<T> codec, DynamicOps<Tag> ops, T value) {
-    return codec.encodeStart(ops, value).getOrThrow().toString().length();
+    return codec.encodeStart(ops, value).getOrThrow(IllegalArgumentException::new).toString().length();
   }
 
   private static void requireSize(long size) {

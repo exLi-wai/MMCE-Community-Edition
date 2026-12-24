@@ -4,7 +4,10 @@ import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParse
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters.RegistrySnapshot;
+import com.lw.modularmachine.machine.structure.AsyncStructureWork;
+import com.lw.modularmachine.machine.structure.CompiledStructure;
 import com.lw.modularmachine.machine.structure.DynamicStructureMatcher;
+import java.util.ArrayList;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import java.util.List;
 import java.util.Map;
@@ -66,6 +69,40 @@ class GenericControllerDiscoveryTest {
     assertFalse(
         discovery.refresh(1, 20, MachineOrientation.IDENTITY, null, null, false, definitions),
         "A quiet world must not restart completed negative discovery every tick");
+  }
+
+  @Test
+  void formalVerificationCanReclaimOnlyTheDisplacedCapture() {
+    var definition = definition().resolveDynamic(Map.of("line", 1));
+    var layout = new CompiledStructure(definition, BlockPos.ZERO, MachineOrientation.IDENTITY);
+    var searches = new ArrayList<GenericControllerDiscovery>();
+    try {
+      for (int index = 0; index < 8; index++) {
+        var discovery = new GenericControllerDiscovery();
+        searches.add(discovery);
+        discovery.refresh(1, 0, MachineOrientation.IDENTITY, null, null, index % 2 == 0, () -> List.of(definition));
+        assertTrue(discovery.beginCapture(layout));
+        assertTrue(discovery.beginCapture(layout));
+      }
+      assertNull(AsyncStructureWork.acquireSnapshot());
+      var first = searches.getFirst();
+      first.onContextInvalidated();
+      first.pauseCapture();
+      try (var verification = AsyncStructureWork.acquireSnapshot()) {
+        assertNotNull(verification);
+        assertNull(AsyncStructureWork.acquireSnapshot());
+        assertFalse(first.beginCapture(layout));
+      }
+      assertTrue(first.refresh(1, 1, MachineOrientation.IDENTITY, null, null, true, () -> fail("Lost candidate pass")));
+      assertTrue(first.beginCapture(layout));
+      first.pauseCapture();
+      try (var recheck = AsyncStructureWork.acquireSnapshot()) {
+        assertNotNull(recheck);
+        assertNull(AsyncStructureWork.acquireSnapshot());
+      }
+    } finally {
+      searches.forEach(GenericControllerDiscovery::onMachineUnload);
+    }
   }
 
   @Test

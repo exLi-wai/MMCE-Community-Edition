@@ -15,14 +15,25 @@ public record FactoryThreadState(
     ResourceLocation lockedRecipe,
     boolean enabled,
     int priority,
-    int parallelLimit,
+    int parallelIntent,
     long upgradeRevision,
     State state,
     Reason reason,
     long revision,
-    UpgradeSnapshot upgradeSnapshot) {
+    UpgradeSnapshot upgradeSnapshot,
+    boolean upgradeActive) {
+  private static final UpgradeSnapshot INITIAL = UpgradeSnapshot.identity(0);
   public static final int MIN_PRIORITY = -100_000;
   public static final int MAX_PRIORITY = 100_000;
+
+  /**
+   * Explicitly supplied snapshots are installed sources, except for the initial
+   * identity.
+   */
+  public FactoryThreadState(String threadId, ResourceLocation machineId, ResourceLocation lockedRecipe, boolean enabled, int priority, int parallelIntent, long upgradeRevision, State state, Reason reason, long revision, UpgradeSnapshot upgradeSnapshot) {
+    this(threadId, machineId, lockedRecipe, enabled, priority, parallelIntent, upgradeRevision, state, reason, revision,
+        upgradeSnapshot, !INITIAL.equals(upgradeSnapshot));
+  }
 
   public FactoryThreadState {
     if (threadId == null
@@ -30,16 +41,24 @@ public record FactoryThreadState(
         || machineId == null
         || priority < MIN_PRIORITY
         || priority > MAX_PRIORITY
-        || parallelLimit < 1
+        || parallelIntent < 1
         || upgradeRevision < 0
         || revision < 0
         || upgradeSnapshot == null
-        || upgradeSnapshot.parallelLimit() != parallelLimit
+        || !upgradeActive && upgradeSnapshot.parallelLimit() != 1
         || upgradeSnapshot.revision() != upgradeRevision
         || state == null
         || reason == null) {
       throw new IllegalArgumentException("Invalid factory thread state");
     }
+  }
+
+  /**
+   * Only the installed source supplies a base. The thread ceiling cannot grant
+   * capacity.
+   */
+  public int parallelLimit() {
+    return upgradeSnapshot.parallelLimit();
   }
 
   public FactoryThreadState withState(State next, Reason nextReason) {
@@ -52,12 +71,13 @@ public record FactoryThreadState(
         lockedRecipe,
         enabled,
         priority,
-        parallelLimit,
+        parallelIntent,
         upgradeRevision,
         next,
         nextReason,
         revision + 1,
-        upgradeSnapshot);
+        upgradeSnapshot,
+        upgradeActive);
   }
 
   public FactoryThreadState withEnabled(boolean nextEnabled) {
@@ -70,12 +90,13 @@ public record FactoryThreadState(
         lockedRecipe,
         nextEnabled,
         priority,
-        parallelLimit,
+        parallelIntent,
         upgradeRevision,
         state,
         reason,
         revision + 1,
-        upgradeSnapshot);
+        upgradeSnapshot,
+        upgradeActive);
   }
 
   public FactoryThreadState withPriority(int nextPriority) {
@@ -89,12 +110,13 @@ public record FactoryThreadState(
         lockedRecipe,
         enabled,
         nextPriority,
-        parallelLimit,
+        parallelIntent,
         upgradeRevision,
         state,
         reason,
         Math.incrementExact(revision),
-        upgradeSnapshot);
+        upgradeSnapshot,
+        upgradeActive);
   }
 
   public FactoryThreadState withLockedRecipe(ResourceLocation nextRecipe) {
@@ -107,29 +129,22 @@ public record FactoryThreadState(
         nextRecipe,
         enabled,
         priority,
-        parallelLimit,
+        parallelIntent,
         upgradeRevision,
         State.IDLE,
         Reason.NONE,
         revision + 1,
-        upgradeSnapshot);
+        upgradeSnapshot,
+        upgradeActive);
   }
 
-  public FactoryThreadState withParallelLimit(int nextLimit, long nextUpgradeRevision) {
-    if (nextLimit < 1 || nextUpgradeRevision < upgradeRevision) {
-      throw new IllegalArgumentException("Invalid factory parallel limit");
+  public FactoryThreadState withParallelLimit(int nextLimit, long expectedUpgradeRevision) {
+    if (nextLimit < 1 || expectedUpgradeRevision != upgradeRevision) {
+      throw new IllegalArgumentException("Invalid factory parallel intent or stale upgrade revision");
     }
-    if (nextLimit == parallelLimit && nextUpgradeRevision == upgradeRevision) {
+    if (nextLimit == parallelIntent) {
       return this;
     }
-    var nextSnapshot = new UpgradeSnapshot(
-        nextUpgradeRevision,
-        nextLimit,
-        upgradeSnapshot.speed(),
-        upgradeSnapshot.energy(),
-        upgradeSnapshot.fluid(),
-        upgradeSnapshot.unkeyedRecipeModifiers(),
-        upgradeSnapshot.fixedModifiers());
     return new FactoryThreadState(
         threadId,
         machineId,
@@ -137,18 +152,23 @@ public record FactoryThreadState(
         enabled,
         priority,
         nextLimit,
-        nextUpgradeRevision,
+        upgradeRevision,
         State.IDLE,
         Reason.NONE,
-        revision + 1,
-        nextSnapshot);
+        Math.incrementExact(revision),
+        upgradeSnapshot,
+        upgradeActive);
   }
 
   public FactoryThreadState withUpgradeSnapshot(UpgradeSnapshot snapshot) {
+    return withUpgradeSnapshot(snapshot, true);
+  }
+
+  public FactoryThreadState withUpgradeSnapshot(UpgradeSnapshot snapshot, boolean active) {
     if (snapshot == null || snapshot.revision() < upgradeRevision) {
       throw new IllegalArgumentException("Invalid factory upgrade snapshot revision");
     }
-    if (snapshot.equals(upgradeSnapshot)) {
+    if (snapshot.equals(upgradeSnapshot) && active == upgradeActive) {
       return this;
     }
     if (snapshot.revision() == upgradeRevision) {
@@ -160,12 +180,13 @@ public record FactoryThreadState(
         lockedRecipe,
         enabled,
         priority,
-        snapshot.parallelLimit(),
+        parallelIntent,
         snapshot.revision(),
         State.IDLE,
         Reason.NONE,
         revision + 1,
-        snapshot);
+        snapshot,
+        active);
   }
 
   public enum State {
@@ -189,6 +210,10 @@ public record FactoryThreadState(
     SEARCH_BUDGET,
     STALE_RESOURCES,
     LOCKED_RECIPE_MISSING,
+    LOCKED_RECIPE_INVALID_ID,
+    LOCKED_RECIPE_WRONG_MACHINE,
+    LOCKED_RECIPE_CORE_DISALLOWED,
+    LOCKED_RECIPE_WRONG_THREAD,
     CONTROLLER_UNAVAILABLE,
     CHECK_ERROR,
     OUTPUT_PLANNING,
@@ -208,6 +233,15 @@ public record FactoryThreadState(
     MISSING_ENERGY_OUTPUT,
     WAITING_RESOURCE,
     MISSING_RESOURCE_INPUT,
-    RESOURCE_PLANNING
+    RESOURCE_PLANNING;
+
+    public boolean lockFailure() {
+      return switch (this) {
+        case LOCKED_RECIPE_MISSING, LOCKED_RECIPE_INVALID_ID, LOCKED_RECIPE_WRONG_MACHINE,
+            LOCKED_RECIPE_CORE_DISALLOWED, LOCKED_RECIPE_WRONG_THREAD ->
+          true;
+        default -> false;
+      };
+    }
   }
 }

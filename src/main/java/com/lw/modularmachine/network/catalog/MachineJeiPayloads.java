@@ -19,6 +19,7 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.VarInt;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -166,7 +167,7 @@ public final class MachineJeiPayloads {
       .of(MachineJeiPayloads::write, MachineJeiPayloads::read);
 
   public static void register(RegisterPayloadHandlersEvent event) {
-    event.registrar("6")
+    event.registrar("8")
         .playToClient(TYPE, CODEC, (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)));
   }
   private static void write(RegistryFriendlyByteBuf buffer, Snapshot value) {
@@ -203,7 +204,7 @@ public final class MachineJeiPayloads {
     }
     buffer.writeVarInt(value.parts().size());
     for (var part : value.parts()) {
-      buffer.writeBlockPos(part.offset());
+      BlockPosCodecs.INT_VECTOR.encode(buffer, part.offset());
       buffer.writeVarInt(part.alternatives().size());
       var tags = part.previewTags();
       for (int index = 0; index < part.alternatives().size(); index++) {
@@ -275,7 +276,7 @@ public final class MachineJeiPayloads {
     }
     var parts = new ArrayList<Part>();
     for (int i = 0; i < count; i++) {
-      var offset = buffer.readBlockPos();
+      var offset = BlockPosCodecs.INT_VECTOR.decode(buffer);
       int size = buffer.readVarInt();
       if (size < 1 || size > buffer.readableBytes()) {
         throw new IllegalArgumentException("Invalid preview alternative count");
@@ -400,8 +401,11 @@ public final class MachineJeiPayloads {
     int end = start;
     long bytes = 16 * 1024;
     while (end < parts.size() && end - start < CHUNK_PARTS) {
-      long cost = 16L + (long) parts.get(end).alternatives().size() * 5 + parts.get(end).previewTags().stream()
-          .mapToLong(PreviewBlockData::sizeInBytes).sum();
+      var part = parts.get(end);
+      int count = part.alternatives().size();
+      // Even an empty compound writes its type and end marker.
+      long cost = 3L * Integer.BYTES + VarInt.getByteSize(count) + 5L * count + part.previewTags().stream()
+          .mapToLong(tag -> tag.isEmpty() ? 2 : tag.sizeInBytes()).sum();
       if (end > start && bytes + cost > PACKET_BYTE_TARGET) {
         break;
       }

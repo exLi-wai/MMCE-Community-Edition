@@ -29,6 +29,7 @@ final class ModifiedRecipeCatalogCompiler {
   private final MachineRecipeCompiler.Defaults defaults;
   private final BooleanSupplier authority;
   private long lastAccess;
+  private int requests;
   private long estimatedRecipeBytes;
   private final List<RecipeCandidate<ItemResourceKey>> candidates = new ArrayList<>();
   private final Map<String, MachineRecipe> definitions = new HashMap<>();
@@ -57,6 +58,21 @@ final class ModifiedRecipeCatalogCompiler {
     this.durationMultiplier = durationMultiplier;
     this.defaults = defaults;
     this.authority = authority;
+  }
+
+  void retain() {
+    requests = Math.incrementExact(requests);
+  }
+
+  void release() {
+    if (requests == 0) {
+      throw new IllegalStateException("Catalog request already released");
+    }
+    requests--;
+  }
+
+  boolean requested() {
+    return requests > 0;
   }
 
   long lastAccess() {

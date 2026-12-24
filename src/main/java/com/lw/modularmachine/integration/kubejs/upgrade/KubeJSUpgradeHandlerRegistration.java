@@ -56,13 +56,13 @@ public final class KubeJSUpgradeHandlerRegistration implements KubeEvent {
 
   /** Internal integration bridge; unavailable to scripts. */
   @HideFromJS
-  public boolean valid() {
-    return handlers.valid();
+  public void close() {
+    handlers.close();
   }
 
   /** Internal integration bridge; unavailable to scripts. */
   @HideFromJS
-  public UpgradeScriptHandlers.Snapshot snapshot() {
+  public UpgradeScriptHandlers.Declarations snapshot() {
     return handlers.snapshot();
   }
 }

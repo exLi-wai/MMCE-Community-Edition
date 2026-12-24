@@ -4,7 +4,7 @@ import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Function;
+import java.util.List;
 import java.util.function.LongFunction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeManager;
@@ -13,11 +13,26 @@ import net.minecraft.world.item.crafting.RecipeManager;
 public final class RecipeScriptSources {
   public static final long NO_CALLBACK_GENERATION = 0;
 
-  public record Snapshot(Map<ResourceLocation, MachineRecipeDeclaration> declarations, long callbackGeneration) {
-    private static final Snapshot EMPTY = new Snapshot(Map.of(), NO_CALLBACK_GENERATION);
+  /**
+   * A submission owns its functions, even when another submission has the same ID
+   * and value.
+   */
+  public record Candidate(
+      ResourceLocation id,
+      MachineRecipeDeclaration source,
+      RecipeScriptCallbacks.Bindings bindings) {
+    public Candidate {
+      Objects.requireNonNull(id);
+      Objects.requireNonNull(source);
+      Objects.requireNonNull(bindings);
+    }
+  }
+
+  public record Snapshot(List<Candidate> declarations, long callbackGeneration) {
+    private static final Snapshot EMPTY = new Snapshot(List.of(), NO_CALLBACK_GENERATION);
 
     public Snapshot {
-      declarations = Map.copyOf(declarations);
+      declarations = List.copyOf(declarations);
     }
   }
 
@@ -37,12 +52,11 @@ public final class RecipeScriptSources {
    * Called by the platform recipe hook; no snapshot is taken before its recipe
    * event.
    */
-  public static synchronized void capture(RecipeManager manager, Function<ResourceLocation, MachineRecipeDeclaration> selectedDeclaration, LongFunction<Snapshot> source, Runnable release) {
+  public static synchronized void capture(RecipeManager manager, LongFunction<Snapshot> source, Runnable release) {
     Objects.requireNonNull(manager, "manager");
     Objects.requireNonNull(source, "source");
-    var previous = CAPTURED.put(
-        manager,
-        new Capture(source, RecipeScriptCallbacks.begin(selectedDeclaration), Objects.requireNonNull(release)));
+    var previous = CAPTURED
+        .put(manager, new Capture(source, RecipeScriptCallbacks.begin(), Objects.requireNonNull(release)));
     if (previous != null) {
       previous.close();
     }

@@ -42,7 +42,9 @@ public final class FactoryThreadStateCodec {
       }
       tag.putBoolean("enabled", thread.enabled());
       tag.putInt("priority", thread.priority());
-      tag.putInt("parallel_limit", thread.parallelLimit());
+      tag.putInt("parallel_intent", thread.parallelIntent());
+      tag.putBoolean("upgrade_active", thread.upgradeActive());
+      tag.putInt("parallel_limit", thread.upgradeSnapshot().parallelLimit());
       tag.putLong("upgrade_revision", thread.upgradeRevision());
       Integer index = encoded.get(thread.upgradeSnapshot());
       if (index == null) {
@@ -71,14 +73,20 @@ public final class FactoryThreadStateCodec {
     }
     var result = new ArrayList<FactoryThreadState>(tags.size());
     var decoded = new HashMap<CompoundTag, UpgradeSnapshot>();
+    var inactive = new IdentityHashMap<UpgradeSnapshot, Boolean>();
     for (int i = 0; i < tags.size(); i++) {
       if (!(tags.get(i) instanceof CompoundTag tag)) {
         throw new IllegalArgumentException("Invalid factory thread entry");
       }
       if (!tag.contains("id", Tag.TAG_STRING)
           || !tag.contains("machine", Tag.TAG_STRING)
+          || tag.contains("locked_recipe") && !tag.contains("locked_recipe", Tag.TAG_STRING)
           || !tag.contains("enabled", Tag.TAG_BYTE)
           || !tag.contains("priority", Tag.TAG_INT)
+          || !tag.contains("parallel_intent", Tag.TAG_INT)
+          || !tag.contains("upgrade_active", Tag.TAG_BYTE)
+          || tag.getByte("upgrade_active") < 0
+          || tag.getByte("upgrade_active") > 1
           || !tag.contains("parallel_limit", Tag.TAG_INT)
           || !tag.contains("upgrade_revision", Tag.TAG_LONG)
           || !tag.contains("state", Tag.TAG_STRING)
@@ -86,8 +94,7 @@ public final class FactoryThreadStateCodec {
           || !tag.contains("revision", Tag.TAG_LONG)) {
         throw new IllegalArgumentException("Incomplete factory thread entry");
       }
-      var lockedRecipe = tag.contains("locked_recipe", Tag.TAG_STRING) ? ResourceLocation
-          .parse(tag.getString("locked_recipe")) : null;
+      var lockedRecipe = tag.contains("locked_recipe") ? ResourceLocation.parse(tag.getString("locked_recipe")) : null;
       UpgradeSnapshot snapshot;
       if (tag.contains(REFERENCE)) {
         int index = tag.getInt(REFERENCE);
@@ -110,13 +117,17 @@ public final class FactoryThreadStateCodec {
           lockedRecipe,
           tag.getBoolean("enabled"),
           tag.getInt("priority"),
-          tag.getInt("parallel_limit"),
+          tag.getInt("parallel_intent"),
           tag.getLong("upgrade_revision"),
           FactoryThreadState.State.valueOf(tag.getString("state")),
           FactoryThreadState.Reason.valueOf(tag.getString("reason")),
           tag.getLong("revision"),
-          snapshot);
-      if (snapshot.revision() != state.upgradeRevision() || snapshot.parallelLimit() != state.parallelLimit()) {
+          snapshot,
+          tag.getBoolean("upgrade_active"));
+      if (snapshot.parallelLimit() != tag.getInt("parallel_limit")
+          || !state.upgradeActive()
+              && !inactive
+                  .computeIfAbsent(snapshot, value -> value.equals(UpgradeSnapshot.identity(value.revision())))) {
         throw new IllegalArgumentException("Factory upgrade snapshot does not match thread state");
       }
       result.add(state);

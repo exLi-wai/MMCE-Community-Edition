@@ -1,18 +1,12 @@
 package com.lw.modularmachine.machine.recipe;
 
 import java.util.stream.Stream;
-import com.google.common.cache.Cache;
-import com.google.common.cache.CacheBuilder;
-import com.google.common.collect.MapMaker;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
-import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources;
 import com.lw.modularmachine.machine.recipe.execution.TickOutputWork;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
-import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
-import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterTags;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
@@ -21,15 +15,16 @@ import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBloc
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset.LockStatus;
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.machine.structure.StructureService;
-import com.lw.modularmachine.machine.recipe.adapter.compilation.RecipeAdapterImports;
 import com.lw.modularmachine.machine.recipe.adapter.definition.RecipeAdapterScriptSources;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -45,6 +40,7 @@ import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 /**
@@ -103,93 +99,35 @@ public final class MachineRecipeService {
     // authority, callback snapshots or contextual catalogs are carried over.
     var previous = server == null ? null : ACTIVE.get(server);
     var previousCatalogs = previous == null ? Map.<ResourceLocation, RecipeCatalog>of() : previous.prepared.catalogs();
-    var originalRecipes = manager.getRecipes();
-    var sources = new LinkedHashMap<>(scripts.declarations());
-    var javaRecipes = RegisterMachineRecipesEvent.collect(registries, NeoForge.EVENT_BUS::post);
-    javaRecipes.forEach((id, source) -> {
-      if (sources.putIfAbsent(id, source) != null || manager.byKey(id).isPresent()) {
-        throw new IllegalArgumentException(id + ": Java machine recipe collides with an existing recipe");
-      }
-    });
     var machines = StructureService.definitionsSnapshot(manager);
-    // KubeJS may explicitly replace an ordinary recipe by ID. Only the staged
-    // view changes until all declarations, adapters and callbacks are valid.
-    var recipeCandidates = new ArrayList<RecipeHolder<?>>(originalRecipes.size() + sources.size());
-    for (var holder : originalRecipes) {
-      if (holder.value().getType() == MachineRecipeRegistries.ITEM_TYPE.get()) {
-        throw new IllegalArgumentException(holder.id() + ": Unregistered machine recipe holder");
-      }
-      if (!scripts.declarations().containsKey(holder.id())) {
-        recipeCandidates.add(holder);
-      }
-    }
-    sources.forEach((id, source) -> {
-      if (!machines.containsKey(source.machineId())) {
-        throw new IllegalArgumentException(id + ": Unknown machine " + source.machineId());
-      }
-      recipeCandidates.add(new RecipeHolder<>(id, MachineRecipeCompiler.compile(source)));
-    });
-    var imports = RecipeAdapterImports.generate(recipeCandidates, machines, registries, tags, sources);
-    sources.putAll(imports.sources());
-    var candidates = new HashMap<ResourceLocation, List<RecipeCandidate<ItemResourceKey>>>();
-    var effective = new LinkedHashMap<ResourceLocation, MachineRecipe>();
-    var templates = new LinkedHashMap<ResourceLocation, RecipeModifierTemplate>();
-    for (var entry : sources.entrySet()) {
-      // Resolve against this reload's tags before templates and indexes are built.
-      var source = RecipeItemMatcherCompilation.resolve(entry.getValue(), tags);
-      var original = MachineRecipeCompiler.compile(source);
-      var machine = machines.get(original.machineId());
-      if (machine == null) {
-        throw new IllegalArgumentException(entry.getKey() + ": Unknown machine " + original.machineId());
-      }
-      var recipe = original;
-      var template = new RecipeModifierTemplate(source, machine.recipeModifiers(), machine.failureAction());
-      templates.put(entry.getKey(), template);
-      var inheritedFailure = machine.failureAction() == null ? defaults.failureAction() : machine.failureAction();
-      if (!machine.recipeModifiers().isEmpty()
-          || original.parallelized() != source.parallelized().orElse(defaults.parallelized())
-          || original.failureAction() != source.failureAction().orElse(inheritedFailure)) {
-        try {
-          var resolved = template.resolve(List.of(), false, defaults);
-          if (!resolved.sameDefinition(original)) {
-            recipe = resolved;
-          }
-        } catch (RuntimeException invalid) {
-          throw new IllegalArgumentException(entry.getKey() + ": Invalid machine recipe modifiers", invalid);
-        }
-      }
-      validatePorts(entry.getKey(), recipe, machine);
-      RecipeResourceExecutionRegistry.validateDefinition(entry.getKey(), recipe.resourceData(), registries);
-      RecipeTriggeredResources.validateRegistry(recipe.triggeredResources());
-      var compiled = reuseCandidate(previousCatalogs.get(recipe.machineId()), entry.getKey(), recipe);
-      if (compiled == null) {
-        compiled = recipe.compile(entry.getKey(), registries);
-      }
-      candidates.computeIfAbsent(recipe.machineId(), ignored -> new ArrayList<>()).add(compiled);
-      effective.put(entry.getKey(), recipe);
-    }
-    // A validated machine with no recipes still has a published catalog.
-    machines.keySet().forEach(machine -> candidates.putIfAbsent(machine, List.of()));
-    var catalogs = prepareCatalogs(candidates, effective, previousCatalogs, registries);
-    if (!RecipeAdapterScriptSources.isCurrent(imports.scriptRevision())) {
-      throw new IllegalStateException("Recipe adapter scripts changed before recipe publication");
-    }
-    var itemCallbacks = RecipeScriptCallbacks
-        .snapshot(scripts.callbackGeneration(), scripts.declarations().keySet(), imports.preparation());
-    if (!effective.isEmpty()) {
-      recipeCandidates.removeIf(holder -> holder.value() instanceof MachineRecipe);
-      effective.forEach((id, recipe) -> recipeCandidates.add(new RecipeHolder<>(id, recipe)));
-      manager.replaceRecipes(recipeCandidates);
-    }
+    long epoch = StructureService.definitionEpoch(manager);
+    var originalRecipes = manager.getRecipes();
+    var callbacks = RecipeScriptCallbacks.select(scripts.callbackGeneration());
+    var staged = new RecipeCatalogStaging(machines, registries, tags, defaults, previousCatalogs, callbacks);
+    staged.ordinary(originalRecipes);
+    scripts.declarations().forEach(staged::script);
+    RegisterMachineRecipesEvent.collect(registries, NeoForge.EVENT_BUS::post, staged::javaRecipe);
+    long adapterRevision = staged.generateImports();
+    var catalogs = prepareCatalogs(staged.candidates, staged.definitions, previousCatalogs, registries);
     var candidate = new Prepared(
-        StructureService.definitionEpoch(manager),
+        epoch,
         new CheckedRecipeView(),
         catalogs,
-        Map.copyOf(effective),
-        Map.copyOf(templates),
+        Map.copyOf(staged.definitions),
+        Map.copyOf(staged.templates),
         defaults,
-        imports.scriptRevision(),
-        itemCallbacks);
+        adapterRevision,
+        callbacks.snapshot());
+    if (!RecipeAdapterScriptSources.isCurrent(adapterRevision)
+        || !RecipeScriptCallbacks.isCurrent(candidate.itemCallbacks())
+        || StructureService.definitionsSnapshot(manager) != machines
+        || StructureService.definitionEpoch(manager) != epoch
+        || manager.getRecipes() != originalRecipes) {
+      throw new IllegalStateException("Recipe or machine sources changed during catalog staging");
+    }
+    // One replacement, even for an empty catalog. No old MMCE holder or
+    // callback can fill a gap left by an invalid or removed declaration.
+    manager.replaceRecipes(staged.recipeView());
     PREPARED.entrySet().removeIf(
         entry -> entry.getKey() != manager
             && ACTIVE.values().stream().noneMatch(active -> active.manager == entry.getKey()));
@@ -198,16 +136,6 @@ public final class MachineRecipeService {
 
   public static Optional<RecipeCatalog> catalogFor(MachineControllerBlockEntity controller) {
     return catalogFor((StructureService.StructureSubject) controller);
-  }
-
-  private static RecipeCandidate<ItemResourceKey> reuseCandidate(RecipeCatalog previous, ResourceLocation id, MachineRecipe recipe) {
-    if (previous == null || !recipe.hasReusableIndexData()) {
-      return null;
-    }
-    var key = id.toString();
-    var definition = previous.definition(key);
-    return definition != null && recipe.sameDefinition(definition) && definition.hasReusableIndexData() ? previous
-        .recipes().candidate(key).orElseThrow() : null;
   }
 
   /**
@@ -238,10 +166,17 @@ public final class MachineRecipeService {
   }
 
   public static Optional<RecipeCatalog> catalogFor(StructureService.StructureSubject owner) {
+    return catalogFor(owner, null);
+  }
+
+  public static Optional<RecipeCatalog> catalogFor(StructureService.StructureSubject owner, RecipeCatalogRequest request) {
     if (!(owner.structureLevel() instanceof ServerLevel level)) {
       return Optional.empty();
     }
     var published = current(level.getServer());
+    if (request != null) {
+      request.close();
+    }
     var base = published == null ? null : published.catalogs.get(owner.structureMachineId());
     if (base == null || base.recipes().size() == 0 || owner instanceof FactoryControllerBlockEntity) {
       return Optional.ofNullable(base);
@@ -252,16 +187,16 @@ public final class MachineRecipeService {
       if (!ordinary.upgradeSnapshotCurrent(upgrades)) {
         return Optional.empty();
       }
-      return contextCatalog(published, owner, base, upgrades.recipeModifiers(), true);
+      return contextCatalog(published, owner, base, upgrades.recipeModifiers(), true, request);
     }
     if (!published.durationMultiplier
         && published.defaults.equals(published.prepared.defaults())
-        && MachineControllerScriptDataService.revision(owner) == 0
+        && MachineControllerScriptDataService.modifiers(owner).isEmpty()
         && StructureService.definition(owner.structureMachineId()).structureModifiers().isEmpty()) {
       return Optional.of(base);
     }
 
-    return contextCatalog(published, owner, base, List.of(), false);
+    return contextCatalog(published, owner, base, List.of(), false, request);
   }
 
   static void validatePorts(ResourceLocation id, MachineRecipe recipe, MachineDefinition machine) {
@@ -281,10 +216,17 @@ public final class MachineRecipeService {
   }
 
   public static Optional<RecipeCatalog> catalogForFactory(FactoryControllerBlockEntity factory, String threadId, RecipeCatalog base) {
+    return catalogForFactory(factory, threadId, base, null);
+  }
+
+  public static Optional<RecipeCatalog> catalogForFactory(FactoryControllerBlockEntity factory, String threadId, RecipeCatalog base, RecipeCatalogRequest request) {
     if (!(factory.getLevel() instanceof ServerLevel level)) {
       return Optional.empty();
     }
     var published = current(level.getServer());
+    if (request != null) {
+      request.close();
+    }
     var thread = factory.scheduler().channel(threadId);
     if (published == null || thread == null || base == null || published.catalogs.get(factory.machineId()) != base) {
       return Optional.empty();
@@ -292,10 +234,10 @@ public final class MachineRecipeService {
     if (base.recipes().size() == 0) {
       return Optional.of(base);
     }
-    return contextCatalog(published, factory, base, thread.upgradeSnapshot().recipeModifiers(), true);
+    return contextCatalog(published, factory, base, thread.upgradeSnapshot().recipeModifiers(), true, request);
   }
 
-  private static Optional<RecipeCatalog> contextCatalog(Published published, StructureService.StructureSubject owner, RecipeCatalog base, List<RecipeModifier> extraRules, boolean reportFailure) {
+  private static Optional<RecipeCatalog> contextCatalog(Published published, StructureService.StructureSubject owner, RecipeCatalog base, List<RecipeModifier> extraRules, boolean reportFailure, RecipeCatalogRequest request) {
     var level = (ServerLevel) owner.structureLevel();
     var registration = owner.structureRegistration();
     if (registration == null || !registration.canCommit(level)) {
@@ -305,90 +247,17 @@ public final class MachineRecipeService {
         registration.activeRecipeModifiers(level),
         extraRules,
         MachineControllerScriptDataService.modifiers(owner));
-    long scriptRevision = MachineControllerScriptDataService.revision(owner);
-    if (rules.isEmpty()
-        && !published.durationMultiplier
-        && scriptRevision == 0
-        && published.defaults.equals(published.prepared.defaults())) {
+    if (rules.isEmpty() && !published.durationMultiplier && published.defaults.equals(published.prepared.defaults())) {
       return Optional.of(base);
     }
-    // Untouched controller data keeps the existing shared rule-signature cache.
-    var scriptOwner = scriptRevision == 0 ? null : owner;
-    var key = new ModifierCatalogKey(owner.structureMachineId(), rules, scriptOwner, scriptRevision);
-    long tick = level.getGameTime();
-    var pending = published.compiling;
-    if (!pending.isEmpty() && tick - pending.firstEntry().getValue().lastAccess() > Published.IDLE_TICKS) {
-      pending.pollFirstEntry();
-    }
-    var completed = published.completed.getIfPresent(key);
-    if (completed != null) {
-      return completed.resolve(reportFailure);
-    }
-    // Searches and start plans compare catalog identity. Reuse a live result
-    // even when the cache has already released its strong reference.
-    var live = published.liveCatalogs.get(key);
-    if (live != null) {
-      return Optional.of(live);
-    }
-    var compiler = pending.get(key);
-    if (compiler == null) {
-      compiler = new ModifiedRecipeCatalogCompiler(
-          base,
-          StructureService.definition(owner.structureMachineId()),
-          published.prepared.templates(),
-          rules,
-          published.durationMultiplier,
-          () -> base.isCurrent()
-              && (scriptOwner == null || MachineControllerScriptDataService.revision(scriptOwner) == scriptRevision),
-          published.defaults);
-      pending.put(key, compiler);
-    }
-    compiler.advance(tick, level.registryAccess());
-    if (compiler.result() == null && !compiler.failed()) {
-      return Optional.empty();
-    }
-    pending.remove(key);
-    if (compiler.result() != null) {
-      published.liveCatalogs.put(key, compiler.result());
-    }
-    completed = new CompletedCatalog(compiler.result(), compiler.retainedWeight());
-    published.completed.put(key, completed);
-    return completed.resolve(reportFailure);
-  }
-
-  private record CompletedCatalog(RecipeCatalog catalog, int weight) {
-    Optional<RecipeCatalog> resolve(boolean reportFailure) {
-      if (catalog == null && reportFailure) {
-        throw new UpgradeRecipeCheckHandlers.FailedException();
-      }
-      return Optional.ofNullable(catalog);
-    }
-  }
-
-  private record ModifierCatalogKey(
-      ResourceLocation machine,
-      List<RecipeModifier> rules,
-      StructureService.StructureSubject scriptOwner,
-      long scriptRevision) {
-    private ModifierCatalogKey {
-      rules = ModifierSequence.freeze(rules);
-    }
-  }
-
-  /**
-   * Internal controller-local revocation; paid runs retain their frozen recipe.
-   */
-  public static void invalidateControllerScriptData(StructureService.StructureSubject owner) {
-    if (!(owner.structureLevel() instanceof ServerLevel level)) {
-      return;
-    }
-    ServerThreadGuard.require(level, "Controller recipe context invalidated");
-    var published = ACTIVE.get(level.getServer());
-    if (published != null) {
-      published.compiling.keySet().removeIf(key -> key.scriptOwner() == owner);
-      published.completed.asMap().keySet().removeIf(key -> key.scriptOwner() == owner);
-      published.liveCatalogs.keySet().removeIf(key -> key.scriptOwner() == owner);
-    }
+    return published.modified.lookup(
+        base,
+        StructureService.definition(owner.structureMachineId()),
+        rules,
+        level.getGameTime(),
+        level.registryAccess(),
+        reportFailure,
+        request);
   }
 
   public static Optional<MachineRecipe> definition(MinecraftServer server, ResourceLocation id) {
@@ -396,13 +265,22 @@ public final class MachineRecipeService {
     return published == null ? Optional.empty() : Optional.ofNullable(published.prepared.definitions().get(id));
   }
 
-  public static Optional<Boolean> recipeBelongsTo(MinecraftServer server, ResourceLocation machineId, ResourceLocation recipeId) {
+  public static LockStatus recipeLockStatus(MinecraftServer server, ResourceLocation machineId, String threadId, ResourceLocation recipeId) {
+    if (!RecipeExecutionOptions.validRecipeId(recipeId)) {
+      return LockStatus.INVALID_ID;
+    }
     var published = current(server);
     if (published == null) {
-      return Optional.empty();
+      return LockStatus.UNAVAILABLE;
     }
     var recipe = published.prepared.definitions().get(recipeId);
-    return Optional.of(recipe != null && recipe.machineId().equals(machineId));
+    if (recipe == null) {
+      return LockStatus.MISSING;
+    }
+    if (!recipe.machineId().equals(machineId)) {
+      return LockStatus.WRONG_MACHINE;
+    }
+    return FactoryThreadPreset.lockStatus(machineId, threadId, recipeId, recipe.executionOptions());
   }
 
   /** Resolves conditional ingredient rules from the original declaration once. */
@@ -514,22 +392,33 @@ public final class MachineRecipeService {
     return published == null ? 0 : published.revision;
   }
 
+  /**
+   * Internal read-only result for the request that just finished. Never publishes
+   * or rescans recipes.
+   */
+  public record PublishedCounts(int machines, int recipes) {
+  }
+
+  public static Optional<PublishedCounts> publishedCounts(MinecraftServer server, long previousRevision) {
+    ServerThreadGuard.require(server, "Recipe reload result");
+    var manager = server.getRecipeManager();
+    var published = ACTIVE.get(server);
+    if (published == null
+        || published.revision <= previousRevision
+        || published.manager != manager
+        || published.prepared != PREPARED.get(manager)
+        || published.recipeView != manager.getRecipes()
+        || !published.isCurrent()) {
+      return Optional.empty();
+    }
+    return Optional.of(new PublishedCounts(published.catalogs.size(), published.prepared.definitions().size()));
+  }
+
   private static Published current(MinecraftServer server) {
     ServerThreadGuard.require(server, "Machine recipe catalog accessed");
     var manager = server.getRecipeManager();
     var prepared = PREPARED.get(manager);
     if (prepared == null) {
-      return null;
-    }
-    // A recipe listener can finish before a later resource listener rejects
-    // the reload. Commit the paired structure generation only after this
-    // manager has become the server's live manager.
-    try {
-      StructureService.commitStagedDefinitions(server, manager);
-    } catch (IllegalStateException stale) {
-      return null;
-    }
-    if (prepared.structureEpoch() != StructureService.definitionEpoch()) {
       return null;
     }
     var view = manager.getRecipes();
@@ -543,6 +432,17 @@ public final class MachineRecipeService {
     if (!alreadyPublished
         && (!RecipeAdapterScriptSources.isCurrent(prepared.recipeAdapterScriptRevision())
             || !RecipeScriptCallbacks.isCurrent(prepared.itemCallbacks()))) {
+      return null;
+    }
+    // A recipe listener can finish before a later resource listener rejects
+    // the reload. Commit the paired structure generation only after this
+    // manager has become the server's live manager.
+    try {
+      StructureService.commitStagedDefinitions(server, manager);
+    } catch (IllegalStateException stale) {
+      return null;
+    }
+    if (prepared.structureEpoch() != StructureService.definitionEpoch()) {
       return null;
     }
     boolean durationMultiplier = MachineConfig.durationMultiplierEnabled();
@@ -586,8 +486,6 @@ public final class MachineRecipeService {
   }
 
   private static final class Published {
-    static final int RETAINED_BYTES = 64 * 1024 * 1024;
-    static final int IDLE_TICKS = 200;
     final long revision;
     final MinecraftServer server;
     final RecipeManager manager;
@@ -597,14 +495,7 @@ public final class MachineRecipeService {
     final boolean durationMultiplier;
     final MachineRecipeCompiler.Defaults defaults;
     final Map<ResourceLocation, RecipeCatalog> catalogs;
-    final Cache<ModifierCatalogKey, CompletedCatalog> completed = CacheBuilder.newBuilder().concurrencyLevel(1)
-        .maximumWeight(RETAINED_BYTES).weigher((ModifierCatalogKey key, CompletedCatalog value) -> value.weight())
-        .build();
-    final Map<ModifierCatalogKey, RecipeCatalog> liveCatalogs = new MapMaker().weakValues().makeMap();
-    final LinkedHashMap<ModifierCatalogKey, ModifiedRecipeCatalogCompiler> compiling = new LinkedHashMap<>(
-        16,
-        0.75F,
-        true);
+    final ModifiedRecipeCatalogCache modified;
 
     Published(MinecraftServer server, RecipeManager manager, Prepared prepared, Collection<RecipeHolder<?>> recipeView, boolean durationMultiplier, MachineRecipeCompiler.Defaults defaults) {
       revision = Math.incrementExact(publicationRevision(server));
@@ -617,6 +508,7 @@ public final class MachineRecipeService {
       this.recipeView = recipeView;
       this.durationMultiplier = durationMultiplier;
       this.defaults = defaults;
+      modified = new ModifiedRecipeCatalogCache(prepared.templates(), durationMultiplier, defaults);
       var values = new HashMap<ResourceLocation, RecipeCatalog>();
       prepared.catalogs().forEach((machine, catalog) -> values.put(machine, catalog.publish(this::isCurrent)));
       catalogs = Map.copyOf(values);
@@ -653,6 +545,14 @@ public final class MachineRecipeService {
   @SubscribeEvent
   public static void sync(OnDatapackSyncEvent event) {
     current(event.getPlayerList().getServer());
+  }
+
+  @SubscribeEvent
+  public static void retireIdleCatalogs(ServerTickEvent.Post event) {
+    var published = ACTIVE.get(event.getServer());
+    if (published != null) {
+      published.modified.retireIdle(event.getServer().overworld().getGameTime());
+    }
   }
 
   @SubscribeEvent

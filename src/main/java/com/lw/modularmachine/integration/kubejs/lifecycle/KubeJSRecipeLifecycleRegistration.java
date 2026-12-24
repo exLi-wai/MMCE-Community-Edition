@@ -18,8 +18,9 @@ import java.util.Set;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Registration builder for read-only recipe lifecycle notifications and bounded
- * failure policies.
+ * Each listener, policy or completed command claims its ID only after
+ * validation. A bad declaration leaves the rest of the registration event
+ * intact.
  */
 public final class KubeJSRecipeLifecycleRegistration implements KubeEvent {
   private static final Set<RecipeLifecycleEvents.Type> DEFAULT_TYPES = Set
@@ -30,7 +31,6 @@ public final class KubeJSRecipeLifecycleRegistration implements KubeEvent {
   private final Set<ResourceLocation> identifiers = new LinkedHashSet<>();
   private final Thread registrationThread = Thread.currentThread();
   private final Map<ResourceLocation, RecipeCommandActions.Action> commands = new LinkedHashMap<>();
-  private boolean valid = true;
   private boolean open = true;
 
   public void onEvent(String text, RecipeLifecycleEvents.Listener listener) {
@@ -115,11 +115,15 @@ public final class KubeJSRecipeLifecycleRegistration implements KubeEvent {
 
   private void addFiltered(String id, String machineText, String recipeText, Set<RecipeLifecycleEvents.Type> types, boolean factoryOnly, RecipeLifecycleEvents.Listener listener) {
     requireOpen();
-    var machine = identifier(machineText, "machine", false);
-    var recipe = recipeText == null ? null : identifier(recipeText, "recipe", true);
+    var machine = identifier(machineText);
+    var recipe = recipeFilter(recipeText);
+    if (machine == null || recipeText != null && recipe == null) {
+      reject(id, "invalid machine or recipe filter");
+      return;
+    }
     if (listener == null || types.contains(RecipeLifecycleEvents.Type.MACHINE_TICK) && recipe != null) {
-      valid = false;
-      throw new IllegalArgumentException("Invalid filtered recipe lifecycle observer");
+      reject(id, "missing listener or recipe filter on a machine tick");
+      return;
     }
     add(id, types, context -> {
       if (!context.machine().equals(machine) || factoryOnly && !context.factory()) {
@@ -134,26 +138,47 @@ public final class KubeJSRecipeLifecycleRegistration implements KubeEvent {
     });
   }
 
-  private ResourceLocation identifier(String text, String field, boolean recipe) {
+  private static ResourceLocation identifier(String text) {
     var id = text == null ? null : ResourceLocation.tryParse(text);
-    if (id == null) {
-      valid = false;
-      throw new IllegalArgumentException("Invalid recipe lifecycle " + field + " ID");
-    }
-    if (recipe && text.indexOf(':') < 0) {
+
+    return id == null || id.getPath().isEmpty() ? null : id;
+  }
+
+  private static ResourceLocation recipeFilter(String text) {
+    var id = identifier(text);
+    if (id != null && text.indexOf(':') < 0) {
       return ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, id.getPath());
     }
     return id;
   }
 
+  private static void reject(String id, String reason) {
+    ModularMachine.LOGGER.warn("Skipping KubeJS recipe lifecycle declaration {} ({})", id, reason);
+  }
+
+  private boolean claim(String text, ResourceLocation id) {
+    if (id == null) {
+      reject(text, "expected a bounded kubejs ID");
+      return false;
+    }
+    if (!KubeJSRegistrationIds.claim(identifiers, id)) {
+      reject(text, "duplicate ID");
+      return false;
+    }
+
+    return true;
+  }
+
   public void onResourceFailure(String text, RecipeLifecycleEvents.FailurePolicy policy) {
     requireOpen();
-    ResourceLocation id = KubeJSRegistrationIds.parse(text);
-    if (id == null || policy == null || !KubeJSRegistrationIds.claim(identifiers, id)) {
-      valid = false;
+    if (policy == null) {
+      reject(text, "missing failure policy");
       return;
     }
-    failurePolicies.put(id, policy);
+    ResourceLocation id = KubeJSRegistrationIds.parse(text);
+    if (claim(text, id)) {
+      failurePolicies.put(id, policy);
+    }
   }
 
   public void onResourceFailure(String id, String machine, RecipeLifecycleEvents.FailurePolicy policy) {
@@ -162,11 +187,11 @@ public final class KubeJSRecipeLifecycleRegistration implements KubeEvent {
 
   public void onResourceFailure(String id, String machineText, String recipeText, RecipeLifecycleEvents.FailurePolicy policy) {
     requireOpen();
-    var machine = identifier(machineText, "machine", false);
-    var recipe = recipeText == null ? null : identifier(recipeText, "recipe", true);
-    if (policy == null) {
-      valid = false;
-      throw new IllegalArgumentException("Missing recipe failure policy");
+    var machine = identifier(machineText);
+    var recipe = recipeFilter(recipeText);
+    if (machine == null || recipeText != null && recipe == null || policy == null) {
+      reject(id, "invalid machine or recipe filter or missing failure policy");
+      return;
     }
     onResourceFailure(id, context -> {
       if (!context.machine().equals(machine) || recipe != null && !context.run().recipeId().equals(recipe)) {
@@ -178,12 +203,14 @@ public final class KubeJSRecipeLifecycleRegistration implements KubeEvent {
 
   private void add(String text, Set<RecipeLifecycleEvents.Type> types, RecipeLifecycleEvents.Listener listener) {
     requireOpen();
-    ResourceLocation id = KubeJSRegistrationIds.parse(text);
-    if (id == null || listener == null || types.isEmpty() || !KubeJSRegistrationIds.claim(identifiers, id)) {
-      valid = false;
+    if (listener == null || types.isEmpty()) {
+      reject(text, "missing listener or event type");
       return;
     }
-    handlers.put(id, new Handler(id, types, listener));
+    ResourceLocation id = KubeJSRegistrationIds.parse(text);
+    if (claim(text, id)) {
+      handlers.put(id, new Handler(id, types, listener));
+    }
   }
 
   public CommandBuilder onStartedCommand(String id, String machine, String command) {
@@ -200,17 +227,7 @@ public final class KubeJSRecipeLifecycleRegistration implements KubeEvent {
 
   private CommandBuilder command(String text, String machine, RecipeLifecycleEvents.Type type, int interval, String command) {
     requireOpen();
-    var id = KubeJSRegistrationIds.parse(text);
-    if (id == null) {
-      valid = false;
-      throw new IllegalArgumentException("Invalid KubeJS recipe command ID");
-    }
-    try {
-      return new CommandBuilder(id, ResourceLocation.parse(machine), type, interval, command);
-    } catch (RuntimeException invalid) {
-      valid = false;
-      throw invalid;
-    }
+    return new CommandBuilder(text, machine, type, interval, command);
   }
 
   private void requireOpen() {
@@ -232,8 +249,7 @@ public final class KubeJSRecipeLifecycleRegistration implements KubeEvent {
   /** Internal integration bridge; unavailable to scripts. */
   @HideFromJS
   public List<RecipeCommandActions.Action> commands() {
-    return valid ? commands.values().stream().sorted(Comparator.comparing(action -> action.id().toString()))
-        .toList() : List.of();
+    return commands.values().stream().sorted(Comparator.comparing(action -> action.id().toString())).toList();
   }
 
   public final class CommandBuilder {
@@ -244,14 +260,19 @@ public final class KubeJSRecipeLifecycleRegistration implements KubeEvent {
     private Optional<ResourceLocation> recipe = Optional.empty();
     private RecipeCommandActions.Source source = RecipeCommandActions.Source.CONTROLLER;
     private int permission = 2;
+    private boolean rejected;
     private boolean built;
 
-    private CommandBuilder(ResourceLocation id, ResourceLocation machine, RecipeLifecycleEvents.Type type, int interval, String command) {
-      this.id = id;
-      this.machine = machine;
+    private CommandBuilder(String text, String machine, RecipeLifecycleEvents.Type type, int interval, String command) {
+      this.id = KubeJSRegistrationIds.parse(text);
+      this.machine = identifier(machine);
       this.type = type;
       this.interval = interval;
       this.command = command;
+      if (id == null || this.machine == null || command == null) {
+        reject(text, "invalid command ID, machine ID or missing command");
+        rejected = true;
+      }
     }
 
     private void editable() {
@@ -263,53 +284,66 @@ public final class KubeJSRecipeLifecycleRegistration implements KubeEvent {
 
     public CommandBuilder recipe(String id) {
       editable();
-      recipe = Optional.of(ResourceLocation.parse(id));
+      if (!rejected) {
+        recipe = Optional.ofNullable(identifier(id));
+        if (recipe.isEmpty()) {
+          rejectCommand("invalid command recipe ID");
+        }
+      }
       return this;
     }
 
     public CommandBuilder source(String value) {
       editable();
-      source = RecipeCommandActions.Source.valueOf(value.toUpperCase(Locale.ROOT));
+      if (!rejected) {
+        try {
+          source = RecipeCommandActions.Source.valueOf(value == null ? "" : value.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException invalid) {
+          rejectCommand("expected command source controller or owner");
+        }
+      }
       return this;
     }
 
     public CommandBuilder permissionLevel(int value) {
       editable();
-      if (value < 0 || value > 2) {
-        throw new IllegalArgumentException("Recipe command permission must be between 0 and 2");
+      if (!rejected) {
+        if (value < 0 || value > 2) {
+          rejectCommand("command permission must be between 0 and 2");
+        } else {
+          permission = value;
+        }
       }
-      permission = value;
       return this;
+    }
+
+    // A typo must never turn into an executable command with the default source,
+    // permission or an unrestricted recipe filter, even after further edits.
+    private void rejectCommand(String reason) {
+      rejected = true;
+      reject(id.toString(), reason);
     }
 
     public void build() {
       editable();
+      built = true;
+      if (rejected) {
+        return;
+      }
       try {
         var action = new RecipeCommandActions.Action(id, machine, recipe, type, interval, command, source, permission);
-        if (!KubeJSRegistrationIds.claim(identifiers, id)) {
-          throw new IllegalArgumentException("Duplicate or excessive recipe lifecycle registration");
+        if (claim(id.toString(), id)) {
+          commands.put(id, action);
         }
-        commands.put(id, action);
-        built = true;
-      } catch (RuntimeException invalid) {
-        valid = false;
-        throw invalid;
+      } catch (IllegalArgumentException invalid) {
+        rejectCommand(invalid.getMessage());
       }
     }
-  }
-
-  /** Internal integration bridge; unavailable to scripts. */
-  @HideFromJS
-  public boolean valid() {
-    return valid;
   }
 
   /** Internal integration bridge; unavailable to scripts. */
   @HideFromJS
   public List<Handler> snapshot() {
-    if (!valid) {
-      return List.of();
-    }
     var result = new ArrayList<>(handlers.values());
     result.sort(Comparator.comparing(handler -> handler.id().toString()));
 
@@ -319,9 +353,6 @@ public final class KubeJSRecipeLifecycleRegistration implements KubeEvent {
   /** Internal integration bridge; unavailable to scripts. */
   @HideFromJS
   public List<FailurePolicy> failurePolicies() {
-    if (!valid) {
-      return List.of();
-    }
     var result = new ArrayList<FailurePolicy>(failurePolicies.size());
     failurePolicies.entrySet().stream().sorted(Comparator.comparing(entry -> entry.getKey().toString()))
         .forEach(entry -> result.add(new FailurePolicy(entry.getKey(), entry.getValue())));

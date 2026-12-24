@@ -9,6 +9,7 @@ import com.lw.modularmachine.machine.appearance.ControllerAppearance;
 import com.lw.modularmachine.machine.appearance.ControllerAppearanceState;
 import com.lw.modularmachine.machine.appearance.MachineComponentType;
 import com.lw.modularmachine.machine.controller.ControllerBlueprintInventory;
+import com.lw.modularmachine.machine.controller.ControllerEnergyTransfer;
 import com.lw.modularmachine.machine.controller.GenericControllerDiscovery;
 import com.lw.modularmachine.machine.controller.MachineEventPublisher;
 import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
@@ -19,7 +20,6 @@ import com.lw.modularmachine.machine.controller.script.ControllerScriptState;
 import com.lw.modularmachine.machine.controller.script.ControllerVisualData;
 import com.lw.modularmachine.machine.controller.script.ControllerVisualDataSync;
 import com.lw.modularmachine.machine.orientation.ControllerPlacementData;
-import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.command.ControllerCommandState;
 import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
@@ -53,6 +53,7 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
   protected StructureService.Registration registration;
   protected VerificationState detachedState = VerificationState.PENDING;
   protected VerificationFailure detachedFailure = VerificationFailure.UNVERIFIED;
+  protected final ControllerEnergyTransfer energyTransfer = new ControllerEnergyTransfer(this);
   protected final GenericControllerDiscovery genericDiscovery = new GenericControllerDiscovery();
   protected final ControllerMetrics metrics = new ControllerMetrics();
   protected final ControllerServices services = new ControllerServices(this, this::prepareMachineLoad);
@@ -81,6 +82,8 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
   protected abstract boolean startupInProgress();
 
   protected abstract void invalidateScriptSearch();
+
+  protected abstract void wakeScriptChecks();
 
   protected abstract boolean prepareTick(ServerLevel server);
 
@@ -142,7 +145,14 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
         // Refresh the metadata even when discovery did not change the machine.
         StructureService.register(this);
         services.observeStructure(components, server);
+        long now = server.getGameTime();
+        // A successful payment replaces the last transfer tick. A retry in the
+        // same tick may already have a successful payment.
+        boolean wasTransferring = energyTransfer.transferred(now - 1) || energyTransfer.transferred(now);
         advanceProduction(server);
+        if (energyTransfer.transferred(now) != wasTransferring) {
+          services.appearanceChanged();
+        }
       }
     } finally {
       services.finishTick(server.getGameTime());
@@ -308,6 +318,22 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
     }
   }
 
+  /**
+   * Direct power pauses production without invalidating structure or upgrade
+   * bindings.
+   */
+  public final boolean signalPaused() {
+    return level instanceof ServerLevel server && server.getDirectSignalTo(worldPosition) != 0;
+  }
+
+  @Override
+  public final boolean canCommitProduction() {
+    return !UpgradeLifecyclePublisher.isDispatchingAny()
+        && canCommitStructure()
+        && patternRunSources().valid()
+        && !signalPaused();
+  }
+
   protected final boolean productionDeferred(ServerLevel server) {
     return commandExecutionAllowed() && commandState.deferProduction(server.getGameTime());
   }
@@ -371,14 +397,22 @@ abstract class ControllerBlockEntity extends MMBaseBlockEntity implements MenuPr
         || replacement.revision() != expected.revision() + 1) {
       return false;
     }
-    PatternProductionService.invalidate(this);
+    boolean modifiersChanged = expected.stamp(false) != replacement.stamp(false);
+    if (modifiersChanged) {
+      PatternProductionService.invalidate(this);
+    }
     services.appearanceChanged();
     controllerScriptState = replacement;
     if (!expected.snapshot().customData().equals(replacement.snapshot().customData())) {
       ControllerVisualDataSync.schedule(this);
     }
-    invalidateScriptSearch();
-    MachineRecipeService.invalidateControllerScriptData(this);
+    if (modifiersChanged) {
+      invalidateScriptSearch();
+    } else {
+      // Only checks that can see controller data invalidate their ticket. Idle
+      // rejections still need a wake when a script changes its decision.
+      wakeScriptChecks();
+    }
     setChanged();
 
     return true;

@@ -55,8 +55,8 @@ public final class ControllerQueryService {
     var threads = threads(owner);
     var runs = threads.stream().flatMap(thread -> thread.activeRecipes().stream()).toList();
     var definition = StructureService.definition(owner.machineId());
-    int extraThreads = owner instanceof FactoryControllerBlockEntity && definition != null ? Math.toIntExact(
-        threads.stream().filter(thread -> !definition.factoryPreset().isCore(thread.threadId())).count()) : 0;
+    int extraThreads = owner instanceof FactoryControllerBlockEntity factory && definition != null ? factory.scheduler()
+        .extraThreads(definition.factoryPreset()) : 0;
     var patterns = new LinkedHashMap<String, DynamicPattern>();
     if (formed) {
       for (var pattern : registration.pattern.definition.sourceDefinition().dynamicPatterns()) {
@@ -99,7 +99,7 @@ public final class ControllerQueryService {
                   thread.threadId(),
                   thread.enabled(),
                   thread.priority(),
-                  thread.parallelLimit(),
+                  thread.parallelIntent(),
                   Optional.ofNullable(thread.lockedRecipe()),
                   thread.state().name(),
                   thread.reason().name(),

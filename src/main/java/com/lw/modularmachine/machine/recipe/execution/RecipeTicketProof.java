@@ -1,6 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.machine.structure.StructureRoles;
+import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
@@ -8,6 +9,8 @@ import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.api.smart.SmartInterfaceBinding;
 import com.lw.modularmachine.blockentity.mmcece.SmartInterfaceBlockEntity;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
+import com.lw.modularmachine.machine.controller.script.ControllerScriptState.Stamp;
+import com.lw.modularmachine.machine.upgrade.UpgradeBusOwner;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity.Snapshot;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity;
@@ -40,7 +43,7 @@ final class RecipeTicketProof {
   final StructureService.Registration registration;
   final StructureRoles roles;
   final long structureRevision;
-  final long scriptRevision;
+  final Stamp scriptStamp;
   final long capturedTick;
   final List<RecipePortSnapshot> ports;
   final List<GroupStamp> groups;
@@ -50,14 +53,15 @@ final class RecipeTicketProof {
   final Snapshot parallel;
   final UpgradeSnapshot ordinaryUpgrades;
 
-  RecipeTicketProof(StructureService.StructureSubject owner, ServerLevel level, StructureService.Registration registration, List<RecipePortSnapshot> ports, CaptureMode mode, List<SmartSnapshot> interfaces, List<GroupStamp> groups, PatternSearchSources patternSources) {
+  RecipeTicketProof(StructureService.StructureSubject owner, ServerLevel level, StructureService.Registration registration, List<RecipePortSnapshot> ports, CaptureMode mode, List<SmartSnapshot> interfaces, List<GroupStamp> groups, PatternSearchSources patternSources, boolean includeScriptData) {
     this.owner = owner;
     controller = owner instanceof MachineControllerBlockEntity ordinary ? ordinary : null;
     this.level = level;
     this.registration = registration;
     roles = registration.roles();
     structureRevision = registration.verifier.revision();
-    scriptRevision = mode == CaptureMode.ALL ? MachineControllerScriptDataService.revision(owner) : -1;
+    scriptStamp = mode == CaptureMode.ALL ? MachineControllerScriptDataService
+        .stamp(owner, includeScriptData || hasUpgradeCallbacks(owner)) : null;
     capturedTick = level.getGameTime();
     this.ports = List.copyOf(ports);
     this.mode = mode;
@@ -66,6 +70,42 @@ final class RecipeTicketProof {
     ordinaryUpgrades = mode == CaptureMode.ALL && controller != null ? controller.upgradeSnapshot() : null;
     parallel = mode == CaptureMode.ALL ? ParallelCapacity.capture(registration, level) : null;
     this.patternSources = patternSources;
+  }
+
+  static boolean productionCurrent(StructureService.StructureSubject owner, ServerLevel level, StructureService.Registration registration) {
+    return registration != null
+        && owner.structureRegistration() == registration
+        && owner.structureLevel() == level
+        && (owner instanceof ControllerServices.Host controller ? controller.canCommitProduction() : registration
+            .canCommit(level));
+  }
+
+  private static boolean hasUpgradeCallbacks(StructureService.StructureSubject owner) {
+    if (owner instanceof UpgradeBusOwner upgraded) {
+      for (var bus : upgraded.upgradeCallbackBuses()) {
+        if (bus.recipeCheckRequired(upgraded)
+            || bus.startDataRequired(upgraded)
+            || bus.startBusDataRequired(upgraded)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  boolean includesScriptData() {
+    return scriptStamp == null || scriptStamp.includesData();
+  }
+
+  Invalidation scriptInvalidation() {
+    if (scriptStamp == null) {
+      return null;
+    }
+    var actual = MachineControllerScriptDataService.stamp(owner, scriptStamp.includesData());
+    if (actual == scriptStamp) {
+      return null;
+    }
+    return new Invalidation(Fence.SCRIPT, "", scriptStamp.revision(), actual == null ? -1 : actual.revision());
   }
 
   record SmartSnapshot(BlockPos position, SmartInterfaceBlockEntity identity, SmartInterfaceBinding binding) {
@@ -86,7 +126,7 @@ final class RecipeTicketProof {
     registration = source.registration;
     roles = source.roles;
     structureRevision = source.structureRevision;
-    scriptRevision = source.scriptRevision;
+    scriptStamp = source.scriptStamp;
     capturedTick = tick;
     this.ports = ports;
     mode = source.mode;
@@ -168,8 +208,9 @@ final class RecipeTicketProof {
     if (patternSource != null && !(contextOnly ? patternSource.contextCurrent() : patternSource.current())) {
       return invalid(Fence.PATTERN_SOURCE);
     }
-    if (scriptRevision >= 0 && MachineControllerScriptDataService.revision(owner) != scriptRevision) {
-      return new Invalidation(Fence.SCRIPT, "", scriptRevision, MachineControllerScriptDataService.revision(owner));
+    var scriptFailure = scriptInvalidation();
+    if (scriptFailure != null) {
+      return scriptFailure;
     }
     if (ordinaryUpgrades != null && !controller.upgradeSnapshotCurrent(ordinaryUpgrades)) {
       return invalid(Fence.UPGRADES);
@@ -181,6 +222,9 @@ final class RecipeTicketProof {
     }
     if (parallel != null && !parallel.current()) {
       return invalid(Fence.PARALLEL);
+    }
+    if (registration.roles() != roles) {
+      return invalid(Fence.STRUCTURE);
     }
     if (owner instanceof MachineControllerBlockEntity ordinary) {
       if (ordinary.registration() != registration
@@ -243,17 +287,7 @@ final class RecipeTicketProof {
         return portInvalid(Fence.PORT_STAMP, port);
       }
     }
-    boolean qualified;
-    if (owner instanceof MachineControllerBlockEntity ordinary) {
-      qualified = ordinary.registration() == registration
-          && registration.verifier.revision() == structureRevision
-          && ordinary.canCommitProduction();
-    } else {
-      qualified = owner.structureRegistration() == registration
-          && registration.verifier.revision() == structureRevision
-          && registration.canCommit(level);
-    }
-    if (!qualified) {
+    if (registration.verifier.revision() != structureRevision || !productionCurrent(owner, level, registration)) {
       return new Invalidation(Fence.STRUCTURE, "", structureRevision, registration.verifier.revision());
     }
     for (var snapshot : interfaces) {
@@ -273,8 +307,9 @@ final class RecipeTicketProof {
             group.port().resources().configuration().groupRevision());
       }
     }
-    if (scriptRevision >= 0 && MachineControllerScriptDataService.revision(owner) != scriptRevision) {
-      return new Invalidation(Fence.SCRIPT, "", scriptRevision, MachineControllerScriptDataService.revision(owner));
+    scriptFailure = scriptInvalidation();
+    if (scriptFailure != null) {
+      return scriptFailure;
     }
     if (ordinaryUpgrades != null && !controller.upgradeSnapshotCurrent(ordinaryUpgrades)
         || mode == CaptureMode.ALL

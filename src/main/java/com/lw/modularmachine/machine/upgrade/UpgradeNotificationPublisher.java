@@ -82,6 +82,10 @@ public final class UpgradeNotificationPublisher {
     return host == null ? UpgradeScriptHandlers.notification(id) : host;
   }
 
+  static boolean hasJavaHandler(ResourceLocation id) {
+    return HANDLERS.find(id) != null;
+  }
+
   public static boolean isRegistered(ResourceLocation id) {
     return listener(id) != null;
   }

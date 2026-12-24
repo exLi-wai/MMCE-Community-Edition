@@ -10,6 +10,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
+import com.lw.modularmachine.machine.recipe.RecipeRejections;
+import com.lw.modularmachine.machine.recipe.RecipeScriptCallbacks;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -18,11 +21,10 @@ import net.minecraft.resources.ResourceLocation;
 
 /** Declarative CRT-style adapter builders for one server-script generation. */
 public final class KubeJSRecipeAdapterRegistration implements KubeEvent {
-  private final Map<ResourceLocation, LinkedHashMap<String, RecipeAdapterImport>> declarations = new LinkedHashMap<>();
+  private final Map<ResourceLocation, List<RecipeAdapterImport>> declarations = new LinkedHashMap<>();
   private final HolderLookup.Provider registries;
   private final Thread registrationThread = Thread.currentThread();
   private boolean open = true;
-  private boolean valid = true;
 
   /** Internal integration bridge; unavailable to scripts. */
   @HideFromJS
@@ -32,10 +34,14 @@ public final class KubeJSRecipeAdapterRegistration implements KubeEvent {
 
   public KubeJSRecipeAdapterBuilder create(String machineName, String adapterName) {
     requireOpen();
-    var machine = identifier(machineName, "machine");
-    var adapter = identifier(adapterName, "adapter");
-
-    return new KubeJSRecipeAdapterBuilder(this, machine, adapter, defaultImportId(adapter));
+    try {
+      var machine = identifier(machineName, "machine");
+      var adapter = identifier(adapterName, "adapter");
+      return new KubeJSRecipeAdapterBuilder(this, machine, adapter, defaultImportId(adapter));
+    } catch (IllegalArgumentException invalid) {
+      RecipeRejections.warn("KubeJS import", machineName, adapterName, "create", invalid.getMessage());
+      return new KubeJSRecipeAdapterBuilder(this, null, null, null);
+    }
   }
 
   private static String defaultImportId(ResourceLocation adapter) {
@@ -52,18 +58,18 @@ public final class KubeJSRecipeAdapterRegistration implements KubeEvent {
     }
   }
 
-  void register(ResourceLocation machine, RecipeAdapterImport declaration) {
+  void register(ResourceLocation machine, RecipeAdapterImport declaration, RecipeScriptCallbacks.AdapterBindings bindings) {
     requireOpen();
-    var imports = declarations.computeIfAbsent(machine, ignored -> new LinkedHashMap<>());
-    if (imports.containsKey(declaration.id())) {
-      throw reject("Duplicate recipe adapter import " + machine + "/" + declaration.id());
-    }
-    imports.put(declaration.id(), declaration);
+    // A different source with the same local ID may still be needed if an
+    // earlier source machine is unknown or its edge belongs to a cycle.
+    var imports = declarations.computeIfAbsent(machine, ignored -> new ArrayList<>());
+    RecipeScriptCallbacks.captureAdapter(declaration, bindings);
+    imports.add(declaration);
   }
 
   ResourceLocation identifier(String value, String field) {
     var id = value == null ? null : ResourceLocation.tryParse(value);
-    if (id == null) {
+    if (id == null || id.getPath().isEmpty()) {
       throw reject("Invalid recipe adapter " + field + " ID: " + value);
     }
 
@@ -77,14 +83,9 @@ public final class KubeJSRecipeAdapterRegistration implements KubeEvent {
     if (!open) {
       throw new IllegalStateException("Recipe adapter registration is closed");
     }
-    if (!valid) {
-      throw new IllegalStateException("Recipe adapter generation is invalid");
-    }
   }
 
   IllegalArgumentException reject(String reason) {
-    valid = false;
-
     return new IllegalArgumentException(reason);
   }
 
@@ -121,21 +122,12 @@ public final class KubeJSRecipeAdapterRegistration implements KubeEvent {
 
   /** Internal integration bridge; unavailable to scripts. */
   @HideFromJS
-  public boolean valid() {
-    return valid;
-  }
-
-  /** Internal integration bridge; unavailable to scripts. */
-  @HideFromJS
   public Map<ResourceLocation, List<RecipeAdapterImport>> snapshot() {
     if (open) {
       throw new IllegalStateException("Recipe adapter registration must be sealed before snapshot");
     }
-    if (!valid) {
-      throw new IllegalStateException("Recipe adapter generation is invalid");
-    }
     var snapshot = new LinkedHashMap<ResourceLocation, List<RecipeAdapterImport>>();
-    declarations.forEach((machine, imports) -> snapshot.put(machine, List.copyOf(imports.values())));
+    declarations.forEach((machine, imports) -> snapshot.put(machine, List.copyOf(imports)));
 
     return Map.copyOf(snapshot);
   }

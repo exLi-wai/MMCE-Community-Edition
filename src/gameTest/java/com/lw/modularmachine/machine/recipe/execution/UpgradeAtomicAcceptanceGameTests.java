@@ -200,7 +200,7 @@ public final class UpgradeAtomicAcceptanceGameTests {
                     RECIPE,
                     true,
                     0,
-                    1,
+                    2,
                     0,
                     FactoryThreadState.State.IDLE,
                     FactoryThreadState.Reason.NONE,

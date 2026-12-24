@@ -121,7 +121,7 @@ public final class FactoryRunState {
       throw new IllegalStateException("Recipe factory thread admission changed before installation");
     }
     var thread = threadConfiguration.scheduler().requireChannel(threadId);
-    if (runs.size() > parallelAdmissionLimits.getOrDefault(threadId, thread.parallelLimit())) {
+    if (runs.size() > Math.min(thread.parallelIntent(), parallelAdmissionLimits.getOrDefault(threadId, 0))) {
       throw new IllegalArgumentException("Batch exceeds current factory thread parallel limit");
     }
     runSets.put(threadId, runSets.getOrDefault(threadId, FactoryRunSet.empty()).addAll(runs));

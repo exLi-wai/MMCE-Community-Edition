@@ -68,7 +68,7 @@ public final class FluidRequirement {
 
   private record Components(DynamicOps<Tag> ops, Tag encoded) {
     private FluidStack copy(FluidStack prototype) {
-      var patch = DataComponentPatch.CODEC.parse(ops, encoded.copy()).getOrThrow();
+      var patch = DataComponentPatch.CODEC.parse(ops, encoded.copy()).getOrThrow(IllegalArgumentException::new);
       return new FluidStack(prototype.getFluidHolder(), prototype.getAmount(), patch);
     }
   }
@@ -117,7 +117,8 @@ public final class FluidRequirement {
     }
     DynamicOps<Tag> ops = sourceOps instanceof RegistryOps<?> registryOps ? registryOps
         .withParent(NbtOps.INSTANCE) : NbtOps.INSTANCE;
-    var encoded = DataComponentPatch.CODEC.encodeStart(ops, stack.getComponentsPatch()).getOrThrow();
+    var encoded = DataComponentPatch.CODEC.encodeStart(ops, stack.getComponentsPatch())
+        .getOrThrow(IllegalArgumentException::new);
     var captured = new Components(ops, encoded.copy());
     var detached = captured.copy(stack);
     if (!FluidStack.matches(stack, detached)) {

@@ -25,7 +25,6 @@ import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import it.unimi.dsi.fastutil.ints.IntSets;
 import java.util.List;
-import java.util.Map;
 import java.util.HashMap;
 import net.minecraft.world.level.block.Block;
 import java.util.function.IntFunction;
@@ -91,7 +90,7 @@ public final class StructureModifierTracker {
     }
 
     Reference reference(ServerLevel level, CompiledStructure pattern) {
-      return referenceSnapshot(index -> {
+      return referenceSnapshot(pattern, null, index -> {
         var pos = pattern.position(index);
         return level.isOutsideBuildHeight(pos) || !level.hasChunkAt(pos) ? null : level.getBlockState(pos);
       }, index -> {
@@ -101,11 +100,14 @@ public final class StructureModifierTracker {
       });
     }
 
-    Reference referenceSnapshot(IntFunction<BlockState> states) {
-      return referenceSnapshot(states, ignored -> false);
+    Reference referenceSnapshot(CompiledStructure pattern, StructureRoles previousRoles, IntFunction<BlockState> states, IntPredicate scripts) {
+      return referenceSnapshot(pattern, previousRoles, null, states, scripts);
     }
 
-    Reference referenceSnapshot(IntFunction<BlockState> states, IntPredicate scripts) {
+    Reference referenceSnapshot(CompiledStructure pattern, StructureRoles previousRoles, int[] checks, IntFunction<BlockState> states, IntPredicate scripts) {
+      if (pattern.modifierPlan() != this) {
+        throw new IllegalArgumentException("Snapshot belongs to a different structure");
+      }
       var active = new boolean[groups.size()];
       Arrays.fill(active, true);
       var blocks = new HashMap<Integer, Block>();
@@ -121,8 +123,7 @@ public final class StructureModifierTracker {
                 VerificationFailure.CHUNK_UNAVAILABLE,
                 condition.part(),
                 index + 1,
-                Map.of(),
-                Map.of());
+                null);
           }
           if (replacements.containsKey(condition.part())) {
             blocks.put(condition.part(), state.getBlock());
@@ -138,8 +139,7 @@ public final class StructureModifierTracker {
               VerificationFailure.CHECK_ERROR,
               condition.part(),
               index + 1,
-              Map.of(),
-              Map.of());
+              null);
         }
       }
       var rules = new ArrayList<RecipeModifier>();
@@ -159,28 +159,13 @@ public final class StructureModifierTracker {
           var role = condition.declaration().resolvePort(blocks.get(part));
           var previous = selected.putIfAbsent(part, role);
           if (previous != null && !previous.sameRole(role)) {
-            return new Reference(
-                this,
-                active,
-                List.of(),
-                VerificationFailure.MISMATCH,
-                part,
-                conditions.size(),
-                Map.of(),
-                Map.of());
+            return new Reference(this, active, List.of(), VerificationFailure.MISMATCH, part, conditions.size(), null);
           }
         }
       }
 
-      return new Reference(
-          this,
-          active,
-          List.copyOf(rules),
-          VerificationFailure.NONE,
-          -1,
-          conditions.size(),
-          Map.copyOf(selected),
-          Map.copyOf(blocks));
+      var roles = StructureRoles.resolve(pattern, previousRoles, checks, states, blocks, selected);
+      return new Reference(this, active, List.copyOf(rules), VerificationFailure.NONE, -1, conditions.size(), roles);
     }
 
     boolean allows(int part, boolean[] active) {
@@ -198,11 +183,12 @@ public final class StructureModifierTracker {
         throw new IllegalArgumentException("Reference belongs to a different structure");
       }
 
-      return reference.failure() == VerificationFailure.NONE && reference.selected.containsKey(part);
+      // A resolved base port does not authorize bypassing its normal block predicate.
+      return reference.failure() == VerificationFailure.NONE && allows(part, reference.active);
     }
   }
 
-  /** Per-call full reference result, never a cached production certificate. */
+  /** Per-call match result, never a cached production certificate. */
   public static final class Reference {
     private final Plan source;
     private final boolean[] active;
@@ -210,12 +196,10 @@ public final class StructureModifierTracker {
     private final VerificationFailure failure;
     private final int failedPart;
     private final int checks;
-    final Map<Integer, MachineDefinition.Part> selected;
-    final Map<Integer, Block> blocks;
+    final StructureRoles roles;
 
-    private Reference(Plan source, boolean[] active, List<RecipeModifier> rules, VerificationFailure failure, int failedPart, int checks, Map<Integer, MachineDefinition.Part> selected, Map<Integer, Block> blocks) {
-      this.selected = selected;
-      this.blocks = blocks;
+    private Reference(Plan source, boolean[] active, List<RecipeModifier> rules, VerificationFailure failure, int failedPart, int checks, StructureRoles roles) {
+      this.roles = roles;
       this.source = source;
       this.active = active;
       this.rules = rules;

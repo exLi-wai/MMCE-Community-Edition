@@ -14,7 +14,7 @@ public final class KubeJSFactoryRecipeThread {
   private ResourceLocation lockedRecipe;
   private boolean enabled = true;
   private int priority;
-  private int parallelLimit = 1;
+  private int parallelLimit = FactoryThreadPreset.UNLIMITED_PARALLELISM;
 
   private KubeJSFactoryRecipeThread(String name) {
     if (!RecipeExecutionOptions.validThreadName(name)) {
@@ -68,10 +68,11 @@ public final class KubeJSFactoryRecipeThread {
     return this;
   }
 
-  FactoryThreadPreset.Thread capture(boolean core) {
+  FactoryThreadPreset.Thread capture(boolean core, ResourceLocation machine) {
     mutable();
     if (!core && !recipes.isEmpty())
-      throw new IllegalArgumentException("Recipe allowlists require a core thread");
+      throw new IllegalArgumentException(
+          machine + ".factory.threads[" + name + "].allowed_recipes requires a core thread");
     return new FactoryThreadPreset.Thread(name, lockedRecipe, enabled, priority, parallelLimit, recipes, core);
   }
 }

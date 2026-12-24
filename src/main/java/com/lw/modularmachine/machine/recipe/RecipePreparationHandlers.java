@@ -52,6 +52,7 @@ public final class RecipePreparationHandlers {
 
   private static Map<Key, List<Handler>> installed = Map.of();
   private static Set<ResourceLocation> preCheckMachines = Set.of();
+  private static Map<ResourceLocation, Set<String>> startChecksByMachine = Map.of();
   private static final Set<ResourceLocation> REPORTED = new HashSet<>();
   private static long epoch;
   private static boolean dispatching;
@@ -70,6 +71,11 @@ public final class RecipePreparationHandlers {
     installed = Map.copyOf(next);
     preCheckMachines = next.keySet().stream().filter(key -> key.type() == Type.PRE_CHECK).map(Key::machine)
         .collect(Collectors.toUnmodifiableSet());
+    startChecksByMachine = Map.copyOf(
+        next.keySet().stream().filter(key -> key.type() != Type.PRE_TICK).collect(
+            Collectors.groupingBy(
+                Key::machine,
+                Collectors.mapping(key -> key.recipe().toString(), Collectors.toUnmodifiableSet()))));
     epoch = Math.incrementExact(epoch);
     REPORTED.clear();
   }
@@ -94,9 +100,16 @@ public final class RecipePreparationHandlers {
     return preCheckMachines.contains(machine);
   }
 
-  public static int parallelLimit(RecipeExecutionTicket ticket, String threadId) {
-    return ticket.owner() instanceof FactoryControllerBlockEntity factory ? factory
+  /** Internal immutable IDs for the currently installed preparation epoch. */
+  public static Set<String> startCheckRecipes(ResourceLocation machine) {
+    return startChecksByMachine.getOrDefault(machine, Set.of());
+  }
+
+  public static int parallelLimit(RecipeExecutionTicket ticket, String threadId, MachineRecipe recipe) {
+    int limit = ticket.owner() instanceof FactoryControllerBlockEntity factory ? factory
         .effectiveParallelLimit(threadId) : ticket.parallelLimit();
+
+    return recipe != null && recipe.parallelized() ? limit : Math.min(1, limit);
   }
 
   public static Session begin(StructureService.StructureSubject owner, ResourceLocation recipe, String threadId, Type type, int parallelism, FrozenRecipeRun run) {

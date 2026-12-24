@@ -2,6 +2,10 @@ package com.lw.modularmachine.machine.factory.thread;
 
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import java.util.HashSet;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -14,7 +18,16 @@ import java.util.stream.Collectors;
  * Definition-time channel intent. No live world, recipe registry, or inventory
  * access.
  */
-public record FactoryThreadPreset(List<Thread> threads, int maximumExtraThreads) {
+public final class FactoryThreadPreset {
+  /**
+   * An omitted ceiling follows the machine's actual capacity, including upgrades.
+   */
+  public static final int UNLIMITED_PARALLELISM = Integer.MAX_VALUE;
+  private static final UpgradeSnapshot INITIAL = UpgradeSnapshot.identity(0);
+  private final List<Thread> threads;
+  private final int maximumExtraThreads;
+  private final Map<String, Thread> cores;
+
   public FactoryThreadPreset(List<Thread> threads) {
     this(threads, -1);
   }
@@ -34,7 +47,9 @@ public record FactoryThreadPreset(List<Thread> threads, int maximumExtraThreads)
       allowedRecipes = Set.copyOf(allowedRecipes);
       if (id == null
           || !RecipeExecutionOptions.validThreadName(id)
-          || lockedRecipe != null && lockedRecipe.toString().length() > 256
+          || lockedRecipe != null && !RecipeExecutionOptions.validRecipeId(lockedRecipe)
+          || !core && !allowedRecipes.isEmpty()
+          || !allowedRecipes.stream().allMatch(RecipeExecutionOptions::validRecipeId)
           || priority < FactoryThreadState.MIN_PRIORITY
           || priority > FactoryThreadState.MAX_PRIORITY
           || parallelLimit < 1
@@ -44,6 +59,12 @@ public record FactoryThreadPreset(List<Thread> threads, int maximumExtraThreads)
     }
 
     public FactoryThreadState instantiate(ResourceLocation machine) {
+      return instantiate(machine, null);
+    }
+
+    // A reset or card edits intent only. The target owns its installed sources.
+    FactoryThreadState instantiate(ResourceLocation machine, FactoryThreadState target) {
+      var source = target == null ? INITIAL : target.upgradeSnapshot();
       return new FactoryThreadState(
           id,
           machine,
@@ -51,31 +72,62 @@ public record FactoryThreadPreset(List<Thread> threads, int maximumExtraThreads)
           enabled,
           priority,
           parallelLimit,
-          0,
+          source.revision(),
           FactoryThreadState.State.IDLE,
           FactoryThreadState.Reason.NONE,
           0,
-          new UpgradeSnapshot(0, parallelLimit, 1, 1, 1, 1, 1, 1));
+          source,
+          target != null && target.upgradeActive());
     }
   }
 
-  public FactoryThreadPreset {
-    threads = List.copyOf(Objects.requireNonNull(threads, "threads"));
-    if (maximumExtraThreads < -1
-        || maximumExtraThreads >= 0
-            && threads.stream().filter(thread -> !thread.core()).count() > maximumExtraThreads) {
-      throw new IllegalArgumentException("Too many factory thread presets");
-    }
+  public FactoryThreadPreset(List<Thread> threads, int maximumExtraThreads) {
+    this.threads = List.copyOf(threads);
+    this.maximumExtraThreads = maximumExtraThreads;
     var ids = new HashSet<String>();
-    for (var thread : threads) {
+    var index = new LinkedHashMap<String, Thread>();
+    for (var thread : this.threads) {
       if (!ids.add(thread.id())) {
         throw new IllegalArgumentException("Duplicate factory preset thread: " + thread.id());
       }
+      if (thread.core()) {
+        index.put(thread.id(), thread);
+      }
     }
+    if (maximumExtraThreads < -1
+        || maximumExtraThreads >= 0 && this.threads.size() - index.size() > maximumExtraThreads) {
+      throw new IllegalArgumentException("Too many factory thread presets");
+    }
+    cores = Collections.unmodifiableMap(index);
+  }
+
+  public List<Thread> threads() {
+    return threads;
+  }
+
+  public int maximumExtraThreads() {
+    return maximumExtraThreads;
+  }
+
+  public Collection<Thread> cores() {
+    return cores.values();
+  }
+
+  @Override
+  public boolean equals(Object other) {
+    return this == other
+        || other instanceof FactoryThreadPreset preset
+            && maximumExtraThreads == preset.maximumExtraThreads
+            && threads.equals(preset.threads);
+  }
+
+  @Override
+  public int hashCode() {
+    return 31 * threads.hashCode() + Integer.hashCode(maximumExtraThreads);
   }
 
   public static FactoryThreadPreset defaults() {
-    return new FactoryThreadPreset(List.of(new Thread("main", null, true, 0, 1)));
+    return new FactoryThreadPreset(List.of(new Thread("main", null, true, 0, UNLIMITED_PARALLELISM)));
   }
 
   public List<FactoryThreadState> instantiate(ResourceLocation machine) {
@@ -103,56 +155,45 @@ public record FactoryThreadPreset(List<Thread> threads, int maximumExtraThreads)
 
   private static Thread corePreset(ResourceLocation machine, String threadId) {
     var definition = StructureService.definition(machine);
-    if (definition != null) {
-      for (var thread : definition.factoryPreset().threads()) {
-        if (thread.core() && thread.id().equals(threadId)) {
-          return thread;
-        }
-      }
-    }
-    return null;
+    return definition == null ? null : definition.factoryPreset().cores.get(threadId);
   }
 
   public boolean isCore(String threadId) {
-    return threads.stream().anyMatch(thread -> thread.core() && thread.id().equals(threadId));
+    return cores.containsKey(threadId);
   }
 
   /**
-   * Checks new starts only. Explicit extra-thread quotas cannot borrow unused
-   * core slots, while native total quotas retain their shared-slot semantics.
-   * Occupied IDs include both paid batches and in-flight starts.
+   * Static eligibility only. Occupancy and running state are validated
+   * separately.
    */
-  public boolean startAllowed(String threadId, List<FactoryThreadState> configured, Set<String> occupied, int maximumTotalThreads) {
-    var coreIds = threads.stream().filter(Thread::core).map(Thread::id).collect(Collectors.toUnmodifiableSet());
-    boolean separate = maximumExtraThreads >= 0;
-    boolean core = coreIds.contains(threadId);
-    int limit = maximumTotalThreads;
-    if (separate) {
-      limit = core ? coreIds.size() : maximumExtraThreads;
-    }
-    int index = 0;
-    boolean available = false;
-    for (var thread : configured) {
-      if (separate && coreIds.contains(thread.threadId()) != core) {
-        continue;
-      }
-      if (thread.threadId().equals(threadId)) {
-        available = index < limit;
-        break;
-      }
-      index++;
-    }
-    if (!available) {
-      return false;
-    }
-    int occupiedSlots = 0;
-    for (String other : occupied) {
-      if (!other.equals(threadId) && (!separate || coreIds.contains(other) == core)) {
-        occupiedSlots++;
-      }
+  public enum LockStatus {
+    ALLOWED(null),
+    UNAVAILABLE(null),
+    INVALID_ID(FactoryThreadState.Reason.LOCKED_RECIPE_INVALID_ID),
+    MISSING(FactoryThreadState.Reason.LOCKED_RECIPE_MISSING),
+    WRONG_MACHINE(FactoryThreadState.Reason.LOCKED_RECIPE_WRONG_MACHINE),
+    CORE_DISALLOWED(FactoryThreadState.Reason.LOCKED_RECIPE_CORE_DISALLOWED),
+    WRONG_THREAD(FactoryThreadState.Reason.LOCKED_RECIPE_WRONG_THREAD);
+
+    private final FactoryThreadState.Reason reason;
+
+    LockStatus(FactoryThreadState.Reason reason) {
+      this.reason = reason;
     }
 
-    return occupiedSlots < limit;
+    public FactoryThreadState.Reason reason() {
+      return reason;
+    }
+  }
+
+  public static LockStatus lockStatus(ResourceLocation machine, String threadId, ResourceLocation id, RecipeExecutionOptions options) {
+    if (!RecipeExecutionOptions.validRecipeId(id)) {
+      return LockStatus.INVALID_ID;
+    }
+    if (!accepts(machine, threadId, id)) {
+      return LockStatus.CORE_DISALLOWED;
+    }
+    return options.accepts(threadId) ? LockStatus.ALLOWED : LockStatus.WRONG_THREAD;
   }
 
 }

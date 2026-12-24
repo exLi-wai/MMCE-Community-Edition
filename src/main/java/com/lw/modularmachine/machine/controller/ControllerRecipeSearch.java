@@ -13,6 +13,7 @@ import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
 import com.lw.modularmachine.machine.recipe.execution.RecipeItemPayments;
 import com.lw.modularmachine.machine.recipe.execution.RepeatedAllocationFailureDiagnostics;
 import com.lw.modularmachine.machine.recipe.execution.AtomicRecipeStarter.Result;
+import com.lw.modularmachine.machine.recipe.RecipeCatalogRequest;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchInvalidation;
@@ -42,12 +43,13 @@ public final class ControllerRecipeSearch implements MachineComponent {
   private int recipeRetryInterval = RECIPE_RETRY_INITIAL;
   private String lastRecipeFailure;
   private final RepeatedAllocationFailureDiagnostics allocationFailureDiagnostics = new RepeatedAllocationFailureDiagnostics();
+  private final RecipeCatalogRequest catalogRequest = new RecipeCatalogRequest();
   private RecipeCatalog searchCatalog;
   private RecipeRunStatus idleRecipeStatus = RecipeRunStatus.IDLE;
   private String interfaceFailure = "";
 
   public interface Host {
-    RecipeCatalog catalog();
+    RecipeCatalog catalog(RecipeCatalogRequest request);
     RecipeSearch beginSearch(RecipeCatalog catalog);
     default RecipeSearch beginSearch(RecipeCatalog catalog, RecipeSearch.IndexContinuation continuation) {
       return beginSearch(catalog);
@@ -79,6 +81,17 @@ public final class ControllerRecipeSearch implements MachineComponent {
   public void onMachineReload() {
     invalidate();
     wakeRetry(0);
+  }
+
+  @Override
+  public void onStructurePending() {
+    // A missing remote chunk can suspend visits indefinitely. An existing
+    // search keeps its cursor and revalidates after the structure reforms.
+    pauseCatalog();
+  }
+
+  void pauseCatalog() {
+    catalogRequest.close();
   }
 
   @Override
@@ -114,10 +127,6 @@ public final class ControllerRecipeSearch implements MachineComponent {
     return interfaceFailure;
   }
 
-  public void pauseForEnergyTransfer() {
-    idleAppearance = ControllerAppearanceState.PAUSED;
-  }
-
   private void closeSearch() {
     if (recipeSearch != null) {
       recipeSearch.close();
@@ -126,6 +135,7 @@ public final class ControllerRecipeSearch implements MachineComponent {
   }
 
   public void invalidate() {
+    catalogRequest.close();
     closeSearch();
     nextIndex = null;
     preparedRecipe = null;
@@ -246,7 +256,7 @@ public final class ControllerRecipeSearch implements MachineComponent {
     if (recipeSearch == null) {
       idleRecipeStatus = RecipeRunStatus.IDLE;
       interfaceFailure = "";
-      var catalog = host.catalog();
+      var catalog = host.catalog(catalogRequest);
       if (searchCatalog != catalog) {
         allocationFailureDiagnostics.reset();
         nextIndex = null;
@@ -254,7 +264,11 @@ public final class ControllerRecipeSearch implements MachineComponent {
       }
       if (catalog == null) {
         idleAppearance = ControllerAppearanceState.PAUSED;
-        backoffRecipeRetry(now);
+        if (catalogRequest.preparing()) {
+          wakeRetry(now);
+        } else {
+          backoffRecipeRetry(now);
+        }
         return;
       }
       if (catalog.recipes().candidates().isEmpty()) {
@@ -368,6 +382,12 @@ public final class ControllerRecipeSearch implements MachineComponent {
       searchTick.wakeUp();
     }
     allocationFailureDiagnostics.reset();
+  }
+
+  public void wakeScriptChecks(long now) {
+    if (searchCatalog != null && searchCatalog.requiresScriptData(null)) {
+      wakeIdleRetry(now);
+    }
   }
 
   public void wakeIdleRetry(long now, PortKind kind) {

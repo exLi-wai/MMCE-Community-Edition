@@ -213,30 +213,14 @@ public final class FixedUpgradeDefinitionGameTests {
     var second = UpgradeBusGameTests.buildUpgradeFactory(helper, first.getBlockPos().east(2), secondMachine);
     UpgradeBusGameTests.confirm(helper, second);
     second.serverTick();
-    helper.assertTrue(bus.isBoundTo(first), "Second machine stole the existing binding");
-    helper.assertTrue(bus.bindOwner(second), "Could not bind the shared bus to the second machine");
+    helper.assertTrue(bus.isBoundTo(first) && bus.isBoundTo(second), "Expected both machines to share the bus");
     first.serverTick();
-    second.serverTick();
-    var rejected = UpgradeBusPayloads.capture(7, bus);
+    var shared = UpgradeBusPayloads.capture(7, bus);
     helper.assertTrue(
-        rejected.valid()
-            && secondMachine.equals(rejected.machine())
-            && rejected.entries().isEmpty()
-            && rejected.incompatible().equals(List.of(upgradeId))
-            && rejected.revision() > firstStatus.revision()
-            && second.scheduler().channels().getFirst().parallelLimit() == 1
-            && first.scheduler().channels().getFirst().parallelLimit() == 1,
-        "Rebinding retained an incompatible effect or failed to report it");
-    verifyPacket(helper, rejected);
+        shared.bindingRevision() > firstStatus.bindingRevision(),
+        "The additional binding did not advance the binding revision");
+    verifySharedFilter(helper, shared, first, second, upgradeId);
 
-    var huge = original.copyWithCount(64);
-    bus.inventory().setStackInSlot(0, huge);
-    helper.assertTrue(
-        UpgradeEntryResolver.resolve(huge).isEmpty()
-            && bus.upgradeCatalogValid()
-            && bus.upgradeCatalog().entries().isEmpty()
-            && bus.incompatibleUpgrades().equals(List.of(upgradeId)),
-        "An incompatible stack was multiplied before filtering and invalidated the catalog");
     var marked = original.copy();
     var overrideData = new CompoundTag();
     overrideData.putBoolean("mmcece:factory_upgrade", true);
@@ -246,6 +230,19 @@ public final class FixedUpgradeDefinitionGameTests {
         UpgradeEntryResolver.resolve(marked, firstMachine).isPresent()
             && UpgradeEntryResolver.resolve(marked, secondMachine).isEmpty(),
         "Per-stack override bypassed the fixed item's machine compatibility");
+    // Speed ratios can represent 2^64. Use a checked parallel count overflow
+    // so the compatible machine must reject the stack while the other filters it.
+    var overflowing = original.copyWithCount(64);
+    overrideData.putInt("parallel_add", Integer.MAX_VALUE);
+    overflowing.set(DataComponents.CUSTOM_DATA, CustomData.of(overrideData));
+    bus.inventory().setStackInSlot(0, overflowing);
+    helper.assertTrue(
+        UpgradeEntryResolver.resolve(overflowing).isEmpty()
+            && !bus.upgradeCatalogValid(first)
+            && bus.upgradeCatalogValid(second)
+            && bus.upgradeCatalog(second).entries().isEmpty()
+            && bus.incompatibleUpgrades(secondMachine).equals(List.of(upgradeId)),
+        "An overflowing upgrade invalidated a machine that should have filtered it out");
     bus.inventory().setStackInSlot(0, original.copy());
 
     UpgradeCatalogService.replaceDefinitions(
@@ -255,35 +252,29 @@ public final class FixedUpgradeDefinitionGameTests {
                 effect,
                 new UpgradeCompatibility(Set.of(secondMachine), Set.of(firstMachine)))));
     helper.assertTrue(
-        !bus.upgradeCatalogValid() && second.upgrades().sources().isEmpty(),
+        !bus.upgradeCatalogValid(first)
+            && !bus.upgradeCatalogValid(second)
+            && first.upgrades().sources().isEmpty()
+            && second.upgrades().sources().isEmpty(),
         "Previous compatibility rules remained authoritative after reload");
     bus.serverTick();
+    first.serverTick();
     second.serverTick();
-    var allowedAfterReload = UpgradeBusPayloads.capture(7, bus);
+    var reloaded = UpgradeBusPayloads.capture(7, bus);
     helper.assertTrue(
-        allowedAfterReload.valid()
-            && secondMachine.equals(allowedAfterReload.machine())
-            && allowedAfterReload.entries().size() == 1
-            && allowedAfterReload.incompatible().isEmpty()
-            && allowedAfterReload.revision() > rejected.revision()
-            && second.scheduler().channels().getFirst().parallelLimit() == 5,
-        "Reloaded whitelist did not apply to the already bound machine");
-    verifyPacket(helper, allowedAfterReload);
+        reloaded.revision() > shared.revision() && reloaded.bindingRevision() == shared.bindingRevision(),
+        "Reload must update the upgrade descriptions without replacing bindings");
+    verifySharedFilter(helper, reloaded, second, first, upgradeId);
 
     UpgradeCatalogService.replaceDefinitions(
         List.of(new UpgradeDefinition(itemId, effect, new UpgradeCompatibility(Set.of(), Set.of(secondMachine)))));
     bus.serverTick();
-    second.serverTick();
-    helper.assertTrue(
-        second.scheduler().channels().getFirst().parallelLimit() == 1 && !bus.incompatibleUpgrades().isEmpty(),
-        "Blacklist did not revoke the previously allowed effect");
-    helper.assertTrue(bus.bindOwner(first), "Could not rebind the bus to the non-blacklisted machine");
     first.serverTick();
+    second.serverTick();
+    verifySharedFilter(helper, UpgradeBusPayloads.capture(7, bus), first, second, upgradeId);
     helper.assertTrue(
-        first.scheduler().channels().getFirst().parallelLimit() == 5
-            && bus.incompatibleUpgrades().isEmpty()
-            && ItemStack.matches(original, bus.inventory().getStackInSlot(0)),
-        "Blacklist rejected another machine or modified the original item");
+        ItemStack.matches(original, bus.inventory().getStackInSlot(0)),
+        "Blacklist modified the original item");
 
     UpgradeCatalogService.replaceDefinitions(
         List.of(
@@ -294,10 +285,33 @@ public final class FixedUpgradeDefinitionGameTests {
     bus.serverTick();
     first.serverTick();
     helper.assertTrue(
-        bus.upgradeCatalogValid()
-            && bus.incompatibleUpgrades().equals(List.of(upgradeId))
+        bus.upgradeCatalogValid(first)
+            && bus.incompatibleUpgrades(firstMachine).equals(List.of(upgradeId))
             && first.scheduler().channels().getFirst().parallelLimit() == 1,
         "An unknown whitelist identifier accidentally enabled the effect");
+  }
+
+  private static void verifySharedFilter(GameTestHelper helper, UpgradeBusPayloads.Status status, FactoryControllerBlockEntity allowed, FactoryControllerBlockEntity rejected, ResourceLocation upgradeId) {
+    helper.assertTrue(status.valid() && status.bindings().size() == 2, "Expected two shared upgrade descriptions");
+    for (var factory : List.of(allowed, rejected)) {
+      var view = status.bindings().stream().filter(binding -> binding.controller().equals(factory.getBlockPos()))
+          .findFirst().orElseThrow();
+      helper.assertTrue(view.active() && view.machine().equals(factory.machineId()), "Wrong active upgrade binding");
+      int limit = factory.scheduler().channels().getFirst().parallelLimit();
+      if (factory == allowed) {
+        helper.assertTrue(
+            limit == 5
+                && view.entries().size() == 1
+                && view.entries().getFirst().id().equals(upgradeId)
+                && view.incompatible().isEmpty(),
+            "Allowed machine lost the shared upgrade or its description");
+      } else {
+        helper.assertTrue(
+            limit == 1 && view.entries().isEmpty() && view.incompatible().equals(List.of(upgradeId)),
+            "Incompatible machine retained a shared effect or lost its rejection reason");
+      }
+    }
+    verifyPacket(helper, status);
   }
 
   private static void verifyPacket(GameTestHelper helper, UpgradeBusPayloads.Status payload) {

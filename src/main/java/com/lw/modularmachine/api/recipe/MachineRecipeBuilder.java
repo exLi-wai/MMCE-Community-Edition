@@ -69,6 +69,10 @@ public final class MachineRecipeBuilder {
     return new MachineRecipeBuilder(id, machine, duration);
   }
 
+  ResourceLocation machineId() {
+    return machine;
+  }
+
   public ResourceLocation id() {
     return id;
   }
@@ -339,8 +343,7 @@ public final class MachineRecipeBuilder {
   public MachineRecipeBuilder auraOutput(WorldPoolRecipeData.Claim output) {
     return setResource(
         RecipeResourceDefinitions.AURA_WORLD,
-        new WorldPoolRecipeData(Optional.empty(), Optional.of(output))
-    );
+        new WorldPoolRecipeData(Optional.empty(), Optional.of(output)));
   }
 
   public MachineRecipeBuilder will(WorldPoolRecipeData declaration) {
@@ -424,18 +427,15 @@ public final class MachineRecipeBuilder {
     putResource(
         resources,
         RecipeResourceDefinitions.FLUID,
-        () -> new FluidRecipeData(fluidInputs, fluidOutputs, fluidPerTickInputs, fluidPerTickOutputs)
-    );
+        () -> new FluidRecipeData(fluidInputs, fluidOutputs, fluidPerTickInputs, fluidPerTickOutputs));
     putResource(
         resources,
         RecipeResourceDefinitions.ENERGY,
-        () -> new EnergyRecipeData(energyPerTick, energyOutputPerTick)
-    );
+        () -> new EnergyRecipeData(energyPerTick, energyOutputPerTick));
     putResource(
         resources,
         RecipeResourceDefinitions.CHEMICAL,
-        () -> new ChemicalRecipeData(chemicalInputs, chemicalOutputs, chemicalPerTick, chemicalPerTickOutputs)
-    );
+        () -> new ChemicalRecipeData(chemicalInputs, chemicalOutputs, chemicalPerTick, chemicalPerTickOutputs));
     resources.putAll(resourceDeclarations);
     var declaration = new MachineRecipeDeclaration(
         machine,
@@ -452,8 +452,7 @@ public final class MachineRecipeBuilder {
         new IngredientArrayData(ingredientInputs),
         TriggeredResourceData.NONE,
         modifiers,
-        false
-    );
+        false);
 
     return MachineRecipeCompiler.capture(declaration, registries);
 

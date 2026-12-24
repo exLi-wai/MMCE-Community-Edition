@@ -4,6 +4,8 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Objects;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.FriendlyByteBuf;
 
 /**
  * Start-only factory thread selection; paid runs retain their admitted owner.
@@ -29,6 +31,16 @@ public record RecipeExecutionOptions(String threadName, int maxThreads) {
 
   public boolean accepts(String threadId) {
     return threadName.isEmpty() || threadName.equals(threadId);
+  }
+
+  /**
+   * Resource locations are ASCII. The network UTF limit also fits NBT and item
+   * components.
+   */
+  public static boolean validRecipeId(ResourceLocation id) {
+    return id != null
+        && !id.getPath().isEmpty()
+        && id.getNamespace().length() + 1L + id.getPath().length() <= FriendlyByteBuf.MAX_STRING_LENGTH;
   }
 
   public static boolean validThreadName(String name) {

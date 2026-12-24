@@ -55,7 +55,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import com.lw.modularmachine.machine.upgrade.UpgradeNotificationPublisher;
 
 /**
@@ -68,8 +68,7 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
   public static final String DATA_KEY = "mmcece_upgrade_bus";
   public static final int DATA_SCHEMA = 2;
   private final UpgradeBusTier tier;
-  private final int slots;
-  private final TransactionalItemStackHandler inventory;
+  private final UpgradeBusInventory inventory;
   private final Map<BlockPos, UpgradeBusBinding> bindings = new LinkedHashMap<>();
   // Transient notification proofs retain ABA history only while their owner is
   // live.
@@ -90,9 +89,8 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
   public UpgradeBusBlockEntity(BlockPos pos, BlockState state) {
     super(MachineRegistries.UPGRADE_BUS_ENTITY.get(), pos, state, ClientSync.FULL);
     tier = ((UpgradeBusBlock) state.getBlock()).tier();
-    slots = MachineConfig.upgradeBusSlots(tier);
-    inventory = new TransactionalItemStackHandler(
-        slots,
+    inventory = new UpgradeBusInventory(
+        MachineConfig.upgradeBusSlots(tier),
         this::requireMutationThread,
         this::beforeInventoryChange,
         this::onInventoryChanged);
@@ -119,11 +117,20 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
   }
 
   public int slotCount() {
-    return slots;
+    return inventory.getSlots();
   }
 
-  public ItemStackHandler inventory() {
+  public int writableSlots() {
+    return inventory.writableSlots();
+  }
+
+  public IItemHandlerModifiable inventory() {
     return inventory;
+  }
+
+  /** Internal: vanilla merges stacks in place before notifying the menu slot. */
+  public void menuSlotChanged(int slot) {
+    inventory.menuSlotChanged(slot);
   }
 
   public boolean schemaSupported() {
@@ -418,6 +425,7 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
     var definitions = UpgradeCatalogService.snapshot();
     long revision = upgradeRevision;
     var runtimeContext = context(factory);
+    int slots = slotCount();
     if (auditedRuntimeContext == runtimeContext && auditedRuntimeItems != null) {
       boolean unchanged = true;
       for (int slot = 0; slot < slots; slot++) {
@@ -928,12 +936,11 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
         || context.costs().isEmpty() && context.itemData().isEmpty() && context.busData().isEmpty()
         || contents == null
         || preparedData == null
-        || contents.size() != slots
+        || contents.size() != slotCount()
         || !bindingMutationAllowed()) {
       throw new IllegalStateException("Stale upgrade startup transaction");
     }
-    var storage = inventory.acquire();
-    storage.replacePrepared(contents);
+    var storage = inventory.acquirePayment(contents);
     var before = customData;
     customData = preparedData;
     return new StartCostLease(storage, before);
@@ -949,12 +956,11 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
         || expectedCosts.isEmpty()
         || !tickCostsReady(factory)
         || contents == null
-        || contents.size() != slots
+        || contents.size() != slotCount()
         || !bindingMutationAllowed()) {
       throw new IllegalStateException("Stale upgrade tick cost transaction");
     }
-    var storage = inventory.acquire();
-    storage.replacePrepared(contents);
+    var storage = inventory.acquirePayment(contents);
 
     return new StartCostLease(storage, customData);
   }
@@ -973,12 +979,11 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
         || !tickDataReady(factory)
         || contents == null
         || preparedData == null
-        || contents.size() != slots
+        || contents.size() != slotCount()
         || !bindingMutationAllowed()) {
       throw new IllegalStateException("Stale runtime upgrade transaction");
     }
-    var storage = inventory.acquire();
-    storage.replacePrepared(contents);
+    var storage = inventory.acquirePayment(contents);
     var before = customData;
     customData = preparedData;
 
@@ -1069,7 +1074,7 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
     }
     var data = new CompoundTag();
     data.putInt("schema", DATA_SCHEMA);
-    data.put("inventory", inventory.serializeNBT(registries));
+    data.put("inventory", inventory.save(registries));
     data.putLong("upgrade_revision", upgradeRevision);
     data.putLong("binding_revision", bindingRevision);
     data.put("bindings", UpgradeBusBinding.write(bindings.values()));
@@ -1106,9 +1111,7 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
             || tag.contains(UpgradeBusDataHandlers.NBT_KEY)) {
           throw new IllegalArgumentException("Unsupported unpublished upgrade bus format");
         }
-        for (int slot = 0; slot < slots; slot++) {
-          inventory.setStackInSlot(slot, ItemStack.EMPTY);
-        }
+        inventory.restore(registries, null);
       } else {
         if (!tag.contains(DATA_KEY, Tag.TAG_COMPOUND)) {
           throw new IllegalArgumentException("Upgrade bus data must be a compound");
@@ -1127,16 +1130,10 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
             || data.contains("custom_data") && !data.contains("custom_data", Tag.TAG_COMPOUND)) {
           throw new IllegalArgumentException("Invalid upgrade bus header");
         }
-        var restored = new ItemStackHandler(slots);
-        var inventoryData = data.getCompound("inventory");
-        validateInventory(inventoryData);
-        restored.deserializeNBT(registries, inventoryData);
         var restoredBindings = UpgradeBusBinding.read(savedBindings);
         var restoredData = data.contains("custom_data") ? UpgradeBusDataHandlers.State
             .load(data.getCompound("custom_data")) : UpgradeBusDataHandlers.State.empty();
-        for (int slot = 0; slot < slots; slot++) {
-          inventory.setStackInSlot(slot, restored.getStackInSlot(slot));
-        }
+        inventory.restore(registries, data.getCompound("inventory"));
         bindings.putAll(restoredBindings);
         customData = restoredData;
         upgradeRevision = data.getLong("upgrade_revision");
@@ -1188,24 +1185,6 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
         || level instanceof ServerLevel
             && (RecipeLifecyclePublisher.isDispatching() || SmartInterfaceEventPublisher.isDispatching())) {
       throw new IllegalStateException("Upgrade bus load during an active transaction or callback");
-    }
-  }
-
-  private void validateInventory(CompoundTag data) {
-    if (!data.contains("Size", Tag.TAG_INT)
-        || data.getInt("Size") != slots
-        || !(data.get("Items") instanceof ListTag items)
-        || items.size() > slots
-        || !items.isEmpty() && items.getElementType() != Tag.TAG_COMPOUND) {
-      throw new IllegalArgumentException("Upgrade bus inventory does not match its tier");
-    }
-    var occupied = new HashSet<Integer>();
-    for (var item : items) {
-      var entry = (CompoundTag) item;
-      int slot = entry.getInt("Slot");
-      if (!entry.contains("Slot", Tag.TAG_INT) || slot < 0 || slot >= slots || !occupied.add(slot)) {
-        throw new IllegalArgumentException("Invalid upgrade bus inventory slot");
-      }
     }
   }
 }

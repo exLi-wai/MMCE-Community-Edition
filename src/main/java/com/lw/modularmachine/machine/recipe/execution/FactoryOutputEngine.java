@@ -302,7 +302,7 @@ public final class FactoryOutputEngine {
       return Result.STALE;
     }
     var registration = factory.registration();
-    if (registration == null || !factory.canCommitStructure()) {
+    if (registration == null || !factory.canCommitProduction()) {
       discardThread(threadId);
       return Result.STALE;
     }
@@ -515,7 +515,7 @@ public final class FactoryOutputEngine {
 
   private static boolean logicalPortsMatch(FactoryControllerBlockEntity factory, FactoryRunSet set) {
     var registration = factory.registration();
-    if (registration == null || !factory.canCommitStructure()) {
+    if (registration == null || !factory.canCommitProduction()) {
       return false;
     }
     return set.runs().stream().allMatch(run -> run.matchesBindings(registration));

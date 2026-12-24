@@ -1,42 +1,51 @@
 package com.lw.modularmachine.machine.controller;
 
+import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
+import com.lw.modularmachine.machine.controller.lifecycle.MachineComponent;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.component.PortResourceAccess;
 import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.machine.structure.StructureService;
+import java.lang.ref.WeakReference;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * Legacy exact energy-throughput operation, bound port cache and transfer
- * telemetry.
+ * Exact fixed energy transfer after recipe work for both controller roles.
  */
-public final class ControllerEnergyTransfer {
-  public interface Host {
-    StructureService.Registration registration();
-    boolean canCommitProduction();
-    boolean revalidateProduction(StructureService.Registration registration);
-    void markChanged();
-  }
-  private final Host host;
-  private ResourcePortHost input;
-  private ResourcePortHost output;
+public final class ControllerEnergyTransfer implements MachineComponent {
+  private final ControllerServices.Host host;
+  // Telemetry remembers identity across a casing repair. Each payment still
+  // resolves both loaded ports and neither reference keeps an unloaded BE alive.
+  private WeakReference<ResourcePortHost> input;
+  private WeakReference<ResourcePortHost> output;
   private long successfulTransfers;
-  private boolean transferredThisTick;
+  private boolean inProgress;
+  private long lastTransfer = Long.MIN_VALUE;
   private long bindingRebuilds;
 
-  public ControllerEnergyTransfer(Host host) {
+  public ControllerEnergyTransfer(ControllerServices.Host host) {
     this.host = host;
   }
-  public void beginTick() {
-    transferredThisTick = false;
+
+  @Override
+  public void onContextInvalidated() {
+    detach();
   }
-  public void detach() {
+
+  @Override
+  public void onMachineUnload() {
+    detach();
+  }
+
+  private void detach() {
     input = null;
     output = null;
   }
-  public boolean transferred() {
-    return transferredThisTick;
+
+  public boolean transferred(long tick) {
+    return lastTransfer == tick;
   }
+
   public long successfulTransfers() {
     return successfulTransfers;
   }
@@ -47,35 +56,57 @@ public final class ControllerEnergyTransfer {
     successfulTransfers = Math.max(0, value);
   }
 
-  public void advance(ServerLevel server, StructureService.Registration ticket, long amount) {
+  /**
+   * An empty hatch can be filled later in the same tick. Prevent reentry and
+   * duplicate payments while allowing a retry after a miss.
+   */
+  public boolean advance(ServerLevel server, StructureService.Registration ticket) {
+    long now = server.getGameTime();
+    if (ticket == null
+        || ticket.pattern.definition.energyPerTick() <= 0
+        || lastTransfer == now
+        || inProgress
+        || host.structureRegistration() != ticket) {
+      return false;
+    }
+    inProgress = true;
+    try {
+      return host.canCommitProduction() && transfer(server, ticket, now);
+    } finally {
+      inProgress = false;
+    }
+  }
+
+  private boolean transfer(ServerLevel server, StructureService.Registration ticket, long now) {
+    long amount = ticket.pattern.definition.energyPerTick();
     var roles = ticket.roles();
     if (roles.energyInput() == null || roles.energyOutput() == null) {
       detach();
-      return;
+      return false;
     }
     var foundInput = PortResourceAccess.loaded(server, roles.energyInput(), PortKind.ENERGY_INPUT);
     var foundOutput = PortResourceAccess.loaded(server, roles.energyOutput(), PortKind.ENERGY_OUTPUT);
     if (foundInput == null || foundOutput == null) {
       detach();
-      return;
+      return false;
     }
-    if (input != foundInput || output != foundOutput) {
-      input = foundInput;
-      output = foundOutput;
+    if (input == null || !input.refersTo(foundInput) || output == null || !output.refersTo(foundOutput)) {
+      input = new WeakReference<>(foundInput);
+      output = new WeakReference<>(foundOutput);
       bindingRebuilds = addTelemetry(bindingRebuilds, 1);
     }
-    if (foundInput == foundOutput || host.registration() != ticket || !host.canCommitProduction()) {
-      return;
+    if (foundInput == foundOutput || host.structureRegistration() != ticket || !host.canCommitProduction()) {
+      return false;
     }
     var source = foundInput.resources().energyStorage();
     var target = foundOutput.resources().energyStorage();
     long sourceRevision = source.revision();
     long targetRevision = target.revision();
-    if (!source.canTransferExactTo(target, amount) || !host.revalidateProduction(ticket)) {
-      return;
+    if (!source.canTransferExactTo(target, amount) || !host.revalidateStructure(ticket)) {
+      return false;
     }
     if (ticket.roles() != roles
-        || host.registration() != ticket
+        || host.structureRegistration() != ticket
         || !host.canCommitProduction()
         || PortResourceAccess.loaded(server, roles.energyInput(), PortKind.ENERGY_INPUT) != foundInput
         || PortResourceAccess.loaded(server, roles.energyOutput(), PortKind.ENERGY_OUTPUT) != foundOutput
@@ -83,13 +114,14 @@ public final class ControllerEnergyTransfer {
         || foundOutput.resources().energyStorage() != target
         || source.revision() != sourceRevision
         || target.revision() != targetRevision) {
-      return;
+      return false;
     }
     if (source.transferExactTo(target, amount)) {
-      transferredThisTick = true;
+      lastTransfer = now;
       successfulTransfers = addTelemetry(successfulTransfers, 1);
-      host.markChanged();
+      return true;
     }
+    return false;
   }
 
   private static long addTelemetry(long value, long delta) {

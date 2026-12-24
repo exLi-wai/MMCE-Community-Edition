@@ -32,13 +32,16 @@ final class TransparentSectionBatch implements AutoCloseable {
     return transparentMesh != null && mergedVertices == null && merging == null && transparentMesh.ready();
   }
 
-  void update(List<TransparentPage> pages, Vec3 eye) {
+  void setPages(List<TransparentPage> pages) {
     if (!pages.equals(transparentPages)) {
       close();
       transparentPages = List.copyOf(pages);
       transparentOrigin = pages.isEmpty() ? Vec3.ZERO : pages.getFirst().origin();
     }
-    if (pages.isEmpty() || transparentFailed) {
+  }
+
+  void update(Vec3 eye) {
+    if (transparentPages.isEmpty() || transparentFailed) {
       return;
     }
     try {
@@ -69,7 +72,12 @@ final class TransparentSectionBatch implements AutoCloseable {
     }
     if (sorting == null && pendingOrder == null && sortedEye.distanceToSqr(eye) > .25D) {
       var sources = transparentPages.stream()
-          .map(page -> new TransparentQuadOrder.Source(page.page().centers, page.origin().x, page.origin().y, page.origin().z))
+          .map(
+              page -> new TransparentQuadOrder.Source(
+                  page.page().centers,
+                  page.origin().x,
+                  page.origin().y,
+                  page.origin().z))
           .toList();
       sortingEye = eye;
       sorting = PreviewMeshData.submitWork(() -> TransparentQuadOrder.sort(sources, eye.x, eye.y, eye.z));

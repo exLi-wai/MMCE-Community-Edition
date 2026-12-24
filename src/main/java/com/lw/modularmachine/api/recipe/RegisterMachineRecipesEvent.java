@@ -1,7 +1,12 @@
 package com.lw.modularmachine.api.recipe;
 
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
+import com.lw.modularmachine.machine.recipe.RecipeRejections;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.LinkedHashMap;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -12,16 +17,17 @@ import net.neoforged.bus.api.Event;
 /**
  * Posted on the NeoForge game event bus once per server recipe reload,
  * including initial load. Add declarations synchronously. IDs are shared with
- * ordinary recipes, scripts and adapters and must be unique.
+ * ordinary recipes, scripts and adapters. The first valid Java candidate wins
+ * an ID still available after ordinary recipes and script overrides.
  */
 public final class RegisterMachineRecipesEvent extends Event {
   private final HolderLookup.Provider registries;
   private final Thread owner = Thread.currentThread();
-  private final Map<ResourceLocation, MachineRecipeDeclaration> declarations = new LinkedHashMap<>();
+  private final List<Map.Entry<ResourceLocation, MachineRecipeDeclaration>> declarations = new ArrayList<>();
   private boolean open = true;
 
   private RegisterMachineRecipesEvent(HolderLookup.Provider registries) {
-    this.registries = registries;
+    this.registries = Objects.requireNonNull(registries);
   }
 
   public HolderLookup.Provider registries() {
@@ -30,12 +36,20 @@ public final class RegisterMachineRecipesEvent extends Event {
 
   public void add(ResourceLocation id, MachineRecipeDeclaration declaration) {
     requireOpen();
-    put(id, MachineRecipeCompiler.capture(declaration, registries));
+    if (declaration == null) {
+      RecipeRejections.warn("Java recipe", null, id, "add", "Missing declaration");
+      return;
+    }
+    capture(id, declaration.machineId(), () -> MachineRecipeCompiler.capture(declaration, registries));
   }
 
   public void add(MachineRecipeBuilder builder) {
     requireOpen();
-    put(builder.id(), builder.build(registries));
+    if (builder == null) {
+      RecipeRejections.warn("Java recipe", null, null, "add", "Missing builder");
+      return;
+    }
+    capture(builder.id(), builder.machineId(), () -> builder.build(registries));
   }
 
   private void requireOpen() {
@@ -44,17 +58,38 @@ public final class RegisterMachineRecipesEvent extends Event {
     }
   }
 
-  private void put(ResourceLocation id, MachineRecipeDeclaration declaration) {
-    if (declarations.putIfAbsent(Objects.requireNonNull(id), Objects.requireNonNull(declaration)) != null) {
-      throw new IllegalArgumentException("Duplicate Java machine recipe ID: " + id);
+  private void capture(ResourceLocation id, ResourceLocation machine, Supplier<MachineRecipeDeclaration> builder) {
+    if (id == null) {
+      RecipeRejections.warn("Java recipe", machine, null, "add", "Missing recipe ID");
+      return;
+    }
+    try {
+      declarations.add(Map.entry(id, builder.get()));
+    } catch (IllegalArgumentException | ArithmeticException invalid) {
+      RecipeRejections.warn("Java recipe", machine, id, "capture", invalid.getMessage());
     }
   }
 
+  /**
+   * Collects the first successfully captured declaration per ID, before catalog
+   * validation.
+   */
   public static Map<ResourceLocation, MachineRecipeDeclaration> collect(HolderLookup.Provider registries, Consumer<RegisterMachineRecipesEvent> dispatch) {
+    var result = new LinkedHashMap<ResourceLocation, MachineRecipeDeclaration>();
+    collect(registries, dispatch, result::putIfAbsent);
+    return java.util.Collections.unmodifiableMap(result);
+  }
+
+  /**
+   * Internal reload path. Late validation must see every candidate in submission
+   * order.
+   */
+  public static void collect(HolderLookup.Provider registries, Consumer<RegisterMachineRecipesEvent> dispatch, BiConsumer<ResourceLocation, MachineRecipeDeclaration> accept) {
     var event = new RegisterMachineRecipesEvent(registries);
     try {
       dispatch.accept(event);
-      return Map.copyOf(event.declarations);
+      event.open = false;
+      event.declarations.forEach(entry -> accept.accept(entry.getKey(), entry.getValue()));
     } finally {
       event.open = false;
       event.declarations.clear();

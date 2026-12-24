@@ -8,8 +8,7 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * Existing factory7 scheduler fields; run/identity state remains in its owning
- * codec.
+ * Factory scheduler fields; run/identity state remains in its owning codec.
  */
 final class FactoryThreadConfigurationCodec {
   private FactoryThreadConfigurationCodec() {

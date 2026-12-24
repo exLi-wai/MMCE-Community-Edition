@@ -59,6 +59,7 @@ public final class RecipeCatalog {
   private final ItemRecipeIndex itemIndex;
   private final StartupItemIndex.Compilation startupItems;
   private final PatternOutputIndex patternOutputs;
+  private final Set<String> callbackRecipes;
   private final BitSet eagerPreparation = new BitSet();
   private final Map<RequiredPort, BitSet> tankRanks = new HashMap<>();
   private final BitSet unknownPorts = new BitSet();
@@ -176,16 +177,21 @@ public final class RecipeCatalog {
         || hasExternalSearchStrategies() ? null : new PatternOutputIndex(recipes, this.definitions, registries);
     startupItems = hasExternalSearchStrategies() ? null : StartupItemIndex
         .compile(recipes, this.definitions, itemIndex);
+    var callbacks = new HashSet<String>();
     for (var entry : recipes.entries()) {
       var definition = this.definitions.get(entry.recipe.id());
-      if (definition == null
-          || StartupItemIndex.hasItemCallbacks(definition)
+      boolean callback = definition == null || StartupItemIndex.hasItemCallbacks(definition);
+      if (callback) {
+        callbacks.add(entry.recipe.id());
+      }
+      if (callback
           || !resourceSearches.byRecipe().get(entry.recipe.id()).isEmpty()
           || !definition.ingredientArrays().randomOutputs().isEmpty()
           || definition.ingredientArrays().inputs().stream().anyMatch(group -> group.optional())) {
         eagerPreparation.set(entry.rank);
       }
     }
+    callbackRecipes = Set.copyOf(callbacks);
   }
 
   private RecipeCatalog(RecipeCatalog prepared, BooleanSupplier authority) {
@@ -204,6 +210,7 @@ public final class RecipeCatalog {
     itemIndex = prepared.itemIndex;
     startupItems = prepared.startupItems;
     patternOutputs = prepared.patternOutputs;
+    callbackRecipes = prepared.callbackRecipes;
     eagerPreparation.or(prepared.eagerPreparation);
     tankRanks.putAll(prepared.tankRanks);
     unknownPorts.or(prepared.unknownPorts);
@@ -358,6 +365,29 @@ public final class RecipeCatalog {
 
   boolean supportsLockedRestart() {
     return !hasExternalSearchStrategies();
+  }
+
+  /** Unknown strategies and callbacks retain the full controller data fence. */
+  public boolean requiresScriptData(Set<String> allowedIds) {
+    return hasExternalSearchStrategies()
+        || allowedIds != null && allowedIds.size() == 1 && recipes.rankOf(allowedIds.iterator().next()) < 0
+        || hasAllowedCallback(allowedIds, RecipePreparationHandlers.startCheckRecipes(machineId))
+        || hasAllowedCallback(allowedIds, callbackRecipes);
+  }
+
+  private static boolean hasAllowedCallback(Set<String> allowedIds, Set<String> callbacks) {
+    if (allowedIds == null || callbacks.isEmpty()) {
+      return !callbacks.isEmpty();
+    }
+    // Use the final lock/allowlist intersection. Probe only the smaller set.
+    var smaller = callbacks.size() <= allowedIds.size() ? callbacks : allowedIds;
+    var larger = smaller == callbacks ? allowedIds : callbacks;
+    for (String id : smaller) {
+      if (larger.contains(id)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   boolean hasExternalSearchStrategies() {

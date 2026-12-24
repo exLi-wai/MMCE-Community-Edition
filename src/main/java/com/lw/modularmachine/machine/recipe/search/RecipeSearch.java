@@ -8,6 +8,7 @@ import com.lw.modularmachine.machine.recipe.execution.RecipeItemInputAllocation;
 import com.lw.modularmachine.machine.recipe.execution.RecipeItemPayments;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
+import com.lw.modularmachine.machine.recipe.RecipeCatalogRequest;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeInputMiss;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
@@ -803,7 +804,7 @@ public final class RecipeSearch implements AutoCloseable {
               catalog.searchEntry(original.id()).id(),
               factoryThread,
               RecipePreparationEvents.Type.PRE_CHECK,
-              RecipePreparationHandlers.parallelLimit(ticket, factoryThread),
+              RecipePreparationHandlers.parallelLimit(ticket, factoryThread, definition),
               null);
         }
         int work = preChecks.advance(budget - used);
@@ -992,7 +993,7 @@ public final class RecipeSearch implements AutoCloseable {
     // capture enforces server affinity before the search reads any inventory or
     // compiles slot
     // limits.
-    var captured = RecipeExecutionTicket.captureForSearch(owner);
+    var captured = RecipeExecutionTicket.captureForSearch(owner, catalog, allowedIds);
     if (captured.isEmpty() || !owner.structureMachineId().equals(catalog.machineId()) || !catalog.isCurrent()) {
       return Optional.empty();
     }
@@ -1041,6 +1042,10 @@ public final class RecipeSearch implements AutoCloseable {
   }
 
   public static Optional<RecipeSearch> beginFactory(FactoryControllerBlockEntity factory, String threadId, RecipeCatalog catalog, Set<String> allowedIds, LockedRestart restart, IndexContinuation continuation) {
+    return beginFactory(factory, threadId, catalog, allowedIds, restart, continuation, null);
+  }
+
+  public static Optional<RecipeSearch> beginFactory(FactoryControllerBlockEntity factory, String threadId, RecipeCatalog catalog, Set<String> allowedIds, LockedRestart restart, IndexContinuation continuation, RecipeCatalogRequest request) {
     Objects.requireNonNull(threadId, "threadId");
     var thread = factory.scheduler().channel(threadId);
     if (thread == null) {
@@ -1061,7 +1066,7 @@ public final class RecipeSearch implements AutoCloseable {
         && threadId.equals(restart.threadId)
         && thread.lockedRecipe() != null
         && thread.lockedRecipe().toString().equals(restart.recipeId) ? restart : null;
-    return MachineRecipeService.catalogForFactory(factory, threadId, catalog)
+    return MachineRecipeService.catalogForFactory(factory, threadId, catalog, request)
         .flatMap(effective -> begin(factory, effective, finalAllowed, threadId, locked, continuation));
   }
 

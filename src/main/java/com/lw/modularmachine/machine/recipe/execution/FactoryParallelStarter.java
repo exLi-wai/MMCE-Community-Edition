@@ -352,7 +352,8 @@ public final class FactoryParallelStarter {
     if (thread == null || plans.isEmpty()) {
       return new Admission(plans.isEmpty() ? Result.EMPTY : Result.STALE, null);
     }
-    if (plans.size() > factory.effectiveParallelLimit(threadId)) {
+    int threadLimit = factory.effectiveParallelLimit(threadId);
+    if (plans.size() > threadLimit) {
       return new Admission(Result.LIMIT_REACHED, null);
     }
     var first = plans.get(0);
@@ -367,7 +368,7 @@ public final class FactoryParallelStarter {
       return new Admission(Result.LIMIT_REACHED, null);
     }
     int energyLimit = FrozenRecipeFactory.energyTickLimit(
-        factory.effectiveParallelLimit(threadId),
+        threadLimit,
         definition.energyPerTick(),
         definition.energyOutputPerTick(),
         thread.upgradeSnapshot());

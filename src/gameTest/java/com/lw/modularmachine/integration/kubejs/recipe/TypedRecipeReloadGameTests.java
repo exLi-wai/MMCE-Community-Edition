@@ -32,6 +32,9 @@ public final class TypedRecipeReloadGameTests {
   private static final ResourceLocation JAVA = ResourceLocation.parse("mmcece_reload:java");
   private static final ResourceLocation WINNER = ResourceLocation.parse("mmcece_reload:winner");
   private static final ResourceLocation NATIVE = ResourceLocation.parse("mmcece:mmcece/test_missing_resource_energy");
+  private static final ResourceLocation FALLBACK = ResourceLocation.parse("mmcece_reload:fallback");
+  private static final ResourceLocation INVALID = ResourceLocation.parse("mmcece_reload:invalid_early");
+  private static final ResourceLocation RETAINED_ORDINARY = ResourceLocation.parse("minecraft:crafting_table");
   private static final ResourceLocation ORDINARY = ResourceLocation.parse("minecraft:stick");
   private static final ResourceLocation REPLACED = ResourceLocation.parse("mmcece_reload:replacement");
   private static final ResourceLocation CONDITIONAL = ResourceLocation.parse("mmcece_reload:disabled");
@@ -47,6 +50,8 @@ public final class TypedRecipeReloadGameTests {
   public static void register(RegisterMachineRecipesEvent event) {
     if (Boolean.getBoolean("mmcece.test.typedReload")) {
       generations++;
+      event.add(MachineRecipeBuilder.create(WINNER, MACHINE, 99).itemOutput(new ItemStack(Items.STONE), 1));
+      event.add(MachineRecipeBuilder.create(RETAINED_ORDINARY, MACHINE, 99).itemOutput(new ItemStack(Items.STONE), 1));
       event.add(
           MachineRecipeBuilder.create(JAVA, MACHINE, generations).itemInput(new ItemStack(Items.DIRT), 1)
               .itemOutput(new ItemStack(Items.IRON_INGOT), 1));
@@ -103,8 +108,15 @@ public final class TypedRecipeReloadGameTests {
     var early = EARLY_DURATIONS.remove(server.getRecipeManager());
     helper.assertTrue(early != null, "The early reload listener must observe the installed manager");
     helper.assertTrue(early.isEmpty(), "Typed declarations escaped before catalog staging");
-    helper.assertFalse(guardedWinner, "The earlier build leaked its handler");
-    var durations = Map.of(JAVA, generations, WINNER, 42, NATIVE, 20, ORDINARY, 31, REPLACED, 32, EDITED, 80);
+    helper.assertTrue(guardedWinner, "The first valid candidate must keep its check");
+    helper.assertFalse(
+        RecipePreparationHandlers.has(MACHINE, WINNER, RecipePreparationEvents.Type.POST_CHECK),
+        "A later duplicate leaked its check");
+    helper.assertTrue(
+        !(server.getRecipeManager().byKey(RETAINED_ORDINARY).orElseThrow().value() instanceof MachineRecipe),
+        "Neither a failed script nor a colliding Java declaration may hide the ordinary recipe");
+    var durations = Map
+        .of(JAVA, generations, WINNER, 41, FALLBACK, 43, NATIVE, 20, ORDINARY, 31, REPLACED, 32, EDITED, 80);
     for (var entry : durations.entrySet()) {
       var id = entry.getKey();
       var recipe = MachineRecipeService.definition(server, id).orElseThrow();
@@ -126,7 +138,7 @@ public final class TypedRecipeReloadGameTests {
             "A discarded declaration leaked its callback for " + id);
       }
     }
-    for (var id : List.of(CONDITIONAL, EDITED_DISABLED, REMOVED)) {
+    for (var id : List.of(CONDITIONAL, EDITED_DISABLED, REMOVED, INVALID)) {
       helper.assertTrue(
           server.getRecipeManager().byKey(id).isEmpty()
               && MachineRecipeService.definition(server, id).isEmpty()

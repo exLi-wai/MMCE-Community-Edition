@@ -36,7 +36,7 @@ public final class FactoryParallelResourceCommitter {
     if (activeRuns.stream().anyMatch(run -> run.lastProgressTick() == level.getGameTime())) {
       return FactoryRunResourceResult.STALE;
     }
-    if (!factory.canCommitStructure()
+    if (!factory.canCommitProduction()
         || activeRuns.stream().anyMatch(run -> !run.matchesBindings(factory.registration()))) {
       return FactoryRunResourceResult.STALE;
     }
@@ -169,7 +169,7 @@ public final class FactoryParallelResourceCommitter {
       }
     }
     if (factory.runSet(threadId) != set
-        || !factory.canCommitStructure()
+        || !factory.canCommitProduction()
         || !resources.stillUnavailable(factory, activeRuns)) {
       return FactoryRunResourceResult.STALE;
     }

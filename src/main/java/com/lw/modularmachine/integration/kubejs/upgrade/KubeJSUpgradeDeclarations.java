@@ -1,6 +1,7 @@
 package com.lw.modularmachine.integration.kubejs.upgrade;
 
 import java.util.Optional;
+import com.lw.modularmachine.machine.recipe.RecipeRejections;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeRestrictions;
 import com.lw.modularmachine.machine.upgrade.definition.UpgradeCompatibility;
 import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
@@ -82,7 +83,9 @@ public final class KubeJSUpgradeDeclarations {
     private ResourceLocation startDataHandler, startBusDataHandler, tickDataHandler, finishDataHandler;
     private UpgradeStartCost startCost, tickCost;
     private boolean valid = true;
-    private Registration registration;
+    private DynamicUpgrades.Evaluator inlineEffect;
+    private final boolean typeBuilder;
+    private final Registration registration;
     private String localizedName;
     private float level;
     private int maxStack = 256;
@@ -94,15 +97,44 @@ public final class KubeJSUpgradeDeclarations {
     private final Map<UpgradeNotifications.Type, List<UpgradeNotifications.Listener>> notifications = new EnumMap<>(
         UpgradeNotifications.Type.class);
 
-    private FixedUpgradeBuilder(String id, String item) {
-      idText = id;
+    private FixedUpgradeBuilder(Registration registration, String id, String item, boolean typeBuilder) {
+      this.registration = registration;
+      this.idText = id;
       this.item = item;
-      valid = item != null && !item.isBlank();
+      this.typeBuilder = typeBuilder;
+    }
+
+    private FixedUpgradeBuilder edit(Runnable edit, Object... arguments) {
+      mutable();
+      if (!valid) {
+        return this;
+      }
+      try {
+        for (var argument : arguments) {
+          if (argument == null
+              || argument instanceof List<?> list && list.stream().anyMatch(Objects::isNull)
+              || argument instanceof Object[] array && java.util.Arrays.stream(array).anyMatch(Objects::isNull)
+              || argument instanceof Map<?, ?> map
+                  && map.entrySet().stream().anyMatch(entry -> entry.getKey() == null || entry.getValue() == null)) {
+            throw new IllegalArgumentException("Missing upgrade argument or list entry");
+          }
+        }
+        edit.run();
+      } catch (IllegalArgumentException | ArithmeticException invalid) {
+        reject(invalid.getMessage());
+      }
+      return this;
+    }
+
+    private void reject(String reason) {
+      if (valid) {
+        valid = false;
+        RecipeRejections.warn("KubeJS upgrade", item, idText, "declare", reason);
+      }
     }
 
     public FixedUpgradeBuilder parallelAdd(Object value) {
-      parallelAdd = integer("parallel_add", value, 0);
-      return this;
+      return edit(() -> parallelAdd = integer("parallel_add", value, 0), value);
     }
 
     public FixedUpgradeBuilder parallel(Object value) {
@@ -110,237 +142,207 @@ public final class KubeJSUpgradeDeclarations {
     }
 
     public FixedUpgradeBuilder speed(Object numerator, Object denominator) {
-      speedNumerator = integer("speed_numerator", numerator, 1);
-      speedDenominator = integer("speed_denominator", denominator, 1);
-      return this;
+      return edit(() -> {
+        speedNumerator = integer("speed_numerator", numerator, 1);
+        speedDenominator = integer("speed_denominator", denominator, 1);
+      }, numerator, denominator);
     }
 
     public FixedUpgradeBuilder energy(Object numerator, Object denominator) {
-      energyNumerator = integer("energy_numerator", numerator, 1);
-      energyDenominator = integer("energy_denominator", denominator, 1);
-      return this;
+      return edit(() -> {
+        energyNumerator = integer("energy_numerator", numerator, 1);
+        energyDenominator = integer("energy_denominator", denominator, 1);
+      }, numerator, denominator);
     }
 
     public FixedUpgradeBuilder fluid(Object numerator, Object denominator) {
-      fluidNumerator = integer("fluid_numerator", numerator, 1);
-      fluidDenominator = integer("fluid_denominator", denominator, 1);
-      return this;
+      return edit(() -> {
+        fluidNumerator = integer("fluid_numerator", numerator, 1);
+        fluidDenominator = integer("fluid_denominator", denominator, 1);
+      }, numerator, denominator);
     }
 
     public FixedUpgradeBuilder compatibleMachine(String id) {
-      addId(compatibleMachines, id);
-      return this;
+      return edit(() -> addId(compatibleMachines, id), id);
     }
 
     public FixedUpgradeBuilder incompatibleMachine(String id) {
-      addId(incompatibleMachines, id);
-      return this;
+      return edit(() -> addId(incompatibleMachines, id), id);
     }
 
     public FixedUpgradeBuilder incompatibleUpgrade(String id) {
-      addId(incompatibleUpgrades, id);
-      return this;
+      return edit(() -> addId(incompatibleUpgrades, id), id);
     }
 
     public FixedUpgradeBuilder exclusiveGroup(String id) {
-      mutable();
-      exclusiveGroup = identifier(id);
-      return this;
+      return edit(() -> exclusiveGroup = identifier(id), id);
     }
 
     public FixedUpgradeBuilder maxCount(Object value) {
-      maxCount = integer("max_count", value, 1);
-      return this;
+      return edit(() -> maxCount = integer("max_count", value, 1), value);
     }
 
     public FixedUpgradeBuilder addDescriptions(String... lines) {
-      mutable();
-      descriptions.addAll(List.of(lines));
-      UpgradeDescriptions.validate(descriptions);
-      return this;
+      return edit(() -> {
+        descriptions.addAll(List.of(lines));
+        UpgradeDescriptions.validate(descriptions);
+      }, (Object) lines);
     }
 
     public FixedUpgradeBuilder setDescriptionHandler(UpgradeDescriptions.Handler handler) {
-      mutable();
-      descriptionHandler = Objects.requireNonNull(handler, "handler");
-      return this;
+      return edit(() -> descriptionHandler = Objects.requireNonNull(handler, "handler"), handler);
     }
 
     public FixedUpgradeBuilder setBusGUIDescriptionHandler(UpgradeDescriptions.Handler handler) {
-      mutable();
-      busDescriptionHandler = Objects.requireNonNull(handler, "handler");
-      return this;
+      return edit(() -> busDescriptionHandler = Objects.requireNonNull(handler, "handler"), handler);
     }
 
     public FixedUpgradeBuilder addCompatibleMachines(String... machines) {
-      mutable();
-      for (var machine : machines) {
-        compatibleMachine(machine);
-      }
-      return this;
+      return edit(() -> {
+        for (var machine : machines) {
+          compatibleMachine(machine);
+        }
+      }, (Object) machines);
     }
 
     public FixedUpgradeBuilder addIncompatibleMachines(String... machines) {
-      mutable();
-      for (var machine : machines) {
-        incompatibleMachine(machine);
-      }
-      return this;
+      return edit(() -> {
+        for (var machine : machines) {
+          incompatibleMachine(machine);
+        }
+      }, (Object) machines);
     }
 
     public FixedUpgradeBuilder setDynamicEffect(DynamicUpgrades.Evaluator evaluator) {
-      mutable();
-      var handlerId = ResourceLocation.parse(idText).withPrefix("upgrade_effect/").toString();
-      registration.dynamic(handlerId, Objects.requireNonNull(evaluator, "evaluator"));
-      return dynamicEffect(handlerId);
+      return edit(() -> {
+        if (dynamicEffect != null) {
+          throw new IllegalArgumentException("Duplicate dynamic upgrade handler");
+        }
+        dynamicEffect = identifier(ResourceLocation.parse(idText).withPrefix("upgrade_effect/").toString());
+        inlineEffect = evaluator;
+      }, evaluator);
     }
 
     public void buildAndRegister() {
       mutable();
-      if (localizedName == null || registeredType) {
+      if (!typeBuilder) {
         throw new IllegalStateException("Upgrade type was already registered or is a fixed item definition");
       }
       registeredType = true;
     }
 
     public FixedUpgradeBuilder dynamicEffect(String id) {
-      mutable();
-      dynamicEffect = identifier(id);
-      return this;
+      return edit(() -> {
+        if (inlineEffect != null) {
+          throw new IllegalArgumentException("Inline dynamic upgrade handler already declared");
+        }
+        dynamicEffect = identifier(id);
+      }, id);
     }
 
     public FixedUpgradeBuilder lifecycleHandler(String id) {
-      mutable();
-      lifecycleHandler = identifier(id);
-      return this;
+      return edit(() -> lifecycleHandler = identifier(id), id);
     }
 
     public FixedUpgradeBuilder notificationHandler(String id) {
-      mutable();
-      if (!notifications.isEmpty()) {
-        throw new IllegalStateException("Inline upgrade notifications already declared");
-      }
-      notificationHandler = identifier(id);
-      return this;
+      return edit(() -> {
+        if (!notifications.isEmpty()) {
+          throw new IllegalArgumentException("Inline upgrade notifications already declared");
+        }
+        notificationHandler = identifier(id);
+      }, id);
     }
 
     public FixedUpgradeBuilder addMachinePreTickHandler(UpgradeNotifications.Listener handler) {
-      return notification(UpgradeNotifications.Type.MACHINE_PRE_TICK, handler);
+      return edit(() -> notification(UpgradeNotifications.Type.MACHINE_PRE_TICK, handler), handler);
     }
 
     public FixedUpgradeBuilder addMachinePostTickHandler(UpgradeNotifications.Listener handler) {
-      return notification(UpgradeNotifications.Type.MACHINE_POST_TICK, handler);
+      return edit(() -> notification(UpgradeNotifications.Type.MACHINE_POST_TICK, handler), handler);
     }
 
     public FixedUpgradeBuilder addStructureFormedHandler(UpgradeNotifications.Listener handler) {
-      return notification(UpgradeNotifications.Type.STRUCTURE_FORMED, handler);
+      return edit(() -> notification(UpgradeNotifications.Type.STRUCTURE_FORMED, handler), handler);
     }
 
     public FixedUpgradeBuilder addStructureUpdateHandler(UpgradeNotifications.Listener handler) {
-      return notification(UpgradeNotifications.Type.STRUCTURE_UPDATE, handler);
+      return edit(() -> notification(UpgradeNotifications.Type.STRUCTURE_UPDATE, handler), handler);
     }
 
     public FixedUpgradeBuilder addSmartInterfaceUpdateHandler(UpgradeNotifications.Listener handler) {
-      return notification(UpgradeNotifications.Type.SMART_INTERFACE_UPDATE, handler);
+      return edit(() -> notification(UpgradeNotifications.Type.SMART_INTERFACE_UPDATE, handler), handler);
     }
 
-    private FixedUpgradeBuilder notification(UpgradeNotifications.Type type, UpgradeNotifications.Listener handler) {
+    private void notification(UpgradeNotifications.Type type, UpgradeNotifications.Listener handler) {
       mutable();
       Objects.requireNonNull(handler, "handler");
       if (notifications.isEmpty() && notificationHandler != null) {
-        throw new IllegalStateException("Explicit upgrade notification handler already declared");
+        throw new IllegalArgumentException("Explicit upgrade notification handler already declared");
       }
       notifications.computeIfAbsent(type, ignored -> new ArrayList<>()).add(handler);
-      notificationHandler = ResourceLocation.parse(idText).withPrefix("upgrade_notifications/");
-      return this;
+      notificationHandler = identifier(ResourceLocation.parse(idText).withPrefix("upgrade_notifications/").toString());
     }
 
-    private void compileNotifications(Map<ResourceLocation, UpgradeNotifications.Listener> handlers) {
+    private UpgradeNotifications.Listener compileNotifications() {
       if (notifications.isEmpty()) {
-        return;
+        return null;
       }
       var captured = new EnumMap<UpgradeNotifications.Type, List<UpgradeNotifications.Listener>>(
           UpgradeNotifications.Type.class);
       notifications.forEach((type, listeners) -> captured.put(type, List.copyOf(listeners)));
-      var id = notificationHandler;
-      UpgradeNotifications.Listener listener = (context, upgrade) -> {
+      return (context, upgrade) -> {
         for (var callback : captured.getOrDefault(context.type(), List.of())) {
           callback.onEvent(context, upgrade);
         }
       };
-      if (handlers.putIfAbsent(id, listener) != null) {
-        throw new IllegalArgumentException("Duplicate upgrade notification handler: " + id);
-      }
     }
 
     public FixedUpgradeBuilder recipeCheckHandler(String id) {
-      mutable();
-      recipeCheckHandler = identifier(id);
-      return this;
+      return edit(() -> recipeCheckHandler = identifier(id), id);
     }
 
     public FixedUpgradeBuilder startDataHandler(String id) {
-      mutable();
-      startDataHandler = identifier(id);
-      return this;
+      return edit(() -> startDataHandler = identifier(id), id);
     }
 
     public FixedUpgradeBuilder startBusDataHandler(String id) {
-      mutable();
-      startBusDataHandler = identifier(id);
-      return this;
+      return edit(() -> startBusDataHandler = identifier(id), id);
     }
 
     public FixedUpgradeBuilder tickDataHandler(String id) {
-      mutable();
-      tickDataHandler = identifier(id);
-      return this;
+      return edit(() -> tickDataHandler = identifier(id), id);
     }
 
     public FixedUpgradeBuilder finishDataHandler(String id) {
-      mutable();
-      finishDataHandler = identifier(id);
-      return this;
+      return edit(() -> finishDataHandler = identifier(id), id);
     }
 
     public FixedUpgradeBuilder startCost(Object consume, Object durability) {
-      startCost = costs("start_cost", consume, durability);
-      return this;
+      return edit(() -> startCost = costs("start_cost", consume, durability), consume, durability);
     }
 
     public FixedUpgradeBuilder tickCost(Object consume, Object durability) {
-      tickCost = costs("tick_cost", consume, durability);
-      return this;
+      return edit(() -> tickCost = costs("tick_cost", consume, durability), consume, durability);
     }
 
     public FixedUpgradeBuilder component(String id, String value) {
-      mutable();
-      components.put(id, value);
-      return this;
+      return edit(() -> components.put(id, value), id, value);
     }
 
     public FixedUpgradeBuilder componentNumber(String id, double value) {
-      mutable();
-      components.put(id, value);
-      return this;
+      return edit(() -> components.put(id, value), id);
     }
 
     public FixedUpgradeBuilder componentBoolean(String id, boolean value) {
-      mutable();
-      components.put(id, value);
-      return this;
+      return edit(() -> components.put(id, value), id);
     }
 
     public FixedUpgradeBuilder componentData(String id, Map<String, Object> value) {
-      mutable();
-      components.put(id, Map.copyOf(value));
-      return this;
+      return edit(() -> components.put(id, Map.copyOf(value)), id, value);
     }
 
     public FixedUpgradeBuilder componentList(String id, List<Object> value) {
-      mutable();
-      components.put(id, List.copyOf(value));
-      return this;
+      return edit(() -> components.put(id, List.copyOf(value)), id, value);
     }
 
     public FixedUpgradeBuilder recipeModifier(String target, String io, String operation, Object value) {
@@ -348,92 +350,69 @@ public final class KubeJSUpgradeDeclarations {
     }
 
     public FixedUpgradeBuilder recipeModifier(String target, String io, String operation, Object value, boolean affectChance) {
-      mutable();
-      try {
-        return addModifier(
-            new RecipeModifier(
-                RecipeModifier.Target.parse(target),
-                RecipeModifier.Io.parse(io),
-                RecipeModifier.Operation.parse(operation),
-                KubeJSNumbers.coefficient(value),
-                affectChance));
-      } catch (RuntimeException invalid) {
-        valid = false;
-        throw invalid;
-      }
+      return edit(
+          () -> modifiers.add(
+              new RecipeModifier(
+                  RecipeModifier.Target.parse(target),
+                  RecipeModifier.Io.parse(io),
+                  RecipeModifier.Operation.parse(operation),
+                  KubeJSNumbers.coefficient(value),
+                  affectChance)),
+          target,
+          io,
+          operation,
+          value);
     }
 
     public FixedUpgradeBuilder addModifier(RecipeModifier modifier) {
-      mutable();
-      if (modifier == null) {
-        valid = false;
-        throw new IllegalArgumentException("Missing fixed upgrade recipe modifier");
-      }
-      modifiers.add(modifier);
-      return this;
+      return edit(() -> modifiers.add(modifier), modifier);
     }
 
     public FixedUpgradeBuilder addModifier(boolean stackAble, String modifierKey, RecipeModifier modifier) {
-      mutable();
-      try {
-        fixedModifiers.add(new UpgradeModifierRule(stackAble, modifierKey, modifier));
-        return this;
-      } catch (RuntimeException invalid) {
-        valid = false;
-        throw invalid;
-      }
+      return edit(
+          () -> fixedModifiers.add(new UpgradeModifierRule(stackAble, modifierKey, modifier)),
+          modifierKey,
+          modifier);
     }
 
     public FixedUpgradeBuilder addModifiers(List<RecipeModifier> modifiers) {
-      mutable();
-      Objects.requireNonNull(modifiers, "modifiers");
-      for (var modifier : modifiers) {
-        addModifier(modifier);
-      }
-      return this;
+      return edit(() -> {
+        Objects.requireNonNull(modifiers, "modifiers");
+        for (var modifier : modifiers) {
+          addModifier(modifier);
+        }
+      }, modifiers);
     }
 
     private int integer(String field, Object value, int minimum) {
-      mutable();
-      try {
-        return KubeJSNumbers.integer(value, field, minimum);
-      } catch (IllegalArgumentException invalid) {
-        valid = false;
-        throw invalid;
-      }
+      return KubeJSNumbers.integer(value, field, minimum);
     }
 
     private ResourceLocation identifier(String value) {
       var result = value == null ? null : ResourceLocation.tryParse(value);
-      if (result == null || result.getPath().isEmpty() || result.toString().length() > 256)
-        valid = false;
+      if (result == null || result.getPath().isEmpty() || result.toString().length() > 256) {
+        throw new IllegalArgumentException("Invalid upgrade identifier: " + value);
+      }
       return result;
     }
 
     private void addId(Set<ResourceLocation> values, String value) {
-      mutable();
-      if (!values.add(identifier(value)))
-        valid = false;
+      if (!values.add(identifier(value))) {
+        throw new IllegalArgumentException("Duplicate upgrade restriction: " + value);
+      }
     }
 
     private UpgradeStartCost costs(String field, Object consume, Object durability) {
       int wear = integer(field + ".durability", durability, 0);
       int count = integer(field + ".consume", consume, 0);
       if (wear > 0 && count > 0) {
-        valid = false;
-        return null;
+        throw new IllegalArgumentException(field + " cannot consume items and durability together");
       }
       return new UpgradeStartCost(wear, count);
     }
 
-    private void invalidate() {
-      valid = false;
-    }
-
     private void mutable() {
-      if (registration != null) {
-        registration.requireOpen();
-      }
+      registration.requireOpen();
       if (registeredType) {
         throw new IllegalStateException("Upgrade type builder is closed");
       }
@@ -489,11 +468,9 @@ public final class KubeJSUpgradeDeclarations {
     private final Map<ResourceLocation, UpgradeBusData.Preparer> busData = new HashMap<>();
     private final Map<ResourceLocation, UpgradeRuntimeData.Preparer> runtimeData = new HashMap<>();
     private final List<FixedUpgradeBuilder> definitions = new ArrayList<>();
-    private final Set<ResourceLocation> definitionIdentifiers = new LinkedHashSet<>();
-    private boolean valid = true;
+
     private final Thread owner = Thread.currentThread();
     private boolean open = true;
-    private final Map<ResourceLocation, FixedUpgradeBuilder> types = new HashMap<>();
     private final List<Binding> bindings = new ArrayList<>();
     private final Set<ResourceLocation> supportedItems = new LinkedHashSet<>();
 
@@ -513,182 +490,185 @@ public final class KubeJSUpgradeDeclarations {
 
     FixedUpgradeBuilder newType(String name, String localizedName, float level, Object stackLimit, boolean dynamicType) {
       requireOpen();
-      int maxStack = KubeJSNumbers.integer(stackLimit, "maxStack", 1);
-      var id = ResourceLocation.parse(name.contains(":") ? name : "kubejs:" + name);
-      new UpgradeType(id, localizedName, level, maxStack, dynamicType, List.of());
-      if (!id.getNamespace().equals("kubejs") || types.containsKey(id) || definitionIdentifiers.contains(id)) {
-        valid = false;
-        throw new IllegalArgumentException("Duplicate or invalid upgrade type: " + name);
+      var id = typeId(name);
+      var builder = new FixedUpgradeBuilder(this, id == null ? name : id.toString(), "minecraft:air", true);
+      if (id == null || localizedName == null) {
+        builder.reject("Invalid upgrade type ID or missing localized name");
+        return builder;
       }
-      var builder = new FixedUpgradeBuilder(id.toString(), "minecraft:air");
-      builder.registration = this;
-      builder.localizedName = localizedName;
-      builder.level = level;
-      builder.maxStack = maxStack;
-      builder.dynamicType = dynamicType;
-      builder.maxCount(maxStack);
-      types.put(id, builder);
+      try {
+        int maxStack = KubeJSNumbers.integer(stackLimit, "maxStack", 1);
+        new UpgradeType(id, localizedName, level, maxStack, dynamicType, List.of());
+        builder.localizedName = localizedName;
+        builder.level = level;
+        builder.maxStack = maxStack;
+        builder.dynamicType = dynamicType;
+        builder.maxCount(maxStack);
+        definitions.add(builder);
+      } catch (IllegalArgumentException invalid) {
+        builder.reject(invalid.getMessage());
+      }
       return builder;
+    }
+
+    private static ResourceLocation typeId(String name) {
+      return name == null ? null : KubeJSRegistrationIds.parse(name.contains(":") ? name : "kubejs:" + name);
     }
 
     void bind(ItemStack stack, String type) {
       requireOpen();
-      if (stack == null || stack.isEmpty()) {
-        throw new IllegalArgumentException("Missing upgrade item binding");
+      var id = typeId(type);
+      if (stack == null || stack.isEmpty() || id == null) {
+        RecipeRejections.warn("KubeJS upgrade", null, type, "bind", "Invalid item or upgrade type");
+        return;
       }
-      var id = ResourceLocation.parse(type.contains(":") ? type : "kubejs:" + type);
       bindings.add(new Binding(stack.getItem().builtInRegistryHolder().key().location(), null, id));
     }
 
     void support(ItemStack stack) {
       requireOpen();
       if (stack == null || stack.isEmpty()) {
-        throw new IllegalArgumentException("Missing supported upgrade item");
+        RecipeRejections.warn("KubeJS upgrade", null, null, "support", "Missing supported item");
+        return;
       }
       supportedItems.add(stack.getItem().builtInRegistryHolder().key().location());
     }
 
     UpgradeType registeredType(ResourceLocation id) {
       requireOpen();
-      var builder = types.get(id);
-
-      return builder == null || !builder.registeredType ? null : builder.compileType().type();
+      for (var builder : definitions) {
+        if (builder.registeredType && builder.valid && builder.idText.equals(id.toString())) {
+          try {
+            return builder.compileType().type();
+          } catch (IllegalArgumentException | ArithmeticException invalid) {
+            builder.reject(invalid.getMessage());
+          }
+        }
+      }
+      return null;
     }
 
     boolean supports(ResourceLocation item) {
       requireOpen();
-
-      return supportedItems.contains(item) || bindings.stream().anyMatch(binding -> binding.item().equals(item));
+      return supportedItems.contains(item)
+          || bindings.stream()
+              .anyMatch(binding -> binding.item().equals(item) && registeredType(binding.type()) != null);
     }
 
     /** Starts one fixed item upgrade definition in the KubeJS server script. */
     public FixedUpgradeBuilder fixedUpgrade(String item, String id) {
       requireOpen();
-      ResourceLocation identifier = ResourceLocation.tryParse(id);
-      if (identifier == null
-          || !identifier.getNamespace().equals("kubejs")
-          || !identifier.toString().equals(id)
-          || types.containsKey(identifier)
-          || !definitionIdentifiers.add(identifier)) {
-        valid = false;
-        var invalid = new FixedUpgradeBuilder(id, item);
-        invalid.registration = this;
-        invalid.invalidate();
-        return invalid;
+      var builder = new FixedUpgradeBuilder(this, id, item, false);
+      var itemId = item == null ? null : ResourceLocation.tryParse(item);
+      if (KubeJSRegistrationIds.parse(id) == null || itemId == null || itemId.getPath().isEmpty()) {
+        builder.reject("Invalid fixed upgrade ID or item");
+      } else {
+        definitions.add(builder);
       }
-      var builder = new FixedUpgradeBuilder(id, item);
-      builder.registration = this;
-      definitions.add(builder);
       return builder;
     }
 
     public void dynamic(String id, DynamicUpgrades.Evaluator handler) {
-      put(dynamic, id, handler);
+      put("dynamic", dynamic, id, handler);
     }
 
     public void recipeCheck(String id, UpgradeRecipeChecks.Checker handler) {
-      put(checks, id, handler);
+      put("checks", checks, id, handler);
     }
 
     public void lifecycle(String id, UpgradeEvents.Listener handler) {
-      put(events, id, handler);
+      put("events", events, id, handler);
     }
 
     public void notification(String id, UpgradeNotifications.Listener handler) {
-      put(notifications, id, handler);
+      put("notifications", notifications, id, handler);
     }
 
     public void startItemData(String id, UpgradeItemData.Preparer handler) {
-      put(itemData, id, handler);
+      put("itemData", itemData, id, handler);
     }
 
     public void startBusData(String id, UpgradeBusData.Preparer handler) {
-      put(busData, id, handler);
+      put("busData", busData, id, handler);
     }
 
     public void runtimeData(String id, UpgradeRuntimeData.Preparer handler) {
-      put(runtimeData, id, handler);
+      put("runtimeData", runtimeData, id, handler);
     }
 
-    private <T> void put(Map<ResourceLocation, T> handlers, String text, T handler) {
+    private <T> void put(String kind, Map<ResourceLocation, T> handlers, String text, T handler) {
       requireOpen();
       ResourceLocation id = KubeJSRegistrationIds.parse(text);
       if (id == null || handler == null || handlers.containsKey(id)) {
-        valid = false;
+        RecipeRejections.warn(
+            "KubeJS upgrade handler",
+            null,
+            text,
+            "register " + kind,
+            id == null || handler == null ? "Invalid ID or callback" : "Duplicate handler ID");
         return;
       }
       handlers.put(id, handler);
     }
 
-    public boolean valid() {
-      return valid;
-    }
-
-    public UpgradeScriptHandlers.Snapshot snapshot() {
+    public UpgradeScriptHandlers.Declarations snapshot() {
       requireOpen();
-      open = false;
-      if (ACTIVE.get() == this) {
-        ACTIVE.remove();
-      }
-      List<UpgradeDefinition> compiled = new ArrayList<>();
-      var compiledTypes = new HashMap<ResourceLocation, UpgradeScriptType>();
-      if (valid) {
+      close();
+      var compiled = new ArrayList<UpgradeScriptHandlers.Candidate>();
+      for (var builder : definitions) {
+        if (!builder.valid) {
+          continue;
+        }
+        if (builder.typeBuilder && !builder.registeredType) {
+          builder.reject("Upgrade type must call buildAndRegister");
+          continue;
+        }
         try {
-          definitions.stream().map(FixedUpgradeBuilder::compile).forEach(compiled::add);
-          definitions.forEach(builder -> builder.compileNotifications(notifications));
-          for (var entry : types.entrySet()) {
-            if (!entry.getValue().registeredType) {
-              throw new IllegalStateException("Upgrade type must buildAndRegister");
-            }
-            compiledTypes.put(entry.getKey(), entry.getValue().compileType());
-            entry.getValue().compileNotifications(notifications);
+          var type = builder.typeBuilder ? builder.compileType() : null;
+          var effect = type != null ? type.template() : builder.compile();
+          var id = effect.effect().id();
+          if (!builder.typeBuilder
+              && (!builder.descriptions.isEmpty()
+                  || builder.descriptionHandler != null
+                  || builder.busDescriptionHandler != null)) {
+            type = new UpgradeScriptType(
+                new UpgradeType(id, id.toString(), 0, 256, false, builder.descriptions),
+                effect,
+                builder.descriptionHandler,
+                builder.busDescriptionHandler);
           }
-          for (var binding : bindings) {
-            var type = compiledTypes.get(binding.type());
-            if (type == null) {
-              throw new IllegalArgumentException("Unknown upgrade type: " + binding.type());
-            }
-            compiled.add(type.template().forItem(binding.item(), binding.components()));
-            supportedItems.add(binding.item());
-          }
-          for (var definition : definitions) {
-            if (definition.localizedName != null
-                || definition.descriptions.isEmpty()
-                    && definition.descriptionHandler == null
-                    && definition.busDescriptionHandler == null) {
-              continue;
-            }
-            var effect = definition.compile();
-            compiledTypes.put(
-                effect.effect().id(),
-                new UpgradeScriptType(
-                    new UpgradeType(
-                        effect.effect().id(),
-                        effect.effect().id().toString(),
-                        0,
-                        256,
-                        false,
-                        definition.descriptions),
-                    effect,
-                    definition.descriptionHandler,
-                    definition.busDescriptionHandler));
-          }
-        } catch (RuntimeException invalid) {
-          valid = false;
+          compiled.add(
+              new UpgradeScriptHandlers.Candidate(
+                  effect,
+                  type,
+                  !builder.typeBuilder,
+                  builder.inlineEffect,
+                  builder.compileNotifications()));
+        } catch (IllegalArgumentException | ArithmeticException invalid) {
+          builder.reject(invalid.getMessage());
         }
       }
-      return !valid ? UpgradeScriptHandlers.Snapshot.EMPTY : new UpgradeScriptHandlers.Snapshot(
+      var capturedBindings = bindings.stream()
+          .map(binding -> new UpgradeScriptHandlers.Binding(binding.item(), binding.components(), binding.type()))
+          .toList();
+      return new UpgradeScriptHandlers.Declarations(
           dynamic,
           checks,
           events,
           itemData,
           busData,
           runtimeData,
+          notifications,
           compiled,
-          compiledTypes,
-          supportedItems,
-          notifications);
+          capturedBindings,
+          supportedItems);
+    }
+
+    void close() {
+      if (ACTIVE.get() == this) {
+        ACTIVE.remove();
+      }
+      open = false;
     }
   }
-
 }

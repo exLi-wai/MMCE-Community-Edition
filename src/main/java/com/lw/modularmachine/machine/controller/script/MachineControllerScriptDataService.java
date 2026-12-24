@@ -74,6 +74,10 @@ public final class MachineControllerScriptDataService {
     return owner instanceof ControllerScriptStateOwner scripted ? scripted.scriptState().modifiers() : List.of();
   }
 
+  public static ControllerScriptState.Stamp stamp(StructureService.StructureSubject owner, boolean includeData) {
+    return owner instanceof ControllerScriptStateOwner scripted ? scripted.scriptState().stamp(includeData) : null;
+  }
+
   public static long revision(StructureService.StructureSubject owner) {
     return owner instanceof ControllerScriptStateOwner scripted ? scripted.scriptState().revision() : 0;
   }

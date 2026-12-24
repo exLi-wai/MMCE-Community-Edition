@@ -14,9 +14,14 @@ import net.minecraft.world.item.Items;
 
 /** Shared machine detail viewer for blueprints, JEI and EMI. */
 public final class MachineDetailsScreen extends StructurePreviewScreen {
+  private static final ResourceLocation HIGHLIGHT_ON = ResourceLocation
+      .fromNamespaceAndPath("mmcece", "textures/gui/highlight_block.png");
+  private static final ResourceLocation HIGHLIGHT_OFF = ResourceLocation
+      .fromNamespaceAndPath("mmcece", "textures/gui/highlight_block_off.png");
   private final ResourceLocation machineId;
   private ClientMachineCatalog.Machine machine;
   private int modifierIndex;
+  private boolean highlightReplacements;
 
   public MachineDetailsScreen(ClientMachineCatalog.Machine machine) {
     this(machine.id(), machine);
@@ -43,9 +48,8 @@ public final class MachineDetailsScreen extends StructurePreviewScreen {
   @Override
   protected Component headerTitle() {
     var name = detailsTitle(machineId);
-    return machine == null || machine.prefix().isEmpty() ? name : Component.translatable(machine.prefix())
-            .append(" ")
-            .append(name);
+    return machine == null || machine.prefix().isEmpty() ? name : Component.translatable(machine.prefix()).append(" ")
+        .append(name);
   }
 
   @Override
@@ -55,9 +59,21 @@ public final class MachineDetailsScreen extends StructurePreviewScreen {
     return icon.isEmpty() ? RegisteredMachineItems.factory(machineId) : icon;
   }
 
-  @Override
-  protected boolean hasHeaderModifier() {
+  private boolean hasHeaderModifier() {
     return machine != null && !machine.modifiers().isEmpty();
+  }
+
+  @Override
+  protected int headerControlsLeft(StructurePreviewPanel panel) {
+    if (hasHeaderModifier()) {
+      return panel.modifierIcon(showingStructure()).left();
+    }
+    return showingStructure() ? panel.highlightButton().left() : panel.settingsButton().left();
+  }
+
+  @Override
+  protected boolean highlightReplacements() {
+    return highlightReplacements;
   }
 
   @Override
@@ -81,17 +97,26 @@ public final class MachineDetailsScreen extends StructurePreviewScreen {
   @Override
   public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
     super.render(graphics, mouseX, mouseY, partialTick);
+    var panel = StructurePreviewPanel.forScreen(width, height);
+    if (showingStructure()) {
+      drawHeaderButton(
+          graphics,
+          panel.highlightButton(),
+          highlightReplacements ? HIGHLIGHT_ON : HIGHLIGHT_OFF,
+          highlightReplacements ? "details.hide_replacements" : "details.highlight_replacements",
+          mouseX,
+          mouseY);
+    }
     if (!hasHeaderModifier()) {
       return;
     }
-    var panel = StructurePreviewPanel.forScreen(width, height);
     modifierIndex = Math.floorMod(modifierIndex, machine.modifiers().size());
     var modifier = machine.modifiers().get(modifierIndex);
     var stack = modifier.display().stack();
     if (stack.isEmpty()) {
       stack = new ItemStack(Items.BOOK);
     }
-    var icon = panel.modifierIcon();
+    var icon = panel.modifierIcon(showingStructure());
     graphics.renderItem(stack, icon.left(), icon.top());
     if (icon.containsPoint(mouseX, mouseY)) {
       var text = new ArrayList<Component>();
@@ -108,9 +133,16 @@ public final class MachineDetailsScreen extends StructurePreviewScreen {
 
   @Override
   public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    var panel = StructurePreviewPanel.forScreen(width, height);
+    int x = (int) Math.floor(mouseX);
+    int y = (int) Math.floor(mouseY);
+    if (button == 0 && showingStructure() && panel.highlightButton().containsPoint(x, y)) {
+      highlightReplacements = !highlightReplacements;
+      return true;
+    }
     if (hasHeaderModifier()
         && (button == 0 || button == 1)
-        && StructurePreviewPanel.forScreen(width, height).modifierIcon().containsPoint((int) Math.floor(mouseX), (int) Math.floor(mouseY))) {
+        && panel.modifierIcon(showingStructure()).containsPoint(x, y)) {
       modifierIndex = Math.floorMod(modifierIndex + (button == 0 ? 1 : -1), machine.modifiers().size());
       return true;
     }

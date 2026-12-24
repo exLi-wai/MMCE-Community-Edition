@@ -32,7 +32,7 @@ public final class PreviewBlockView implements BlockAndTintGetter {
   private record VisualEntity(BlockEntity entity, PreviewBlockData data) {
   }
 
-  private final LinkedHashMap<Long, VisualEntity> entities = new LinkedHashMap<>(16, .75F, true);
+  private final LinkedHashMap<BlockPos, VisualEntity> entities = new LinkedHashMap<>(16, .75F, true);
   private final Set<BlockState> failedEntities = new HashSet<>();
 
   public PreviewBlockView(PreviewRenderScene scene, int layer, int step) {
@@ -110,7 +110,7 @@ public final class PreviewBlockView implements BlockAndTintGetter {
         || failedEntities.contains(state)) {
       return null;
     }
-    var cached = entities.get(pos.asLong());
+    var cached = entities.get(pos);
     var entry = scene.at(pos);
     var data = entry == null ? PreviewBlockData.EMPTY : entry.previewData(step);
     if (cached != null && cached.entity().getBlockState() == state && cached.data().equals(data)) {
@@ -128,7 +128,7 @@ public final class PreviewBlockView implements BlockAndTintGetter {
         if (!data.isEmpty()) {
           entity.loadWithComponents(data.compound(), level.registryAccess());
         }
-        entities.put(pos.asLong(), new VisualEntity(entity, data));
+        entities.put(pos.immutable(), new VisualEntity(entity, data));
         while (entities.size() > 2048) {
           entities.remove(entities.keySet().iterator().next());
         }

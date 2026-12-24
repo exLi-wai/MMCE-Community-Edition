@@ -57,7 +57,7 @@ class KubeJSServerHandlersTest {
     var next = new KubeJSServerHandlers.Snapshot(
         1,
         machines,
-        UpgradeScriptHandlers.Snapshot.EMPTY,
+        UpgradeScriptHandlers.Declarations.EMPTY,
         true,
         List.of(),
         List.of(),
@@ -73,7 +73,7 @@ class KubeJSServerHandlersTest {
     return new KubeJSServerHandlers.Snapshot(
         generation,
         List.of(),
-        UpgradeScriptHandlers.Snapshot.EMPTY,
+        UpgradeScriptHandlers.Declarations.EMPTY,
         true,
         List.of(),
         List.of(),

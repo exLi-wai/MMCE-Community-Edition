@@ -383,6 +383,10 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
 
   /** Internal cross-package access for recipe orchestration. */
   public RecipeCandidate<ItemResourceKey> compile(ResourceLocation id, HolderLookup.Provider registries) {
+    if (!RecipeExecutionOptions.validRecipeId(id)) {
+      throw new IllegalArgumentException(
+          "Recipe ID must have a non-empty path and fit the network resource location limit: " + id);
+    }
     return new RecipeCandidate<>(
         id.toString(),
         priority,
@@ -585,10 +589,8 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
    */
   public static final class Serializer implements RecipeSerializer<MachineRecipe> {
     private static final MapCodec<MachineRecipe> UNSUPPORTED_DATA_PACK = MapCodec.of(
-        Encoder.<MachineRecipe>error("Machine recipes cannot be exported to data packs")
-            .fieldOf("machine"),
-        Decoder
-            .<MachineRecipe>error("Use RecipeBuilder or RegisterMachineRecipesEvent for machine recipes")
+        Encoder.<MachineRecipe>error("Machine recipes cannot be exported to data packs").fieldOf("machine"),
+        Decoder.<MachineRecipe>error("Use RecipeBuilder or RegisterMachineRecipesEvent for machine recipes")
             .fieldOf("machine"));
 
     @Override

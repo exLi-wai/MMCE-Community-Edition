@@ -103,12 +103,16 @@ class FactorySchedulerTest {
   }
 
   @Test
-  void parallelLimitChangesResetTransientStateAndAdvanceUpgradeRevision() {
+  void parallelIntentResetsTransientStateWithoutPublishingAnUpgrade() {
     var channel = channel("parallel", true)
         .withState(FactoryThreadState.State.WAITING, FactoryThreadState.Reason.SEARCH_BUDGET);
-    var updated = channel.withParallelLimit(8, 3);
-    assertEquals(8, updated.parallelLimit());
-    assertEquals(3, updated.upgradeRevision());
+    assertThrows(IllegalArgumentException.class, () -> channel.withParallelLimit(8, 3));
+    var updated = channel.withParallelLimit(8, channel.upgradeRevision());
+    assertEquals(8, updated.parallelIntent());
+    assertEquals(1, updated.parallelLimit());
+    assertEquals(channel.upgradeRevision(), updated.upgradeRevision());
+    assertEquals(channel.upgradeSnapshot(), updated.upgradeSnapshot());
+    assertEquals(channel.revision() + 1, updated.revision());
     assertEquals(FactoryThreadState.State.IDLE, updated.state());
     assertEquals(FactoryThreadState.Reason.NONE, updated.reason());
     assertThrows(IllegalArgumentException.class, () -> updated.withParallelLimit(2, 2));

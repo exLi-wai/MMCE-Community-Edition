@@ -35,18 +35,22 @@ public abstract class MinecraftServerReloadMixin {
     try {
       CompletableFuture<Void> result;
       if (previous == null) {
+        if (selectedPacks instanceof MachineReloadRequest request) {
+          request.begin(server);
+        }
         result = reload.call(selectedPacks);
       } else {
         // A preceding /datapack command may have changed the active packs since this
         // machine reload was queued.
-        result = previous.thenComposeAsync(
-            ignored -> reload.call(server.getPackRepository().getSelectedIds()),
-            server::executeIfPossible);
+        result = previous.thenComposeAsync(ignored -> {
+          ((MachineReloadRequest) selectedPacks).begin(server);
+          return reload.call(server.getPackRepository().getSelectedIds());
+        }, server::executeIfPossible);
       }
       return result.whenComplete((ignored, failure) -> {
         try {
           if (failure == null && selectedPacks instanceof MachineReloadRequest request) {
-            request.recordDefinitionResult(server.getRecipeManager());
+            request.recordResult(server);
           }
         } finally {
           MMCECE$finishReload(finished);

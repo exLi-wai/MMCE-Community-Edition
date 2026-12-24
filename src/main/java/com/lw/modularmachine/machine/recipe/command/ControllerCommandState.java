@@ -4,6 +4,7 @@ import java.util.Objects;
 import com.lw.modularmachine.api.recipe.RecipeCommandActions;
 import com.lw.modularmachine.api.recipe.RecipeCommandActions.Action;
 import com.lw.modularmachine.api.recipe.RecipeCommandActions.Source;
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.Type;
 import java.util.ArrayDeque;
 import java.util.HashMap;
@@ -17,6 +18,7 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import com.lw.modularmachine.ModularMachine;
@@ -137,7 +139,8 @@ public final class ControllerCommandState {
       Objects.requireNonNull(dimension, "dimension");
       Objects.requireNonNull(owner, "owner");
       position = position.immutable();
-      if (progress < 0
+      if (!RecipeExecutionOptions.validRecipeId(recipe)
+          || progress < 0
           || parallel < 1
           || tick < 0
           || command == null
@@ -386,6 +389,11 @@ public final class ControllerCommandState {
   }
 
   private static Pending loadPending(CompoundTag root) {
+    // An unfiltered action can capture any valid run ID, independent of the
+    // shorter limits for command declarations and templates.
+    if (!(root.get("recipe") instanceof StringTag recipe)) {
+      throw new IllegalArgumentException("Missing or invalid pending command recipe");
+    }
     var action = new Action(
         id(root, "id"),
         id(root, "machine"),
@@ -399,7 +407,7 @@ public final class ControllerCommandState {
     return new Pending(
         action,
         uuid(root, "run"),
-        id(root, "recipe"),
+        ResourceLocation.parse(recipe.getAsString()),
         integer(root, "progress"),
         integer(root, "parallel"),
         number(root, "tick"),

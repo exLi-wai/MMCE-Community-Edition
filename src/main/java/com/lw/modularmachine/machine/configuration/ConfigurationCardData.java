@@ -6,11 +6,13 @@ import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import io.netty.buffer.ByteBufUtil;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.VarInt;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.StringRepresentable;
@@ -29,6 +31,8 @@ public record ConfigurationCardData(
     double interfaceValue,
     Optional<PatternProviderReference> patternTarget,
     int autoIoFaces) {
+  static final int MAX_MACHINE_ID = 256;
+
   public enum Kind implements StringRepresentable {
     FACTORY("factory"),
     PARALLEL("parallel"),
@@ -113,7 +117,7 @@ public record ConfigurationCardData(
     }
     if (interfaceType.length() > ResourceSelector.MAX_LENGTH
         || !Double.isFinite(interfaceValue)
-        || compatibilityMachine.filter(id -> id.toString().length() > 256).isPresent()) {
+        || compatibilityMachine.filter(id -> id.toString().length() > MAX_MACHINE_ID).isPresent()) {
       throw new IllegalArgumentException("Invalid configuration card data");
     }
     if (kind == Kind.FACTORY) {
@@ -195,6 +199,30 @@ public record ConfigurationCardData(
       throw new IllegalStateException("Not a factory configuration");
     }
     return new FactoryThreadPreset(channels.stream().map(Channel::intent).toList());
+  }
+
+  /** Exact component length for a factory card, without allocating the packet. */
+  long factoryWireBytes() {
+    if (kind != Kind.FACTORY) {
+      throw new IllegalStateException("Not a factory configuration");
+    }
+    // Version, kind, machine flag, machine ID and number of channels.
+    long bytes = VarInt.getByteSize(version) + VarInt.getByteSize(kind.ordinal()) + 1L + locationBytes(
+        compatibilityMachine.orElseThrow()) + VarInt.getByteSize(channels.size());
+    for (var channel : channels) {
+      int name = ByteBufUtil.utf8Bytes(channel.id());
+      bytes += VarInt.getByteSize(name) + name + 2 + Integer.BYTES + VarInt.getByteSize(channel.parallelLimit());
+      if (channel.lockedRecipe().isPresent()) {
+        bytes += locationBytes(channel.lockedRecipe().get());
+      }
+    }
+    // Number, empty interface name, value and absent pattern target.
+    return bytes + Integer.BYTES + 1 + Double.BYTES + 1;
+  }
+
+  private static int locationBytes(ResourceLocation id) {
+    int length = id.getNamespace().length() + 1 + id.getPath().length();
+    return VarInt.getByteSize(length) + length;
   }
 
   private static void write(RegistryFriendlyByteBuf buffer, ConfigurationCardData data) {

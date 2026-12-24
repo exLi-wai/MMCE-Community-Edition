@@ -99,8 +99,10 @@ public final class ItemAmount {
       if (!needsCapture()) {
         return this;
       }
-      var value = ItemStack.SINGLE_ITEM_CODEC.encodeStart(registryOps, stack).getOrThrow().copy();
-      var detached = ItemStack.SINGLE_ITEM_CODEC.parse(registryOps, value.copy()).getOrThrow();
+      var value = ItemStack.SINGLE_ITEM_CODEC.encodeStart(registryOps, stack).getOrThrow(IllegalArgumentException::new)
+          .copy();
+      var detached = ItemStack.SINGLE_ITEM_CODEC.parse(registryOps, value.copy())
+          .getOrThrow(IllegalArgumentException::new);
       if (!ItemStack.matches(stack, detached)) {
         throw new IllegalArgumentException("Lossy or nonpersistent recipe item components");
       }
@@ -108,7 +110,8 @@ public final class ItemAmount {
     }
 
     ItemStack copy() {
-      return encoded == null ? stack.copy() : ItemStack.SINGLE_ITEM_CODEC.parse(ops, encoded.copy()).getOrThrow();
+      return encoded == null ? stack.copy() : ItemStack.SINGLE_ITEM_CODEC.parse(ops, encoded.copy())
+          .getOrThrow(IllegalArgumentException::new);
     }
 
   }

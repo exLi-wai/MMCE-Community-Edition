@@ -20,6 +20,7 @@ import com.lw.modularmachine.machine.factory.run.FactoryRunState;
 import com.lw.modularmachine.machine.factory.run.FactoryRunCoordinator;
 import com.lw.modularmachine.machine.factory.thread.FactoryScheduler;
 import com.lw.modularmachine.machine.factory.FactorySearchCoordinator;
+import com.lw.modularmachine.machine.recipe.RecipeCatalogRequest;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
@@ -69,6 +70,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
@@ -76,7 +78,7 @@ import com.lw.modularmachine.machine.recipe.execution.RecipeTickPreparation;
 import java.util.HashSet;
 
 public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
-  private static final int FACTORY_SCHEMA = 7;
+  private static final int FACTORY_SCHEMA = 8;
   private final RecipeExecutionTicket.TickCache tickResourceTickets = new RecipeExecutionTicket.TickCache();
 
   public RecipeExecutionTicket.TickCache tickResourceTickets() {
@@ -111,6 +113,7 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
   private final MachineComponentManager components = new MachineComponentManager(
       services,
       genericDiscovery,
+      energyTransfer,
       upgrades,
       runtimeUpgrades,
       runCoordinator,
@@ -226,7 +229,7 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
 
     @Override
     public boolean confirmed() {
-      return verificationState() == VerificationState.CONFIRMED;
+      return canCommitProduction();
     }
 
     @Override
@@ -241,7 +244,7 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
 
     @Override
     public boolean bindingsCurrent(FrozenRecipeRun run) {
-      return canCommitStructure()
+      return canCommitProduction()
           && run.matchesBindings(registration)
           && PatternRunSources.available(FactoryControllerBlockEntity.this, run);
     }
@@ -346,7 +349,7 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
   private final class SearchHost implements FactorySearchCoordinator.Host {
     @Override
     public boolean available() {
-      return verificationState() == VerificationState.CONFIRMED && upgrades.valid();
+      return canCommitProduction() && upgrades.valid();
     }
 
     @Override
@@ -365,14 +368,9 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
     }
 
     @Override
-    public RecipeSearch beginSearch(String threadId, RecipeCatalog catalog, Set<String> allowed, RecipeSearch.LockedRestart restart) {
-      return RecipeSearch.beginFactory(FactoryControllerBlockEntity.this, threadId, catalog, allowed, restart)
-          .orElse(null);
-    }
-    @Override
-    public RecipeSearch beginSearch(String threadId, RecipeCatalog catalog, Set<String> allowed, RecipeSearch.LockedRestart restart, RecipeSearch.IndexContinuation continuation) {
+    public RecipeSearch beginSearch(String threadId, RecipeCatalog catalog, Set<String> allowed, RecipeSearch.LockedRestart restart, RecipeSearch.IndexContinuation continuation, RecipeCatalogRequest request) {
       return RecipeSearch
-          .beginFactory(FactoryControllerBlockEntity.this, threadId, catalog, allowed, restart, continuation)
+          .beginFactory(FactoryControllerBlockEntity.this, threadId, catalog, allowed, restart, continuation, request)
           .orElse(null);
     }
     @Override
@@ -477,8 +475,13 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
     }
 
     @Override
-    public boolean recipeBelongsTo(ResourceLocation machine, ResourceLocation recipe) {
-      return MachineRecipeService.recipeBelongsTo(((ServerLevel) level).getServer(), machine, recipe).orElse(false);
+    public FactoryThreadPreset.LockStatus recipeLockStatus(ResourceLocation machine, String threadId, ResourceLocation recipe) {
+      var server = ((ServerLevel) level).getServer();
+      long revision = MachineRecipeService.publicationRevision(server);
+      var status = MachineRecipeService.recipeLockStatus(server, machine, threadId, recipe);
+      // Resolving the live recipe manager can publish a staged reload.
+      return revision == MachineRecipeService
+          .publicationRevision(server) ? status : FactoryThreadPreset.LockStatus.UNAVAILABLE;
     }
 
     @Override
@@ -563,6 +566,11 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
   }
 
   @Override
+  protected void wakeScriptChecks() {
+    searchCoordinator.wakeScriptChecks();
+  }
+
+  @Override
   protected void invalidateScriptSearch() {
     searchCoordinator.invalidate();
   }
@@ -596,7 +604,7 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
   }
 
   private boolean threadStartAllowed(String threadId) {
-    if (runSet(threadId).hasRejectedEntries()) {
+    if (!canCommitProduction() || runSet(threadId).hasRejectedEntries()) {
       return false;
     }
     var definition = StructureService.definition(machineId);
@@ -608,8 +616,7 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
       }
     }
 
-    return preset
-        .startAllowed(threadId, threadConfiguration.scheduler().channels(), occupied, maximumBusinessThreads());
+    return threadConfiguration.scheduler().startAllowed(preset, threadId, occupied, maximumBusinessThreads());
   }
 
   /** Internal start admission; existing paid runs keep their admitted thread. */
@@ -621,8 +628,8 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
         || options == null
         || thread == null
         || !thread.enabled()
-        || !options.accepts(threadId)
-        || !FactoryThreadPreset.accepts(machineId, threadId, recipeId)
+        || FactoryThreadPreset
+            .lockStatus(machineId, threadId, recipeId, options) != FactoryThreadPreset.LockStatus.ALLOWED
         || thread.lockedRecipe() != null && !thread.lockedRecipe().equals(recipeId)) {
       return false;
     }
@@ -714,6 +721,14 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
 
   @Override
   protected ControllerAppearanceState appearance(ServerLevel server, VerificationState verification) {
+    if (verification == VerificationState.CONFIRMED) {
+      if (signalPaused()) {
+        return ControllerAppearanceState.PAUSED;
+      }
+      if (energyTransfer.transferred(server.getGameTime())) {
+        return ControllerAppearanceState.RUNNING;
+      }
+    }
     return ControllerAppearance
         .factory(verification, threadConfiguration.scheduler().channels(), runState.view(), upgrades.valid());
   }
@@ -723,8 +738,10 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
     return level instanceof ServerLevel server
         && this.registration == registration
         && registration != null
-        && registration.canCommit(server)
-        && registration.revalidateModifiers(server);
+        && canCommitProduction()
+        && registration.revalidateModifiers(server)
+        && this.registration == registration
+        && canCommitProduction();
   }
 
   public FactoryThreadConfiguration threadConfiguration() {
@@ -753,12 +770,19 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
     if (thread == null) {
       return 1;
     }
+    return parallelAllowance().limit(thread.parallelLimit(), thread.parallelIntent());
+  }
+
+  public ParallelCapacity.Allowance parallelAllowance() {
     var definition = StructureService.definition(machineId);
-    if (definition != null && !definition.parallelizable()) {
-      return 1;
+    if (definition == null) {
+      return ParallelCapacity.Allowance.UNAVAILABLE;
+    }
+    if (!definition.parallelizable()) {
+      return ParallelCapacity.Allowance.SINGLE;
     }
     if (!(level instanceof ServerLevel server) || registration == null || !registration.canCommit(server)) {
-      return thread.upgradeSnapshot().parallelLimit();
+      return ParallelCapacity.remaining(definition, 1, 0, 0);
     }
     int hardware = ParallelCapacity.capture(registration, server).limit();
     long usedHardware = 0;
@@ -770,11 +794,8 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
       }
       usedExtra += Math.max(0, entry.getValue().runs().size() - 1);
     }
-    long available = Math.max(0L, hardware - 1L - usedHardware);
-    long requested = Math.min(Integer.MAX_VALUE, thread.upgradeSnapshot().parallelLimit() + available);
-    long global = Math.max(1L, registration.pattern.definition.maxParallelism() - usedExtra);
 
-    return (int) Math.max(1, Math.min(requested, global));
+    return ParallelCapacity.remaining(registration.pattern.definition, hardware, usedHardware, usedExtra);
   }
 
   @Override
@@ -808,13 +829,17 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
       if (found != null && !found.equals(machineId)) {
         threadConfiguration.configureMachine(found);
       }
+    } else {
+      genericDiscovery.pauseCapture();
     }
   }
 
   @Override
   protected void advanceProduction(ServerLevel server) {
     if (!productionDeferred(server)) {
-      execution.advance(server);
+      var ticket = registration;
+      execution.advance(server, signalPaused());
+      energyTransfer.advance(server, ticket);
     }
   }
 
@@ -843,7 +868,7 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
     requireUpgradeThread();
     var thread = threadConfiguration.scheduler().channel(threadId);
 
-    return thread == null || !thread.enabled() ? List.of() : runSet(threadId).runs();
+    return thread == null || !thread.enabled() || !canCommitProduction() ? List.of() : runSet(threadId).runs();
   }
 
   @Override
@@ -888,6 +913,12 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
       return block.asItem().getName(block.asItem().getDefaultInstance());
     }
     return Component.translatable("block.mmcece.factory_controller");
+  }
+
+  @Override
+  public void writeClientSideData(AbstractContainerMenu menu, RegistryFriendlyByteBuf data) {
+    // NeoForge appends the opening block position after this provider data.
+    ((FactoryControllerMenu) menu).writeSession(data);
   }
 
   @Override

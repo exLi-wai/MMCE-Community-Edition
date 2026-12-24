@@ -1,6 +1,7 @@
 package com.lw.modularmachine.network.machine;
 
 import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
+import com.lw.modularmachine.machine.parallel.ParallelCapacity;
 import java.util.List;
 import com.lw.modularmachine.network.SnapshotPages;
 import com.lw.modularmachine.machine.configuration.ConfigurationCardData;
@@ -28,15 +29,18 @@ class FactoryStatusPayloadTest {
     var running = thread("running", UUID.randomUUID(), "RUNNING", 3, 10, new Display(276, 80, 0));
     var huge = thread("huge", new UUID(0, 0), "", 0, 0, new Display(1, 7, 301));
     var payload = new MachinePayloads.FactoryStatusPayload(
-        MachinePayloads.PROTOCOL_VERSION,
+        MachinePayloads.FACTORY_STATUS_VERSION,
         new BlockPos(4, 5, 6),
         MACHINE,
+        1L,
         1,
+        true,
         true,
         "CONFIRMED",
         "NONE",
         0,
         0,
+        new ParallelCapacity.Allowance(3, 5),
         3,
         List.of(idle, running, huge));
 
@@ -48,6 +52,14 @@ class FactoryStatusPayloadTest {
     } finally {
       buffer.release();
     }
+    assertEquals(7, idle.parallelIntent());
+    assertEquals(4, idle.parallelLimit());
+    assertEquals(5, payload.allowance().limit(idle.parallelLimit(), idle.parallelIntent()));
+    assertEquals(2, payload.allowance().limit(idle.parallelLimit(), 2));
+    assertEquals(1, payload.allowance().limit(idle.parallelLimit(), 1));
+    assertEquals(1, ParallelCapacity.Allowance.SINGLE.limit(1, Integer.MAX_VALUE));
+    assertEquals(0, ParallelCapacity.Allowance.UNAVAILABLE.limit(1, Integer.MAX_VALUE));
+    assertEquals(0, payload.allowance().limit(0));
     assertEquals(3, payload.threads().size());
     assertEquals(3, payload.threads().get(1).progress());
   }
@@ -63,15 +75,18 @@ class FactoryStatusPayloadTest {
       assertEquals(card, ConfigurationCardData.STREAM_CODEC.decode(buffer));
       var rows = IntStream.range(0, 18000).mapToObj(i -> thread("t_" + i, new UUID(0, 0), "", 0, 0)).toList();
       var status = new MachinePayloads.FactoryStatusPayload(
-          MachinePayloads.PROTOCOL_VERSION,
+          MachinePayloads.FACTORY_STATUS_VERSION,
           BlockPos.ZERO,
           MACHINE,
+          1L,
           rows.size() - 1,
           true,
+          false,
           "CONFIRMED",
           "NONE",
           0,
           0,
+          ParallelCapacity.Allowance.SINGLE,
           rows.size(),
           rows);
       var pages = new ArrayList<SnapshotPages.Part>();
@@ -87,7 +102,7 @@ class FactoryStatusPayloadTest {
       for (int i = 0; i < pages.size(); i++) {
         buffer.clear();
         MachinePayloads.FACTORY_PAGE_CODEC
-            .encode(buffer, new MachinePayloads.FactoryStatusPage(4, BlockPos.ZERO, pages.get(i)));
+            .encode(buffer, new MachinePayloads.FactoryStatusPage(4, UUID.randomUUID(), BlockPos.ZERO, pages.get(i)));
         var page = MachinePayloads.FACTORY_PAGE_CODEC.decode(buffer);
         var result = receiver.accept(page.part(), RegistryAccess.EMPTY);
         if (i == pages.size() - 1) {
@@ -96,6 +111,17 @@ class FactoryStatusPayloadTest {
           assertNull(result);
         }
       }
+    } finally {
+      buffer.release();
+    }
+  }
+
+  @Test
+  void rejectsPreviousSharedStatusVersion() {
+    var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+    try {
+      buffer.writeVarInt(MachinePayloads.PROTOCOL_VERSION);
+      assertThrows(IllegalArgumentException.class, () -> FactoryPayloadCodec.readFactoryStatus(buffer));
     } finally {
       buffer.release();
     }
@@ -114,7 +140,9 @@ class FactoryStatusPayloadTest {
         null,
         true,
         0,
+        7,
         Integer.MAX_VALUE,
+        true,
         Long.MAX_VALUE,
         new Display(1, 0, 0),
         new Display(1, 0, 0),
@@ -142,7 +170,9 @@ class FactoryStatusPayloadTest {
         null,
         true,
         0,
-        1,
+        7,
+        4,
+        true,
         0,
         speed,
         new Display(21474836, 49, 0),

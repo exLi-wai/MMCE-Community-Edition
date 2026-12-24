@@ -16,6 +16,7 @@ import com.lw.modularmachine.machine.controller.ControllerRecipeSearch;
 import com.lw.modularmachine.machine.factory.thread.FactoryScheduler;
 import com.lw.modularmachine.machine.factory.FactorySearchCoordinator;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
+import com.lw.modularmachine.machine.recipe.RecipeCatalogRequest;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
@@ -399,7 +400,7 @@ public final class RecipeAllocationFailureGameTests {
       int[] begins = {0};
       var coordinator = new ControllerRecipeSearch(new ControllerRecipeSearch.Host() {
         @Override
-        public RecipeCatalog catalog() {
+        public RecipeCatalog catalog(RecipeCatalogRequest request) {
           return fixture.catalog();
         }
 
@@ -496,7 +497,7 @@ public final class RecipeAllocationFailureGameTests {
             }
 
             @Override
-            public RecipeSearch beginSearch(String threadId, RecipeCatalog catalog, Set<String> allowed, RecipeSearch.LockedRestart restart) {
+            public RecipeSearch beginSearch(String threadId, RecipeCatalog catalog, Set<String> allowed, RecipeSearch.LockedRestart restart, RecipeSearch.IndexContinuation continuation, RecipeCatalogRequest request) {
               begins[0]++;
               if (begins[0] == 1) {
                 return retained;

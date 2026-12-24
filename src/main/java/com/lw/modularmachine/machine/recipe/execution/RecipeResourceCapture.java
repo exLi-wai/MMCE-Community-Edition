@@ -67,26 +67,26 @@ final class RecipeResourceCapture {
   }
 
   static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode) {
-    return capture(owner, mode, false);
+    return capture(owner, mode, false, null, null, true);
   }
 
   static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode, RecipeTicketProof.PortImageFence portImageFence) {
-    return capture(owner, mode, false, null, portImageFence);
+    return capture(owner, mode, false, null, portImageFence, true);
   }
 
-  static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode, boolean factorySearch) {
-    return capture(owner, mode, factorySearch, null);
+  static Optional<RecipeExecutionTicket> captureForSearch(StructureService.StructureSubject owner, boolean includeScriptData) {
+    return capture(owner, CaptureMode.ALL, true, null, null, includeScriptData);
+  }
+
+  static Optional<RecipeExecutionTicket> recapture(RecipeTicketProof proof) {
+    return capture(proof.owner, proof.mode, false, null, null, proof.includesScriptData());
   }
 
   static Optional<RecipeExecutionTicket> captureOutputs(StructureService.StructureSubject owner, Set<RequiredPort> required) {
-    return capture(owner, CaptureMode.OUTPUTS, false, required == null ? null : Set.copyOf(required));
+    return capture(owner, CaptureMode.OUTPUTS, false, required == null ? null : Set.copyOf(required), null, true);
   }
 
-  private static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode, boolean factorySearch, Set<RequiredPort> required) {
-    return capture(owner, mode, factorySearch, required, null);
-  }
-
-  private static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode, boolean factorySearch, Set<RequiredPort> required, RecipeTicketProof.PortImageFence portImageFence) {
+  private static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode, boolean factorySearch, Set<RequiredPort> required, RecipeTicketProof.PortImageFence portImageFence, boolean includeScriptData) {
     if (portImageFence != null) {
       portImageFence.beginValidation();
     }
@@ -101,9 +101,7 @@ final class RecipeResourceCapture {
     }
     ServerThreadGuard.require(level, "Recipe resource access");
     var registration = owner.structureRegistration();
-    if (registration == null
-        || !registration.canCommit(level)
-        || owner instanceof MachineControllerBlockEntity ordinary && !ordinary.canCommitProduction()) {
+    if (!RecipeTicketProof.productionCurrent(owner, level, registration)) {
       return Optional.empty();
     }
     var cache = owner instanceof FactoryControllerBlockEntity factory ? factory.tickResourceTickets() : null;
@@ -114,7 +112,7 @@ final class RecipeResourceCapture {
       if (mode == CaptureMode.ALL) {
         var previous = cache.searchCapture(registration);
         if (previous != null) {
-          var next = previous.renewSearch(sources);
+          var next = previous.renewSearch(sources, includeScriptData);
           if (next.structureRevision() == previous.structureRevision() && next.matchesLive()) {
             return Optional.of(next);
           }
@@ -133,9 +131,14 @@ final class RecipeResourceCapture {
     var interfaces = new ArrayList<SmartSnapshot>();
     var groups = new ArrayList<RecipeTicketProof.GroupStamp>();
     var positions = new HashSet<BlockPos>();
-    List<Integer> indices = mode == CaptureMode.COMPONENTS ? List.of() : registration.pattern.recipePartIndices();
+    var roles = registration.roles();
+    List<Integer> indices = switch (mode) {
+      case COMPONENTS -> List.of();
+      case ENERGY_INPUTS, ENERGY_OUTPUTS, ENERGY_IO -> roles.energyPartIndices();
+      default -> registration.pattern.recipePartIndices();
+    };
     for (int index : indices) {
-      var part = registration.roles().part(index);
+      var part = roles.part(index);
       if (mode == CaptureMode.ALL && !part.interfaceType().isEmpty()) {
         var position = registration.pattern.position(index);
         if (!level.hasChunkAt(position)
@@ -186,8 +189,20 @@ final class RecipeResourceCapture {
         ports.add(new RecipePortSnapshot(part.id(), position, port, level, part.selector(), tank, tankCount, images));
       }
     }
+    if (roles != registration.roles()) {
+      return Optional.empty();
+    }
     ports.sort(Comparator.comparing(RecipePortSnapshot::logicalPartId).thenComparingInt(RecipePortSnapshot::tankIndex));
-    var proof = new RecipeTicketProof(owner, level, registration, ports, mode, interfaces, groups, sources);
+    var proof = new RecipeTicketProof(
+        owner,
+        level,
+        registration,
+        ports,
+        mode,
+        interfaces,
+        groups,
+        sources,
+        includeScriptData);
     var ticket = new RecipeExecutionTicket(proof, required);
     if (!ticket.matchesLive(portImageFence)) {
       return Optional.empty();

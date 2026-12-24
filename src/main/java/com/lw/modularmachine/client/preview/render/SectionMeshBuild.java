@@ -3,7 +3,6 @@ package com.lw.modularmachine.client.preview.render;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.core.SectionPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -30,8 +29,7 @@ final class SectionMeshBuild implements AutoCloseable {
     this.section = section;
     this.revision = revision;
     this.states = states;
-    var pos = SectionPos.of(section.spatialKey()).origin();
-    origin = Vec3.atLowerCornerOf(pos);
+    origin = Vec3.atLowerCornerOf(section.spatialKey().origin());
   }
 
   @Override

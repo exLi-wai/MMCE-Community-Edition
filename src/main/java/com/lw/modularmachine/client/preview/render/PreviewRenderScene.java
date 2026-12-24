@@ -1,18 +1,21 @@
 package com.lw.modularmachine.client.preview.render;
 
 import com.lw.modularmachine.api.client.preview.PreviewSceneData;
-import it.unimi.dsi.fastutil.longs.Long2IntMap;
-import it.unimi.dsi.fastutil.longs.Long2IntMaps;
-import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
-import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
-import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.Hash;
+import it.unimi.dsi.fastutil.HashCommon;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import it.unimi.dsi.fastutil.objects.Object2IntMaps;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenCustomHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenCustomHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenCustomHashMap;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 
@@ -22,18 +25,32 @@ import net.minecraft.world.phys.AABB;
  */
 public final class PreviewRenderScene {
   private static final int BATCH_SIZE = 512;
+  // Relative offsets can exceed world packing limits. Mix the axes to avoid
+  // Vec3i's clustered hashes on large planes, but compare all three coordinates.
+  private static final Hash.Strategy<Vec3i> COORDINATES = new Hash.Strategy<>() {
+    @Override
+    public int hashCode(Vec3i pos) {
+      return HashCommon.mix(HashCommon.mix(pos.getX()) + pos.getY()) + pos.getZ();
+    }
+
+    @Override
+    public boolean equals(Vec3i first, Vec3i second) {
+      return Objects.equals(first, second);
+    }
+  };
+
   private final long request;
   private final ResourceLocation dimension;
   private final int machineColor;
   private final List<Section> sections;
-  private final Map<Long, List<Section>> spatial;
-  private final Long2ObjectMap<PreviewSceneData.Entry> entries;
+  private final Map<SectionPos, List<Section>> spatial;
+  private final List<PreviewSceneData.Entry> entriesByIndex;
   private final List<PreviewSceneData.Entry> animated;
-  private final Long2IntMap indices;
+  private final Object2IntMap<BlockPos> indices;
 
   public record Section(
       long key,
-      long spatialKey,
+      SectionPos spatialKey,
       List<PreviewSceneData.Entry> entries,
       AABB bounds,
       boolean animated) {
@@ -42,16 +59,15 @@ public final class PreviewRenderScene {
     }
   }
 
-  private PreviewRenderScene(long request, ResourceLocation dimension, int machineColor, List<Section> sections, Map<Long, List<Section>> spatial, Long2ObjectMap<PreviewSceneData.Entry> entries, Long2IntMap indices, List<PreviewSceneData.Entry> animated) {
+  private PreviewRenderScene(long request, ResourceLocation dimension, int machineColor, List<Section> sections, Map<SectionPos, List<Section>> spatial, List<PreviewSceneData.Entry> entriesByIndex, Object2IntMap<BlockPos> indices, List<PreviewSceneData.Entry> animated) {
     this.request = request;
     this.dimension = dimension;
     this.machineColor = machineColor & 0xFFFFFF;
     this.sections = List.copyOf(sections);
-    this.spatial = Map.copyOf(spatial);
+    this.entriesByIndex = List.copyOf(entriesByIndex);
     // These maps are built privately and never mutated after scene publication.
-    // Mixed packed keys avoid BlockPos hash collisions on large planar structures.
-    this.entries = Long2ObjectMaps.unmodifiable(entries);
-    this.indices = Long2IntMaps.unmodifiable(indices);
+    this.spatial = Collections.unmodifiableMap(spatial);
+    this.indices = Object2IntMaps.unmodifiable(indices);
     this.animated = List.copyOf(animated);
   }
 
@@ -71,12 +87,13 @@ public final class PreviewRenderScene {
     return sections;
   }
 
-  public List<Section> atSection(long key) {
+  public List<Section> atSection(SectionPos key) {
     return spatial.getOrDefault(key, List.of());
   }
 
   public PreviewSceneData.Entry at(BlockPos position) {
-    return entries.get(position.asLong());
+    int index = indexAt(position);
+    return index < 0 ? null : entriesByIndex.get(index);
   }
 
   public List<PreviewSceneData.Entry> animated() {
@@ -84,7 +101,7 @@ public final class PreviewRenderScene {
   }
 
   public int indexAt(BlockPos position) {
-    return indices.get(position.asLong());
+    return indices.getInt(position);
   }
 
   public static PreviewRenderScene create(PreviewSceneData data) {
@@ -94,27 +111,28 @@ public final class PreviewRenderScene {
   public static PreviewRenderScene create(long request, ResourceLocation dimension, PreviewSceneData data) {
     var entries = data.entries();
     int machineColor = data.machineColor();
-    var grouped = new LinkedHashMap<Long, ArrayList<PreviewSceneData.Entry>>();
-    var positions = new Long2ObjectOpenHashMap<PreviewSceneData.Entry>(entries.size());
-    var indices = new Long2IntOpenHashMap(entries.size());
+    var grouped = new Object2ObjectLinkedOpenCustomHashMap<SectionPos, ArrayList<PreviewSceneData.Entry>>(COORDINATES);
+    var entriesByIndex = new ArrayList<PreviewSceneData.Entry>(entries.size());
+    var indices = new Object2IntOpenCustomHashMap<BlockPos>(entries.size(), COORDINATES);
     indices.defaultReturnValue(-1);
     var animated = new ArrayList<PreviewSceneData.Entry>();
     for (var entry : entries) {
-      grouped.computeIfAbsent(SectionPos.asLong(entry.position()), ignored -> new ArrayList<>()).add(entry);
-      long position = entry.position().asLong();
-      // Preserve first occurrence order for blueprint hit selection, even on
-      // duplicates.
-      if (!indices.containsKey(position)) {
-        indices.put(position, indices.size());
+      var position = entry.position();
+      grouped.computeIfAbsent(SectionPos.of(position), ignored -> new ArrayList<>()).add(entry);
+      // A repeated position keeps its first selection index and its last entry.
+      int index = indices.putIfAbsent(position, entriesByIndex.size());
+      if (index < 0) {
+        entriesByIndex.add(entry);
+      } else {
+        entriesByIndex.set(index, entry);
       }
-      positions.put(position, entry);
       if (entry.states().size() > 1) {
         animated.add(entry);
       }
     }
     var sections = new ArrayList<Section>();
-    var spatial = new LinkedHashMap<Long, List<Section>>();
-    for (var entry : grouped.entrySet()) {
+    var spatial = new Object2ObjectOpenCustomHashMap<SectionPos, List<Section>>(grouped.size(), COORDINATES);
+    for (var entry : grouped.object2ObjectEntrySet()) {
       var batches = new ArrayList<Section>();
       for (int start = 0; start < entry.getValue().size(); start += BATCH_SIZE) {
         var batch = entry.getValue().subList(start, Math.min(start + BATCH_SIZE, entry.getValue().size()));
@@ -135,8 +153,7 @@ public final class PreviewRenderScene {
             entry.getKey(),
             batch,
             new AABB(minX, minY, minZ, maxX + 1D, maxY + 1D, maxZ + 1D),
-            batch.stream().anyMatch(part -> part.states().size() > 1)
-        );
+            batch.stream().anyMatch(part -> part.states().size() > 1));
 
         sections.add(section);
         batches.add(section);
@@ -144,7 +161,15 @@ public final class PreviewRenderScene {
       spatial.put(entry.getKey(), List.copyOf(batches));
     }
 
-    return new PreviewRenderScene(request, dimension, machineColor, sections, spatial, positions, indices, animated);
+    return new PreviewRenderScene(
+        request,
+        dimension,
+        machineColor,
+        sections,
+        spatial,
+        entriesByIndex,
+        indices,
+        animated);
   }
 
 }

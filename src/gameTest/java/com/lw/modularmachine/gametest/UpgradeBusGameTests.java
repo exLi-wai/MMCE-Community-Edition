@@ -5,9 +5,15 @@ import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState.State;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
+import com.lw.modularmachine.machine.upgrade.UpgradeBusBinding;
+import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
+import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
+import com.mojang.authlib.GameProfile;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
+import io.netty.buffer.Unpooled;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -16,13 +22,17 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 @GameTestHolder("mmcece")
@@ -154,7 +164,7 @@ public final class UpgradeBusGameTests {
     for (var tier : new String[]{"normal", "reinforced", "elite", "super", "ultimate"}) {
       var position = helper.absolutePos(new BlockPos(3 + offset++, 5, 7));
       var bus = placeBus(helper, position, tier);
-      int slots = bus.tier().slots();
+      int slots = bus.writableSlots();
       bus.inventory().setStackInSlot(slots - 1, new ItemStack(Items.STONE, 7));
       long revision = bus.upgradeRevision();
       var saved = bus.saveWithFullMetadata(level.registryAccess());
@@ -170,6 +180,87 @@ public final class UpgradeBusGameTests {
               && restored.upgradeRevision() == revision,
           "Upgrade bus tier or revision changed during restore: " + tier);
     }
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16", batch = "upgrade_bus_lifecycle", timeoutTicks = 100)
+  public static void occupied_tail_stays_bound_until_extracted_and_crops_on_load(GameTestHelper helper) {
+    var level = helper.getLevel();
+    var origin = helper.absolutePos(new BlockPos(7, 5, 7));
+    var factory = buildUpgradeFactory(helper, origin, MACHINE);
+    var bus = placeBus(helper, origin.south(), "normal");
+    level.setBlockAndUpdate(origin.south().east(), Blocks.STONE_BRICKS.defaultBlockState());
+    confirm(helper, factory);
+    helper.assertTrue(bus.bindOwner(factory), "Could not bind resize fixture");
+    int writable = bus.writableSlots();
+    int last = UpgradeBusTier.MAX_SLOTS - 1;
+    helper.assertTrue(writable <= last, "Resize fixture needs normal upgrade slots below 18");
+    var stored = new ItemStackHandler(last + 1);
+    for (int slot = 0; slot < writable; slot++) {
+      stored.setStackInSlot(slot, new ItemStack(Items.DIRT, 64));
+    }
+    stored.setStackInSlot(last, markedUpgrade());
+    var saved = bus.saveWithoutMetadata(level.registryAccess());
+    saved.getCompound(UpgradeBusBlockEntity.DATA_KEY).put("inventory", stored.serializeNBT(level.registryAccess()));
+    var player = FakePlayerFactory.get(level, new GameProfile(new UUID(3, 74), "upgrade_resize"));
+    player.setPos(origin.getCenter());
+    var inventory = player.getInventory();
+    inventory.clearContent();
+    var stale = new UpgradeBusMenu(7, inventory, bus);
+    bus.loadWithComponents(saved, level.registryAccess());
+    helper.assertTrue(!stale.stillValid(player), "Resize kept the old player slot offsets");
+    helper.assertTrue(
+        bus.isBoundTo(factory)
+            && factory.upgrades().sources().size() == 1
+            && factory.upgrades().sources().getFirst().catalog().snapshot().parallelLimit() == 3,
+        "Retained upgrade lost its binding or effect");
+    var menu = new UpgradeBusMenu(8, inventory, bus);
+    helper.assertTrue(
+        menu.upgradeSlots() == last + 1 && menu.writableSlots() == writable && menu.slots.size() == last + 37,
+        "Wrong upgrade menu layout");
+    var buffer = new FriendlyByteBuf(Unpooled.buffer());
+    try {
+      UpgradeBusMenu.writeOpenData(buffer, bus);
+      var local = placeBus(helper, origin.east(3), "normal");
+      buffer.setLong(1, local.getBlockPos().asLong());
+      var client = new UpgradeBusMenu(8, inventory, buffer);
+      client.getSlot(last).set(markedUpgrade());
+      helper.assertTrue(
+          client.getSlot(last).getMaxStackSize() == menu.getSlot(last).getMaxStackSize()
+              && client.getSlot(0).getMaxStackSize() == menu.getSlot(0).getMaxStackSize(),
+          "Client prediction differs from server slot limits");
+      helper.assertTrue(
+          client.upgradeSlots() == menu.upgradeSlots()
+              && client.writableSlots() == writable
+              && client.slots.size() == menu.slots.size()
+              && !client.getSlot(last).mayPlace(markedUpgrade())
+              && local.slotCount() == writable,
+          "Client used local block entity storage instead of the opening layout");
+    } finally {
+      buffer.release();
+    }
+    var input = markedUpgrade();
+    inventory.setItem(0, input);
+    menu.clicked(last, 0, ClickType.SWAP, player);
+    helper.assertTrue(
+        !menu.canDragTo(menu.getSlot(last))
+            && !menu.getSlot(last).mayPlace(input)
+            && menu.quickMoveStack(player, menu.upgradeSlots() + 27).isEmpty()
+            && inventory.getItem(0) == input
+            && ItemStack.matches(bus.inventory().getStackInSlot(last), markedUpgrade()),
+        "An insertion or exchange reached the retained tail");
+    long revision = bus.upgradeRevision();
+    helper.assertTrue(ItemStack.matches(menu.quickMoveStack(player, last), markedUpgrade()), "Tail extraction failed");
+    helper.assertTrue(
+        bus.upgradeRevision() > revision
+            && bus.inventory().getStackInSlot(last).isEmpty()
+            && factory.upgrades().sources().getFirst().catalog().entries().isEmpty()
+            && inventory.getItem(0).getCount() == 4
+            && menu.stillValid(player),
+        "Extraction changed layout, lost items or left a stale upgrade");
+    var emptyTail = bus.saveWithoutMetadata(level.registryAccess());
+    bus.loadWithComponents(emptyTail, level.registryAccess());
+    helper.assertTrue(!menu.stillValid(player) && bus.slotCount() == writable, "Empty tail did not crop on reload");
     helper.succeed();
   }
 
@@ -192,12 +283,12 @@ public final class UpgradeBusGameTests {
     var bad = good.copy();
     var wrongItems = new ListTag();
     wrongItems.add(StringTag.valueOf("wrong"));
-    bad.getCompound("inventory").put("Items", wrongItems);
+    String key = UpgradeBusBlockEntity.DATA_KEY;
+    bad.getCompound(key).getCompound("inventory").put("Items", wrongItems);
     bus.loadWithComponents(bad, level.registryAccess());
     helper.assertTrue(
         !bus.schemaSupported()
-            && bus.saveWithoutMetadata(level.registryAccess()).getCompound("inventory")
-                .equals(bad.getCompound("inventory")),
+            && bus.saveWithoutMetadata(level.registryAccess()).getCompound(key).equals(bad.getCompound(key)),
         "Invalid item list was silently filtered or overwritten");
     try {
       bus.inventory().extractItem(0, 1, false);
@@ -205,11 +296,20 @@ public final class UpgradeBusGameTests {
     } catch (IllegalStateException expected) {
       // Recovery below uses the last valid complete image.
     }
+    var unknown = good.copy();
+    unknown.getCompound(key).putInt("schema", UpgradeBusBlockEntity.DATA_SCHEMA + 1);
+    bus.loadWithComponents(unknown, level.registryAccess());
+    helper.assertTrue(
+        !bus.schemaSupported()
+            && bus.bindings().isEmpty()
+            && !bus.upgradeCatalogValid()
+            && bus.saveWithoutMetadata(level.registryAccess()).getCompound(key).equals(unknown.getCompound(key)),
+        "Unknown schema became active or lost its original payload");
     bus.loadWithComponents(good, level.registryAccess());
     helper.assertTrue(
         bus.schemaSupported()
             && bus.inventory().getStackInSlot(0).getCount() == 3
-            && bus.upgradeRevision() == good.getLong("upgrade_revision"),
+            && bus.upgradeRevision() > good.getCompound(key).getLong("upgrade_revision"),
         "Valid inventory image did not restore exactly");
     helper.succeed();
   }
@@ -221,8 +321,8 @@ public final class UpgradeBusGameTests {
     var unavailable = bus.getBlockPos().offset(20000, 0, 20000);
     helper.assertTrue(!level.hasChunkAt(unavailable), "Unavailable binding fixture was already loaded");
     var saved = bus.saveWithoutMetadata(level.registryAccess());
-    saved.putLong("bound_factory", unavailable.asLong());
-    saved.putString("bound_machine", MACHINE.toString());
+    saved.getCompound(UpgradeBusBlockEntity.DATA_KEY)
+        .put("bindings", UpgradeBusBinding.write(List.of(new UpgradeBusBinding(unavailable, MACHINE))));
     bus.loadWithComponents(saved, level.registryAccess());
     bus.refreshBinding();
     helper.assertTrue(
@@ -366,18 +466,26 @@ public final class UpgradeBusGameTests {
         ResourceLocation.fromNamespaceAndPath("mmcece", "test_upgrade_bus_shared_binding"));
     confirm(helper, second);
     second.serverTick();
-    helper.assertTrue(
-        bus.isBoundTo(first) && first.upgrades().sources().size() == 1 && second.upgrades().sources().isEmpty(),
-        "Automatic discovery stole a valid source from another factory");
-    helper.assertTrue(bus.bindOwner(second), "Trusted explicit binding could not change source ownership");
+    assertSharedBinding(helper, bus, first, second);
+    long revision = bus.bindingRevision();
+    helper.assertTrue(bus.bindOwner(second), "Reaffirming an existing shared binding failed");
     helper.runAfterDelay(21, () -> {
       first.serverTick();
       second.serverTick();
-      helper.assertTrue(
-          bus.isBoundTo(second) && first.upgrades().sources().isEmpty() && second.upgrades().sources().size() == 1,
-          "Periodic discovery oscillated the explicitly rebound source");
+      assertSharedBinding(helper, bus, first, second);
+      helper.assertTrue(bus.bindingRevision() == revision, "Unchanged shared bindings were republished");
       helper.succeed();
     });
+  }
+
+  private static void assertSharedBinding(GameTestHelper helper, UpgradeBusBlockEntity bus, FactoryControllerBlockEntity first, FactoryControllerBlockEntity second) {
+    helper.assertValueEqual(bus.bindings().size(), 2, "Expected both upgrade bus bindings");
+    for (var factory : List.of(first, second)) {
+      var sources = factory.upgrades().sources();
+      helper.assertTrue(
+          bus.isBoundTo(factory) && sources.size() == 1 && sources.getFirst().position().equals(bus.getBlockPos()),
+          "Expected exactly one source from the shared upgrade bus for " + factory.machineId());
+    }
   }
 
   static FactoryControllerBlockEntity buildUpgradeFactory(GameTestHelper helper, BlockPos origin, ResourceLocation machine) {
@@ -392,7 +500,7 @@ public final class UpgradeBusGameTests {
                 null,
                 true,
                 0,
-                1,
+                Integer.MAX_VALUE,
                 0,
                 State.IDLE,
                 FactoryThreadState.Reason.NONE,

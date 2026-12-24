@@ -25,7 +25,7 @@ public final class FactoryRunResourceCommitter {
         || UpgradeLifecyclePublisher.isDispatching(factory)) {
       return FactoryRunResourceResult.STALE;
     }
-    if (!factory.canCommitStructure() || !run.matchesBindings(factory.registration())) {
+    if (!factory.canCommitProduction() || !run.matchesBindings(factory.registration())) {
       return FactoryRunResourceResult.STALE;
     }
     if (run.lastProgressTick() == level.getGameTime()) {
@@ -126,7 +126,7 @@ public final class FactoryRunResourceCommitter {
   private static FactoryRunResourceResult applyResourceFailure(FactoryControllerBlockEntity factory, String threadId, FrozenRecipeRun run, long tick, FactoryRunResourceResult waiting, RecipeTickResources resources) {
     var resource = resources.shortage();
     var decision = RecipeLifecyclePublisher.decideResourceFailure(factory, Optional.of(threadId), run, resource);
-    if (!factory.canCommitStructure()
+    if (!factory.canCommitProduction()
         || factory.runSet(threadId).find(run.runId()).orElse(null) != run
         || !resources.stillUnavailable(factory, List.of(run))) {
       return FactoryRunResourceResult.STALE;

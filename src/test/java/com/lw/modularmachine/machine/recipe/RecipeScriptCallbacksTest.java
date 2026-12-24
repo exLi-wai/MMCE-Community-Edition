@@ -11,10 +11,10 @@ import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterCustomization.PreparationBinding;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import com.lw.modularmachine.api.recipe.RecipeModifier;
+import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
 import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.AfterEach;
@@ -25,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import java.util.ArrayList;
 
 class RecipeScriptCallbacksTest {
   private static final ResourceLocation ADAPTER = ResourceLocation.parse("kubejs:adapter_checker");
@@ -35,7 +34,7 @@ class RecipeScriptCallbacksTest {
   private static final ResourceLocation MACHINE = ResourceLocation.parse("mmcece:machine");
   private static final RecipeItemCallbacks.Checker CHECKER = (context, item) -> true;
 
-  private final Map<ResourceLocation, MachineRecipeDeclaration> selected = new HashMap<>();
+  private static final RecipeAdapterImport IMPORT = new RecipeAdapterImport("probe", ADAPTER, List.of(), true, 1, 0, 0);
 
   @BeforeEach
   @AfterEach
@@ -44,210 +43,217 @@ class RecipeScriptCallbacksTest {
   }
 
   @Test
-  void adapterOnlySnapshotIsEligibleForCatalogInstallation() {
-    RecipeScriptCallbacks.beginAdapters();
-    RecipeScriptCallbacks.adapterChecker(ADAPTER, CHECKER);
-
-    var snapshot = withoutRecipeCapture();
-    assertTrue(snapshot.active());
-    assertTrue(RecipeScriptCallbacks.isCurrent(snapshot));
-    assertSame(CHECKER, snapshot.checkers().get(ADAPTER));
-  }
-
-  @Test
-  void finishingRecipeCaptureRetainsTheStagedCallbacksAndReleasesCapture() {
-    RecipeScriptCallbacks.beginAdapters();
-    RecipeScriptCallbacks.adapterChecker(ADAPTER, CHECKER);
-    long generation = RecipeScriptCallbacks.begin(selected::get);
-    captureSelected(RECIPE, checkerBindings(CHECKER));
-    var staged = RecipeScriptCallbacks.snapshot(generation, Set.of(RECIPE));
+  void closingCaptureKeepsThePreparedSnapshotAndDoesNotPublishUnselectedFunctions() {
+    long generation = RecipeScriptCallbacks.begin();
+    var selection = RecipeScriptCallbacks.select(generation);
+    selection.accept(RECIPE, declaration(), checkerBindings(CHECKER));
+    var staged = selection.snapshot();
     RecipeScriptCallbacks.end(generation);
 
     assertTrue(staged.active());
     assertTrue(RecipeScriptCallbacks.isCurrent(staged));
-    assertSame(CHECKER, staged.checkers().get(ADAPTER));
     assertSame(CHECKER, staged.checkers().get(INLINE));
-    assertThrows(IllegalStateException.class, () -> RecipeScriptCallbacks.snapshot(generation, Set.of(RECIPE)));
-    assertEquals(Set.of(ADAPTER), withoutRecipeCapture().checkers().keySet());
+    assertThrows(IllegalStateException.class, selection::snapshot);
+    assertTrue(withoutRecipeCapture().checkers().isEmpty());
   }
 
   @Test
-  void newAdapterGenerationCanRemoveCallbacksWithoutARecipeEvent() {
-    RecipeScriptCallbacks.beginAdapters();
-    RecipeScriptCallbacks.adapterChecker(ADAPTER, CHECKER);
-    long generation = RecipeScriptCallbacks.begin(selected::get);
-    captureSelected(RECIPE, checkerBindings(CHECKER));
-    var previous = RecipeScriptCallbacks.snapshot(generation, Set.of(RECIPE));
-    RecipeScriptCallbacks.end(generation);
+  void newGenerationWithNoAcceptedRecipesCanRemoveOldFunctions() {
+    var selection = RecipeScriptCallbacks.select(RecipeScriptCallbacks.begin());
+    selection.accept(RECIPE, declaration(), checkerBindings(CHECKER));
+    var previous = selection.snapshot();
     RecipeScriptCallbacks.beginAdapters();
 
     var next = withoutRecipeCapture();
     assertTrue(next.active());
     assertTrue(next.checkers().isEmpty());
     assertFalse(RecipeScriptCallbacks.isCurrent(previous));
+    assertThrows(IllegalStateException.class, () -> RecipeScriptCallbacks.install(previous));
+    // Installing is a server-thread operation. This unit test verifies the
+    // staged empty snapshot and stale-generation fence without a live server.
+    assertThrows(IllegalStateException.class, () -> RecipeScriptCallbacks.install(next));
   }
 
   @Test
-  void resetInvalidatesStagedCallbacksAndClearsAdapters() {
+  void resetInvalidatesStagedCallbacksAndClearsAdapterBindings() {
     RecipeScriptCallbacks.beginAdapters();
-    RecipeScriptCallbacks.adapterChecker(ADAPTER, CHECKER);
-    var previous = withoutRecipeCapture();
+    captureAdapter(event -> event.setParallelism(2));
+    var selection = adapterOnly();
+    var target = new RecipePreparationHandlers.Source(MACHINE, RECIPE);
+    var derived = new RecipePreparationHandlers.DerivedRecipe(target, Optional.empty(), List.of(adapterBinding()));
+    selection.acceptDerived(declaration(), IMPORT, derived);
+    var staged = selection.snapshot();
     RecipeScriptCallbacks.reset();
 
-    assertFalse(RecipeScriptCallbacks.isCurrent(previous));
+    assertFalse(RecipeScriptCallbacks.isCurrent(staged));
     assertFalse(withoutRecipeCapture().active());
-    assertTrue(withoutRecipeCapture().checkers().isEmpty());
+    assertTrue(withoutRecipeCapture().preparation().isEmpty());
+    assertThrows(IllegalArgumentException.class, () -> adapterOnly().acceptDerived(declaration(), IMPORT, derived));
   }
 
   @Test
-  void snapshotKeepsOnlyInlineCallbacksFromAcceptedScriptDeclarations() {
-    var shared = ResourceLocation.parse("kubejs:shared_checker");
-    RecipeScriptCallbacks.beginAdapters();
-    RecipeScriptCallbacks.adapterChecker(ADAPTER, CHECKER);
-    long generation = RecipeScriptCallbacks.begin(selected::get);
-    var retained = new RecipePreparationHandlers.Handler(
-        shared,
-        MACHINE,
-        RECIPE,
-        RecipePreparationEvents.Type.PRE_CHECK,
-        false,
-        event -> {
-        });
-    captureSelected(
-        RECIPE,
-        new RecipeScriptCallbacks.Bindings(Map.of(shared, CHECKER), Map.of(), Map.of(), List.of(), List.of(retained)));
-    captureSelected(
-        SKIPPED,
-        new RecipeScriptCallbacks.Bindings(
-            Map.of(INLINE, CHECKER, shared, (context, item) -> false),
-            Map.of(INLINE, (context, item) -> item),
-            Map.of(INLINE, (context, item) -> null),
-            List.of(lifecycleHandler(SKIPPED)),
-            List.of(preparationHandler(SKIPPED))));
-
-    var snapshot = RecipeScriptCallbacks.snapshot(generation, Set.of(RECIPE));
-
-    assertEquals(Set.of(ADAPTER, shared), snapshot.checkers().keySet());
-    assertSame(CHECKER, snapshot.checkers().get(shared));
-    assertTrue(snapshot.modifiers().isEmpty());
-    assertTrue(snapshot.inputModifiers().isEmpty());
-    assertTrue(snapshot.lifecycle().isEmpty());
-    assertEquals(List.of(retained), snapshot.preparation());
-  }
-
-  @Test
-  void endingAnOlderCaptureKeepsTheCurrentGenerationOpen() {
-    long older = RecipeScriptCallbacks.begin(selected::get);
-    long current = RecipeScriptCallbacks.begin(selected::get);
+  void endingOlderCaptureKeepsCurrentGenerationOpen() {
+    long older = RecipeScriptCallbacks.begin();
+    long current = RecipeScriptCallbacks.begin();
     RecipeScriptCallbacks.end(older);
-    captureSelected(RECIPE, checkerBindings(CHECKER));
 
-    assertThrows(IllegalStateException.class, () -> RecipeScriptCallbacks.snapshot(older, Set.of(RECIPE)));
-    assertSame(CHECKER, RecipeScriptCallbacks.snapshot(current, Set.of(RECIPE)).checkers().get(INLINE));
-    assertTrue(withoutRecipeCapture().checkers().isEmpty());
+    assertThrows(IllegalStateException.class, () -> RecipeScriptCallbacks.select(older));
+    assertTrue(RecipeScriptCallbacks.select(current).snapshot().active());
   }
 
   @Test
-  void keepsSharedCallbacksBeyondTheFormerRegistrationLimit() {
-    long generation = RecipeScriptCallbacks.begin(selected::get);
-    for (int index = 0; index < 1025; index++) {
-      captureSelected(recipe(index), checkerBindings(CHECKER));
-    }
-    var staged = RecipeScriptCallbacks.snapshot(generation, Set.of(recipe(1024)));
-    assertSame(CHECKER, staged.checkers().get(INLINE));
-
-    RecipeScriptCallbacks.end(generation);
-    RecipeScriptCallbacks.adapterChecker(ADAPTER, CHECKER);
-    assertSame(CHECKER, staged.checkers().get(INLINE));
-    assertSame(CHECKER, withoutRecipeCapture().checkers().get(ADAPTER));
-  }
-
-  @Test
-  void onlyTheWinningSameIdDeclarationContributesCallbacksEvenWhenTheValuesAreEqual() {
-    long generation = RecipeScriptCallbacks.begin(selected::get);
-    var guarded = declaration();
-    var other = declaration();
-    var unguarded = declaration();
-    var guard = preparationHandler(RECIPE);
-    RecipeScriptCallbacks.capture(
+  void onlyTheWinningSubmissionContributesFunctionsForEqualDeclarations() {
+    long generation = RecipeScriptCallbacks.begin();
+    var first = new RecipeScriptSources.Candidate(RECIPE, declaration(), checkerBindings(CHECKER));
+    var losing = new RecipeScriptSources.Candidate(
         RECIPE,
-        guarded,
-        new RecipeScriptCallbacks.Bindings(Map.of(), Map.of(), Map.of(), List.of(), List.of(guard)));
-    RecipeScriptCallbacks.capture(RECIPE, other, checkerBindings(CHECKER));
-    RecipeScriptCallbacks.capture(
-        RECIPE,
-        unguarded,
-        new RecipeScriptCallbacks.Bindings(Map.of(), Map.of(), Map.of(), List.of(), List.of()));
-
-    selected.put(RECIPE, guarded);
-    var first = RecipeScriptCallbacks.snapshot(generation, Set.of(RECIPE));
-    assertEquals(List.of(guard), first.preparation());
-    assertTrue(first.checkers().isEmpty());
-
-    selected.put(RECIPE, other);
-    var second = RecipeScriptCallbacks.snapshot(generation, Set.of(RECIPE));
-    assertTrue(second.preparation().isEmpty());
-    assertSame(CHECKER, second.checkers().get(INLINE));
-
-    selected.put(RECIPE, unguarded);
-    var third = RecipeScriptCallbacks.snapshot(generation, Set.of(RECIPE));
-    assertTrue(third.preparation().isEmpty());
-    assertTrue(third.checkers().isEmpty());
-  }
-
-  @Test
-  void adapterLifecycleAndPreparationCallbacksCoexistWithLargeInlineSets() {
-    RecipeScriptCallbacks.beginAdapters();
-    RecipeScriptCallbacks.adapterChecker(ADAPTER, CHECKER);
-    RecipeScriptCallbacks.adapterModifier(ADAPTER, (context, item) -> item);
-    RecipeScriptCallbacks.adapterInputModifier(ADAPTER, (context, item) -> null);
-    long generation = RecipeScriptCallbacks.begin(selected::get);
-    captureSelected(
-        RECIPE,
+        declaration(),
         new RecipeScriptCallbacks.Bindings(
-            Map.of(),
+            Map.of(INLINE, (context, item) -> false),
             Map.of(INLINE, (context, item) -> item),
             Map.of(INLINE, (context, item) -> null),
             List.of(lifecycleHandler(RECIPE)),
             List.of(preparationHandler(RECIPE))));
-    for (int index = 0; index < 1025; index++) {
-      captureSelected(recipe(index), checkerBindings(CHECKER));
-    }
-    captureSelected(SKIPPED, checkerBindings(CHECKER));
-    var snapshot = RecipeScriptCallbacks.snapshot(generation, Set.of(RECIPE, SKIPPED));
-    assertEquals(1, snapshot.lifecycle().size());
-    assertEquals(1, snapshot.preparation().size());
+    var unguarded = new RecipeScriptSources.Candidate(RECIPE, declaration(), RecipeScriptCallbacks.Bindings.EMPTY);
+    assertEquals(first.source(), losing.source());
+    var selection = RecipeScriptCallbacks.select(generation);
+    selection.accept(first.id(), first.source(), first.bindings());
+    var staged = selection.snapshot();
+    assertSame(CHECKER, staged.checkers().get(INLINE));
+    assertTrue(staged.modifiers().isEmpty());
+    assertTrue(staged.inputModifiers().isEmpty());
+    assertTrue(staged.lifecycle().isEmpty());
+    assertTrue(staged.preparation().isEmpty());
 
-    RecipeScriptCallbacks.end(generation);
-    long nextGeneration = RecipeScriptCallbacks.begin(selected::get);
-    captureSelected(RECIPE, checkerBindings(CHECKER));
-    assertEquals(
-        Set.of(ADAPTER, INLINE),
-        RecipeScriptCallbacks.snapshot(nextGeneration, Set.of(RECIPE)).checkers().keySet());
+    var next = RecipeScriptCallbacks.select(generation);
+    next.accept(unguarded.id(), unguarded.source(), unguarded.bindings());
+    assertTrue(next.snapshot().checkers().isEmpty());
   }
 
   @Test
-  void winningDeclarationReplacesEarlierCallbacksEvenAfterManyBindings() {
-    long generation = RecipeScriptCallbacks.begin(selected::get);
-    var original = checkerBindings(CHECKER);
+  void sharedItemCallbacksRemainAfterAConflictingCandidateAndBeyondTheFormerLimit() {
+    var selection = RecipeScriptCallbacks.select(RecipeScriptCallbacks.begin());
+    var bindings = checkerBindings(CHECKER);
     for (int index = 0; index < 1025; index++) {
-      captureSelected(recipe(index), original);
+      selection.accept(recipe(index), declaration(), bindings);
     }
-    captureSelected(RECIPE, original);
-    var rejected = new RecipeScriptCallbacks.Bindings(
+    var conflicting = new RecipeScriptCallbacks.Bindings(
         Map.of(INLINE, (context, item) -> false),
         Map.of(),
         Map.of(),
         List.of(lifecycleHandler(RECIPE)),
         List.of(preparationHandler(RECIPE)));
-    captureSelected(RECIPE, rejected);
-    captureSelected(SKIPPED, original);
+    assertThrows(IllegalArgumentException.class, () -> selection.accept(RECIPE, declaration(), conflicting));
+    selection.accept(SKIPPED, declaration(), bindings);
 
-    var staged = RecipeScriptCallbacks.snapshot(generation, Set.of(RECIPE));
-    assertSame(rejected.checkers().get(INLINE), staged.checkers().get(INLINE));
-    assertEquals(rejected.lifecycle(), staged.lifecycle());
-    assertEquals(rejected.preparation(), staged.preparation());
-    assertSame(CHECKER, RecipeScriptCallbacks.snapshot(generation, Set.of(SKIPPED)).checkers().get(INLINE));
+    var staged = selection.snapshot();
+    assertSame(CHECKER, staged.checkers().get(INLINE));
+    assertTrue(staged.preparation().isEmpty());
+    assertTrue(staged.lifecycle().isEmpty());
+  }
+
+  @Test
+  void adapterPreparationInheritsInSourceOrderAndDeduplicatesSharedBindings() {
+    RecipeScriptCallbacks.beginAdapters();
+    RecipePreparationEvents.Handler callback = event -> event.setParallelism(2);
+    captureAdapter(callback);
+    var selection = RecipeScriptCallbacks.select(RecipeScriptCallbacks.begin());
+    var guard = preparationHandler(RECIPE);
+    selection.accept(
+        RECIPE,
+        declaration(),
+        new RecipeScriptCallbacks.Bindings(
+            Map.of(),
+            Map.of(),
+            Map.of(),
+            List.of(lifecycleHandler(RECIPE)),
+            List.of(guard)));
+    var source = new RecipePreparationHandlers.Source(MACHINE, RECIPE);
+    var first = new RecipePreparationHandlers.Source(ResourceLocation.parse("test:first"), recipe(1));
+    var second = new RecipePreparationHandlers.Source(ResourceLocation.parse("test:second"), recipe(2));
+    selection.acceptDerived(
+        declaration(),
+        IMPORT,
+        new RecipePreparationHandlers.DerivedRecipe(first, Optional.of(source), List.of(adapterBinding())));
+    selection.acceptDerived(
+        declaration(),
+        IMPORT,
+        new RecipePreparationHandlers.DerivedRecipe(second, Optional.of(first), List.of(adapterBinding())));
+
+    var snapshot = selection.snapshot();
+    assertEquals(1, snapshot.lifecycle().size());
+    assertEquals(5, snapshot.preparation().size());
+    assertEquals(guard, snapshot.preparation().getFirst());
+    assertSame(guard.callback(), snapshot.preparation().get(1).callback());
+    assertEquals(first.recipe(), snapshot.preparation().get(2).recipe());
+    assertSame(callback, snapshot.preparation().get(2).callback());
+    assertTrue(snapshot.preparation().get(2).factoryOnly());
+    assertEquals(second.recipe(), snapshot.preparation().getLast().recipe());
+    assertSame(callback, snapshot.preparation().getLast().callback());
+    var decision = new RecipePreparationEvents.Event(null, RecipePreparationEvents.Type.POST_CHECK, 8);
+    snapshot.preparation().getLast().callback().handle(decision);
+    assertEquals(2, decision.getParallelism());
+  }
+
+  @Test
+  void missingAdapterBindingRejectsOnlyTheCandidateAndCannotInstallAStaleSnapshot() {
+    RecipeScriptCallbacks.beginAdapters();
+    RecipePreparationEvents.Handler callback = event -> event.preventProgressing("paused");
+    captureAdapter(callback);
+    var selection = adapterOnly();
+    var target = new RecipePreparationHandlers.Source(MACHINE, RECIPE);
+    var derived = new RecipePreparationHandlers.DerivedRecipe(target, Optional.empty(), List.of(adapterBinding()));
+    assertTrue(selection.snapshot().preparation().isEmpty());
+    selection.acceptDerived(declaration(), IMPORT, derived);
+    var staged = selection.snapshot();
+    assertSame(callback, staged.preparation().getFirst().callback());
+
+    RecipeScriptCallbacks.beginAdapters();
+    var next = adapterOnly();
+    long epoch = RecipePreparationHandlers.epoch();
+    assertThrows(IllegalArgumentException.class, () -> next.acceptDerived(declaration(), IMPORT, derived));
+    assertEquals(epoch, RecipePreparationHandlers.epoch());
+    assertTrue(next.snapshot().preparation().isEmpty());
+    assertThrows(IllegalStateException.class, () -> RecipeScriptCallbacks.install(staged));
+  }
+
+  @Test
+  void adapterOnlyCaptureKeepsOneSharedBindingPerAcceptedTarget() {
+    RecipeScriptCallbacks.beginAdapters();
+    RecipePreparationEvents.Handler callback = event -> event.setParallelism(1);
+    captureAdapter(callback);
+    var selection = adapterOnly();
+    var parent = new RecipePreparationHandlers.Source(MACHINE, recipe(0));
+    for (int i = 0; i < 1025; i++) {
+      selection.acceptDerived(
+          declaration(),
+          IMPORT,
+          new RecipePreparationHandlers.DerivedRecipe(
+              new RecipePreparationHandlers.Source(MACHINE, recipe(i)),
+              i == 0 ? Optional.empty() : Optional.of(parent),
+              List.of(adapterBinding())));
+    }
+    var snapshot = selection.snapshot();
+    assertTrue(snapshot.active());
+    assertEquals(1025, snapshot.preparation().size());
+    assertEquals(
+        1025,
+        snapshot.preparation().stream().map(RecipePreparationHandlers.Handler::recipe).distinct().count());
+    assertTrue(snapshot.preparation().stream().allMatch(handler -> handler.callback() == callback));
+  }
+
+  private static RecipeScriptCallbacks.Selection adapterOnly() {
+    return RecipeScriptCallbacks.select(RecipeScriptSources.NO_CALLBACK_GENERATION);
+  }
+
+  private static void captureAdapter(RecipePreparationEvents.Handler callback) {
+    RecipeScriptCallbacks.captureAdapter(
+        IMPORT,
+        new RecipeScriptCallbacks.AdapterBindings(RecipeScriptCallbacks.Bindings.EMPTY, Map.of(ADAPTER, callback)));
+  }
+
+  private static PreparationBinding adapterBinding() {
+    return new PreparationBinding(ADAPTER, RecipePreparationEvents.Type.POST_CHECK, true);
   }
 
   private static MachineRecipeDeclaration declaration() {
@@ -262,17 +268,18 @@ class RecipeScriptCallbacksTest {
         List.of(),
         RecipeSelectors.NONE,
         RecipeExecutionOptions.NONE,
-        RecipeScriptOptions.NONE,
+        new RecipeScriptOptions(
+            List.of(),
+            List.of(
+                new RecipeScriptOptions.ItemCallbacks(
+                    RecipeModifier.Io.INPUT,
+                    0,
+                    Optional.of(INLINE),
+                    List.of(INLINE)))),
         IngredientArrayData.NONE,
         TriggeredResourceData.NONE,
         List.of(),
         false);
-  }
-
-  private void captureSelected(ResourceLocation id, RecipeScriptCallbacks.Bindings bindings) {
-    var source = declaration();
-    RecipeScriptCallbacks.capture(id, source, bindings);
-    selected.put(id, source);
   }
 
   private static RecipeScriptCallbacks.Bindings checkerBindings(RecipeItemCallbacks.Checker checker) {
@@ -306,106 +313,7 @@ class RecipeScriptCallbacksTest {
   }
 
   private static RecipeScriptCallbacks.Snapshot withoutRecipeCapture() {
-    return RecipeScriptCallbacks.snapshot(RecipeScriptSources.NO_CALLBACK_GENERATION, Set.of());
+    return adapterOnly().snapshot();
   }
 
-  @Test
-  void adapterChecksAreExpandedOnlyForGeneratedRecipesAndPreserveCopyOrder() {
-    RecipeScriptCallbacks.beginAdapters();
-    RecipePreparationEvents.Handler adapter = event -> event.setParallelism(2);
-    RecipeScriptCallbacks.adapterPreparation(ADAPTER, adapter);
-    long generation = RecipeScriptCallbacks.begin(selected::get);
-    var original = preparationHandler(RECIPE);
-    captureSelected(
-        RECIPE,
-        new RecipeScriptCallbacks.Bindings(Map.of(), Map.of(), Map.of(), List.of(), List.of(original)));
-    var source = new RecipePreparationHandlers.Source(MACHINE, RECIPE);
-    var first = new RecipePreparationHandlers.Source(ResourceLocation.parse("test:first"), recipe(1));
-    var second = new RecipePreparationHandlers.Source(ResourceLocation.parse("test:second"), recipe(2));
-    var binding = new PreparationBinding(ADAPTER, RecipePreparationEvents.Type.POST_CHECK, true);
-    var snapshot = RecipeScriptCallbacks.snapshot(
-        generation,
-        Set.of(RECIPE),
-        List.of(
-            new RecipePreparationHandlers.DerivedRecipe(first, Optional.of(source), List.of(binding)),
-            new RecipePreparationHandlers.DerivedRecipe(second, Optional.of(first), List.of())));
-
-    assertEquals(5, snapshot.preparation().size());
-    var inherited = snapshot.preparation().get(1);
-    assertEquals(first.machine(), inherited.machine());
-    assertEquals(first.recipe(), inherited.recipe());
-    assertSame(original.callback(), inherited.callback());
-    var added = snapshot.preparation().get(2);
-    assertSame(adapter, added.callback());
-    assertTrue(added.factoryOnly());
-    assertEquals(RecipePreparationEvents.Type.POST_CHECK, added.type());
-    assertEquals(second.recipe(), snapshot.preparation().getLast().recipe());
-    assertSame(adapter, snapshot.preparation().getLast().callback());
-    var decision = new RecipePreparationEvents.Event(null, added.type(), 8);
-    added.callback().handle(decision);
-    assertEquals(2, decision.getParallelism());
-  }
-
-  @Test
-  void rejectedAdapterCallbackSnapshotRetainsStagedFunctionsAndInvalidatesOldGeneration() {
-    RecipeScriptCallbacks.beginAdapters();
-    RecipeScriptCallbacks.adapterPreparation(ADAPTER, event -> event.preventProgressing("paused"));
-    var target = new RecipePreparationHandlers.Source(MACHINE, RECIPE);
-    var binding = new PreparationBinding(ADAPTER, RecipePreparationEvents.Type.PRE_TICK, false);
-    var derivation = new RecipePreparationHandlers.DerivedRecipe(target, Optional.empty(), List.of(binding));
-    var staged = RecipeScriptCallbacks
-        .snapshot(RecipeScriptSources.NO_CALLBACK_GENERATION, Set.of(), List.of(derivation));
-    long epoch = RecipePreparationHandlers.epoch();
-    var retained = staged.preparation().getFirst();
-
-    RecipeScriptCallbacks.beginAdapters();
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> RecipeScriptCallbacks
-            .snapshot(RecipeScriptSources.NO_CALLBACK_GENERATION, Set.of(), List.of(derivation)));
-    assertEquals(epoch, RecipePreparationHandlers.epoch());
-    var paused = new RecipePreparationEvents.Event(null, retained.type(), 8);
-    retained.callback().handle(paused);
-    assertTrue(paused.isCanceled());
-    assertEquals("paused", paused.getFailureReason());
-    assertThrows(IllegalStateException.class, () -> RecipeScriptCallbacks.install(staged));
-    assertTrue(withoutRecipeCapture().preparation().isEmpty());
-  }
-
-  @Test
-  void skippedSourceCannotContributeChecksToMachineCopy() {
-    long generation = RecipeScriptCallbacks.begin(selected::get);
-    var original = preparationHandler(SKIPPED);
-    captureSelected(
-        SKIPPED,
-        new RecipeScriptCallbacks.Bindings(Map.of(), Map.of(), Map.of(), List.of(), List.of(original)));
-    var target = new RecipePreparationHandlers.Source(MACHINE, RECIPE);
-    var source = new RecipePreparationHandlers.Source(MACHINE, SKIPPED);
-    var result = RecipeScriptCallbacks.snapshot(
-        generation,
-        Set.of(),
-        List.of(new RecipePreparationHandlers.DerivedRecipe(target, Optional.of(source), List.of())));
-    assertTrue(result.preparation().isEmpty());
-  }
-
-  @Test
-  void sharedAdapterCallbackIsBoundOncePerDerivedTarget() {
-    RecipeScriptCallbacks.beginAdapters();
-    RecipePreparationEvents.Handler callback = event -> event.setParallelism(1);
-    RecipeScriptCallbacks.adapterPreparation(ADAPTER, callback);
-    var binding = new PreparationBinding(ADAPTER, RecipePreparationEvents.Type.PRE_CHECK, false);
-    var targets = new ArrayList<RecipePreparationHandlers.DerivedRecipe>();
-    for (int i = 0; i < 1025; i++) {
-      var target = new RecipePreparationHandlers.Source(MACHINE, recipe(i));
-      targets.add(
-          new RecipePreparationHandlers.DerivedRecipe(
-              target,
-              i == 0 ? Optional.empty() : Optional.of(targets.getFirst().target()),
-              List.of(binding)));
-    }
-    var staged = RecipeScriptCallbacks.snapshot(RecipeScriptSources.NO_CALLBACK_GENERATION, Set.of(), targets);
-    assertEquals(1025, staged.preparation().size());
-    assertEquals(1025, staged.preparation().stream().map(RecipePreparationHandlers.Handler::recipe).distinct().count());
-    assertTrue(staged.preparation().stream().allMatch(handler -> handler.callback() == callback));
-  }
 }

@@ -200,6 +200,10 @@ public final class UpgradeCatalogService {
         previous.supportedItems);
   }
 
+  static boolean knownItem(ResourceLocation item) {
+    return BuiltInRegistries.ITEM.containsKey(item) && BuiltInRegistries.ITEM.get(item) != Items.AIR;
+  }
+
   public static void replaceDefinitions(Collection<UpgradeDefinition> definitions) {
     replaceDefinitions(definitions, Map.of(), Set.of());
   }
@@ -231,14 +235,13 @@ public final class UpgradeCatalogService {
       }
     }
     for (var item : supportedItems) {
-      if (!BuiltInRegistries.ITEM.containsKey(item) || BuiltInRegistries.ITEM.get(item) == Items.AIR) {
+      if (!knownItem(item)) {
         throw new IllegalArgumentException("Unknown supported upgrade item: " + item);
       }
     }
     for (var definition : ordered) {
       var type = types.get(definition.effect().id());
-      if (!BuiltInRegistries.ITEM.containsKey(definition.item())
-          || BuiltInRegistries.ITEM.get(definition.item()) == Items.AIR
+      if (!knownItem(definition.item())
           || !identifiers.add(definition.effect().id()) && type == null
           || type != null && !definition.equals(type.template().forItem(definition.item(), definition.components()))) {
         throw new IllegalArgumentException("Unknown item or duplicate fixed upgrade ID: " + definition.item());

@@ -5,6 +5,7 @@ import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBloc
 import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
+import com.lw.modularmachine.machine.controller.script.ControllerScriptState.Stamp;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.structure.StructureService;
 import java.util.Iterator;
@@ -33,7 +34,7 @@ public final class RecipeInputMiss {
   private final RecipeCatalog catalog;
   private final StructureService.Registration registration;
   private final long structureRevision;
-  private final long scriptRevision;
+  private final Stamp scriptStamp;
   private final long configurationRevision;
   private final List<RecipePortSnapshot> inputs = new LinkedList<>();
   private final List<RecipeTicketProof.GroupStamp> groups;
@@ -53,7 +54,7 @@ public final class RecipeInputMiss {
     this.catalog = catalog;
     registration = proof.registration;
     structureRevision = proof.structureRevision;
-    scriptRevision = proof.scriptRevision;
+    scriptStamp = proof.scriptStamp;
     configurationRevision = factory.threadConfiguration().revision();
     groups = proof.groups;
   }
@@ -179,7 +180,8 @@ public final class RecipeInputMiss {
         && factory.structureRegistration() == registration
         && registration.verifier.revision() == structureRevision
         && factory.threadConfiguration().revision() == configurationRevision
-        && MachineControllerScriptDataService.revision(factory) == scriptRevision
+        && scriptStamp != null
+        && MachineControllerScriptDataService.stamp(factory, scriptStamp.includesData()) == scriptStamp
         && catalog.isCurrent();
   }
 }

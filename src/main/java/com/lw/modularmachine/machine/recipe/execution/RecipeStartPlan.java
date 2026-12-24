@@ -170,13 +170,13 @@ public final class RecipeStartPlan {
   public int selectionParallelLimit(String factoryThread) {
     source.requireServerThread();
     var definition = inputPreparedDefinition == null ? catalog.definition(recipe.id()) : inputPreparedDefinition;
-    if (definition == null || !definition.parallelized()) {
+    if (definition == null) {
       return 1;
     }
     // Raw factory searches can defer the choice of thread to the starter.
-    int limit = factoryThread == null
-        && source.owner() instanceof FactoryControllerBlockEntity ? Integer.MAX_VALUE : RecipePreparationHandlers
-            .parallelLimit(source, factoryThread);
+    int limit = factoryThread == null && source.owner() instanceof FactoryControllerBlockEntity ? (definition
+        .parallelized() ? Integer.MAX_VALUE : 1) : RecipePreparationHandlers
+            .parallelLimit(source, factoryThread, definition);
 
     return PatternProductionService.parallelLimit(source, definition, Math.min(limit, preparationLimit));
   }
@@ -390,7 +390,9 @@ public final class RecipeStartPlan {
             ResourceLocation.parse(recipe.id()),
             threadId,
             RecipePreparationEvents.Type.POST_CHECK,
-            Math.min(preparationLimit, RecipePreparationHandlers.parallelLimit(source, threadId)),
+            Math.min(
+                preparationLimit,
+                RecipePreparationHandlers.parallelLimit(source, threadId, catalog.definition(recipe.id()))),
             null);
       }
       int used = result.workUsed() + postChecks.advance(budget - result.workUsed());
@@ -732,7 +734,10 @@ public final class RecipeStartPlan {
     if (outputPreparation != null && !outputPreparation.matches(definition, upgrades, thread)) {
       throw new UpgradeRecipeCheckHandlers.StaleException();
     }
-    if (frozenStarts == null || !frozenStarts.matches(definition, upgrades, runCount, instances, thread)) {
+    int base = ticket.parallelBase(thread, upgrades);
+    if (frozenStarts == null
+        || frozenStarts.parallelBase != base
+        || !frozenStarts.matches(definition, upgrades, runCount, instances, thread)) {
       clearFrozenStarts();
       var starts = List.<PreparedRecipeStart>of();
       if (outputPreparation != null) {
@@ -741,7 +746,7 @@ public final class RecipeStartPlan {
       if (!starts.isEmpty() && starts.size() != runCount) {
         throw new IllegalStateException("Prepared output count differs from the startup batch");
       }
-      frozenStarts = new FrozenStarts(definition, upgrades, runCount, instances, thread, starts);
+      frozenStarts = new FrozenStarts(definition, upgrades, runCount, instances, thread, starts, base);
       clearPaidStartPlanning();
     }
     if (!frozenStarts.callbacksCurrent()) {
@@ -767,12 +772,14 @@ public final class RecipeStartPlan {
     private final MachineRecipe definition;
     private final UpgradeSnapshot upgrades;
     private final int runCount;
+    private final int parallelBase;
     private final int instances;
     private final String thread;
     private final List<PreparedRecipeStart> values = new ArrayList<>();
     private FrozenRecipeFactory.Preparation draft;
 
-    private FrozenStarts(MachineRecipe definition, UpgradeSnapshot upgrades, int runCount, int instances, String thread, List<PreparedRecipeStart> prepared) {
+    private FrozenStarts(MachineRecipe definition, UpgradeSnapshot upgrades, int runCount, int instances, String thread, List<PreparedRecipeStart> prepared, int parallelBase) {
+      this.parallelBase = parallelBase;
       this.definition = definition;
       this.upgrades = upgrades;
       this.runCount = runCount;
@@ -816,7 +823,8 @@ public final class RecipeStartPlan {
                 instances,
                 ticket.dynamicLengths(),
                 RecipeItemPreparation.context(ticket, recipeId, Optional.ofNullable(thread), instances),
-                ticket.componentSelectorBindings());
+                ticket.componentSelectorBindings(),
+                parallelBase);
             if (!draft.callbacksCurrent()) {
               throw new UpgradeRecipeCheckHandlers.StaleException();
             }

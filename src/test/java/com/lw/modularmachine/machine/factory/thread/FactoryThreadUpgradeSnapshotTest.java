@@ -44,6 +44,17 @@ class FactoryThreadUpgradeSnapshotTest {
         UpgradeSnapshot.identity(0));
     var upgraded = state.withUpgradeSnapshot(new UpgradeSnapshot(1, 8, 3, 2, 2, 1, 1, 1));
     assertEquals(8, upgraded.parallelLimit());
+    assertEquals(1, upgraded.parallelIntent());
+    var edited = upgraded.withParallelLimit(7, upgraded.upgradeRevision());
+    assertEquals(7, edited.parallelIntent());
+    assertEquals(8, edited.parallelLimit());
+    assertEquals(upgraded.upgradeSnapshot(), edited.upgradeSnapshot());
+    assertEquals(edited, edited.withUpgradeSnapshot(upgraded.upgradeSnapshot()));
+    var removed = edited.withUpgradeSnapshot(UpgradeSnapshot.identity(2), false);
+    assertEquals(7, removed.parallelIntent());
+    assertEquals(1, removed.parallelLimit());
+    assertEquals(removed, FactoryThreadStateCodec.read(FactoryThreadStateCodec.write(List.of(removed))).getFirst());
+    assertThrows(IllegalArgumentException.class, () -> removed.withUpgradeSnapshot(UpgradeSnapshot.identity(2)));
     assertEquals(3, upgraded.upgradeSnapshot().speedNumerator());
     var restored = FactoryThreadStateCodec.read(FactoryThreadStateCodec.write(List.of(upgraded))).get(0);
     assertEquals(upgraded.upgradeSnapshot(), restored.upgradeSnapshot());
@@ -87,10 +98,12 @@ class FactoryThreadUpgradeSnapshotTest {
           FactoryThreadState.Reason.NONE,
           1,
           source);
-      var changed = thread.withParallelLimit(7, 2);
+      var changed = thread.withParallelLimit(7, thread.upgradeRevision());
+      assertEquals(7, changed.parallelIntent());
       var restored = FactoryThreadStateCodec.read(FactoryThreadStateCodec.write(List.of(changed))).getFirst()
           .upgradeSnapshot();
-      assertEquals(7, restored.parallelLimit());
+      assertEquals(1, restored.parallelLimit());
+      assertEquals(source, restored);
       assertEquals("0.33", restored.energy().toString());
       var product = UpgradeSnapshot.compose(List.of(restored.withRevision(3), triple));
       assertEquals(List.of(add, add), product.recipeModifiers());

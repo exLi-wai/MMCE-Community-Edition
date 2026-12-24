@@ -200,13 +200,13 @@ public final class RecipeResourceExecutionRegistry {
    */
   public static void validateDefinition(ResourceLocation recipeId, RecipeResources resources, HolderLookup.Provider registries) {
     Objects.requireNonNull(registries, "registries");
+    var bindings = snapshot();
+    requireSupported(resources, bindings);
     try {
-      var bindings = snapshot();
-      requireSupported(resources, bindings);
       for (var binding : bindings) {
         validateDefinition(binding, resources, registries);
       }
-    } catch (RuntimeException invalid) {
+    } catch (IllegalArgumentException | ArithmeticException invalid) {
       throw new IllegalArgumentException(recipeId + ": Invalid recipe resource: " + invalid.getMessage(), invalid);
     }
   }

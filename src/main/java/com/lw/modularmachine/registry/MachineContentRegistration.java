@@ -15,7 +15,6 @@ import static com.lw.modularmachine.registry.MachineRegistries.PARALLEL_CONTROLL
 import static com.lw.modularmachine.registry.MachineRegistries.PORTS;
 import static com.lw.modularmachine.registry.MachineRegistries.SMART_INTERFACE;
 import static com.lw.modularmachine.registry.MachineRegistries.UPGRADE_BUSES;
-import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.block.MMBaseBlock;
 import com.lw.modularmachine.block.RecipeResourceHatchBlock;
 import com.lw.modularmachine.block.ae2.NetworkPortBlock;
@@ -38,12 +37,10 @@ import com.lw.modularmachine.item.ae2.PatternProviderBlockItem;
 import com.lw.modularmachine.item.controller.ControllerBlockItem;
 import com.lw.modularmachine.item.controller.DedicatedControllerItem;
 import com.lw.modularmachine.item.controller.MachineControllerItem;
-import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
 import com.lw.modularmachine.machine.component.EmberHatchTier;
-import com.lw.modularmachine.machine.component.HatchTier;
+import com.lw.modularmachine.machine.component.PortBlockVariants;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
-import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
 import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
 import com.lw.modularmachine.util.Mods;
@@ -226,35 +223,21 @@ final class MachineContentRegistration {
 
   private static void registerResourcePorts() {
     for (PortKind kind : PortKind.values()) {
-      if (kind.resource() == ResourceType.CHEMICAL && !ChemicalPlatform.available()) {
-        continue;
-      }
-      for (HatchTier tier : HatchTier.forResource(kind.resource())) {
-        String id = kind.path() + "_" + tier.name();
+      PortBlockVariants.forKind(kind).tiers().forEach((tier, location) -> {
+        String id = location.getPath();
         variant(PORTS, id, block(id, 3F, p -> new MachinePortBlock(p, kind, tier)));
-      }
+      });
     }
   }
 
   private static void registerNetworkPorts() {
-    if (MachineNetworkPlatform.available()) {
-      for (PortKind kind : new PortKind[]{
-              PortKind.ITEM_INPUT,
-              PortKind.ITEM_OUTPUT,
-              PortKind.FLUID_INPUT,
-              PortKind.FLUID_OUTPUT,
-              PortKind.CHEMICAL_INPUT,
-              PortKind.CHEMICAL_OUTPUT
-      }) {
-        if (kind.resource() == ResourceType.CHEMICAL && !MachineNetworkPlatform.chemicalAvailable()) {
-          continue;
-        }
-        String direction = kind.isInput() ? "input" : "output";
-        String id = "me_" + kind.resource().name().toLowerCase(Locale.ROOT) + "_" + direction + "_bus";
+    for (PortKind kind : PortKind.values()) {
+      PortBlockVariants.forKind(kind).network().ifPresent(location -> {
+        String id = location.getPath();
         var port = block(id, 3F, p -> new NetworkPortBlock(p, kind));
         NETWORK_PORTS.put(id, port);
         item(port, NetworkPortBlockItem::new);
-      }
+      });
     }
   }
 

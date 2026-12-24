@@ -21,8 +21,7 @@ class FactoryThreadStateCodecTest {
     var saved = FactoryThreadStateCodec.write(rows);
     var restored = FactoryThreadStateCodec.read(saved);
     assertEquals(rows, restored);
-    Assertions
-        .assertSame(restored.getFirst().upgradeSnapshot(), restored.getLast().upgradeSnapshot());
+    Assertions.assertSame(restored.getFirst().upgradeSnapshot(), restored.getLast().upgradeSnapshot());
     var last = saved.getCompound(2);
     for (int bad : new int[]{-1, 1, 2, 3}) {
       last.putInt(FactoryThreadStateCodec.REFERENCE, bad);
@@ -31,6 +30,31 @@ class FactoryThreadStateCodecTest {
     last.putInt(FactoryThreadStateCodec.REFERENCE, 0);
     last.putLong("upgrade_revision", 1);
     assertThrows(IllegalArgumentException.class, () -> FactoryThreadStateCodec.read(saved));
+  }
+
+  @Test
+  void sharesInstalledEffectsWithoutSharingTheEditableIntent() {
+    var machine = ResourceLocation.parse("test:factory");
+    var snapshot = new UpgradeSnapshot(3, 4, 1, 1, 1, 1, 1, 1);
+    var rows = IntStream.of(1, 7)
+        .mapToObj(
+            value -> new FactoryThreadPreset.Thread("edit_" + value, null, true, 0, value).instantiate(machine)
+                .withUpgradeSnapshot(snapshot))
+        .toList();
+    var encoded = FactoryThreadStateCodec.write(rows);
+    var restored = FactoryThreadStateCodec.read(encoded);
+    assertEquals(rows, restored);
+    assertEquals(7, restored.getLast().parallelIntent());
+    assertEquals(4, restored.getLast().parallelLimit());
+    Assertions.assertSame(restored.getFirst().upgradeSnapshot(), restored.getLast().upgradeSnapshot());
+    encoded.getCompound(1).putInt("parallel_intent", 0);
+    assertThrows(IllegalArgumentException.class, () -> FactoryThreadStateCodec.read(encoded));
+    encoded.getCompound(1).putInt("parallel_intent", 7);
+    encoded.getCompound(1).putInt("parallel_limit", 5);
+    assertThrows(IllegalArgumentException.class, () -> FactoryThreadStateCodec.read(encoded));
+    encoded.getCompound(1).putInt("parallel_limit", 4);
+    encoded.getCompound(1).putBoolean("upgrade_active", false);
+    assertThrows(IllegalArgumentException.class, () -> FactoryThreadStateCodec.read(encoded));
   }
 
   @Test
@@ -49,6 +73,25 @@ class FactoryThreadStateCodecTest {
         new UpgradeSnapshot(4, 2, 1, 1, 1, 1, 1, 1));
 
     assertEquals(List.of(thread), FactoryThreadStateCodec.read(FactoryThreadStateCodec.write(List.of(thread))));
+  }
+
+  @Test
+  void rejectsNonStringLocksAndPreservesOversizedLocksUntilExplicitUnlock() {
+    var machine = ResourceLocation.parse("test:factory");
+    var thread = new FactoryThreadPreset.Thread("main", null, true, 0, 1).instantiate(machine);
+    var saved = FactoryThreadStateCodec.write(List.of(thread));
+    assertEquals(thread, FactoryThreadStateCodec.read(saved).getFirst());
+    var row = saved.getCompound(0);
+    row.putInt("locked_recipe", 7);
+    assertThrows(IllegalArgumentException.class, () -> FactoryThreadStateCodec.read(saved));
+
+    var oversized = ResourceLocation.parse("r:" + "x".repeat(32766));
+    row.putString("locked_recipe", oversized.toString());
+    var restored = FactoryThreadStateCodec.read(saved).getFirst();
+    assertEquals(oversized, restored.lockedRecipe());
+    var unlocked = restored.withLockedRecipe(null);
+    Assertions.assertNull(unlocked.lockedRecipe());
+    assertEquals(List.of(unlocked), FactoryThreadStateCodec.read(FactoryThreadStateCodec.write(List.of(unlocked))));
   }
 
   @Test

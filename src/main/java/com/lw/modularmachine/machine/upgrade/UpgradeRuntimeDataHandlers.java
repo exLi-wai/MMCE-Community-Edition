@@ -79,6 +79,10 @@ public final class UpgradeRuntimeDataHandlers {
     HANDLERS.invalidate(id);
   }
 
+  static boolean hasJavaHandler(ResourceLocation id) {
+    return HANDLERS.find(id) != null;
+  }
+
   public static boolean isRegistered(ResourceLocation id) {
     return HANDLERS.find(id) != null || UpgradeScriptHandlers.runtimeData(id) != null;
   }

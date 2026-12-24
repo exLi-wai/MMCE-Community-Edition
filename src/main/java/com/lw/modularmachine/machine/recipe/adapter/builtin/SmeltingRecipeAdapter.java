@@ -5,6 +5,8 @@ import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.adapter.MachineRecipeAdapter;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterContext;
 import com.lw.modularmachine.machine.recipe.ingredient.RecipeItemIngredients;
+import com.lw.modularmachine.machine.recipe.RecipeRejections;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -27,49 +29,70 @@ public final class SmeltingRecipeAdapter implements MachineRecipeAdapter {
 
   @Override
   public List<MachineRecipeBuilder> adapt(RecipeAdapterContext context) {
+    return adaptSources(context).builders();
+  }
+
+  /**
+   * Internal result used to distinguish clean empty selection from rejected
+   * sources.
+   */
+  public record AdaptedSources(List<MachineRecipeBuilder> builders, boolean rejectedSource) {
+  }
+
+  public AdaptedSources adaptSources(RecipeAdapterContext context) {
     var result = new ArrayList<MachineRecipeBuilder>();
-    boolean allRecipes = context.settings().allRecipes();
+    boolean rejected = false;
+    var settings = context.settings();
     for (var source : context.sources()) {
-      if (source.value().getType() != RecipeType.SMELTING) {
-        if (!allRecipes) {
-          throw new IllegalArgumentException(source.id() + ": Source is not a furnace smelting recipe");
-        }
-        continue;
+      try {
+        adaptSource(context, source, settings.allRecipes(), result);
+      } catch (IllegalArgumentException | ArithmeticException invalid) {
+        rejected = true;
+        RecipeRejections
+            .warn("smelting import " + settings.id(), context.machine(), source.id(), "adapt", invalid.getMessage());
       }
-      if (source.value().getClass() != SmeltingRecipe.class) {
-        throw new IllegalArgumentException(source.id() + ": Custom smelting implementations require their own adapter");
-      }
-      var recipe = (SmeltingRecipe) source.value();
-      var ingredients = recipe.getIngredients();
-      if (ingredients.size() != 1) {
-        throw new IllegalArgumentException(
-            source.id() + ": Smelting adapter requires one ordinary item/tag ingredient");
-      }
-      var ingredient = ingredients.getFirst();
-      var candidates = new TreeMap<ResourceLocation, ItemStack>();
-      collect(ingredient, context, source.id(), candidates, Collections.newSetFromMap(new IdentityHashMap<>()), 0);
-      var output = recipe.getResultItem(context.registries());
-      if (output.isEmpty()) {
-        throw new IllegalArgumentException(source.id() + ": Smelting output must not be empty");
-      }
-      if (candidates.isEmpty()) {
-        continue;
-      }
-      MachineRecipeBuilder builder;
-      if (isSingleItem(ingredient)) {
-        // Preserve the IDs of imports that have always had one explicit item.
-        var only = candidates.firstEntry();
-        builder = context.builder(source.id(), only.getKey().toString(), recipe.getCookingTime())
-            .itemInputIgnoringComponents(only.getValue(), 1);
-      } else {
-        var matcher = RecipeItemIngredients.capture(ingredient).resolveTags(context.tags());
-        var alternatives = List.of(itemChoice(candidates.firstEntry().getValue()).withMatcher(matcher));
-        builder = context.builder(source.id(), "", recipe.getCookingTime())
-            .ingredientArrayInput(new IngredientArrayData.Group(alternatives, 1, false, ""));
-      }
-      result.add(builder.itemOutput(output.copyWithCount(1), output.getCount()));
     }
-    return List.copyOf(result);
+    return new AdaptedSources(List.copyOf(result), rejected);
+  }
+
+  private static void adaptSource(RecipeAdapterContext context, RecipeHolder<?> source, boolean allRecipes, List<MachineRecipeBuilder> result) {
+    if (source.value().getType() != RecipeType.SMELTING) {
+      if (!allRecipes) {
+        throw new IllegalArgumentException(source.id() + ": Source is not a furnace smelting recipe");
+      }
+      return;
+    }
+    if (source.value().getClass() != SmeltingRecipe.class) {
+      throw new IllegalArgumentException(source.id() + ": Custom smelting implementations require their own adapter");
+    }
+    var recipe = (SmeltingRecipe) source.value();
+    var ingredients = recipe.getIngredients();
+    if (ingredients.size() != 1) {
+      throw new IllegalArgumentException(source.id() + ": Smelting adapter requires one ordinary item/tag ingredient");
+    }
+    var ingredient = ingredients.getFirst();
+    var candidates = new TreeMap<ResourceLocation, ItemStack>();
+    collect(ingredient, context, source.id(), candidates, Collections.newSetFromMap(new IdentityHashMap<>()), 0);
+    var output = recipe.getResultItem(context.registries());
+    if (output.isEmpty()) {
+      throw new IllegalArgumentException(source.id() + ": Smelting output must not be empty");
+    }
+    if (candidates.isEmpty()) {
+      return;
+    }
+    MachineRecipeBuilder builder;
+    if (isSingleItem(ingredient)) {
+      // Preserve the IDs of imports that have always had one explicit item.
+      var only = candidates.firstEntry();
+      builder = context.builder(source.id(), only.getKey().toString(), recipe.getCookingTime())
+          .itemInputIgnoringComponents(only.getValue(), 1);
+    } else {
+      var matcher = RecipeItemIngredients.capture(ingredient).resolveTags(context.tags());
+      var alternatives = List.of(itemChoice(candidates.firstEntry().getValue()).withMatcher(matcher));
+      builder = context.builder(source.id(), "", recipe.getCookingTime())
+          .ingredientArrayInput(new IngredientArrayData.Group(alternatives, 1, false, ""));
+    }
+    result.add(builder.itemOutput(output.copyWithCount(1), output.getCount()));
   }
 
   private static boolean isSingleItem(Ingredient ingredient) {

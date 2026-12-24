@@ -36,9 +36,12 @@ public final class RecipeResourceBuilderDeclarations {
   }
 
   private static <D, T> RecipeResources.Entry<D> decodeType(RecipeResourceType<D> type, T declaration, DynamicOps<T> ops, HolderLookup.Provider registries) {
-    var fields = ops.getMap(declaration).getOrThrow();
-    requireFields(type, fields.entries().map(field -> ops.getStringValue(field.getFirst()).getOrThrow()).toList());
-    var parsed = capture(type, type.nativeCodec().decode(ops, fields).getOrThrow());
+    var fields = ops.getMap(declaration).getOrThrow(IllegalArgumentException::new);
+    requireFields(
+        type,
+        fields.entries().map(field -> ops.getStringValue(field.getFirst()).getOrThrow(IllegalArgumentException::new))
+            .toList());
+    var parsed = capture(type, type.nativeCodec().decode(ops, fields).getOrThrow(IllegalArgumentException::new));
     return snapshot(parsed, registries);
   }
 
@@ -61,10 +64,14 @@ public final class RecipeResourceBuilderDeclarations {
     var type = entry.type();
     capture(type, entry.data());
     var ops = Objects.requireNonNull(registries, "registries").createSerializationContext(NbtOps.INSTANCE);
-    var declaration = (CompoundTag) type.nativeCodec().codec().encodeStart(ops, entry.data()).getOrThrow();
+    var declaration = (CompoundTag) type.nativeCodec().codec().encodeStart(ops, entry.data())
+        .getOrThrow(IllegalArgumentException::new);
     requireFields(type, declaration.getAllKeys());
-    var restored = capture(type, type.nativeCodec().codec().parse(ops, declaration.copy()).getOrThrow());
-    var normalized = (CompoundTag) type.nativeCodec().codec().encodeStart(ops, restored.data()).getOrThrow();
+    var restored = capture(
+        type,
+        type.nativeCodec().codec().parse(ops, declaration.copy()).getOrThrow(IllegalArgumentException::new));
+    var normalized = (CompoundTag) type.nativeCodec().codec().encodeStart(ops, restored.data())
+        .getOrThrow(IllegalArgumentException::new);
     requireFields(type, normalized.getAllKeys());
     if (!declaration.equals(normalized)) {
       throw new IllegalArgumentException("Lossy resource declaration codec: " + type.id());

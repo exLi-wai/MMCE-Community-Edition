@@ -14,6 +14,7 @@ import com.lw.modularmachine.machine.recipe.execution.RecipeItemPayments;
 import com.lw.modularmachine.machine.recipe.execution.RepeatedAllocationFailureDiagnostics;
 import com.lw.modularmachine.machine.recipe.execution.FactoryRecipeStarter;
 import com.lw.modularmachine.machine.recipe.execution.FactoryParallelStarter;
+import com.lw.modularmachine.machine.recipe.RecipeCatalogRequest;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchInvalidation;
@@ -38,6 +39,7 @@ public final class FactorySearchCoordinator {
   private final Host host;
   private record Attempt(RecipeSearch search, long inputRevision, long wakeRevision) {
   }
+  private final Map<String, RecipeCatalogRequest> catalogRequests = new HashMap<>();
   private final Map<String, Attempt> searches = new HashMap<>();
   private final Map<String, RecipeSearch.LockedRestart> lockedRestarts = new HashMap<>();
   private final Map<String, RecipeSearch.IndexContinuation> indexContinuations = new HashMap<>();
@@ -62,10 +64,7 @@ public final class FactorySearchCoordinator {
     long gameTime();
     boolean hasRuns(String threadId);
     boolean startAllowed(String threadId);
-    RecipeSearch beginSearch(String threadId, RecipeCatalog catalog, Set<String> allowed, RecipeSearch.LockedRestart restart);
-    default RecipeSearch beginSearch(String threadId, RecipeCatalog catalog, Set<String> allowed, RecipeSearch.LockedRestart restart, RecipeSearch.IndexContinuation continuation) {
-      return beginSearch(threadId, catalog, allowed, restart);
-    }
+    RecipeSearch beginSearch(String threadId, RecipeCatalog catalog, Set<String> allowed, RecipeSearch.LockedRestart restart, RecipeSearch.IndexContinuation continuation, RecipeCatalogRequest request);
     int parallelLimit(String threadId);
     int maximumUpgradeRuns();
     MachineRecipe definitionForStart(RecipeStartPlan plan);
@@ -142,14 +141,20 @@ public final class FactorySearchCoordinator {
 
   private void advanceThread(String threadId, RecipeCatalog catalog, long now, ControllerMetrics metrics, long serverTick, long deadline) {
     var thread = threadConfiguration.scheduler().channel(threadId);
-    if (thread == null || retries.waiting(threadId, now)) {
+    if (thread == null) {
+      releaseCatalog(threadId);
+      return;
+    }
+    if (retries.waiting(threadId, now)) {
       return;
     }
     if (!thread.enabled() || thread.state() == FactoryThreadState.State.INVALID || host.hasRuns(threadId)) {
+      releaseCatalog(threadId);
       retries.park(threadId);
       return;
     }
     if (!host.startAllowed(thread.threadId())) {
+      releaseCatalog(threadId);
       retries.park(threadId);
       threadConfiguration.updateThreadState(
           thread.threadId(),
@@ -207,12 +212,23 @@ public final class FactorySearchCoordinator {
           metrics.recordSearch(System.nanoTime() - started, serverTick);
           return;
         }
+        var request = catalogRequests.computeIfAbsent(threadId, ignored -> new RecipeCatalogRequest());
         search = host.beginSearch(
             thread.threadId(),
             catalog,
             allowed,
             lockedRestarts.remove(thread.threadId()),
-            indexContinuations.remove(thread.threadId()));
+            indexContinuations.remove(thread.threadId()),
+            request);
+        if (openingThread != null && request.preparing()) {
+          retries.reset(threadId);
+          metrics.recordSearch(System.nanoTime() - started, serverTick);
+          threadConfiguration
+              .updateThreadState(threadId, FactoryThreadState.State.WAITING, FactoryThreadState.Reason.SEARCH_BUDGET);
+          return;
+        }
+        request.close();
+        catalogRequests.remove(threadId, request);
         if (openingThread == null) {
           // An external invalidation arrived before the attempt could be indexed.
           if (search != null) {
@@ -222,6 +238,7 @@ public final class FactorySearchCoordinator {
           return;
         }
       } catch (RuntimeException failure) {
+        releaseCatalog(threadId);
         missingInputs.remove(threadId);
         metrics.recordSearch(System.nanoTime() - started, serverTick);
         if (!(failure instanceof UpgradeRecipeCheckHandlers.FailedException)) {
@@ -515,6 +532,8 @@ public final class FactorySearchCoordinator {
     openingThread = null;
     searches.values().forEach(attempt -> attempt.search().close());
     searches.clear();
+    catalogRequests.values().forEach(RecipeCatalogRequest::close);
+    catalogRequests.clear();
     lockedRestarts.clear();
     indexContinuations.clear();
     missingInputs.clear();
@@ -542,7 +561,15 @@ public final class FactorySearchCoordinator {
     retries.reset(threadId);
   }
 
+  private void releaseCatalog(String threadId) {
+    var request = catalogRequests.remove(threadId);
+    if (request != null) {
+      request.close();
+    }
+  }
+
   private void clearThread(String threadId) {
+    releaseCatalog(threadId);
     var removed = searches.remove(threadId);
     if (removed != null) {
       removed.search().close();
@@ -595,6 +622,12 @@ public final class FactorySearchCoordinator {
     retries.wake();
     allocationFailureDiagnostics.clear();
     signalChange();
+  }
+
+  public void wakeScriptChecks() {
+    if (searchCatalog != null && searchCatalog.requiresScriptData(null)) {
+      wakeRetries();
+    }
   }
 
   public void wakeRetries(ResourcePortHost port) {

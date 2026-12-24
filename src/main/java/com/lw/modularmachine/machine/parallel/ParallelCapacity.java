@@ -3,6 +3,7 @@ package com.lw.modularmachine.machine.parallel;
 import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,6 +56,38 @@ public final class ParallelCapacity {
 
       return sources.stream().allMatch(source -> source.current(level));
     }
+  }
+
+  /** Remaining shared hardware and machine ceiling for one new logical batch. */
+  public record Allowance(int extraHardware, int maximum) {
+    public static final Allowance SINGLE = new Allowance(0, 1);
+    public static final Allowance UNAVAILABLE = new Allowance(0, 0);
+
+    public Allowance {
+      if (extraHardware < 0 || maximum < 0) {
+        throw new IllegalArgumentException("Invalid parallel allowance");
+      }
+    }
+
+    public int limit(int base, int threadCeiling) {
+      return Math.min(threadCeiling, limit(base));
+    }
+
+    public int limit(int base) {
+      return base <= 0 ? 0 : (int) Math.min(maximum, (long) base + extraHardware);
+    }
+  }
+
+  public static Allowance remaining(MachineDefinition definition, int hardware, long usedHardware, long usedExtra) {
+    if (!definition.parallelizable()) {
+      return Allowance.SINGLE;
+    }
+    // A factory's other paid batches consume extras, never its independent
+    // business threads' first instance. Use each run's frozen base for hardware.
+    int available = (int) Math.max(0L, hardware - 1L - usedHardware);
+    int maximum = (int) Math.max(1L, definition.maxParallelism() - usedExtra);
+
+    return new Allowance(available, maximum);
   }
 
   private ParallelCapacity() {

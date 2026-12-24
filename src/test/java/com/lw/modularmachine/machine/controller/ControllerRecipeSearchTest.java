@@ -9,6 +9,7 @@ import com.lw.modularmachine.machine.appearance.ControllerAppearanceState;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.controller.lifecycle.MachineComponentManager;
 import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
+import com.lw.modularmachine.machine.recipe.RecipeCatalogRequest;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
@@ -75,7 +76,7 @@ class ControllerRecipeSearchTest {
   private static ControllerRecipeSearch unavailableSearch(Supplier<RecipeCatalog> catalogs) {
     return new ControllerRecipeSearch(new ControllerRecipeSearch.Host() {
       @Override
-      public RecipeCatalog catalog() {
+      public RecipeCatalog catalog(RecipeCatalogRequest request) {
         return catalogs.get();
       }
 

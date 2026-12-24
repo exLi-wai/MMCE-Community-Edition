@@ -42,6 +42,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class FactoryOutputPlanningGameTests {
   private static final String THREAD = "output_thread";
   private static final ResourceLocation MACHINE = id("test_factory_output_planning");
+  // Eight runs can need hundreds of one-unit slices to detect a blocked tank.
+  private static final int PARALLEL_PLAN_TICKS = 600;
   private static int savedBudget = -1;
 
   private static final class Fixture {
@@ -415,16 +417,19 @@ public final class FactoryOutputPlanningGameTests {
     });
   }
 
-  @GameTest(template = "empty16", batch = "factory_batch_output_budget", timeoutTicks = 800)
+  @GameTest(template = "empty16", batch = "factory_batch_output_budget", timeoutTicks = 2 * PARALLEL_PLAN_TICKS + 300)
   public static void parallel_output_claims_share_the_layout_budget_and_resume_after_blockage(GameTestHelper helper) {
     var fixture = build(helper);
     after(helper, () -> {
       confirm(helper, fixture.factory);
       int copies = 8;
+      var row = fixture.factory.scheduler().requireChannel(THREAD);
+      fixture.factory.threadConfiguration().replaceThreads(
+          List.of(row.withUpgradeSnapshot(new UpgradeSnapshot(row.upgradeRevision() + 1, copies, 1, 1, 1, 1, 1, 1))));
       var thread = fixture.factory.scheduler().requireChannel(THREAD);
       helper.assertTrue(
           fixture.factory.threadConfiguration()
-              .update(THREAD, thread.revision(), Change.parallelLimit(copies, thread.upgradeRevision() + 1)),
+              .update(THREAD, thread.revision(), Change.parallelLimit(copies, thread.upgradeRevision())),
           "Could not configure eight factory instances");
       savedBudget = MachineConfig.FACTORY_OUTPUT_WORK.get();
       MachineConfig.FACTORY_OUTPUT_WORK.set(1);
@@ -442,21 +447,30 @@ public final class FactoryOutputPlanningGameTests {
                         && fixture.factory.runSet(THREAD).runs().size() == copies
                         && countIron(fixture) == 0,
                     "Eight paid item/fluid rows reached a blocked tank before the twelve one-work slices elapsed");
-                until(helper, 150, () -> reason(fixture) == FactoryThreadState.Reason.OUTPUT_BLOCKED, () -> {
-                  setFluid(fixture.fluid.resources(), FluidStack.EMPTY);
-                  until(helper, 150, () -> fixture.factory.runSet(THREAD).runs().isEmpty(), () -> {
-                    helper.assertTrue(
-                        countIron(fixture) == copies
-                            && fixture.fluid.resources().fluidTank().getFluidAmount() == copies * 40
-                            && fixture.input.resources().inventory().getStackInSlot(0).isEmpty(),
-                        "Budgeted output lost or duplicated frozen products");
-                    cleanup(helper.getLevel());
-                    helper.succeed();
-                  });
-                });
+                until(
+                    helper,
+                    PARALLEL_PLAN_TICKS,
+                    () -> reason(fixture) == FactoryThreadState.Reason.OUTPUT_BLOCKED,
+                    () -> resumeBlockedBatch(helper, fixture, copies));
               });
             });
       });
+    });
+  }
+
+  private static void resumeBlockedBatch(GameTestHelper helper, Fixture fixture, int copies) {
+    helper.assertTrue(
+        fixture.factory.runSet(THREAD).runs().size() == copies && countIron(fixture) == 0,
+        "Blocked fluid output released a paid run or committed a partial item output");
+    setFluid(fixture.fluid.resources(), FluidStack.EMPTY);
+    until(helper, PARALLEL_PLAN_TICKS, () -> fixture.factory.runSet(THREAD).runs().isEmpty(), () -> {
+      helper.assertTrue(
+          countIron(fixture) == copies
+              && fixture.fluid.resources().fluidTank().getFluidAmount() == copies * 40
+              && fixture.input.resources().inventory().getStackInSlot(0).isEmpty(),
+          "Budgeted output lost or duplicated frozen products");
+      cleanup(helper.getLevel());
+      helper.succeed();
     });
   }
 
@@ -475,7 +489,7 @@ public final class FactoryOutputPlanningGameTests {
           var thread = fixture.factory.scheduler().channel(THREAD);
           helper.assertTrue(
               fixture.factory.threadConfiguration()
-                  .update(THREAD, thread.revision(), Change.parallelLimit(1, thread.upgradeRevision() + 1)),
+                  .update(THREAD, thread.revision(), Change.parallelLimit(1, thread.upgradeRevision())),
               "Could not set single-run factory throughput for seamless completion test");
           fixture.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
           until(helper, 100, () -> {
@@ -579,7 +593,7 @@ public final class FactoryOutputPlanningGameTests {
     var thread = fixture.factory.scheduler().channels().getFirst();
     helper.assertTrue(
         fixture.factory.threadConfiguration()
-            .update(THREAD, thread.revision(), Change.parallelLimit(1, thread.upgradeRevision() + 1)),
+            .update(THREAD, thread.revision(), Change.parallelLimit(1, thread.upgradeRevision())),
         "Could not switch the same output engine to a single run");
     fixture.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
     until(helper, 100, () -> {

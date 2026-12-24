@@ -72,20 +72,21 @@ class KubeJSAdapterPreparationTest {
 
   @Test
   void perTickAndTriggeredOverflowRejectWithoutPublishingADeclaration() {
-    var perTick = new KubeJSRecipeAdapterRegistration(RegistryAccess.EMPTY);
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> perTick.create("test:machine", "minecraft:furnace").addChemicalPerTickOutput("test:chemical", 1)
-            .setIgnoreOutputCheck(true));
-    perTick.seal();
-    assertThrows(IllegalStateException.class, perTick::snapshot);
+    var owner = new KubeJSRecipeAdapterRegistration(RegistryAccess.EMPTY);
+    owner.create("test:machine", "minecraft:furnace").setImportId("before").build();
+    var perTick = owner.create("test:machine", "minecraft:furnace").addChemicalPerTickOutput("test:chemical", 1)
+        .setIgnoreOutputCheck(true);
+    perTick.setImportId("bad_tick").build();
+    assertThrows(IllegalStateException.class, perTick::build);
+    owner.create("test:machine", "minecraft:furnace").setImportId("bad_trigger").addChemicalOutput("test:chemical", 1)
+        .setIgnoreOutputCheck(true).setTriggerTime(2).build();
+    owner.create("test:machine", "minecraft:furnace").setImportId("after").build();
+    owner.seal();
 
-    var triggered = new KubeJSRecipeAdapterRegistration(RegistryAccess.EMPTY);
-    var builder = triggered.create("test:machine", "minecraft:furnace").addChemicalOutput("test:chemical", 1)
-        .setIgnoreOutputCheck(true).setTriggerTime(2);
-    assertThrows(IllegalArgumentException.class, builder::build);
-    triggered.seal();
-    assertThrows(IllegalStateException.class, triggered::snapshot);
+    assertEquals(
+        List.of("before", "after"),
+        owner.snapshot().get(ResourceLocation.parse("test:machine")).stream().map(settings -> settings.id()).toList());
+    assertThrows(IllegalStateException.class, () -> owner.create("test:machine", "minecraft:furnace"));
   }
 
   @Test
@@ -96,11 +97,9 @@ class KubeJSAdapterPreparationTest {
       var owner = new KubeJSRecipeAdapterRegistration(RegistryAccess.EMPTY);
       var builder = owner.create("test:machine", "minecraft:furnace").addChemicalOutput("test:chemical", 10);
       context.addToScope(scope, "adapter", builder);
-      assertThrows(
-          RuntimeException.class,
-          () -> context.evaluateString(scope, "adapter.setChance('" + invalid + "')", "adapter-precision", 1, null));
+      context.evaluateString(scope, "adapter.setChance('" + invalid + "').build()", "adapter-precision", 1, null);
       owner.seal();
-      assertThrows(IllegalStateException.class, owner::snapshot);
+      assertTrue(owner.snapshot().isEmpty(), invalid);
     }
     var primer = KubeJSIngredientArrayBuilder.newBuilder().addIngredient("test:gas", 1);
     context.addToScope(scope, "group", primer);

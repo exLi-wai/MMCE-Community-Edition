@@ -1,6 +1,8 @@
 package com.lw.modularmachine.integration.kubejs.machine;
 
 import com.lw.modularmachine.integration.kubejs.KubeJSRegistrationIds;
+import com.lw.modularmachine.machine.recipe.RecipeRejections;
+import com.lw.modularmachine.machine.controller.MachineEventPublisher;
 import dev.latvian.mods.rhino.util.HideFromJS;
 import com.lw.modularmachine.api.controller.MachineEvents;
 import com.lw.modularmachine.util.callback.ServerCallbackRegistry;
@@ -23,12 +25,11 @@ public final class KubeJSMachineEventRegistration implements KubeEvent {
       MachineEvents.ScriptAction action) {
   }
 
-  private static List<ResourceLocation> installed = List.of();
+  private static List<Runnable> installed = List.of();
   private final Map<ResourceLocation, Handler> handlers = new LinkedHashMap<>();
   private final Set<ResourceLocation> identifiers = new LinkedHashSet<>();
   private final Thread owner = Thread.currentThread();
   private boolean open = true;
-  private boolean valid = true;
 
   public void onStructureFormed(String id, String machine, MachineEvents.Listener listener) {
     add(id, machine, MachineEvents.Type.STRUCTURE_FORMED, listener, null);
@@ -74,12 +75,14 @@ public final class KubeJSMachineEventRegistration implements KubeEvent {
     requireOpen();
     var id = KubeJSRegistrationIds.parse(text);
     var machine = machineText == null ? null : ResourceLocation.tryParse(machineText);
-    if (id == null
-        || machine == null
-        || (listener == null) == (action == null)
-        || !KubeJSRegistrationIds.claim(identifiers, id)) {
-      valid = false;
-      throw new IllegalArgumentException("Invalid MMEvents server registration");
+    if (id == null || machine == null || machine.getPath().isEmpty() || (listener == null) == (action == null)) {
+      RecipeRejections
+          .warn("MMEvents", machineText, text, "register " + type, "Invalid handler ID, machine or callback");
+      return;
+    }
+    if (!KubeJSRegistrationIds.claim(identifiers, id)) {
+      RecipeRejections.warn("MMEvents", machine, id, "register " + type, "Duplicate handler ID");
+      return;
     }
     handlers.put(id, new Handler(id, machine, type, listener, action));
   }
@@ -95,41 +98,36 @@ public final class KubeJSMachineEventRegistration implements KubeEvent {
     open = false;
   }
 
-  public boolean valid() {
-    return valid;
-  }
-
   public List<Handler> snapshot() {
     if (open) {
       throw new IllegalStateException("MMEvents registration must be sealed");
     }
-    return valid ? List.copyOf(handlers.values()) : List.of();
+    return List.copyOf(handlers.values());
   }
 
   public static void install(List<Handler> next) {
     ServerCallbackRegistry.requireServer();
-    installed.forEach(MachineEvents::remove);
+    installed.forEach(Runnable::run);
     installed = List.of();
-    var identifiers = new ArrayList<ResourceLocation>();
+    var removals = new ArrayList<Runnable>();
     try {
       for (var handler : next) {
-        if (handler.listener() != null) {
-          MachineEvents.register(handler.id(), Set.of(handler.type()), context -> {
-            if (context.machine().equals(handler.machine())) {
-              handler.listener().onEvent(context);
-            }
-          });
+        var remove = MachineEventPublisher.installScriptHandler(
+            handler.id(),
+            handler.machine(),
+            handler.type(),
+            handler.listener(),
+            handler.action());
+        if (remove == null) {
+          RecipeRejections
+              .warn("MMEvents", handler.machine(), handler.id(), "install", "Handler ID already registered");
         } else {
-          MachineEvents.registerAction(
-              handler.id(),
-              Set.of(handler.type()),
-              context -> context.machine().equals(handler.machine()) ? handler.action().propose(context) : null);
+          removals.add(remove);
         }
-        identifiers.add(handler.id());
       }
-      installed = List.copyOf(identifiers);
+      installed = List.copyOf(removals);
     } catch (RuntimeException failure) {
-      identifiers.forEach(MachineEvents::remove);
+      removals.forEach(Runnable::run);
       throw failure;
     }
   }

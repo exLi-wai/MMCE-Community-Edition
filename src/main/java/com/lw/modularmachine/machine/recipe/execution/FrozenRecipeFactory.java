@@ -114,10 +114,11 @@ final class FrozenRecipeFactory {
         parallelInstances,
         dynamicLengths,
         callbackContext,
-        Map.of());
+        Map.of(),
+        upgrades.parallelLimit());
   }
 
-  static Preparation beginPrepare(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipePortSnapshot> ports, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances, Map<String, Integer> dynamicLengths, RecipeItemCallbacks.Context callbackContext, Map<String, String> componentSelectors) {
+  static Preparation beginPrepare(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipePortSnapshot> ports, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances, Map<String, Integer> dynamicLengths, RecipeItemCallbacks.Context callbackContext, Map<String, String> componentSelectors, int parallelBase) {
     if (!recipe.ingredientArrays().inputs().isEmpty()) {
       throw new IllegalArgumentException("Startup ingredient groups must be resolved before freezing a paid run");
     }
@@ -129,7 +130,7 @@ final class FrozenRecipeFactory {
     tag.putInt("schema", FrozenRecipeRunCodec.SCHEMA);
     tag.putInt("input_group", InputGroup.require(inputGroup));
     tag.putInt("parallel_instances", parallelInstances);
-    tag.putInt("parallel_base", upgrades.parallelLimit());
+    tag.putInt("parallel_base", parallelBase);
     tag.putUUID("run_id", runId);
     tag.putString("machine", recipe.machineId().toString());
     tag.putString("recipe", recipeId.toString());

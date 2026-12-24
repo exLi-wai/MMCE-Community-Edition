@@ -1,0 +1,13 @@
+{
+  "orientation": { "policy": "all_24" },
+  "parallelizable": false,
+  "parallel": { "internal": 0, "maximum": 2048 },
+  "factory": { "maximum_threads": 2 },
+  "parts": [
+    { "part_id": "input", "offset": [-1, 0, 1], "block": "item_input_bus" },
+    { "part_id": "output", "offset": [1, 0, 1], "block": "item_output_bus" },
+    { "part_id": "energy", "offset": [0, -1, 1], "block": "energy_input_hatch" },
+    { "part_id": "upgrade", "offset": [0, 0, 1], "block": "mmcece:upgrade_bus_normal" },
+    { "part_id": "parallel", "offset": [0, 1, 1], "block": ["mmcece:parallel_controller_normal", "minecraft:stone_bricks"] }
+  ]
+}

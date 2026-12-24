@@ -26,6 +26,7 @@ final class PreparedRecipeOutputs implements AutoCloseable {
   private final String thread;
   private final UpgradeSnapshot upgrades;
   private final boolean aggregate;
+  private final int parallelBase;
   private int instances;
   private final List<PreparedRecipeStart> starts = new ArrayList<>();
   private FrozenRecipeFactory.Preparation draft;
@@ -40,6 +41,7 @@ final class PreparedRecipeOutputs implements AutoCloseable {
     this.thread = thread;
     this.upgrades = Objects.requireNonNull(upgrades, "upgrades");
     this.instances = instances;
+    parallelBase = plan.source().parallelBase(thread, upgrades);
     aggregate = plan.source().owner() instanceof MachineControllerBlockEntity;
   }
 
@@ -84,7 +86,8 @@ final class PreparedRecipeOutputs implements AutoCloseable {
               aggregate ? instances : 1,
               source.dynamicLengths(),
               context,
-              source.componentSelectorBindings());
+              source.componentSelectorBindings(),
+              parallelBase);
           remainingBudget--;
         } else {
           remainingBudget -= draft.advance(remainingBudget);
@@ -181,7 +184,7 @@ final class PreparedRecipeOutputs implements AutoCloseable {
     }
     var current = ((FactoryControllerBlockEntity) plan.source().owner()).scheduler().channel(thread);
 
-    return current != null && upgrades.equals(current.upgradeSnapshot());
+    return current != null && current.parallelLimit() == parallelBase && upgrades.equals(current.upgradeSnapshot());
   }
 
   private boolean refreshOutputs() {

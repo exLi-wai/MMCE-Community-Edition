@@ -119,14 +119,8 @@ public final class GenericControllerDiscovery implements MachineComponent {
       if (pattern == null) {
         pattern = layout.join();
       }
-      if (capture == null) {
-        permit = AsyncStructureWork.acquireSnapshot();
-        if (permit == null) {
-          return null;
-        }
-        capture = new StructureSnapshot.Capture(
-            pattern,
-            IntStream.range(0, pattern.definition.parts().size()).toArray());
+      if (!beginCapture(pattern)) {
+        return null;
       }
       while (!capture.complete() && System.nanoTime() < deadline) {
         capture.advance(level, 256);
@@ -189,14 +183,46 @@ public final class GenericControllerDiscovery implements MachineComponent {
     return true;
   }
 
-  void next() {
-    candidateIndex++;
+  boolean beginCapture(CompiledStructure layout) {
+    if (capture != null) {
+      return true;
+    }
+    permit = AsyncStructureWork.acquireSnapshot();
+    if (permit == null) {
+      return false;
+    }
+    capture = new StructureSnapshot.Capture(layout, IntStream.range(0, layout.definition.parts().size()).toArray());
+    return true;
+  }
+
+  /**
+   * Formal verification shares the same permits and can displace an unfinished
+   * capture.
+   */
+  @Override
+  public void onContextInvalidated() {
+    pauseCapture();
+  }
+
+  @Override
+  public void onStructureFormed() {
+    clear();
+  }
+
+  public void pauseCapture() {
+    // Submitted matches own their permit until completion. Preserve the search
+    // position and preparation across a pending proof of the current selection.
     if (permit != null) {
       permit.close();
+      permit = null;
+      capture = null;
     }
-    permit = null;
+  }
+
+  void next() {
+    candidateIndex++;
+    pauseCapture();
     matching = null;
-    capture = null;
     layout = null;
     dynamicPreparation = null;
     dynamicMatcher = null;

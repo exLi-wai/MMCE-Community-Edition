@@ -259,7 +259,7 @@ public record MachineDefinition(
         && (alternatives.isEmpty()
             || alternatives.stream().anyMatch(
                 alternative -> !(alternative.block() instanceof ResourceSelectorBlock)
-                    && !(replacement && alternative.block() instanceof PortBlock)))) {
+                    && !(alternative.block() instanceof PortBlock)))) {
       throw new IllegalArgumentException("Selector requires a resource port, recipe hatch or pattern gateway");
     }
     String type = part.interfaceType();
@@ -483,6 +483,19 @@ public record MachineDefinition(
       return rule.port() != null
           || !interfaceType.isEmpty()
           || rule.alternatives().stream().anyMatch(alt -> alt.block() instanceof PortBlock);
+    }
+
+    public boolean acceptsPort(PortKind kind) {
+      return rule.port() == kind
+          || rule.alternatives().stream()
+              .anyMatch(alt -> alt.block() instanceof PortBlock block && block.kind() == kind);
+    }
+
+    boolean requiresPort(PortKind kind) {
+      return rule.port() == kind
+          || !rule.alternatives().isEmpty()
+              && rule.alternatives().stream()
+                  .allMatch(alt -> alt.block() instanceof PortBlock block && block.kind() == kind);
     }
 
     /**

@@ -65,14 +65,15 @@ class FunctionalReplacementTest {
 
   private static StructureRoles resolve(CompiledStructure pattern, StructureRoles previous, Block first, Block second) {
     BlockState[] states = {first.defaultBlockState(), second.defaultBlockState()};
-    var reference = pattern.modifierPlan().referenceSnapshot(index -> states[index]);
+    var reference = pattern.modifierPlan()
+        .referenceSnapshot(pattern, previous, index -> states[index], ignored -> false);
     assertEquals(VerificationFailure.NONE, reference.failure());
     for (int index = 0; index < states.length; index++) {
       assertTrue(
           pattern.matchSnapshot(index, states[index], CheckResult.MATCH) == CheckResult.MATCH
               || pattern.modifierPlan().allows(index, reference));
     }
-    return previous.resolve(reference);
+    return reference.roles;
   }
 
   @Test
@@ -94,22 +95,36 @@ class FunctionalReplacementTest {
   }
 
   @Test
-  void aliasesMustBeTheOnlyCandidateEvenBeforeRegistryCapture() {
+  void mixedAliasesCompileAsOrdinaryReplacementBlocksAndSingleAliasesStayTyped() {
     var id = ResourceLocation.parse("test:roles");
     var json = JsonParser.parseString("""
         {"parts":[{"part_id":"slot","offset":[1,0,0],"block":"test:shell"}],
          "structure_modifiers":[{"id":"input","parts":[{"part_id":"slot",
-           "block":["item_input","mmcece:laser_input_hatch"],"selector":"feed"}],"modifiers":[]}]}
+           "block":["item_input","test:candidate"]}],"modifiers":[]}]}
         """).getAsJsonObject();
-    var error = assertThrows(JsonParseException.class, () -> MachineDefinitionParser.blockReferences(Map.of(id, json)));
-    assertTrue(error.getMessage().contains("$.structure_modifiers[0].parts[0].block[0]"), error.getMessage());
-    assertTrue(error.getMessage().contains("item_input"));
-    var snapshot = new StateOrientationAdapters.RegistrySnapshot(BLOCKS);
+    var normal = ResourceLocation.parse("mmcece:item_input_bus_normal");
+    var blocks = new HashMap<>(BLOCKS);
+    blocks.put(normal, new StateOrientationAdapters.BlockSnapshot(normal, Blocks.COPPER_BLOCK, Map.of()));
+    var snapshot = new StateOrientationAdapters.RegistrySnapshot(blocks);
+    var rule = MachineDefinitionParser.parse(id, json, snapshot).structureModifiers().getFirst().conditions().getFirst()
+        .rule();
+    assertNull(rule.port());
+    assertEquals(
+        List.of(Blocks.COPPER_BLOCK, candidate),
+        rule.alternatives().stream().map(alt -> alt.block()).toList());
+    assertTrue(rule.matches(Blocks.COPPER_BLOCK.defaultBlockState()));
+    assertFalse(rule.matches(Blocks.STONE.defaultBlockState()));
     var slot = json.getAsJsonArray("structure_modifiers").get(0).getAsJsonObject().getAsJsonArray("parts").get(0)
         .getAsJsonObject();
     slot.add("block", JsonParser.parseString("[\"test:candidate\",\"ITEM_INPUT_BUS\"]"));
-    var reversed = assertThrows(JsonParseException.class, () -> MachineDefinitionParser.parse(id, json, snapshot));
-    assertTrue(reversed.getMessage().contains("$.structure_modifiers[0].parts[0].block[1]"), reversed.getMessage());
+    var reversed = MachineDefinitionParser.parse(id, json, snapshot).structureModifiers().getFirst().conditions()
+        .getFirst().rule();
+    assertEquals(
+        List.of(candidate, Blocks.COPPER_BLOCK),
+        reversed.alternatives().stream().map(alt -> alt.block()).toList());
+    slot.add("block", JsonParser.parseString("[\"item_input\",42]"));
+    var error = assertThrows(JsonParseException.class, () -> MachineDefinitionParser.blockReferences(Map.of(id, json)));
+    assertTrue(error.getMessage().contains("$.structure_modifiers[0].parts[0].block[1]"), error.getMessage());
     slot.add("block", JsonParser.parseString("[\"item_input\"]"));
     var pattern = new CompiledStructure(
         MachineDefinitionParser.parse(id, json, snapshot),
@@ -145,8 +160,9 @@ class FunctionalReplacementTest {
     var definition = MachineDefinitionParser
         .parse(ResourceLocation.parse("test:budget"), json, new StateOrientationAdapters.RegistrySnapshot(BLOCKS));
     var pattern = new CompiledStructure(definition, BlockPos.ZERO, MachineOrientation.IDENTITY);
-    var proof = pattern.modifierPlan().referenceSnapshot(index -> Blocks.STONE.defaultBlockState());
-    var positions = new StructureRoles(pattern).resolve(proof).indexedCandidates(candidate);
+    var proof = pattern.modifierPlan()
+        .referenceSnapshot(pattern, null, index -> Blocks.STONE.defaultBlockState(), ignored -> false);
+    var positions = proof.roles.indexedCandidates(candidate);
     for (int i = 0; i < inactive; i++) {
       assertTrue(positions.hasNext());
       assertTrue(positions.next().isEmpty());
@@ -187,8 +203,11 @@ class FunctionalReplacementTest {
     assertEquals(List.of(0), pattern.componentIndices(Set.of(candidate)));
     var roles = resolve(pattern, new StructureRoles(pattern), candidate, Blocks.GOLD_BLOCK);
     assertTrue(roles.permits(0, candidate));
-    var incomplete = pattern.modifierPlan()
-        .referenceSnapshot(i -> (i == 0 ? candidate : Blocks.STONE).defaultBlockState());
+    var incomplete = pattern.modifierPlan().referenceSnapshot(
+        pattern,
+        roles,
+        i -> (i == 0 ? candidate : Blocks.STONE).defaultBlockState(),
+        ignored -> false);
     assertFalse(pattern.modifierPlan().allows(0, incomplete));
     assertFalse(roles.matches(incomplete));
     var reverted = resolve(pattern, roles, Blocks.STONE, Blocks.STONE);

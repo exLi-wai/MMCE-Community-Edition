@@ -2,6 +2,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.component.PortResourceAccess;
+import com.lw.modularmachine.machine.structure.StructureRoles;
 import com.lw.modularmachine.machine.structure.StructureService;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -10,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.lang.ref.WeakReference;
-import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
@@ -50,9 +50,7 @@ final class EnergyTickPlanning {
     var plan = visit(work, level.getGameTime(), runContext, runs);
     if (plan.pending() && plan.needsStructure() && work.remainingWork() > 0) {
       var registration = owner.structureRegistration();
-      if (registration == null
-          || !registration.canCommit(level)
-          || owner instanceof MachineControllerBlockEntity ordinary && !ordinary.canCommitProduction()) {
+      if (!RecipeTicketProof.productionCurrent(owner, level, registration)) {
         plan.captureUnavailable();
       } else {
         plan.attach(owner, level, registration);
@@ -70,6 +68,10 @@ final class EnergyTickPlanning {
     }
     RecipeExecutionTicket ticket = null;
     if (plan.requiresTicketValidation()) {
+      // Detached allocation can finish on a later tick without another attach.
+      if (!plan.sameStructure(owner.structureRegistration())) {
+        return stale();
+      }
       // The full commit ticket is captured once, after detached FE planning.
       ticket = RecipeResourceCapture.capture(owner, plan.captureMode(), plan).orElse(null);
       if (ticket == null) {
@@ -204,6 +206,7 @@ final class EnergyTickPlanning {
     private EnergyOutputTransactions.Status outputStatus = EnergyOutputTransactions.Status.READY;
     private InputStatus inputStatus = InputStatus.NONE;
     private WeakReference<StructureService.Registration> registration;
+    private StructureRoles roles;
     private StructureService.Registration attachedRegistration;
     private ServerLevel attachedLevel;
     private int runIndex;
@@ -260,24 +263,29 @@ final class EnergyTickPlanning {
     private void attach(StructureService.StructureSubject owner, ServerLevel level, StructureService.Registration fresh) {
       attachedRegistration = fresh;
       attachedLevel = level;
-      if (owner.structureRegistration() != fresh
-          || !fresh.canCommit(level)
-          || owner instanceof MachineControllerBlockEntity ordinary && !ordinary.canCommitProduction()) {
+      if (!RecipeTicketProof.productionCurrent(owner, level, fresh)) {
         invalidate();
         return;
       }
       if (structureRevision == Long.MIN_VALUE) {
         registration = new WeakReference<>(fresh);
+        roles = fresh.roles();
         structureRevision = fresh.verifier.revision();
         definitionEpoch = fresh.epoch();
         generation = fresh.generation();
-      } else if (registration == null
-          || registration.get() != fresh
-          || structureRevision != fresh.verifier.revision()
-          || definitionEpoch != fresh.epoch()
-          || generation != fresh.generation()) {
+      } else if (!sameStructure(fresh)) {
         invalidate();
       }
+    }
+
+    private boolean sameStructure(StructureService.Registration fresh) {
+      return fresh != null
+          && registration != null
+          && registration.get() == fresh
+          && roles == fresh.roles()
+          && structureRevision == fresh.verifier.revision()
+          && definitionEpoch == fresh.epoch()
+          && generation == fresh.generation();
     }
 
     private void detach() {
@@ -436,7 +444,7 @@ final class EnergyTickPlanning {
       if (attachedRegistration == null) {
         return false;
       }
-      var indices = attachedRegistration.pattern.recipePartIndices();
+      var indices = roles.energyPartIndices();
       if (partScanIndex >= indices.size()) {
         phase = Phase.PART_SORT;
         sortIndex = 1;
@@ -444,7 +452,7 @@ final class EnergyTickPlanning {
         return false;
       }
       int index = indices.get(partScanIndex++);
-      var part = attachedRegistration.roles().part(index);
+      var part = roles.part(index);
       var kind = part.rule().port();
       if (kind != null && captureMode().includes(kind)) {
         energyParts.add(index);
@@ -499,7 +507,7 @@ final class EnergyTickPlanning {
         return false;
       }
       int index = energyParts.get(portIndex);
-      var part = attachedRegistration.roles().part(index);
+      var part = roles.part(index);
       var kind = part.rule().port();
       var position = attachedRegistration.pattern.position(index);
       if (tankIndex == 0 && !positions.add(position.immutable())) {

@@ -32,6 +32,7 @@ import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
+import java.util.function.Supplier;
 
 public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipeBuilder<B>> {
   private final Map<ResourceLocation, RecipeResources.Entry<?>> resourceDeclarations = new LinkedHashMap<>();
@@ -66,7 +67,55 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
     return result;
   }
 
+  private boolean rejected;
+  private boolean editing;
+
   abstract void requireMutable();
+
+  abstract void reportInvalid(String phase, String reason);
+
+  final boolean rejected() {
+    return rejected;
+  }
+
+  final void rejectDeclaration(String phase, String reason) {
+    if (!rejected) {
+      rejected = true;
+      reportInvalid(phase, reason);
+    }
+  }
+
+  // Check ownership and closure even on an already rejected chain. Nested edits
+  // propagate to the outer call so a failed row cannot be used by its caller.
+  @SuppressWarnings("unchecked")
+  final B edit(Supplier<B> change, Object... required) {
+    requireMutable();
+    if (rejected) {
+      return (B) this;
+    }
+    if (editing) {
+      checkArguments(required);
+      return change.get();
+    }
+    editing = true;
+    try {
+      checkArguments(required);
+      return change.get();
+    } catch (IllegalArgumentException | ArithmeticException invalid) {
+      rejectDeclaration("edit", invalid.getMessage());
+      return (B) this;
+    } finally {
+      editing = false;
+    }
+  }
+
+  private static void checkArguments(Object[] required) {
+    for (Object value : required) {
+      if (value == null || value instanceof List<?> rows && rows.stream().anyMatch(java.util.Objects::isNull)) {
+        throw new IllegalArgumentException("Missing recipe argument or list entry");
+      }
+    }
+  }
 
   abstract HolderLookup.Provider resourceRegistries();
 
@@ -99,14 +148,15 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
    * declaration.
    */
   public B setResource(String resourceId, Map<String, Object> declaration) {
-    requireMutable();
-    var id = KubeJSRecipeArguments.identifier(resourceId, "recipe resource");
-    requireResourceOverride(id);
-    var registries = resourceRegistries();
-    var entry = RecipeResourceBuilderDeclarations
-        .decode(id, declaration, registries.createSerializationContext(JavaOps.INSTANCE), registries);
-    overrides.add(id);
-    return putResource(entry);
+    return edit(() -> {
+      var id = KubeJSRecipeArguments.identifier(resourceId, "recipe resource");
+      requireResourceOverride(id);
+      var registries = resourceRegistries();
+      var entry = RecipeResourceBuilderDeclarations
+          .decode(id, declaration, registries.createSerializationContext(JavaOps.INSTANCE), registries);
+      overrides.add(id);
+      return putResource(entry);
+    }, resourceId, declaration);
   }
 
   public abstract B addChemicalInput(String chemical, Number amount);
@@ -142,10 +192,10 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
   public abstract B addChemicalPerTickOutputs(List<ChemicalRequirement> chemicals);
 
   public B addLaserInput(Number amount) {
-    return laser(KubeJSRecipeArguments.integer(amount, "laser", 1, Long.MAX_VALUE));
+    return edit(() -> laser(KubeJSRecipeArguments.integer(amount, "laser", 1, Long.MAX_VALUE)), amount);
   }
   public B addLaserInput(String amount) {
-    return laser(KubeJSRecipeArguments.integer(amount, "laser", 1, Long.MAX_VALUE));
+    return edit(() -> laser(KubeJSRecipeArguments.integer(amount, "laser", 1, Long.MAX_VALUE)), amount);
   }
   private B laser(long amount) {
     requireMutable();
@@ -158,29 +208,31 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
         (data, selector) -> new LaserRecipeData(replaceLast(data.inputs(), row -> row.withSelector(selector))));
   }
   public B addEmberInput(Number amount) {
-    requireMutable();
-    var type = RecipeResourceDefinitions.EMBER;
-    var old = resourceDeclarations.get(type.id());
-    var rows = old == null ? List.<BufferedAmountRecipeData.Amount>of() : type.dataClass().cast(old.data()).inputs();
-    return taggedResource(
-        type,
-        new EmberRecipeData(append(rows, new BufferedAmountRecipeData.Amount(EmberRecipeData.of(amount).micros(), ""))),
-        (data, selector) -> new EmberRecipeData(replaceLast(data.inputs(), row -> row.withSelector(selector))));
+    return edit(() -> {
+      var type = RecipeResourceDefinitions.EMBER;
+      var old = resourceDeclarations.get(type.id());
+      var rows = old == null ? List.<BufferedAmountRecipeData.Amount>of() : type.dataClass().cast(old.data()).inputs();
+      return taggedResource(
+          type,
+          new EmberRecipeData(
+              append(rows, new BufferedAmountRecipeData.Amount(EmberRecipeData.of(amount).micros(), ""))),
+          (data, selector) -> new EmberRecipeData(replaceLast(data.inputs(), row -> row.withSelector(selector))));
+    }, amount);
   }
   public B addManaInput(Number amount) {
-    return addManaInput(amount, false);
+    return edit(() -> addManaInput(amount, false), amount);
   }
   public B addManaInput(Number amount, boolean perTick) {
-    return scalar(RecipeResourceDefinitions.MANA, amount, false, perTick);
+    return edit(() -> scalar(RecipeResourceDefinitions.MANA, amount, false, perTick), amount);
   }
   public B addManaOutput(Number amount) {
-    return addManaOutput(amount, false);
+    return edit(() -> addManaOutput(amount, false), amount);
   }
   public B addManaOutput(Number amount, boolean perTick) {
-    return scalar(RecipeResourceDefinitions.MANA, amount, true, perTick);
+    return edit(() -> scalar(RecipeResourceDefinitions.MANA, amount, true, perTick), amount);
   }
   public B addAuraInput(Number amount) {
-    return scalar(RecipeResourceDefinitions.AURA, amount, false, false);
+    return edit(() -> scalar(RecipeResourceDefinitions.AURA, amount, false, false), amount);
   }
   private B scalar(RecipeResourceType<BufferedAmountRecipeData> type, Number amount, boolean output, boolean perTick) {
     return scalarUnits(
@@ -212,87 +264,119 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
   }
 
   public B addAuraOutput(String type, Number amount, Number maximum) {
-    return chunkPool(RecipeResourceDefinitions.AURA_WORLD, true, type, amount, false, 0, maximum);
+    return edit(
+        () -> chunkPool(RecipeResourceDefinitions.AURA_WORLD, true, type, amount, false, 0, maximum),
+        type,
+        amount,
+        maximum);
   }
 
   public B addAuraOutput(String type, Number amount) {
-    return addAuraOutput(type, amount, Integer.MAX_VALUE);
+    return edit(() -> addAuraOutput(type, amount, Integer.MAX_VALUE), type, amount);
   }
 
   public B addWillInput(Number amount) {
-    return addWillInput("raw", amount);
+    return edit(() -> addWillInput("raw", amount), amount);
   }
 
   public B addWillInput(String type, Number amount) {
-    return addWillInput(type, amount, 0);
+    return edit(() -> addWillInput(type, amount, 0), type, amount);
   }
 
   public B addWillInput(String type, Number amount, Number minimum) {
-    return chunkPoolInUnits(RecipeResourceDefinitions.WILL, false, type, amount, false, 0, minimum);
+    return edit(
+        () -> chunkPoolInUnits(RecipeResourceDefinitions.WILL, false, type, amount, false, 0, minimum),
+        type,
+        amount,
+        minimum);
   }
 
   public B addWillOutput(String type, Number amount) {
-    return addWillOutput(type, amount, Integer.MAX_VALUE);
+    return edit(() -> addWillOutput(type, amount, Integer.MAX_VALUE), type, amount);
   }
 
   public B addWillOutput(String type, Number amount, Number maximum) {
-    return chunkPoolInUnits(RecipeResourceDefinitions.WILL, true, type, amount, false, 0, maximum);
+    return edit(
+        () -> chunkPoolInUnits(RecipeResourceDefinitions.WILL, true, type, amount, false, 0, maximum),
+        type,
+        amount,
+        maximum);
   }
 
   public B addMultiChunkWillInput(String type, int radius, Number amount, Number minimum) {
-    return chunkPoolInUnits(RecipeResourceDefinitions.WILL, false, type, amount, true, radius, minimum);
+    return edit(
+        () -> chunkPoolInUnits(RecipeResourceDefinitions.WILL, false, type, amount, true, radius, minimum),
+        type,
+        amount,
+        minimum);
   }
 
   public B addMultiChunkWillOutput(String type, int radius, Number amount, Number maximum) {
-    return chunkPoolInUnits(RecipeResourceDefinitions.WILL, true, type, amount, true, radius, maximum);
+    return edit(
+        () -> chunkPoolInUnits(RecipeResourceDefinitions.WILL, true, type, amount, true, radius, maximum),
+        type,
+        amount,
+        maximum);
   }
 
   public B addVisInput(Number amount) {
-    return addVisInput(amount, 0);
+    return edit(() -> addVisInput(amount, 0), amount);
   }
 
   public B addVisInput(Number amount, int radius) {
-    return addVisInput(amount, radius, 0);
+    return edit(() -> addVisInput(amount, radius, 0), amount);
   }
 
   public B addVisInput(Number amount, int radius, Number minimum) {
-    return chunkPoolInUnits(RecipeResourceDefinitions.VIS, false, "", amount, false, radius, minimum);
+    return edit(
+        () -> chunkPoolInUnits(RecipeResourceDefinitions.VIS, false, "", amount, false, radius, minimum),
+        amount,
+        minimum);
   }
 
   public B addVisOutput(Number amount) {
-    return addVisOutput(amount, 0);
+    return edit(() -> addVisOutput(amount, 0), amount);
   }
 
   public B addVisOutput(Number amount, int radius) {
-    return addVisOutput(amount, radius, 500);
+    return edit(() -> addVisOutput(amount, radius, 500), amount);
   }
 
   public B addVisOutput(Number amount, int radius, Number maximum) {
-    return chunkPoolInUnits(RecipeResourceDefinitions.VIS, true, "", amount, false, radius, maximum);
+    return edit(
+        () -> chunkPoolInUnits(RecipeResourceDefinitions.VIS, true, "", amount, false, radius, maximum),
+        amount,
+        maximum);
   }
 
   public B addFluxInput(Number amount) {
-    return addFluxInput(amount, 0);
+    return edit(() -> addFluxInput(amount, 0), amount);
   }
 
   public B addFluxInput(Number amount, int radius) {
-    return addFluxInput(amount, radius, 0);
+    return edit(() -> addFluxInput(amount, radius, 0), amount);
   }
 
   public B addFluxInput(Number amount, int radius, Number minimum) {
-    return chunkPoolInUnits(RecipeResourceDefinitions.FLUX, false, "", amount, false, radius, minimum);
+    return edit(
+        () -> chunkPoolInUnits(RecipeResourceDefinitions.FLUX, false, "", amount, false, radius, minimum),
+        amount,
+        minimum);
   }
 
   public B addFluxOutput(Number amount) {
-    return addFluxOutput(amount, 0);
+    return edit(() -> addFluxOutput(amount, 0), amount);
   }
 
   public B addFluxOutput(Number amount, int radius) {
-    return addFluxOutput(amount, radius, 500);
+    return edit(() -> addFluxOutput(amount, radius, 500), amount);
   }
 
   public B addFluxOutput(Number amount, int radius, Number maximum) {
-    return chunkPoolInUnits(RecipeResourceDefinitions.FLUX, true, "", amount, false, radius, maximum);
+    return edit(
+        () -> chunkPoolInUnits(RecipeResourceDefinitions.FLUX, true, "", amount, false, radius, maximum),
+        amount,
+        maximum);
   }
 
   private B chunkPoolInUnits(RecipeResourceType<WorldPoolRecipeData> type, boolean output, String kind, Number amount, boolean multichunk, int radius, Number limit) {
@@ -335,24 +419,24 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
   }
 
   public B addLifeEssenceInput(Number amount) {
-    return addLifeEssenceInput(amount, false);
+    return edit(() -> addLifeEssenceInput(amount, false), amount);
   }
   public B addLifeEssenceInput(Number amount, boolean perTick) {
-    return scalar(RecipeResourceDefinitions.LIFE_ESSENCE, amount, false, perTick);
+    return edit(() -> scalar(RecipeResourceDefinitions.LIFE_ESSENCE, amount, false, perTick), amount);
   }
   public B addLifeEssenceOutput(Number amount) {
-    return addLifeEssenceOutput(amount, false);
+    return edit(() -> addLifeEssenceOutput(amount, false), amount);
   }
   public B addLifeEssenceOutput(Number amount, boolean perTick) {
-    return scalar(RecipeResourceDefinitions.LIFE_ESSENCE, amount, true, perTick);
+    return edit(() -> scalar(RecipeResourceDefinitions.LIFE_ESSENCE, amount, true, perTick), amount);
   }
 
   public B addAspectInput(String aspect, Number amount) {
-    return addKeyed(RecipeResourceDefinitions.ESSENTIA, aspect, amount, false);
+    return edit(() -> addKeyed(RecipeResourceDefinitions.ESSENTIA, aspect, amount, false), aspect, amount);
   }
 
   public B addAspectOutput(String aspect, Number amount) {
-    return addKeyed(RecipeResourceDefinitions.ESSENTIA, aspect, amount, true);
+    return edit(() -> addKeyed(RecipeResourceDefinitions.ESSENTIA, aspect, amount, true), aspect, amount);
   }
 
   public B addEssentiaInput(String aspect, Number amount) {
@@ -364,19 +448,22 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
   }
 
   public B addStarlightInput(Number amount) {
-    return addStarlightInput(amount, KeyedAmountRecipeData.ANY_STARLIGHT.toString());
+    return edit(() -> addStarlightInput(amount, KeyedAmountRecipeData.ANY_STARLIGHT.toString()), amount);
   }
 
   public B addStarlightInput(Number amount, String source) {
-    return addKeyed(RecipeResourceDefinitions.STARLIGHT, source, amount, false);
+    return edit(() -> addKeyed(RecipeResourceDefinitions.STARLIGHT, source, amount, false), amount, source);
   }
 
   public B addStarlightOutput(Number amount) {
-    return addStarlightOutput(amount, "mmcece:unattuned");
+    return edit(() -> addStarlightOutput(amount, "mmcece:unattuned"), amount);
   }
 
   public B addStarlightOutput(Number amount, String constellation) {
-    return addKeyed(RecipeResourceDefinitions.STARLIGHT, constellation, amount, true);
+    return edit(
+        () -> addKeyed(RecipeResourceDefinitions.STARLIGHT, constellation, amount, true),
+        amount,
+        constellation);
   }
 
   private B addKeyed(RecipeResourceType<KeyedAmountRecipeData> type, String id, Number amount, boolean output) {
@@ -385,7 +472,7 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
     var previous = captured == null ? KeyedAmountRecipeData.NONE : type.dataClass().cast(captured.data());
     long units = type == RecipeResourceDefinitions.STARLIGHT ? toMilli(amount, "starlight") : KubeJSRecipeArguments
         .integer(amount, "essentia", 1, Long.MAX_VALUE);
-    var value = new KeyedAmountRecipeData.Amount(ResourceLocation.parse(id), units, "");
+    var value = new KeyedAmountRecipeData.Amount(KubeJSRecipeArguments.identifier(id, "resource"), units, "");
     var data = new KeyedAmountRecipeData(
         output ? previous.inputRows() : append(previous.inputRows(), value),
         output ? append(previous.outputRows(), value) : previous.outputRows());
@@ -398,35 +485,42 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
   }
 
   public B addConstellationInput(String constellation) {
-    requireMutable();
-    var type = RecipeResourceDefinitions.CONSTELLATION;
-    var old = resourceDeclarations.get(type.id());
-    var rows = old == null ? List.<ConstellationRecipeData.Condition>of() : type.dataClass().cast(old.data())
-        .conditions();
-    return taggedResource(
-        type,
-        new ConstellationRecipeData(
-            append(rows, new ConstellationRecipeData.Condition(ResourceLocation.parse(constellation), ""))),
-        (data, selector) -> new ConstellationRecipeData(
-            replaceLast(data.conditions(), row -> row.withSelector(selector))));
+    return edit(() -> {
+      var type = RecipeResourceDefinitions.CONSTELLATION;
+      var old = resourceDeclarations.get(type.id());
+      var rows = old == null ? List.<ConstellationRecipeData.Condition>of() : type.dataClass().cast(old.data())
+          .conditions();
+      return taggedResource(
+          type,
+          new ConstellationRecipeData(
+              append(
+                  rows,
+                  new ConstellationRecipeData.Condition(
+                      KubeJSRecipeArguments.identifier(constellation, "resource"),
+                      ""))),
+          (data, selector) -> new ConstellationRecipeData(
+              replaceLast(data.conditions(), row -> row.withSelector(selector))));
+    }, constellation);
   }
   public B addMeteorOutput(String catalyst) {
-    requireMutable();
-    var type = RecipeResourceDefinitions.METEOR;
-    if (resourceDeclarations.containsKey(type.id())) {
-      throw new IllegalArgumentException("Only one meteor catalyst is allowed per recipe");
-    }
-    return taggedResource(
-        type,
-        new MeteorRecipeData(Optional.of(new MeteorRecipeData.Launch(ResourceLocation.parse(catalyst), 1))),
-        (data, selector) -> new MeteorRecipeData(data.output().map(row -> row.withSelector(selector))));
+    return edit(() -> {
+      var type = RecipeResourceDefinitions.METEOR;
+      if (resourceDeclarations.containsKey(type.id())) {
+        throw new IllegalArgumentException("Only one meteor catalyst is allowed per recipe");
+      }
+      return taggedResource(
+          type,
+          new MeteorRecipeData(
+              Optional.of(new MeteorRecipeData.Launch(KubeJSRecipeArguments.identifier(catalyst, "resource"), 1))),
+          (data, selector) -> new MeteorRecipeData(data.output().map(row -> row.withSelector(selector))));
+    }, catalyst);
   }
 
   public B addHeatInput(Number amount) {
-    return scalarUnits(RecipeResourceDefinitions.HEAT, milliheat(amount), false, false);
+    return edit(() -> scalarUnits(RecipeResourceDefinitions.HEAT, milliheat(amount), false, false), amount);
   }
   public B addHeatOutput(Number amount) {
-    return scalarUnits(RecipeResourceDefinitions.HEAT, milliheat(amount), true, false);
+    return edit(() -> scalarUnits(RecipeResourceDefinitions.HEAT, milliheat(amount), true, false), amount);
   }
 
   private static long milliheat(Number amount) {
@@ -456,10 +550,10 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
   }
 
   public B addCompressedAirInput(float pressure, Number air) {
-    return compressedAir(pressure, air, false);
+    return edit(() -> compressedAir(pressure, air, false), air);
   }
   public B addCompressedAirOutput(float pressure, Number air) {
-    return compressedAir(pressure, air, true);
+    return edit(() -> compressedAir(pressure, air, true), air);
   }
   private B compressedAir(float pressure, Number air, boolean output) {
     requireMutable();
@@ -481,33 +575,41 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
   }
 
   public B setDimension(String... dimensions) {
-    return addEnvironment(
-        new EnvironmentRequirement.Dimension(
-            Arrays.stream(dimensions).map(id -> KubeJSRecipeArguments.identifier(id, "dimension")).toList()));
+    return edit(
+        () -> addEnvironment(
+            new EnvironmentRequirement.Dimension(
+                Arrays.stream(dimensions).map(id -> KubeJSRecipeArguments.identifier(id, "dimension")).toList())),
+        (Object) dimensions);
   }
 
   public B setBiome(String... biomes) {
-    return addEnvironment(
-        new EnvironmentRequirement.Biome(
-            Arrays.stream(biomes).map(id -> KubeJSRecipeArguments.identifier(id, "biome")).toList()));
+    return edit(
+        () -> addEnvironment(
+            new EnvironmentRequirement.Biome(
+                Arrays.stream(biomes).map(id -> KubeJSRecipeArguments.identifier(id, "biome")).toList())),
+        (Object) biomes);
   }
 
   public B setTime(int begin, int end) {
-    return addEnvironment(new EnvironmentRequirement.Time(begin, end));
+    return edit(() -> addEnvironment(new EnvironmentRequirement.Time(begin, end)));
   }
 
   public B setMoonPhase(int... phases) {
-    return addEnvironment(new EnvironmentRequirement.MoonPhase(Arrays.stream(phases).boxed().toList()));
+    return edit(
+        () -> addEnvironment(new EnvironmentRequirement.MoonPhase(Arrays.stream(phases).boxed().toList())),
+        phases);
   }
 
   public B setAltitude(int begin, int end) {
-    return addEnvironment(new EnvironmentRequirement.Altitude(begin, end));
+    return edit(() -> addEnvironment(new EnvironmentRequirement.Altitude(begin, end)));
   }
 
   public B setWeather(String weather) {
-    return addEnvironment(
-        new EnvironmentRequirement.Weather(
-            EnvironmentRequirement.Weather.Kind.valueOf(weather.toUpperCase(Locale.ROOT))));
+    return edit(
+        () -> addEnvironment(
+            new EnvironmentRequirement.Weather(
+                EnvironmentRequirement.Weather.Kind.valueOf(weather.toUpperCase(Locale.ROOT)))),
+        weather);
   }
 
   private B addEnvironment(EnvironmentRequirement requirement) {

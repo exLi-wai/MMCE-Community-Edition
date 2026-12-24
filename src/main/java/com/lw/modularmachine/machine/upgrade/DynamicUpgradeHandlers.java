@@ -14,6 +14,10 @@ import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 public final class DynamicUpgradeHandlers {
   private static final UpgradeHandlerRegistry<Evaluator> handlers = new UpgradeHandlerRegistry<>();
 
+  static boolean hasJavaHandler(ResourceLocation id) {
+    return handlers.find(id) != null;
+  }
+
   public static boolean isRegistered(ResourceLocation id) {
     return handlers.find(id) != null || UpgradeScriptHandlers.dynamic(id) != null;
   }

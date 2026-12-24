@@ -6,6 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.logging.LogUtils;
+import com.lw.modularmachine.machine.component.PortBlockVariants;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.orientation.PropertySpace;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
@@ -77,8 +78,7 @@ final class MachinePartParser {
         JsonObject properties = part
             .has("properties") ? object(part.get("properties"), partPath + ".properties") : new JsonObject();
         var options = propertyOptions(properties, partPath + ".properties");
-        for (String name : blockNames(part, partPath + ".block")) {
-          ResourceLocation blockId = blockId(name, partPath);
+        for (var blockId : blockIds(part, partPath + ".block")) {
           if (!snapshot.has(blockId)) {
             LOGGER.debug("{}: skipping unknown block {}", partPath, blockId);
             continue;
@@ -175,22 +175,25 @@ final class MachinePartParser {
         "script_condition");
   }
 
-  static List<String> blockNames(JsonObject part, String blockPath) {
+  /**
+   * Single port aliases stay typed. Mixed candidates become ordinary block IDs
+   * before capture.
+   */
+  static List<ResourceLocation> blockIds(JsonObject part, String blockPath) {
     if (part.get("block").isJsonPrimitive()) {
-      return List.of(string(part.get("block"), blockPath));
+      return List.of(blockId(string(part.get("block"), blockPath), blockPath));
     }
     JsonArray elements = array(part.get("block"), blockPath);
     if (elements.isEmpty()) {
       throw error(blockPath, "Expected at least one alternative");
     }
-    var result = new LinkedHashSet<String>();
+    var result = new LinkedHashSet<ResourceLocation>();
     for (int i = 0; i < elements.size(); i++) {
       String candidatePath = blockPath + "[" + i + "]";
       String name = string(elements.get(i), candidatePath);
-      if (elements.size() > 1 && name.indexOf(':') < 0 && tryParsePort(name) != null) {
-        throw error(candidatePath, "Port alias '" + name + "' must be the only block candidate");
+      if (!PortBlockVariants.collectCandidate(name, result)) {
+        throw error(candidatePath, "Invalid block ID: " + name);
       }
-      result.add(name);
     }
     return List.copyOf(result);
   }
@@ -283,7 +286,7 @@ final class MachinePartParser {
         return;
       }
       var properties = part.has("properties") ? object(part.get("properties"), path + ".properties") : new JsonObject();
-      add(blockNames(part, blockPath).size(), propertyOptions(properties, path + ".properties"), path);
+      add(blockIds(part, blockPath).size(), propertyOptions(properties, path + ".properties"), path);
     }
 
     int add(int blocks, Map<?, ? extends List<?>> options, String path) {
@@ -354,12 +357,12 @@ final class MachinePartParser {
 
   static PortKind blockPort(JsonElement value) {
     if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
-      return tryParsePort(value.getAsString());
+      return PortKind.tryParseAlias(value.getAsString());
     }
     if (value.isJsonArray() && value.getAsJsonArray().size() == 1) {
       JsonElement candidate = value.getAsJsonArray().get(0);
       if (candidate.isJsonPrimitive() && candidate.getAsJsonPrimitive().isString()) {
-        return tryParsePort(candidate.getAsString());
+        return PortKind.tryParseAlias(candidate.getAsString());
       }
     }
     return null;
@@ -369,16 +372,7 @@ final class MachinePartParser {
     return blockPort(part.get("block"));
   }
 
-  static PortKind tryParsePort(String value) {
-    for (var kind : PortKind.values()) {
-      if (kind.name().equalsIgnoreCase(value) || kind.path().equalsIgnoreCase(value)) {
-        return kind;
-      }
-    }
-    return null;
-  }
-
-  static ResourceLocation blockId(String name, String path) {
+  private static ResourceLocation blockId(String name, String path) {
     ResourceLocation id = ResourceLocation.tryParse(name);
     if (id == null) {
       throw error(path, "Invalid block ID: " + name);

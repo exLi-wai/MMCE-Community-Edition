@@ -56,6 +56,33 @@ public final class TickInputBudgetGameTests {
   }
 
   @GameTest(template = "empty16", timeoutTicks = 100)
+  public static void energyPlanningSkipsUnrelatedHatchesWithinOneTick(GameTestHelper helper) {
+    var fixture = build(helper);
+    var energy = fixture.energy().resources().energy();
+    helper.assertTrue(energy.receiveEnergy(3, false) == 3, "Could not seed one FE payment");
+    var ticket = RecipeExecutionTicket.capture(fixture.factory()).orElseThrow();
+    var run = FrozenRecipeFactory.freeze(
+        RECIPE,
+        recipe(helper),
+        ticket.definitionEpoch(),
+        helper.getLevel().registryAccess(),
+        ticket.ports(),
+        helper.getLevel().getGameTime());
+
+    // The 260 fluid and chemical hatches alone exceed the shared tick budget.
+    var result = EnergyTickPlanning.prepare(fixture.factory(), run, List.of(run));
+    helper.assertTrue(!result.pending(), "Unrelated hatches consumed the FE planning budget");
+    helper.assertTrue(
+        result.inputStatus() == EnergyTickPlanning.InputStatus.READY
+            && result.debits().size() == 1
+            && result.debits().getFirst().port().position().equals(fixture.energy().getBlockPos())
+            && result.debits().getFirst().amount() == 3,
+        "Expected a single debit from the matched energy input");
+    helper.assertTrue(energy.stored() == 3 && run.progress() == 0, "Planning alone paid or advanced the run");
+    helper.succeed();
+  }
+
+  @GameTest(template = "empty16", timeoutTicks = 100)
   public static void chemical_io_capture_retains_role_scoped_freshness_proofs(GameTestHelper helper) {
     try {
       helper.assertTrue(

@@ -4,6 +4,7 @@ import com.lw.modularmachine.client.resource.ChemicalDisplay;
 import com.lw.modularmachine.client.screen.IntegerFields;
 import com.lw.modularmachine.client.screen.LegacyGuiScrollbar;
 import com.lw.modularmachine.api.recipe.ItemAmount;
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.client.gui.DraggablePanel;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
@@ -80,6 +81,8 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
   private final class ThreadEditorPanel implements DraggablePanel {
     private final String threadId;
     private final ResourceLocation machine;
+    private long generation;
+    private int lastIntent;
     private final PanelDragHandle handle = PanelDragHandle.topRight(this, EDITOR_WIDTH - CLOSE_X + 4, CLOSE_Y);
     private final GuiButtons buttons = new GuiButtons();
     private int left, top;
@@ -87,6 +90,8 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
     private ThreadEditorPanel(MachinePayloads.FactoryStatusThread thread) {
       threadId = thread.threadId();
       machine = thread.machineId();
+      generation = menu.status().generation();
+      lastIntent = thread.parallelIntent();
       buttons.addButton(CLOSE_X, CLOSE_Y, 0, 20, 16, ButtonPresets.CLOSE, FactoryControllerScreen.this::closeEditor);
       buttons.addButton(
           190,
@@ -137,18 +142,22 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
     }
   }
 
-  private record PendingAction(
-      MachinePayloads.FactoryAction action,
-      long revision,
-      ResourceLocation recipe,
-      boolean enabled,
-      int parallelLimit,
-      long sentAt) {
-    boolean applied(MachinePayloads.FactoryStatusThread thread) {
-      return thread.revision() > revision && switch (action) {
-        case SET_LOCKED_RECIPE -> Objects.equals(thread.lockedRecipe(), recipe);
-        case SET_ENABLED -> thread.enabled() == enabled;
-        case SET_PARALLEL_LIMIT -> thread.parallelLimit() == parallelLimit;
+  record PendingAction(MachinePayloads.FactoryActionRequest request, int parallelValue, long sentAt) {
+    boolean delayed(long now) {
+      return now - sentAt > 4000;
+    }
+
+    Component message(long now, @Nullable MachinePayloads.FactoryThreadResultPayload response) {
+      if (response == null) {
+        return tr(delayed(now) ? "unconfirmed" : "waiting");
+      }
+      return switch (response.result()) {
+        case SUCCESS -> tr("applied");
+        case NO_CHANGE -> tr("unchanged");
+        case BUSY -> tr("busy");
+        case STALE -> tr("changed");
+        default ->
+          Component.translatable("commands.mmcece.factory.result." + response.result().name().toLowerCase(Locale.ROOT));
       };
     }
   }
@@ -194,8 +203,7 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
   }
 
   private MachinePayloads.FactoryStatusThread editedThread() {
-    return editor == null ? null : threads().stream().filter(thread -> thread.threadId().equals(editor.threadId))
-        .findFirst().orElse(null);
+    return editor == null ? null : menu.thread(editor.threadId);
   }
 
   private MachinePayloads.FactoryStatusThread threadAt(double x, double y) {
@@ -216,7 +224,7 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
     recipePage = 0;
     pending = null;
     editorMessage = Component.empty();
-    installEditor(thread, leftPos + 6, topPos + 6, "", Integer.toString(thread.parallelLimit()));
+    installEditor(thread, leftPos + 6, topPos + 6, "", parallelText(thread.parallelIntent()));
     refreshRecipes();
   }
 
@@ -240,6 +248,7 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
     });
     addWidget(search);
     parallel = IntegerFields.create(font, 0, 0, 58, 18, tr("parallel"));
+    parallel.setHint(tr("parallel_auto"));
     parallel.setValue(parallelText);
     parallel.setResponder(value -> parallel.setTextColor(parallelValue() > 0 ? 0xFFE0E0E0 : 0xFFFF7777));
     addWidget(parallel);
@@ -269,7 +278,10 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
     var connection = minecraft.getConnection();
     recipes = connection == null ? List.of() : connection.getRecipeManager()
         .getAllRecipesFor(MachineRecipeRegistries.ITEM_TYPE.get()).stream()
-        .filter(holder -> holder.value().machineId().equals(editor.machine))
+        .filter(
+            holder -> holder.value().machineId().equals(editor.machine)
+                && RecipeExecutionOptions.validRecipeId(holder.id())
+                && holder.value().executionOptions().accepts(editor.threadId))
         .sorted(Comparator.comparing(holder -> holder.id().toString())).toList();
     recipeLabels = recipes.stream()
         .collect(Collectors.toUnmodifiableMap(RecipeHolder::id, holder -> recipeLabel(holder.value())));
@@ -311,8 +323,14 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
   private static List<String> recipeNames(MachineRecipe recipe) {
     var items = Stream.concat(recipe.inputs().stream(), recipe.outputs().stream())
         .map(item -> item.displayStack().getHoverName().getString());
-    var fluids = Stream.of(recipe.fluidInputs(), recipe.fluidOutputs(), List.of(recipe.fluidPerTick()))
-        .flatMap(List::stream).filter(fluid -> !fluid.isEmpty()).map(fluid -> fluid.getHoverName().getString());
+    var fluids = Stream
+        .of(
+            recipe.fluidInputRequirements(),
+            recipe.fluidOutputRequirements(),
+            recipe.fluidPerTickInputs(),
+            recipe.fluidPerTickOutputs())
+        .flatMap(List::stream).map(row -> row.stack()).filter(fluid -> !fluid.isEmpty())
+        .map(fluid -> fluid.getHoverName().getString());
     var chemicals = Stream.of(
         recipe.chemicals().inputs(),
         recipe.chemicals().outputs(),
@@ -347,7 +365,14 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
     return new ScreenRectangle(editor.left + 8, editor.top + 94 + row * 25, 252, 23);
   }
 
+  static String parallelText(int limit) {
+    return limit == Integer.MAX_VALUE ? "" : Integer.toString(limit);
+  }
+
   private int parallelValue() {
+    if (parallel.getValue().isEmpty()) {
+      return Integer.MAX_VALUE;
+    }
     int value = IntegerFields.read(parallel).orElse(-1);
     return value > 0 ? value : -1;
   }
@@ -362,16 +387,25 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
   }
 
   private boolean canEdit(MachinePayloads.FactoryStatusThread thread) {
-    return thread != null && menu.status() != null && menu.status().persistentStateValid() && pending == null;
+    return thread != null
+        && menu.status() != null
+        && menu.status().persistentStateValid()
+        && editor != null
+        && editor.generation == menu.status().generation()
+        && (pending == null || pending.delayed(Util.getMillis()));
   }
 
   private boolean canUnlock(MachinePayloads.FactoryStatusThread thread) {
-    return canEdit(thread) && !busy(thread) && thread.lockedRecipe() != null;
+    return canEdit(thread) && !busy(thread) && (thread.lockedRecipe() != null || invalidLockId(thread));
+  }
+
+  private static boolean invalidLockId(MachinePayloads.FactoryStatusThread thread) {
+    return thread.reason().equals("LOCKED_RECIPE_INVALID_ID");
   }
 
   private boolean canApplyParallel(MachinePayloads.FactoryStatusThread thread) {
     int value = parallelValue();
-    return canEdit(thread) && !busy(thread) && value > 0 && value != thread.parallelLimit();
+    return canEdit(thread) && !busy(thread) && value > 0 && value != thread.parallelIntent();
   }
 
   private void sendAction(MachinePayloads.FactoryAction action, ResourceLocation recipe) {
@@ -381,26 +415,19 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
     }
     int requestedParallel = parallelValue();
     if (action == MachinePayloads.FactoryAction.SET_PARALLEL_LIMIT
-        && (requestedParallel < 1 || requestedParallel == thread.parallelLimit())) {
+        && (requestedParallel < 1 || requestedParallel == thread.parallelIntent())) {
       return;
     }
-    if (action == MachinePayloads.FactoryAction.SET_LOCKED_RECIPE && Objects.equals(recipe, thread.lockedRecipe())) {
+    if (action == MachinePayloads.FactoryAction.SET_LOCKED_RECIPE
+        && !invalidLockId(thread)
+        && Objects.equals(recipe, thread.lockedRecipe())) {
       return;
     }
-    pending = new PendingAction(
-        action,
-        thread.revision(),
-        recipe,
-        !thread.enabled(),
-        requestedParallel,
-        Util.getMillis());
-    parallel.active = false;
-    editorMessage = tr("waiting");
-    switch (action) {
-      case SET_LOCKED_RECIPE -> menu.sendLockAction(thread.threadId(), recipe);
-      case SET_ENABLED -> menu.sendEnabledAction(thread.threadId(), !thread.enabled());
-      case SET_PARALLEL_LIMIT ->
-        menu.sendParallelLimitAction(thread.threadId(), requestedParallel, thread.upgradeRevision());
+    var request = menu.sendThreadAction(thread.threadId(), action, recipe, requestedParallel);
+    if (request != null) {
+      pending = new PendingAction(request, requestedParallel, Util.getMillis());
+      parallel.active = false;
+      editorMessage = Component.empty();
     }
   }
 
@@ -415,15 +442,28 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
       closeEditor();
       return;
     }
-    if (pending != null) {
-      if (pending.applied(thread)) {
+    if (editor.generation != menu.status().generation()
+        || pending != null && pending.request().generation() != menu.status().generation()) {
+      editor.generation = menu.status().generation();
+      pending = null;
+      editorMessage = tr("changed");
+      parallel.setValue(parallelText(thread.parallelIntent()));
+      refreshRecipes();
+    } else if (pending != null) {
+      var response = menu.result(pending.request());
+      if (response != null) {
+        if (pending.request().action() == MachinePayloads.FactoryAction.SET_PARALLEL_LIMIT
+            && parallelValue() == pending.parallelValue()) {
+          parallel.setValue(parallelText(thread.parallelIntent()));
+        }
+        editorMessage = pending.message(Util.getMillis(), response);
         pending = null;
-        editorMessage = tr("applied");
-      } else if (Util.getMillis() - pending.sentAt() > 4000) {
-        pending = null;
-        editorMessage = tr("not_applied");
       }
     }
+    if (pending == null && editor.lastIntent != thread.parallelIntent() && parallelValue() == editor.lastIntent) {
+      parallel.setValue(parallelText(thread.parallelIntent()));
+    }
+    editor.lastIntent = thread.parallelIntent();
     parallel.active = canEdit(thread) && !busy(thread);
   }
 
@@ -469,7 +509,9 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
           EDITOR_WIDTH - editor.handle.reservedWidth() - 8,
           FONT_COLOR);
       var lockedName = tr("unlocked");
-      if (thread.lockedRecipe() != null) {
+      if (thread.reason().startsWith("LOCKED_RECIPE_")) {
+        lockedName = ControllerStatusFormat.factoryThreadReason(thread.reason());
+      } else if (thread.lockedRecipe() != null) {
         lockedName = recipeLabels.getOrDefault(
             thread.lockedRecipe(),
             Component.translatable("menu.mmcece.factory.reason.locked_recipe_missing"));
@@ -503,9 +545,9 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
       var page = Component.literal((recipePage + 1) + " / " + recipePages());
       graphics.drawString(font, page, editor.left + 36, editor.top + 177, FONT_COLOR, false);
       editor.buttons.draw(graphics, font, editor.left, editor.top, mouseX, mouseY);
-      Component message = busy(thread) ? tr("busy") : pending != null ? tr("waiting") : editorMessage;
+      Component message = pending == null ? editorMessage : pending.message(Util.getMillis(), null);
       if (message.getString().isEmpty()) {
-        message = tr("hint");
+        message = tr(busy(thread) ? "busy" : "hint");
       }
       GuiPanelDraw.trimmedText(
           graphics,
@@ -518,7 +560,13 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
       if (editorHit(mouseX, mouseY, 8, UNLOCK_Y, 174, 16)) {
         tooltip = List.of(locked);
       } else if (editorHit(mouseX, mouseY, 94, 42, 166, 18)) {
-        tooltip = List.of(tr("parallel_current", thread.parallelLimit()), tr("parallel_help"));
+        tooltip = List.of(
+            tr(
+                "parallel_current",
+                thread.parallelIntent() == Integer.MAX_VALUE ? tr("parallel_auto") : thread.parallelIntent(),
+                menu.status().allowance().limit(thread.parallelLimit(), thread.parallelIntent())),
+            thread.upgradeActive() ? tr("parallel_managed", thread.parallelLimit()) : tr("parallel_unmanaged"),
+            tr("parallel_help"));
       } else if (editorHit(mouseX, mouseY, 8, 190, 250, 11)) {
         tooltip = List.of(message);
       }
@@ -632,9 +680,13 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
     if (!thread.recipeFailureMessage().isEmpty()) {
       threadState = Component.translatable(thread.recipeFailureMessage());
     }
+    if (menu.status().signalPaused() && thread.enabled() && thread.duration() > 0) {
+      threadState = Component.translatable("menu.mmcece.controller.state.paused");
+    }
     graphics.drawString(font, threadState, x, y + 12, FONT_COLOR, false);
-    if (thread.duration() == 0 && thread.parallelLimit() > 1) {
-      graphics.drawString(font, Component.literal("x" + thread.parallelLimit()), x, y + 22, FONT_COLOR, false);
+    int available = menu.status().allowance().limit(thread.parallelLimit(), thread.parallelIntent());
+    if (thread.duration() == 0 && available > 1) {
+      graphics.drawString(font, Component.literal("x" + available), x, y + 22, FONT_COLOR, false);
     }
     if (thread.duration() > 0) {
       graphics.drawString(

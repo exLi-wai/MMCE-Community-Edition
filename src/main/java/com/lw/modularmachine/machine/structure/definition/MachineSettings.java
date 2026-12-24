@@ -73,9 +73,7 @@ public record MachineSettings(
   int maximumThreads(MachineDefinitionDefaults defaults) {
     if (factory.maximumExtraThreads() < 0)
       return threadLimit == null ? defaults.maximumFactoryThreads() : threadLimit;
-    return Math.addExact(
-        factory.maximumExtraThreads(),
-        Math.toIntExact(factory.threads().stream().filter(FactoryThreadPreset.Thread::core).count()));
+    return Math.addExact(factory.maximumExtraThreads(), factory.cores().size());
   }
 
   int maximum(MachineDefinitionDefaults defaults) {

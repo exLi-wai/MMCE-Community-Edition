@@ -99,7 +99,8 @@ public final class FactoryCommands {
               thread.threadId(),
               thread.priority(),
               thread.enabled(),
-              thread.parallelLimit(),
+              thread.parallelIntent() == Integer.MAX_VALUE ? Component
+                  .translatable("gui.mmcece.factory_thread.parallel_auto") : thread.parallelIntent(),
               recipe,
               thread.state().name(),
               thread.reason().name()),

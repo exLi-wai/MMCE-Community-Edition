@@ -155,7 +155,8 @@ public final class UpgradeBusPayloads {
   }
 
   public static void register(RegisterPayloadHandlersEvent event) {
-    event.registrar("12").playToClient(
+    // Opening data v1 shares this required handshake. Page layout is unchanged.
+    event.registrar("13").playToClient(
         TYPE,
         UpgradeBusPages.CODEC,
         (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)));

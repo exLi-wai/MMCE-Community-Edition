@@ -1,9 +1,10 @@
 package com.lw.modularmachine.machine.recipe.adapter.compilation;
 
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterTags;
+import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.world.item.crafting.RecipeManager;
 import com.lw.modularmachine.machine.recipe.adapter.definition.RecipeAdapterScriptSources;
+import com.lw.modularmachine.machine.recipe.RecipeRejections;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import java.util.stream.Collectors;
 import java.util.Set;
@@ -30,51 +31,40 @@ import net.minecraft.world.item.crafting.RecipeHolder;
  * Internal, detached additions validated before one prospective publication.
  */
 public final class RecipeAdapterImports {
-  public record Generated(
-      Map<ResourceLocation, MachineRecipe> recipes,
-      Map<ResourceLocation, MachineRecipeDeclaration> sources,
-      long scriptRevision,
-      List<RecipePreparationHandlers.DerivedRecipe> preparation) {
-    public Generated {
-      recipes = Map.copyOf(recipes);
-      sources = Map.copyOf(sources);
-      preparation = List.copyOf(preparation);
-    }
+  /**
+   * Internal callback into the same catalog validation used by ordinary
+   * declarations.
+   */
+  @FunctionalInterface
+  public interface Admission {
+    boolean accept(MachineRecipeDeclaration source, RecipeAdapterImport settings, RecipePreparationHandlers.DerivedRecipe derived);
   }
 
   private RecipeAdapterImports() {
   }
 
-  public static Generated generate(RecipeManager manager, Map<ResourceLocation, MachineDefinition> machines, HolderLookup.Provider registries, RecipeAdapterTags tags) {
-    return generate(manager, machines, registries, tags, Map.of());
-  }
-
-  public static Generated generate(RecipeManager manager, Map<ResourceLocation, MachineDefinition> machines, HolderLookup.Provider registries, RecipeAdapterTags tags, Map<ResourceLocation, MachineRecipeDeclaration> originalSources) {
-    return generate(manager.getRecipes(), machines, registries, tags, originalSources);
-  }
-
-  public static Generated generate(Collection<RecipeHolder<?>> candidates, Map<ResourceLocation, MachineDefinition> machines, HolderLookup.Provider registries, RecipeAdapterTags tags, Map<ResourceLocation, MachineRecipeDeclaration> originalSources) {
+  public static long generate(Collection<RecipeHolder<?>> candidates, Map<ResourceLocation, MachineDefinition> machines, HolderLookup.Provider registries, RecipeAdapterTags tags, Map<ResourceLocation, MachineRecipeDeclaration> originalSources, Admission admission) {
     RecipeAdapterRegistry.freeze();
     var scripts = RecipeAdapterScriptSources.snapshot();
-    for (var machine : scripts.imports().keySet()) {
-      if (!machines.containsKey(machine)) {
-        throw new IllegalArgumentException("Unknown script recipe adapter machine: " + machine);
-      }
-    }
     var imports = new LinkedHashMap<ResourceLocation, List<RecipeAdapterImport>>();
     machines.keySet().forEach(id -> imports.put(id, scripts.imports().getOrDefault(id, List.of())));
-    var generation = new Generation(candidates, registries, tags, machines.keySet());
-    generation.captureMachineSources(imports, originalSources);
-    var order = RecipeAdapterDependencies.order(imports);
-    for (var machineId : order) {
-      for (var settings : imports.get(machineId)) {
-        generation.generate(machines.get(machineId), settings);
+    scripts.imports().forEach((target, entries) -> {
+      if (!machines.containsKey(target)) {
+        entries.forEach(entry -> skip(target, entry, "select", "Unknown target machine"));
       }
-    }
+    });
+    var generation = new Generation(candidates, registries, tags, machines.keySet(), admission);
+    generation.captureMachineSources(imports, originalSources);
+    RecipeAdapterDependencies
+        .expand(imports, (target, settings) -> generation.generate(machines.get(target), settings));
     if (!RecipeAdapterScriptSources.isCurrent(scripts.revision())) {
       throw new IllegalStateException("Recipe adapter scripts changed during import preparation");
     }
-    return new Generated(generation.recipes, generation.declarations, scripts.revision(), generation.preparation);
+    return scripts.revision();
+  }
+
+  private static void skip(ResourceLocation machine, RecipeAdapterImport settings, String phase, String reason) {
+    RecipeRejections.warn("recipe import from " + settings.adapter(), machine, settings.id(), phase, reason);
   }
 
   /** One unpublished generation owns its validated outputs and source indexes. */
@@ -90,15 +80,15 @@ public final class RecipeAdapterImports {
     private final RecipeAdapterTags tags;
     private final List<RecipeHolder<?>> originalRecipes;
     private final Map<ResourceLocation, RecipeHolder<?>> originalsById = new LinkedHashMap<>();
-    private final Map<ResourceLocation, MachineRecipe> recipes = new LinkedHashMap<>();
-    private final Map<ResourceLocation, MachineRecipeDeclaration> declarations = new LinkedHashMap<>();
-    private final List<RecipePreparationHandlers.DerivedRecipe> preparation = new ArrayList<>();
+    private final Admission admission;
+    private final Set<ResourceLocation> generated = new LinkedHashSet<>();
     // A furnace's alternatives occupy input row zero across downstream machine
     // copies.
     private final Set<ResourceLocation> groupedFurnaceInputs = new LinkedHashSet<>();
     private final Map<ResourceLocation, Map<ResourceLocation, MachineRecipeDeclaration>> machineSources = new LinkedHashMap<>();
 
-    private Generation(Collection<RecipeHolder<?>> candidates, HolderLookup.Provider registries, RecipeAdapterTags tags, Set<ResourceLocation> machines) {
+    private Generation(Collection<RecipeHolder<?>> candidates, HolderLookup.Provider registries, RecipeAdapterTags tags, Set<ResourceLocation> machines, Admission admission) {
+      this.admission = admission;
       this.registries = registries;
       this.tags = tags;
       originalRecipes = candidates.stream().sorted((left, right) -> left.id().compareTo(right.id())).toList();
@@ -115,8 +105,7 @@ public final class RecipeAdapterImports {
         }
         var original = originalSources.get(source.id());
         if (copiedMachines.contains(recipe.machineId()) && original == null) {
-          throw new IllegalArgumentException(
-              source.id() + ": Machine recipe copies require an original validated declaration");
+          throw new IllegalStateException(source.id() + ": Validated original declaration was lost");
         }
         if (original != null) {
           machineSources.get(recipe.machineId()).put(source.id(), original);
@@ -124,84 +113,120 @@ public final class RecipeAdapterImports {
       }
     }
 
-    private void generate(MachineDefinition machine, RecipeAdapterImport settings) {
+    private boolean generate(MachineDefinition machine, RecipeAdapterImport settings) {
       if (!settings.allRecipes() && settings.recipes().isEmpty()) {
-        return;
+        return true;
       }
       if (RecipeAdapterRegistry.known(settings.adapter())) {
-        adaptRecipes(machine, settings);
-      } else {
-        copyMachineRecipes(machine, settings);
+        return adaptRecipes(machine, settings);
       }
+      return copyMachineRecipes(machine, settings);
     }
 
-    private void copyMachineRecipes(MachineDefinition machine, RecipeAdapterImport settings) {
+    private boolean copyMachineRecipes(MachineDefinition machine, RecipeAdapterImport settings) {
       var sourceDeclarations = machineSources.get(settings.adapter());
       reserve(machine.id(), settings.allRecipes() ? sourceDeclarations.size() : settings.recipes().size());
       var selectedIds = settings.allRecipes() ? sourceDeclarations.keySet().stream().sorted().toList() : settings
           .recipes();
       var context = new RecipeAdapterContext(machine.id(), settings, registries, List.of(), tags);
       var additions = new RecipeAdapterCustomizations(settings.customization());
+      boolean accepted = false;
       for (var sourceId : selectedIds) {
         var source = sourceDeclarations.get(sourceId);
         if (source == null) {
-          throw new IllegalArgumentException(machine.id() + ": Missing machine recipe adapter source " + sourceId);
+          skip(machine.id(), settings, "select", "Missing machine recipe " + sourceId);
+          continue;
         }
         var id = context.importedId(sourceId, "");
-        boolean groupedSourceInput = groupedFurnaceInputs.contains(sourceId);
-        var declaration = MachineRecipeCopies.copy(source, machine.id(), settings, additions, groupedSourceInput);
-        addGenerated(id, declaration, machine.id(), groupedSourceInput);
-        preparation.add(
-            new RecipePreparationHandlers.DerivedRecipe(
-                new RecipePreparationHandlers.Source(machine.id(), id),
-                Optional.of(new RecipePreparationHandlers.Source(settings.adapter(), sourceId)),
-                settings.customization().preparationHandlers()));
+        boolean grouped = groupedFurnaceInputs.contains(sourceId);
+        MachineRecipeDeclaration copy;
+        try {
+          copy = MachineRecipeCopies.copy(source, machine.id(), settings, additions, grouped);
+        } catch (IllegalArgumentException | ArithmeticException invalid) {
+          skip(machine.id(), settings, "copy " + sourceId, invalid.getMessage());
+          continue;
+        }
+        accepted |= addGenerated(
+            id,
+            copy,
+            machine.id(),
+            settings,
+            grouped,
+            Optional.of(new RecipePreparationHandlers.Source(settings.adapter(), sourceId)));
       }
+      return accepted || selectedIds.isEmpty();
     }
 
     // Reserve before sorting, hashing derived IDs or compiling any row in this
     // batch.
     private void reserve(ResourceLocation machine, int generated) {
       long cost = (long) generated * RECIPE_COST;
-      if (cost > remainingExpansion) {
-        throw new IllegalArgumentException(
+      if (cost < 0 || cost > remainingExpansion) {
+        throw new IllegalStateException(
             machine + ": Recipe import expansion budget exceeded (" + generated + " recipes, " + remainingExpansion + " of " + EXPANSION_BUDGET + " units remaining)");
       }
       remainingExpansion -= (int) cost;
     }
 
-    private void adaptRecipes(MachineDefinition machine, RecipeAdapterImport settings) {
+    private boolean adaptRecipes(MachineDefinition machine, RecipeAdapterImport settings) {
       var adapter = RecipeAdapterRegistry.resolve(settings.adapter());
       if (adapter.isEmpty()) {
         ModularMachine.LOGGER
             .info("Skipping recipe adapter {} for {}: required mod is not loaded", settings.adapter(), machine.id());
-        return;
+        return false;
       }
       var selected = selectedRecipes(machine.id(), settings);
       if (!settings.allRecipes() && selected.isEmpty()) {
-        return;
+        return false;
       }
       var context = new RecipeAdapterContext(machine.id(), settings, registries, selected, tags);
-      var builders = adapter.get().adapt(context);
+      // Unknown extension failures must reach the resource reload recovery path.
+      // The built-in adapter validates each identifiable source independently.
+      boolean rejected = !settings.allRecipes() && selected.size() != settings.recipes().size();
+      List<MachineRecipeBuilder> builders;
+      if (adapter.get() instanceof SmeltingRecipeAdapter furnace) {
+        var result = furnace.adaptSources(context);
+        rejected |= result.rejectedSource();
+        builders = result.builders();
+      } else {
+        builders = adapter.get().adapt(context);
+      }
       if (builders == null) {
-        throw new IllegalArgumentException(machine.id() + ": Recipe adapter returned a null declaration list");
+        skip(machine.id(), settings, "adapt", "Adapter returned a null declaration list");
+        return false;
       }
       reserve(machine.id(), builders.size());
       var additions = new RecipeAdapterCustomizations(settings.customization());
+      boolean accepted = false;
+      int row = 0;
       for (var builder : builders) {
+        row++;
+        if (builder == null) {
+          skip(machine.id(), settings, "build row " + row, "Missing generated recipe builder");
+          rejected = true;
+          continue;
+        }
         var id = builder.id();
-        var original = builder.build(registries);
-        boolean groupedSourceInput = settings.adapter().equals(SmeltingRecipeAdapter.ID)
-            && !original.ingredientArrays().inputs().isEmpty();
-        var declaration = additions
-            .apply(original, original.machineId(), original.priority(), original.duration(), 0, groupedSourceInput);
-        addGenerated(id, declaration, machine.id(), groupedSourceInput);
-        preparation.add(
-            new RecipePreparationHandlers.DerivedRecipe(
-                new RecipePreparationHandlers.Source(machine.id(), id),
-                Optional.empty(),
-                settings.customization().preparationHandlers()));
+        MachineRecipeDeclaration declaration;
+        boolean grouped;
+        try {
+          var original = builder.build(registries);
+          grouped = settings.adapter().equals(SmeltingRecipeAdapter.ID)
+              && !original.ingredientArrays().inputs().isEmpty();
+          declaration = additions
+              .apply(original, original.machineId(), original.priority(), original.duration(), 0, grouped);
+        } catch (IllegalArgumentException | ArithmeticException invalid) {
+          skip(machine.id(), settings, "build " + id, invalid.getMessage());
+          rejected = true;
+          continue;
+        }
+        if (addGenerated(id, declaration, machine.id(), settings, grouped, Optional.empty())) {
+          accepted = true;
+        } else {
+          rejected = true;
+        }
       }
+      return accepted || !rejected;
     }
 
     private List<RecipeHolder<?>> selectedRecipes(ResourceLocation machine, RecipeAdapterImport settings) {
@@ -214,28 +239,41 @@ public final class RecipeAdapterImports {
         if (source != null) {
           selected.add(source);
         } else {
-          throw new IllegalArgumentException(machine + ": Missing recipe adapter source " + sourceId);
+          skip(machine, settings, "select", "Missing source recipe " + sourceId);
         }
       }
       return selected;
     }
 
-    private void addGenerated(ResourceLocation id, MachineRecipeDeclaration declaration, ResourceLocation machine, boolean groupedSourceInput) {
-      if (!id.getPath().startsWith("mmcece/adapted/") || originalsById.containsKey(id) || recipes.containsKey(id)) {
-        throw new IllegalArgumentException(
-            id + ": Recipe adapter ID is outside its directory or collides with an existing recipe");
+    private boolean addGenerated(ResourceLocation id, MachineRecipeDeclaration declaration, ResourceLocation machine, RecipeAdapterImport settings, boolean grouped, Optional<RecipePreparationHandlers.Source> parent) {
+      if (!id.getPath().startsWith("mmcece/adapted/") || originalsById.containsKey(id) || generated.contains(id)) {
+        skip(machine, settings, "select", "Generated ID is outside its directory or already in use: " + id);
+        return false;
       }
-      var source = MachineRecipeCompiler.capture(declaration, registries);
-      var recipe = MachineRecipeCompiler.compile(source);
-      if (!recipe.machineId().equals(machine)) {
-        throw new IllegalArgumentException(id + ": Recipe adapter changed the target machine");
+      if (!declaration.machineId().equals(machine)) {
+        skip(machine, settings, "select", "Generated recipe changed the target machine: " + id);
+        return false;
       }
-      recipes.put(id, recipe);
-      declarations.put(id, source);
-      machineSources.get(machine).put(id, source);
-      if (groupedSourceInput) {
-        groupedFurnaceInputs.add(id);
+      MachineRecipeDeclaration source;
+      try {
+        source = MachineRecipeCompiler.capture(declaration, registries);
+      } catch (IllegalArgumentException | ArithmeticException invalid) {
+        skip(machine, settings, "capture " + id, invalid.getMessage());
+        return false;
       }
+      var derived = new RecipePreparationHandlers.DerivedRecipe(
+          new RecipePreparationHandlers.Source(machine, id),
+          parent,
+          settings.customization().preparationHandlers());
+      if (admission.accept(source, settings, derived)) {
+        generated.add(id);
+        machineSources.get(machine).put(id, source);
+        if (grouped) {
+          groupedFurnaceInputs.add(id);
+        }
+        return true;
+      }
+      return false;
     }
   }
 }

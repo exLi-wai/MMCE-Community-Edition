@@ -13,7 +13,6 @@ import com.lw.modularmachine.machine.recipe.RecipeScriptCallbacks;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.machine.upgrade.UpgradeScriptHandlers;
 import com.lw.modularmachine.machine.recipe.adapter.definition.RecipeAdapterScriptSources;
-import com.lw.modularmachine.api.recipe.RecipeCommandActions;
 import dev.latvian.mods.kubejs.event.EventHandler;
 import dev.latvian.mods.kubejs.recipe.schema.RecipeSchemaRegistry;
 import dev.latvian.mods.kubejs.script.ScriptManager;
@@ -22,7 +21,6 @@ import dev.latvian.mods.kubejs.server.ServerScriptManager;
 import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Map;
-import java.util.ArrayList;
 
 /**
  * Ordered script declaration capture, sealing and generation staging;
@@ -88,33 +86,23 @@ final class KubeJSScriptRegistration {
     var machineNext = machineResult.pass() ? machineSnapshot : List.<KubeJSMachineEventRegistration.Handler>of();
     var machineSmartHandlers = machineRegistration.smartSnapshot();
     var registrations = new KubeJSUpgradeHandlerRegistration();
-    var result = upgradeHandlers.post(manager.scriptType, registrations);
-    var upgradeSnapshot = registrations.snapshot();
-    var next = registrations.valid() && result.pass() ? upgradeSnapshot : UpgradeScriptHandlers.Snapshot.EMPTY;
+    boolean upgradePassed;
+    UpgradeScriptHandlers.Declarations next;
+    try {
+      upgradePassed = upgradeHandlers.post(manager.scriptType, registrations).pass();
+      next = upgradePassed ? registrations.snapshot() : UpgradeScriptHandlers.Declarations.EMPTY;
+    } finally {
+      registrations.close();
+    }
     var smartRegistrations = new KubeJSSmartInterfaceRegistration();
     var smartResult = smartHandlers.post(manager.scriptType, smartRegistrations);
     smartRegistrations.seal();
-    var smartNext = new ArrayList<KubeJSSmartInterfaceRegistration.Handler>();
-    if (smartRegistrations.valid() && smartResult.pass()) {
-      smartNext.addAll(smartRegistrations.snapshot());
-    }
-    if (machineResult.pass()) {
-      smartNext.addAll(machineSmartHandlers);
-    }
-    if (smartNext.stream().map(KubeJSSmartInterfaceRegistration.Handler::id).distinct().count() != smartNext.size()) {
-      ModularMachine.LOGGER
-          .warn("Duplicate smart interface handler IDs across MMEvents and MMCECESmartInterfaceEvents");
-      smartNext.clear();
-    }
+    var smartNext = mergeSmartHandlers(
+        smartResult.pass() ? smartRegistrations.snapshot() : List.of(),
+        machineResult.pass() ? machineSmartHandlers : List.of());
     var recipeRegistrations = new KubeJSRecipeLifecycleRegistration();
     var recipeResult = recipeHandlers.post(manager.scriptType, recipeRegistrations);
     recipeRegistrations.seal();
-    var recipeNext = recipeRegistrations.valid() && recipeResult.pass() ? recipeRegistrations
-        .snapshot() : List.<KubeJSRecipeLifecycleRegistration.Handler>of();
-    var failurePolicies = recipeRegistrations.valid() && recipeResult.pass() ? recipeRegistrations
-        .failurePolicies() : List.<KubeJSRecipeLifecycleRegistration.FailurePolicy>of();
-    var recipeCommands = recipeRegistrations.valid() && recipeResult.pass() ? recipeRegistrations
-        .commands() : List.<RecipeCommandActions.Action>of();
     pendingAdapterManager = new WeakReference<>((ServerScriptManager) manager);
     pendingAdapterGeneration = generation;
     KubeJSServerHandlers.stage(
@@ -122,19 +110,32 @@ final class KubeJSScriptRegistration {
             generation,
             machineNext,
             next,
-            registrations.valid() && result.pass() && manager.scriptType.console.errors.isEmpty(),
+            upgradePassed && manager.scriptType.console.errors.isEmpty(),
             smartNext,
-            recipeNext,
-            failurePolicies,
-            recipeCommands));
+            recipeResult.pass() ? recipeRegistrations.snapshot() : List.of(),
+            recipeResult.pass() ? recipeRegistrations.failurePolicies() : List.of(),
+            recipeResult.pass() ? recipeRegistrations.commands() : List.of()));
     if (machineDeclarations != null
         && manager.scriptType.console.errors.isEmpty()
         && machineResult.pass()
-        && result.pass()
+        && upgradePassed
         && smartResult.pass()
         && recipeResult.pass()) {
       machineDeclarations.closeAndPublish();
     }
+  }
+
+  static List<KubeJSSmartInterfaceRegistration.Handler> mergeSmartHandlers(List<KubeJSSmartInterfaceRegistration.Handler> dedicated, List<KubeJSSmartInterfaceRegistration.Handler> machines) {
+    var handlers = new java.util.LinkedHashMap<net.minecraft.resources.ResourceLocation, KubeJSSmartInterfaceRegistration.Handler>();
+    for (var source : List.of(dedicated, machines)) {
+      for (var handler : source) {
+        if (handlers.putIfAbsent(handler.id(), handler) != null) {
+          ModularMachine.LOGGER
+              .warn("Skipping duplicate smart interface handler {} while merging MMEvents", handler.id());
+        }
+      }
+    }
+    return List.copyOf(handlers.values());
   }
 
   synchronized void registerRecipeAdapters(RecipeSchemaRegistry schemas) {
@@ -150,13 +151,17 @@ final class KubeJSScriptRegistration {
     boolean valid = false;
     try {
       var result = recipeAdapters.post(manager.scriptType, registrations);
-      valid = result.pass() && registrations.valid();
+      valid = result.pass();
+      if (!valid) {
+        ModularMachine.LOGGER
+            .warn("KubeJS did not finish recipe adapter registration. Discarding this event's imports and functions");
+      }
     } finally {
       registrations.seal();
       if (!valid) {
         RecipeScriptCallbacks.beginAdapters();
       }
-      RecipeAdapterScriptSources.install(pendingAdapterGeneration, valid ? registrations.snapshot() : Map.of(), valid);
+      RecipeAdapterScriptSources.install(pendingAdapterGeneration, valid ? registrations.snapshot() : Map.of());
     }
   }
 }

@@ -83,15 +83,22 @@ public final class RecipeCommandService {
 
   public static void installKubeJS(List<Action> actions) {
     ServerCallbackRegistry.requireServer();
-    var next = new LinkedHashMap<ResourceLocation, Action>();
-    for (var action : actions) {
-      if (JAVA_ACTIONS.find(action.id()) != null || next.putIfAbsent(action.id(), action) != null) {
-        throw new IllegalArgumentException("Duplicate recipe command ID: " + action.id());
-      }
-    }
-    kubejsActions = Map.copyOf(next);
+    kubejsActions = selectKubeJS(actions, JAVA_ACTIONS.snapshot().keySet());
     rebuildRoutes();
     kubejsReady = true;
+  }
+
+  static Map<ResourceLocation, Action> selectKubeJS(List<Action> actions, Set<ResourceLocation> javaIds) {
+    var next = new LinkedHashMap<ResourceLocation, Action>();
+    for (var action : actions) {
+      if (javaIds.contains(action.id()) || next.putIfAbsent(action.id(), action) != null) {
+        ModularMachine.LOGGER.warn(
+            "Skipping duplicate KubeJS recipe command {} for {} during installation",
+            action.id(),
+            action.machine());
+      }
+    }
+    return Map.copyOf(next);
   }
 
   private static void rebuildRoutes() {

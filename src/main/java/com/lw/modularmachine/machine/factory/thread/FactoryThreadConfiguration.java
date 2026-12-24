@@ -9,7 +9,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset.LockStatus;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 
@@ -54,7 +55,7 @@ public final class FactoryThreadConfiguration {
     boolean hasStartingThreads();
     boolean threadBusy(String threadId);
     int maximumThreads();
-    boolean recipeBelongsTo(ResourceLocation machine, ResourceLocation recipe);
+    LockStatus recipeLockStatus(ResourceLocation machine, String threadId, ResourceLocation recipe);
     void beforeInstall();
     void installed();
     void threadChanged(String threadId);
@@ -190,7 +191,10 @@ public final class FactoryThreadConfiguration {
     if (!configurationAllowed() || host.hasPaidRuns() || host.hasStartingThreads()) {
       throw new IllegalStateException("Factory configuration is unavailable or owns paid runs");
     }
-    installConfiguration(new FactoryScheduler(threads));
+    var result = installConfiguration(threads, false);
+    if (result != ConfigurationResult.SUCCESS) {
+      throw new IllegalArgumentException("Invalid factory thread configuration: " + result);
+    }
   }
 
   public enum ConfigurationResult {
@@ -201,7 +205,30 @@ public final class FactoryThreadConfiguration {
     UNKNOWN_DEFINITION,
     THREAD_NOT_FOUND,
     INVALID,
-    LIMIT_REACHED
+    LIMIT_REACHED,
+    STALE,
+    CORE_THREAD,
+    LOCKED_RECIPE_INVALID_ID,
+    LOCKED_RECIPE_MISSING,
+    LOCKED_RECIPE_WRONG_MACHINE,
+    LOCKED_RECIPE_CORE_DISALLOWED,
+    LOCKED_RECIPE_WRONG_THREAD;
+
+    public boolean accepted() {
+      return this == SUCCESS || this == NO_CHANGE;
+    }
+
+    private static ConfigurationResult lockResult(LockStatus status) {
+      return switch (status) {
+        case ALLOWED -> SUCCESS;
+        case UNAVAILABLE -> UNAVAILABLE;
+        case MISSING -> LOCKED_RECIPE_MISSING;
+        case INVALID_ID -> LOCKED_RECIPE_INVALID_ID;
+        case WRONG_MACHINE -> LOCKED_RECIPE_WRONG_MACHINE;
+        case CORE_DISALLOWED -> LOCKED_RECIPE_CORE_DISALLOWED;
+        case WRONG_THREAD -> LOCKED_RECIPE_WRONG_THREAD;
+      };
+    }
   }
 
   public boolean initialized() {
@@ -220,7 +247,9 @@ public final class FactoryThreadConfiguration {
     if (!host.persistentStateValid()
         || !threadsInitialized
         || !host.current()
-        || StructureService.definition(host.machineId()) == null) {
+        || StructureService.definition(host.machineId()) == null
+        || scheduler.channels().stream()
+            .anyMatch(row -> row.lockedRecipe() != null && !RecipeExecutionOptions.validRecipeId(row.lockedRecipe()))) {
       return Optional.empty();
     }
     return Optional.of(
@@ -232,7 +261,7 @@ public final class FactoryThreadConfiguration {
                         thread.lockedRecipe(),
                         thread.enabled(),
                         thread.priority(),
-                        thread.parallelLimit()))
+                        thread.parallelIntent()))
                 .toList()));
   }
 
@@ -260,29 +289,21 @@ public final class FactoryThreadConfiguration {
     if (preset.threads().size() > definition.maximumFactoryThreads()) {
       return ConfigurationResult.LIMIT_REACHED;
     }
-    if (definition.factoryPreset().threads().stream().anyMatch(
-        core -> core.core() && preset.threads().stream().noneMatch(thread -> thread.id().equals(core.id())))) {
-      return ConfigurationResult.INVALID;
-    }
-    if (definition.factoryPreset().maximumExtraThreads() >= 0
-        && preset.threads().stream().filter(thread -> !definition.factoryPreset().isCore(thread.id()))
-            .count() > definition.factoryPreset().maximumExtraThreads()) {
-      return ConfigurationResult.LIMIT_REACHED;
-    }
     long epoch = StructureService.definitionEpoch();
-    long revision = configurationRevision;
-    for (var current : scheduler.channels()) {
-      revision = Math.max(revision, current.revision());
-    }
-    if (revision >= Long.MAX_VALUE - 1) {
-      return ConfigurationResult.UNAVAILABLE;
-    }
-    var copied = new ArrayList<FactoryThreadState>();
+    var copied = new ArrayList<FactoryThreadState>(preset.threads().size());
+    boolean unchanged = threadsInitialized && scheduler.channels().size() == preset.threads().size();
     for (var thread : preset.threads()) {
-      if (thread.lockedRecipe() != null && !host.recipeBelongsTo(host.machineId(), thread.lockedRecipe())) {
-        return ConfigurationResult.INVALID;
+      var lock = validateLock(expectedMachine, thread.id(), thread.lockedRecipe());
+      if (!lock.accepted()) {
+        return lock;
       }
-      copied.add(thread.instantiate(host.machineId()));
+      var target = scheduler.channel(thread.id());
+      unchanged &= target != null
+          && Objects.equals(thread.lockedRecipe(), target.lockedRecipe())
+          && thread.enabled() == target.enabled()
+          && thread.parallelLimit() == target.parallelIntent()
+          && thread.priority() == target.priority();
+      copied.add(thread.instantiate(expectedMachine, target));
     }
     if (configurationRevision != expectedRevision
         || !configurationAllowed()
@@ -293,13 +314,22 @@ public final class FactoryThreadConfiguration {
         || !host.machineId().equals(expectedMachine)) {
       return ConfigurationResult.UNAVAILABLE;
     }
-    var current = copyPreset();
-    if (current.isPresent() && current.get().equals(preset)) {
+    if (unchanged
+        && hasAllCores(scheduler, definition.factoryPreset())
+        && withinExtraLimit(scheduler, definition.factoryPreset())) {
       return ConfigurationResult.NO_CHANGE;
     }
-    installConfiguration(new FactoryScheduler(copied));
+    return installConfiguration(copied, false);
+  }
 
-    return ConfigurationResult.SUCCESS;
+  private ConfigurationResult validateLock(ResourceLocation machine, String threadId, ResourceLocation recipe) {
+    if (recipe == null) {
+      return ConfigurationResult.SUCCESS;
+    }
+    if (!RecipeExecutionOptions.validRecipeId(recipe)) {
+      return ConfigurationResult.LOCKED_RECIPE_INVALID_ID;
+    }
+    return ConfigurationResult.lockResult(host.recipeLockStatus(machine, threadId, recipe));
   }
 
   private boolean configurationAllowed() {
@@ -307,61 +337,68 @@ public final class FactoryThreadConfiguration {
 
     return host.persistentStateValid()
         && configurationRevision < Long.MAX_VALUE
-        && scheduler.channels().stream().noneMatch(thread -> thread.revision() == Long.MAX_VALUE)
+        && scheduler.maximumRevision() < Long.MAX_VALUE
         && !host.dispatching()
         && host.current();
   }
 
-  private void installConfiguration(FactoryScheduler replacement) {
+  private static boolean hasAllCores(FactoryScheduler value, FactoryThreadPreset preset) {
+    return preset.cores().isEmpty() || value.channels().size() - value.extraThreads(preset) == preset.cores().size();
+  }
+
+  private static boolean withinExtraLimit(FactoryScheduler value, FactoryThreadPreset preset) {
+    return preset.maximumExtraThreads() < 0 || value.extraThreads(preset) <= preset.maximumExtraThreads();
+  }
+
+  /**
+   * Only an incremental reconciliation may keep old excess rows while freeing
+   * slots for cores.
+   */
+  private ConfigurationResult installConfiguration(List<FactoryThreadState> rows, boolean incremental) {
     var definition = StructureService.definition(host.machineId());
-    if (definition != null) {
-      if (definition.factoryPreset().threads().stream()
-          .anyMatch(core -> core.core() && replacement.channel(core.id()) == null)) {
-        throw new IllegalArgumentException("Factory configuration must retain definition-owned core threads");
+    var preset = definition == null ? null : definition.factoryPreset();
+    int maximum = host.maximumThreads();
+    long highestRevision = Math.max(configurationRevision, scheduler.maximumRevision());
+    for (var row : rows) {
+      if (!row.machineId().equals(host.machineId())) {
+        return ConfigurationResult.INVALID;
       }
-      int maximumExtra = definition.factoryPreset().maximumExtraThreads();
-      long extra = replacement.channels().stream()
-          .filter(thread -> !definition.factoryPreset().isCore(thread.threadId())).count();
-      if (maximumExtra >= 0 && extra > maximumExtra) {
-        var existing = scheduler.channels().stream()
-            .filter(thread -> !definition.factoryPreset().isCore(thread.threadId())).map(FactoryThreadState::threadId)
-            .collect(Collectors.toSet());
-        if (extra >= existing.size()
-            || replacement.channels().stream().anyMatch(
-                thread -> !definition.factoryPreset().isCore(thread.threadId())
-                    && !existing.contains(thread.threadId()))) {
-          throw new IllegalArgumentException("Factory configuration exceeds its extra thread limit");
+      highestRevision = Math.max(highestRevision, row.revision());
+    }
+    if (highestRevision >= Long.MAX_VALUE - 1) {
+      return ConfigurationResult.UNAVAILABLE;
+    }
+    // New identities exceed every retired revision. Surviving rows keep their paid
+    // state.
+    long nextRevision = highestRevision + 1;
+    var installed = new ArrayList<FactoryThreadState>(rows.size());
+    for (var thread : rows) {
+      installed.add(scheduler.channel(thread.threadId()) == thread ? thread : installedThread(thread, nextRevision));
+    }
+    var next = incremental ? scheduler.reconfigure(installed) : new FactoryScheduler(installed);
+    boolean missing = preset != null && !hasAllCores(next, preset);
+    boolean extra = preset != null && !withinExtraLimit(next, preset);
+    if (missing || extra || rows.size() > maximum) {
+      // A newly added ordinary row cannot borrow a vacant or missing core slot.
+      if (!incremental
+          || missing && rows.size() < maximum
+          || rows.size() > maximum && rows.size() >= scheduler.channels().size()
+          || extra && next.extraThreads(preset) > scheduler.extraThreads(preset)) {
+        return missing && !incremental ? ConfigurationResult.CORE_THREAD : ConfigurationResult.LIMIT_REACHED;
+      }
+      for (var row : rows) {
+        if (scheduler.channel(row.threadId()) != row && (preset == null || !preset.isCore(row.threadId()))) {
+          return ConfigurationResult.LIMIT_REACHED;
         }
       }
     }
-    if (replacement.channels().size() > host.maximumThreads()) {
-      var existing = scheduler.channels().stream().map(FactoryThreadState::threadId).collect(Collectors.toSet());
-      if (replacement.channels().size() >= scheduler.channels().size()
-          || replacement.channels().stream().anyMatch(thread -> !existing.contains(thread.threadId()))) {
-        throw new IllegalArgumentException("Factory configuration exceeds its machine business thread limit");
-      }
-    }
-    // New channel identities must exceed every retired revision, even after an ID
-    // is removed and later reused. Retained channels keep their paid runtime state.
-    long highestRevision = configurationRevision;
-    for (var thread : scheduler.channels()) {
-      highestRevision = Math.max(highestRevision, thread.revision());
-    }
-    for (var thread : replacement.channels()) {
-      highestRevision = Math.max(highestRevision, thread.revision());
-    }
-    long nextRevision = Math.incrementExact(highestRevision);
-    var installed = new ArrayList<FactoryThreadState>();
-    for (var thread : replacement.channels()) {
-      installed.add(scheduler.channel(thread.threadId()) == thread ? thread : installedThread(thread, nextRevision));
-    }
-    var next = new FactoryScheduler(installed);
     host.beforeInstall();
     directoryGeneration++;
     scheduler = next;
     threadsInitialized = true;
     configurationRevision = nextRevision;
     host.installed();
+    return ConfigurationResult.SUCCESS;
   }
 
   private static FactoryThreadState installedThread(FactoryThreadState thread, long revision) {
@@ -371,12 +408,13 @@ public final class FactoryThreadConfiguration {
         thread.lockedRecipe(),
         thread.enabled(),
         thread.priority(),
-        thread.parallelLimit(),
+        thread.parallelIntent(),
         thread.upgradeRevision(),
         thread.state(),
         thread.reason(),
         revision,
-        thread.upgradeSnapshot());
+        thread.upgradeSnapshot(),
+        thread.upgradeActive());
   }
 
   public void initializeIfNeeded() {
@@ -389,21 +427,26 @@ public final class FactoryThreadConfiguration {
     var definition = StructureService.definition(host.machineId());
     if (definition != null && configurationAllowed()) {
       if (!threadsInitialized) {
-        installConfiguration(new FactoryScheduler(definition.factoryPreset().instantiate(host.machineId())));
+        installConfiguration(definition.factoryPreset().instantiate(host.machineId()), false);
         return;
       }
-      var missing = definition.factoryPreset().threads().stream()
-          .filter(thread -> thread.core() && scheduler.channel(thread.id()) == null).toList();
-      if (missing.isEmpty()) {
-        return;
+      var preset = definition.factoryPreset();
+      if (scheduler.channels().size() < host.maximumThreads() && !hasAllCores(scheduler, preset)) {
+        var rows = new ArrayList<>(scheduler.channels());
+        addMissingCores(rows, preset);
+        installConfiguration(rows, true);
       }
-      var replacement = new ArrayList<>(scheduler.channels());
-      missing.forEach(thread -> replacement.add(thread.instantiate(host.machineId())));
-      int maximumExtra = definition.factoryPreset().maximumExtraThreads();
-      long extra = scheduler.channels().stream().filter(thread -> !definition.factoryPreset().isCore(thread.threadId()))
-          .count();
-      if (replacement.size() <= host.maximumThreads() && (maximumExtra < 0 || extra <= maximumExtra)) {
-        installConfiguration(new FactoryScheduler(replacement));
+    }
+  }
+
+  private void addMissingCores(List<FactoryThreadState> rows, FactoryThreadPreset preset) {
+    int maximum = host.maximumThreads();
+    for (var core : preset.cores()) {
+      if (rows.size() >= maximum) {
+        break;
+      }
+      if (scheduler.channel(core.id()) == null) {
+        rows.add(core.instantiate(host.machineId()));
       }
     }
   }
@@ -419,9 +462,25 @@ public final class FactoryThreadConfiguration {
     if (definition == null) {
       return ConfigurationResult.UNKNOWN_DEFINITION;
     }
-    installConfiguration(new FactoryScheduler(definition.factoryPreset().instantiate(host.machineId())));
-
-    return ConfigurationResult.SUCCESS;
+    long epoch = StructureService.definitionEpoch();
+    var previous = scheduler;
+    var rows = new ArrayList<FactoryThreadState>();
+    for (var thread : definition.factoryPreset().threads()) {
+      var result = validateLock(host.machineId(), thread.id(), thread.lockedRecipe());
+      if (!result.accepted()) {
+        return result;
+      }
+      rows.add(thread.instantiate(host.machineId(), scheduler.channel(thread.id())));
+    }
+    if (!configurationAllowed()
+        || scheduler != previous
+        || StructureService.definitionEpoch() != epoch
+        || StructureService.definition(host.machineId()) != definition
+        || host.hasPaidRuns()
+        || host.hasStartingThreads()) {
+      return ConfigurationResult.UNAVAILABLE;
+    }
+    return installConfiguration(rows, false);
   }
 
   public ConfigurationResult configureMachine(ResourceLocation machine) {
@@ -438,11 +497,12 @@ public final class FactoryThreadConfiguration {
     if (definition == null) {
       return ConfigurationResult.UNKNOWN_DEFINITION;
     }
-    var replacement = new FactoryScheduler(definition.factoryPreset().instantiate(machine));
+    if (Math.max(configurationRevision, scheduler.maximumRevision()) >= Long.MAX_VALUE - 1) {
+      return ConfigurationResult.UNAVAILABLE;
+    }
+    var replacement = definition.factoryPreset().instantiate(machine);
     host.bindMachine(machine);
-    installConfiguration(replacement);
-
-    return ConfigurationResult.SUCCESS;
+    return installConfiguration(replacement, false);
   }
 
   public ConfigurationResult addThread(String id, int priority) {
@@ -456,24 +516,29 @@ public final class FactoryThreadConfiguration {
       return ConfigurationResult.LIMIT_REACHED;
     }
     var definition = StructureService.definition(host.machineId());
-    if (definition != null
-        && definition.factoryPreset().maximumExtraThreads() >= 0
-        && scheduler.channels().stream().filter(thread -> !definition.factoryPreset().isCore(thread.threadId()))
-            .count() >= definition.factoryPreset().maximumExtraThreads()) {
-      return ConfigurationResult.LIMIT_REACHED;
+    if (definition != null) {
+      var preset = definition.factoryPreset();
+      if (preset.isCore(id)) {
+        return ConfigurationResult.CORE_THREAD;
+      }
+      if (!hasAllCores(scheduler, preset)
+          || preset.maximumExtraThreads() >= 0 && scheduler.extraThreads(preset) >= preset.maximumExtraThreads()) {
+        return ConfigurationResult.LIMIT_REACHED;
+      }
     }
     if (scheduler.channel(id) != null) {
       return ConfigurationResult.INVALID;
     }
+    FactoryThreadState added;
     try {
-      var threads = new ArrayList<>(scheduler.channels());
-      threads.add(new FactoryThreadPreset.Thread(id, null, true, priority, 1).instantiate(host.machineId()));
-      installConfiguration(new FactoryScheduler(threads));
-
-      return ConfigurationResult.SUCCESS;
+      added = new FactoryThreadPreset.Thread(id, null, true, priority, FactoryThreadPreset.UNLIMITED_PARALLELISM)
+          .instantiate(host.machineId());
     } catch (IllegalArgumentException invalid) {
       return ConfigurationResult.INVALID;
     }
+    var threads = new ArrayList<>(scheduler.channels());
+    threads.add(added);
+    return installConfiguration(threads, true);
   }
 
   public ConfigurationResult removeThread(String id) {
@@ -485,15 +550,17 @@ public final class FactoryThreadConfiguration {
     }
     var definition = StructureService.definition(host.machineId());
     if (definition != null && definition.factoryPreset().isCore(id)) {
-      return ConfigurationResult.INVALID;
+      return ConfigurationResult.CORE_THREAD;
     }
-    if (host.hasPaidRuns(id) || host.hasStartingThreads()) {
+    if (host.threadBusy(id) || host.hasPaidRuns(id) || host.hasStartingThreads()) {
       return ConfigurationResult.BUSY;
     }
-    installConfiguration(
-        new FactoryScheduler(scheduler.channels().stream().filter(thread -> !thread.threadId().equals(id)).toList()));
-
-    return ConfigurationResult.SUCCESS;
+    var rows = new ArrayList<>(scheduler.channels());
+    rows.remove(scheduler.channel(id));
+    if (definition != null) {
+      addMissingCores(rows, definition.factoryPreset());
+    }
+    return installConfiguration(rows, true);
   }
 
   public ConfigurationResult setThreadPriority(String id, int priority) {
@@ -520,6 +587,10 @@ public final class FactoryThreadConfiguration {
   }
 
   public boolean update(String threadId, long expectedRevision, Change change) {
+    return updateResult(threadId, expectedRevision, change).accepted();
+  }
+
+  public ConfigurationResult updateResult(String threadId, long expectedRevision, Change change) {
     Objects.requireNonNull(change, "change");
     boolean changeLock = change.changeLock();
     ResourceLocation lockedRecipe = change.lockedRecipe();
@@ -527,23 +598,47 @@ public final class FactoryThreadConfiguration {
     Integer parallelLimit = change.parallelLimit();
     Long upgradeRevision = change.upgradeRevision();
     host.requireUpdateThread();
-    if (!configurationAllowed() || threadId == null || expectedRevision < 0) {
-      return false;
+    if (!configurationAllowed()) {
+      return ConfigurationResult.UNAVAILABLE;
+    }
+    if (threadId == null || expectedRevision < 0) {
+      return ConfigurationResult.INVALID;
     }
     var current = scheduler.channel(threadId);
-    if (current == null || current.revision() != expectedRevision) {
-      return false;
+    if (current == null) {
+      return ConfigurationResult.THREAD_NOT_FOUND;
     }
-    if (changeLock && host.threadBusy(threadId)) {
-      return false;
+    if (current.revision() != expectedRevision
+        || upgradeRevision != null && upgradeRevision != current.upgradeRevision()) {
+      return ConfigurationResult.STALE;
     }
-    if (changeLock && lockedRecipe != null && !host.recipeBelongsTo(current.machineId(), lockedRecipe)) {
-      return false;
+    if ((changeLock || parallelLimit != null) && host.threadBusy(threadId)) {
+      return ConfigurationResult.BUSY;
     }
-    if (changeLock
-        && lockedRecipe != null
-        && !FactoryThreadPreset.accepts(current.machineId(), threadId, lockedRecipe)) {
-      return false;
+    if (changeLock && lockedRecipe != null) {
+      long epoch = StructureService.definitionEpoch();
+      var result = validateLock(current.machineId(), threadId, lockedRecipe);
+      if (StructureService.definitionEpoch() != epoch || scheduler.channel(threadId) != current) {
+        return ConfigurationResult.STALE;
+      }
+      if (!result.accepted()) {
+        return result;
+      }
+      if (!configurationAllowed() || host.threadBusy(threadId)) {
+        return ConfigurationResult.UNAVAILABLE;
+      }
+    }
+    if ((parallelLimit == null) != (upgradeRevision == null) || parallelLimit != null && parallelLimit < 1) {
+      return ConfigurationResult.INVALID;
+    }
+    int changes = (changeLock && !Objects.equals(lockedRecipe, current.lockedRecipe()) ? 1 : 0) + (enabled != null
+        && enabled != current.enabled() ? 1 : 0) + (parallelLimit != null
+            && parallelLimit != current.parallelIntent() ? 1 : 0);
+    if (changes == 0) {
+      return ConfigurationResult.NO_CHANGE;
+    }
+    if (expectedRevision >= Long.MAX_VALUE - changes) {
+      return ConfigurationResult.UNAVAILABLE;
     }
     var next = current;
     if (changeLock) {
@@ -552,20 +647,14 @@ public final class FactoryThreadConfiguration {
     if (enabled != null) {
       next = next.withEnabled(enabled);
     }
-    if (parallelLimit != null || upgradeRevision != null) {
-      if (parallelLimit == null || upgradeRevision == null) {
-        return false;
-      }
+    if (parallelLimit != null) {
       next = next.withParallelLimit(parallelLimit, upgradeRevision);
-    }
-    if (next == current) {
-      return true;
     }
     scheduler = scheduler.replace(next);
     configurationRevision++;
     host.threadChanged(threadId);
     host.markChanged();
-    return true;
+    return ConfigurationResult.SUCCESS;
   }
 
 }

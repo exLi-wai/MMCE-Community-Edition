@@ -2,6 +2,8 @@ package com.lw.modularmachine.machine.structure.definition;
 
 import static com.lw.modularmachine.machine.structure.definition.MachineDefinitionJson.*;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonElement;
+import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import com.lw.modularmachine.machine.smart.SmartInterfaceType;
@@ -33,8 +35,7 @@ final class MachineSettingsJson {
     }
     int extraLimit = extra == null ? -1 : extra;
     var preset = threads(factory, path + ".factory", script, total, extraLimit);
-    if (extraLimit >= 0
-        && preset.threads().stream().filter(FactoryThreadPreset.Thread::core).count() + extraLimit > Integer.MAX_VALUE)
+    if (extraLimit >= 0 && (long) preset.cores().size() + extraLimit > Integer.MAX_VALUE)
       throw error(path + ".factory.maximum_threads", "Factory thread limit must fit a non-negative int");
 
     var types = new LinkedHashMap<String, SmartInterfaceType>();
@@ -133,19 +134,30 @@ final class MachineSettingsJson {
 
   private static FactoryThreadPreset.Thread thread(JsonObject root, String path) {
     fields(root, path, "id", "locked_recipe", "enabled", "priority", "parallel_limit", "allowed_recipes", "core");
+    var id = string(root.get("id"), path + ".id");
+    var core = flag(root, "core", path, root.has("allowed_recipes"));
     var locked = root.get("locked_recipe");
     var allowed = new HashSet<ResourceLocation>();
     if (root.has("allowed_recipes"))
       for (var value : array(root.get("allowed_recipes"), path + ".allowed_recipes"))
-        allowed.add(ResourceLocation.parse(string(value, path + ".allowed_recipes")));
+        allowed.add(recipeId(value, id, path + ".allowed_recipes"));
+    if (!core && !allowed.isEmpty())
+      throw error(path + ".allowed_recipes", "Thread " + id + " must be core to declare a non-empty recipe allowlist");
     return new FactoryThreadPreset.Thread(
-        string(root.get("id"), path + ".id"),
-        locked == null || locked.isJsonNull() ? null : ResourceLocation.parse(string(locked, path + ".locked_recipe")),
+        id,
+        locked == null || locked.isJsonNull() ? null : recipeId(locked, id, path + ".locked_recipe"),
         flag(root, "enabled", path, true),
         pick(number(root, "priority", path, Integer.MIN_VALUE), 0),
-        pick(number(root, "parallel_limit", path, 1), 1),
+        pick(number(root, "parallel_limit", path, 1), FactoryThreadPreset.UNLIMITED_PARALLELISM),
         allowed,
-        flag(root, "core", path, root.has("allowed_recipes")));
+        core);
+  }
+
+  private static ResourceLocation recipeId(JsonElement value, String thread, String path) {
+    var id = ResourceLocation.tryParse(string(value, path));
+    if (!RecipeExecutionOptions.validRecipeId(id))
+      throw error(path, "Invalid recipe ID or network length exceeded for thread " + thread);
+    return id;
   }
 
   private static SmartInterfaceType interfaceType(JsonObject root, String path) {

@@ -11,7 +11,13 @@ ServerEvents.recipes(event => {
   }
 
   recipe('mmcece_reload:winner', 41).addPreCheckHandler(ctx => {}).build()
-  recipe('mmcece_reload:winner', 42).build()
+  recipe('mmcece_reload:winner', 42).addPostCheckHandler(ctx => {}).build()
+  RecipeBuilder.newBuilder(event, 'mmcece_reload:fallback', 'mmcece:missing_typed_reload', 1)
+    .addItemInput('minecraft:dirt').addItemOutput('minecraft:stone').addPreCheckHandler(ctx => {}).build()
+  recipe('mmcece_reload:fallback', 43).build()
+  recipe('mmcece_reload:invalid_early', 31).addItemInput('minecraft:dirt', -1).build()
+  RecipeBuilder.newBuilder(event, 'minecraft:crafting_table', 'mmcece:missing_typed_reload', 1)
+    .addItemInput('minecraft:dirt').addItemOutput('minecraft:stone').build()
   recipe('mmcece_reload:replacement', 32).build()
   recipe('minecraft:stick', 31).build()
 })

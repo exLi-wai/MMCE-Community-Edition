@@ -3,7 +3,9 @@ package com.lw.modularmachine.block.mmcece;
 import com.lw.modularmachine.block.MMBaseBlock;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
+import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -35,6 +37,13 @@ public final class UpgradeBusBlock extends MMBaseBlock<UpgradeBusBlockEntity> {
 
   @Override
   protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-    return openMenu(level, pos, player);
+    if (player instanceof ServerPlayer server) {
+      var bus = getBlockEntity(level, pos);
+      if (bus != null && bus.schemaSupported()) {
+        server.openMenu(bus, buffer -> UpgradeBusMenu.writeOpenData(buffer, bus));
+      }
+    }
+
+    return InteractionResult.sidedSuccess(level.isClientSide);
   }
 }

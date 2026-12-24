@@ -2,7 +2,6 @@ package com.lw.modularmachine.network.machine;
 
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
-import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.Change;
 import com.lw.modularmachine.menu.controller.FactoryControllerMenu;
 import com.lw.modularmachine.menu.port.MachineResourceMenu;
 import net.minecraft.server.level.ServerPlayer;
@@ -37,22 +36,11 @@ final class MachinePayloadActions {
   }
 
   static void handleFactoryAction(FactoryThreadActionPayload payload, IPayloadContext context) {
-    if (!(context.player() instanceof ServerPlayer player)
-        || player.isSpectator()
-        || !(player.containerMenu instanceof FactoryControllerMenu menu)
-        || !menu.stillValid(player)
-        || !menu.factory().getBlockPos().equals(payload.position())) {
-      return;
-    }
-    var change = switch (payload.action()) {
-      case SET_LOCKED_RECIPE -> Change.lockedRecipe(payload.lockedRecipe());
-      case SET_ENABLED -> Change.enabled(payload.enabled());
-      case SET_PARALLEL_LIMIT -> Change.parallelLimit(payload.parallelLimit(), payload.upgradeRevision());
-    };
-    boolean changed = menu.factory().threadConfiguration()
-        .update(payload.threadId(), payload.expectedRevision(), change);
-    if (changed) {
-      menu.broadcastChanges();
+    if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof FactoryControllerMenu menu) {
+      var result = menu.handleAction(player, payload);
+      if (result != null && player.containerMenu == menu && menu.stillValid(player)) {
+        PacketDistributor.sendToPlayer(player, result);
+      }
     }
   }
 

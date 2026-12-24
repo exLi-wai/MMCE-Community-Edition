@@ -7,6 +7,7 @@ import com.lw.modularmachine.machine.controller.lifecycle.TickSubscription;
 import com.lw.modularmachine.machine.factory.thread.FactoryScheduler;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
@@ -40,6 +41,7 @@ public final class FactoryExecutionCoordinator implements MachineComponent {
   private long configuration;
   private boolean formed;
   private boolean sourcesReady;
+  private boolean signalPaused;
 
   public FactoryExecutionCoordinator(FactoryThreadConfiguration threadConfiguration, FactoryUpgradeSources upgrades, FactoryRunCoordinator runCoordinator, FactorySearchCoordinator searchCoordinator, ControllerMetrics metrics, Host host) {
     this.threadConfiguration = threadConfiguration;
@@ -132,13 +134,32 @@ public final class FactoryExecutionCoordinator implements MachineComponent {
     }
   }
 
-  public void advance(ServerLevel server) {
+  public void advance(ServerLevel server, boolean powered) {
     long now = server.getGameTime();
     observeAdmission();
     if (threadTick.claim(now)) {
       threadConfiguration.initializeIfNeeded();
     }
     upgrades.refreshBindings(server);
+    if (signalPaused != powered) {
+      signalPaused = powered;
+      host.appearanceChanged();
+      if (powered) {
+        // Retire unpaid work. Paid runs and pending outputs stay with their owners.
+        searchCoordinator.invalidate();
+      } else {
+        runCoordinator.wakeOutputs();
+        runCoordinator.admissionChanged();
+        searchCoordinator.eligibilityChanged();
+        searchTick.wakeUp();
+      }
+    }
+    if (powered) {
+      if (formed) {
+        upgrades.refreshSnapshot();
+      }
+      return;
+    }
     long tickStarted = System.nanoTime();
     if (runCoordinator.advance()) {
       metrics.recordTick(System.nanoTime() - tickStarted, server.getServer().getTickCount());
@@ -258,14 +279,13 @@ public final class FactoryExecutionCoordinator implements MachineComponent {
       return thread;
     }
     if (checkLock) {
-      var belongs = MachineRecipeService.recipeBelongsTo(server.getServer(), thread.machineId(), thread.lockedRecipe());
-      if (belongs.isPresent()) {
-        if (!belongs.get()) {
-          return thread.withState(FactoryThreadState.State.INVALID, FactoryThreadState.Reason.LOCKED_RECIPE_MISSING);
-        }
-        if (thread.reason() == FactoryThreadState.Reason.LOCKED_RECIPE_MISSING) {
-          thread = thread.withState(FactoryThreadState.State.IDLE, FactoryThreadState.Reason.NONE);
-        }
+      var lock = MachineRecipeService
+          .recipeLockStatus(server.getServer(), thread.machineId(), thread.threadId(), thread.lockedRecipe());
+      if (lock.reason() != null) {
+        return thread.withState(FactoryThreadState.State.INVALID, lock.reason());
+      }
+      if (lock == FactoryThreadPreset.LockStatus.ALLOWED && thread.reason().lockFailure()) {
+        thread = thread.withState(FactoryThreadState.State.IDLE, FactoryThreadState.Reason.NONE);
       }
     }
     if (waitingForRecipes && thread.enabled() && thread.state() != FactoryThreadState.State.INVALID) {

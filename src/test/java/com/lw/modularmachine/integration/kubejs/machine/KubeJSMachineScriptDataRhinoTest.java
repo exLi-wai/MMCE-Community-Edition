@@ -1,6 +1,7 @@
 package com.lw.modularmachine.integration.kubejs.machine;
 
 import com.google.gson.JsonObject;
+import net.minecraft.resources.ResourceLocation;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.controller.ControllerScriptData;
 import dev.latvian.mods.kubejs.util.JsonUtils;
@@ -30,6 +31,22 @@ class KubeJSMachineScriptDataRhinoTest {
     context.addToScope(scope, "event", new KubeJSMachineRegistration(false));
 
     return new Script(context, scope);
+  }
+
+  @Test
+  void threadCeilingAndCoreAllowlistHaveIndependentMeanings() {
+    var machine = ResourceLocation.parse("test:press");
+    var thread = KubeJSFactoryRecipeThread.createThread("aux");
+    var script = script();
+    script.context().addToScope(script.scope(), "row", thread);
+    assertEquals(Integer.MAX_VALUE, thread.capture(false, machine).parallelLimit());
+    for (int limit : new int[]{1, 2}) {
+      script.context().evaluateString(script.scope(), "row.setParallelLimit(" + limit + ")", "limit", 1, null);
+      assertEquals(limit, thread.capture(false, machine).parallelLimit());
+    }
+    script.context().evaluateString(script.scope(), "row.addRecipe('test:iron')", "lock", 1, null);
+    assertThrows(IllegalArgumentException.class, () -> thread.capture(false, machine));
+    assertTrue(thread.capture(true, machine).allowedRecipes().contains(ResourceLocation.parse("test:iron")));
   }
 
   @Test

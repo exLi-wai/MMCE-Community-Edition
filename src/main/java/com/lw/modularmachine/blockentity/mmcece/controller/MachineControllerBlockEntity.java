@@ -2,7 +2,6 @@ package com.lw.modularmachine.blockentity.mmcece.controller;
 
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.component.ResourcePortHost;
-import com.lw.modularmachine.machine.controller.ControllerEnergyTransfer;
 import com.lw.modularmachine.machine.controller.ControllerExecutionCoordinator;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
@@ -13,6 +12,7 @@ import com.lw.modularmachine.machine.appearance.ControllerAppearance;
 import com.lw.modularmachine.machine.appearance.ControllerAppearanceState;
 import com.lw.modularmachine.machine.controller.ControllerRecipeSearch;
 import com.lw.modularmachine.machine.controller.ControllerRunState;
+import com.lw.modularmachine.machine.recipe.RecipeCatalogRequest;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.controller.lifecycle.MachineComponentManager;
 import com.lw.modularmachine.machine.controller.script.ControllerVisualDataSync;
@@ -60,7 +60,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class MachineControllerBlockEntity extends ControllerBlockEntity {
-  private final ControllerEnergyTransfer energyTransfer = new ControllerEnergyTransfer(new EnergyTransferHost());
   private long conservativeChecks;
   private StructureService.Registration conservativeRegistration;
   private long conservativeRevision = Long.MIN_VALUE;
@@ -75,35 +74,16 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity {
   private final ControllerExecutionCoordinator execution = new ControllerExecutionCoordinator(
       runState,
       recipeSearch,
-      energyTransfer,
       metrics,
       new ExecutionHost());
   private final MachineComponentManager components = new MachineComponentManager(
       services,
       genericDiscovery,
+      energyTransfer,
       upgrades,
       runtimeUpgrades,
       recipeSearch,
       execution);
-
-  private final class EnergyTransferHost implements ControllerEnergyTransfer.Host {
-    @Override
-    public StructureService.Registration registration() {
-      return registration;
-    }
-    @Override
-    public boolean canCommitProduction() {
-      return MachineControllerBlockEntity.this.canCommitProduction();
-    }
-    @Override
-    public boolean revalidateProduction(StructureService.Registration registration) {
-      return MachineControllerBlockEntity.this.revalidateProduction(registration);
-    }
-    @Override
-    public void markChanged() {
-      setChanged();
-    }
-  }
 
   private final class ExecutionHost implements ControllerExecutionCoordinator.Host {
     @Override
@@ -122,10 +102,6 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity {
     @Override
     public boolean canCommitProduction() {
       return MachineControllerBlockEntity.this.canCommitProduction();
-    }
-    @Override
-    public StructureService.Registration registration() {
-      return registration;
     }
   }
 
@@ -160,8 +136,8 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity {
 
   private final class RecipeSearchHost implements ControllerRecipeSearch.Host {
     @Override
-    public RecipeCatalog catalog() {
-      return MachineRecipeService.catalogFor(MachineControllerBlockEntity.this).orElse(null);
+    public RecipeCatalog catalog(RecipeCatalogRequest request) {
+      return MachineRecipeService.catalogFor(MachineControllerBlockEntity.this, request).orElse(null);
     }
     @Override
     public RecipeSearch beginSearch(RecipeCatalog catalog) {
@@ -218,6 +194,11 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity {
   }
 
   @Override
+  protected void wakeScriptChecks() {
+    recipeSearch.wakeScriptChecks(level.getGameTime());
+  }
+
+  @Override
   protected void invalidateScriptSearch() {
     recipeSearch.invalidate();
     recipeSearch.wakeRetry(level.getGameTime());
@@ -252,8 +233,8 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity {
         verification,
         runState.current() != null,
         recipeRunStatus(),
-        server.getDirectSignalTo(worldPosition) != 0,
-        energyTransfer.transferred(),
+        signalPaused(),
+        energyTransfer.transferred(server.getGameTime()),
         recipeSearch.idleAppearance());
   }
 
@@ -343,14 +324,6 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity {
         && schemaSupported()
         && !structureRemoved()
         && registration.canCommit(server);
-  }
-
-  public boolean canCommitProduction() {
-    return level instanceof ServerLevel server
-        && !UpgradeLifecyclePublisher.isDispatchingAny()
-        && canCommitStructure()
-        && patternRunSources().valid()
-        && server.getDirectSignalTo(worldPosition) == 0;
   }
 
   public void refreshUpgradeSources() {
@@ -462,10 +435,9 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity {
       return 1;
     }
     int hardware = ParallelCapacity.capture(registration, server).limit();
-    long extra = upgrades.current() ? upgrades.snapshot().parallelLimit() - 1L : 0L;
+    int base = upgrades.current() ? upgrades.snapshot().parallelLimit() : 1;
 
-    return (int) Math
-        .min(registration.pattern.definition.maxParallelism(), Math.min(Integer.MAX_VALUE, hardware + extra));
+    return ParallelCapacity.remaining(registration.pattern.definition, hardware, 0, 0).limit(base);
   }
 
   @Override
@@ -518,7 +490,6 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity {
 
   @Override
   protected void discoverMachine(ServerLevel server) {
-    execution.beginTick();
     if (getBlockState().getBlock() instanceof MachineControllerBlock block
         && schemaSupported()
         && runState.current() == null
@@ -534,6 +505,8 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity {
       if (found != null && !found.equals(machineId)) {
         bindMachine(found);
       }
+    } else {
+      genericDiscovery.pauseCapture();
     }
   }
 
@@ -541,7 +514,11 @@ public final class MachineControllerBlockEntity extends ControllerBlockEntity {
   protected void advanceProduction(ServerLevel server) {
     refreshUpgradeSources();
     if (!productionDeferred(server)) {
-      execution.advance(server, server.getDirectSignalTo(worldPosition) != 0);
+      var ticket = registration;
+      execution.advance(server, signalPaused());
+      if (energyTransfer.advance(server, ticket)) {
+        setChanged(); // The ordinary controller persists its transfer counter.
+      }
     }
   }
 

@@ -14,7 +14,6 @@ import com.lw.modularmachine.machine.orientation.OrientationPolicy;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import java.util.ArrayList;
 import java.util.HashSet;
-import com.lw.modularmachine.block.PortBlock;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -158,8 +157,7 @@ public final class MachineDefinitionParser {
         }
       }
       var literals = List.copyOf(requested);
-      for (String name : MachinePartParser.blockNames(part, blockPath)) {
-        ResourceLocation blockId = MachinePartParser.blockId(name, blockPath);
+      for (var blockId : MachinePartParser.blockIds(part, blockPath)) {
         result.add(new StateOrientationAdapters.BlockReference(blockId, partPath, literals));
       }
     });
@@ -184,18 +182,24 @@ public final class MachineDefinitionParser {
     if (transfer > 0) {
       var positions = new HashSet<String>();
       for (PortKind kind : new PortKind[]{PortKind.ENERGY_INPUT, PortKind.ENERGY_OUTPUT}) {
-        var fixed = parts.stream().filter(part -> part.rule().port() == kind).toList();
-        if (fixed.size() > 1) {
+        var candidates = new HashSet<String>();
+        int required = 0;
+        for (var part : parts) {
+          if (!part.acceptsPort(kind)) {
+            continue;
+          }
+          candidates.add(part.id());
+          if (part.requiresPort(kind)) {
+            required++;
+          }
+        }
+        if (required > 1) {
           throw new IllegalArgumentException(id + ": Energy transfer allows only one base port of each kind");
         }
-        var candidates = new HashSet<String>();
-        fixed.forEach(part -> candidates.add(part.id()));
         for (var modifier : modifiers) {
           if (modifier.allowReplacement()) {
             for (var part : modifier.conditions()) {
-              if (part.rule().port() == kind
-                  || part.rule().alternatives().stream()
-                      .anyMatch(alt -> alt.block() instanceof PortBlock block && block.kind() == kind)) {
+              if (part.acceptsPort(kind)) {
                 candidates.add(part.id());
               }
             }
@@ -209,8 +213,8 @@ public final class MachineDefinitionParser {
       if (positions.size() < 2) {
         throw new IllegalArgumentException(id + ": Energy transfer requires distinct input and output positions");
       }
-      if (dynamicPatterns.stream().flatMap(pattern -> pattern.declarationParts().stream()).anyMatch(
-          part -> part.rule().port() == PortKind.ENERGY_INPUT || part.rule().port() == PortKind.ENERGY_OUTPUT)) {
+      if (dynamicPatterns.stream().flatMap(pattern -> pattern.declarationParts().stream())
+          .anyMatch(part -> part.acceptsPort(PortKind.ENERGY_INPUT) || part.acceptsPort(PortKind.ENERGY_OUTPUT))) {
         throw new IllegalArgumentException(
             id + ": Energy transfer requires its single input and output in fixed parts");
       }

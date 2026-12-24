@@ -6,11 +6,10 @@ import com.lw.modularmachine.machine.controller.lifecycle.MachineComponentManage
 import com.lw.modularmachine.machine.controller.lifecycle.TickSubscription;
 import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
 import com.lw.modularmachine.machine.recipe.execution.RecipeRunEngine;
-import com.lw.modularmachine.machine.structure.StructureService;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * Ordinary paid-run, candidate search and legacy energy-transfer sequencing.
+ * Ordinary paid-run and candidate search sequencing.
  */
 public final class ControllerExecutionCoordinator implements MachineComponent {
   public interface Host {
@@ -18,11 +17,9 @@ public final class ControllerExecutionCoordinator implements MachineComponent {
     void broadcastObserverStatus(ServerLevel server);
     void appearanceChanged();
     boolean canCommitProduction();
-    StructureService.Registration registration();
   }
   private final ControllerRunState runState;
   private final ControllerRecipeSearch recipeSearch;
-  private final ControllerEnergyTransfer energyTransfer;
   private final ControllerMetrics metrics;
   private final RecipeRunEngine recipeEngine = new RecipeRunEngine();
   private final Host host;
@@ -30,10 +27,9 @@ public final class ControllerExecutionCoordinator implements MachineComponent {
   private boolean formed;
   private boolean signalPaused;
 
-  public ControllerExecutionCoordinator(ControllerRunState runState, ControllerRecipeSearch recipeSearch, ControllerEnergyTransfer energyTransfer, ControllerMetrics metrics, Host host) {
+  public ControllerExecutionCoordinator(ControllerRunState runState, ControllerRecipeSearch recipeSearch, ControllerMetrics metrics, Host host) {
     this.runState = runState;
     this.recipeSearch = recipeSearch;
-    this.energyTransfer = energyTransfer;
     this.metrics = metrics;
     this.host = host;
   }
@@ -47,7 +43,6 @@ public final class ControllerExecutionCoordinator implements MachineComponent {
   public void onContextInvalidated() {
     formed = false;
     recipeEngine.invalidate();
-    energyTransfer.detach();
   }
 
   @Override
@@ -73,7 +68,6 @@ public final class ControllerExecutionCoordinator implements MachineComponent {
   @Override
   public void onStructureInvalidated() {
     onStructurePending();
-    energyTransfer.detach();
   }
 
   @Override
@@ -86,7 +80,6 @@ public final class ControllerExecutionCoordinator implements MachineComponent {
   public void onMachineUnload() {
     runTick = null;
     formed = false;
-    energyTransfer.detach();
     recipeEngine.restored();
   }
 
@@ -109,19 +102,15 @@ public final class ControllerExecutionCoordinator implements MachineComponent {
     return recipeEngine.status();
   }
 
-  public void beginTick() {
-    if (energyTransfer.transferred()) {
-      host.appearanceChanged();
-    }
-    energyTransfer.beginTick();
-  }
-
   public void advance(ServerLevel server, boolean powered) {
     if (signalPaused != powered) {
       signalPaused = powered;
       host.appearanceChanged();
-      if (!powered) {
+      if (powered) {
+        recipeSearch.pauseCatalog();
+      } else {
         wakeOutput();
+        recipeSearch.wakeIdleRetry(server.getGameTime());
       }
     }
     long now = server.getGameTime();
@@ -167,24 +156,13 @@ public final class ControllerExecutionCoordinator implements MachineComponent {
     if (!formed || powered) {
       return;
     }
-    var ticket = host.registration();
-    if (ticket == null) {
-      return;
-    }
-    long amount = ticket.pattern.definition.energyPerTick();
-    if (amount <= 0) {
-      if (recipeSearch.claim(now)) {
-        if (host.canCommitProduction()) {
-          recipeSearch.advance(now, server.getServer().getTickCount());
-          host.appearanceChanged();
-        } else {
-          recipeSearch.wakeIdleRetry(now);
-        }
+    if (recipeSearch.claim(now)) {
+      if (host.canCommitProduction()) {
+        recipeSearch.advance(now, server.getServer().getTickCount());
+        host.appearanceChanged();
+      } else {
+        recipeSearch.wakeIdleRetry(now);
       }
-    } else if (host.canCommitProduction()) {
-      recipeSearch.pauseForEnergyTransfer();
-      energyTransfer.advance(server, ticket, amount);
-      host.appearanceChanged();
     }
   }
 }

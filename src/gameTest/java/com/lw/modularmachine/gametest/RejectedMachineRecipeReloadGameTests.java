@@ -1,6 +1,5 @@
 package com.lw.modularmachine.gametest;
 
-import com.lw.modularmachine.machine.recipe.MachineRecipeFixtures;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -9,13 +8,32 @@ import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.minecraft.server.level.ServerLevel;
 
+@EventBusSubscriber(modid = "mmcece")
 @GameTestHolder("mmcece_recipe_codec")
 @PrefixGameTestTemplate(false)
 public final class RejectedMachineRecipeReloadGameTests {
+  private static final String SYSTEM_FAILURE = "GameTest resource listener failed after machine recipe staging";
+  private static boolean failNextReload;
+
+  @SubscribeEvent(priority = EventPriority.LOWEST)
+  public static void failAfterMachineRecipeStaging(AddReloadListenerEvent event) {
+    if (failNextReload) {
+      failNextReload = false;
+      event.addListener((ResourceManagerReloadListener) resources -> {
+        throw new IllegalStateException(SYSTEM_FAILURE);
+      });
+    }
+  }
+
   private RejectedMachineRecipeReloadGameTests() {
   }
 
@@ -54,7 +72,7 @@ public final class RejectedMachineRecipeReloadGameTests {
     var originalDefinition = StructureService.definition(owner.structureMachineId());
     var originalDefinitionEpoch = StructureService.definitionEpoch();
     var rejectedRecipe = ResourceLocation.parse("mmcece:mmcece/test_rejected_generation");
-    MachineRecipeFixtures.rejectMachine = "missing_machine_for_rejected_reload";
+    failNextReload = true;
     var rejectedReload = server.reloadResources(selected);
     Runnable[] verifyRejectedReload = new Runnable[1];
     verifyRejectedReload[0] = () -> {
@@ -70,13 +88,11 @@ public final class RejectedMachineRecipeReloadGameTests {
       }
       String assertionFailure = null;
       try {
-        boolean rejectedUnknownMachine = false;
+        boolean listenerFailed = false;
         for (var cause = failure; cause != null; cause = cause.getCause()) {
-          rejectedUnknownMachine |= cause.getMessage() != null
-              && cause.getMessage().contains("Unknown machine mmcece:missing_machine_for_rejected_reload");
+          listenerFailed |= SYSTEM_FAILURE.equals(cause.getMessage());
         }
-        helper
-            .assertTrue(rejectedUnknownMachine, "Reload did not reject the invalid recipe during staging: " + failure);
+        helper.assertTrue(listenerFailed, "Reload did not fail in the resource listener: " + failure);
         var retained = MachineRecipeService.catalogFor(owner).orElse(null);
         helper.assertTrue(
             retained != null && originalCatalog != null && retained == originalCatalog && retained.isCurrent(),
@@ -98,7 +114,7 @@ public final class RejectedMachineRecipeReloadGameTests {
         assertionFailure = "Rejected reload retention assertion: " + error;
       }
       try {
-        MachineRecipeFixtures.rejectMachine = null;
+        failNextReload = false;
         String result = assertionFailure;
         var restoreReload = server.reloadResources(originalPacks);
         Runnable[] verifyRestore = new Runnable[1];

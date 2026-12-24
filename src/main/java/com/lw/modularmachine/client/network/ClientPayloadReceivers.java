@@ -41,6 +41,12 @@ public final class ClientPayloadReceivers {
   public static void registerStatusReceivers() {
     MachinePayloads.setResourceClientReceiver(MachineControllerStatusClient::receiveResource);
     MachinePayloads.setFactoryClientReceiver(MachineControllerStatusClient::receiveFactory);
+    MachinePayloads.setFactoryResultReceiver(payload -> {
+      var player = Minecraft.getInstance().player;
+      if (player != null && player.containerMenu instanceof FactoryControllerMenu menu) {
+        menu.acceptResult(payload);
+      }
+    });
     registerComponentReceivers();
   }
 

@@ -6,6 +6,7 @@ import com.lw.modularmachine.machine.factory.run.FactoryRunState;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,6 +42,16 @@ class FactoryRunStateTest {
     assertFalse(host.runs.beginRunStart("a"));
     assertTrue(host.runs.startingThreads().isEmpty());
     assertThrows(UnsupportedOperationException.class, () -> host.runs.view().clear());
+  }
+
+  @Test
+  void installedBatchMustRespectTheThreadCeilingEvenWhenMoreCapacityIsAvailable() {
+    var host = new Host();
+    host.limit = 128;
+    assertTrue(host.runs.beginRunStart("a"));
+    assertThrows(IllegalArgumentException.class, () -> host.runs.installRuns("a", List.of(run(1), run(2), run(3))));
+    assertTrue(host.runs.runSet("a").isEmpty());
+    host.runs.finishRunStart("a", false);
   }
 
   @Test
@@ -105,7 +116,8 @@ class FactoryRunStateTest {
       switch (removal) {
         case 0 -> assertTrue(host.runs.removeRunIfSame("a", set.runs().getFirst()));
         case 1 -> assertTrue(host.runs.removeRunSetIfSame("a", set));
-        case 2 -> assertTrue(host.runs.applyRunFailureDecisionsIfSame("a", set, Map.of(), Set.of(set.runs().getFirst().runId())));
+        case 2 -> assertTrue(
+            host.runs.applyRunFailureDecisionsIfSame("a", set, Map.of(), Set.of(set.runs().getFirst().runId())));
         default -> throw new AssertionError("Unknown removal path");
       }
       assertTrue(host.runs.runSet("a").runs().isEmpty());
@@ -115,8 +127,9 @@ class FactoryRunStateTest {
       assertThrows(IllegalStateException.class, () -> host.threads.replaceThreads(List.of()));
       var persisted = new CompoundTag();
       host.runs.save(persisted);
-      assertEquals(rejected, persisted.getList("runs", Tag.TAG_COMPOUND).getCompound(0)
-          .getList("set", Tag.TAG_COMPOUND).getCompound(0));
+      assertEquals(
+          rejected,
+          persisted.getList("runs", Tag.TAG_COMPOUND).getCompound(0).getList("set", Tag.TAG_COMPOUND).getCompound(0));
       host.runs.load(persisted, null);
       assertEquals(rejected, host.runs.runSet("a").rejectedEntries().getFirst().payload());
       assertEquals(FactoryThreadState.State.INVALID, host.threads.scheduler().channel("a").state());
@@ -194,8 +207,18 @@ class FactoryRunStateTest {
   }
 
   private static FactoryThreadState thread(String id) {
-    return new FactoryThreadState(id, ResourceLocation.parse("mmcece:test"), null, true, 0, 1, 0,
-        FactoryThreadState.State.IDLE, FactoryThreadState.Reason.NONE, 0, UpgradeSnapshot.identity(0));
+    return new FactoryThreadState(
+        id,
+        ResourceLocation.parse("mmcece:test"),
+        null,
+        true,
+        0,
+        1,
+        0,
+        FactoryThreadState.State.IDLE,
+        FactoryThreadState.Reason.NONE,
+        0,
+        UpgradeSnapshot.identity(0));
   }
 
   private static CompoundTag entry(CompoundTag run) {
@@ -233,7 +256,7 @@ class FactoryRunStateTest {
                   null,
                   true,
                   0,
-                  1,
+                  2,
                   0,
                   FactoryThreadState.State.IDLE,
                   FactoryThreadState.Reason.NONE,
@@ -321,8 +344,8 @@ class FactoryRunStateTest {
       return 10;
     }
     @Override
-    public boolean recipeBelongsTo(ResourceLocation machine, ResourceLocation recipe) {
-      return true;
+    public FactoryThreadPreset.LockStatus recipeLockStatus(ResourceLocation machine, String threadId, ResourceLocation recipe) {
+      return FactoryThreadPreset.LockStatus.ALLOWED;
     }
     @Override
     public void beforeInstall() {

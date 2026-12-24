@@ -257,12 +257,11 @@ public final class KubeJSBlockArrayBuilder {
       result.addProperty("block", BuiltInRegistries.BLOCK.getKey(block).toString());
     } else if (input instanceof CharSequence text) {
       String literal = text.toString();
-      for (var kind : PortKind.values()) {
-        if (kind.name().equalsIgnoreCase(literal) || kind.path().equalsIgnoreCase(literal)) {
-          result.addProperty("block", kind.path());
-          result.add("properties", properties);
-          return result;
-        }
+      var kind = PortKind.tryParseAlias(literal);
+      if (kind != null) {
+        result.addProperty("block", kind.path());
+        result.add("properties", properties);
+        return result;
       }
       int bracket = literal.indexOf('[');
       var id = ResourceLocation.parse(bracket < 0 ? literal : literal.substring(0, bracket));

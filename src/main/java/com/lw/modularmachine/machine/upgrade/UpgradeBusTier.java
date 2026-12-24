@@ -9,6 +9,7 @@ public enum UpgradeBusTier {
   SUPER(12),
   ULTIMATE(18);
 
+  public static final int MAX_SLOTS = 18;
   private final int slots;
 
   UpgradeBusTier(int slots) {

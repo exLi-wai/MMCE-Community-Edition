@@ -24,6 +24,7 @@ public final class ControllerServices implements MachineComponent {
   public interface Host extends ControllerCommandSubject, ControllerScriptStateOwner, UpgradeBusOwner {
     VerificationState verificationState();
     VerificationFailure verificationFailure();
+    boolean canCommitProduction();
     void refreshAppearanceState();
     void destroyMachine();
     void retireMachine();
@@ -58,7 +59,6 @@ public final class ControllerServices implements MachineComponent {
   @Override
   public void onMachineRestored() {
     TickOutputWork.invalidate(owner);
-    MachineRecipeService.invalidateControllerScriptData(owner);
     RecipeCommandService.unschedule(owner);
     StructureService.register(owner);
     scheduleServices();
@@ -124,9 +124,9 @@ public final class ControllerServices implements MachineComponent {
       state = VerificationState.PENDING;
     } else if (state == VerificationState.INVALID) {
       var failure = owner.verificationFailure();
-      if (failure == VerificationFailure.CHUNK_UNAVAILABLE || failure
-              == VerificationFailure.UNVERIFIED || failure
-              == VerificationFailure.VERIFICATION_TIMEOUT) {
+      if (failure == VerificationFailure.CHUNK_UNAVAILABLE
+          || failure == VerificationFailure.UNVERIFIED
+          || failure == VerificationFailure.VERIFICATION_TIMEOUT) {
         state = VerificationState.PENDING;
       }
     }
@@ -191,7 +191,6 @@ public final class ControllerServices implements MachineComponent {
       ControllerVisualDataSync.remove(owner);
       MachineEventPublisher.forgetStructure(owner);
       UpgradeNotificationPublisher.forget(owner);
-      MachineRecipeService.invalidateControllerScriptData(owner);
       TickOutputWork.forget(owner);
     } finally {
       try {

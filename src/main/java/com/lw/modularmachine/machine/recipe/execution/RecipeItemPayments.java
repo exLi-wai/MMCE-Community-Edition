@@ -897,16 +897,6 @@ public final class RecipeItemPayments {
     return slots;
   }
 
-  /**
-   * A direct item-only first row takes what remains after exact group selections.
-   */
-  static int ordinaryPaymentRow(List<ItemAmount> inputs, int index) {
-    if (!inputs.getFirst().ignoresComponents()) {
-      return index;
-    }
-    return index + 1 == inputs.size() ? 0 : index + 1;
-  }
-
   private static boolean reserveOrdinaryAllocation(RecipeItemInputAllocation allocation, List<Slot> slots) {
     var physical = new HashMap<PhysicalSlot, Slot>();
     var patternBalances = new HashMap<PhysicalSlot, Long>();

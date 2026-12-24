@@ -5,7 +5,6 @@ import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import dev.latvian.mods.kubejs.plugin.builtin.wrapper.ItemWrapper;
 import dev.latvian.mods.rhino.Context;
 import java.math.BigDecimal;
-import java.util.Objects;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -59,14 +58,16 @@ final class KubeJSRecipeArguments {
 
   static ResourceLocation identifier(String text, String field) {
     var id = text == null ? null : ResourceLocation.tryParse(text);
-    if (id == null) {
+    if (id == null || id.getPath().isEmpty()) {
       throw new IllegalArgumentException("Invalid machine recipe " + field + " ID: " + text);
     }
     return id;
   }
 
   static long integer(Number value, String field, long minimum, long maximum) {
-    Objects.requireNonNull(value, field);
+    if (value == null) {
+      throw new IllegalArgumentException("Missing " + field);
+    }
     if (ExactIntegers.unsafeFloatingInteger(value)) {
       throw new IllegalArgumentException("Large " + field + " values require an exact decimal string");
     }
@@ -83,7 +84,9 @@ final class KubeJSRecipeArguments {
   }
 
   static long integer(String value, String field, long minimum, long maximum) {
-    Objects.requireNonNull(value, field);
+    if (value == null) {
+      throw new IllegalArgumentException("Missing " + field);
+    }
     if (!value.matches("[0-9]+")) {
       throw new IllegalArgumentException(field + " requires an exact decimal integer string");
     }

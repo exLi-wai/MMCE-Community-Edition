@@ -1,0 +1,12 @@
+{
+  "orientation": { "policy": "all_24" },
+  "parallelizable": false,
+  "operation": { "type": "energy_transfer", "energy_per_tick": 128 },
+  "parts": [
+    { "part_id": "item_in", "offset": [-1, 0, 1], "block": "item_input_bus" },
+    { "part_id": "item_out", "offset": [1, 0, 1], "block": "item_output_bus" },
+    { "part_id": "energy_in", "offset": [-1, 1, 1], "block": "energy_input_hatch" },
+    { "part_id": "energy_out", "offset": [1, -1, 1], "block": "energy_output_hatch" },
+    { "part_id": "marker", "offset": [0, 0, 1], "block": "minecraft:granite" }
+  ]
+}

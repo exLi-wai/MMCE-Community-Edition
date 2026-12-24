@@ -1,40 +1,122 @@
 package com.lw.modularmachine.menu.upgrade;
 
-import com.lw.modularmachine.menu.MenuBlockEntities;
+import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPages;
 import com.lw.modularmachine.registry.MachineRegistries;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class UpgradeBusMenu extends AbstractContainerMenu {
+  public static final int OPEN_VERSION = 1;
   private final UpgradeBusBlockEntity bus;
   private final Player viewer;
+  private final OpenData layout;
+  private final boolean clientSide;
   private UpgradeBusPayloads.Status status;
   private UpgradeBusPayloads.Status lastSentStatus;
   private final UpgradeBusPages.Receiver pages = new UpgradeBusPages.Receiver();
   private long sequence;
 
+  record OpenData(BlockPos position, int slots, int writableSlots) {
+    OpenData {
+      if (writableSlots < 1 || writableSlots > slots || slots > UpgradeBusTier.MAX_SLOTS) {
+        throw new IllegalArgumentException("Invalid upgrade bus menu slot count");
+      }
+    }
+
+    static OpenData capture(UpgradeBusBlockEntity bus) {
+      return new OpenData(bus.getBlockPos(), bus.slotCount(), bus.writableSlots());
+    }
+
+    void write(FriendlyByteBuf data) {
+      data.writeByte(OPEN_VERSION);
+      data.writeBlockPos(position);
+      data.writeByte(slots);
+      data.writeByte(writableSlots);
+    }
+
+    static OpenData read(FriendlyByteBuf data) {
+      if (data == null || data.readableBytes() != Long.BYTES + 3 || data.readUnsignedByte() != OPEN_VERSION) {
+        throw new IllegalArgumentException("Invalid upgrade bus menu opening data");
+      }
+
+      return new OpenData(data.readBlockPos(), data.readUnsignedByte(), data.readUnsignedByte());
+    }
+
+    UpgradeBusBlockEntity resolve(Inventory inventory) {
+      if (inventory.player.level().getBlockEntity(position) instanceof UpgradeBusBlockEntity bus) {
+        return bus;
+      }
+      throw new IllegalStateException("Missing upgrade bus while opening menu");
+    }
+
+    ItemStackHandler clientInventory() {
+      return new ItemStackHandler(slots) {
+        @Override
+        public boolean isItemValid(int slot, ItemStack stack) {
+          return slot < writableSlots;
+        }
+
+        @Override
+        public int getSlotLimit(int slot) {
+          return slot < writableSlots ? 64 : getStackInSlot(slot).getCount();
+        }
+      };
+    }
+  }
+
+  public static void writeOpenData(FriendlyByteBuf data, UpgradeBusBlockEntity bus) {
+    OpenData.capture(bus).write(data);
+  }
+
   public UpgradeBusMenu(int id, Inventory inventory, FriendlyByteBuf data) {
-    this(id, inventory, MenuBlockEntities.read(inventory, data, UpgradeBusBlockEntity.class, "upgrade bus"));
+    this(id, inventory, OpenData.read(data));
+  }
+
+  private UpgradeBusMenu(int id, Inventory inventory, OpenData layout) {
+    this(id, inventory, layout.resolve(inventory), layout, layout.clientInventory(), true);
   }
 
   public UpgradeBusMenu(int id, Inventory inventory, UpgradeBusBlockEntity bus) {
+    this(id, inventory, bus, OpenData.capture(bus), bus.inventory(), false);
+  }
+
+  private UpgradeBusMenu(int id, Inventory inventory, UpgradeBusBlockEntity bus, OpenData layout, IItemHandler items, boolean clientSide) {
     super(MachineRegistries.UPGRADE_BUS_MENU.get(), id);
     this.bus = bus;
+    this.layout = layout;
+    this.clientSide = clientSide;
     viewer = inventory.player;
-    for (int i = 0; i < bus.slotCount(); i++) {
-      addSlot(new SlotItemHandler(bus.inventory(), i, 8 + i % 3 * 18, 17 + i / 3 * 18));
+    for (int i = 0; i < layout.slots(); i++) {
+      addSlot(upgradeSlot(items, i));
     }
     PlayerInventorySlots.add(inventory, this::addSlot, 8, 131, 189);
+  }
+
+  private Slot upgradeSlot(IItemHandler items, int slot) {
+    return new SlotItemHandler(items, slot, 8 + slot % 3 * 18, 17 + slot / 3 * 18) {
+      @Override
+      public void setChanged() {
+        super.setChanged();
+        if (!clientSide && currentLayout()) {
+          bus.menuSlotChanged(slot);
+        }
+      }
+    };
   }
 
   public UpgradeBusBlockEntity bus() {
@@ -42,7 +124,11 @@ public final class UpgradeBusMenu extends AbstractContainerMenu {
   }
 
   public int upgradeSlots() {
-    return bus.slotCount();
+    return layout.slots();
+  }
+
+  public int writableSlots() {
+    return layout.writableSlots();
   }
 
   public UpgradeBusPayloads.Status status() {
@@ -73,6 +159,9 @@ public final class UpgradeBusMenu extends AbstractContainerMenu {
 
   @Override
   public void broadcastChanges() {
+    if (!currentLayout()) {
+      return;
+    }
     super.broadcastChanges();
     if (!(viewer instanceof ServerPlayer serverPlayer) || serverPlayer.containerMenu != this || !stillValid(viewer)) {
       return;
@@ -89,8 +178,34 @@ public final class UpgradeBusMenu extends AbstractContainerMenu {
   }
 
   @Override
+  public void broadcastFullState() {
+    if (currentLayout()) {
+      super.broadcastFullState();
+    }
+  }
+
+  private boolean currentLayout() {
+    return clientSide
+        || bus.schemaSupported() && layout.slots() == bus.slotCount() && layout.writableSlots() == bus.writableSlots();
+  }
+
+  @Override
   public boolean stillValid(Player player) {
-    return !bus.isRemoved() && bus.schemaSupported() && PlayerInventorySlots.withinReach(player, bus);
+    return currentLayout() && !bus.isRemoved() && PlayerInventorySlots.withinReach(player, bus);
+  }
+
+  @Override
+  public void clicked(int slotId, int button, ClickType clickType, Player player) {
+    if (!stillValid(player)) {
+      resetQuickCraft();
+      return;
+    }
+    super.clicked(slotId, button, clickType, player);
+  }
+
+  @Override
+  public boolean canDragTo(Slot slot) {
+    return (slot.index < writableSlots() || slot.index >= upgradeSlots()) && super.canDragTo(slot);
   }
 
   @Override
@@ -102,18 +217,22 @@ public final class UpgradeBusMenu extends AbstractContainerMenu {
     if (!slot.hasItem()) {
       return ItemStack.EMPTY;
     }
-    var original = slot.getItem().copy();
-    int busSlots = bus.slotCount();
-    if (!PlayerInventorySlots
-        .moveBetweenMachineAndPlayer(slot.getItem(), index, busSlots, slots.size(), this::moveItemStackTo)) {
+    var stack = slot.getItem();
+    var original = stack.copy();
+    // Vanilla merges occupied slots without consulting mayPlace().
+    boolean fromBus = index < upgradeSlots();
+    int start = fromBus ? upgradeSlots() : 0;
+    int end = fromBus ? slots.size() : writableSlots();
+    if (!moveItemStackTo(stack, start, end, fromBus)) {
       return ItemStack.EMPTY;
     }
-    if (index < busSlots) {
-      bus.inventory().setStackInSlot(index, slot.getItem().copy());
+    if (fromBus) {
+      slot.setByPlayer(stack.isEmpty() ? ItemStack.EMPTY : stack);
     } else {
       slot.setChanged();
     }
-    slot.onTake(player, slot.getItem());
+    slot.onTake(player, stack);
+
     return original;
   }
 }

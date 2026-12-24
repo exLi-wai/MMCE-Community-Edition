@@ -199,12 +199,28 @@ class MachineDefinitionSchemaTest {
           {"id":"core","core":true,"allowed_recipes":["mmcece:core_recipe"]}
         ]}
         """));
+    assertPath(root, "$.factory.threads[0].allowed_recipes");
+    var extra = root.getAsJsonObject("factory").getAsJsonArray("threads").get(0).getAsJsonObject();
+    extra.getAsJsonArray("allowed_recipes").remove(0);
     var definition = parse(root);
 
     assertEquals(2, definition.maximumFactoryThreads());
     assertEquals(1, definition.factoryPreset().maximumExtraThreads());
     assertFalse(definition.factoryPreset().isCore("extra"));
     assertTrue(definition.factoryPreset().isCore("core"));
+  }
+
+  @Test
+  void omittedThreadCeilingDoesNotForceSingleRun() {
+    var root = json(PORTS);
+    assertEquals(Integer.MAX_VALUE, parse(root).factoryPreset().threads().getFirst().parallelLimit());
+    root.add("factory", json("""
+        {"threads":[{"id":"auto"},{"id":"single","parallel_limit":1},{"id":"pair","parallel_limit":2}]}
+        """));
+    var threads = parse(root).factoryPreset().threads();
+    assertEquals(Integer.MAX_VALUE, threads.get(0).parallelLimit());
+    assertEquals(1, threads.get(1).parallelLimit());
+    assertEquals(2, threads.get(2).parallelLimit());
   }
 
   @Test
@@ -308,7 +324,7 @@ class MachineDefinitionSchemaTest {
   }
 
   @Test
-  void mixedPortAliasesIdentifyTheirSourceAfterVariableExpansion() {
+  void mixedPortAliasesExpandAfterVariablesInCoordinatesAndDynamicTemplates() {
     var root = json("""
         {"parts":[{"offset":[1,0,0],"block":"minecraft:stone"}],
          "modifiers":[{"x":1,"y":0,"z":0,"elements":"inputs","modifiers":[]}],
@@ -318,13 +334,52 @@ class MachineDefinitionSchemaTest {
     var variables = MachineDefinitionVariables
         .from(Map.of("inputs", List.of("mmcece:laser_input_hatch", "item_input")));
     var expanded = variables.expandParts(root, "machine.json");
+    var captured = MachineDefinitionParser.collectReferences(Map.of(ID, expanded));
+    var ids = captured.references().stream().map(reference -> reference.id().toString()).toList();
+    var inputs = List.of(
+        "mmcece:laser_input_hatch",
+        "mmcece:item_input_bus_tiny",
+        "mmcece:item_input_bus_small",
+        "mmcece:item_input_bus_normal",
+        "mmcece:item_input_bus_reinforced",
+        "mmcece:item_input_bus_big",
+        "mmcece:item_input_bus_huge",
+        "mmcece:item_input_bus_ludicrous");
+    var expected = new ArrayList<>(List.of("minecraft:stone"));
+    expected.addAll(inputs);
+    expected.addAll(inputs);
+    expected.add("minecraft:stone");
+    assertEquals(expected, ids);
+    assertEquals(ids.size(), captured.cost().alternatives());
+
+    var invalid = MachineDefinitionVariables.from(Map.of("inputs", List.of("item_input", "bad@id")))
+        .expandParts(root, "machine.json");
     var coordinate = assertThrows(
         JsonParseException.class,
-        () -> MachineDefinitionParser.blockReferences(Map.of(ID, expanded)));
+        () -> MachineDefinitionParser.blockReferences(Map.of(ID, invalid)));
     assertTrue(coordinate.getMessage().contains("$.modifiers[0].elements[1]"), coordinate.getMessage());
-    expanded.remove("modifiers");
-    var dynamic = assertThrows(JsonParseException.class, () -> parse(expanded));
+    invalid.remove("modifiers");
+    var dynamic = assertThrows(JsonParseException.class, () -> parse(invalid));
     assertTrue(dynamic.getMessage().contains("$.dynamic-patterns[0].parts-start[0].block[1]"), dynamic.getMessage());
+  }
+
+  @Test
+  void mergedPortCandidatesUseFirstOccurrenceAndCountOnlyDistinctBlocks() {
+    var root = json("""
+        {"parts":[{"offset":[1,0,0],"block":["mmcece:item_input_bus_normal","ITEM_INPUT_BUS",
+          "item_input","mmcece:item_input_bus_tiny","minecraft:item_input","item_output","ITEM_OUTPUT_BUS"],
+          "properties":{"facing":["north","south"]}}]}
+        """);
+    var captured = MachineDefinitionParser.collectReferences(Map.of(ID, root));
+    var ids = captured.references().stream().map(reference -> reference.id().toString()).toList();
+    assertEquals(15, ids.size());
+    assertEquals(ids.size(), Set.copyOf(ids).size());
+    assertEquals("mmcece:item_input_bus_normal", ids.getFirst());
+    assertEquals("mmcece:item_input_bus_tiny", ids.get(1));
+    assertEquals("minecraft:item_input", ids.get(7));
+    assertEquals("mmcece:item_output_bus_tiny", ids.get(8));
+    assertEquals(30, captured.cost().alternatives());
+    assertTrue(captured.references().stream().allMatch(reference -> reference.properties().size() == 2));
   }
 
   @Test

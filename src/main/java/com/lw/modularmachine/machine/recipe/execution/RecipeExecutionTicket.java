@@ -1,12 +1,14 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
+import com.lw.modularmachine.machine.parallel.ParallelCapacity;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceCapture.CaptureMode;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
@@ -159,7 +161,7 @@ public final class RecipeExecutionTicket {
     this.selectedPorts = selectedPorts;
   }
 
-  RecipeExecutionTicket renewSearch(PatternSearchSources sources) {
+  RecipeExecutionTicket renewSearch(PatternSearchSources sources, boolean includeScriptData) {
     var next = new RecipeTicketProof(
         proof.owner,
         proof.level,
@@ -168,7 +170,8 @@ public final class RecipeExecutionTicket {
         proof.mode,
         proof.interfaces,
         proof.groups,
-        sources);
+        sources,
+        includeScriptData);
     return new RecipeExecutionTicket(next, selectedPorts, null);
   }
 
@@ -371,7 +374,7 @@ public final class RecipeExecutionTicket {
     if (patternSource != null && (fresh == null || fresh.startLimit() <= 0)) {
       return Optional.empty();
     }
-    return capture(owner()).map(base -> base.withInputGroup(inputGroup).withPatternSource(fresh))
+    return RecipeResourceCapture.recapture(proof).map(base -> base.withInputGroup(inputGroup).withPatternSource(fresh))
         .filter(this::sameSearchContext).filter(RecipeExecutionTicket::matchesLive);
   }
 
@@ -482,13 +485,20 @@ public final class RecipeExecutionTicket {
 
   public int parallelLimit() {
     int hardware = proof.parallel == null ? 1 : proof.parallel.limit();
-    if (proof.ordinaryUpgrades == null) {
-      return hardware;
-    }
+    int base = proof.ordinaryUpgrades == null ? 1 : proof.ordinaryUpgrades.parallelLimit();
 
-    return (int) Math.min(
-        proof.registration.pattern.definition.maxParallelism(),
-        Math.min(Integer.MAX_VALUE, (long) hardware + proof.ordinaryUpgrades.parallelLimit() - 1L));
+    return ParallelCapacity.remaining(proof.registration.pattern.definition, hardware, 0, 0).limit(base);
+  }
+
+  int parallelBase(String thread, UpgradeSnapshot expected) {
+    if (owner() instanceof FactoryControllerBlockEntity factory) {
+      var state = factory.scheduler().channel(thread);
+      if (state == null || !expected.equals(state.upgradeSnapshot())) {
+        throw new UpgradeRecipeCheckHandlers.StaleException();
+      }
+      return state.parallelLimit();
+    }
+    return expected.parallelLimit();
   }
 
   UpgradeSnapshot ordinaryUpgrades() {
@@ -540,7 +550,18 @@ public final class RecipeExecutionTicket {
 
   /** Each factory search observes fresh orders and its own pattern rotation. */
   public static Optional<RecipeExecutionTicket> captureForSearch(StructureService.StructureSubject owner) {
-    return RecipeResourceCapture.capture(owner, CaptureMode.ALL, true);
+    return RecipeResourceCapture.captureForSearch(owner, true);
+  }
+
+  /**
+   * Internal search entry. Unclassified captures keep their full script proof.
+   */
+  public static Optional<RecipeExecutionTicket> captureForSearch(StructureService.StructureSubject owner, RecipeCatalog catalog, Set<String> allowedIds) {
+    if (!(owner.structureLevel() instanceof ServerLevel level)) {
+      return Optional.empty();
+    }
+    ServerThreadGuard.require(level, "Recipe search dependency capture");
+    return RecipeResourceCapture.captureForSearch(owner, catalog.requiresScriptData(allowedIds));
   }
 
   public static Optional<RecipeExecutionTicket> captureComponents(StructureService.StructureSubject owner) {
@@ -914,7 +935,7 @@ public final class RecipeExecutionTicket {
       var refreshed = new RecipeTicketProof(proof, proof.ports, proof.level.getGameTime());
       return Optional.of(new RecipeExecutionTicket(refreshed, selectedPorts, recipePorts));
     }
-    return RecipeResourceCapture.capture(proof.owner, proof.mode)
+    return RecipeResourceCapture.recapture(proof)
         .map(ticket -> ticket.withInputGroup(inputGroup).withPatternSource(patternSource))
         .map(ticket -> recipePorts == null ? ticket : ticket.forRecipePorts(recipePorts, preparationOutputKeys));
   }
@@ -944,7 +965,7 @@ public final class RecipeExecutionTicket {
     if (RecipeCommitGuard.validate(this)) {
       return Optional.of(this);
     }
-    var fresh = RecipeResourceCapture.capture(proof.owner, proof.mode)
+    var fresh = RecipeResourceCapture.recapture(proof)
         .map(
             ticket -> ticket.withInputGroup(inputGroup).withPatternSource(patternSource)
                 .forRecipePorts(recipePorts, preparationOutputKeys))
@@ -995,7 +1016,7 @@ public final class RecipeExecutionTicket {
       }
     }
     var selectedPattern = freshPattern;
-    var fresh = RecipeResourceCapture.capture(proof.owner, proof.mode)
+    var fresh = RecipeResourceCapture.recapture(proof)
         .map(
             ticket -> ticket.withInputGroup(inputGroup).withPatternSource(selectedPattern)
                 .forRecipePorts(recipePorts, preparationOutputKeys))
@@ -1035,8 +1056,7 @@ public final class RecipeExecutionTicket {
         && proof.registration.verifier.revision() == proof.structureRevision
         && proof.level.hasChunkAt(position)
         && proof.level.getBlockEntity(position) == proof.owner
-        && (proof.scriptRevision < 0
-            || MachineControllerScriptDataService.revision(proof.owner) == proof.scriptRevision);
+        && proof.scriptInvalidation() == null;
   }
 
   private boolean samePreparationView(RecipeExecutionTicket other) {
@@ -1046,7 +1066,7 @@ public final class RecipeExecutionTicket {
         || proof.registration != other.proof.registration
         || proof.mode != other.proof.mode
         || proof.structureRevision != other.proof.structureRevision
-        || proof.scriptRevision != other.proof.scriptRevision
+        || proof.scriptStamp != other.proof.scriptStamp
         || inputGroup != other.inputGroup
         || patternSource != other.patternSource
         || !Objects.equals(recipePorts, other.recipePorts)
@@ -1069,7 +1089,7 @@ public final class RecipeExecutionTicket {
         || proof.registration != other.proof.registration
         || proof.mode != other.proof.mode
         || proof.structureRevision != other.proof.structureRevision
-        || proof.scriptRevision != other.proof.scriptRevision
+        || proof.scriptStamp != other.proof.scriptStamp
         || inputGroup != other.inputGroup
         || (patternSource == null ? other.patternSource != null : !patternSource.samePaymentScope(other.patternSource))
         || !Objects.equals(recipePorts, other.recipePorts)

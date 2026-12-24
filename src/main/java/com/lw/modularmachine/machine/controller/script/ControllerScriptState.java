@@ -17,10 +17,29 @@ import net.minecraft.resources.ResourceLocation;
  */
 public final class ControllerScriptState {
   public static final String NBT_KEY = "controller_script_data";
+  /**
+   * Runtime identity changes on restore even when the saved revision is
+   * identical.
+   */
+  public record Stamp(long revision, boolean includesData) {
+  }
+
   private final ControllerScriptData snapshot;
+  private final Stamp fullStamp;
+  private final Stamp modifierStamp;
 
   private ControllerScriptState(ControllerScriptData snapshot) {
+    this(snapshot, null);
+  }
+
+  private ControllerScriptState(ControllerScriptData snapshot, Stamp retainedModifiers) {
     this.snapshot = snapshot;
+    fullStamp = new Stamp(snapshot.revision(), true);
+    modifierStamp = retainedModifiers == null ? new Stamp(snapshot.revision(), false) : retainedModifiers;
+  }
+
+  public Stamp stamp(boolean includeData) {
+    return includeData ? fullStamp : modifierStamp;
   }
 
   public static ControllerScriptState empty() {
@@ -45,13 +64,14 @@ public final class ControllerScriptState {
 
   public ControllerScriptState with(String data, Map<ResourceLocation, RecipeModifier> modifiers) {
     var candidate = new ControllerScriptData(revision(), data, modifiers);
-    if (candidate.customData().equals(snapshot.customData())
-        && candidate.customModifiers().equals(snapshot.customModifiers())) {
+    boolean sameModifiers = candidate.customModifiers().equals(snapshot.customModifiers());
+    if (candidate.customData().equals(snapshot.customData()) && sameModifiers) {
       return this;
     }
 
     return new ControllerScriptState(
-        new ControllerScriptData(Math.incrementExact(revision()), candidate.customData(), candidate.customModifiers()));
+        new ControllerScriptData(Math.incrementExact(revision()), candidate.customData(), candidate.customModifiers()),
+        sameModifiers ? modifierStamp : null);
   }
 
   public ControllerScriptState cleared() {

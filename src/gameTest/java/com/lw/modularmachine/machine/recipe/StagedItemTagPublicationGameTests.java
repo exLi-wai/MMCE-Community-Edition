@@ -34,7 +34,7 @@ public final class StagedItemTagPublicationGameTests {
   }
 
   @GameTest(template = "empty16", batch = "staged_tag_publication")
-  public static void nativeStagedTagsReplaceTheInstalledHolderAndRejectAnEmptyGeneration(GameTestHelper helper) {
+  public static void nativeStagedTagsReplaceTheInstalledHolderAndSkipAnEmptyMatcher(GameTestHelper helper) {
     var liveManager = helper.getLevel().getServer().getRecipeManager();
     var liveView = liveManager.getRecipes();
     long structureEpoch = StructureService.definitionEpoch();
@@ -70,23 +70,18 @@ public final class StagedItemTagPublicationGameTests {
     assertMembers(helper, first, List.of(Items.OAK_PLANKS));
 
     var rejecting = new RecipeManager(helper.getLevel().registryAccess());
-    var beforeRejectedStage = rejecting.getRecipes();
     var currentMembers = declaration(helper, List.of(Items.BIRCH_PLANKS));
     helper.assertTrue(
         MachineRecipeCompiler.compile(currentMembers).sameDefinition(second),
         "Rejected-stage declaration must match the installed generation");
-    IllegalArgumentException rejection = null;
-    try {
-      stage(helper, rejecting, currentMembers, List.of());
-    } catch (IllegalArgumentException expected) {
-      rejection = expected;
-    }
+    stage(helper, rejecting, currentMembers, List.of());
     helper.assertTrue(
-        rejection != null && rejection.getMessage().contains("no members"),
-        "Empty staged tag must reject before replacing the manager table");
+        rejecting.byKey(RECIPE).isEmpty()
+            && rejecting.getAllRecipesFor(MachineRecipeRegistries.ITEM_TYPE.get()).isEmpty(),
+        "Empty staged tag skips the recipe and stages an empty machine recipe table");
     helper.assertTrue(
-        rejecting.getRecipes() == beforeRejectedStage && installed(helper, manager) == second,
-        "Failed staging must retain the previous installed definition and table");
+        installed(helper, manager) == second,
+        "Detached staging retains the previous manager's installed definition and table");
     assertMembers(helper, second, List.of(Items.BIRCH_PLANKS));
     helper.assertTrue(
         StructureService.definitionEpoch() == structureEpoch,
@@ -117,7 +112,9 @@ public final class StagedItemTagPublicationGameTests {
   private static void stage(GameTestHelper helper, RecipeManager manager, MachineRecipeDeclaration declaration, List<Item> members) {
     MachineRecipeService.stage(
         manager,
-        new RecipeScriptSources.Snapshot(Map.of(RECIPE, declaration), RecipeScriptSources.NO_CALLBACK_GENERATION),
+        new RecipeScriptSources.Snapshot(
+            List.of(new RecipeScriptSources.Candidate(RECIPE, declaration, RecipeScriptCallbacks.Bindings.EMPTY)),
+            RecipeScriptSources.NO_CALLBACK_GENERATION),
         helper.getLevel().registryAccess(),
         new RecipeAdapterTags(Map.of(TAG, members)));
   }

@@ -164,7 +164,15 @@ public abstract class StructurePreviewScreen extends Screen {
     return ItemStack.EMPTY;
   }
 
-  protected boolean hasHeaderModifier() {
+  protected int headerControlsLeft(StructurePreviewPanel panel) {
+    return panel.settingsButton().left();
+  }
+
+  protected final boolean showingStructure() {
+    return preview.scene != null && !showingModel;
+  }
+
+  protected boolean highlightReplacements() {
     return false;
   }
 
@@ -344,7 +352,14 @@ public abstract class StructurePreviewScreen extends Screen {
     int top = panel.top();
     int panelWidth = panel.width();
     panel.drawBackground(graphics);
-    panel.drawHeader(graphics, font, headerTitle(), headerIcon(), hasHeaderModifier());
+    if (showingModel && !hasModel()) {
+      showingModel = false;
+    }
+    var area = previewArea(panel);
+    if (preview.scene != null) {
+      drawScene(graphics, area);
+    }
+    panel.drawHeader(graphics, font, headerTitle(), headerIcon(), headerControlsLeft(panel));
     if (preview.selection == null) {
       if (preview.pendingSelection != null) {
         graphics.drawString(
@@ -358,14 +373,7 @@ public abstract class StructurePreviewScreen extends Screen {
       return;
     }
     drawStatistics(graphics, left, top, panelWidth);
-    if (showingModel && !hasModel()) {
-      showingModel = false;
-    }
-    var area = previewArea(panel);
-    if (preview.scene != null) {
-      drawScene(graphics, area);
-    }
-    drawSettingsButton(graphics, panel, mouseX, mouseY);
+    drawHeaderButton(graphics, panel.settingsButton(), SETTINGS_ICON, "required_blocks", mouseX, mouseY);
     var materials = materialPanel();
     positionFields(materials);
     if (settingsOpen) {
@@ -375,7 +383,7 @@ public abstract class StructurePreviewScreen extends Screen {
     if (!showingModel) {
       drawLayerControls(graphics, mouseX, mouseY);
     }
-    if (mouseX >= left + 18 && mouseX < left + panelWidth - 18 && mouseY >= top + 30 && mouseY < top + 44) {
+    if (mouseX >= left + 18 && mouseX < left + panelWidth - 18 && mouseY >= top + 32 && mouseY < top + 44) {
       graphics.renderTooltip(
           font,
           List.of(statisticsText(), tr("details.statistics_help")),
@@ -512,17 +520,16 @@ public abstract class StructurePreviewScreen extends Screen {
     }
   }
 
-  private void drawSettingsButton(GuiGraphics graphics, StructurePreviewPanel panel, int mouseX, int mouseY) {
-    var button = panel.settingsButton();
+  protected final void drawHeaderButton(GuiGraphics graphics, ScreenRectangle button, ResourceLocation icon, String tooltip, int mouseX, int mouseY) {
     int x = button.left();
     int y = button.top();
     GuiPanelDraw.at(graphics, x, y, 0, button.width(), button.height(), draw -> {
       draw.background(SETTINGS_BACKGROUND, 20, 22);
-      draw.region(SETTINGS_ICON, 2, 3, 0, 0, 16, 16, 16, 16);
+      draw.region(icon, 2, 3, 0, 0, 16, 16, 16, 16);
     });
     if (button.containsPoint(mouseX, mouseY)) {
       graphics.renderOutline(x, y, button.width(), button.height(), 0xFF205A70);
-      graphics.renderTooltip(font, Component.translatable("jei.mmcece.required_blocks"), mouseX, mouseY);
+      graphics.renderTooltip(font, tr(tooltip), mouseX, mouseY);
     }
   }
 
@@ -807,7 +814,8 @@ public abstract class StructurePreviewScreen extends Screen {
         new PreviewViewport(area.left(), area.top(), area.width(), area.height(), baseScale),
         camera,
         preview.shownY == null ? PreviewRenderer.ALL_LAYERS : preview.shownY,
-        preview.step);
+        preview.step,
+        highlightReplacements());
 
     pickReady = true;
   }

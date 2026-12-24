@@ -193,7 +193,7 @@ public final class KubeJSMachineBuilder {
 
   private KubeJSMachineBuilder addThread(KubeJSFactoryRecipeThread thread, boolean core) {
     mutable();
-    var captured = thread.capture(core);
+    var captured = thread.capture(core, id);
     if (threads.stream().anyMatch(existing -> existing.id().equals(captured.id()))) {
       throw new IllegalArgumentException("Duplicate factory thread " + captured.id());
     }

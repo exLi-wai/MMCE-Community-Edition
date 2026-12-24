@@ -70,6 +70,10 @@ public final class UpgradeLifecyclePublisher {
     return UpgradeCallbackGuard.any() || RecipeLifecyclePublisher.isDispatching();
   }
 
+  static boolean hasJavaHandler(ResourceLocation id) {
+    return HANDLERS.find(id) != null;
+  }
+
   public static boolean isRegistered(ResourceLocation handlerId) {
     return listener(handlerId) != null;
   }

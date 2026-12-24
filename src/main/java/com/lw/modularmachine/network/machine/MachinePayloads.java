@@ -9,6 +9,7 @@ import com.lw.modularmachine.api.controller.MachineControllerApi;
 import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
+import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.ConfigurationResult;
 import com.lw.modularmachine.network.SnapshotPages;
 import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
 import java.util.ArrayList;
@@ -24,11 +25,13 @@ import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
+import com.lw.modularmachine.machine.parallel.ParallelCapacity;
 import net.minecraft.server.level.ServerPlayer;
 
 /** Versioned, bounded controller state payloads for menus and observers. */
 public final class MachinePayloads {
   public static final int PROTOCOL_VERSION = 5;
+  public static final int FACTORY_STATUS_VERSION = 8;
   public static final int RESOURCE_PROTOCOL_VERSION = 4;
   public static final int MAX_SHORTAGES = 8;
   public static final int MAX_TEXT_LENGTH = 512;
@@ -62,14 +65,20 @@ public final class MachinePayloads {
       FACTORY_ACTION_ID);
   public static final StreamCodec<RegistryFriendlyByteBuf, FactoryThreadActionPayload> FACTORY_ACTION_CODEC = StreamCodec
       .of(FactoryPayloadCodec::writeFactoryAction, FactoryPayloadCodec::readFactoryAction);
+  public static final CustomPacketPayload.Type<FactoryThreadResultPayload> FACTORY_RESULT_TYPE = new CustomPacketPayload.Type<>(
+      ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "factory_action_result"));
+  public static final StreamCodec<RegistryFriendlyByteBuf, FactoryThreadResultPayload> FACTORY_RESULT_CODEC = StreamCodec
+      .of(FactoryPayloadCodec::writeFactoryResult, FactoryPayloadCodec::readFactoryResult);
   static final StreamCodec<RegistryFriendlyByteBuf, FactoryStatusPage> FACTORY_PAGE_CODEC = StreamCodec
       .of((buffer, page) -> {
         buffer.writeVarInt(page.containerId());
+        buffer.writeUUID(page.session());
         buffer.writeBlockPos(page.position());
         SnapshotPages.write(buffer, page.part());
       },
           buffer -> new FactoryStatusPage(
               buffer.readVarInt(),
+              buffer.readUUID(),
               buffer.readBlockPos(),
               SnapshotPages.read(buffer, FactoryStatusSync.PAGE_BYTES)));
   private static volatile Consumer<ControllerStatusPayload> clientReceiver = ignored -> {
@@ -77,6 +86,9 @@ public final class MachinePayloads {
   private static volatile Consumer<ResourcePortStatusPayload> resourceClientReceiver = ignored -> {
   };
   private static volatile Consumer<FactoryStatusPage> factoryClientReceiver = ignored -> {
+  };
+
+  private static volatile Consumer<FactoryThreadResultPayload> factoryResultReceiver = ignored -> {
   };
 
   private MachinePayloads() {
@@ -99,11 +111,15 @@ public final class MachinePayloads {
         RESOURCE_ACTION_TYPE,
         RESOURCE_ACTION_CODEC,
         (payload, context) -> context.enqueueWork(() -> MachinePayloadActions.handleResourceAction(payload, context)));
-    event.registrar("7").playToClient(
+    event.registrar(String.valueOf(FACTORY_STATUS_VERSION)).playToClient(
         FACTORY_STATUS_TYPE,
         FACTORY_PAGE_CODEC,
         (payload, context) -> context.enqueueWork(() -> factoryClientReceiver.accept(payload)));
-    event.registrar(String.valueOf(PROTOCOL_VERSION)).playToServer(
+    event.registrar(String.valueOf(FACTORY_STATUS_VERSION)).playToClient(
+        FACTORY_RESULT_TYPE,
+        FACTORY_RESULT_CODEC,
+        (payload, context) -> context.enqueueWork(() -> factoryResultReceiver.accept(payload)));
+    event.registrar(String.valueOf(FACTORY_STATUS_VERSION)).playToServer(
         FACTORY_ACTION_TYPE,
         FACTORY_ACTION_CODEC,
         (payload, context) -> context.enqueueWork(() -> MachinePayloadActions.handleFactoryAction(payload, context)));
@@ -121,6 +137,11 @@ public final class MachinePayloads {
 
   public static void setFactoryClientReceiver(Consumer<FactoryStatusPage> receiver) {
     factoryClientReceiver = receiver == null ? ignored -> {
+    } : receiver;
+  }
+
+  public static void setFactoryResultReceiver(Consumer<FactoryThreadResultPayload> receiver) {
+    factoryResultReceiver = receiver == null ? ignored -> {
     } : receiver;
   }
 
@@ -192,16 +213,21 @@ public final class MachinePayloads {
       int version,
       BlockPos position,
       ResourceLocation machineId,
+      long generation,
       int schedulerCursor,
       boolean persistentStateValid,
+      boolean signalPaused,
       String structureState,
       String structureFailure,
       int averageTickMicros,
       int averageSearchMicros,
+      ParallelCapacity.Allowance allowance,
       int initialSize,
       List<FactoryStatusThread> threads) {
     public FactoryStatusPayload {
-      if (version != PROTOCOL_VERSION
+      if (version != FACTORY_STATUS_VERSION
+          || generation < 1
+          || allowance == null
           || machineId == null
           || schedulerCursor < 0
           || structureState == null
@@ -220,13 +246,14 @@ public final class MachinePayloads {
     }
   }
 
-  public record FactoryStatusPage(int containerId, BlockPos position, SnapshotPages.Part part)
+  public record FactoryStatusPage(int containerId, UUID session, BlockPos position, SnapshotPages.Part part)
       implements
         CustomPacketPayload {
     public FactoryStatusPage {
-      if (containerId < 0) {
+      if (containerId < 0 || session == null || position == null || part == null) {
         throw new IllegalArgumentException("Invalid factory menu");
       }
+      position = position.immutable();
     }
 
     @Override
@@ -235,34 +262,85 @@ public final class MachinePayloads {
     }
   }
 
+  /** Correlates an edit with one open menu and the exact row the player saw. */
+  public record FactoryActionRequest(
+      int containerId,
+      UUID session,
+      long generation,
+      BlockPos position,
+      ResourceLocation machineId,
+      String threadId,
+      long sequence,
+      long expectedRevision,
+      FactoryAction action) {
+    public FactoryActionRequest {
+      if (containerId < 0
+          || session == null
+          || generation < 1
+          || position == null
+          || machineId == null
+          || !RecipeExecutionOptions.validThreadName(threadId)
+          || sequence < 1
+          || expectedRevision < 0
+          || action == null) {
+        throw new IllegalArgumentException("Invalid factory action request");
+      }
+      position = position.immutable();
+    }
+  }
+
   public record FactoryThreadActionPayload(
       int version,
-      BlockPos position,
-      String threadId,
-      long expectedRevision,
-      FactoryAction action,
+      FactoryActionRequest request,
       ResourceLocation lockedRecipe,
       boolean enabled,
       int parallelLimit,
       long upgradeRevision) implements CustomPacketPayload {
     public FactoryThreadActionPayload {
-      if (version != PROTOCOL_VERSION
-          || position == null
-          || threadId == null
-          || !RecipeExecutionOptions.validThreadName(threadId)
-          || expectedRevision < 0
-          || action == null) {
+      if (version != FACTORY_STATUS_VERSION
+          || request == null
+          || parallelLimit < 1
+          || upgradeRevision < 0
+          || lockedRecipe != null
+              && (request.action() != FactoryAction.SET_LOCKED_RECIPE
+                  || !RecipeExecutionOptions.validRecipeId(lockedRecipe))) {
         throw new IllegalArgumentException("Invalid factory thread action payload");
-      }
-      position = position.immutable();
-      if (parallelLimit < 1 || upgradeRevision < 0) {
-        throw new IllegalArgumentException("Invalid factory parallel settings");
       }
     }
 
     @Override
     public CustomPacketPayload.Type<FactoryThreadActionPayload> type() {
       return FACTORY_ACTION_TYPE;
+    }
+  }
+
+  /**
+   * Through sequence covers pages already captured, including any still being
+   * transmitted.
+   */
+  public record FactoryThreadResultPayload(
+      int version,
+      FactoryActionRequest request,
+      ConfigurationResult result,
+      long throughSequence,
+      FactoryStatusThread thread) implements CustomPacketPayload {
+    public FactoryThreadResultPayload {
+      if (version != FACTORY_STATUS_VERSION
+          || request == null
+          || result == null
+          || throughSequence < 1
+          || thread == null && result != ConfigurationResult.THREAD_NOT_FOUND && result != ConfigurationResult.STALE
+          || thread != null
+              && (!thread.machineId().equals(request.machineId()) || !thread.threadId().equals(request.threadId()))
+          || result == ConfigurationResult.SUCCESS && thread.revision() <= request.expectedRevision()
+          || result == ConfigurationResult.NO_CHANGE && thread.revision() != request.expectedRevision()) {
+        throw new IllegalArgumentException("Invalid factory action result");
+      }
+    }
+
+    @Override
+    public CustomPacketPayload.Type<FactoryThreadResultPayload> type() {
+      return FACTORY_RESULT_TYPE;
     }
   }
 
@@ -278,7 +356,9 @@ public final class MachinePayloads {
       ResourceLocation lockedRecipe,
       boolean enabled,
       int priority,
+      int parallelIntent,
       int parallelLimit,
+      boolean upgradeActive,
       long upgradeRevision,
       Display speed,
       Display energy,
@@ -296,8 +376,11 @@ public final class MachinePayloads {
       if (threadId == null
           || !RecipeExecutionOptions.validThreadName(threadId)
           || machineId == null
+          || lockedRecipe != null && !RecipeExecutionOptions.validRecipeId(lockedRecipe)
           || priority < FactoryThreadState.MIN_PRIORITY
           || priority > FactoryThreadState.MAX_PRIORITY
+          || parallelIntent < 1
+          || !upgradeActive && parallelLimit != 1
           || parallelLimit < 1
           || speed == null
           || energy == null

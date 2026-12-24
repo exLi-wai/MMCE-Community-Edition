@@ -29,7 +29,7 @@ public final class KubeJSServerHandlers {
   record Snapshot(
       long generation,
       List<KubeJSMachineEventRegistration.Handler> machines,
-      UpgradeScriptHandlers.Snapshot upgrades,
+      UpgradeScriptHandlers.Declarations upgrades,
       boolean upgradesValid,
       List<KubeJSSmartInterfaceRegistration.Handler> smart,
       List<KubeJSRecipeLifecycleRegistration.Handler> recipes,
@@ -132,9 +132,18 @@ public final class KubeJSServerHandlers {
         ModularMachine.LOGGER.warn("KubeJS upgrade candidate rejected; keeping the previous catalog", failure);
       }
     }
-    installDomain("smart interface", () -> KubeJSSmartInterfaceHandlers.install(snapshot.smart()), () -> KubeJSSmartInterfaceHandlers.install(List.of()));
-    installDomain("recipe lifecycle", () -> KubeJSRecipeLifecycleHandlers.install(snapshot.recipes(), snapshot.failures()), () -> KubeJSRecipeLifecycleHandlers.install(List.of(), List.of()));
-    installDomain("recipe command", () -> RecipeCommandService.installKubeJS(snapshot.commands()), () -> RecipeCommandService.installKubeJS(List.of()));
+    installDomain(
+        "smart interface",
+        () -> KubeJSSmartInterfaceHandlers.install(snapshot.smart()),
+        () -> KubeJSSmartInterfaceHandlers.install(List.of()));
+    installDomain(
+        "recipe lifecycle",
+        () -> KubeJSRecipeLifecycleHandlers.install(snapshot.recipes(), snapshot.failures()),
+        () -> KubeJSRecipeLifecycleHandlers.install(List.of(), List.of()));
+    installDomain(
+        "recipe command",
+        () -> RecipeCommandService.installKubeJS(snapshot.commands()),
+        () -> RecipeCommandService.installKubeJS(List.of()));
     installedGeneration = snapshot.generation();
   }
 

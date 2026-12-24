@@ -61,6 +61,32 @@ public final class MachineEventPublisher {
     REPORTED_FAILURES.remove(id);
   }
 
+  /**
+   * Internal registration lease. A subsequent Java replacement owns its own
+   * lifetime.
+   */
+  public static Runnable installScriptHandler(ResourceLocation id, ResourceLocation machine, MachineEvents.Type type, MachineEvents.Listener listener, MachineEvents.ScriptAction action) {
+    ServerCallbackRegistry.requireServer();
+    if (HANDLERS.find(id) != null) {
+      return null;
+    }
+    if (listener != null) {
+      register(id, Set.of(type), context -> {
+        if (context.machine().equals(machine)) {
+          listener.onEvent(context);
+        }
+      });
+    } else {
+      registerAction(id, Set.of(type), context -> context.machine().equals(machine) ? action.propose(context) : null);
+    }
+    var installed = HANDLERS.find(id);
+    return () -> {
+      if (HANDLERS.find(id) == installed) {
+        remove(id);
+      }
+    };
+  }
+
   public static void remove(ResourceLocation id) {
     HANDLERS.remove(id);
     REPORTED_FAILURES.remove(id);

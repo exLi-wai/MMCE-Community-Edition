@@ -91,6 +91,9 @@ final class ControllerStatusLabels {
     if (!status.persistentStateValid()) {
       return tr(STATE + "opaque");
     }
+    if (status.signalPaused()) {
+      return tr(STATE + "paused");
+    }
     if (threads.stream().anyMatch(thread -> "RUNNING".equals(thread.state()))) {
       return tr(STATE + "crafting");
     }

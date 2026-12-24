@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
@@ -20,6 +21,8 @@ public final class FactoryScheduler {
   private final List<FactoryThreadState> channels;
   private final Map<String, Integer> byId;
   private final long maximumUpgradeRevision;
+  private final long maximumRevision;
+  private Classification classification;
   private final Map<String, Integer> waiting;
   private List<String> roundOrder;
   private List<String> nextOrder;
@@ -39,8 +42,10 @@ public final class FactoryScheduler {
     copy.sort(Comparator.comparing(FactoryThreadState::threadId));
     var index = new HashMap<String, Integer>();
     long maximum = 0;
+    long revision = 0;
     for (var thread : copy) {
       maximum = Math.max(maximum, thread.upgradeRevision());
+      revision = Math.max(revision, thread.revision());
       if (index.put(thread.threadId(), index.size()) != null) {
         throw new IllegalArgumentException("Duplicate factory thread: " + thread.threadId());
       }
@@ -48,6 +53,7 @@ public final class FactoryScheduler {
     this.channels = List.copyOf(copy);
     byId = Map.copyOf(index);
     maximumUpgradeRevision = maximum;
+    maximumRevision = revision;
     if (cursor < 0 || (copy.isEmpty() ? cursor != 0 : cursor >= copy.size())) {
       throw new IllegalArgumentException("Invalid factory scheduler cursor");
     }
@@ -74,14 +80,118 @@ public final class FactoryScheduler {
    * A state-only update owns the new rows but shares immutable identity and round
    * indexes.
    */
-  private FactoryScheduler(FactoryScheduler previous, List<FactoryThreadState> updated, long maximum) {
+  private FactoryScheduler(FactoryScheduler previous, List<FactoryThreadState> updated, long maximum, long revision) {
     channels = Collections.unmodifiableList(updated);
     byId = previous.byId;
+    maximumRevision = revision;
+    classification = previous.classification;
     maximumUpgradeRevision = maximum;
     roundOrder = previous.roundOrder;
     nextOrder = previous.nextOrder;
     cursor = previous.cursor;
     waiting = new HashMap<>(previous.waiting);
+  }
+
+  long maximumRevision() {
+    return maximumRevision;
+  }
+
+  /**
+   * Derived only from the stable ID order and the current immutable definition.
+   */
+  private record Classification(FactoryThreadPreset preset, int[] ranks, int extra) {
+  }
+
+  private Classification classify(FactoryThreadPreset preset) {
+    if (classification == null || classification.preset() != preset) {
+      int[] ranks = preset.maximumExtraThreads() < 0 || preset.cores().isEmpty() ? null : new int[channels.size()];
+      int cores = 0;
+      if (!preset.cores().isEmpty()) {
+        for (int i = 0; i < channels.size(); i++) {
+          boolean core = preset.isCore(channels.get(i).threadId());
+          if (ranks != null) {
+            ranks[i] = core ? cores : i - cores;
+          }
+          if (core) {
+            cores++;
+          }
+        }
+      }
+      classification = new Classification(preset, ranks, channels.size() - cores);
+    }
+    return classification;
+  }
+
+  public int extraThreads(FactoryThreadPreset preset) {
+    return classify(preset).extra();
+  }
+
+  /**
+   * Paid and starting owners are captured again on each call, including commit.
+   */
+  public boolean startAllowed(FactoryThreadPreset preset, String threadId, Set<String> occupied, int maximumTotalThreads) {
+    var index = byId.get(threadId);
+    if (index == null) {
+      return false;
+    }
+    boolean separate = preset.maximumExtraThreads() >= 0;
+    boolean core = separate && preset.isCore(threadId);
+    int limit = !separate ? maximumTotalThreads : core ? preset.cores().size() : preset.maximumExtraThreads();
+    var ranks = separate ? classify(preset).ranks() : null;
+    if ((ranks == null ? index : ranks[index]) >= limit) {
+      return false;
+    }
+    int used = 0;
+    for (String other : occupied) {
+      if (!other.equals(threadId) && (!separate || preset.isCore(other) == core) && ++used >= limit) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Keep surviving rows in their current round. New rows follow all unvisited
+   * rows.
+   */
+  FactoryScheduler reconfigure(List<FactoryThreadState> installed) {
+    var retained = new HashSet<String>();
+    var ages = new HashMap<String, Integer>();
+    var added = new ArrayList<String>();
+    for (var row : installed) {
+      String id = row.threadId();
+      if (channel(id) == row) {
+        retained.add(id);
+        if (waiting.containsKey(id)) {
+          ages.put(id, waiting.get(id));
+        }
+      } else {
+        added.add(id);
+      }
+    }
+    if (cursor == 0 || retained.isEmpty()) {
+      return new FactoryScheduler(installed, 0, null, ages);
+    }
+    var order = new ArrayList<String>(installed.size());
+    int consumed = 0;
+    for (int i = 0; i < roundOrder.size(); i++) {
+      var id = roundOrder.get(i);
+      if (retained.contains(id)) {
+        order.add(id);
+        if (i < cursor) {
+          consumed++;
+        }
+      }
+    }
+    order.addAll(added);
+    if (consumed == order.size()) {
+      return new FactoryScheduler(installed, 0, null, ages);
+    }
+    var next = new FactoryScheduler(installed, consumed, order, ages);
+    if (consumed == 0) {
+      next.nextOrder = next.roundOrder;
+    }
+    return next;
   }
 
   public long maximumUpgradeRevision() {
@@ -205,10 +315,14 @@ public final class FactoryScheduler {
       return this;
     }
     int index = byId.get(replacement.threadId());
-    if (current.priority() != replacement.priority() || replacement.upgradeRevision() < current.upgradeRevision()) {
+    if (current.priority() != replacement.priority()
+        || replacement.upgradeRevision() < current.upgradeRevision()
+        || replacement.revision() < current.revision()) {
       var updated = new ArrayList<>(channels);
       updated.set(index, replacement);
-      return new FactoryScheduler(updated, cursor, cursor == 0 ? null : roundOrder, waiting);
+      var next = new FactoryScheduler(updated, cursor, cursor == 0 ? null : roundOrder, waiting);
+      next.classification = classification;
+      return next;
     }
     return updateStates(index, 1, ignored -> replacement);
   }
@@ -228,6 +342,7 @@ public final class FactoryScheduler {
   private FactoryScheduler updateStates(int count, IntUnaryOperator indexAt, UnaryOperator<FactoryThreadState> update) {
     List<FactoryThreadState> updated = null;
     long maximum = maximumUpgradeRevision;
+    long revision = maximumRevision;
     for (int offset = 0; offset < count; offset++) {
       int index = indexAt.applyAsInt(offset);
       var current = channels.get(index);
@@ -239,6 +354,7 @@ public final class FactoryScheduler {
           throw new IllegalArgumentException("Invalid factory state-only update");
         }
         maximum = Math.max(maximum, next.upgradeRevision());
+        revision = Math.max(revision, next.revision());
         if (updated == null) {
           updated = new ArrayList<>(channels);
         }
@@ -246,7 +362,7 @@ public final class FactoryScheduler {
       }
     }
 
-    return updated == null ? this : new FactoryScheduler(this, updated, maximum);
+    return updated == null ? this : new FactoryScheduler(this, updated, maximum, revision);
   }
 
   public DispatchReport advance(int budget, Attempt attempt) {

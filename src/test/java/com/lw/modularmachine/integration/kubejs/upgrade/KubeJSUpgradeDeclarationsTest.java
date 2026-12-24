@@ -16,33 +16,26 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import com.lw.modularmachine.machine.upgrade.UpgradeScriptHandlers;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class KubeJSUpgradeDeclarationsTest {
   @Test
-  void nullCallbackIdInvalidatesAllDeclarations() {
+  void invalidAndDuplicateCallbacksLeaveTheFirstAndLaterValidHandlers() {
     var registration = KubeJSUpgradeDeclarations.registration();
-    registration.recipeCheck("kubejs:test", (context, upgrade) -> UpgradeRecipeChecks.Decision.ALLOW);
+    UpgradeRecipeChecks.Checker first = (context, upgrade) -> UpgradeRecipeChecks.Decision.ALLOW;
+    registration.recipeCheck("kubejs:test", first);
     registration.recipeCheck(null, (context, upgrade) -> UpgradeRecipeChecks.Decision.REJECT);
-
-    assertFalse(registration.valid());
-    assertEquals(UpgradeScriptHandlers.Snapshot.EMPTY, registration.snapshot());
-  }
-
-  @Test
-  void duplicateCallbackInOneKindInvalidatesAllDeclarations() {
-    var registration = KubeJSUpgradeDeclarations.registration();
-    registration.recipeCheck("kubejs:test", (context, upgrade) -> UpgradeRecipeChecks.Decision.ALLOW);
     registration.recipeCheck("kubejs:test", (context, upgrade) -> UpgradeRecipeChecks.Decision.REJECT);
+    registration.recipeCheck("kubejs:later", first);
 
-    assertFalse(registration.valid());
-    assertEquals(UpgradeScriptHandlers.Snapshot.EMPTY, registration.snapshot());
+    assertEquals(
+        Map.of(ResourceLocation.parse("kubejs:test"), first, ResourceLocation.parse("kubejs:later"), first),
+        registration.snapshot().checks());
   }
 
   @Test
@@ -53,7 +46,6 @@ class KubeJSUpgradeDeclarationsTest {
     registration.lifecycle(id.toString(), (context, upgrade) -> {
     });
 
-    assertTrue(registration.valid());
     var snapshot = registration.snapshot();
     assertTrue(snapshot.checks().containsKey(id));
     assertTrue(snapshot.events().containsKey(id));
@@ -66,10 +58,9 @@ class KubeJSUpgradeDeclarationsTest {
         .component("minecraft:custom_name", "Test upgrade").componentNumber("minecraft:damage", 4)
         .componentBoolean("minecraft:unbreakable", true);
 
-    assertTrue(registration.valid());
     var snapshot = registration.snapshot();
-    assertEquals(1, snapshot.definitions().size());
-    assertEquals("kubejs:test_parallel", snapshot.definitions().getFirst().effect().id().toString());
+    assertEquals(1, snapshot.candidates().size());
+    assertEquals("kubejs:test_parallel", snapshot.candidates().getFirst().definition().effect().id().toString());
     assertThrows(IllegalStateException.class, registration::snapshot);
   }
 
@@ -78,8 +69,7 @@ class KubeJSUpgradeDeclarationsTest {
     var registration = KubeJSUpgradeDeclarations.registration();
     registration.fixedUpgrade("minecraft:amethyst_shard", "kubejs:test_ratios").speed(1100000, 1000000).energy(9, 10)
         .fluid(1, 3);
-    assertTrue(registration.valid());
-    var effect = registration.snapshot().definitions().getFirst().effect().multipliedBy(6).snapshot(1);
+    var effect = registration.snapshot().candidates().getFirst().definition().effect().multipliedBy(6).snapshot(1);
     assertEquals(177, effect.speedNumerator());
     assertEquals(53, effect.energyPerTick(100));
     assertEquals(1, effect.fluidPerTick(100));
@@ -90,8 +80,7 @@ class KubeJSUpgradeDeclarationsTest {
     var registration = KubeJSUpgradeDeclarations.registration();
     registration.fixedUpgrade("minecraft:amethyst_shard", "example:test_parallel");
 
-    assertFalse(registration.valid());
-    assertTrue(registration.snapshot().definitions().isEmpty());
+    assertTrue(registration.snapshot().candidates().isEmpty());
   }
 
   @Test
@@ -112,10 +101,10 @@ class KubeJSUpgradeDeclarationsTest {
         }).addSmartInterfaceUpdateHandler((context, upgrade) -> {
         });
     var snapshot = registration.snapshot();
-    assertTrue(registration.valid());
-    var definition = snapshot.definitions().getFirst();
+    var candidate = snapshot.candidates().getFirst();
+    var definition = candidate.definition();
     assertEquals(List.of(modifier), definition.effect().multipliedBy(16).snapshot(0).recipeModifiers());
-    assertTrue(snapshot.notifications().containsKey(definition.notificationHandler()));
+    assertNotNull(candidate.inlineNotification());
     var machineEvent = new MachineEvents.Context(
         MachineEvents.Type.MACHINE_PRE_TICK,
         ResourceLocation.parse("test:dimension"),
@@ -127,7 +116,7 @@ class KubeJSUpgradeDeclarationsTest {
         new MachineEvents.Structure(VerificationState.CONFIRMED, VerificationFailure.NONE, true, 1, Map.of()),
         Optional.empty(),
         new ControllerOwnership(true, Optional.empty(), Optional.empty(), false));
-    snapshot.notifications().get(definition.notificationHandler()).onEvent(
+    candidate.inlineNotification().onEvent(
         new UpgradeNotifications.Context(
             UpgradeNotifications.Type.MACHINE_PRE_TICK,
             Optional.of(machineEvent),
@@ -147,14 +136,15 @@ class KubeJSUpgradeDeclarationsTest {
   }
 
   @Test
-  void duplicateNotificationRegistrationInvalidatesWholeBatch() {
+  void duplicateNotificationKeepsFirstRegistration() {
     var registration = KubeJSUpgradeDeclarations.registration();
     UpgradeNotifications.Listener callback = (context, upgrade) -> {
     };
     registration.notification("kubejs:notifications", callback);
     registration.notification("kubejs:notifications", callback);
-    assertFalse(registration.valid());
-    assertEquals(UpgradeScriptHandlers.Snapshot.EMPTY, registration.snapshot());
+    assertEquals(
+        Map.of(ResourceLocation.parse("kubejs:notifications"), callback),
+        registration.snapshot().notifications());
   }
 
   @Test
@@ -173,8 +163,9 @@ class KubeJSUpgradeDeclarationsTest {
           1,
           null);
       var snapshot = registration.snapshot();
-      var definition = snapshot.definitions().getFirst();
-      var evaluator = snapshot.dynamic().get(definition.dynamicEffect());
+      var candidate = snapshot.candidates().getFirst();
+      var definition = candidate.definition();
+      var evaluator = candidate.inlineEffect();
       var input = new DynamicUpgrades.Context(
           definition.effect().id(),
           definition.item(),
@@ -211,11 +202,8 @@ class KubeJSUpgradeDeclarationsTest {
       var registration = KubeJSUpgradeDeclarations.registration();
       var builder = registration.fixedUpgrade("minecraft:stone", "kubejs:test");
       scope.put(context, "builder", scope, context.javaToJS(builder, scope));
-      assertThrows(
-          RuntimeException.class,
-          () -> context.evaluateString(scope, "builder." + call, "precision", 1, null),
-          call);
-      assertEquals(List.of(), registration.snapshot().definitions());
+      context.evaluateString(scope, "builder." + call + ".parallelAdd(1)", "precision", 1, null);
+      assertEquals(List.of(), registration.snapshot().candidates());
     }
     var registration = KubeJSUpgradeDeclarations.registration();
     var builder = registration.fixedUpgrade("minecraft:stone", "kubejs:test");
@@ -226,7 +214,7 @@ class KubeJSUpgradeDeclarationsTest {
         "precision",
         1,
         null);
-    var effect = registration.snapshot().definitions().getFirst().effect();
+    var effect = registration.snapshot().candidates().getFirst().definition().effect();
     assertEquals("1.10", effect.speed().toString());
     assertEquals(2, effect.parallelAdd());
     assertEquals(0.30000000000000004, effect.recipeModifiers().getFirst().value());

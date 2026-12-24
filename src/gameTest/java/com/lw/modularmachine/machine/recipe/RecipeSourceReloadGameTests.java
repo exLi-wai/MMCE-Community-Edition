@@ -169,7 +169,7 @@ public final class RecipeSourceReloadGameTests {
             fillInput(controller, index % 4, true);
             start(controller, select(controller, current, sources.get(index % 4)));
           }
-          rejectedReload(selected, fresh);
+          reloadWithRejectedRecipe(selected, fresh);
         } catch (IOException | RuntimeException | AssertionError error) {
           ModularMachine.LOGGER.error("Four-source successful reload failed during {}", phase, error);
           restore("Successful four-source reload assertion failed: " + error);
@@ -177,56 +177,39 @@ public final class RecipeSourceReloadGameTests {
       });
     }
 
-    private void rejectedReload(List<String> goodPacks, RecipeCatalog retainedCatalog) throws IOException {
-      phase = "creating rejected recipe/tag pack";
+    private void reloadWithRejectedRecipe(List<String> goodPacks, RecipeCatalog previousCatalog) throws IOException {
+      phase = "creating a tag pack with one invalid Java declaration";
       var server = helper.getLevel().getServer();
       var manager = server.getRecipeManager();
-      var view = manager.getRecipes();
-      var definitions = sources.stream()
-          .map(
-              id -> MachineRecipeService.definition(server, id)
-                  .orElseThrow(() -> new IllegalStateException("Missing source before rejected reload: " + id)))
-          .toList();
-      long epoch = StructureService.definitionEpoch();
-      var pack = createPack("mmcece-four-source-rejected-", "minecraft:quartz");
+      var rejected = ResourceLocation.parse("mmcece:mmcece/test_rejected_generation");
+      var pack = createPack("mmcece-four-source-partial-", "minecraft:quartz");
       MachineRecipeFixtures.rejectMachine = "missing_four_source_reload_machine";
       var selected = new ArrayList<>(goodPacks);
       selected.add("file/" + pack.getFileName());
       reload(selected, failure -> {
         try {
           MachineRecipeFixtures.rejectMachine = null;
-          phase = "checking rejected four-source publication";
-          boolean unknownMachine = false;
-          for (var cause = failure; cause != null; cause = cause.getCause()) {
-            unknownMachine |= cause.getMessage() != null
-                && cause.getMessage().contains("Unknown machine mmcece:missing_four_source_reload_machine");
-          }
-          helper.assertTrue(unknownMachine, "Invalid four-source generation did not reject during staging: " + failure);
+          phase = "checking partial four-source publication";
+          helper.assertTrue(failure == null, "One bad Java declaration failed the whole reload: " + failure);
+          var fresh = catalog(controllers.getFirst());
           helper.assertTrue(
-              server.getRecipeManager() == manager
-                  && manager.getRecipes() == view
-                  && StructureService.definitionEpoch() == epoch
-                  && retainedCatalog.isCurrent(),
-              "Rejected generation changed the manager, structure generation or old catalog authority");
-          for (int index = 0; index < sources.size(); index++) {
-            helper.assertTrue(
-                MachineRecipeService.definition(server, sources.get(index)).orElse(null) == definitions.get(index),
-                "Rejected generation replaced one of the four published definitions");
-            assertPublished(
-                retainedCatalog,
-                sources.get(index),
-                List.of(ResourceLocation.parse("minecraft:copper_ingot")));
+              server.getRecipeManager() != manager && fresh.isCurrent() && !previousCatalog.isCurrent(),
+              "The usable subset did not replace the previous generation");
+          helper.assertTrue(
+              server.getRecipeManager().byKey(rejected).isEmpty()
+                  && MachineRecipeService.definition(server, rejected).isEmpty(),
+              "Unknown machine recipe survived");
+          for (var id : sources) {
+            assertPublished(fresh, id, List.of(ResourceLocation.parse("minecraft:quartz")));
           }
           for (var controller : controllers) {
-            helper.assertTrue(
-                catalog(controller) == retainedCatalog,
-                "Rejected reload split the retained four-source catalog");
+            helper.assertTrue(catalog(controller) == fresh, "Partial reload split the shared four-source catalog");
           }
           assertPaid();
           restore(null);
         } catch (RuntimeException | AssertionError error) {
-          ModularMachine.LOGGER.error("Four-source rejected reload failed during {}", phase, error);
-          restore("Rejected four-source reload assertion failed: " + error);
+          ModularMachine.LOGGER.error("Four-source partial reload failed during {}", phase, error);
+          restore("Four-source partial reload assertion failed: " + error);
         }
       });
     }

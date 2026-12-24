@@ -10,7 +10,6 @@ import com.lw.modularmachine.api.recipe.ItemAllocationMode;
 import com.lw.modularmachine.api.recipe.RecipeStackPrototype;
 import com.lw.modularmachine.machine.recipe.ingredient.RecipeItemIngredients;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
-import com.lw.modularmachine.machine.recipe.RecipeScriptCallbacks;
 import dev.latvian.mods.rhino.util.HideFromJS;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -118,10 +117,6 @@ public final class KubeJSIngredientArrayBuilder {
       modifiers = Map.copyOf(modifiers);
     }
 
-    void captureAdapterCallbacks() {
-      checkers.forEach(RecipeScriptCallbacks::adapterChecker);
-      modifiers.forEach(RecipeScriptCallbacks::adapterModifier);
-    }
   }
 
   public static final class IngredientArrayPrimer {
@@ -369,7 +364,7 @@ public final class KubeJSIngredientArrayBuilder {
     public IngredientArrayPrimer build() {
       requireMutable();
       if (alternatives.isEmpty()) {
-        throw new IllegalStateException("Add an ingredient before building its alternatives");
+        throw new IllegalArgumentException("Add an ingredient before building its alternatives");
       }
       return this;
     }
@@ -438,7 +433,7 @@ public final class KubeJSIngredientArrayBuilder {
     private Choice requireLast() {
       requireMutable();
       if (last == null) {
-        throw new IllegalStateException("Add an ingredient before setting its properties");
+        throw new IllegalArgumentException("Add an ingredient before setting its properties");
       }
       return last;
     }
@@ -446,7 +441,7 @@ public final class KubeJSIngredientArrayBuilder {
     private Choice requireItem() {
       var choice = requireLast();
       if (!choice.resource.equals("item")) {
-        throw new IllegalStateException("Item callbacks require an item ingredient");
+        throw new IllegalArgumentException("Item callbacks require an item ingredient");
       }
       return choice;
     }
@@ -562,9 +557,11 @@ public final class KubeJSIngredientArrayBuilder {
           if (registries == null) {
             throw new IllegalStateException("Tag ingredients require an active recipe registry context");
           }
-          registries.lookupOrThrow(Registries.ITEM).getOrThrow(tag.tag()).stream().forEach(
-              holder -> items
-                  .putIfAbsent(BuiltInRegistries.ITEM.getKey(holder.value()), new ItemStack(holder.value())));
+          registries.lookupOrThrow(Registries.ITEM).get(tag.tag())
+              .orElseThrow(() -> new IllegalArgumentException("Unknown item tag " + tag.tag().location())).stream()
+              .forEach(
+                  holder -> items
+                      .putIfAbsent(BuiltInRegistries.ITEM.getKey(holder.value()), new ItemStack(holder.value())));
         } else {
           throw new IllegalArgumentException("Unknown native ingredient value");
         }

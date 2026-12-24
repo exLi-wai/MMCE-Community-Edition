@@ -1,5 +1,6 @@
 package com.lw.modularmachine.machine.structure;
 
+import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import java.util.function.Supplier;
@@ -65,6 +66,7 @@ public final class CompiledStructure {
 
   private final List<BlockPos> positions;
   private final IntList recipePartIndices;
+  private final BitSet alternativePorts;
   private final Set<BlockPos> recipePartPositions;
   private final Object2ObjectMap<Block, IntList> componentIndices;
   private final Object2ObjectMap<BlockPos, String> componentSelectors;
@@ -96,6 +98,7 @@ public final class CompiledStructure {
     facing = orientation.front();
     positions = data.positions;
     recipePartIndices = data.recipePartIndices;
+    alternativePorts = data.alternativePorts;
     var recipePositions = new ObjectOpenHashSet<BlockPos>(recipePartIndices.size());
     for (int index : recipePartIndices) {
       recipePositions.add(positions.get(index));
@@ -208,6 +211,7 @@ public final class CompiledStructure {
             orientation,
             List.copyOf(shifted),
             recipePartIndices,
+            alternativePorts,
             componentIndices,
             Object2ObjectMaps.unmodifiable(selectors),
             componentSelectorBindings,
@@ -245,6 +249,7 @@ public final class CompiledStructure {
       MachineOrientation orientation,
       List<BlockPos> positions,
       IntList recipePartIndices,
+      BitSet alternativePorts,
       Object2ObjectMap<Block, IntList> componentIndices,
       Object2ObjectMap<BlockPos, String> componentSelectors,
       Map<String, String> componentSelectorBindings,
@@ -277,6 +282,7 @@ public final class CompiledStructure {
     private final StructureModifierTracker.Builder modifiers;
     private final List<BlockPos> positions = new ArrayList<>();
     private final IntList recipePartIndices = new IntArrayList();
+    private final BitSet alternativePorts = new BitSet();
     private final Object2ObjectMap<Block, IntList> componentIndices = new Object2ObjectLinkedOpenHashMap<>();
     private final Object2ObjectMap<BlockPos, String> componentSelectors = new Object2ObjectLinkedOpenHashMap<>();
     private final Map<String, String> componentSelectorBindings = new LinkedHashMap<>();
@@ -342,7 +348,10 @@ public final class CompiledStructure {
       used += modifiers.advance(budget - used);
       while (used < budget && cursor < definition.parts().size()) {
         var part = definition.parts().get(cursor);
-        boolean recipeCandidate = part.rule().port() != null || !part.interfaceType().isEmpty();
+        boolean recipeCandidate = part.recipeCandidate();
+        if (recipeCandidate && part.rule().port() == null && part.interfaceType().isEmpty()) {
+          alternativePorts.set(cursor);
+        }
         indexBlocks(rules.result().get(cursor));
         var plan = modifiers.result();
         for (int conditionIndex : plan.replacements.getOrDefault(cursor, IntLists.emptyList())) {
@@ -409,6 +418,7 @@ public final class CompiledStructure {
             orientation,
             List.copyOf(positions),
             new IntImmutableList(recipePartIndices),
+            alternativePorts,
             Object2ObjectMaps.unmodifiable(new Object2ObjectLinkedOpenHashMap<>(componentIndices)),
             Object2ObjectMaps.unmodifiable(new Object2ObjectLinkedOpenHashMap<>(componentSelectors)),
             Map.copyOf(componentSelectorBindings),
@@ -660,6 +670,31 @@ public final class CompiledStructure {
    */
   public List<Integer> recipePartIndices() {
     return recipePartIndices;
+  }
+
+  boolean hasAlternativePort(int index) {
+    return alternativePorts.get(index);
+  }
+
+  /**
+   * A full world reference has no capture list. Detached checks visit only
+   * captured indices.
+   */
+  void forEachAlternativePort(int[] checks, IntConsumer action) {
+    if (alternativePorts.isEmpty()) {
+      return;
+    }
+    if (checks == null) {
+      for (int i = alternativePorts.nextSetBit(0); i >= 0; i = alternativePorts.nextSetBit(i + 1)) {
+        action.accept(i);
+      }
+      return;
+    }
+    for (int index : checks) {
+      if (alternativePorts.get(index)) {
+        action.accept(index);
+      }
+    }
   }
 
   /** Exact routing metadata from this immutable, oriented layout. */

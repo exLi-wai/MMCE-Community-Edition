@@ -3,8 +3,8 @@ package com.lw.modularmachine.integration.kubejs.recipe;
 import com.lw.modularmachine.api.recipe.MachineRecipeDeclaration;
 import com.lw.modularmachine.machine.recipe.RecipeScriptCallbacks;
 import com.lw.modularmachine.machine.recipe.RecipeScriptSources;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeManager;
 
@@ -19,30 +19,31 @@ public final class MachineItemRecipeKubeJSSources {
   }
 
   public static final class Registration {
-    private final Map<ResourceLocation, MachineRecipeDeclaration> declarations = new LinkedHashMap<>();
+    private final List<RecipeScriptSources.Candidate> declarations = new ArrayList<>();
+    private Thread owner;
     private boolean open;
 
     void begin(RecipeManager manager) {
-      RecipeScriptSources.capture(
-          manager,
-          declarations::get,
-          generation -> new RecipeScriptSources.Snapshot(declarations, generation),
-          this::release);
+      RecipeScriptSources
+          .capture(manager, generation -> new RecipeScriptSources.Snapshot(declarations, generation), this::release);
+      owner = Thread.currentThread();
       open = true;
     }
 
-    void submit(ResourceLocation id, MachineRecipeDeclaration declaration, RecipeScriptCallbacks.Bindings bindings) {
-      if (!open) {
-        throw new IllegalStateException("Machine recipe registration requires an open recipe event");
+    void requireOpen() {
+      if (!open || owner != Thread.currentThread()) {
+        throw new IllegalStateException("Machine recipes require an open recipe event on its registration thread");
       }
-      // Keep the last build and its callbacks together even if an earlier build
-      // with this ID declared handlers and the replacement has none.
-      RecipeScriptCallbacks.capture(id, declaration, bindings);
-      declarations.put(id, declaration);
+    }
+
+    void submit(ResourceLocation id, MachineRecipeDeclaration declaration, RecipeScriptCallbacks.Bindings bindings) {
+      requireOpen();
+      declarations.add(new RecipeScriptSources.Candidate(id, declaration, bindings));
     }
 
     public void finish() {
       open = false;
+      owner = null;
     }
 
     private void release() {

@@ -3,6 +3,8 @@ package com.lw.modularmachine.machine.recipe;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
 import com.google.gson.JsonParser;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
+import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
+import java.util.ArrayList;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterCustomization.PreparationBinding;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterTags;
 import com.lw.modularmachine.integration.kubejs.recipe.AdapterPreparationScriptFixtures;
@@ -15,7 +17,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -38,12 +39,97 @@ public final class AdapterPreparationPublicationGameTests {
   }
 
   @GameTest(template = "empty16", timeoutTicks = 80)
+  public static void copySelectsTheFirstUsableImportAndKeepsUnrelatedImports(GameTestHelper helper) {
+    var root = JsonParser.parseString("""
+        {"parts":[{"offset":[1,0,0],"block":"energy_input"}]}
+        """).getAsJsonObject();
+    var orientation = new StateOrientationAdapters.RegistrySnapshot(Map.of());
+    var machines = Map.of(
+        TARGET,
+        MachineDefinitionParser.parse(TARGET, root, orientation),
+        SOURCE,
+        MachineDefinitionParser.parse(SOURCE, root, orientation),
+        INTERMEDIATE,
+        MachineDefinitionParser.parse(INTERMEDIATE, root, orientation));
+    var bRecipe = ResourceLocation.parse("test:from_b");
+    var cRecipe = ResourceLocation.parse("test:from_c");
+    var missing = ResourceLocation.parse("test:missing");
+    var registry = helper.getLevel().registryAccess();
+    var bSource = sourceDeclaration(SOURCE, registry);
+    var cSource = sourceDeclaration(INTERMEDIATE, registry);
+    var holders = List.<RecipeHolder<?>>of(
+        new RecipeHolder<>(bRecipe, MachineRecipeCompiler.compile(bSource)),
+        new RecipeHolder<>(cRecipe, MachineRecipeCompiler.compile(cSource)));
+    var originals = Map.of(bRecipe, bSource, cRecipe, cSource);
+
+    var bad = new RecipeAdapterImport("fallback", SOURCE, List.of(missing), false, 101, 0, 0);
+    var fallback = new RecipeAdapterImport("fallback", INTERMEDIATE, List.of(cRecipe), false, 102, 0, 0);
+    var partial = new RecipeAdapterImport("partial", SOURCE, List.of(missing, bRecipe), false, 201, 0, 0);
+    var partialFallback = new RecipeAdapterImport("partial", INTERMEDIATE, List.of(cRecipe), false, 202, 0, 0);
+    var first = new RecipeAdapterImport("first", SOURCE, List.of(bRecipe), false, 301, 0, 0);
+    var second = new RecipeAdapterImport("first", INTERMEDIATE, List.of(cRecipe), false, 302, 0, 0);
+    var empty = new RecipeAdapterImport("empty", SOURCE, List.of(), false, 401, 0, 0);
+    var afterEmpty = new RecipeAdapterImport("empty", INTERMEDIATE, List.of(cRecipe), false, 402, 0, 0);
+    var unrelated = new RecipeAdapterImport("unrelated", INTERMEDIATE, List.of(), true, 0, 0, 0);
+    var winner = new RecipeAdapterImport("admission", INTERMEDIATE, List.of(cRecipe), false, 502, 0, 0);
+    var rejected = new RecipeAdapterImport("admission", SOURCE, List.of(bRecipe), false, 501, 0, 0);
+    var previous = RecipeAdapterScriptSources.snapshot();
+    try {
+      RecipeAdapterScriptSources.install(
+          previous.scriptGeneration() + 1,
+          Map.of(
+              TARGET,
+              List.of(
+                  bad,
+                  fallback,
+                  partial,
+                  partialFallback,
+                  first,
+                  second,
+                  empty,
+                  afterEmpty,
+                  unrelated,
+                  rejected,
+                  winner),
+              SOURCE,
+              List.of(),
+              INTERMEDIATE,
+              List.of()));
+      var accepted = new ArrayList<RecipeAdapterImport>();
+      var attempted = new ArrayList<RecipeAdapterImport>();
+      RecipeAdapterImports.generate(
+          holders,
+          machines,
+          registry,
+          RecipeAdapterTags.from(registry),
+          originals,
+          (declaration, settings, derived) -> {
+            attempted.add(settings);
+            helper.assertTrue(derived.source().isPresent(), "Copy retains its source");
+            if (settings == rejected) {
+              return false;
+            }
+            accepted.add(settings);
+            return true;
+          });
+      helper.assertValueEqual(accepted, List.of(fallback, partial, first, unrelated, winner), "Winning imports");
+      helper.assertValueEqual(
+          attempted,
+          List.of(fallback, partial, first, unrelated, rejected, winner),
+          "Attempted imports");
+      helper.succeed();
+    } finally {
+      RecipeAdapterScriptSources.install(previous.scriptGeneration() + 2, previous.imports());
+    }
+  }
+
+  @GameTest(template = "empty16", timeoutTicks = 80)
   public static void generatedChecksPublishTogetherAndFailedCandidateRetainsPreviousFunctions(GameTestHelper helper) {
     var previous = RecipeAdapterScriptSources.snapshot();
     try {
       RecipeScriptCallbacks.beginAdapters();
       var declarations = AdapterPreparationScriptFixtures.capture(helper.getLevel().registryAccess());
-      RecipeAdapterScriptSources.install(previous.scriptGeneration() + 1, declarations, true);
+      RecipeAdapterScriptSources.install(previous.scriptGeneration() + 1, declarations);
       var machines = new LinkedHashMap<ResourceLocation, MachineDefinition>();
       for (var id : List.of(SOURCE, INTERMEDIATE, TARGET)) {
         machines.put(id, machine(id));
@@ -53,17 +139,22 @@ public final class AdapterPreparationPublicationGameTests {
            "inputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}],
            "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}]}
           """).getAsJsonObject(), helper.getLevel().registryAccess());
-      var generated = RecipeAdapterImports.generate(
+      var selection = RecipeScriptCallbacks.select(RecipeScriptSources.NO_CALLBACK_GENERATION);
+      var generated = new LinkedHashMap<ResourceLocation, ResourceLocation>();
+      RecipeAdapterImports.generate(
           List.of(new RecipeHolder<>(ORIGINAL, MachineRecipeCompiler.compile(source))),
           machines,
           helper.getLevel().registryAccess(),
           RecipeAdapterTags.from(helper.getLevel().registryAccess()),
-          Map.of(ORIGINAL, source));
-      helper.assertValueEqual(generated.recipes().size(), 2, "Both actual machine copies are generated");
-      var finalRecipe = generated.recipes().entrySet().stream()
-          .filter(entry -> entry.getValue().machineId().equals(TARGET)).findFirst().orElseThrow().getKey();
-      var staged = RecipeScriptCallbacks
-          .snapshot(RecipeScriptSources.NO_CALLBACK_GENERATION, Set.of(), generated.preparation());
+          Map.of(ORIGINAL, source),
+          (declaration, settings, derived) -> {
+            selection.acceptDerived(declaration, settings, derived);
+            generated.put(derived.target().machine(), derived.target().recipe());
+            return true;
+          });
+      helper.assertValueEqual(generated.size(), 2, "Both actual machine copies are generated");
+      var finalRecipe = generated.get(TARGET);
+      var staged = selection.snapshot();
       helper.assertValueEqual(staged.preparation().size(), 6, "Intermediate two callbacks and final four callbacks");
       RecipeScriptCallbacks.install(staged);
       long epoch = RecipePreparationHandlers.epoch();
@@ -103,7 +194,8 @@ public final class AdapterPreparationPublicationGameTests {
                   false)));
       boolean rejected = false;
       try {
-        RecipeScriptCallbacks.snapshot(RecipeScriptSources.NO_CALLBACK_GENERATION, Set.of(), List.of(missing));
+        RecipeScriptCallbacks.select(RecipeScriptSources.NO_CALLBACK_GENERATION)
+            .acceptDerived(source, declarations.get(TARGET).getFirst(), missing);
       } catch (IllegalArgumentException expected) {
         rejected = true;
       }
@@ -126,16 +218,24 @@ public final class AdapterPreparationPublicationGameTests {
           "Factory-only adapter pre-tick is installed on actual factory owner");
       RecipeScriptCallbacks.beginAdapters();
       RecipeScriptCallbacks
-          .install(RecipeScriptCallbacks.snapshot(RecipeScriptSources.NO_CALLBACK_GENERATION, Set.of()));
+          .install(RecipeScriptCallbacks.select(RecipeScriptSources.NO_CALLBACK_GENERATION).snapshot());
       helper.assertFalse(
           RecipePreparationHandlers.has(TARGET, finalRecipe, RecipePreparationEvents.Type.PRE_CHECK),
           "Next generation removes old adapter functions");
       helper.succeed();
     } finally {
       var current = RecipeAdapterScriptSources.snapshot();
-      RecipeAdapterScriptSources.install(current.scriptGeneration() + 1, previous.imports(), previous.valid());
+      RecipeAdapterScriptSources.install(current.scriptGeneration() + 1, previous.imports());
       RecipeScriptCallbacks.reset();
     }
+  }
+
+  private static com.lw.modularmachine.api.recipe.MachineRecipeDeclaration sourceDeclaration(ResourceLocation machine, net.minecraft.core.HolderLookup.Provider registry) {
+    return RecipeTestDefinitions.decode(JsonParser.parseString("""
+        {"machine":"%s","duration":20,
+         "inputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}],
+         "outputs":[{"stack":{"id":"minecraft:stone"},"amount":1}]}
+        """.formatted(machine)).getAsJsonObject(), registry);
   }
 
   private static MachineDefinition machine(ResourceLocation id) {

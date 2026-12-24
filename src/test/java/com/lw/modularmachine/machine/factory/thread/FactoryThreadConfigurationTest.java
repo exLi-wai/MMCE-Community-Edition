@@ -1,6 +1,12 @@
 package com.lw.modularmachine.machine.factory.thread;
 
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
+import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
+import com.lw.modularmachine.machine.structure.StructureService;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
+import com.lw.modularmachine.machine.structure.definition.MachineDefinitionDefaults;
+import com.google.gson.JsonParser;
+import java.util.Map;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.Change;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.ConfigurationResult;
 import java.util.ArrayList;
@@ -71,11 +77,14 @@ class FactoryThreadConfigurationTest {
     long revision = configuration.revision();
     long threadRevision = configuration.scheduler().channel("a").revision();
     host.effects.clear();
-    assertTrue(configuration.update("a", threadRevision, new Change(true, MACHINE, false, 4, 1L)));
+    assertFalse(configuration.update("a", threadRevision, new Change(true, MACHINE, false, 4, 1L)));
+    assertTrue(host.effects.isEmpty());
+    assertTrue(configuration.update("a", threadRevision, new Change(true, MACHINE, false, 4, 0L)));
     var updated = configuration.scheduler().channel("a");
     assertEquals(MACHINE, updated.lockedRecipe());
     assertFalse(updated.enabled());
-    assertEquals(4, updated.parallelLimit());
+    assertEquals(4, updated.parallelIntent());
+    assertEquals(1, updated.parallelLimit());
     assertEquals(revision + 1, configuration.revision());
     assertEquals(List.of("search:a", "dirty"), host.effects);
     host.effects.clear();
@@ -96,6 +105,7 @@ class FactoryThreadConfigurationTest {
     long revision = configuration.scheduler().channel("a").revision();
     assertEquals(ConfigurationResult.BUSY, configuration.removeThread("a"));
     assertFalse(configuration.update("a", revision, Change.lockedRecipe(MACHINE)));
+    assertFalse(configuration.update("a", revision, Change.parallelLimit(7, 0)));
     assertTrue(configuration.update("a", revision, Change.enabled(false)));
     var retained = configuration.scheduler().channel("a");
     assertEquals(ConfigurationResult.SUCCESS, configuration.removeThread("b"));
@@ -195,6 +205,129 @@ class FactoryThreadConfigurationTest {
     assertTrue(restored.configuration.scheduler().channels().isEmpty());
   }
 
+  private static void reload(Host host, String factory) {
+    var root = JsonParser.parseString("""
+        {"parts":[{"offset":[1,0,0],"block":"energy_input"},{"offset":[-1,0,0],"block":"energy_output"}]}
+        """).getAsJsonObject();
+    root.add("factory", JsonParser.parseString(factory));
+    var definition = MachineDefinitionParser.parse(
+        MACHINE,
+        root,
+        new StateOrientationAdapters.RegistrySnapshot(Map.of()),
+        new MachineDefinitionDefaults(0xFFFFFF, true, 2048, 10));
+    StructureService.replaceDefinitions(Map.of(MACHINE, definition));
+    host.maximum = definition.maximumFactoryThreads();
+    host.configuration.initializeIfNeeded();
+  }
+
+  @Test
+  void removingAnIdleExtraInstallsTheMissingCoreInOneChangeAndKeepsPaidRows() {
+    var previous = StructureService.definitionsSnapshot();
+    try {
+      var host = new Host();
+      var configuration = host.configuration;
+      reload(host, """
+          {"maximum_threads":2,"threads":[{"id":"old"},{"id":"extra"}]}
+          """);
+      var old = configuration.scheduler().channel("old");
+      configuration.recordAttempt("old", false);
+      reload(host, """
+          {"maximum_extra_threads":1,"threads":[{"id":"core","allowed_recipes":["mmcece:a"]}]}
+          """);
+      host.paid.add("old");
+      host.effects.clear();
+      long before = configuration.revision();
+      assertEquals(ConfigurationResult.BUSY, configuration.removeThread("old"));
+      host.starting.add("extra");
+      assertEquals(ConfigurationResult.BUSY, configuration.removeThread("extra"));
+      host.starting.clear();
+      assertTrue(host.effects.isEmpty());
+      assertEquals(ConfigurationResult.SUCCESS, configuration.removeThread("extra"));
+      assertEquals(List.of("before:" + before, "installed:" + (before + 1)), host.effects);
+      assertEquals(
+          List.of("core", "old"),
+          configuration.scheduler().channels().stream().map(FactoryThreadState::threadId).toList());
+      assertSame(old, configuration.scheduler().channel("old"));
+      assertEquals(1, configuration.scheduler().waitingAges().get("old"));
+      assertEquals(ConfigurationResult.CORE_THREAD, configuration.removeThread("core"));
+      assertEquals(before + 1, configuration.revision());
+    } finally {
+      StructureService.replaceDefinitions(previous);
+    }
+  }
+
+  @Test
+  void shrinkingOverSeveralDeletesKeepsTheUnfinishedRoundThenFillsCoresInDefinitionOrder() {
+    var previous = StructureService.definitionsSnapshot();
+    try {
+      var host = new Host();
+      var config = host.configuration;
+      config.replaceThreads(List.of(thread("a"), thread("b"), thread("c"), thread("d"), thread("e")));
+      assertEquals("a", config.visitWindow(1).getFirst().threadId());
+      config.recordAttempt("b", false);
+      config.recordAttempt("e", false);
+      reload(host, """
+          {"maximum_extra_threads":1,"threads":[{"id":"z","core":true},{"id":"x","core":true}]}
+          """);
+      assertEquals(ConfigurationResult.SUCCESS, config.removeThread("e"));
+      assertEquals(4, config.scheduler().channels().size());
+      assertEquals(Map.of("b", 1), config.scheduler().waitingAges());
+      assertEquals(ConfigurationResult.LIMIT_REACHED, config.addThread("other", 0));
+      assertEquals(ConfigurationResult.SUCCESS, config.removeThread("d"));
+      assertEquals(1, config.scheduler().cursor());
+      assertEquals(ConfigurationResult.SUCCESS, config.removeThread("c"));
+      assertEquals(List.of("a", "b", "z"), config.scheduler().roundOrder());
+      assertEquals("b", config.visitWindow(1).getFirst().threadId());
+      assertEquals(ConfigurationResult.SUCCESS, config.removeThread("b"));
+      assertEquals(List.of("a", "z", "x"), config.scheduler().roundOrder());
+      assertEquals("z", config.visitWindow(1).getFirst().threadId());
+      assertEquals(ConfigurationResult.CORE_THREAD, config.removeThread("x"));
+      assertEquals(ConfigurationResult.LIMIT_REACHED, config.addThread("b", 0));
+      var retired = config.scheduler().channel("a");
+      assertEquals(ConfigurationResult.SUCCESS, config.removeThread("a"));
+      assertEquals(ConfigurationResult.SUCCESS, config.addThread("a", 0));
+      assertEquals(ConfigurationResult.STALE, config.updateResult("a", retired.revision(), Change.enabled(false)));
+    } finally {
+      StructureService.replaceDefinitions(previous);
+    }
+  }
+
+  @Test
+  void pasteUsesTheTargetsSourceAndRejectsTheEntireCardOnAnIncompatibleLock() {
+    var previous = StructureService.definitionsSnapshot();
+    try {
+      var host = new Host();
+      var config = host.configuration;
+      reload(host, """
+          {"maximum_extra_threads":1,"threads":[{"id":"a"},{"id":"b","allowed_recipes":["mmcece:a"]}]}
+          """);
+      var source = new UpgradeSnapshot(4, 3, 1, 1, 1, 1, 1, 1);
+      var target = config.scheduler().channel("a").withUpgradeSnapshot(source);
+      config.replaceRuntime(config.scheduler().replace(target));
+      var before = config.scheduler();
+      var first = new FactoryThreadPreset.Thread("a", null, false, 6, 8);
+      long revision = config.revision();
+      var invalid = new FactoryThreadPreset(List.of(first, new FactoryThreadPreset.Thread("b", MACHINE, true, 0, 1)));
+      host.effects.clear();
+      assertEquals(ConfigurationResult.LOCKED_RECIPE_CORE_DISALLOWED, config.pastePreset(MACHINE, revision, invalid));
+      assertSame(before, config.scheduler());
+      assertTrue(host.effects.isEmpty());
+      var valid = new FactoryThreadPreset(
+          List.of(first, new FactoryThreadPreset.Thread("b", ResourceLocation.parse("mmcece:a"), true, 0, 1)));
+      assertEquals(ConfigurationResult.SUCCESS, config.pastePreset(MACHINE, revision, valid));
+      var installed = config.scheduler().channel("a");
+      assertSame(source, installed.upgradeSnapshot());
+      assertEquals(8, installed.parallelIntent());
+      assertEquals(3, installed.parallelLimit());
+      assertEquals(4, installed.upgradeRevision());
+      assertEquals(ConfigurationResult.NO_CHANGE, config.pastePreset(MACHINE, config.revision(), valid));
+      assertEquals(ConfigurationResult.SUCCESS, config.resetPreset());
+      assertSame(source, config.scheduler().channel("a").upgradeSnapshot());
+    } finally {
+      StructureService.replaceDefinitions(previous);
+    }
+  }
+
   private static FactoryThreadState thread(String id) {
     return new FactoryThreadState(
         id,
@@ -290,8 +423,9 @@ class FactoryThreadConfigurationTest {
       return maximum;
     }
     @Override
-    public boolean recipeBelongsTo(ResourceLocation machine, ResourceLocation recipe) {
-      return true;
+    public FactoryThreadPreset.LockStatus recipeLockStatus(ResourceLocation machine, String threadId, ResourceLocation recipe) {
+      return FactoryThreadPreset
+          .lockStatus(machine, threadId, recipe, com.lw.modularmachine.api.recipe.RecipeExecutionOptions.NONE);
     }
     @Override
     public void beforeInstall() {

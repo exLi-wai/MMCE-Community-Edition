@@ -50,6 +50,7 @@ public final class FactoryUpgradeSources implements MachineComponent {
   private final UpgradeBusSources installed;
   private final Map<BlockPos, UpgradeBusBlockEntity> upgradeBusSources = new HashMap<>();
   private UpgradeSnapshot pendingUpgradeSnapshot;
+  private boolean publishingBus;
   private FactoryScheduler diagnosedScheduler;
   private long diagnosedOccupancy = -1;
   private long workTick = Long.MIN_VALUE;
@@ -105,7 +106,8 @@ public final class FactoryUpgradeSources implements MachineComponent {
 
   public boolean appliedTo(FactoryThreadState thread) {
     return valid()
-        && (pendingUpgradeSnapshot == null || thread.upgradeSnapshot().equals(pendingUpgradeSnapshot))
+        && (pendingUpgradeSnapshot == null
+            || thread.upgradeActive() == publishingBus && thread.upgradeSnapshot().equals(pendingUpgradeSnapshot))
         && upgradeRestrictionsCurrent();
   }
 
@@ -170,7 +172,7 @@ public final class FactoryUpgradeSources implements MachineComponent {
       return true;
     }
     configuration.replaceRuntime(configuration.scheduler().replace(next));
-    if (pendingUpgradeSnapshot != null && !snapshot.equals(pendingUpgradeSnapshot)) {
+    if (upgradeSourcesManaged && (!publishingBus || !snapshot.equals(pendingUpgradeSnapshot))) {
       clearPublished();
     }
     PatternProductionService.invalidate(owner);
@@ -360,6 +362,7 @@ public final class FactoryUpgradeSources implements MachineComponent {
         long maximumRevision = configuration.scheduler().maximumUpgradeRevision();
         long nextEpoch = Math.incrementExact(Math.max(upgradeSourceEpoch, maximumRevision));
         pendingUpgradeSnapshot = result.effects().withRevision(nextEpoch);
+        publishingBus = result.hasBus();
         upgradeSourceEpoch = nextEpoch;
         upgradeSourcesValid = true;
       } catch (IllegalArgumentException | ArithmeticException invalid) {
@@ -432,7 +435,7 @@ public final class FactoryUpgradeSources implements MachineComponent {
     var reason = upgradeRestrictionStatus
         .valid() ? FactoryThreadState.Reason.CHECK_ERROR : FactoryThreadState.Reason.UPGRADE_CONFLICT;
     var next = scheduler.updateStates(List.copyOf(indices), thread -> {
-      if (target != null && thread.upgradeSnapshot().equals(target)) {
+      if (target != null && thread.upgradeActive() == publishingBus && thread.upgradeSnapshot().equals(target)) {
         return thread;
       }
       if (!host.idle(thread.threadId())) {
@@ -447,7 +450,7 @@ public final class FactoryUpgradeSources implements MachineComponent {
         return thread;
       }
       changed.add(thread.threadId());
-      return thread.withUpgradeSnapshot(target);
+      return thread.withUpgradeSnapshot(target, publishingBus);
     });
     if (scheduler != configuration.scheduler() || pendingUpgradeSnapshot != target || !installed.cached()) {
       return;

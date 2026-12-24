@@ -1,0 +1,16 @@
+{
+  "orientation": { "policy": "all_24" },
+  "parallelizable": false,
+  "factory": {
+    "maximum_extra_threads": 2,
+    "threads": [
+      { "id": "main", "core": true, "allowed_recipes": ["mmcece:test_factory_recipe_lock/a"] },
+      { "id": "aux", "core": false }
+    ]
+  },
+  "parts": [
+    { "part_id": "input", "offset": [-1, 0, 1], "block": "item_input_bus" },
+    { "part_id": "output", "offset": [1, 0, 1], "block": "item_output_bus" },
+    { "part_id": "marker", "offset": [0, 1, 1], "block": "minecraft:chiseled_deepslate" }
+  ]
+}

@@ -381,7 +381,7 @@ final class RecipeIngredientArrayPreparation {
   }
 
   private int parallelLimit() {
-    int limit = Math.min(preparationLimit, RecipePreparationHandlers.parallelLimit(ticket, thread));
+    int limit = Math.min(preparationLimit, RecipePreparationHandlers.parallelLimit(ticket, thread, definition));
     if (ticket.owner() instanceof MachineControllerBlockEntity ordinary) {
       limit = Math.min(limit, UpgradeStartCosts.maxRuns(ordinary));
     }

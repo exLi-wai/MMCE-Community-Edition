@@ -96,8 +96,8 @@ public final class ControllerAppearance {
   }
 
   private static boolean failure(FactoryThreadState.Reason reason) {
-    return switch (reason) {
-      case LOCKED_RECIPE_MISSING, CONTROLLER_UNAVAILABLE, CHECK_ERROR, UPGRADE_CONFLICT, UPGRADE_ERROR -> true;
+    return reason.lockFailure() || switch (reason) {
+      case CONTROLLER_UNAVAILABLE, CHECK_ERROR, UPGRADE_CONFLICT, UPGRADE_ERROR -> true;
       default -> false;
     };
   }

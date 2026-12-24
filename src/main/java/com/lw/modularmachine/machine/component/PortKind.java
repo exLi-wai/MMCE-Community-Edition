@@ -34,4 +34,15 @@ public enum PortKind {
     return input;
   }
 
+  public static PortKind tryParseAlias(String name) {
+    if (name.indexOf(':') < 0) {
+      for (var kind : values()) {
+        if (kind.name().equalsIgnoreCase(name) || kind.path.equalsIgnoreCase(name)) {
+          return kind;
+        }
+      }
+    }
+    return null;
+  }
+
 }

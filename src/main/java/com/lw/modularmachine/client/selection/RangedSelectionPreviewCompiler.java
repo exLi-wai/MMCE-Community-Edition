@@ -6,6 +6,7 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.PortBlock;
 import com.lw.modularmachine.client.preview.model.MachinePreviewDefinition;
 import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.PortBlockVariants;
 import com.lw.modularmachine.machine.selection.PartOverrides;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Design;
@@ -15,24 +16,22 @@ import com.lw.modularmachine.machine.selection.RangedSelectionData.Settings;
 import com.lw.modularmachine.machine.selection.SelectionGeometry;
 import com.lw.modularmachine.network.catalog.MachineJeiPayloads;
 import com.lw.modularmachine.network.catalog.MachineJeiPayloads.Part;
-import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.minecraft.state.BlockStateValues;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
@@ -352,49 +351,39 @@ final class RangedSelectionPreviewCompiler {
   }
 
   private final class Alternatives {
-    final List<String> names;
+    final List<ResourceLocation> ids;
     final JsonObject properties;
     final List<BlockState> result = new ArrayList<>();
     final List<Choice> choices = new ArrayList<>();
-    final Iterator<BlockState> ports;
     int candidate, combination, combinations;
     BlockState base;
 
     Alternatives(JsonObject declaration) {
-      names = strings(declaration.get("block"));
+      var names = strings(declaration.get("block"));
       properties = declaration.has("properties") ? declaration.getAsJsonObject("properties") : new JsonObject();
-      PortKind port = names.size() == 1 ? port(names.getFirst()) : null;
-      if (port != null) {
-        if (declaration.has("properties") || declaration.has("properties_space")) {
-          throw new Failure("preview_property", names.getFirst());
-        }
-        ports = Stream
-            .concat(
-                MachineRegistries.PORTS.values().stream().map(holder -> holder.get()),
-                MachineRegistries.NETWORK_PORTS.values().stream().map(holder -> holder.get()))
-            .filter(block -> block.kind() == port).map(Block::defaultBlockState).iterator();
-      } else {
-        ports = null;
+      if (names.size() == 1
+          && PortKind.tryParseAlias(names.getFirst()) != null
+          && (declaration.has("properties") || declaration.has("properties_space"))) {
+        throw new Failure("preview_property", names.getFirst());
       }
+      var candidates = new LinkedHashSet<ResourceLocation>();
+      for (String name : names) {
+        if (!PortBlockVariants.collectCandidate(name, candidates)) {
+          throw new Failure("preview_unknown_variable", name);
+        }
+      }
+      if (candidates.isEmpty()) {
+        throw new Failure("preview_unknown_block", names.getFirst());
+      }
+      ids = List.copyOf(candidates);
     }
 
     boolean advance() {
-      if (ports != null) {
-        if (ports.hasNext()) {
-          reserve(1);
-          result.add(ports.next());
-          return false;
-        }
-        if (result.isEmpty()) {
-          throw new Failure("preview_unknown_block", names.getFirst());
-        }
-        return true;
-      }
       if (base == null) {
-        if (candidate == names.size()) {
+        if (candidate == ids.size()) {
           return true;
         }
-        prepare(names.get(candidate++));
+        prepare(ids.get(candidate++));
         return false;
       }
       var values = new LinkedHashMap<Property<?>, Comparable<?>>();
@@ -411,10 +400,9 @@ final class RangedSelectionPreviewCompiler {
       return false;
     }
 
-    private void prepare(String name) {
-      var id = ResourceLocation.tryParse(name);
-      if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) {
-        throw new Failure("preview_unknown_variable", name);
+    private void prepare(ResourceLocation id) {
+      if (!BuiltInRegistries.BLOCK.containsKey(id)) {
+        throw new Failure("preview_unknown_variable", id.toString());
       }
       var block = BuiltInRegistries.BLOCK.get(id);
       base = block.defaultBlockState();
@@ -424,7 +412,7 @@ final class RangedSelectionPreviewCompiler {
       for (var entry : properties.entrySet()) {
         var property = block.getStateDefinition().getProperty(entry.getKey());
         if (property == null) {
-          throw new Failure("preview_property", name + ": " + entry.getKey());
+          throw new Failure("preview_property", id + ": " + entry.getKey());
         }
         var values = new ArrayList<Comparable<?>>();
         for (String literal : strings(entry.getValue())) {
@@ -446,15 +434,6 @@ final class RangedSelectionPreviewCompiler {
       throw new Failure("preview_alternatives_limit", MAX_ALTERNATIVES);
     }
     alternatives += count;
-  }
-
-  private static PortKind port(String name) {
-    for (var kind : PortKind.values()) {
-      if (kind.name().equalsIgnoreCase(name) || kind.path().equalsIgnoreCase(name)) {
-        return kind;
-      }
-    }
-    return null;
   }
 
   private static List<String> strings(JsonElement value) {

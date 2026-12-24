@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
@@ -49,6 +50,57 @@ class ControllerCommandStateTest {
     assertTrue(placed.valid());
     assertFalse(placed.hasPending());
     assertEquals(ControllerCommandState.Admission.DUPLICATE, placed.enqueue(request));
+  }
+
+  @Test
+  void unfilteredCommandsRestoreTheFullRunRecipeId() {
+    var state = new ControllerCommandState();
+    var requests = new ArrayList<ControllerCommandState.Pending>();
+    for (int length : new int[]{256, 257, 32767}) {
+      var request = unfilteredCommand(length);
+      requests.add(request);
+      assertEquals(ControllerCommandState.Admission.ACCEPTED, state.enqueue(request));
+    }
+    var restored = ControllerCommandState.load(state.save(false));
+    assertTrue(restored.valid());
+    for (var request : requests) {
+      assertEquals(request, restored.claim());
+      assertEquals(ControllerCommandState.Admission.DUPLICATE, restored.enqueue(request));
+    }
+    assertFalse(restored.hasPending());
+  }
+
+  @Test
+  void malformedRunRecipeAndOversizedDeclarationStillQuarantineTheOutbox() {
+    var state = new ControllerCommandState();
+    var request = unfilteredCommand(257);
+    state.enqueue(request);
+    var saved = (CompoundTag) state.save(false);
+    for (String invalid : new String[]{"r:" + "x".repeat(32766), "r:", "INVALID"}) {
+      var malformed = saved.copy();
+      malformed.getList("pending", Tag.TAG_COMPOUND).getCompound(0).putString("recipe", invalid);
+      assertQuarantined(malformed);
+    }
+    var wrongType = saved.copy();
+    wrongType.getList("pending", Tag.TAG_COMPOUND).getCompound(0).putInt("recipe", 1);
+    assertQuarantined(wrongType);
+    var oversizedFilter = saved.copy();
+    oversizedFilter.getList("pending", Tag.TAG_COMPOUND).getCompound(0)
+        .putString("filter_recipe", request.recipe().toString());
+    assertQuarantined(oversizedFilter);
+    Assertions.assertThrows(IllegalArgumentException.class, () -> unfilteredCommand(32768));
+  }
+
+  private static void assertQuarantined(CompoundTag saved) {
+    var restored = ControllerCommandState.load(saved);
+    assertFalse(restored.valid());
+    assertFalse(restored.hasPending());
+    assertEquals(saved, restored.save(false));
+  }
+
+  private static ControllerCommandState.Pending unfilteredCommand(int recipeIdLength) {
+    var recipe = ResourceLocation.parse("r:" + "x".repeat(recipeIdLength - 2));
+    return pending(Type.STARTED, UUID.randomUUID(), 0, 10, "all", recipe, Optional.empty());
   }
 
   @Test
@@ -356,8 +408,7 @@ class ControllerCommandStateTest {
   void invalidProgressCannotPoisonTheNextTick() {
     var state = new ControllerCommandState();
     var run = UUID.randomUUID();
-    Assertions
-        .assertThrows(IllegalArgumentException.class, () -> state.enqueue(pending(Type.TICK, run, 9, 10)));
+    Assertions.assertThrows(IllegalArgumentException.class, () -> state.enqueue(pending(Type.TICK, run, 9, 10)));
     assertFalse(state.hasMarks());
     assertEquals(ControllerCommandState.Admission.ACCEPTED, state.enqueue(pending(Type.TICK, run, 10, 10)));
   }
@@ -367,10 +418,14 @@ class ControllerCommandStateTest {
   }
 
   private static ControllerCommandState.Pending pending(Type type, UUID run, int progress, long tick, String suffix) {
+    return pending(type, run, progress, tick, suffix, RECIPE, Optional.of(RECIPE));
+  }
+
+  private static ControllerCommandState.Pending pending(Type type, UUID run, int progress, long tick, String suffix, ResourceLocation recipe, Optional<ResourceLocation> filter) {
     var action = new Action(
         ResourceLocation.parse("kubejs:test_" + suffix),
         MACHINE,
-        Optional.of(RECIPE),
+        filter,
         type,
         type == Type.TICK ? 10 : 1,
         "scoreboard players add command_test completed 1",
@@ -380,7 +435,7 @@ class ControllerCommandStateTest {
     return new ControllerCommandState.Pending(
         action,
         run,
-        RECIPE,
+        recipe,
         progress,
         10000,
         tick,
