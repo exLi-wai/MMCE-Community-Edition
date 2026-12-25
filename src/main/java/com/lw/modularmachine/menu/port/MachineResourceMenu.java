@@ -6,7 +6,9 @@ import com.lw.modularmachine.menu.PlayerInventoryMenu;
 import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -17,6 +19,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public final class MachineResourceMenu extends PlayerInventoryMenu implements PortAutoIoMenu {
 
     private final MachinePortBlockEntity port;
+    private final ResourceLocation portId;
     private final FaceSettings faceSettings;
     private MachinePayloads.ResourcePortStatusPayload status;
     private MachinePayloads.ResourcePortStatusPayload lastSentStatus;
@@ -28,6 +31,7 @@ public final class MachineResourceMenu extends PlayerInventoryMenu implements Po
     public MachineResourceMenu(int id, Inventory inventory, MachinePortBlockEntity port) {
         super(MachineRegistries.RESOURCE_MENU.get(), id, inventory, 84);
         this.port = port;
+        portId = BuiltInRegistries.BLOCK.getKey(port.getBlockState().getBlock());
         faceSettings = new FaceSettings(port, inventory.player);
         addDataSlot(faceSettings);
         if (viewer instanceof ServerPlayer) {
@@ -37,6 +41,11 @@ public final class MachineResourceMenu extends PlayerInventoryMenu implements Po
 
     public MachinePortBlockEntity port() {
         return port;
+    }
+
+    @Override
+    public ResourceLocation portId() {
+        return portId;
     }
 
     @Override

@@ -5,6 +5,7 @@ import com.lw.modularmachine.client.ui.UiBlueprint;
 import com.lw.modularmachine.client.ui.UiBounds;
 import com.lw.modularmachine.client.ui.UiElement;
 import com.lw.modularmachine.client.ui.UiLayer;
+import com.lw.modularmachine.util.client.gui.GuiTextures;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -13,16 +14,19 @@ import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.DataInputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.Predicate;
 
 /**
  * Client-thread publication. Stored factories contain resource names and scalar values only, never screen instances.
@@ -36,20 +40,22 @@ public final class UiTemplateLoader implements ResourceManagerReloadListener {
     private static final String PREFIX = "mmce_ui/";
     private static final Logger LOGGER = LoggerFactory.getLogger(UiTemplateLoader.class);
     private Map<ResourceLocation, Template> templates = Map.of();
+    private Set<ResourceLocation> rejected = Set.of();
     private final Set<ResourceLocation> warned = new HashSet<>();
     private long generation;
+    private Consumer<GuiTextures.Atlas> textureCheck = atlas -> {};
 
     @FunctionalInterface
     interface Paint {
 
-        UiElement create(UiLayer layer, UiBounds bounds, UiStyle style, Runnable action);
+        UiElement create(UiLayer layer, UiBounds bounds, UiStyle style, UiControls.Action action);
     }
 
-    record Element(String id, UiBlueprint.Rule rule, String action, Paint paint) {}
+    record Element(String id, UiBlueprint.Rule rule, String action, boolean floating, Paint paint) {}
 
-    record Template(UiBounds window, UiStyle style, Map<String, UiBlueprint.Rule> rules, List<Element> elements) {
+    record Template(UiBounds window, UiBlueprint.Layout layout, UiStyle style, Map<String, UiBlueprint.Rule> rules, List<Element> elements) {
 
-        UiBlueprint bind(UiBlueprint base, Set<String> controls, Map<String, Runnable> actions) {
+        UiBlueprint bind(UiBlueprint base, Set<String> controls, Map<String, UiControls.Action> actions) {
             if (!controls.containsAll(rules.keySet())) {
                 throw new IllegalArgumentException("Unknown control override");
             }
@@ -67,36 +73,81 @@ public final class UiTemplateLoader implements ResourceManagerReloadListener {
                 for (var element : elements) {
                     var rule = element.rule();
                     var area = rule.place(null, panel.bounds().width(), theme.padding());
+                    if (!element.floating()) {
+                        area.requireInside(panel.bounds().width(), panel.bounds().height());
+                    }
                     var action = element.action() == null ? null : actions.get(element.action());
-                    panel.add(element.paint().create(rule.layer(), area, theme, action).visibleWhen(rule.visible()));
+                    var control = element.paint().create(rule.layer(), area, theme, action).visibleWhen(rule.visible());
+                    panel.add(element.floating() ? control.floating(false) : control);
                 }
-            }, window == null ? base.window() : window, theme);
+            }, window == null ? base.window() : window, theme, layout == null ? base.layout() : layout);
         }
     }
 
     public long generation() {
-        return generation;
+        return generation + ClientGuiExtensionAdapter.revision();
     }
 
     public boolean contains(ResourceLocation id) {
         return templates.containsKey(id);
     }
 
-    public UiBlueprint blueprint(ResourceLocation id, UiBlueprint fallback, Set<String> controls) {
-        return assemble(id, fallback, controls, Map.of(), Function.identity());
+    /** An invalid dedicated template must fall back to the built-in layout, just like any other rejected file. */
+    public ResourceLocation resolve(ResourceLocation id, ResourceLocation fallback) {
+        return id != null && (templates.containsKey(id) || rejected.contains(id)) ? id : fallback;
     }
 
-    /** Contextual validation runs before publishing any menu positions, handlers or widgets. */
-    public <T> T assemble(ResourceLocation id, UiBlueprint fallback, Set<String> controls, Map<String, Runnable> actions, Function<UiBlueprint, T> mount) {
+    public <T> T assemble(ResourceLocation id, UiBlueprint base, Set<String> controls, Map<String, UiControls.Action> actions, Function<UiBlueprint, T> mount) {
+        return assemble(new Targets(id, id, id), base, controls, actions, mount);
+    }
+
+    /** Each layer chooses its most specific ID independently. */
+    public record Targets(ResourceLocation template, ResourceLocation extension, ResourceLocation script) {}
+
+    public Targets targets(ResourceLocation id, ResourceLocation fallback) {
+        return prefer(id, new Targets(fallback, fallback, fallback));
+    }
+
+    public Targets prefer(ResourceLocation id, Targets fallback) {
+        if (id == null) {
+            return fallback;
+        }
+        return new Targets(resolve(id, fallback.template()),
+                ClientGuiExtensionAdapter.contains(id) ? id : fallback.extension(),
+                ClientGuiExtensionAdapter.script(id) != null ? id : fallback.script());
+    }
+
+    /** Only a fully validated candidate may publish slots. Never reuse decorations from a failed mount. */
+    public <T> T assemble(Targets targets, UiBlueprint base, Set<String> controls, Map<String, UiControls.Action> actions, Function<UiBlueprint, T> mount) {
+        var id = targets.template();
         var template = templates.get(id);
-        if (template != null) {
+        var script = ClientGuiExtensionAdapter.script(targets.script());
+        if (!rejected.contains(id) && (script != null || template != null || base != UiBlueprint.DEFAULT || ClientGuiExtensionAdapter.contains(targets.extension()))) {
             try {
-                return mount.apply(template.bind(fallback, controls, Map.copyOf(actions)));
-            } catch (RuntimeException failure) {
+                var allowed = Map.copyOf(actions);
+                var customized = ClientGuiExtensionAdapter.apply(targets.extension(), base, controls, allowed, textureCheck);
+                if (script != null) {
+                    try {
+                        var scripted = ClientGuiExtensionAdapter.apply(targets.script(), customized, controls, allowed, textureCheck, script);
+                        return mount.apply(template == null ? scripted : template.bind(scripted, controls, allowed));
+                    } catch (RuntimeException | LinkageError failure) {
+                        if (warned.size() < 16 && warned.add(targets.script())) {
+                            LOGGER.warn("Retrying GUI {} without script customization ({})", targets.script(), failure.getClass().getSimpleName());
+                        }
+                        customized = ClientGuiExtensionAdapter.apply(targets.extension(), base, controls, allowed, textureCheck);
+                    }
+                }
+                var candidate = template == null ? customized : template.bind(customized, controls, allowed);
+                return mount.apply(candidate);
+            } catch (RuntimeException | LinkageError failure) {
                 warn(id, failure);
             }
         }
-        return mount.apply(fallback);
+        return mount.apply(UiBlueprint.DEFAULT);
+    }
+
+    public void checkTexture(GuiTextures.Atlas atlas) {
+        textureCheck.accept(atlas);
     }
 
     @Override
@@ -118,7 +169,30 @@ public final class UiTemplateLoader implements ResourceManagerReloadListener {
             LOGGER.warn("Cannot enumerate mmce_ui resources, clearing client templates");
             sources.clear();
         }
-        replace(sources, texture -> manager.getResource(texture).isPresent());
+        // Dynamic draws and script reloads may reference new names without a resource pack reload.
+        var headers = new LinkedHashMap<ResourceLocation, GuiTextures.Atlas>();
+        replace(sources, declared -> {
+            var actual = headers.computeIfAbsent(declared.texture(), id -> readHeader(manager, id));
+            if (headers.size() > 512) {
+                headers.pollFirstEntry();
+            }
+            if (!actual.equals(declared)) {
+                throw new IllegalArgumentException("Incorrect atlas dimensions for " + declared.texture());
+            }
+        });
+    }
+
+    private static GuiTextures.Atlas readHeader(ResourceManager manager, ResourceLocation id) {
+        var resource = manager.getResource(id).orElseThrow(() -> new IllegalArgumentException("Missing texture " + id));
+        // Only read the signature, first chunk length, IHDR tag and two big-endian dimensions (24 bytes).
+        try (var input = new DataInputStream(resource.open())) {
+            if (input.readLong() != 0x89504E470D0A1A0AL || input.readInt() != 13 || input.readInt() != 0x49484452) {
+                throw new IllegalArgumentException("Invalid PNG header for " + id);
+            }
+            return new GuiTextures.Atlas(id, input.readInt(), input.readInt());
+        } catch (IOException invalid) {
+            throw new UncheckedIOException("Cannot read PNG header for " + id, invalid);
+        }
     }
 
     @FunctionalInterface
@@ -127,14 +201,16 @@ public final class UiTemplateLoader implements ResourceManagerReloadListener {
         byte[] read() throws IOException;
     }
 
+    /** In-memory test entry point. Resource reloads always verify the PNG header. */
     public void reload(Map<ResourceLocation, String> json) {
         var sources = new HashMap<ResourceLocation, Source>();
         json.entrySet().stream().sorted(Map.Entry.comparingByKey()).limit(MAX_FILES).forEach(entry -> sources.put(entry.getKey(), () -> entry.getValue().getBytes(StandardCharsets.UTF_8)));
-        replace(sources, texture -> true);
+        replace(sources, atlas -> {});
     }
 
-    private void replace(Map<ResourceLocation, Source> sources, Predicate<ResourceLocation> textures) {
+    private void replace(Map<ResourceLocation, Source> sources, Consumer<GuiTextures.Atlas> textures) {
         var next = new HashMap<ResourceLocation, Template>();
+        var invalid = new HashSet<ResourceLocation>();
         warned.clear();
         sources.forEach((id, source) -> {
             try {
@@ -145,17 +221,20 @@ public final class UiTemplateLoader implements ResourceManagerReloadListener {
                 String json = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
                 next.put(id, UiTemplateParser.parse(json, textures));
             } catch (IOException | RuntimeException failure) {
+                invalid.add(id);
                 warn(id, failure);
             }
         });
+        textureCheck = textures;
         templates = Map.copyOf(next);
+        rejected = Set.copyOf(invalid);
         generation++;
     }
 
-    private void warn(ResourceLocation id, Exception error) {
+    private void warn(ResourceLocation id, Throwable error) {
         if (warned.size() < 16 && warned.add(id)) {
             String reason = String.valueOf(error.getMessage()).replaceAll("[\\p{Cntrl}]", " ");
-            LOGGER.warn("Ignoring mmce_ui template {}. Using built-in layout. {}", id, reason.substring(0, Math.min(180, reason.length())));
+            LOGGER.warn("Ignoring GUI customization for {}. Using built-in layout. {}", id, reason.substring(0, Math.min(180, reason.length())));
         }
     }
 }

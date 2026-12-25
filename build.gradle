@@ -106,12 +106,18 @@ neoForge {
         gameTestServer {
             type = "gameTestServer"
             def restartPhase = providers.gradleProperty('paidRunRestartPhase').getOrElse('')
+            def externalPortGameTest = providers.gradleProperty('externalPortGameTest').getOrElse('false')
             if (!(restartPhase in ['', 'write', 'read'])) {
                 throw new GradleException('paidRunRestartPhase must be write or read')
             }
+            if (!(externalPortGameTest in ['true', 'false'])) {
+                throw new GradleException('externalPortGameTest must be true or false')
+            }
             gameDirectory = project.file(restartPhase ? 'build/gametest-restart' : 'build/gametest')
-            systemProperty 'neoforge.enabledGameTestNamespaces', restartPhase ? 'mmcece_restart' : project.mod_id
+            def gameTestNamespaces = restartPhase ? 'mmcece_restart' : externalPortGameTest == 'true' ? 'mmcece_external_port' : project.mod_id
+            systemProperty 'neoforge.enabledGameTestNamespaces', gameTestNamespaces
             systemProperty 'mmcece.lifecycle.restartPhase', restartPhase
+            systemProperty 'mmcece.externalPortGameTest', externalPortGameTest
         }
 
         data {
@@ -148,7 +154,13 @@ dependencies {
     testRuntimeOnly files(tasks.named('createMinecraftArtifacts').flatMap { it.resourcesArtifact })
     // Required tooltip integration, present at compile time and runtime.
     implementation "curse.maven:jade-324717:${jade_file_id}"
-    implementation "curse.maven:kubejs-238086:${kubejs_file_id}"
+    def kubeJsModule = "curse.maven:kubejs-238086:${kubejs_file_id}"
+    implementation kubeJsModule
+    // The headless test JVM has no NeoForge JarJar loader. ScriptType needs KubeJS's bundled console dependency.
+    def kubeJsArchive = configurations.detachedConfiguration(dependencies.create(kubeJsModule))
+    testRuntimeOnly files(zipTree(kubeJsArchive.elements.map { it.first().asFile }).matching {
+        include 'META-INF/jarjar/tiny-java-server-*.jar'
+    })
 
     compileOnly "mezz.jei:jei-1.21.1-neoforge-api:${jei_version}"
     compileOnly "dev.latvian.mods:rhino:${rhino_version}"
@@ -247,6 +259,12 @@ def spotlessFormatFile = file('spotless/spotless.eclipseformat.xml')
 def spotlessTargetsProperty = providers.gradleProperty('spotlessTargets').orElse('').get().trim()
 def spotlessBaseRef = providers.gradleProperty('spotlessBase').orElse('HEAD').get().trim()
 def configureMmceJavaFormatting = { ext ->
+    // Both spotlessApply and quickCheck include the additional javaChanged format.
+    if (!spotlessTargetsProperty.isEmpty()) {
+        ext.target(spotlessTargetsProperty.split('[,;]').collect { it.trim() }.findAll { !it.isEmpty() })
+    } else {
+        ext.target 'src/main/java/**/*.java', 'src/test/java/**/*.java', 'src/gameTest/java/**/*.java'
+    }
     ext.toggleOffOn()
     ext.importOrderFile(spotlessImportOrderFile)
     ext.removeUnusedImports('cleanthat-javaparser-unnecessaryimport')
@@ -263,15 +281,9 @@ spotless {
         endWithNewline()
     }
     java {
-        if (!spotlessTargetsProperty.isEmpty()) {
-            target(spotlessTargetsProperty.split('[,;]').collect { it.trim() }.findAll { !it.isEmpty() })
-        } else {
-            target 'src/main/java/**/*.java', 'src/test/java/**/*.java', 'src/gameTest/java/**/*.java'
-        }
         configureMmceJavaFormatting(delegate)
     }
     format('javaChanged', com.diffplug.gradle.spotless.JavaExtension) {
-        target 'src/main/java/**/*.java', 'src/test/java/**/*.java', 'src/gameTest/java/**/*.java'
         ratchetFrom spotlessBaseRef
         configureMmceJavaFormatting(delegate)
     }

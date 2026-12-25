@@ -6,6 +6,7 @@ import com.lw.modularmachine.machine.component.ItemStorageComponent.MenuInventor
 import com.lw.modularmachine.machine.component.PortDefinition;
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
+import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
 import com.lw.modularmachine.menu.module.MenuModuleSession;
 import com.lw.modularmachine.menu.module.MenuModuleView;
 import com.lw.modularmachine.menu.module.SlotPlan;
@@ -13,7 +14,9 @@ import com.lw.modularmachine.menu.module.SlotSemantic;
 import com.lw.modularmachine.network.gui.MenuModuleNetwork;
 import com.lw.modularmachine.registry.MachineRegistries;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -26,7 +29,6 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -36,16 +38,14 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
     public static final int COMBINED_VERSION = 2;
     private final PortItemSlots combined;
     private final Map<SlotPlan.Segment, IItemHandler> handlers = new LinkedHashMap<>();
-    private Map<Integer, Position> positions = Map.of();
-    private boolean mapped;
-
-    public record Position(int x, int y) {}
+    private final PlayerInventorySlots.Layout layout = new PlayerInventorySlots.Layout();
 
     public static final int GRID_COLUMNS = 8;
     public static final int VISIBLE_ROWS = 4;
     public static final int VISIBLE_SLOTS = GRID_COLUMNS * VISIBLE_ROWS;
     private static final int SCROLL_BUTTON_BASE = 1000;
     private final MachinePortBlockEntity port;
+    private final ResourceLocation portId;
     private final IItemHandler items;
     private final int portSlots;
     private final int writableSlots;
@@ -109,6 +109,7 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
     private MachinePortMenu(int id, Inventory inventory, MachinePortBlockEntity port, IItemHandler items, int writableSlots, PortItemSlots combined, MachinePortBlockEntity.ItemMenuAccess access) {
         super(MachineRegistries.PORT_MENU.get(), id);
         this.port = port;
+        portId = BuiltInRegistries.BLOCK.getKey(port.getBlockState().getBlock());
         this.items = items;
         this.writableSlots = writableSlots;
         clientSide = inventory.player.level().isClientSide;
@@ -165,30 +166,12 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
     }
 
     /** Replace only the client view. Network indices, backing inventories and server routes stay fixed. */
+    @Override
     public boolean positionSlots(Map<Integer, Position> visible) {
-        if (!clientSide || mapped && positions.equals(visible)) {
+        if (!clientSide || !layout.publish(slots, visible, this::portSlot)) {
             return false;
         }
-        boolean initial = !mapped;
-        mapped = true;
-        var previous = positions;
-        positions = Map.copyOf(visible);
         resetQuickCraft();
-        var changed = new HashSet<>(previous.keySet());
-        changed.addAll(positions.keySet());
-        if (initial && combined == null) {
-            for (int slot = 0; slot < portSlots; slot++) {
-                changed.add(slot);
-            }
-        }
-        for (int index : changed) {
-            if (index < 0 || index >= portSlots) {
-                throw new IllegalArgumentException("Unexpected visual slot");
-            }
-            var replacement = portSlot(index);
-            replacement.index = index;
-            slots.set(index, replacement);
-        }
         return true;
     }
 
@@ -233,6 +216,11 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
     }
 
     @Override
+    public ResourceLocation portId() {
+        return portId;
+    }
+
+    @Override
     public FaceSettings faceSettings() {
         return faceSettings;
     }
@@ -273,6 +261,39 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
         return legacyLayout ? 0 : Math.max(0, rows() - VISIBLE_ROWS);
     }
 
+    /** A visual row may start partway through a server row. Check every possible alignment of the two grids. */
+    public static int maximumViewRows(int columns) {
+        if (columns < 1 || columns > VISIBLE_SLOTS) {
+            return 0;
+        }
+        int rows = VISIBLE_SLOTS / columns;
+        for (int row = 1; row < GRID_COLUMNS; row++) {
+            int offset = row * columns % GRID_COLUMNS;
+            rows = Math.min(rows, (VISIBLE_SLOTS - offset) / columns);
+        }
+        return rows;
+    }
+
+    /** Pick an existing v1 window covering the visible physical range, excluding the player's inventory. */
+    public static int windowRow(Iterable<Integer> visible, int count) {
+        int first = count, last = -1;
+        for (int index : visible) {
+            if (index < count) {
+                first = Math.min(first, index);
+                last = Math.max(last, index);
+            }
+        }
+        if (last < 0) {
+            return -1;
+        }
+        int maximum = Math.max(0, Math.ceilDiv(count, GRID_COLUMNS) - VISIBLE_ROWS);
+        int row = Math.min(first / GRID_COLUMNS, maximum);
+        if (last >= row * GRID_COLUMNS + VISIBLE_SLOTS) {
+            throw new IllegalArgumentException("Visual slots exceed the server window");
+        }
+        return row;
+    }
+
     public int scrollButton(int row) {
         if (row < 0 || row > maximumScrollRow()) {
             throw new IllegalArgumentException("Invalid machine port scroll row");
@@ -291,7 +312,7 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
         int previousFirst = scrollRow * GRID_COLUMNS;
         scrollRow = row;
         resetQuickCraft();
-        if (clientSide) {
+        if (clientSide && !layout.mapped()) {
             // Slot coordinates are final. Replace at most the old and new visible windows,
             // keeping the full menu order and vanilla sync arrays unchanged.
             replaceWindow(previousFirst);
@@ -310,21 +331,21 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
     }
 
     private Slot portSlot(int index) {
-        int[] position;
+        if (combined != null || !visiblePortSlot(index)) {
+            return portSlot(index, PlayerInventorySlots.Layout.HIDDEN);
+        }
+        if (legacyLayout) {
+            var point = itemPosition(port.resources().tier().name(), index);
+            return portSlot(index, new Position(point[0], point[1]));
+        }
+        return portSlot(index, new Position(17 + index % GRID_COLUMNS * 18, 8 + (index / GRID_COLUMNS - scrollRow) * 18));
+    }
+
+    private Slot portSlot(int index, Position position) {
         var segment = slotPlan.segment(index);
         var backing = combined == null ? items : handlers.get(segment);
         int local = index - segment.start();
-        if (combined != null || mapped) {
-            var point = positions.getOrDefault(index, new Position(-10000, -10000));
-            position = new int[] { point.x(), point.y() };
-        } else if (legacyLayout) {
-            position = itemPosition(port.resources().tier().name(), index);
-        } else if (visiblePortSlot(index)) {
-            position = new int[] { 17 + index % GRID_COLUMNS * 18, 8 + (index / GRID_COLUMNS - scrollRow) * 18 };
-        } else {
-            position = new int[] { -10_000, -10_000 };
-        }
-        return new SlotItemHandler(backing, local, position[0], position[1]) {
+        return new SlotItemHandler(backing, local, position.x(), position.y()) {
 
             @Override
             public boolean mayPlace(ItemStack stack) {
@@ -352,8 +373,8 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
     }
 
     private boolean visiblePortSlot(int index) {
-        if (combined != null || mapped) {
-            return !clientSide || positions.containsKey(index);
+        if (combined != null || layout.mapped()) {
+            return !clientSide || layout.active(index);
         }
         int first = scrollRow * GRID_COLUMNS;
 

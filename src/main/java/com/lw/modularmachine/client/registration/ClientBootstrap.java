@@ -4,6 +4,7 @@ import com.lw.modularmachine.client.network.ClientPayloadReceivers;
 import com.lw.modularmachine.client.preview.screen.MachineDetailsScreen;
 import com.lw.modularmachine.client.selection.RangedSelectionClient;
 import com.lw.modularmachine.config.MachineClientConfig;
+import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiInstaller;
 import com.lw.modularmachine.machine.blueprint.BlueprintPreviewActions;
 import com.lw.modularmachine.machine.selection.RangedConstructToolActions;
 
@@ -24,6 +25,7 @@ public final class ClientBootstrap {
         container.registerConfig(ModConfig.Type.CLIENT, MachineClientConfig.SPEC, "modularmachinery/mmcece-client.toml");
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         ClientPayloadReceivers.registerStatusReceivers();
+        KubeJSGuiInstaller.initialize();
         registerToolActions();
         ClientPayloadReceivers.registerCatalogReceivers();
     }

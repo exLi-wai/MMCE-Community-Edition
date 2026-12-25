@@ -8,6 +8,7 @@ import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.client.resource.ChemicalDisplay;
 import com.lw.modularmachine.client.screen.IntegerFields;
 import com.lw.modularmachine.client.screen.controller.FactoryControllerScreen.PendingAction;
+import com.lw.modularmachine.client.ui.UiEvent;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
 import com.lw.modularmachine.menu.controller.FactoryControllerMenu;
@@ -53,7 +54,7 @@ final class FactoryThreadEditor {
     private final FactoryControllerScreen screen;
     private final FactoryControllerMenu menu;
     private Font font;
-    private final Minecraft minecraft = Minecraft.getInstance();
+    private Minecraft minecraft;
 
     FactoryThreadEditor(FactoryControllerScreen screen) {
         this.screen = screen;
@@ -147,13 +148,15 @@ final class FactoryThreadEditor {
         }
     }
 
-    void init(Font font) {
+    void init(Minecraft minecraft, Font font) {
+        this.minecraft = minecraft;
         this.font = font;
         if (editor != null) {
             var thread = editedThread();
             if (thread == null || !thread.machineId().equals(editor.machine)) {
                 closeEditor();
             } else {
+                tick();
                 installEditor(thread, editor.left, editor.top, search.getValue(), parallel.getValue());
             }
         }
@@ -327,7 +330,7 @@ final class FactoryThreadEditor {
     }
 
     private boolean canEdit(MachinePayloads.FactoryStatusThread thread) {
-        return thread != null && menu.status() != null && menu.status().persistentStateValid() && editor != null && editor.generation == menu.status().generation() && (pending == null || pending.delayed(Util.getMillis()));
+        return thread != null && screen.editable() && editor != null && editor.generation == menu.status().generation() && (pending == null || pending.delayed(Util.getMillis()));
     }
 
     private boolean canUnlock(MachinePayloads.FactoryStatusThread thread) {
@@ -504,7 +507,19 @@ final class FactoryThreadEditor {
         }
     }
 
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+    boolean input(UiEvent event) {
+        return switch (event.kind()) {
+            case PRESS -> mouseClicked(event.x(), event.y(), event.code());
+            case RELEASE -> mouseReleased(event.x(), event.y(), event.code());
+            case DRAG -> mouseDragged(event.x(), event.y(), event.code(), event.dx(), event.dy());
+            case SCROLL -> mouseScrolled(event.x(), event.y(), event.dx(), event.dy());
+            case KEY_PRESS -> keyPressed(event.code(), event.scanCode(), event.modifiers());
+            case KEY_RELEASE -> true;
+            case CHAR -> charTyped((char) event.code(), event.modifiers());
+        };
+    }
+
+    private boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (editor != null) {
             if (!editor.handle.isHeld() && editorHit(mouseX, mouseY, 8, 94, 252, 73) && scrollY != 0) {
                 recipePage = Math.clamp(recipePage + (scrollY > 0 ? -1 : 1), 0, recipePages() - 1);

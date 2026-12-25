@@ -3,9 +3,15 @@ package com.lw.modularmachine.integration.jei;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.client.preview.model.ClientMachineCatalog;
 import com.lw.modularmachine.client.screen.controller.FactoryControllerScreen;
+import com.lw.modularmachine.client.screen.controller.MachineControllerScreen;
+import com.lw.modularmachine.client.screen.controller.ParallelControllerScreen;
 import com.lw.modularmachine.client.screen.network.NetworkPortScreen;
+import com.lw.modularmachine.client.screen.network.PatternProviderScreen;
+import com.lw.modularmachine.client.screen.port.GroupInputScreen;
+import com.lw.modularmachine.client.screen.port.LegacyHatchScreen;
 import com.lw.modularmachine.client.screen.port.MachinePortScreen;
 import com.lw.modularmachine.client.screen.port.MachineResourceScreen;
+import com.lw.modularmachine.client.screen.upgrade.UpgradeBusScreen;
 import com.lw.modularmachine.integration.jei.recipe.MachineItemRecipeJeiCategory;
 import com.lw.modularmachine.integration.jei.recipe.MachineRecipeJeiPage;
 import com.lw.modularmachine.integration.jei.recipe.MachineStructureJeiCategory;
@@ -68,14 +74,14 @@ public final class MachineJeiPlugin implements IModPlugin {
         registration.addGhostIngredientHandler(NetworkPortScreen.class, new NetworkPortGhostIngredientHandler());
         registration.addGuiContainerHandler(MachinePortScreen.class, extraAreas(MachinePortScreen::autoIoExclusionAreas));
         registration.addGuiContainerHandler(MachineResourceScreen.class, extraAreas(MachineResourceScreen::autoIoExclusionAreas));
-        registration.addGuiContainerHandler(FactoryControllerScreen.class, new IGuiContainerHandler<FactoryControllerScreen>() {
-
-            @Override
-            public List<Rect2i> getGuiExtraAreas(FactoryControllerScreen screen) {
-                var editor = screen.threadEditorBounds();
-                return editor == null ? List.of() : List.of(new Rect2i(editor.left(), editor.top(), editor.width(), editor.height()));
-            }
-        });
+        registration.addGuiContainerHandler(MachineControllerScreen.class, extraAreas(MachineControllerScreen::uiExclusionAreas));
+        registration.addGuiContainerHandler(FactoryControllerScreen.class, extraAreas(FactoryControllerScreen::uiExclusionAreas));
+        registration.addGuiContainerHandler(ParallelControllerScreen.class, extraAreas(ParallelControllerScreen::uiExclusionAreas));
+        registration.addGuiContainerHandler(UpgradeBusScreen.class, extraAreas(UpgradeBusScreen::uiExclusionAreas));
+        registration.addGuiContainerHandler(GroupInputScreen.class, extraAreas(GroupInputScreen::uiExclusionAreas));
+        registration.addGuiContainerHandler(LegacyHatchScreen.class, extraAreas(LegacyHatchScreen::uiExclusionAreas));
+        registration.addGuiContainerHandler(NetworkPortScreen.class, extraAreas(NetworkPortScreen::uiExclusionAreas));
+        registration.addGuiContainerHandler(PatternProviderScreen.class, extraAreas(PatternProviderScreen::uiExclusionAreas));
     }
 
     private static <S extends AbstractContainerScreen<?>> IGuiContainerHandler<S> extraAreas(Function<S, List<Rect2i>> areas) {

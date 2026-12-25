@@ -14,21 +14,23 @@ public final class BoundProgressBarElement extends UiElement {
     private final String key;
     private final Direction direction;
     private final int color;
-    private final TextureRegionElement texture;
+    private final GuiTextures.NineSlice empty;
+    private final GuiTextures.NineSlice texture;
 
     public BoundProgressBarElement(UiLayer layer, UiBounds bounds, String key, Direction direction, int color) {
-        this(layer, bounds, key, direction, color, null);
+        this(layer, bounds, key, direction, color, null, null);
     }
 
     public BoundProgressBarElement(UiLayer layer, UiBounds bounds, String key, Direction direction, GuiTextures.Atlas atlas, int u, int v) {
-        this(layer, bounds, key, direction, 0, new TextureRegionElement(layer, bounds, atlas, u, v));
+        this(layer, bounds, key, direction, 0, null, new GuiTextures.NineSlice(atlas.texture(), u, v, bounds.width(), bounds.height(), atlas.width(), atlas.height(), 0));
     }
 
-    private BoundProgressBarElement(UiLayer layer, UiBounds bounds, String key, Direction direction, int color, TextureRegionElement texture) {
+    public BoundProgressBarElement(UiLayer layer, UiBounds bounds, String key, Direction direction, int color, GuiTextures.NineSlice empty, GuiTextures.NineSlice texture) {
         super(layer, bounds);
         this.key = key;
         this.direction = direction;
         this.color = color;
+        this.empty = empty;
         this.texture = texture;
     }
 
@@ -46,6 +48,9 @@ public final class BoundProgressBarElement extends UiElement {
 
     @Override
     public void draw(UiRenderContext context) {
+        if (empty != null) {
+            GuiTextures.blitNineSlice(context.graphics(), empty, 0, 0, bounds().width(), bounds().height());
+        }
         UiBounds area = fill(context.bindings().ratio(key));
         if (area.width() == 0 || area.height() == 0) {
             return;
@@ -53,7 +58,7 @@ public final class BoundProgressBarElement extends UiElement {
         if (texture == null) {
             context.graphics().fill(area.x(), area.y(), area.x() + area.width(), area.y() + area.height(), color);
         } else {
-            context.clipped(area, () -> texture.draw(context));
+            context.clipped(area, () -> GuiTextures.blitNineSlice(context.graphics(), texture, 0, 0, bounds().width(), bounds().height()));
         }
     }
 }

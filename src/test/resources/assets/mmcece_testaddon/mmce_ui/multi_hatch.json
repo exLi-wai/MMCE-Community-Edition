@@ -1,0 +1,10 @@
+{
+  "window": {"width": 220, "height": 200},
+  "layout": "tabs",
+  "rules": [
+    {"id": "in", "x": 8, "y": 3, "width": 180, "height": 60, "columns": 6},
+    {"id": "out", "x": 14, "y": 6, "width": 90, "height": 54},
+    {"id": "io_out", "x": -44, "y": 6, "width": 44, "height": 72},
+    {"id": "gas", "x": 140, "y": 8, "width": 24, "height": 72}
+  ]
+}

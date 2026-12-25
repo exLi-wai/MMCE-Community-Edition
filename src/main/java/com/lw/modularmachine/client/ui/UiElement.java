@@ -73,7 +73,7 @@ public abstract class UiElement {
         return modal;
     }
 
-    final boolean floating() {
+    public final boolean floating() {
         return floating;
     }
 

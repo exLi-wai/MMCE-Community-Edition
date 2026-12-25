@@ -1,21 +1,21 @@
 package com.lw.modularmachine.client.ui;
 
-import com.lw.modularmachine.menu.module.ModuleDescriptor;
+import com.lw.modularmachine.client.ui.template.UiControls.Action;
 import com.lw.modularmachine.menu.module.UiBindingSource;
-import com.lw.modularmachine.menu.port.PortMenuModules;
 
 import net.minecraft.network.chat.Component;
 
 import java.util.List;
+import java.util.Objects;
 
 public final class ResourceGaugeElement extends UiContainer {
 
-    private final int module;
+    private final Action activate;
 
-    public ResourceGaugeElement(UiBounds bounds, ModuleDescriptor descriptor, BoundProgressBarElement.Direction direction, int color, boolean interactive) {
+    public ResourceGaugeElement(UiBounds bounds, String instance, BoundProgressBarElement.Direction direction, int color, Action activate) {
         super(UiLayer.FOREGROUND, bounds, false);
-        String key = descriptor.instanceId() + ".";
-        module = interactive ? descriptor.moduleIndex() : -1;
+        String key = instance + ".";
+        this.activate = Objects.requireNonNull(activate);
         var area = new UiBounds(0, 0, bounds.width(), bounds.height());
         add(new GradientRectElement(UiLayer.BEHIND_SLOTS, area, 0xFF373737));
         add(new BoundProgressBarElement(UiLayer.BEHIND_SLOTS, area, key + "ratio", direction, color));
@@ -31,10 +31,6 @@ public final class ResourceGaugeElement extends UiContainer {
 
     @Override
     public boolean input(UiEvent event, UiBindingSource bindings, UiRoot.Actions actions) {
-        if (event.kind() != UiEvent.Kind.PRESS || event.code() != 0 || module < 0) {
-            return false;
-        }
-        actions.send(module, PortMenuModules.ACTIVATE, new byte[0]);
-        return true;
+        return activate.press(event);
     }
 }

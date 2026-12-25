@@ -36,6 +36,11 @@ import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks;
 import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
 import com.lw.modularmachine.api.upgrade.UpgradeType;
+import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiActionContext;
+import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiBuilder;
+import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiCanvas;
+import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiRegistration;
+import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiState;
 import com.lw.modularmachine.integration.kubejs.lifecycle.KubeJSRecipeLifecycleRegistration;
 import com.lw.modularmachine.integration.kubejs.machine.KubeJSBlockArrayBuilder;
 import com.lw.modularmachine.integration.kubejs.machine.KubeJSControllerBuilder;
@@ -94,6 +99,17 @@ final class KubeJSScriptBindings {
     }
 
     static void registerClasses(ClassFilter filter) {
+        // KubeJS allows unmatched names. Exact facade names take precedence over a denied prefix.
+        filter.deny("com.lw.modularmachine.integration.");
+        filter.deny("com.lw.modularmachine.network.");
+        filter.deny("com.lw.modularmachine.util.client.");
+        filter.deny("com.lw.modularmachine.client.");
+        filter.deny("com.lw.modularmachine.api.client.");
+        filter.deny("net.minecraft.client.");
+        if (filter.scriptType == ScriptType.CLIENT) {
+            filter.deny("com.lw.modularmachine.");
+            registerClientClasses(filter);
+        }
         filter.allow(KubeJSMachineRegistration.class);
         filter.allow(MachineEvents.Context.class);
         filter.allow(MachineEvents.Type.class);
@@ -137,15 +153,6 @@ final class KubeJSScriptBindings {
         filter.allow(UpgradeType.class);
         filter.allow(UpgradeDescriptions.Context.class);
         filter.allow(UpgradeDescriptions.Handler.class);
-        filter.allow(ControllerClientEvents.Context.class);
-        filter.allow(ControllerClientEvents.GuiListener.class);
-        filter.allow(ControllerClientEvents.GuiEvent.class);
-        filter.allow(ControllerUi.class);
-        filter.allow(ControllerClientEvents.ModelListener.class);
-        filter.allow(ControllerClientEvents.ModelEvent.class);
-        filter.allow(ControllerClientEvents.AnimationListener.class);
-        filter.allow(ControllerClientEvents.AnimationEvent.class);
-        filter.allow(ControllerClientEvents.Animation.class);
         filter.allow(KubeJSUpgradeHandlerRegistration.class);
         filter.allow(KubeJSUpgradeDeclarations.FixedUpgradeBuilder.class);
         filter.allow(KubeJSRecipeLifecycleRegistration.class);
@@ -217,5 +224,23 @@ final class KubeJSScriptBindings {
         filter.allow(UpgradeBusData.Preparer.class);
         filter.allow(UpgradeBusData.Update.class);
         filter.allow(UpgradeStartCost.class);
+    }
+
+    private static void registerClientClasses(ClassFilter filter) {
+        filter.allow(ControllerClientEvents.Context.class);
+        filter.allow(ControllerClientEvents.GuiListener.class);
+        filter.allow(ControllerClientEvents.GuiEvent.class);
+        filter.allow(ControllerUi.class);
+        filter.allow(ControllerClientEvents.ModelListener.class);
+        filter.allow(ControllerClientEvents.ModelEvent.class);
+        filter.allow(ControllerClientEvents.AnimationListener.class);
+        filter.allow(ControllerClientEvents.AnimationEvent.class);
+        filter.allow(ControllerClientEvents.Animation.class);
+        filter.allow(KubeJSGuiRegistration.class);
+        filter.allow(KubeJSGuiBuilder.class);
+        filter.allow(KubeJSGuiBuilder.Elements.class);
+        filter.allow(KubeJSGuiState.class);
+        filter.allow(KubeJSGuiActionContext.class);
+        filter.allow(KubeJSGuiCanvas.class);
     }
 }

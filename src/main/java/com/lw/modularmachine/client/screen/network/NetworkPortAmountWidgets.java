@@ -48,10 +48,19 @@ final class NetworkPortAmountWidgets {
 
     static Button gear(int x, int y, Runnable action) {
         var label = Component.translatable("menu.mmcece.network.amount");
-        var button = widget(x, y, 16, 16, label, action, (graphics, gear) -> {
-            int u = gear.active && gear.isHoveredOrFocused() ? 32 : 48;
-            ICONS.draw(graphics, gear.getX(), gear.getY(), u, 64, 16, 16);
-        });
+        var button = new Button(x, y, 16, 16, label, ignored -> action.run(), narration -> narration.get()) {
+
+            @Override
+            protected boolean isValidClickButton(int button) {
+                return button == 0 || button == 1;
+            }
+
+            @Override
+            protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+                int u = active && isHoveredOrFocused() ? 32 : 48;
+                ICONS.draw(graphics, getX(), getY(), u, 64, 16, 16);
+            }
+        };
         button.setTooltip(Tooltip.create(label));
         return button;
     }

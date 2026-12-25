@@ -53,9 +53,23 @@ public final class MachineBootstrap {
     }
 
     private static void registerContent(IEventBus modEventBus) {
+        registerExternalPortGameTestAddon(modEventBus);
         MachineDataComponents.register(modEventBus);
         MachineRegistries.register(modEventBus);
         MachineRecipeRegistries.register(modEventBus);
+    }
+
+    private static void registerExternalPortGameTestAddon(IEventBus modEventBus) {
+        if (!Boolean.getBoolean("mmcece.externalPortGameTest")) {
+            return;
+        }
+        try {
+            Class.forName("com.lw.modularmachine.gametest.ExternalPortGameTestAddon")
+                    .getMethod("register", IEventBus.class)
+                    .invoke(null, modEventBus);
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("Could not register the isolated external port GameTest add-on", exception);
+        }
     }
 
     private static void registerServerServices() {

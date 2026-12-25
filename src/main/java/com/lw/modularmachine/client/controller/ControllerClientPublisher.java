@@ -17,6 +17,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -52,6 +54,7 @@ public final class ControllerClientPublisher {
 
     private static final ModelDiscovery MODEL_DISCOVERY = new ModelDiscovery();
     private static final Set<ResourceLocation> WARNED = new HashSet<>();
+    private static boolean guiEventWarned;
     private static final Map<Long, BlockEntity> ACTIVE_MODELS = new ConcurrentHashMap<>();
     private static Object world;
     private static long modelGeneration;
@@ -65,6 +68,7 @@ public final class ControllerClientPublisher {
             snapshot = next;
             invalidate();
             WARNED.clear();
+            guiEventWarned = false;
         });
     }
 
@@ -313,11 +317,22 @@ public final class ControllerClientPublisher {
         }
     }
 
-    public static ControllerClientEvents.GuiEvent guiEvent(BlockEntity entity, String customData) {
+    public static @Nullable ControllerClientEvents.GuiEvent guiEvent(BlockEntity entity, String customData) {
         ensureWorld();
+        var level = Minecraft.getInstance().level;
+        if (level == null || entity.isRemoved() || entity.getLevel() != level || level.getBlockEntity(entity.getBlockPos()) != entity) {
+            return null;
+        }
         var context = context(entity, customData);
         var event = new ControllerClientEvents.GuiEvent(context);
-        NeoForge.EVENT_BUS.post(event);
+        try {
+            NeoForge.EVENT_BUS.post(event);
+        } catch (RuntimeException failure) {
+            if (!guiEventWarned) {
+                guiEventWarned = true;
+                ModularMachine.LOGGER.warn("Controller GUI callback failed", failure);
+            }
+        }
         notifyHandlers(snapshot.gui(), context.machine(), listener -> listener.render(event));
         return event;
     }
@@ -332,9 +347,5 @@ public final class ControllerClientPublisher {
                 y += 10;
             }
         }
-    }
-
-    public static void drawGui(BlockEntity entity, String customData, GuiGraphics graphics, Font font, int x, int y, int width, int bottom) {
-        drawGui(guiEvent(entity, customData), graphics, font, x, y, width, bottom);
     }
 }

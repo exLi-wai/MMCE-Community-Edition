@@ -300,7 +300,7 @@ public final class MachineRegistries {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MachinePortBlockEntity>> PORT_ENTITY = entity(
             "machine_port",
             () -> new Factory<>(MachinePortBlockEntity.class, MachinePortBlockEntity::new),
-            PORTS.values());
+            () -> Stream.concat(PORTS.values().stream(), ExternalPortRegistrationRegistry.freeze().stream()));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MachineCasingBlockEntity>> CASING_ENTITY = entity(
             "machine_casing",
             () -> new Factory<>(MachineCasingBlockEntity.class, MachineCasingBlockEntity::new),

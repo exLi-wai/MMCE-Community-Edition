@@ -1,33 +1,45 @@
 package com.lw.modularmachine.client.screen.controller;
 
+import com.lw.modularmachine.api.client.controller.ControllerClientEvents;
 import com.lw.modularmachine.client.controller.ControllerClientPublisher;
 import com.lw.modularmachine.client.controller.MachineControllerStatusClient;
-import com.lw.modularmachine.client.screen.MachineContainerScreen;
+import com.lw.modularmachine.client.ui.ControllerUiAssembler;
+import com.lw.modularmachine.client.ui.UiBounds;
+import com.lw.modularmachine.client.ui.template.UiControls.Action;
 import com.lw.modularmachine.menu.controller.MachineControllerMenu;
-import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
+import com.lw.modularmachine.menu.module.UiBindingValue;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
+
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Original-style controller panel: found blueprint, found structure, status and
  * recipe progress as a percentage.
  */
-public final class MachineControllerScreen extends MachineContainerScreen<MachineControllerMenu> {
-
-    private static final ResourceLocation TEXTURE = ResourceLocation
-            .fromNamespaceAndPath("mmcece", "textures/gui/guicontroller_large.png");
+public final class MachineControllerScreen extends ControllerScreen<MachineControllerMenu> {
 
     public MachineControllerScreen(MachineControllerMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, TEXTURE, 213);
+        super(menu, inventory, title, ControllerUiAssembler.Layout.MACHINE, Set.of("status"));
         MachineControllerStatusClient.attach(this);
     }
 
     @Override
-    protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-        GuiPanelDraw.scaled(graphics, ControllerStatusLabels.SCALE, () -> drawStatus(graphics));
+    UiBindingValue binding(String key) {
+        return ControllerUiBindings.machine(menu.status(), key);
+    }
+
+    @Override
+    ControllerClientEvents.GuiEvent guiEvent() {
+        return ControllerClientPublisher.guiEvent(menu.controller(), menu.guiCustomData());
+    }
+
+    @Override
+    void mount(ControllerUiAssembler ui, Map<String, Action> actions) {
+        mountStatus(ui, new UiBounds(8, 8, 135, 120), this::drawStatus);
     }
 
     private void drawStatus(GuiGraphics graphics) {
@@ -57,14 +69,6 @@ public final class MachineControllerScreen extends MachineContainerScreen<Machin
         }
         ControllerStatusLabels
                 .drawPerformance(graphics, font, x, y, status.averageTickMicros(), status.averageSearchMicros());
-        ControllerClientPublisher.drawGui(
-                menu.controller(),
-                menu.guiCustomData(),
-                graphics,
-                font,
-                x,
-                y + 25,
-                ControllerStatusLabels.TEXT_WIDTH,
-                (int) (146 / ControllerStatusLabels.SCALE));
+        drawInfo(graphics, x, y, 146);
     }
 }

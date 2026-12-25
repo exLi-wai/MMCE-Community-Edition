@@ -3,6 +3,7 @@ package com.lw.modularmachine.integration.kubejs;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.integration.kubejs.client.KubeJSControllerClientBridge;
 import com.lw.modularmachine.integration.kubejs.client.KubeJSControllerClientRegistration;
+import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiClientBridge;
 import com.lw.modularmachine.integration.kubejs.lifecycle.KubeJSRecipeLifecycleRegistration;
 import com.lw.modularmachine.integration.kubejs.machine.KubeJSMachineBuilder;
 import com.lw.modularmachine.integration.kubejs.machine.KubeJSMachineEventRegistration;
@@ -33,15 +34,17 @@ final class KubeJSScriptRegistration {
     private final EventHandler upgradeHandlers;
     private final EventHandler recipeHandlers;
     private final EventHandler recipeAdapters;
+    private final EventHandler guiExtensions;
     private KubeJSMachineBuilder.Session machineDeclarations;
     private WeakReference<ServerScriptManager> pendingAdapterManager = new WeakReference<>(null);
     private long pendingAdapterGeneration;
 
-    KubeJSScriptRegistration(EventHandler machineHandlers, EventHandler upgradeHandlers, EventHandler recipeHandlers, EventHandler recipeAdapters) {
+    KubeJSScriptRegistration(EventHandler machineHandlers, EventHandler upgradeHandlers, EventHandler recipeHandlers, EventHandler recipeAdapters, EventHandler guiExtensions) {
         this.machineHandlers = machineHandlers;
         this.upgradeHandlers = upgradeHandlers;
         this.recipeHandlers = recipeHandlers;
         this.recipeAdapters = recipeAdapters;
+        this.guiExtensions = guiExtensions;
     }
 
     void afterScriptsLoaded(ScriptManager manager) {
@@ -71,11 +74,15 @@ final class KubeJSScriptRegistration {
     }
 
     private void installClient(ScriptManager manager) {
-        var clientRegistration = new KubeJSMachineRegistration(true);
-        var clientResult = machineHandlers.post(manager.scriptType, clientRegistration);
-        var clientNext = clientRegistration.clientSnapshot();
-        KubeJSControllerClientBridge
-                .install(clientResult.pass() ? clientNext : KubeJSControllerClientRegistration.Snapshot.EMPTY);
+        try {
+            var clientRegistration = new KubeJSMachineRegistration(true);
+            var clientResult = machineHandlers.post(manager.scriptType, clientRegistration);
+            var clientNext = clientRegistration.clientSnapshot();
+            KubeJSControllerClientBridge
+                    .install(clientResult.pass() ? clientNext : KubeJSControllerClientRegistration.Snapshot.EMPTY);
+        } finally {
+            KubeJSGuiClientBridge.reload(event -> guiExtensions.post(manager.scriptType, event).pass() && manager.scriptType.console.errors.isEmpty());
+        }
     }
 
     private synchronized void stageServer(ScriptManager manager) {

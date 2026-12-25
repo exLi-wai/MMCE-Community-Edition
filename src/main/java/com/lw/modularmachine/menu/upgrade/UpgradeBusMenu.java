@@ -2,13 +2,19 @@ package com.lw.modularmachine.menu.upgrade;
 
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
+import com.lw.modularmachine.menu.AuxiliaryMenu;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
+import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
+import com.lw.modularmachine.menu.module.SlotPlan;
+import com.lw.modularmachine.menu.module.SlotSemantic;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPages;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -21,9 +27,15 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-public final class UpgradeBusMenu extends AbstractContainerMenu {
+import java.util.Map;
+
+public final class UpgradeBusMenu extends AbstractContainerMenu implements AuxiliaryMenu {
 
     public static final int OPEN_VERSION = 1;
+    public static final ResourceLocation DEFAULT_TEMPLATE = ResourceLocation.fromNamespaceAndPath("mmcece", "upgrade_bus");
+    private final ResourceLocation templateId;
+    private final PlayerInventorySlots.Layout positions = new PlayerInventorySlots.Layout();
+    private final IItemHandler items;
     private final UpgradeBusBlockEntity bus;
     private final Player viewer;
     private final OpenData layout;
@@ -104,15 +116,41 @@ public final class UpgradeBusMenu extends AbstractContainerMenu {
         this.bus = bus;
         this.layout = layout;
         this.clientSide = clientSide;
+        this.items = items;
+        templateId = BuiltInRegistries.BLOCK.getKey(bus.getBlockState().getBlock());
         viewer = inventory.player;
         for (int i = 0; i < layout.slots(); i++) {
-            addSlot(upgradeSlot(items, i));
+            addSlot(upgradeSlot(i, new Position(8 + i % 3 * 18, 17 + i / 3 * 18)));
         }
         PlayerInventorySlots.add(inventory, this::addSlot, 8, 131, 189);
     }
 
-    private Slot upgradeSlot(IItemHandler items, int slot) {
-        return new SlotItemHandler(items, slot, 8 + slot % 3 * 18, 17 + slot / 3 * 18) {
+    @Override
+    public ResourceLocation templateId() {
+        return templateId;
+    }
+
+    @Override
+    public SlotPlan slotPlan() {
+        return SlotPlan.machineFirst(upgradeSlots(), writableSlots(), SlotSemantic.UPGRADE);
+    }
+
+    @Override
+    public boolean positionSlots(Map<Integer, Position> visible) {
+        if (!clientSide || !positions.publish(slots, visible, this::upgradeSlot)) {
+            return false;
+        }
+        resetQuickCraft();
+        return true;
+    }
+
+    private Slot upgradeSlot(int slot, Position point) {
+        return new SlotItemHandler(items, slot, point.x(), point.y()) {
+
+            @Override
+            public boolean isActive() {
+                return !point.equals(PlayerInventorySlots.Layout.HIDDEN);
+            }
 
             @Override
             public void setChanged() {

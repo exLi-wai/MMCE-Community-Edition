@@ -1,5 +1,6 @@
 package com.lw.modularmachine.registry;
 
+import com.lw.modularmachine.api.port.ExternalPortSpec;
 import com.lw.modularmachine.block.MMBaseBlock;
 import com.lw.modularmachine.block.RecipeResourceHatchBlock;
 import com.lw.modularmachine.block.ae2.NetworkPortBlock;
@@ -24,6 +25,7 @@ import com.lw.modularmachine.item.controller.DedicatedControllerItem;
 import com.lw.modularmachine.item.controller.MachineControllerItem;
 import com.lw.modularmachine.machine.component.EmberHatchTier;
 import com.lw.modularmachine.machine.component.PortBlockVariants;
+import com.lw.modularmachine.machine.component.PortDefinition;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
 import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
@@ -41,6 +43,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.RegisterEvent;
 
 import java.util.Locale;
@@ -85,6 +88,15 @@ final class MachineContentRegistration {
             BLOCK_CATALOG.add(block, id, presentation);
 
             return block;
+        });
+    }
+
+    static DeferredBlock<MachinePortBlock> externalPort(DeferredRegister.Blocks blocks, ExternalPortSpec spec, PortDefinition definition) {
+        return blocks.register(spec.id().getPath(), id -> {
+            var port = MachinePortBlock.external(properties().strength(3F, 10F), definition);
+            BLOCK_CATALOG.addExternalPort(port, id);
+
+            return port;
         });
     }
 

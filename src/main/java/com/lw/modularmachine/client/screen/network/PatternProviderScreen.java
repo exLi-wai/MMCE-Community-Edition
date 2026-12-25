@@ -1,15 +1,25 @@
 package com.lw.modularmachine.client.screen.network;
 
+import com.lw.modularmachine.client.screen.AuxiliaryScreen;
 import com.lw.modularmachine.client.screen.SlotGrid;
+import com.lw.modularmachine.client.ui.BoundTooltipElement;
+import com.lw.modularmachine.client.ui.ContainerUiAssembler;
+import com.lw.modularmachine.client.ui.CustomDrawElement;
+import com.lw.modularmachine.client.ui.UiBounds;
+import com.lw.modularmachine.client.ui.UiEvent;
+import com.lw.modularmachine.client.ui.UiLayer;
+import com.lw.modularmachine.client.ui.UiRenderContext;
+import com.lw.modularmachine.client.ui.template.UiControls.Action;
+import com.lw.modularmachine.menu.module.SlotPlan;
+import com.lw.modularmachine.menu.module.UiBindingPredicate;
+import com.lw.modularmachine.menu.module.UiBindingValue;
 import com.lw.modularmachine.menu.network.PatternProviderMenu;
 import com.lw.modularmachine.network.port.PatternProviderPayloads;
-import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
+import com.lw.modularmachine.network.port.PatternProviderPayloads.Operation;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
@@ -18,25 +28,28 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
-/**
- * Legacy provider layout with a paged cache view and an optional pattern slot
- * filter.
- */
-public final class PatternProviderScreen extends AbstractContainerScreen<PatternProviderMenu> {
+import static com.lw.modularmachine.menu.network.PatternProviderMenu.PATTERN_SLOTS;
+import static com.lw.modularmachine.menu.network.PatternProviderMenu.RETURN_SLOTS;
+import static com.lw.modularmachine.network.port.PatternProviderPayloads.ALL_SLOTS;
+import static com.lw.modularmachine.network.port.PatternProviderPayloads.VISIBLE_ROWS;
+
+/** Pattern and independent inventory slots stay physical. The server pages the 3 x 7 cache separately. */
+public final class PatternProviderScreen extends AuxiliaryScreen<PatternProviderMenu> {
 
     private static final GuiTextures.Atlas ATLAS = new GuiTextures.Atlas(
-            ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/mepatternprovider.png"),
-            256,
-            256);
-    private static final SlotGrid PATTERN_SLOTS = new SlotGrid(8, 28, 9, 4);
-    private static final SlotGrid CACHE_SLOTS = new SlotGrid(181, 28, 3, 7);
+            ResourceLocation.fromNamespaceAndPath("mmcece", "textures/gui/mepatternprovider.png"), 256, 256);
+    private static final UiBounds PATTERNS = new UiBounds(7, 27, 162, 72);
+    private static final UiBounds CACHE = new UiBounds(180, 27, 69, 126);
+    private static final SlotGrid CACHE_SLOTS = new SlotGrid(1, 1, PatternProviderPayloads.COLUMNS, VISIBLE_ROWS);
+    private static final UiBounds TRACK = new UiBounds(60, 1, 9, 124);
+    private UiBindingPredicate cacheVisible;
     private boolean draggingScroll;
 
     public PatternProviderScreen(PatternProviderMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title);
-        imageWidth = 256;
-        imageHeight = 196;
+        super(menu, inventory, title, ATLAS.texture(), 256, 196, PatternProviderMenu.DEFAULT_TEMPLATE);
         inventoryLabelX = 7;
         inventoryLabelY = 101;
     }
@@ -49,94 +62,135 @@ public final class PatternProviderScreen extends AbstractContainerScreen<Pattern
     }
 
     @Override
-    protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-        GuiPanelDraw.at(graphics, leftPos, topPos, 0, imageWidth, imageHeight, panel -> {
-            ATLAS.draw(graphics, 0, 0, 0, 0, imageWidth, imageHeight);
-            for (int index = 0; index < 36; index++) {
-                var slot = menu.getSlot(index);
-                NetworkPortAmountWidgets.patternSlotBackground(graphics, slot.x, slot.y);
-            }
-            ATLAS.draw(graphics, 215, 7, inside(mouseX, mouseY, 215, 7, 16, 16) ? 194 : 176, 214, 16, 16);
-            ATLAS.draw(graphics, 240, 157, inside(mouseX, mouseY, 240, 157, 9, 11) ? 241 : 230, 214, 9, 11);
-            var status = menu.status();
-            if (status == null) {
-                return;
-            }
-            var snapshot = status.snapshot();
-            var entries = snapshot.entries();
-            for (int index = 0; index < entries.size(); index++) {
-                var entry = entries.get(index);
-                var cell = CACHE_SLOTS.cellBounds(index);
-                ATLAS.draw(graphics, cell.left() - 1, cell.top() - 1, 220, 232, 18, 18);
-                NetworkResourceDisplay
-                        .drawResource(graphics, font, entry.resource(), entry.amount(), cell.left(), cell.top(), true);
-            }
-            int maxRow = Math.max(0, snapshot.totalRows() - CACHE_SLOTS.rows());
-            int thumbY = maxRow == 0 ? 0 : (int) ((long) snapshot.firstRow() * 106 / maxRow);
-            int thumbU = maxRow == 0 ? 209 : draggingScroll ? 198 : inside(mouseX, mouseY, 240, 28, 9, 124) ? 187 : 176;
-            ATLAS.draw(graphics, 240, 28 + thumbY, thumbU, 232, 9, 18);
-            NetworkResourceDisplay.drawResource(graphics, font, snapshot.fluid(), snapshot.fluidAmount(), 232, 172, true);
-        });
+    protected Set<String> controls() {
+        return Set.of("title", "inventory_title", "cache_title", "independent_title", "pattern.slots", "pattern.returns",
+                "pattern.cache", "pattern.fluid", "pattern.return_all", "pattern.info");
     }
 
     @Override
-    protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-        graphics.drawString(font, title, 7, 11, 0x404040, false);
-        graphics.drawString(font, Component.translatable("menu.mmcece.pattern.cached"), 180, 11, 0x404040, false);
-        graphics.drawString(font, playerInventoryTitle, 7, 101, 0x404040, false);
-        graphics.drawString(font, Component.translatable("menu.mmcece.pattern.independent"), 180, 158, 0x404040, false);
-        int entry = cacheEntryAt(mouseX, mouseY);
-        if (entry >= 0) {
-            var cell = CACHE_SLOTS.cellBounds(entry);
-            renderSlotHighlight(graphics, cell.left(), cell.top(), 0);
-        } else if (inside(mouseX, mouseY, 232, 172, 16, 16)) {
-            renderSlotHighlight(graphics, 232, 172, 0);
-        }
+    protected UiBindingValue binding(String key) {
+        var status = menu.status();
+        var snapshot = status == null ? null : status.snapshot();
+        return switch (key) {
+            case "pattern.ready" -> new UiBindingValue.BooleanValue(status != null);
+            case "pattern.editable" -> new UiBindingValue.BooleanValue(editable());
+            case "pattern.pattern_slots" -> new UiBindingValue.LongValue(PATTERN_SLOTS);
+            case "pattern.return_slots" -> new UiBindingValue.LongValue(RETURN_SLOTS);
+            case "pattern.selected_slot" -> snapshot == null ? UiBindingValue.EMPTY : new UiBindingValue.LongValue(snapshot.selectedSlot());
+            case "pattern.filtered" -> snapshot == null ? UiBindingValue.EMPTY : new UiBindingValue.BooleanValue(snapshot.selectedSlot() != ALL_SLOTS);
+            case "pattern.first_row" -> snapshot == null ? UiBindingValue.EMPTY : new UiBindingValue.LongValue(snapshot.firstRow());
+            case "pattern.total_rows" -> snapshot == null ? UiBindingValue.EMPTY : new UiBindingValue.LongValue(snapshot.totalRows());
+            case "pattern.entry_count" -> snapshot == null ? UiBindingValue.EMPTY : new UiBindingValue.LongValue(snapshot.entries().size());
+            case "pattern.fluid_amount" -> snapshot == null ? UiBindingValue.EMPTY : new UiBindingValue.LongValue(snapshot.fluidAmount());
+            case "pattern.fluid_capacity" -> snapshot == null ? UiBindingValue.EMPTY : new UiBindingValue.LongValue(snapshot.fluidCapacity());
+            default -> UiBindingValue.EMPTY;
+        };
+    }
+
+    private boolean editable() {
+        return menu.status() != null && menu.status().editable();
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
-        var tooltip = new ArrayList<Component>();
-        if (inside(mouseX, mouseY, 215, 7, 16, 16)) {
-            tooltip.add(Component.translatable("menu.mmcece.pattern.return"));
-            tooltip.add(Component.translatable("menu.mmcece.pattern.return.description"));
-        } else if (inside(mouseX, mouseY, 240, 157, 9, 11)) {
-            tooltip.add(Component.translatable("menu.mmcece.pattern.independent.description"));
-        } else if (menu.status() != null) {
-            var snapshot = menu.status().snapshot();
-            int entry = cacheEntryAt(mouseX, mouseY);
-            int pattern = PATTERN_SLOTS.indexAt(mouseX - leftPos, mouseY - topPos);
-            if (entry >= 0) {
-                var value = snapshot.entries().get(entry);
-                tooltip.add(NetworkResourceDisplay.resourceName(value.resource()));
-                tooltip.add(Component.translatable("menu.mmcece.pattern.amount", value.amount()));
-                tooltip.add(Component.translatable("menu.mmcece.pattern.slot", value.slot() + 1));
-                if (value.retired()) {
-                    tooltip.add(Component.translatable("menu.mmcece.pattern.retired"));
-                }
-            } else if (inside(mouseX, mouseY, 232, 172, 16, 16)) {
-                if (snapshot.fluid() != null) {
-                    tooltip.add(NetworkResourceDisplay.resourceName(snapshot.fluid()));
-                }
-                tooltip
-                        .add(Component.translatable("menu.mmcece.pattern.fluid", snapshot.fluidAmount(), snapshot.fluidCapacity()));
-                tooltip.add(Component.translatable("menu.mmcece.pattern.fluid.description"));
-            } else if (pattern >= 0 && menu.getCarried().isEmpty() && !menu.getSlot(pattern).hasItem()) {
-                tooltip.add(patternFilterHint(pattern));
+    protected Map<String, Action> actions() {
+        return Map.of(
+                "pattern.return_all", new Action(this::editable, () -> request(Operation.RETURN_ALL)),
+                "pattern.fluid_container", new Action(this::editable, () -> request(Operation.FLUID_CONTAINER)),
+                "pattern.select_all", new Action(() -> menu.status() != null && menu.status().snapshot().selectedSlot() != ALL_SLOTS,
+                        () -> menu.request(Operation.SELECT_SLOT, ALL_SLOTS, 0)),
+                "pattern.scroll_up", new Action(() -> menu.status() != null && menu.status().snapshot().firstRow() > 0, () -> scroll(-1)),
+                "pattern.scroll_down", new Action(() -> menu.status() != null && menu.status().snapshot().firstRow() < maxRow(), () -> scroll(1)));
+    }
+
+    private void request(Operation operation) {
+        menu.request(operation, menu.status().snapshot().selectedSlot(), 0);
+    }
+
+    @Override
+    protected void mount(ContainerUiAssembler ui, SlotPlan plan, Map<String, Action> actions) {
+        ui.grid("pattern.slots", PATTERNS, plan, 0, 9);
+        ui.grid("pattern.returns", new UiBounds(180, 171, 36, 18), plan, PATTERN_SLOTS, RETURN_SLOTS);
+        mountPatterns(ui);
+        mountCache(ui);
+        mountFluid(ui, actions.get("pattern.fluid_container"));
+        mountIcon(ui, "pattern.return_all", new UiBounds(215, 7, 16, 16), 176, 194, actions.get("pattern.return_all"),
+                List.of(Component.translatable("menu.mmcece.pattern.return"), Component.translatable("menu.mmcece.pattern.return.description")));
+        mountIcon(ui, "pattern.info", new UiBounds(240, 157, 9, 11), 230, 241, null,
+                List.of(Component.translatable("menu.mmcece.pattern.independent.description")));
+        label(ui, "title", new UiBounds(7, 11, 162, 10), title);
+        label(ui, "inventory_title", new UiBounds(7, 101, 162, 10), playerInventoryTitle);
+        label(ui, "cache_title", new UiBounds(180, 11, 35, 10), Component.translatable("menu.mmcece.pattern.cached"));
+        label(ui, "independent_title", new UiBounds(180, 158, 60, 10), Component.translatable("menu.mmcece.pattern.independent"));
+    }
+
+    @Override
+    protected void installed(ContainerUiAssembler ui) {
+        cacheVisible = ui.rule("pattern.cache").visible();
+        draggingScroll = false;
+    }
+
+    @Override
+    protected void syncUiSlots() {
+        super.syncUiSlots();
+        if (draggingScroll && !cacheVisible.test(this::binding)) {
+            draggingScroll = false;
+        }
+    }
+
+    private void label(ContainerUiAssembler ui, String id, UiBounds area, Component text) {
+        ui.draw(id, area, UiLayer.FOREGROUND, c -> c.graphics().drawString(font, text, 0, 0, 0x404040, false));
+    }
+
+    private void mountIcon(ContainerUiAssembler ui, String id, UiBounds fallback, int normal, int hovered, Action action, List<Component> lines) {
+        var area = fixed(ui, id, fallback);
+        var rule = ui.rule(id);
+        ui.panel().add(new CustomDrawElement(rule.layerOr(UiLayer.BEHIND_SLOTS), area,
+                c -> ATLAS.draw(c.graphics(), 0, 0, c.hovered() ? hovered : normal, 214, area.width(), area.height()),
+                (event, source, host) -> action != null && menu.status() != null && event.code() == 0 && action.press(event)).visibleWhen(rule.visible()));
+        ui.panel().add(new BoundTooltipElement(UiLayer.OVERLAY, area, source -> lines).visibleWhen(rule.visible()));
+    }
+
+    private static UiBounds fixed(ContainerUiAssembler ui, String id, UiBounds fallback) {
+        var area = ui.reserve(id, fallback);
+        if (area.width() != fallback.width() || area.height() != fallback.height() || ui.rule(id).columns() != 0) {
+            throw new IllegalArgumentException("Invalid provider control size for " + id);
+        }
+        return area;
+    }
+
+    private void mountPatterns(ContainerUiAssembler ui) {
+        var rule = ui.rule("pattern.slots");
+        var area = ui.place("pattern.slots", PATTERNS);
+        var cells = NetworkResourceGrid.cells(area, rule.columns(), PATTERN_SLOTS);
+        ui.panel().add(new CustomDrawElement(UiLayer.BEHIND_SLOTS, area, c -> {
+            for (int index = 0; index < PATTERN_SLOTS; index++) {
+                var cell = cells.cellBounds(index);
+                NetworkPortAmountWidgets.patternSlotBackground(c.graphics(), cell.left(), cell.top());
             }
-        }
-        if (!tooltip.isEmpty()) {
-            graphics.renderComponentTooltip(font, tooltip, mouseX, mouseY);
-        } else {
-            renderTooltip(graphics, mouseX, mouseY);
-        }
+        }, (event, source, host) -> {
+            if (event.kind() != UiEvent.Kind.PRESS || event.code() != 0 || menu.status() == null) {
+                return false;
+            }
+            int selected = cells.indexAt(event.x(), event.y());
+            if (selected < 0 || selected >= PATTERN_SLOTS || !menu.getCarried().isEmpty() || hasShiftDown()) {
+                return false;
+            }
+            int filter = selected == menu.status().snapshot().selectedSlot() ? ALL_SLOTS : selected;
+            menu.request(Operation.SELECT_SLOT, filter, 0);
+            return true;
+        }).visibleWhen(rule.visible()));
+        ui.panel().add(new CustomDrawElement(UiLayer.OVERLAY, area, c -> {
+            int index = cells.indexAt(c.mouseX(), c.mouseY());
+            if (index >= 0 && index < PATTERN_SLOTS && menu.status() != null && menu.getCarried().isEmpty() && !menu.getSlot(index).hasItem()) {
+                c.tooltip(List.of(patternFilterHint(index)));
+            }
+        }).visibleWhen(rule.visible()));
     }
 
     @Override
     protected List<Component> getTooltipFromContainerItem(ItemStack stack) {
         var tooltip = new ArrayList<>(super.getTooltipFromContainerItem(stack));
-        if (hoveredSlot != null && hoveredSlot.index < 36) {
+        if (hoveredSlot != null && hoveredSlot.index < PATTERN_SLOTS) {
             tooltip.add(Component.empty());
             tooltip.add(patternFilterHint(hoveredSlot.index).withStyle(ChatFormatting.GRAY));
         }
@@ -148,86 +202,133 @@ public final class PatternProviderScreen extends AbstractContainerScreen<Pattern
         return Component.translatable(selected ? "menu.mmcece.pattern.select_all" : "menu.mmcece.pattern.select");
     }
 
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        var status = menu.status();
-        if (status != null) {
-            int slot = status.snapshot().selectedSlot();
-            if (button == 0 && inside(mouseX, mouseY, 215, 7, 16, 16)) {
-                menu.request(PatternProviderPayloads.Operation.RETURN_ALL, slot, 0);
-                return true;
+    private void mountFluid(ContainerUiAssembler ui, Action action) {
+        var area = fixed(ui, "pattern.fluid", new UiBounds(231, 171, 18, 18));
+        var rule = ui.rule("pattern.fluid");
+        var contents = new UiBounds(area.x() + 1, area.y() + 1, 16, 16);
+        ui.panel().add(new CustomDrawElement(rule.layerOr(UiLayer.BEHIND_SLOTS), contents, c -> {
+            if (!ui.builtIn()) {
+                if (ui.slotStyle() == null) {
+                    NetworkPortAmountWidgets.slotBackground(c.graphics(), -1, -1);
+                } else {
+                    GuiTextures.blitNineSlice(c.graphics(), ui.slotStyle(), -1, -1, 18, 18);
+                }
             }
-            if ((button == 0 || button == 1) && inside(mouseX, mouseY, 232, 172, 16, 16)) {
-                menu.request(PatternProviderPayloads.Operation.FLUID_CONTAINER, slot, 0);
-                return true;
+            if (menu.status() != null) {
+                var snapshot = menu.status().snapshot();
+                NetworkResourceDisplay.drawResource(c.graphics(), font, snapshot.fluid(), snapshot.fluidAmount(), 0, 0, true);
             }
-            if (button == 0 && inside(mouseX, mouseY, 240, 28, 9, 124)) {
-                draggingScroll = true;
-                scrollTo(mouseY);
-                return true;
+        }, (event, source, host) -> {
+            if (event.kind() != UiEvent.Kind.PRESS || menu.status() == null || event.code() != 0 && event.code() != 1) {
+                return false;
             }
-            int selected = PATTERN_SLOTS.indexAt(mouseX - leftPos, mouseY - topPos);
-            if (button == 0 && selected >= 0 && menu.getCarried().isEmpty() && !hasShiftDown()) {
-                int filter = selected == slot ? PatternProviderPayloads.ALL_SLOTS : selected;
-                menu.request(PatternProviderPayloads.Operation.SELECT_SLOT, filter, 0);
-                return true;
+            action.invoke();
+            return true;
+        }).visibleWhen(rule.visible()));
+        ui.panel().add(new CustomDrawElement(UiLayer.FOREGROUND, contents, c -> {
+            if (c.hovered()) {
+                renderSlotHighlight(c.graphics(), 0, 0, 0);
             }
-        }
-
-        return super.mouseClicked(mouseX, mouseY, button);
+        }).visibleWhen(rule.visible()));
+        ui.panel().add(new BoundTooltipElement(UiLayer.OVERLAY, contents, source -> fluidTooltip()).visibleWhen(rule.visible()));
     }
 
-    @Override
-    public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
-        if (menu.status() != null && inside(x, y, 180, 27, 69, 126)) {
-            var snapshot = menu.status().snapshot();
-            int row = Math.clamp(
-                    (long) snapshot.firstRow() - (int) Math.signum(scrollY),
-                    0,
-                    Math.max(0, snapshot.totalRows() - CACHE_SLOTS.rows()));
-            menu.request(PatternProviderPayloads.Operation.SCROLL, snapshot.selectedSlot(), row);
+    private List<Component> fluidTooltip() {
+        if (menu.status() == null) {
+            return List.of();
+        }
+        var snapshot = menu.status().snapshot();
+        var lines = new ArrayList<Component>();
+        if (snapshot.fluid() != null) {
+            lines.add(NetworkResourceDisplay.resourceName(snapshot.fluid()));
+        }
+        lines.add(Component.translatable("menu.mmcece.pattern.fluid", snapshot.fluidAmount(), snapshot.fluidCapacity()));
+        lines.add(Component.translatable("menu.mmcece.pattern.fluid.description"));
+        return lines;
+    }
+
+    private void mountCache(ContainerUiAssembler ui) {
+        var area = fixed(ui, "pattern.cache", CACHE);
+        var rule = ui.rule("pattern.cache");
+        ui.panel().add(new CustomDrawElement(rule.layerOr(UiLayer.BEHIND_SLOTS), area, this::drawCache,
+                (event, source, host) -> cacheInput(event)).visibleWhen(rule.visible()));
+        ui.panel().add(new CustomDrawElement(UiLayer.FOREGROUND, area, c -> {
+            int index = cacheEntryAt(c);
+            if (index >= 0) {
+                var cell = CACHE_SLOTS.cellBounds(index);
+                renderSlotHighlight(c.graphics(), cell.left(), cell.top(), 0);
+            }
+        }).visibleWhen(rule.visible()));
+        ui.panel().add(new CustomDrawElement(UiLayer.OVERLAY, area, c -> {
+            int index = cacheEntryAt(c);
+            if (index >= 0) {
+                var entry = menu.status().snapshot().entries().get(index);
+                var lines = new ArrayList<Component>();
+                lines.add(NetworkResourceDisplay.resourceName(entry.resource()));
+                lines.add(Component.translatable("menu.mmcece.pattern.amount", entry.amount()));
+                lines.add(Component.translatable("menu.mmcece.pattern.slot", entry.slot() + 1));
+                if (entry.retired()) {
+                    lines.add(Component.translatable("menu.mmcece.pattern.retired"));
+                }
+                c.tooltip(lines);
+            }
+        }).visibleWhen(rule.visible()));
+    }
+
+    private void drawCache(UiRenderContext context) {
+        if (menu.status() == null) {
+            return;
+        }
+        var snapshot = menu.status().snapshot();
+        var entries = snapshot.entries();
+        for (int index = 0; index < entries.size(); index++) {
+            var entry = entries.get(index);
+            var cell = CACHE_SLOTS.cellBounds(index);
+            ATLAS.draw(context.graphics(), cell.left() - 1, cell.top() - 1, 220, 232, 18, 18);
+            NetworkResourceDisplay.drawResource(context.graphics(), font, entry.resource(), entry.amount(), cell.left(), cell.top(), true);
+        }
+        int maxRow = maxRow();
+        int thumbY = maxRow == 0 ? 0 : (int) ((long) snapshot.firstRow() * 106 / maxRow);
+        int thumbU = maxRow == 0 ? 209 : draggingScroll ? 198 : TRACK.contains(context.mouseX(), context.mouseY()) ? 187 : 176;
+        ATLAS.draw(context.graphics(), TRACK.x(), TRACK.y() + thumbY, thumbU, 232, 9, 18);
+    }
+
+    private int cacheEntryAt(UiRenderContext context) {
+        int entry = CACHE_SLOTS.indexAt(context.mouseX(), context.mouseY());
+        return menu.status() != null && entry < menu.status().snapshot().entries().size() ? entry : -1;
+    }
+
+    private boolean cacheInput(UiEvent event) {
+        if (menu.status() == null) {
+            return false;
+        }
+        if (event.kind() == UiEvent.Kind.SCROLL) {
+            scroll(-(int) Math.signum(event.dy()));
             return true;
         }
-
-        return super.mouseScrolled(x, y, scrollX, scrollY);
-    }
-
-    @Override
-    public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
-        if (draggingScroll && button == 0) {
-            scrollTo(y);
-            return true;
+        if (event.code() != 0) {
+            return false;
         }
-
-        return super.mouseDragged(x, y, button, dx, dy);
-    }
-
-    @Override
-    public boolean mouseReleased(double x, double y, int button) {
-        if (draggingScroll && button == 0) {
+        if (event.kind() == UiEvent.Kind.PRESS && TRACK.contains(event.x(), event.y())) {
+            draggingScroll = true;
+        } else if (event.kind() == UiEvent.Kind.RELEASE && draggingScroll) {
             draggingScroll = false;
             return true;
+        } else if (event.kind() != UiEvent.Kind.DRAG || !draggingScroll) {
+            return false;
         }
-
-        return super.mouseReleased(x, y, button);
+        int row = (int) Math.round(Math.clamp((event.y() - TRACK.y() - 9) / 106, 0, 1) * maxRow());
+        menu.request(Operation.SCROLL, menu.status().snapshot().selectedSlot(), row);
+        return true;
     }
 
-    private void scrollTo(double y) {
-        if (menu.status() != null) {
-            var snapshot = menu.status().snapshot();
-            int maxRow = Math.max(0, snapshot.totalRows() - CACHE_SLOTS.rows());
-            int row = (int) Math.round(Math.clamp((y - topPos - 37) / 106, 0, 1) * maxRow);
-            menu.request(PatternProviderPayloads.Operation.SCROLL, snapshot.selectedSlot(), row);
-        }
+    private int maxRow() {
+        return Math.max(0, menu.status().snapshot().totalRows() - VISIBLE_ROWS);
     }
 
-    private boolean inside(double x, double y, int left, int top, int width, int height) {
-        return x >= leftPos + left && x < leftPos + left + width && y >= topPos + top && y < topPos + top + height;
-    }
-
-    private int cacheEntryAt(int x, int y) {
-        int entry = CACHE_SLOTS.indexAt(x - leftPos, y - topPos);
-        var status = menu.status();
-        return status != null && entry < status.snapshot().entries().size() ? entry : -1;
+    private void scroll(int delta) {
+        var snapshot = menu.status().snapshot();
+        int row = Math.clamp((long) snapshot.firstRow() + delta, 0, maxRow());
+        menu.request(Operation.SCROLL, snapshot.selectedSlot(), row);
     }
 }

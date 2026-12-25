@@ -70,9 +70,13 @@ public record SlotPlan(List<Segment> segments) {
     }
 
     public static SlotPlan itemPort(int slots, int writable, boolean input) {
+        return machineFirst(slots, writable, input ? SlotSemantic.INPUT : SlotSemantic.OUTPUT);
+    }
+
+    public static SlotPlan machineFirst(int slots, int writable, SlotSemantic semantic) {
         var toPort = new Route(0, writable, false);
         return new SlotPlan(List.of(
-                new Segment(0, slots, input ? SlotSemantic.INPUT : SlotSemantic.OUTPUT, writable, new Route(slots, slots + 36, true)),
+                new Segment(0, slots, semantic, writable, new Route(slots, slots + 36, true)),
                 new Segment(slots, slots + 27, SlotSemantic.PLAYER_INVENTORY, slots + 27, toPort),
                 new Segment(slots + 27, slots + 36, SlotSemantic.PLAYER_HOTBAR, slots + 36, toPort)));
     }

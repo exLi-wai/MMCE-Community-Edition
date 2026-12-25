@@ -1,8 +1,15 @@
 package com.lw.modularmachine.menu.port;
 
+import com.lw.modularmachine.menu.AuxiliaryMenu;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
+import com.lw.modularmachine.menu.module.SlotPlan;
+import com.lw.modularmachine.menu.module.SlotSemantic;
 import com.lw.modularmachine.registry.MachineRegistries;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
@@ -14,10 +21,14 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
+import java.util.Locale;
+import java.util.Map;
 import java.util.function.IntFunction;
 import java.util.function.IntSupplier;
 
-public final class LegacyHatchMenu extends AbstractContainerMenu {
+public final class LegacyHatchMenu extends AbstractContainerMenu implements AuxiliaryMenu {
+
+    public static final ResourceLocation DEFAULT_TEMPLATE = ResourceLocation.fromNamespaceAndPath("mmcece", "legacy_hatch");
 
     public enum Kind {
 
@@ -26,9 +37,29 @@ public final class LegacyHatchMenu extends AbstractContainerMenu {
         STARLIGHT(0);
 
         private final int machineSlots;
+        private final ResourceLocation template;
 
         Kind(int machineSlots) {
             this.machineSlots = machineSlots;
+            template = ResourceLocation.fromNamespaceAndPath("mmcece", name().toLowerCase(Locale.ROOT) + "_hatch");
+        }
+
+        /** Vanilla opens these menus without a position. Match the original block name key, never localized text. */
+        public ResourceLocation blockId(Component title) {
+            if (title.getContents() instanceof TranslatableContents text) {
+                String prefix = "block.mmcece." + name().toLowerCase(Locale.ROOT) + "_";
+                if (text.getKey().startsWith(prefix)) {
+                    var block = MachineRegistries.TICKING_RECIPE_HATCHES.get(text.getKey().substring("block.mmcece.".length()));
+                    if (block != null && block.isBound() && block.get().getDescriptionId().equals(text.getKey())) {
+                        return block.getId();
+                    }
+                }
+            }
+            return null;
+        }
+
+        public int machineSlots() {
+            return machineSlots;
         }
 
         MenuType<LegacyHatchMenu> type() {
@@ -55,6 +86,7 @@ public final class LegacyHatchMenu extends AbstractContainerMenu {
 
     private final Kind kind;
     private final BlockEntity hatch;
+    private final PlayerInventorySlots.Layout positions = new PlayerInventorySlots.Layout();
     private final int[] values = new int[4];
 
     private LegacyHatchMenu(int id, Inventory inventory, Kind kind, BlockEntity hatch, IntFunction<Slot> slots, IntSupplier... data) {
@@ -98,6 +130,30 @@ public final class LegacyHatchMenu extends AbstractContainerMenu {
 
     public Kind kind() {
         return kind;
+    }
+
+    @Override
+    public ResourceLocation templateId() {
+        return hatch == null ? kind.template : BuiltInRegistries.BLOCK.getKey(hatch.getBlockState().getBlock());
+    }
+
+    @Override
+    public SlotPlan slotPlan() {
+        if (kind.machineSlots == 0) {
+            return PlayerInventorySlots.PLAYER_ONLY;
+        }
+        return SlotPlan.machineFirst(kind.machineSlots, kind.machineSlots,
+                kind == Kind.COMPRESSED_AIR ? SlotSemantic.UPGRADE : SlotSemantic.CUSTOM);
+    }
+
+    @Override
+    public boolean positionSlots(Map<Integer, PlayerInventorySlots.Position> visible) {
+        // Only Kind.clientMenu constructs a SimpleContainer replica without a live hatch.
+        if (hatch != null || !positions.publishContainers(slots, visible)) {
+            return false;
+        }
+        resetQuickCraft();
+        return true;
     }
 
     public int value(int index) {

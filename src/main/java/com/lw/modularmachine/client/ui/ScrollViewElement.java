@@ -8,20 +8,33 @@ import java.util.List;
 /** The viewport scrolls in whole steps so a vanilla slot is never partially interactive. */
 public final class ScrollViewElement extends UiContainer {
 
-    private static final int TRACK = 5;
+    static final int TRACK = 5;
+    private final int track;
     private final int contentHeight, step;
     private final AbsoluteLayer content;
     private int offset;
     private int grab = -1;
 
     public ScrollViewElement(UiBounds bounds, int contentHeight, int step) {
-        super(UiLayer.FOREGROUND, bounds, true);
-        if (contentHeight < 0 || step < 1 || bounds.width() <= TRACK || bounds.height() <= 0) {
+        this(bounds, contentHeight, step, true);
+    }
+
+    ScrollViewElement(UiBounds bounds, int contentHeight, int step, boolean showTrack) {
+        super(UiLayer.FOREGROUND, viewport(bounds, step), true);
+        track = showTrack ? TRACK : 0;
+        if (contentHeight < 0 || bounds.width() <= track) {
             throw new IllegalArgumentException("Invalid scroll view");
         }
         this.contentHeight = contentHeight;
         this.step = step;
-        content = add(new AbsoluteLayer(new UiBounds(0, 0, bounds.width() - TRACK, contentHeight), true));
+        content = add(new AbsoluteLayer(new UiBounds(0, 0, bounds.width() - track, contentHeight), true));
+    }
+
+    private static UiBounds viewport(UiBounds bounds, int step) {
+        if (step < 1 || bounds.height() < step) {
+            throw new IllegalArgumentException("Viewport must fit a complete row");
+        }
+        return new UiBounds(bounds.x(), bounds.y(), bounds.width(), bounds.height() / step * step);
     }
 
     public AbsoluteLayer content() {
@@ -33,7 +46,7 @@ public final class ScrollViewElement extends UiContainer {
     }
 
     public int maximum() {
-        return Math.max(0, contentHeight - bounds().height());
+        return Math.max(0, Math.ceilDiv(contentHeight - bounds().height(), step) * step);
     }
 
     private int thumb() {
@@ -41,7 +54,7 @@ public final class ScrollViewElement extends UiContainer {
     }
 
     private int top() {
-        return LegacyGuiScrollbar.thumbOffset(offset, maximum(), bounds().height(), thumb());
+        return LegacyGuiScrollbar.thumbOffset(offset / step, maximum() / step, bounds().height(), thumb());
     }
 
     @Override
@@ -57,10 +70,10 @@ public final class ScrollViewElement extends UiContainer {
 
     @Override
     public void draw(UiRenderContext context) {
-        if (maximum() > 0) {
+        if (track > 0 && maximum() > 0) {
             int w = bounds().width();
-            context.graphics().fill(w - TRACK, 0, w, bounds().height(), 0xFF8B8B8B);
-            context.graphics().fill(w - TRACK, top(), w, top() + thumb(), 0xFFEEEEEE);
+            context.graphics().fill(w - track, 0, w, bounds().height(), 0xFF8B8B8B);
+            context.graphics().fill(w - track, top(), w, top() + thumb(), 0xFFEEEEEE);
         }
     }
 
@@ -83,7 +96,7 @@ public final class ScrollViewElement extends UiContainer {
         if (event.code() != 0) {
             return false;
         }
-        if (event.kind() == UiEvent.Kind.PRESS && event.x() >= bounds().width() - TRACK) {
+        if (track > 0 && event.kind() == UiEvent.Kind.PRESS && event.x() >= bounds().width() - track) {
             grab = event.y() >= top() && event.y() < top() + thumb() ? (int) event.y() - top() : thumb() / 2;
         } else if (event.kind() == UiEvent.Kind.RELEASE && grab >= 0) {
             grab = -1;

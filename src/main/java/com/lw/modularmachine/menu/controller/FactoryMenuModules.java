@@ -33,7 +33,7 @@ import java.util.function.Predicate;
 public final class FactoryMenuModules {
 
     private static final ModuleCodecRegistry TYPES = new ModuleCodecRegistry();
-    private static final SlotPlan SLOTS = new SlotPlan(List.of(
+    public static final SlotPlan SLOTS = new SlotPlan(List.of(
             new SlotPlan.Segment(0, 27, SlotSemantic.PLAYER_INVENTORY, 27, new SlotPlan.Route(27, 36, false)),
             new SlotPlan.Segment(27, 36, SlotSemantic.PLAYER_HOTBAR, 36, new SlotPlan.Route(0, 27, false)),
             new SlotPlan.Segment(36, 37, SlotSemantic.CUSTOM, 37, new SlotPlan.Route(0, 36, false))));

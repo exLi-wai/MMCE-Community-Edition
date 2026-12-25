@@ -11,6 +11,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
@@ -91,6 +92,10 @@ final class NetworkPortAmountScreen extends Screen {
     private boolean current() {
         var status = menu.status();
         return minecraft.player != null && minecraft.player.containerMenu == menu && status != null && status.editable() && session.equals(status.session()) && revision == status.snapshot().configRevision() && status.snapshot().rows().get(slot).configured() != null;
+    }
+
+    Rect2i area() {
+        return new Rect2i(left, top - 5, 176, 112);
     }
 
     @Override

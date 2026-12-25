@@ -7,6 +7,8 @@ import net.minecraft.resources.ResourceLocation;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Map;
 import java.util.Set;
@@ -61,7 +63,47 @@ class UiTemplateLoaderTest {
         assertFalse(UiTemplateLoader.INSTANCE.contains(ID));
         assertThrows(IllegalArgumentException.class, () -> new UiBounds(0, 0, -1, 1));
         UiTemplateLoader.INSTANCE.reload(Map.of(ID, "{\"elements\":[{\"id\":\"a\",\"kind\":\"text\",\"x\":-5000,\"y\":0,\"width\":1,\"height\":1,\"layer\":\"FOREGROUND\",\"text\":\"x\"}]}"));
-        assertEquals(fallback, UiTemplateLoader.INSTANCE.assemble(ID, fallback, Set.of(), Map.of(), value -> value));
+        assertEquals(UiBlueprint.DEFAULT, UiTemplateLoader.INSTANCE.assemble(ID, fallback, Set.of(), Map.of(), value -> value));
+        String element = "{\"id\":\"a\",\"kind\":\"text\",\"x\":0,\"y\":0,\"width\":1,\"height\":1,\"layer\":\"FOREGROUND\",\"text\":\"x\"}";
+        var many = java.util.stream.IntStream.rangeClosed(0, UiTemplateLoader.MAX_ELEMENTS)
+                .mapToObj(i -> element.replace("\"a\"", "\"a" + i + "\"")).collect(java.util.stream.Collectors.joining(","));
+        UiTemplateLoader.INSTANCE.reload(Map.of(ID, "{\"elements\":[" + many + "]}"));
+        assertFalse(UiTemplateLoader.INSTANCE.contains(ID));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"window\":{\"width\":220,\"height\":200,\"x\":1}}",
+            "{\"window\":{\"width\":220.5,\"height\":200}}",
+            "{\"window\":{\"width\":\"220\",\"height\":200}}",
+            "{\"window\":{\"width\":220,\"height\":200,\"slots\":[]}}",
+            "{\"layout\":\"guess\"}",
+            "{\"layout\":\"tabs\",\"layout\":\"auto\"}",
+            "{layout:'auto'}",
+            "{\"rules\":[{\"id\":\"items\",\"columns\":0}]}",
+            "{\"rules\":[{\"id\":\"items\",\"columns\":65}]}",
+            "{\"elements\":[{\"id\":\"a\",\"kind\":\"text\",\"text\":\"missing bounds\"}]}"
+    })
+    void malformedValuesNeverEnterThePublishedGeneration(String json) {
+        UiTemplateLoader.INSTANCE.reload(Map.of(ID, json));
+        assertFalse(UiTemplateLoader.INSTANCE.contains(ID));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "\"kind\":\"button\",\"text\":\"missing action\"",
+            "\"kind\":\"button\",\"action\":\"group.open\"",
+            "\"kind\":\"text\",\"text\":\"{broken\"",
+            "\"kind\":\"text\",\"text\":\"a\",\"action\":\"group.open\"",
+            "\"kind\":\"gradient\",\"from\":1",
+            "\"kind\":\"progress\",\"binding\":\"test\",\"direction\":\"WRONG\",\"color\":-1",
+            "\"kind\":\"texture\",\"texture\":\"test:textures/gui/a.png\",\"u\":255,\"v\":0",
+            "\"kind\":\"tooltip\""
+    })
+    void validatesPaintArgumentsDuringParsing(String fields) {
+        String json = "{\"elements\":[{\"id\":\"a\",\"layer\":\"FOREGROUND\",\"x\":0,\"y\":0,\"width\":18,\"height\":18," + fields + "}]}";
+        UiTemplateLoader.INSTANCE.reload(Map.of(ID, json));
+        assertFalse(UiTemplateLoader.INSTANCE.contains(ID));
     }
 
     @Test

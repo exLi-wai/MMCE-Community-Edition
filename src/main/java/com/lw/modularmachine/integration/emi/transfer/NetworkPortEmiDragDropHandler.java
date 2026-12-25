@@ -155,9 +155,10 @@ public final class NetworkPortEmiDragDropHandler implements EmiDragDropHandler<N
 
     @Override
     public boolean dropStack(NetworkPortScreen screen, EmiIngredient ingredient, int mouseX, int mouseY) {
+        // Resolving a new layout can cancel the previous drag in ScreenEvent.Init.Pre.
+        int slot = screen.ghostSlotAt(mouseX, mouseY);
         var released = drag;
         drag = null;
-        int slot = screen.ghostSlotAt(mouseX, mouseY);
         if (slot < 0) {
             return false;
         }
@@ -173,7 +174,8 @@ public final class NetworkPortEmiDragDropHandler implements EmiDragDropHandler<N
 
     @Override
     public void render(NetworkPortScreen screen, EmiIngredient ingredient, GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        if (drag == null || !drag.current(screen) || drag.candidates(ingredient).isEmpty()) {
+        var current = drag;
+        if (current == null || !current.current(screen) || current != drag || current.candidates(ingredient).isEmpty()) {
             return;
         }
         var status = screen.getMenu().status();

@@ -8,13 +8,17 @@ import com.lw.modularmachine.network.machine.ParallelControllerPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-public final class ParallelControllerMenu extends PlayerInventoryMenu {
+public final class ParallelControllerMenu extends PlayerInventoryMenu implements ControllerMenu {
 
+    public static final ResourceLocation DEFAULT_TEMPLATE = ResourceLocation.fromNamespaceAndPath("mmcece", "parallel_controller");
+
+    private final ResourceLocation templateId;
     private final ParallelControllerBlockEntity parallel;
     private ParallelControllerPayloads.Status status, lastSent;
 
@@ -26,6 +30,12 @@ public final class ParallelControllerMenu extends PlayerInventoryMenu {
     public ParallelControllerMenu(int id, Inventory inventory, ParallelControllerBlockEntity parallel) {
         super(MachineRegistries.PARALLEL_CONTROLLER_MENU.get(), id, inventory, 84);
         this.parallel = parallel;
+        templateId = ControllerMenu.blockId(parallel);
+    }
+
+    @Override
+    public ResourceLocation templateId() {
+        return templateId;
     }
 
     public ParallelControllerPayloads.Status status() {

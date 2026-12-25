@@ -1,12 +1,16 @@
 package com.lw.modularmachine.menu.port;
 
 import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.menu.PlayerInventorySlots;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.DataSlot;
+
+import java.util.Map;
 
 /**
  * One menu property carries the six faces, permission and last processed click
@@ -16,6 +20,10 @@ public interface PortAutoIoMenu {
 
     int FIRST_FACE_BUTTON = 4096;
     int ACK_MASK = 255;
+
+    ResourceLocation portId();
+
+    boolean positionSlots(Map<Integer, PlayerInventorySlots.Position> visible);
 
     default BlockPos portPosition() {
         return faceSettings().port.getBlockPos();

@@ -5,13 +5,17 @@ import com.lw.modularmachine.machine.network.NetworkPortRecipePlan;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
+import com.lw.modularmachine.menu.AuxiliaryMenu;
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventoryMenu;
+import com.lw.modularmachine.menu.PlayerInventorySlots;
+import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.port.GroupInputMenu;
 import com.lw.modularmachine.network.port.NetworkPortPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -27,8 +31,10 @@ import java.util.UUID;
  * Network configuration and read-only buffers; inventory clicks never move
  * buffer contents.
  */
-public final class NetworkPortMenu extends PlayerInventoryMenu {
+public final class NetworkPortMenu extends PlayerInventoryMenu implements AuxiliaryMenu {
 
+    public static final ResourceLocation DEFAULT_TEMPLATE = ResourceLocation.fromNamespaceAndPath("mmcece", "network_port");
+    private final ResourceLocation templateId;
     private final NetworkPortBlockEntity port;
     private final UUID session = UUID.randomUUID();
     private long sequence;
@@ -42,6 +48,17 @@ public final class NetworkPortMenu extends PlayerInventoryMenu {
     public NetworkPortMenu(int id, Inventory inventory, NetworkPortBlockEntity port) {
         super(MachineRegistries.NETWORK_PORT_MENU.get(), id, inventory, port.resources().kind().isInput() ? 123 : 113);
         this.port = port;
+        templateId = BuiltInRegistries.BLOCK.getKey(port.getBlockState().getBlock());
+    }
+
+    @Override
+    public ResourceLocation templateId() {
+        return templateId;
+    }
+
+    @Override
+    public SlotPlan slotPlan() {
+        return PlayerInventorySlots.PLAYER_ONLY;
     }
 
     public NetworkPortBlockEntity port() {

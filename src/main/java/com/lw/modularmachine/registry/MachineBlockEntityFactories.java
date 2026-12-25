@@ -83,5 +83,10 @@ final class MachineBlockEntityFactories {
                 throw new IllegalStateException("Missing block entity registration for " + holder.getId());
             }
         }
+        for (var holder : ExternalPortRegistrationRegistry.registeredBlocks()) {
+            if (!holder.get().hasEntityBinding()) {
+                throw new IllegalStateException("Missing shared port entity registration for external block " + holder.getId());
+            }
+        }
     }
 }

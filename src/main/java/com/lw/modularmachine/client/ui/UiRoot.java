@@ -1,6 +1,7 @@
 package com.lw.modularmachine.client.ui;
 
 import com.lw.modularmachine.api.client.gui.DraggablePanel;
+import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
 import com.lw.modularmachine.menu.module.UiBindingSource;
 
 import net.minecraft.client.gui.Font;
@@ -11,6 +12,7 @@ import net.minecraft.client.renderer.Rect2i;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -36,9 +38,11 @@ public final class UiRoot {
     private final UiBindingSource bindings;
     private final Actions actions;
     private final List<Supplier<ScreenRectangle>> extra = new ArrayList<>();
+    private final List<ScreenRectangle> frameExtra = new ArrayList<>();
     private final Map<Integer, UiElement> captured = new HashMap<>();
     private UiElement focus;
     private List<Placement> frame;
+    private long frameId;
 
     public UiRoot(AbsoluteLayer tree, UiBindingSource bindings, Actions actions) {
         this.tree = tree;
@@ -50,6 +54,19 @@ public final class UiRoot {
         extra.add(area);
     }
 
+    /** Adds a rectangle expressed relative to this screen's window. */
+    public void excludeLocal(int x, int y, int width, int height) {
+        if (frameExtra.size() >= 128 || width <= 0 || height <= 0 || width > 4096 || height > 4096) {
+            return;
+        }
+        UiBounds origin = tree.bounds();
+        frameExtra.add(new ScreenRectangle(origin.x() + x, origin.y() + y, width, height));
+    }
+
+    public UiBounds windowBounds() {
+        return tree.bounds();
+    }
+
     public void exclude(DraggablePanel panel) {
         exclude(panel::bounds);
     }
@@ -59,7 +76,9 @@ public final class UiRoot {
         for (var p : layout()) {
             if (p.element().floating()) {
                 UiBounds area = p.clip() == null ? p.bounds() : p.bounds().intersect(p.clip());
-                result.add(new Rect2i(area.x(), area.y(), area.width(), area.height()));
+                if (area.width() > 0 && area.height() > 0) {
+                    result.add(new Rect2i(area.x(), area.y(), area.width(), area.height()));
+                }
             }
         }
         for (var supplier : extra) {
@@ -68,12 +87,25 @@ public final class UiRoot {
                 result.add(new Rect2i(area.left(), area.top(), area.width(), area.height()));
             }
         }
+        for (var area : frameExtra) {
+            result.add(new Rect2i(area.left(), area.top(), area.width(), area.height()));
+        }
         return List.copyOf(result);
+    }
+
+    public boolean covers(double x, double y) {
+        return exclusionAreas().stream().anyMatch(area -> x >= area.getX() && y >= area.getY() && x < area.getX() + area.getWidth() && y < area.getY() + area.getHeight());
     }
 
     /** Resolve visibility and geometry once for all four hooks, then release the frame on exit. */
     public void beginFrame() {
+        frameId++;
+        frameExtra.clear();
         frame = layout();
+    }
+
+    public long frameId() {
+        return frameId;
     }
 
     public void endFrame() {
@@ -117,6 +149,19 @@ public final class UiRoot {
         }
     }
 
+    public Map<Integer, Position> slotPositions() {
+        var slots = new LinkedHashMap<Integer, Position>();
+        var bounds = tree.bounds();
+        for (var placement : layout()) {
+            if (placement.element() instanceof ItemSlotGridElement grid) {
+                var visible = placement.clip() == null ? placement.bounds() : placement.bounds().intersect(placement.clip());
+                visible.move(-bounds.x(), -bounds.y()).requireInside(bounds.width(), bounds.height());
+                grid.positions(placement, bounds.x(), bounds.y(), slots);
+            }
+        }
+        return slots;
+    }
+
     public void visit(UiLayer layer, Consumer<Placement> draw) {
         for (var placement : layout()) {
             if (placement.element().layer() == layer) {
@@ -126,7 +171,15 @@ public final class UiRoot {
     }
 
     public void render(UiLayer layer, GuiGraphics graphics, Font font, int x, int y, long tick, float partialTick) {
-        visit(layer, p -> UiRenderContext.draw(p, graphics, font, x, y, tick, partialTick, bindings, actions));
+        var modal = layer == UiLayer.OVERLAY ? topModal(layout().reversed()) : null;
+        visit(layer, p -> {
+            boolean interactive = inScope(p.element(), modal);
+            UiRenderContext.draw(this, p, graphics, font, interactive ? x : -10000, interactive ? y : -10000, tick, partialTick, bindings, actions);
+        });
+    }
+
+    private static UiElement topModal(List<Placement> stack) {
+        return stack.stream().map(Placement::element).filter(UiElement::modal).findFirst().orElse(null);
     }
 
     public boolean modal() {
@@ -162,7 +215,10 @@ public final class UiRoot {
     public boolean dispatch(UiEvent event) {
         var stack = layout().reversed();
         // A modal container owns input for its subtree, even across different paint layers.
-        var modal = stack.stream().map(Placement::element).filter(UiElement::modal).findFirst().orElse(null);
+        var modal = topModal(stack);
+        if (event.kind() == UiEvent.Kind.PRESS) {
+            captured.remove(event.code());
+        }
         var capture = switch (event.kind()) {
             case DRAG -> captured.get(event.code());
             case RELEASE -> captured.remove(event.code());
@@ -182,7 +238,8 @@ public final class UiRoot {
             } else {
                 target = capture != null ? capture == element : placement.hit(event);
             }
-            if (target && deliver(placement, event, capture != null || element.floating())) {
+            boolean block = element.floating() && (event.kind() == UiEvent.Kind.PRESS || event.kind() == UiEvent.Kind.SCROLL);
+            if (target && deliver(placement, event, capture != null || block)) {
                 return true;
             }
         }

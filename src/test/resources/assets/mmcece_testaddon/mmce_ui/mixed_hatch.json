@@ -1,0 +1,27 @@
+{
+  "window": {"width": 220, "height": 200},
+  "style": {
+    "slot": {"texture":"mmcece:textures/gui/button_2.png","u":0,"v":0,"width":20,"height":22,"texture_width":20,"texture_height":22},
+    "scroll_background": {"texture":"mmcece:textures/gui/button_2.png","u":0,"v":0,"width":20,"height":22,"texture_width":20,"texture_height":22,"border":3},
+    "button": {"texture":"mmcece:textures/gui/button.png","u":0,"v":0,"width":200,"height":20,"texture_width":200,"texture_height":20,"border":2}
+  },
+  "rules": [
+    {"id": "items", "x": 12, "y": 10, "width": 144, "height": 76, "columns": 6},
+    {"id": "water", "x": 167, "y": 12, "width": 22, "height": 72},
+    {"id": "player.inventory", "x": 20, "y": 112, "width": 162, "height": 54},
+    {"id": "player.hotbar", "x": 32, "y": 174, "width": 162, "height": 18}
+  ],
+  "elements": [
+    {"kind":"nine_slice","id":"plate","layer":"BACKGROUND","x":6,"y":86,"width":168,"height":24,
+      "source":{"texture":"mmcece:textures/gui/button.png","u":0,"v":0,"width":200,"height":20,"texture_width":200,"texture_height":20,"border":{"left":2,"top":3,"right":2,"bottom":3}}},
+    {"kind":"progress","id":"amount","layer":"FOREGROUND","binding":"gauge_water.ratio","direction":"BOTTOM_TO_TOP","x":194,"y":12,"width":12,"height":72,
+      "empty":{"texture":"mmcece:textures/gui/button_2.png","u":0,"v":0,"width":10,"height":22,"texture_width":20,"texture_height":22},
+      "fill":{"texture":"mmcece:textures/gui/button_2.png","u":10,"v":0,"width":10,"height":22,"texture_width":20,"texture_height":22}},
+    {"kind":"texture","id":"indicator","layer":"FOREGROUND","x":194,"y":90,"width":10,"height":10,
+      "texture":"mmcece:textures/gui/button_2.png","u":0,"v":0,"texture_width":20,"texture_height":22,"frames":{"count":2,"step_u":10,"binding":"gauge_water.ratio"},
+      "visible_when":{"op":"all","conditions":[{"key":"gauge_water.capacity","op":"gt","value":0},{"key":"io_items.editable","op":"eq","value":true}]}},
+    {"kind": "button", "id": "group", "action": "group_items.open", "text": "Group", "layer": "FOREGROUND", "x": 12, "y": 90, "width": 48, "height": 16},
+    {"kind": "button", "id": "fluid", "action": "gauge_water.activate", "text": "Fill", "layer": "FOREGROUND", "x": 65, "y": 90, "width": 48, "height": 16},
+    {"kind": "button", "id": "north", "action": "io_items.north", "text": "North", "layer": "FOREGROUND", "x": 120, "y": 90, "width": 48, "height": 16}
+  ]
+}

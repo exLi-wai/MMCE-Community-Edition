@@ -39,21 +39,24 @@ public final class NetworkPortGhostIngredientHandler implements IGhostIngredient
         if (status == null || !screen.canAcceptGhosts()) {
             return List.of();
         }
-        var targets = new ArrayList<Target<I>>(9);
-        for (int index = 0; index < 9; index++) {
+        int count = status.snapshot().rows().size();
+        var targets = new ArrayList<Target<I>>(count);
+        for (int index = 0; index < count; index++) {
             int slot = index;
-            var area = screen.ghostArea(slot);
-            var captured = new Rect2i(area.getX(), area.getY(), area.getWidth(), area.getHeight());
             targets.add(new Target<>() {
+
+                private Rect2i advertised = screen.ghostArea(slot);
 
                 @Override
                 public Rect2i getArea() {
-                    return new Rect2i(captured.getX(), captured.getY(), captured.getWidth(), captured.getHeight());
+                    // JEI can retain a target across a resize or resource reload.
+                    advertised = screen.canAcceptGhosts() ? screen.ghostArea(slot) : new Rect2i(0, 0, 0, 0);
+                    return new Rect2i(advertised.getX(), advertised.getY(), advertised.getWidth(), advertised.getHeight());
                 }
 
                 @Override
                 public void accept(I dropped) {
-                    if (!screen.canAcceptGhosts() || !sameArea(captured, screen.ghostArea(slot))) {
+                    if (!screen.canAcceptGhosts() || !sameArea(advertised, screen.ghostArea(slot))) {
                         return;
                     }
                     convert(screen.getMenu().port().resources().kind().resource(), ingredient.getType(), dropped).ifPresent(

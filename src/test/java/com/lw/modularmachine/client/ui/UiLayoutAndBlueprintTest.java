@@ -2,15 +2,18 @@ package com.lw.modularmachine.client.ui;
 
 import com.lw.modularmachine.machine.component.HatchTier;
 import com.lw.modularmachine.machine.component.PortBuilder;
+import com.lw.modularmachine.machine.component.PortDefinition;
+import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.SlotSemantic;
 import com.lw.modularmachine.menu.module.UiBindingPredicate;
 import com.lw.modularmachine.menu.module.UiBindingSource;
 import com.lw.modularmachine.menu.module.UiBindingValue;
-import com.lw.modularmachine.menu.port.MachinePortMenu;
 import com.lw.modularmachine.menu.port.PortItemSlots;
 import com.lw.modularmachine.menu.port.PortMenuModules;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
+
+import net.minecraft.resources.ResourceLocation;
 
 import org.junit.jupiter.api.Test;
 
@@ -23,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class UiLayoutAndBlueprintTest {
 
+    private static final ResourceLocation ID = ResourceLocation.parse("mmcece_testaddon:dual");
     private static final PortBuilder ITEMS = PortBuilder.create("dual").itemInput("items", HatchTier.ITEMS.get(1));
     private static final UiBounds PANEL = new UiBounds(0, 0, 176, 166);
 
@@ -86,19 +90,44 @@ class UiLayoutAndBlueprintTest {
         assertTrue(root.exclusionAreas().isEmpty());
     }
 
+    private static PortUiAutoAssembler.Screen assemble(PortUiAutoAssembler assembler, PortDefinition definition, SlotPlan plan, UiBindingSource bindings, UiRoot.Actions send) {
+        var segments = new java.util.LinkedHashMap<String, SlotPlan.Segment>();
+        var slots = plan.segments().iterator();
+        for (var channel : definition.channels()) {
+            if (channel.spec().kind().resource() == com.lw.modularmachine.api.component.ResourceType.ITEM) {
+                segments.put(channel.id(), slots.next());
+            }
+        }
+        var actions = definition.hasSingleChannel() ? PortUiActions.single(definition, null, null, null, () -> false, face -> fail()) : PortUiActions.combined(
+                definition, PortMenuModules.descriptors(definition), bindings, send, () -> true, () -> true);
+        var host = new PortUiAutoAssembler.Host(ID, definition, plan, segments, bindings, actions);
+        return assembler.assemble(host, 176, 166, screen -> {});
+    }
+
+    private static PortUiAutoAssembler.Screen assemble(PortUiAutoAssembler assembler, PortDefinition definition, SlotPlan plan, UiBindingSource bindings) {
+        return assemble(assembler, definition, plan, bindings, (index, id, payload) -> fail());
+    }
+
+    private static Map<Integer, Position> machine(PortUiAutoAssembler.Screen screen) {
+        var slots = screen.positions();
+        slots.keySet().removeIf(index -> screen.plan().segment(index).semantic() == SlotSemantic.PLAYER_INVENTORY || screen.plan().segment(index).semantic() == SlotSemantic.PLAYER_HOTBAR);
+        return slots;
+    }
+
     @Test
     void classicMixedAndDuplexLayoutsResolveTheCorrectSegments() {
         var assembler = new PortUiAutoAssembler();
         var plan = SlotPlan.itemPort(4, 4, true);
-        var single = assembler.assemble(ITEMS.build(), List.of(), plan, UiBindingSource.EMPTY);
+        var single = assemble(assembler, ITEMS.build(), plan, UiBindingSource.EMPTY);
         assertNull(single.tabs());
-        assertEquals(new MachinePortMenu.Position(70, 18), single.positions().get(0));
-        assertEquals(new MachinePortMenu.Position(88, 36), single.positions().get(3));
+        assertEquals(new Position(70, 18), single.positions().get(0));
+        assertEquals(new Position(88, 36), single.positions().get(3));
         var mixed = ITEMS.fluidInput("water", HatchTier.FLUIDS.getFirst()).build();
         var events = new ArrayList<Integer>();
         var modules = PortMenuModules.descriptors(mixed);
-        var screen = assembler.assemble(mixed, modules, plan, UiBindingSource.EMPTY, (index, id, data) -> events.add(index), 0, 0, null);
-        assertEquals(4, screen.positions().size());
+        var readings = UiBindingSource.snapshot(Map.of("gauge_water.capacity", new UiBindingValue.LongValue(100), "group_water.value", new UiBindingValue.LongValue(3)));
+        var screen = assemble(assembler, mixed, plan, readings, (index, id, data) -> events.add(index));
+        assertEquals(4, machine(screen).size());
         assertEquals(2, screen.root().exclusionAreas().size());
         assertTrue(screen.root().dispatch(press(150, 34)));
         assertEquals("gauge_water", modules.get(events.getFirst()).instanceId());
@@ -106,10 +135,10 @@ class UiLayoutAndBlueprintTest {
         assertEquals("group_water", modules.get(events.getLast()).instanceId());
         var duplex = ITEMS.itemOutput("out", HatchTier.ITEMS.getFirst()).build();
         var slots = PortItemSlots.create(duplex, Map.of("items", new PortItemSlots.Size(4, 4), "out", new PortItemSlots.Size(1, 0)));
-        var both = assembler.assemble(duplex, PortMenuModules.descriptors(duplex), slots.plan(), UiBindingSource.EMPTY);
-        assertEquals(4, both.positions().size());
+        var both = assemble(assembler, duplex, slots.plan(), UiBindingSource.EMPTY);
+        assertEquals(4, machine(both).size());
         assertTrue(both.root().dispatch(press(140, 9)));
-        assertEquals(List.of(4), List.copyOf(both.positions().keySet()));
+        assertEquals(List.of(4), List.copyOf(machine(both).keySet()));
         assertFalse(both.plan().writable(4));
         assertEquals(SlotSemantic.OUTPUT, both.plan().segment(4).semantic());
     }
@@ -121,25 +150,23 @@ class UiLayoutAndBlueprintTest {
         var slots = PortItemSlots.create(duplex, Map.of("items", new PortItemSlots.Size(4, 4), "out", new PortItemSlots.Size(1, 0)));
         var count = new AtomicInteger();
         var blueprint = new UiBlueprint(Map.of("out", new UiBlueprint.Rule(new UiBounds(16, 3, 18, 18), -1, UiBindingPredicate.flag("show"))), null, panel -> count.incrementAndGet()).nineSlice(GuiTextures.LEGACY_BUTTON);
-        assembler.register("dual", blueprint);
-        var modules = PortMenuModules.descriptors(duplex);
-        assertTrue(assembler.assemble(duplex, modules, slots.plan(), UiBindingSource.EMPTY).positions().isEmpty());
-        var screen = assembler.assemble(duplex, modules, slots.plan(), UiBindingSource.snapshot(Map.of("show", new UiBindingValue.BooleanValue(true))));
+        assembler.register(ID, blueprint);
+        assertTrue(machine(assemble(assembler, duplex, slots.plan(), UiBindingSource.EMPTY)).isEmpty());
+        var screen = assemble(assembler, duplex, slots.plan(), UiBindingSource.snapshot(Map.of("show", new UiBindingValue.BooleanValue(true))));
         assertSame(slots.plan(), screen.plan());
-        assertEquals(Map.of(4, new MachinePortMenu.Position(23, 25)), screen.positions());
+        assertEquals(Map.of(4, new Position(23, 25)), machine(screen));
         assertInstanceOf(NineSliceElement.class, screen.panel().children().getFirst());
         assertEquals(2, count.get());
-        assembler.register(duplex, UiBlueprint.DEFAULT);
-        assertSame(UiBlueprint.DEFAULT, assembler.blueprint(duplex));
-        assertSame(blueprint, assembler.blueprint(ITEMS.build()));
+        assembler.register(ResourceLocation.parse("other:dual"), UiBlueprint.DEFAULT);
+        assertInstanceOf(NineSliceElement.class, assemble(assembler, duplex, slots.plan(), UiBindingSource.EMPTY).panel().children().getFirst());
     }
 
     @Test
     void wheelAndCapturedThumbUpdateVisibleSlotsWithoutChangingNumbers() {
         var mixed = ITEMS.fluidInput("water", HatchTier.FLUIDS.getFirst()).build();
-        var screen = new PortUiAutoAssembler().assemble(mixed, PortMenuModules.descriptors(mixed), SlotPlan.itemPort(70, 68, true), UiBindingSource.EMPTY);
+        var screen = assemble(new PortUiAutoAssembler(), mixed, SlotPlan.itemPort(70, 68, true), UiBindingSource.EMPTY);
         var root = screen.root();
-        assertEquals(28, screen.positions().size());
+        assertEquals(28, machine(screen).size());
         var pos = screen.positions().get(0);
         assertTrue(root.dispatch(UiEvent.mouse(UiEvent.Kind.SCROLL, 10, 12, 0, 0, -1)));
         assertEquals(pos, screen.positions().get(7));

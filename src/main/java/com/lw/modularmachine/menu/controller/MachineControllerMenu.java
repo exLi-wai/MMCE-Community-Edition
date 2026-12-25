@@ -9,12 +9,15 @@ import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class MachineControllerMenu extends ControllerBlueprintMenu {
+
+    public static final ResourceLocation DEFAULT_TEMPLATE = ResourceLocation.fromNamespaceAndPath("mmcece", "machine_controller");
 
     private final MachineControllerBlockEntity controller;
     private final Player viewer;
@@ -39,7 +42,7 @@ public final class MachineControllerMenu extends ControllerBlueprintMenu {
     }
 
     public MachineControllerMenu(int id, Inventory inventory, MachineControllerBlockEntity controller) {
-        super(MachineRegistries.CONTROLLER_MENU.get(), id, inventory, controller.blueprintInventory(), 8, 151);
+        super(MachineRegistries.CONTROLLER_MENU.get(), id, inventory, controller.blueprintInventory(), 8, 151, ControllerMenu.blockId(controller));
         this.controller = controller;
         this.viewer = inventory.player;
     }

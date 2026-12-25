@@ -1,12 +1,16 @@
 package com.lw.modularmachine.menu.port;
 
+import com.lw.modularmachine.menu.AuxiliaryMenu;
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventoryMenu;
+import com.lw.modularmachine.menu.PlayerInventorySlots;
+import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.network.port.GroupInputPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
@@ -16,8 +20,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.UUID;
 
 /** Server-owned group configuration; editing never moves inventory contents. */
-public final class GroupInputMenu extends PlayerInventoryMenu {
+public final class GroupInputMenu extends PlayerInventoryMenu implements AuxiliaryMenu {
 
+    public static final ResourceLocation DEFAULT_TEMPLATE = ResourceLocation.fromNamespaceAndPath("mmcece", "group_input");
     public static final int OPEN_BUTTON = 100;
 
     private record Target(PortMenuHost port, String id) {}
@@ -77,6 +82,17 @@ public final class GroupInputMenu extends PlayerInventoryMenu {
 
     public PortMenuHost port() {
         return port;
+    }
+
+    @Override
+    public ResourceLocation templateId() {
+        // The source block's own template describes its port, not this secondary window.
+        return DEFAULT_TEMPLATE;
+    }
+
+    @Override
+    public SlotPlan slotPlan() {
+        return PlayerInventorySlots.PLAYER_ONLY;
     }
 
     public GroupInputPayloads.Status status() {

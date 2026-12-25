@@ -4,9 +4,15 @@ import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.client.preview.model.ClientMachineCatalog;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout;
 import com.lw.modularmachine.client.screen.controller.FactoryControllerScreen;
+import com.lw.modularmachine.client.screen.controller.MachineControllerScreen;
+import com.lw.modularmachine.client.screen.controller.ParallelControllerScreen;
 import com.lw.modularmachine.client.screen.network.NetworkPortScreen;
+import com.lw.modularmachine.client.screen.network.PatternProviderScreen;
+import com.lw.modularmachine.client.screen.port.GroupInputScreen;
+import com.lw.modularmachine.client.screen.port.LegacyHatchScreen;
 import com.lw.modularmachine.client.screen.port.MachinePortScreen;
 import com.lw.modularmachine.client.screen.port.MachineResourceScreen;
+import com.lw.modularmachine.client.screen.upgrade.UpgradeBusScreen;
 import com.lw.modularmachine.integration.emi.recipe.EmiPreviewInput;
 import com.lw.modularmachine.integration.emi.recipe.MachineEmiCategory;
 import com.lw.modularmachine.integration.emi.recipe.MachineEmiItemRecipe;
@@ -50,14 +56,15 @@ public final class MachineEmiPlugin implements EmiPlugin {
     public void register(EmiRegistry registry) {
         EmiPreviewInput.register();
         registry.addExclusionArea(MachinePortScreen.class, (screen, add) -> addAreas(screen.autoIoExclusionAreas(), add));
-        registry
-                .addExclusionArea(MachineResourceScreen.class, (screen, add) -> addAreas(screen.autoIoExclusionAreas(), add));
-        registry.addExclusionArea(FactoryControllerScreen.class, (screen, add) -> {
-            var editor = screen.threadEditorBounds();
-            if (editor != null) {
-                add.accept(new Bounds(editor.left(), editor.top(), editor.width(), editor.height()));
-            }
-        });
+        registry.addExclusionArea(MachineResourceScreen.class, (screen, add) -> addAreas(screen.autoIoExclusionAreas(), add));
+        registry.addExclusionArea(MachineControllerScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
+        registry.addExclusionArea(FactoryControllerScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
+        registry.addExclusionArea(ParallelControllerScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
+        registry.addExclusionArea(UpgradeBusScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
+        registry.addExclusionArea(GroupInputScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
+        registry.addExclusionArea(LegacyHatchScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
+        registry.addExclusionArea(NetworkPortScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
+        registry.addExclusionArea(PatternProviderScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
         if (Mods.AE2.isLoaded()) {
             registry.addDragDropHandler(NetworkPortScreen.class, NetworkPortEmiDragDropHandler.INSTANCE);
             registry.addRecipeHandler(MachineRegistries.NETWORK_PORT_MENU.get(), new NetworkPortEmiRecipeHandler());

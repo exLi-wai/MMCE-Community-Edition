@@ -1,6 +1,7 @@
 package com.lw.modularmachine.menu.module;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @FunctionalInterface
 public interface UiBindingPredicate {
@@ -16,19 +17,53 @@ public interface UiBindingPredicate {
 
     boolean test(UiBindingSource source);
 
-    static UiBindingPredicate exists(String key) {
-        return source -> source.get(key) != UiBindingValue.EMPTY;
+    // Keep indeterminate values through negation. Only a proven match may show a control.
+    enum Result {
+
+        YES,
+        NO,
+        UNKNOWN;
+
+        static Result of(boolean matches) {
+            return matches ? YES : NO;
+        }
     }
 
-    static UiBindingPredicate equal(String key, UiBindingValue expected) {
-        return source -> expected.equals(source.get(key));
+    @FunctionalInterface
+    interface Condition extends UiBindingPredicate {
+
+        Result evaluate(UiBindingSource source);
+
+        @Override
+        default boolean test(UiBindingSource source) {
+            return evaluate(source) == Result.YES;
+        }
     }
 
-    static UiBindingPredicate flag(String key) {
+    static Condition exists(String key) {
+        return source -> source.get(key) == UiBindingValue.EMPTY ? Result.UNKNOWN : Result.YES;
+    }
+
+    static Condition equal(String key, UiBindingValue expected) {
+        var target = numeric(expected);
+        return source -> {
+            var value = source.get(key);
+            if (target != null) {
+                var current = numeric(value);
+                return current == null ? Result.UNKNOWN : Result.of(current.compareTo(target) == 0);
+            }
+            if (value == UiBindingValue.EMPTY || !expected.getClass().isInstance(value)) {
+                return Result.UNKNOWN;
+            }
+            return Result.of(expected.equals(value));
+        };
+    }
+
+    static Condition flag(String key) {
         return equal(key, new UiBindingValue.BooleanValue(true));
     }
 
-    static UiBindingPredicate compare(String key, Comparison operator, UiBindingValue threshold) {
+    static Condition compare(String key, Comparison operator, UiBindingValue threshold) {
         BigDecimal target = numeric(threshold);
         if (target == null) {
             throw new IllegalArgumentException("Expected a numeric threshold");
@@ -36,15 +71,45 @@ public interface UiBindingPredicate {
         return source -> {
             BigDecimal current = numeric(source.get(key));
             if (current == null) {
-                return false;
+                return Result.UNKNOWN;
             }
             int order = current.compareTo(target);
-            return switch (operator) {
+            return Result.of(switch (operator) {
                 case LT -> order < 0;
                 case LE -> order <= 0;
                 case GT -> order > 0;
                 case GE -> order >= 0;
-            };
+            });
+        };
+    }
+
+    static Condition not(Condition child) {
+        return source -> switch (child.evaluate(source)) {
+            case YES -> Result.NO;
+            case NO -> Result.YES;
+            case UNKNOWN -> Result.UNKNOWN;
+        };
+    }
+
+    static Condition all(List<Condition> children) {
+        return group(List.copyOf(children), Result.NO, Result.YES);
+    }
+
+    static Condition any(List<Condition> children) {
+        return group(List.copyOf(children), Result.YES, Result.NO);
+    }
+
+    private static Condition group(List<Condition> children, Result decisive, Result otherwise) {
+        return source -> {
+            boolean unknown = children.isEmpty();
+            for (var child : children) {
+                var result = child.evaluate(source);
+                if (result == decisive) {
+                    return decisive;
+                }
+                unknown |= result == Result.UNKNOWN;
+            }
+            return unknown ? Result.UNKNOWN : otherwise;
         };
     }
 

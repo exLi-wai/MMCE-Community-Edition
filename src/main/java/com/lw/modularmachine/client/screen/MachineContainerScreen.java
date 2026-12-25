@@ -1,20 +1,24 @@
 package com.lw.modularmachine.client.screen;
 
+import com.lw.modularmachine.client.ui.UiBounds;
 import com.lw.modularmachine.client.ui.UiEvent;
 import com.lw.modularmachine.client.ui.UiLayer;
 import com.lw.modularmachine.client.ui.UiRoot;
+import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
 import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
+import java.util.List;
+
 /**
- * Internal legacy inventory panels backed by a 256-pixel atlas and vanilla slot
- * tooltips.
+ * Shared vanilla slot rendering, template reloads and layered client input for machine containers.
  */
 public abstract class MachineContainerScreen<M extends AbstractContainerMenu> extends AbstractContainerScreen<M> {
 
@@ -23,6 +27,14 @@ public abstract class MachineContainerScreen<M extends AbstractContainerMenu> ex
     protected final ResourceLocation background;
     protected UiRoot uiRoot;
     private float uiPartialTick;
+    private long uiGeneration;
+    private boolean rebuilding;
+    private int pressedButtons, handledButtons, cancelledButtons;
+
+    protected MachineContainerScreen(M menu, Inventory inventory, Component title) {
+        super(menu, inventory, title);
+        this.background = null;
+    }
 
     protected MachineContainerScreen(M menu, Inventory inventory, Component title, ResourceLocation background, int height) {
         super(menu, inventory, title);
@@ -31,8 +43,48 @@ public abstract class MachineContainerScreen<M extends AbstractContainerMenu> ex
         imageHeight = height;
     }
 
+    protected final void installUi(UiRoot root, UiBounds bounds, long generation) {
+        if (uiRoot != null) {
+            uiRoot.clearFocus();
+        }
+        cancelledButtons |= pressedButtons;
+        pressedButtons = handledButtons = 0;
+        cancelSlotGesture();
+        uiRoot = root;
+        uiGeneration = generation;
+        imageWidth = bounds.width();
+        imageHeight = bounds.height();
+    }
+
+    protected final void cancelSlotGesture() {
+        hoveredSlot = null;
+        clearDraggingState();
+        isQuickCrafting = false;
+        quickCraftSlots.clear();
+        setDragging(false);
+    }
+
+    protected final void refreshLayout() {
+        if (uiRoot == null || rebuilding || uiGeneration == UiTemplateLoader.INSTANCE.generation()) {
+            return;
+        }
+        rebuilding = true;
+        try {
+            rebuildWidgets();
+        } finally {
+            rebuilding = false;
+        }
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        refreshLayout();
+    }
+
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        refreshLayout();
         if (uiRoot == null) {
             super.render(graphics, mouseX, mouseY, partialTick);
             renderTooltip(graphics, mouseX, mouseY);
@@ -42,6 +94,7 @@ public abstract class MachineContainerScreen<M extends AbstractContainerMenu> ex
         var root = uiRoot;
         root.beginFrame();
         try {
+            syncUiSlots();
             boolean modal = root.modal();
             super.render(graphics, modal ? -1000 : mouseX, modal ? -1000 : mouseY, partialTick);
             if (!modal) {
@@ -51,6 +104,32 @@ public abstract class MachineContainerScreen<M extends AbstractContainerMenu> ex
         } finally {
             root.endFrame();
         }
+    }
+
+    protected void syncUiSlots() {}
+
+    /** Areas occupied by floating UI elements for JEI and EMI overlays. */
+    public List<Rect2i> uiExclusionAreas() {
+        refreshLayout();
+        return uiRoot == null ? List.of() : uiRoot.exclusionAreas();
+    }
+
+    private boolean dispatch(UiEvent event) {
+        refreshLayout();
+        if (uiRoot == null) {
+            return false;
+        }
+        syncUiSlots();
+        if (!uiRoot.dispatch(event)) {
+            return false;
+        }
+        syncUiSlots();
+        return true;
+    }
+
+    @Override
+    protected boolean hasClickedOutside(double x, double y, int left, int top, int button) {
+        return super.hasClickedOutside(x, y, left, top, button) && (uiRoot == null || !uiRoot.covers(x, y));
     }
 
     private void drawLayer(UiLayer layer, GuiGraphics graphics, int x, int y) {
@@ -88,37 +167,55 @@ public abstract class MachineContainerScreen<M extends AbstractContainerMenu> ex
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
-        return uiRoot != null && uiRoot.dispatch(UiEvent.mouse(UiEvent.Kind.PRESS, x, y, button, 0, 0)) || super.mouseClicked(x, y, button);
+        refreshLayout();
+        int bit = 1 << button;
+        pressedButtons |= bit;
+        cancelledButtons &= ~bit;
+        handledButtons &= ~bit;
+        if (dispatch(UiEvent.mouse(UiEvent.Kind.PRESS, x, y, button, 0, 0))) {
+            handledButtons |= bit;
+            return true;
+        }
+        return super.mouseClicked(x, y, button);
     }
 
     @Override
     public boolean mouseReleased(double x, double y, int button) {
-        return uiRoot != null && uiRoot.dispatch(UiEvent.mouse(UiEvent.Kind.RELEASE, x, y, button, 0, 0)) || super.mouseReleased(x, y, button);
+        refreshLayout();
+        int bit = 1 << button;
+        boolean cancelled = (cancelledButtons & bit) != 0;
+        boolean handled = (handledButtons & bit) != 0;
+        pressedButtons &= ~bit;
+        handledButtons &= ~bit;
+        cancelledButtons &= ~bit;
+        return cancelled || dispatch(UiEvent.mouse(UiEvent.Kind.RELEASE, x, y, button, 0, 0)) || handled || super.mouseReleased(x, y, button);
     }
 
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
-        return uiRoot != null && uiRoot.dispatch(UiEvent.mouse(UiEvent.Kind.DRAG, x, y, button, dx, dy)) || super.mouseDragged(x, y, button, dx, dy);
+        refreshLayout();
+        int bit = 1 << button;
+        return (cancelledButtons & bit) != 0 || dispatch(UiEvent.mouse(UiEvent.Kind.DRAG, x, y, button, dx, dy)) || (handledButtons & bit) != 0 || super.mouseDragged(x, y, button, dx, dy);
     }
 
     @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        return uiRoot != null && uiRoot.dispatch(UiEvent.mouse(UiEvent.Kind.SCROLL, x, y, 0, dx, dy)) || super.mouseScrolled(x, y, dx, dy);
+        return dispatch(UiEvent.mouse(UiEvent.Kind.SCROLL, x, y, 0, dx, dy)) || super.mouseScrolled(x, y, dx, dy);
     }
 
     @Override
     public boolean keyPressed(int key, int scanCode, int modifiers) {
-        return uiRoot != null && uiRoot.dispatch(UiEvent.key(UiEvent.Kind.KEY_PRESS, key, scanCode, modifiers)) || super.keyPressed(key, scanCode, modifiers);
+        return dispatch(UiEvent.key(UiEvent.Kind.KEY_PRESS, key, scanCode, modifiers)) || super.keyPressed(key, scanCode, modifiers);
     }
 
     @Override
     public boolean keyReleased(int key, int scanCode, int modifiers) {
-        return uiRoot != null && uiRoot.dispatch(UiEvent.key(UiEvent.Kind.KEY_RELEASE, key, scanCode, modifiers)) || super.keyReleased(key, scanCode, modifiers);
+        return dispatch(UiEvent.key(UiEvent.Kind.KEY_RELEASE, key, scanCode, modifiers)) || super.keyReleased(key, scanCode, modifiers);
     }
 
     @Override
     public boolean charTyped(char c, int modifiers) {
-        return uiRoot != null && uiRoot.dispatch(UiEvent.key(UiEvent.Kind.CHAR, c, 0, modifiers)) || super.charTyped(c, modifiers);
+        return dispatch(UiEvent.key(UiEvent.Kind.CHAR, c, 0, modifiers)) || super.charTyped(c, modifiers);
     }
 
     @Override

@@ -19,6 +19,13 @@ public record UiBounds(int x, int y, int width, int height) {
         return mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height;
     }
 
+    public UiBounds requireInside(int parentWidth, int parentHeight) {
+        if (x < 0 || y < 0 || width <= 0 || height <= 0 || x > parentWidth - width || y > parentHeight - height) {
+            throw new IllegalArgumentException("UI bounds outside parent: " + this);
+        }
+        return this;
+    }
+
     public UiBounds intersect(UiBounds other) {
         int left = Math.max(x, other.x);
         int top = Math.max(y, other.y);

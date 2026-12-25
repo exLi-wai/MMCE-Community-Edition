@@ -28,6 +28,8 @@ import java.util.UUID;
 
 public final class FactoryControllerMenu extends ControllerBlueprintMenu implements MenuModuleNetwork.Host {
 
+    public static final ResourceLocation DEFAULT_TEMPLATE = ResourceLocation.fromNamespaceAndPath("mmcece", "factory_controller");
+
     private final FactoryControllerBlockEntity factory;
     private static final int OPENING_VERSION = 1;
     private final UUID session;
@@ -60,7 +62,7 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu impleme
     }
 
     private FactoryControllerMenu(int id, Inventory inventory, UUID session, FactoryControllerBlockEntity factory) {
-        super(MachineRegistries.FACTORY_CONTROLLER_MENU.get(), id, inventory, factory.blueprintInventory(), 112, 255);
+        super(MachineRegistries.FACTORY_CONTROLLER_MENU.get(), id, inventory, factory.blueprintInventory(), 112, 255, ControllerMenu.blockId(factory));
         this.factory = factory;
         this.session = session;
         this.viewer = inventory.player;

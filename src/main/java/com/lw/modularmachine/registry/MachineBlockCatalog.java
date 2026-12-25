@@ -73,6 +73,10 @@ public final class MachineBlockCatalog {
         }
     }
 
+    void addExternalPort(Block block, ResourceLocation id) {
+        add(block, id, BlockPresentation.COMPONENT);
+    }
+
     Map<Block, ResourceLocation> casingModels() {
         return Collections.unmodifiableMap(casingModels);
     }

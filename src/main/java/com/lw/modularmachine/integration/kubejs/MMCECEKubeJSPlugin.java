@@ -1,5 +1,6 @@
 package com.lw.modularmachine.integration.kubejs;
 
+import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiRegistration;
 import com.lw.modularmachine.integration.kubejs.lifecycle.KubeJSRecipeLifecycleRegistration;
 import com.lw.modularmachine.integration.kubejs.machine.KubeJSMachineRegistration;
 import com.lw.modularmachine.integration.kubejs.recipe.KubeJSRecipeAdapterRegistration;
@@ -34,6 +35,7 @@ public final class MMCECEKubeJSPlugin implements KubeJSPlugin {
     public static final EventGroup RECIPE_LIFECYCLE_EVENTS = EventGroup.of("MMCECERecipeEvents");
     public static final EventGroup RECIPE_ADAPTER_EVENTS = EventGroup.of("MMCECERecipeAdapterEvents");
     public static final EventGroup MACHINE_EVENTS = EventGroup.of("MMEvents");
+    public static final EventGroup GUI_EVENTS = EventGroup.of("MMCECEGuiEvents");
     private static final EventHandler REGISTER_MACHINE_HANDLERS = MACHINE_EVENTS
             .common("register", () -> KubeJSMachineRegistration.class);
     private static final EventHandler REGISTER_HANDLERS = EVENTS
@@ -42,12 +44,15 @@ public final class MMCECEKubeJSPlugin implements KubeJSPlugin {
             .server("register", () -> KubeJSRecipeLifecycleRegistration.class);
     private static final EventHandler REGISTER_RECIPE_ADAPTERS = RECIPE_ADAPTER_EVENTS
             .server("register", () -> KubeJSRecipeAdapterRegistration.class);
+    private static final EventHandler REGISTER_GUI_EXTENSIONS = GUI_EVENTS
+            .client("register", () -> KubeJSGuiRegistration.class);
 
     private static final KubeJSScriptRegistration SCRIPT_REGISTRATION = new KubeJSScriptRegistration(
             REGISTER_MACHINE_HANDLERS,
             REGISTER_HANDLERS,
             REGISTER_RECIPE_LIFECYCLE_HANDLERS,
-            REGISTER_RECIPE_ADAPTERS);
+            REGISTER_RECIPE_ADAPTERS,
+            REGISTER_GUI_EXTENSIONS);
 
     @Override
     public void init() {
@@ -75,6 +80,7 @@ public final class MMCECEKubeJSPlugin implements KubeJSPlugin {
         registry.register(RECIPE_LIFECYCLE_EVENTS);
         registry.register(RECIPE_ADAPTER_EVENTS);
         registry.register(MACHINE_EVENTS);
+        registry.register(GUI_EVENTS);
     }
 
     @Override

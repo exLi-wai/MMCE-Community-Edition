@@ -16,6 +16,7 @@ import com.lw.modularmachine.util.minecraft.energy.EnergyDisplay;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
@@ -44,6 +45,7 @@ public final class MachinePortBlock extends MMBaseBlock<MachinePortBlockEntity> 
             ResourceType.CHEMICAL,
             MachinePortBlock::appendChemicalTooltip);
     private final PortDefinition definition;
+    private final boolean legacyAliases;
 
     public MachinePortBlock(Properties properties, PortKind kind, HatchTier tier) {
         this(properties, new PortSpec(kind, tier, false));
@@ -54,11 +56,30 @@ public final class MachinePortBlock extends MMBaseBlock<MachinePortBlockEntity> 
     }
 
     public MachinePortBlock(Properties properties, PortDefinition definition) {
+        this(properties, definition, true);
+    }
+
+    private MachinePortBlock(Properties properties, PortDefinition definition, boolean legacyAliases) {
         super(properties);
         if (definition.channels().stream().anyMatch(channel -> channel.spec().network())) {
             throw new IllegalArgumentException("Network channels require a network block");
         }
         this.definition = definition;
+        this.legacyAliases = legacyAliases;
+    }
+
+    public static MachinePortBlock external(Properties properties, PortDefinition definition) {
+        return new MachinePortBlock(properties, definition, false);
+    }
+
+    @Override
+    public boolean matchesAlias(PortKind alias) {
+        return legacyAliases && PortBlock.super.matchesAlias(alias);
+    }
+
+    @Override
+    public String selectionId(ResourceLocation blockId) {
+        return legacyAliases ? PortBlock.super.selectionId(blockId) : blockId.toString();
     }
 
     private boolean hasResource(ResourceType type) {

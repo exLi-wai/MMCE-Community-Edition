@@ -3,12 +3,18 @@ package com.lw.modularmachine.menu.network;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderState;
+import com.lw.modularmachine.menu.AuxiliaryMenu;
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
+import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
+import com.lw.modularmachine.menu.module.SlotPlan;
+import com.lw.modularmachine.menu.module.SlotSemantic;
 import com.lw.modularmachine.network.port.PatternProviderPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -21,12 +27,26 @@ import net.neoforged.neoforge.items.SlotItemHandler;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Internal authoritative physical slots and bounded per-pattern cache view. */
-public final class PatternProviderMenu extends AbstractContainerMenu {
+public final class PatternProviderMenu extends AbstractContainerMenu implements AuxiliaryMenu {
 
-    private static final int PROVIDER_SLOTS = 38;
+    public static final ResourceLocation DEFAULT_TEMPLATE = ResourceLocation.fromNamespaceAndPath("mmcece", "pattern_provider");
+    public static final int PATTERN_SLOTS = PatternProviderState.SLOT_COUNT;
+    public static final int RETURN_SLOTS = 2;
+    private static final int PROVIDER_SLOTS = PATTERN_SLOTS + RETURN_SLOTS;
+    private static final SlotPlan.Route TO_PLAYER = new SlotPlan.Route(PROVIDER_SLOTS, PROVIDER_SLOTS + 36, true);
+    private static final SlotPlan.Route TO_PROVIDER = new SlotPlan.Route(0, PROVIDER_SLOTS, false);
+    private static final SlotPlan PLAN = new SlotPlan(List.of(
+            new SlotPlan.Segment(0, PATTERN_SLOTS, SlotSemantic.FILTER, PATTERN_SLOTS, TO_PLAYER),
+            new SlotPlan.Segment(PATTERN_SLOTS, PROVIDER_SLOTS, SlotSemantic.CUSTOM, PROVIDER_SLOTS, TO_PLAYER),
+            new SlotPlan.Segment(PROVIDER_SLOTS, PROVIDER_SLOTS + 27, SlotSemantic.PLAYER_INVENTORY, PROVIDER_SLOTS + 27, TO_PROVIDER),
+            new SlotPlan.Segment(PROVIDER_SLOTS + 27, PROVIDER_SLOTS + 36, SlotSemantic.PLAYER_HOTBAR, PROVIDER_SLOTS + 36, TO_PROVIDER)));
+    private final ResourceLocation templateId;
+    private final PlayerInventorySlots.Layout layout = new PlayerInventorySlots.Layout();
     private final PatternProviderBlockEntity provider;
     private final Player viewer;
     private final UUID session = UUID.randomUUID();
@@ -47,17 +67,46 @@ public final class PatternProviderMenu extends AbstractContainerMenu {
     public PatternProviderMenu(int id, Inventory inventory, PatternProviderBlockEntity provider) {
         super(MachineRegistries.PATTERN_PROVIDER_MENU.get(), id);
         this.provider = provider;
+        templateId = BuiltInRegistries.BLOCK.getKey(provider.getBlockState().getBlock());
         viewer = inventory.player;
-        for (int slot = 0; slot < 36; slot++) {
-            addSlot(physicalSlot(provider.patternInventory(), slot, 8 + slot % 9 * 18, 28 + slot / 9 * 18));
+        for (int slot = 0; slot < PATTERN_SLOTS; slot++) {
+            addSlot(physicalSlot(slot, new Position(8 + slot % 9 * 18, 28 + slot / 9 * 18)));
         }
-        addSlot(physicalSlot(provider.independentItems(), 0, 181, 172));
-        addSlot(physicalSlot(provider.independentItems(), 1, 199, 172));
+        for (int slot = 0; slot < RETURN_SLOTS; slot++) {
+            addSlot(physicalSlot(PATTERN_SLOTS + slot, new Position(181 + slot * 18, 172)));
+        }
         PlayerInventorySlots.add(inventory, this::addSlot, 8, 114, 172);
     }
 
-    private Slot physicalSlot(IItemHandler handler, int slot, int x, int y) {
-        return new SlotItemHandler(handler, slot, x, y) {
+    @Override
+    public ResourceLocation templateId() {
+        return templateId;
+    }
+
+    @Override
+    public SlotPlan slotPlan() {
+        return PLAN;
+    }
+
+    @Override
+    public boolean positionSlots(Map<Integer, Position> visible) {
+        if (!viewer.level().isClientSide || !layout.publish(slots, visible, this::physicalSlot)) {
+            return false;
+        }
+        resetQuickCraft();
+        return true;
+    }
+
+    private Slot physicalSlot(int index, Position point) {
+        boolean pattern = index < PATTERN_SLOTS;
+        IItemHandler handler = pattern ? provider.patternInventory() : provider.independentItems();
+        int slot = pattern ? index : index - PATTERN_SLOTS;
+        return new SlotItemHandler(handler, slot, point.x(), point.y()) {
+
+            @Override
+            public boolean isActive() {
+                return !point.equals(PlayerInventorySlots.Layout.HIDDEN);
+            }
 
             @Override
             public boolean mayPlace(ItemStack stack) {

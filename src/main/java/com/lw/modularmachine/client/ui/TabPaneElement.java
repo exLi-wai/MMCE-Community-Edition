@@ -57,7 +57,7 @@ public final class TabPaneElement extends UiContainer {
             context.graphics().fill(x, 0, right - 1, bar - 1, i == active ? 0xFFE8E8E8 : 0xFF909090);
             var text = context.font().plainSubstrByWidth(labels.get(i), Math.max(0, right - x - 3));
             context.graphics().drawCenteredString(context.font(), text, (x + right) / 2, (bar - 8) / 2, 0xFF404040);
-            if (context.mouseX() >= x && context.mouseX() < right && context.mouseY() < bar) {
+            if (context.hovered() && context.mouseX() >= x && context.mouseX() < right && context.mouseY() < bar) {
                 context.tooltip(List.of(Component.literal(labels.get(i))));
             }
         }
@@ -66,7 +66,11 @@ public final class TabPaneElement extends UiContainer {
     @Override
     public boolean input(UiEvent event, UiBindingSource bindings, UiRoot.Actions actions) {
         if (!labels.isEmpty() && event.kind() == UiEvent.Kind.PRESS && event.code() == 0 && event.y() < bar) {
-            select((int) (event.x() * labels.size() / bounds().width()));
+            int index = 0;
+            while (index + 1 < labels.size() && event.x() >= (index + 1) * bounds().width() / labels.size()) {
+                index++;
+            }
+            select(index);
             return true;
         }
         return false;
