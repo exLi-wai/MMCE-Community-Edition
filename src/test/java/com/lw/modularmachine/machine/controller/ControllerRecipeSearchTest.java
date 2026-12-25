@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.controller;
 
 import com.lw.modularmachine.machine.appearance.ControllerAppearanceState;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.controller.lifecycle.MachineComponentManager;
 import com.lw.modularmachine.machine.recipe.RecipeCatalogRequest;
 import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
@@ -35,20 +35,20 @@ class ControllerRecipeSearchTest {
         for (int delay : new int[] { 5, 10, 20, 40, 80, 80 }) {
             int deadline = now + delay;
             while (++now < deadline) {
-                search.wakeIdleRetry(now, PortKind.ENERGY_INPUT);
-                search.wakeIdleRetry(now, PortKind.ENERGY_OUTPUT);
+                search.wakeIdleRetry(now, HatchKind.ENERGY_INPUT);
+                search.wakeIdleRetry(now, HatchKind.ENERGY_OUTPUT);
                 assertFalse(search.claim(now));
             }
             assertTrue(search.claim(now));
             search.advance(now, now);
         }
         for (var kind : List.of(
-                PortKind.ITEM_INPUT,
-                PortKind.FLUID_INPUT,
-                PortKind.CHEMICAL_INPUT,
-                PortKind.ITEM_OUTPUT,
-                PortKind.FLUID_OUTPUT,
-                PortKind.CHEMICAL_OUTPUT)) {
+                HatchKind.ITEM_INPUT,
+                HatchKind.FLUID_INPUT,
+                HatchKind.CHEMICAL_INPUT,
+                HatchKind.ITEM_OUTPUT,
+                HatchKind.FLUID_OUTPUT,
+                HatchKind.CHEMICAL_OUTPUT)) {
             now++;
             search.wakeIdleRetry(now, kind);
             assertTrue(search.claim(now));

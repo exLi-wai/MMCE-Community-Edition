@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.recipe.resource.environment.ConstellationRecipeData;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.astralsorcery.StarlightComponent;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.ConstellationRunFixtures;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
@@ -264,16 +264,16 @@ public final class ConstellationPlanningGameTests {
             level.setBlockAndUpdate(origin.offset(1, 0, 1), MachineRegistries.CONSTELLATION.get().defaultBlockState());
             level.setBlockAndUpdate(
                     origin.offset(0, 1, 0),
-                    MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
+                    MachineRegistries.HATCHES.get("energy_input_hatch_normal").get().defaultBlockState());
             level.setBlockAndUpdate(
                     origin.offset(-1, 1, 0),
-                    MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                    MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
             level.setBlockAndUpdate(
                     origin.offset(1, 1, 0),
-                    MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                    MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
             var owner = (MachineControllerBlockEntity) level.getBlockEntity(origin);
             owner.bindMachine(MACHINE);
-            var energy = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, 1, 0));
+            var energy = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(0, 1, 0));
             helper.assertTrue(
                     energy.resources().energy().receiveEnergy(123, false) == 123,
                     "Could not seed the unrelated native FE buffer");
@@ -285,7 +285,7 @@ public final class ConstellationPlanningGameTests {
                 StructureService.advance(helper.getLevel(), 1024, 128, 50_000_000L);
                 var source = RecipeExecutionTicket.capture(fixture.owner());
                 if (source.isPresent()) {
-                    return source.orElseThrow().forRecipePorts(Set.of());
+                    return source.orElseThrow().forRecipeHatches(Set.of());
                 }
             }
             throw new IllegalStateException("The installed native constellation fixture did not form");
@@ -307,7 +307,7 @@ public final class ConstellationPlanningGameTests {
                     "Read-only constellation planning or condition proof resolution wrote native resources");
         }
 
-        private record Fixture(MachineControllerBlockEntity owner, MachinePortBlockEntity energy) {}
+        private record Fixture(MachineControllerBlockEntity owner, MachineHatchBlockEntity energy) {}
 
         private record Sky(ResourceLocation id, long savedTime, long activeTime, long inactiveTime) {
 

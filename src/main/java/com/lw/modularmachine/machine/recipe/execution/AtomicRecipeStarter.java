@@ -76,7 +76,7 @@ public final class AtomicRecipeStarter {
         var controller = plan.source().controller();
         if (!plan.validateForStart()) {
             var source = plan.source();
-            if (plan.catalog().isCurrent() && source.revalidateStructure() && itemPortsBusy(source)) {
+            if (plan.catalog().isCurrent() && source.revalidateStructure() && itemHatchesBusy(source)) {
                 return Result.BUSY;
             }
             return Result.STALE;
@@ -139,7 +139,7 @@ public final class AtomicRecipeStarter {
         if (effectivePlan == null) {
             return Result.STALE;
         }
-        if (itemPortsBusy(effectivePlan.source())) {
+        if (itemHatchesBusy(effectivePlan.source())) {
             return Result.BUSY;
         }
         RecipeResourceExecutionRegistry.Prepared additionalResources = null;
@@ -249,10 +249,10 @@ public final class AtomicRecipeStarter {
             }
             patterns.reserve();
             startupInputs.reserve(checked.orElseThrow(), fluidDebits);
-            additionalResources.reservePorts();
+            additionalResources.reserveHatches();
             startup.acquireInto(upgradeLeases);
             patterns.apply();
-            additionalResources.writePorts();
+            additionalResources.writeHatches();
             if (!run.preparedItemCallbacksCurrent()) {
                 return Result.STALE;
             }
@@ -283,13 +283,13 @@ public final class AtomicRecipeStarter {
             ModularMachine.LOGGER.warn("Committed run dirty notification failed", error);
         }
         UpgradeLifecyclePublisher.recipeStarted(controller, "main", List.of(startedRun));
-        warning |= startupInputs.publishPorts();
+        warning |= startupInputs.publishHatches();
         return warning ? Result.STARTED_WITH_NOTIFICATION_ERROR : Result.STARTED;
     }
 
-    private static boolean itemPortsBusy(RecipeExecutionTicket ticket) {
-        for (var port : ticket.ports()) {
-            if (!port.patternInput() && port.kind().resource() == ResourceType.ITEM && port.resources().resourceTransactionInProgress() && port.sameLiveStamp(ticket.level())) {
+    private static boolean itemHatchesBusy(RecipeExecutionTicket ticket) {
+        for (var hatch : ticket.hatches()) {
+            if (!hatch.patternInput() && hatch.kind().resource() == ResourceType.ITEM && hatch.resources().resourceTransactionInProgress() && hatch.sameLiveStamp(ticket.level())) {
                 return true;
             }
         }

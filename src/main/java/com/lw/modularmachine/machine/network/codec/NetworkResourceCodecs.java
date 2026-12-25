@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.network.codec;
 
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.component.ResourceTypeRegistry;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -30,26 +30,26 @@ public final class NetworkResourceCodecs {
         register(
                 new NetworkResourceCodec<>(
                         ResourceType.ITEM,
-                        NetworkPortResource.Item.class,
-                        ItemStack.CODEC.xmap(NetworkPortResource.Item::new, NetworkPortResource.Item::stack),
-                        ItemStack.STREAM_CODEC.map(NetworkPortResource.Item::new, NetworkPortResource.Item::stack)));
+                        NetworkHatchResource.Item.class,
+                        ItemStack.CODEC.xmap(NetworkHatchResource.Item::new, NetworkHatchResource.Item::stack),
+                        ItemStack.STREAM_CODEC.map(NetworkHatchResource.Item::new, NetworkHatchResource.Item::stack)));
         register(
                 new NetworkResourceCodec<>(
                         ResourceType.FLUID,
-                        NetworkPortResource.Fluid.class,
-                        FluidStack.CODEC.xmap(NetworkPortResource.Fluid::new, NetworkPortResource.Fluid::stack),
-                        FluidStack.STREAM_CODEC.map(NetworkPortResource.Fluid::new, NetworkPortResource.Fluid::stack)));
+                        NetworkHatchResource.Fluid.class,
+                        FluidStack.CODEC.xmap(NetworkHatchResource.Fluid::new, NetworkHatchResource.Fluid::stack),
+                        FluidStack.STREAM_CODEC.map(NetworkHatchResource.Fluid::new, NetworkHatchResource.Fluid::stack)));
         register(
                 new NetworkResourceCodec<>(
                         ResourceType.CHEMICAL,
-                        NetworkPortResource.Chemical.class,
-                        ResourceLocation.CODEC.xmap(NetworkPortResource.Chemical::new, NetworkPortResource.Chemical::id),
+                        NetworkHatchResource.Chemical.class,
+                        ResourceLocation.CODEC.xmap(NetworkHatchResource.Chemical::new, NetworkHatchResource.Chemical::id),
                         StreamCodec.of(
                                 (buffer, value) -> buffer.writeResourceLocation(value.id()),
-                                buffer -> new NetworkPortResource.Chemical(buffer.readResourceLocation()))));
+                                buffer -> new NetworkHatchResource.Chemical(buffer.readResourceLocation()))));
     }
 
-    public static final StreamCodec<RegistryFriendlyByteBuf, NetworkPortResource> STREAM_CODEC = StreamCodec
+    public static final StreamCodec<RegistryFriendlyByteBuf, NetworkHatchResource> STREAM_CODEC = StreamCodec
             .of(NetworkResourceCodecs::write, NetworkResourceCodecs::read);
 
     private NetworkResourceCodecs() {}
@@ -58,7 +58,7 @@ public final class NetworkResourceCodecs {
      * Install pure value codecs during startup, before any persisted or wire value
      * is used.
      */
-    public static synchronized <T extends NetworkPortResource> void register(NetworkResourceCodec<T> codec) {
+    public static synchronized <T extends NetworkHatchResource> void register(NetworkResourceCodec<T> codec) {
         Objects.requireNonNull(codec, "codec");
         if (snapshot != null) {
             throw new IllegalStateException("Network resource codecs are frozen");
@@ -76,7 +76,7 @@ public final class NetworkResourceCodecs {
         return snapshot;
     }
 
-    public static CompoundTag save(HolderLookup.Provider registries, NetworkPortResource value) {
+    public static CompoundTag save(HolderLookup.Provider registries, NetworkHatchResource value) {
         Objects.requireNonNull(value, "value");
         var codec = requireCodec(value.kind());
         var result = new CompoundTag();
@@ -86,7 +86,7 @@ public final class NetworkResourceCodecs {
         return result;
     }
 
-    public static NetworkPortResource load(HolderLookup.Provider registries, CompoundTag tag) {
+    public static NetworkHatchResource load(HolderLookup.Provider registries, CompoundTag tag) {
         if (!tag.contains("kind", Tag.TAG_STRING) || !tag.contains("value")) {
             throw new IllegalArgumentException("Missing network resource identity");
         }
@@ -95,7 +95,7 @@ public final class NetworkResourceCodecs {
     }
 
     /** Stored pattern prototypes must round-trip exactly, including count one. */
-    public static NetworkPortResource loadCanonical(HolderLookup.Provider registries, CompoundTag tag) {
+    public static NetworkHatchResource loadCanonical(HolderLookup.Provider registries, CompoundTag tag) {
         var value = load(registries, tag);
         if (!save(registries, value).equals(tag)) {
             throw new IllegalArgumentException("Noncanonical pattern resource identity");
@@ -104,13 +104,13 @@ public final class NetworkResourceCodecs {
         return value;
     }
 
-    public static void write(RegistryFriendlyByteBuf buffer, NetworkPortResource value) {
+    public static void write(RegistryFriendlyByteBuf buffer, NetworkHatchResource value) {
         var codec = requireCodec(value.kind());
         codec.kind().write(buffer);
         codec.write(buffer, value);
     }
 
-    public static NetworkPortResource read(RegistryFriendlyByteBuf buffer) {
+    public static NetworkHatchResource read(RegistryFriendlyByteBuf buffer) {
         return requireCodec(ResourceType.read(buffer)).read(buffer);
     }
 

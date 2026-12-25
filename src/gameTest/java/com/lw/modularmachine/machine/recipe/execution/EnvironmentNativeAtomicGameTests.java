@@ -6,7 +6,7 @@ import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.astralsorcery.StarlightComponent;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
@@ -38,7 +38,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 /**
  * Actual time conditions gate the same start/tick transactions as Item, Fluid
@@ -294,11 +294,11 @@ public final class EnvironmentNativeAtomicGameTests {
 
         private final StructureService.StructureSubject controller;
         private final BlockPos position;
-        private final MachinePortBlockEntity input;
-        private final MachinePortBlockEntity output;
-        private final MachinePortBlockEntity fluidInput;
-        private final MachinePortBlockEntity fluidOutput;
-        private final MachinePortBlockEntity energy;
+        private final MachineHatchBlockEntity input;
+        private final MachineHatchBlockEntity output;
+        private final MachineHatchBlockEntity fluidInput;
+        private final MachineHatchBlockEntity fluidOutput;
+        private final MachineHatchBlockEntity energy;
         private int starts;
         private int ticks;
         private int finishes;
@@ -315,11 +315,11 @@ public final class EnvironmentNativeAtomicGameTests {
                             MachineControllerBlock.withOrientation(
                                     MachineRegistries.CONTROLLER.get().defaultBlockState(),
                                     MachineOrientation.IDENTITY));
-            input = port(level, position.offset(-1, 0, 1), "item_input_bus_normal");
-            output = port(level, position.offset(1, 0, 1), "item_output_bus_normal");
-            fluidInput = port(level, position.offset(0, 1, 1), "fluid_input_hatch_normal");
-            fluidOutput = port(level, position.offset(0, -1, 1), "fluid_output_hatch_normal");
-            energy = port(level, position.offset(-1, 1, 1), "energy_input_hatch_normal");
+            input = hatch(level, position.offset(-1, 0, 1), "item_input_bus_normal");
+            output = hatch(level, position.offset(1, 0, 1), "item_output_bus_normal");
+            fluidInput = hatch(level, position.offset(0, 1, 1), "fluid_input_hatch_normal");
+            fluidOutput = hatch(level, position.offset(0, -1, 1), "fluid_output_hatch_normal");
+            energy = hatch(level, position.offset(-1, 1, 1), "energy_input_hatch_normal");
             level.setBlockAndUpdate(
                     position.offset(2, 1, 1),
                     (constellation ? MachineRegistries.CONSTELLATION.get() : MachineRegistries.ENVIRONMENT_HATCH.get())
@@ -363,8 +363,8 @@ public final class EnvironmentNativeAtomicGameTests {
         }
     }
 
-    private static MachinePortBlockEntity port(ServerLevel level, BlockPos position, String name) {
-        level.setBlockAndUpdate(position, MachineRegistries.PORTS.get(name).get().defaultBlockState());
-        return (MachinePortBlockEntity) level.getBlockEntity(position);
+    private static MachineHatchBlockEntity hatch(ServerLevel level, BlockPos position, String name) {
+        level.setBlockAndUpdate(position, MachineRegistries.HATCHES.get(name).get().defaultBlockState());
+        return (MachineHatchBlockEntity) level.getBlockEntity(position);
     }
 }

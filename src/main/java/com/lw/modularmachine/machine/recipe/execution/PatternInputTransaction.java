@@ -67,18 +67,18 @@ public final class PatternInputTransaction implements RecipeResourceParticipant 
         consumption.computeIfAbsent(source, ignored -> new LinkedHashMap<>()).merge(key, amount, Math::addExact);
     }
 
-    public void consumeItem(RecipePortSnapshot port, int slot, long amount) {
-        var source = port.patternSource();
-        if (!port.patternInput() || slot < 0 || slot >= port.itemSlotCount() || amount <= 0 || amount > port.itemAmount(slot)) {
+    public void consumeItem(RecipeHatchSnapshot hatch, int slot, long amount) {
+        var source = hatch.patternSource();
+        if (!hatch.patternInput() || slot < 0 || slot >= hatch.itemSlotCount() || amount <= 0 || amount > hatch.itemAmount(slot)) {
             throw new IllegalStateException("Invalid pattern item debit");
         }
-        if (!port.independentPatternStorage()) {
-            consume(source, port.patternKey(slot), amount);
+        if (!hatch.independentPatternStorage()) {
+            consume(source, hatch.patternKey(slot), amount);
             return;
         }
         var participant = participant(source);
         if (participant.items == null) {
-            participant.items = port.copyItemContents();
+            participant.items = hatch.copyItemContents();
         }
         var before = participant.items.get(slot);
         if (before.getCount() < amount) {
@@ -87,17 +87,17 @@ public final class PatternInputTransaction implements RecipeResourceParticipant 
         participant.items.set(slot, before.copyWithCount(Math.toIntExact(before.getCount() - amount)));
     }
 
-    public void consumeFluid(RecipePortSnapshot port, FluidStack amount) {
-        if (!port.patternInput() || amount.isEmpty() || !FluidStack.isSameFluidSameComponents(port.fluid(), amount)) {
+    public void consumeFluid(RecipeHatchSnapshot hatch, FluidStack amount) {
+        if (!hatch.patternInput() || amount.isEmpty() || !FluidStack.isSameFluidSameComponents(hatch.fluid(), amount)) {
             throw new IllegalStateException("Invalid pattern fluid debit");
         }
-        if (!port.independentPatternStorage()) {
-            consume(port.patternSource(), port.patternKey(0), amount.getAmount());
+        if (!hatch.independentPatternStorage()) {
+            consume(hatch.patternSource(), hatch.patternKey(0), amount.getAmount());
             return;
         }
-        var participant = participant(port.patternSource());
+        var participant = participant(hatch.patternSource());
         if (participant.fluid == null) {
-            participant.fluid = port.fluid();
+            participant.fluid = hatch.fluid();
         }
         if (participant.fluid.getAmount() < amount.getAmount()) {
             throw new IllegalStateException("Independent fluid overdraw");
@@ -105,11 +105,11 @@ public final class PatternInputTransaction implements RecipeResourceParticipant 
         participant.fluid = participant.fluid.copyWithAmount(participant.fluid.getAmount() - amount.getAmount());
     }
 
-    public void consumeChemical(RecipePortSnapshot port, ChemicalStackData amount) {
-        if (!port.patternInput() || amount.isEmpty() || !port.chemical().chemical().equals(amount.chemical())) {
+    public void consumeChemical(RecipeHatchSnapshot hatch, ChemicalStackData amount) {
+        if (!hatch.patternInput() || amount.isEmpty() || !hatch.chemical().chemical().equals(amount.chemical())) {
             throw new IllegalStateException("Invalid pattern chemical debit");
         }
-        consume(port.patternSource(), port.patternKey(0), amount.amount());
+        consume(hatch.patternSource(), hatch.patternKey(0), amount.amount());
     }
 
     public void bindStart(RecipeExecutionTicket ticket, List<FrozenRecipeRun> runs) {

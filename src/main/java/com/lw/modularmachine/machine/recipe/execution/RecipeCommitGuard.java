@@ -17,7 +17,7 @@ public final class RecipeCommitGuard {
     }
 
     /**
-     * Grouped run views share all physical ports. Each selected pattern receipt
+     * Grouped run views share all physical hatches. Each selected pattern receipt
      * still has its own proof.
      */
     public static boolean validateViews(RecipeExecutionTicket root, List<RecipeExecutionTicket> views) {

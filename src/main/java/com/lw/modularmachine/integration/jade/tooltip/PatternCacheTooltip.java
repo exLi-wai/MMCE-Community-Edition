@@ -2,7 +2,7 @@ package com.lw.modularmachine.integration.jade.tooltip;
 
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternContainerRef;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderState;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
@@ -114,11 +114,11 @@ final class PatternCacheTooltip {
         return preview;
     }
 
-    private static CompoundTag displayRow(BlockAccessor accessor, NetworkPortResource resource) {
+    private static CompoundTag displayRow(BlockAccessor accessor, NetworkHatchResource resource) {
         var row = new CompoundTag();
         // Only the prototype and its rendering fields travel to an observer.
         var icon = switch (resource) {
-            case NetworkPortResource.Item item -> {
+            case NetworkHatchResource.Item item -> {
                 var source = item.stack();
                 var display = new ItemStack(source.getItem());
                 display.copyFrom(source, DataComponents.CUSTOM_MODEL_DATA, DataComponents.DYED_COLOR, DataComponents.MAP_COLOR);
@@ -126,14 +126,14 @@ final class PatternCacheTooltip {
                     display.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, source.hasFoil());
                 }
                 putNameIfDifferent(row, accessor, source.getHoverName(), display.getHoverName());
-                yield new NetworkPortResource.Item(display);
+                yield new NetworkHatchResource.Item(display);
             }
-            case NetworkPortResource.Fluid fluid -> {
+            case NetworkHatchResource.Fluid fluid -> {
                 var source = fluid.stack();
                 var display = new FluidStack(source.getFluid(), 1);
                 display.copyFrom(source, DataComponents.CUSTOM_MODEL_DATA, DataComponents.DYED_COLOR);
                 putNameIfDifferent(row, accessor, source.getHoverName(), display.getHoverName());
-                yield new NetworkPortResource.Fluid(display);
+                yield new NetworkHatchResource.Fluid(display);
             }
             default -> resource;
         };

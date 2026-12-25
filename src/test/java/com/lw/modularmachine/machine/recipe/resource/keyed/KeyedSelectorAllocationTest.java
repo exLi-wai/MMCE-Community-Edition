@@ -24,8 +24,8 @@ class KeyedSelectorAllocationTest {
 
     @Test
     void wrongSelectorCannotFundTheClaim() {
-        var small = new Port(new Object(), 3);
-        var large = new Port(new Object(), 100);
+        var small = new Hatch(new Object(), 3);
+        var large = new Hatch(new Object(), 100);
         try (var plan = new KeyedRecipeExecution.Allocation(
                 List.of(new Amount(KEY, 4, "hot")),
                 List.of(view(small, "hot"), view(large, "cold")),
@@ -36,8 +36,8 @@ class KeyedSelectorAllocationTest {
     }
 
     @Test
-    void emptySelectorOnlyUsesUnmarkedPorts() {
-        var marked = new Port(new Object(), 100);
+    void emptySelectorOnlyUsesUnmarkedHatches() {
+        var marked = new Hatch(new Object(), 100);
         try (var plan = new KeyedRecipeExecution.Allocation(
                 List.of(new Amount(KEY, 1, "")),
                 List.of(view(marked, "hot")),
@@ -50,8 +50,8 @@ class KeyedSelectorAllocationTest {
     @Test
     void twoSelectorViewsCannotSpendTheSamePhysicalStockTwice() {
         var address = new Object();
-        var first = new Port(address, 10);
-        var second = new Port(address, 10);
+        var first = new Hatch(address, 10);
+        var second = new Hatch(address, 10);
         try (var plan = new KeyedRecipeExecution.Allocation(
                 List.of(new Amount(KEY, 6, "a"), new Amount(KEY, 6, "b")),
                 List.of(view(first, "a"), view(second, "b")),
@@ -64,8 +64,8 @@ class KeyedSelectorAllocationTest {
     @Test
     void sharedAddressStillExposesBothSelectorsWithoutDuplicatingCapacity() {
         var address = new Object();
-        var first = new Port(address, 10);
-        var second = new Port(address, 10);
+        var first = new Hatch(address, 10);
+        var second = new Hatch(address, 10);
         try (var plan = new KeyedRecipeExecution.Allocation(
                 List.of(new Amount(KEY, 4, "a"), new Amount(KEY, 6, "b")),
                 List.of(view(first, "a"), view(second, "b")),
@@ -78,13 +78,13 @@ class KeyedSelectorAllocationTest {
     @Test
     void sharedNetworkLeavesItsOnlyEligibleSelectorFunded() {
         for (boolean networkFirst : List.of(true, false)) {
-            var network = new Port(new Object(), 10);
-            var local = new Port(new Object(), 10);
-            var ports = networkFirst ? List.of(view(network, "a"), view(network, "b"), view(local, "a")) : List
+            var network = new Hatch(new Object(), 10);
+            var local = new Hatch(new Object(), 10);
+            var hatches = networkFirst ? List.of(view(network, "a"), view(network, "b"), view(local, "a")) : List
                     .of(view(local, "a"), view(network, "a"), view(network, "b"));
             try (var plan = new KeyedRecipeExecution.Allocation(
                     List.of(new Amount(KEY, 10, "a"), new Amount(KEY, 10, "b")),
-                    ports,
+                    hatches,
                     false)) {
                 complete(plan);
                 assertEquals(Status.READY, plan.status());
@@ -95,9 +95,9 @@ class KeyedSelectorAllocationTest {
 
     @Test
     void reassignsMultipleEarlierSelectorsAlongAnAlternatingPath() {
-        var firstNetwork = new Port(new Object(), 10);
-        var secondNetwork = new Port(new Object(), 10);
-        var local = new Port(new Object(), 10);
+        var firstNetwork = new Hatch(new Object(), 10);
+        var secondNetwork = new Hatch(new Object(), 10);
+        var local = new Hatch(new Object(), 10);
         try (var plan = new KeyedRecipeExecution.Allocation(
                 List.of(new Amount(KEY, 10, "a"), new Amount(KEY, 10, "b"), new Amount(KEY, 10, "c")),
                 List.of(
@@ -115,8 +115,8 @@ class KeyedSelectorAllocationTest {
 
     @Test
     void reroutingStillRejectsInsufficientPhysicalStock() {
-        var network = new Port(new Object(), 10);
-        var local = new Port(new Object(), 9);
+        var network = new Hatch(new Object(), 10);
+        var local = new Hatch(new Object(), 9);
         try (var plan = new KeyedRecipeExecution.Allocation(
                 List.of(new Amount(KEY, 10, "a"), new Amount(KEY, 10, "b")),
                 List.of(view(network, "a"), view(network, "b"), view(local, "a")),
@@ -128,7 +128,7 @@ class KeyedSelectorAllocationTest {
 
     @Test
     void sharedKeyCapacityIsNotDuplicatedByALargerTotalAllowance() {
-        var network = new Port(new Object(), 10, 100);
+        var network = new Hatch(new Object(), 10, 100);
         try (var plan = new KeyedRecipeExecution.Allocation(
                 List.of(new Amount(KEY, 6, "a"), new Amount(KEY, 6, "b")),
                 List.of(view(network, "a"), view(network, "b")),
@@ -139,16 +139,16 @@ class KeyedSelectorAllocationTest {
     }
 
     @Test
-    void existingNetworkStockMovesToTheSelectorWithoutAReplenishmentPort() {
+    void existingNetworkStockMovesToTheSelectorWithoutAReplenishmentHatch() {
         for (boolean networkFirst : List.of(true, false)) {
             for (long supplied : List.of(0L, 10L)) {
-                var network = new RefillPort(10, 0, 0);
-                var local = new RefillPort(0, 10, supplied);
-                var ports = networkFirst ? List.of(view(network, "a"), view(network, "b"), view(local, "a")) : List
+                var network = new RefillHatch(10, 0, 0);
+                var local = new RefillHatch(0, 10, supplied);
+                var hatches = networkFirst ? List.of(view(network, "a"), view(network, "b"), view(local, "a")) : List
                         .of(view(local, "a"), view(network, "a"), view(network, "b"));
                 try (var plan = new KeyedRecipeExecution.Allocation(
                         List.of(new Amount(KEY, 10, "a"), new Amount(KEY, 10, "b")),
-                        ports,
+                        hatches,
                         false,
                         true)) {
                     complete(plan);
@@ -169,9 +169,9 @@ class KeyedSelectorAllocationTest {
 
     @Test
     void replenishmentCanRerouteSeveralEarlierStockAssignments() {
-        var firstNetwork = new RefillPort(10, 0, 0);
-        var secondNetwork = new RefillPort(10, 0, 0);
-        var local = new RefillPort(0, 10, 10);
+        var firstNetwork = new RefillHatch(10, 0, 0);
+        var secondNetwork = new RefillHatch(10, 0, 0);
+        var local = new RefillHatch(0, 10, 10);
         try (var plan = new KeyedRecipeExecution.Allocation(
                 List.of(new Amount(KEY, 10, "a"), new Amount(KEY, 10, "b"), new Amount(KEY, 10, "c")),
                 List.of(
@@ -194,8 +194,8 @@ class KeyedSelectorAllocationTest {
 
     @Test
     void incompleteCombinedStockAndReplenishmentCannotPublishPartialHints() {
-        var network = new RefillPort(10, 0, 0);
-        var local = new RefillPort(0, 9, 10);
+        var network = new RefillHatch(10, 0, 0);
+        var local = new RefillHatch(0, 9, 10);
         try (var plan = new KeyedRecipeExecution.Allocation(
                 List.of(new Amount(KEY, 10, "a"), new Amount(KEY, 10, "b")),
                 List.of(view(network, "a"), view(network, "b"), view(local, "a")),
@@ -210,8 +210,8 @@ class KeyedSelectorAllocationTest {
 
     @Test
     void sharedConfirmedSupplyIsCountedOnceAcrossSelectorViews() {
-        var shared = new RefillPort(0, 20, 10);
-        var local = new RefillPort(0, 10, 10);
+        var shared = new RefillHatch(0, 20, 10);
+        var local = new RefillHatch(0, 10, 10);
         try (var plan = new KeyedRecipeExecution.Allocation(
                 List.of(new Amount(KEY, 10, "a"), new Amount(KEY, 10, "b")),
                 List.of(view(shared, "a"), view(shared, "b"), view(local, "a")),
@@ -229,9 +229,9 @@ class KeyedSelectorAllocationTest {
 
     @Test
     void outstandingSharedDeliveryStaysAssignedToTheSelectorWithoutAnotherSource() {
-        var shared = new RefillPort(0, 10, 0);
+        var shared = new RefillHatch(0, 10, 0);
         shared.requested = 10;
-        var local = new RefillPort(0, 10, 10);
+        var local = new RefillHatch(0, 10, 10);
         try (var plan = new KeyedRecipeExecution.Allocation(
                 List.of(new Amount(KEY, 10, "a"), new Amount(KEY, 10, "b")),
                 List.of(view(shared, "a"), view(shared, "b"), view(local, "a")),
@@ -249,7 +249,7 @@ class KeyedSelectorAllocationTest {
 
     @Test
     void oneOutstandingSharedDeliveryCannotCoverTwoSelectors() {
-        var shared = new RefillPort(0, 10, 0);
+        var shared = new RefillHatch(0, 10, 0);
         shared.requested = 10;
         try (var plan = new KeyedRecipeExecution.Allocation(
                 List.of(new Amount(KEY, 10, "a"), new Amount(KEY, 10, "b")),
@@ -263,8 +263,8 @@ class KeyedSelectorAllocationTest {
         }
     }
 
-    private static KeyedRecipeExecution.Port view(KeyedResourcePort port, String selector) {
-        return new KeyedRecipeExecution.Port(port, port.resourceAddress(), new HashSet<>(Set.of(selector)));
+    private static KeyedRecipeExecution.Hatch view(KeyedResourceHatch hatch, String selector) {
+        return new KeyedRecipeExecution.Hatch(hatch, hatch.resourceAddress(), new HashSet<>(Set.of(selector)));
     }
 
     private static void complete(RecipeResourcePlanning plan) {
@@ -273,14 +273,14 @@ class KeyedSelectorAllocationTest {
         }
     }
 
-    private static final class RefillPort implements KeyedResourcePort {
+    private static final class RefillHatch implements KeyedResourceHatch {
 
         private final long stored;
         private final long room;
         private final long supplied;
         private long requested;
 
-        private RefillPort(long stored, long room, long supplied) {
+        private RefillHatch(long stored, long room, long supplied) {
             this.stored = stored;
             this.room = room;
             this.supplied = supplied;
@@ -352,9 +352,9 @@ class KeyedSelectorAllocationTest {
         }
     }
 
-    private record Port(Object address, long amount, long total) implements KeyedResourcePort {
+    private record Hatch(Object address, long amount, long total) implements KeyedResourceHatch {
 
-        private Port(Object address, long amount) {
+        private Hatch(Object address, long amount) {
             this(address, amount, amount);
         }
 

@@ -4,7 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
-/** Long FE/t requirements; transfer limits remain in the real energy port. */
+/** Long FE/t requirements; transfer limits remain in the real energy hatch. */
 public record EnergyRecipeData(long inputPerTick, long outputPerTick) {
 
     public static final EnergyRecipeData NONE = new EnergyRecipeData(0, 0);

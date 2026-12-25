@@ -4,7 +4,7 @@ import com.lw.modularmachine.api.controller.MachineControllerApi;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.structure.CompiledStructure;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -102,25 +102,25 @@ public final class MachineGameTests {
     }
 
     @GameTest(template = "empty16", timeoutTicks = 40)
-    public static void every_core_port_tier_exposes_the_correct_capability(GameTestHelper helper) {
-        helper.assertTrue(MachineRegistries.PORTS.size() == 46, "Tiered port catalog incomplete");
+    public static void every_core_hatch_tier_exposes_the_correct_capability(GameTestHelper helper) {
+        helper.assertTrue(MachineRegistries.HATCHES.size() == 46, "Tiered port catalog incomplete");
         BlockPos pos = helper.absolutePos(new BlockPos(3, 2, 3));
-        for (var block : MachineRegistries.PORTS.values()) {
+        for (var block : MachineRegistries.HATCHES.values()) {
             helper.getLevel().setBlockAndUpdate(pos, block.get().defaultBlockState());
-            var port = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(pos);
-            switch (port.resources().kind().resource().name()) {
+            var hatch = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(pos);
+            switch (hatch.resources().kind().resource().name()) {
                 case "ITEM" -> {
                     var cap = helper.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, pos, Direction.UP);
                     helper.assertTrue(
-                            cap != null && cap.getSlots() == port.resources().tier().capacity(),
+                            cap != null && cap.getSlots() == hatch.resources().tier().capacity(),
                             "Wrong item tier capability");
                     helper.assertTrue(
-                            port.resources().inventory().getSlots() == port.resources().tier().capacity(),
+                            hatch.resources().inventory().getSlots() == hatch.resources().tier().capacity(),
                             "Wrong tier slot count");
                     ItemStack stack = new ItemStack(Items.DIAMOND, 2);
-                    if (port.resources().kind().isInput()) {
+                    if (hatch.resources().kind().isInput()) {
                         helper.assertTrue(
-                                cap.insertItem(0, stack, true).isEmpty() && port.resources().inventory().getStackInSlot(0).isEmpty(),
+                                cap.insertItem(0, stack, true).isEmpty() && hatch.resources().inventory().getStackInSlot(0).isEmpty(),
                                 "Input simulation mutated items");
                     } else {
                         helper.assertTrue(cap.insertItem(0, stack, false).getCount() == 2, "Output accepted external insertion");
@@ -129,23 +129,23 @@ public final class MachineGameTests {
                 case "FLUID" -> {
                     var cap = helper.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, pos, Direction.UP);
                     helper.assertTrue(
-                            cap != null && cap.getTankCapacity(0) == port.resources().tier().capacity(),
+                            cap != null && cap.getTankCapacity(0) == hatch.resources().tier().capacity(),
                             "Wrong fluid tier capability");
-                    int expected = port.resources().kind().isInput() ? 20 : 0;
+                    int expected = hatch.resources().kind().isInput() ? 20 : 0;
                     helper.assertTrue(
-                            cap.fill(new FluidStack(Fluids.WATER, 20), IFluidHandler.FluidAction.SIMULATE) == expected && port.resources().fluidTank().getFluidAmount() == 0,
+                            cap.fill(new FluidStack(Fluids.WATER, 20), IFluidHandler.FluidAction.SIMULATE) == expected && hatch.resources().fluidTank().getFluidAmount() == 0,
                             "Fluid direction/simulation failed");
                 }
                 case "ENERGY" -> {
                     var cap = helper.getLevel().getCapability(Capabilities.EnergyStorage.BLOCK, pos, Direction.UP);
                     helper.assertTrue(
-                            cap != null && port.resources().energy().capacity() == port.resources().tier().capacity(),
+                            cap != null && hatch.resources().energy().capacity() == hatch.resources().tier().capacity(),
                             "Wrong energy tier capability");
                     helper.assertTrue(
-                            cap.canReceive() == port.resources().kind().isInput() && cap.canExtract() != port.resources().kind().isInput(),
+                            cap.canReceive() == hatch.resources().kind().isInput() && cap.canExtract() != hatch.resources().kind().isInput(),
                             "Wrong energy direction");
                     helper.assertTrue(
-                            cap.receiveEnergy(128, true) == (port.resources().kind().isInput() ? 128 : 0) && port.resources().energy().stored() == 0,
+                            cap.receiveEnergy(128, true) == (hatch.resources().kind().isInput() ? 128 : 0) && hatch.resources().energy().stored() == 0,
                             "Energy simulation mutated storage");
                 }
             }
@@ -226,8 +226,8 @@ public final class MachineGameTests {
         CompiledStructure pattern = new CompiledStructure(definition, origin, facing);
         for (int i = 0; i < definition.parts().size(); i++) {
             var rule = definition.parts().get(i).rule();
-            BlockState state = rule.port() == null ? rule.alternatives().getFirst().block()
-                    .defaultBlockState() : MachineRegistries.PORTS.get(rule.port().path() + "_normal").get().defaultBlockState();
+            BlockState state = rule.hatch() == null ? rule.alternatives().getFirst().block()
+                    .defaultBlockState() : MachineRegistries.HATCHES.get(rule.hatch().path() + "_normal").get().defaultBlockState();
             level.setBlockAndUpdate(pattern.position(i), state);
         }
         var controller = (MachineControllerBlockEntity) level.getBlockEntity(origin);
@@ -236,13 +236,13 @@ public final class MachineGameTests {
         return controller;
     }
 
-    private static MachinePortBlockEntity input(GameTestHelper helper, MachineControllerBlockEntity controller) {
-        return (MachinePortBlockEntity) helper.getLevel()
+    private static MachineHatchBlockEntity input(GameTestHelper helper, MachineControllerBlockEntity controller) {
+        return (MachineHatchBlockEntity) helper.getLevel()
                 .getBlockEntity(controller.registration().pattern.energyInputPosition());
     }
 
-    private static MachinePortBlockEntity output(GameTestHelper helper, MachineControllerBlockEntity controller) {
-        return (MachinePortBlockEntity) helper.getLevel()
+    private static MachineHatchBlockEntity output(GameTestHelper helper, MachineControllerBlockEntity controller) {
+        return (MachineHatchBlockEntity) helper.getLevel()
                 .getBlockEntity(controller.registration().pattern.energyOutputPosition());
     }
 
@@ -337,17 +337,17 @@ public final class MachineGameTests {
     @GameTest(template = "empty16", timeoutTicks = 100)
     public static void resource_dependent_field_invalidates_its_group(GameTestHelper helper) {
         BlockPos origin = helper.absolutePos(new BlockPos(3, 2, 3));
-        BlockPos portPos = origin.east();
+        BlockPos hatchPos = origin.east();
         BlockPos targetPos = origin.west(2);
         helper.getLevel().setBlockAndUpdate(origin, MachineRegistries.CONTROLLER.get().defaultBlockState());
         helper.getLevel()
-                .setBlockAndUpdate(portPos, MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
+                .setBlockAndUpdate(hatchPos, MachineRegistries.HATCHES.get("energy_input_hatch_normal").get().defaultBlockState());
         helper.getLevel().setBlockAndUpdate(
                 targetPos,
-                MachineRegistries.PORTS.get("energy_output_hatch_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("energy_output_hatch_normal").get().defaultBlockState());
         var controller = (MachineControllerBlockEntity) helper.getLevel().getBlockEntity(origin);
-        var source = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(portPos);
-        var target = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(targetPos);
+        var source = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(hatchPos);
+        var target = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(targetPos);
         controller.bindMachine(ResourceLocation.fromNamespaceAndPath("mmcece", "test_energy_field"));
         helper.runAfterDelay(7, () -> {
             helper.assertTrue(controller.verificationState() == VerificationState.INVALID, "Empty field should fail");
@@ -392,24 +392,24 @@ public final class MachineGameTests {
     }
 
     @GameTest(template = "empty16", timeoutTicks = 40)
-    public static void port_capabilities_and_mined_inventory_drop(GameTestHelper helper) {
+    public static void hatch_capabilities_and_mined_inventory_drop(GameTestHelper helper) {
         BlockPos relative = new BlockPos(3, 2, 3);
-        helper.setBlock(relative, MachineRegistries.PORTS.get("item_output_bus_tiny").get());
+        helper.setBlock(relative, MachineRegistries.HATCHES.get("item_output_bus_tiny").get());
         BlockPos pos = helper.absolutePos(relative);
-        var port = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(pos);
+        var hatch = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(pos);
         ItemStack diamonds = new ItemStack(Items.DIAMOND, 5);
         diamonds.set(DataComponents.CUSTOM_NAME, Component.literal("preserved"));
-        port.resources().inventory().setStackInSlot(0, diamonds);
-        port.setMachineColor(0x38A6D2);
+        hatch.resources().inventory().setStackInSlot(0, diamonds);
+        hatch.setMachineColor(0x38A6D2);
         IItemHandler capability = helper.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, pos, Direction.UP);
         helper.assertTrue(capability != null, "Item capability not registered");
         helper.assertTrue(
                 !capability.insertItem(0, new ItemStack(Items.DIAMOND), true).isEmpty(),
                 "Output allowed external insert");
         helper.assertTrue(
-                capability.extractItem(0, 1, true).getCount() == 1 && port.resources().inventory().getStackInSlot(0).getCount() == 5,
+                capability.extractItem(0, 1, true).getCount() == 1 && hatch.resources().inventory().getStackInSlot(0).getCount() == 5,
                 "Simulation mutated output");
-        var drops = Block.getDrops(port.getBlockState(), helper.getLevel(), pos, port);
+        var drops = Block.getDrops(hatch.getBlockState(), helper.getLevel(), pos, hatch);
         helper.assertTrue(
                 drops.size() == 1 && !drops.getFirst().has(DataComponents.BLOCK_ENTITY_DATA),
                 "Mined port must be a plain block item without saved color, inventory or configuration");

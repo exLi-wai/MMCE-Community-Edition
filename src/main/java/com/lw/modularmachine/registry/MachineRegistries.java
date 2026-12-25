@@ -3,7 +3,7 @@ package com.lw.modularmachine.registry;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.block.MMBaseBlock;
 import com.lw.modularmachine.block.RecipeResourceHatchBlock;
-import com.lw.modularmachine.block.ae2.NetworkPortBlock;
+import com.lw.modularmachine.block.ae2.NetworkHatchBlock;
 import com.lw.modularmachine.block.ae2.PatternMirrorBlock;
 import com.lw.modularmachine.block.ae2.PatternProviderBlock;
 import com.lw.modularmachine.block.astralsorcery.StarlightHatchBlock;
@@ -11,7 +11,7 @@ import com.lw.modularmachine.block.botania.SparkManaHatchBlock;
 import com.lw.modularmachine.block.embers.EmberInputHatchBlock;
 import com.lw.modularmachine.block.mekanism.LaserInputHatchBlock;
 import com.lw.modularmachine.block.mmcece.MachineCasingBlock;
-import com.lw.modularmachine.block.mmcece.MachinePortBlock;
+import com.lw.modularmachine.block.mmcece.MachineHatchBlock;
 import com.lw.modularmachine.block.mmcece.UpgradeBusBlock;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
@@ -20,7 +20,7 @@ import com.lw.modularmachine.block.neovitae.LifeEssenceHatchBlock;
 import com.lw.modularmachine.block.neovitae.MeteorHatchBlock;
 import com.lw.modularmachine.block.pneumaticcraft.CompressedAirHatchBlock;
 import com.lw.modularmachine.block.thaumaturge.EssentiaHatchBlock;
-import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.NetworkHatchBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.blockentity.appliedthaumaturge.MeEssentiaHatch;
@@ -31,7 +31,7 @@ import com.lw.modularmachine.blockentity.embers.EmberInputHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mekanism.HeatHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mekanism.LaserInputHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.MachineCasingBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
@@ -49,12 +49,12 @@ import com.lw.modularmachine.item.tool.RangedConstructToolItem;
 import com.lw.modularmachine.menu.controller.FactoryControllerMenu;
 import com.lw.modularmachine.menu.controller.MachineControllerMenu;
 import com.lw.modularmachine.menu.controller.ParallelControllerMenu;
-import com.lw.modularmachine.menu.network.NetworkPortMenu;
+import com.lw.modularmachine.menu.hatch.GroupInputMenu;
+import com.lw.modularmachine.menu.hatch.LegacyHatchMenu;
+import com.lw.modularmachine.menu.hatch.MachineHatchMenu;
+import com.lw.modularmachine.menu.hatch.MachineResourceMenu;
+import com.lw.modularmachine.menu.network.NetworkHatchMenu;
 import com.lw.modularmachine.menu.network.PatternProviderMenu;
-import com.lw.modularmachine.menu.port.GroupInputMenu;
-import com.lw.modularmachine.menu.port.LegacyHatchMenu;
-import com.lw.modularmachine.menu.port.MachinePortMenu;
-import com.lw.modularmachine.menu.port.MachineResourceMenu;
 import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
 import com.lw.modularmachine.registry.MachineBlockCatalog.CreativeSection;
 import com.lw.modularmachine.registry.MachineBlockEntityFactories.Factory;
@@ -111,8 +111,8 @@ public final class MachineRegistries {
     public static final Map<String, DeferredBlock<FactoryControllerBlock>> DEDICATED_FACTORIES = new LinkedHashMap<>();
     public static final Map<ResourceLocation, DeferredItem<MachineBlueprintItem>> BLUEPRINTS = new LinkedHashMap<>();
     public static final Map<String, DeferredBlock<? extends MMBaseBlock<MachineCasingBlockEntity>>> CASINGS = new LinkedHashMap<>();
-    public static final Map<String, DeferredBlock<MachinePortBlock>> PORTS = new LinkedHashMap<>();
-    public static final Map<String, DeferredBlock<NetworkPortBlock>> NETWORK_PORTS = new LinkedHashMap<>();
+    public static final Map<String, DeferredBlock<MachineHatchBlock>> HATCHES = new LinkedHashMap<>();
+    public static final Map<String, DeferredBlock<NetworkHatchBlock>> NETWORK_HATCHES = new LinkedHashMap<>();
     public static final Map<String, DeferredBlock<EmberInputHatchBlock>> EMBER_INPUT_HATCHES = new LinkedHashMap<>();
     public static final Map<String, DeferredBlock<? extends MMBaseBlock<?>>> TICKING_RECIPE_HATCHES = new LinkedHashMap<>();
     public static final Map<String, DeferredBlock<UpgradeBusBlock>> UPGRADE_BUSES = new LinkedHashMap<>();
@@ -297,10 +297,10 @@ public final class MachineRegistries {
             "pattern_mirror",
             () -> new Factory<>(PatternMirrorBlockEntity.class, PatternMirrorBlockEntity::new),
             () -> Stream.ofNullable(ME_PATTERN_MIRROR));
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MachinePortBlockEntity>> PORT_ENTITY = entity(
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MachineHatchBlockEntity>> HATCH_ENTITY = entity(
             "machine_port",
-            () -> new Factory<>(MachinePortBlockEntity.class, MachinePortBlockEntity::new),
-            () -> Stream.concat(PORTS.values().stream(), ExternalPortRegistrationRegistry.freeze().stream()));
+            () -> new Factory<>(MachineHatchBlockEntity.class, MachineHatchBlockEntity::new),
+            () -> Stream.concat(HATCHES.values().stream(), ExternalHatchRegistrationRegistry.freeze().stream()));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MachineCasingBlockEntity>> CASING_ENTITY = entity(
             "machine_casing",
             () -> new Factory<>(MachineCasingBlockEntity.class, MachineCasingBlockEntity::new),
@@ -327,10 +327,10 @@ public final class MachineRegistries {
             () -> new Factory<>(HeatHatchBlockEntity.class, HeatHatchBlockEntity::new),
             HEAT_INPUT,
             HEAT_OUTPUT);
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<NetworkPortBlockEntity>> NETWORK_PORT_ENTITY = entity(
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<NetworkHatchBlockEntity>> NETWORK_HATCH_ENTITY = entity(
             "network_port",
-            () -> new Factory<>(NetworkPortBlockEntity.class, NetworkPortBlockEntity::new),
-            () -> NETWORK_PORTS.values().stream());
+            () -> new Factory<>(NetworkHatchBlockEntity.class, NetworkHatchBlockEntity::new),
+            () -> NETWORK_HATCHES.values().stream());
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CompressedAirHatchBlockEntity>> COMPRESSED_AIR_ENTITY = entity(
             "compressed_air_hatch",
             () -> new Factory<>(CompressedAirHatchBlockEntity.class, CompressedAirHatchBlockEntity::new),
@@ -356,10 +356,10 @@ public final class MachineRegistries {
     // Menus
     public static final DeferredHolder<MenuType<?>, MenuType<PatternProviderMenu>> PATTERN_PROVIDER_MENU = MENUS
             .register("pattern_provider", () -> IMenuTypeExtension.create(PatternProviderMenu::fromNetwork));
-    public static final DeferredHolder<MenuType<?>, MenuType<MachinePortMenu>> PORT_MENU = MENUS
-            .register("machine_port", () -> IMenuTypeExtension.create(MachinePortMenu::new));
-    public static final DeferredHolder<MenuType<?>, MenuType<NetworkPortMenu>> NETWORK_PORT_MENU = MENUS
-            .register("network_port", () -> IMenuTypeExtension.create(NetworkPortMenu::new));
+    public static final DeferredHolder<MenuType<?>, MenuType<MachineHatchMenu>> HATCH_MENU = MENUS
+            .register("machine_port", () -> IMenuTypeExtension.create(MachineHatchMenu::new));
+    public static final DeferredHolder<MenuType<?>, MenuType<NetworkHatchMenu>> NETWORK_HATCH_MENU = MENUS
+            .register("network_port", () -> IMenuTypeExtension.create(NetworkHatchMenu::new));
     public static final DeferredHolder<MenuType<?>, MenuType<GroupInputMenu>> GROUP_INPUT_MENU = MENUS
             .register("input_group", () -> IMenuTypeExtension.create(GroupInputMenu::new));
     public static final DeferredHolder<MenuType<?>, MenuType<MachineControllerMenu>> CONTROLLER_MENU = MENUS

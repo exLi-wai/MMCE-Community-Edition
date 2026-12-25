@@ -9,7 +9,7 @@ import com.lw.modularmachine.machine.appearance.MachineComponentVisibility;
 import com.lw.modularmachine.machine.assembly.AssemblyInteractions;
 import com.lw.modularmachine.machine.assembly.AssemblyService;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerResources;
-import com.lw.modularmachine.machine.network.NetworkPortService;
+import com.lw.modularmachine.machine.network.NetworkHatchService;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
@@ -53,18 +53,18 @@ public final class MachineBootstrap {
     }
 
     private static void registerContent(IEventBus modEventBus) {
-        registerExternalPortGameTestAddon(modEventBus);
+        registerExternalHatchGameTestAddon(modEventBus);
         MachineDataComponents.register(modEventBus);
         MachineRegistries.register(modEventBus);
         MachineRecipeRegistries.register(modEventBus);
     }
 
-    private static void registerExternalPortGameTestAddon(IEventBus modEventBus) {
+    private static void registerExternalHatchGameTestAddon(IEventBus modEventBus) {
         if (!Boolean.getBoolean("mmcece.externalPortGameTest")) {
             return;
         }
         try {
-            Class.forName("com.lw.modularmachine.gametest.ExternalPortGameTestAddon")
+            Class.forName("com.lw.modularmachine.gametest.ExternalHatchGameTestAddon")
                     .getMethod("register", IEventBus.class)
                     .invoke(null, modEventBus);
         } catch (ReflectiveOperationException exception) {
@@ -77,7 +77,7 @@ public final class MachineBootstrap {
         NeoForge.EVENT_BUS.register(StructureService.class);
         NeoForge.EVENT_BUS.register(MachineComponentVisibility.class);
         NeoForge.EVENT_BUS.register(MachineRecipeService.class);
-        NeoForge.EVENT_BUS.register(NetworkPortService.class);
+        NeoForge.EVENT_BUS.register(NetworkHatchService.class);
         NeoForge.EVENT_BUS.register(MachineJeiPayloads.class);
         NeoForge.EVENT_BUS.register(UpgradeCatalogService.class);
         NeoForge.EVENT_BUS.register(RecipeLifecyclePublisher.class);

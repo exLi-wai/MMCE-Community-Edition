@@ -4,7 +4,7 @@ import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.appearance.ControllerAppearanceState;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.controller.lifecycle.MachineComponent;
 import com.lw.modularmachine.machine.controller.lifecycle.MachineComponentManager;
 import com.lw.modularmachine.machine.controller.lifecycle.TickSubscription;
@@ -380,8 +380,8 @@ public final class ControllerRecipeSearch implements MachineComponent {
         }
     }
 
-    public void wakeIdleRetry(long now, PortKind kind) {
-        if (RecipeSearch.wakesOnPortChange(searchCatalog, kind)) {
+    public void wakeIdleRetry(long now, HatchKind kind) {
+        if (RecipeSearch.wakesOnHatchChange(searchCatalog, kind)) {
             wakeIdleRetry(now);
         }
     }

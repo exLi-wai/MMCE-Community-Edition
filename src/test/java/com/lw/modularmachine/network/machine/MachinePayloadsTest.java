@@ -123,7 +123,7 @@ class MachinePayloadsTest {
 
     @Test
     void resourceActionsAreVersionedAndPositionBound() {
-        var action = new MachinePayloads.ResourcePortActionPayload(
+        var action = new MachinePayloads.ResourceHatchActionPayload(
                 MachinePayloads.RESOURCE_PROTOCOL_VERSION,
                 new BlockPos(7, 8, 9),
                 InteractionHand.MAIN_HAND);
@@ -131,7 +131,7 @@ class MachinePayloadsTest {
         assertEquals(InteractionHand.MAIN_HAND, action.hand());
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new MachinePayloads.ResourcePortActionPayload(
+                () -> new MachinePayloads.ResourceHatchActionPayload(
                         MachinePayloads.RESOURCE_PROTOCOL_VERSION + 1,
                         action.position(),
                         action.hand()));

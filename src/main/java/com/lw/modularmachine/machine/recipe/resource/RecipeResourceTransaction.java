@@ -111,7 +111,7 @@ public final class RecipeResourceTransaction {
     }
 
     /**
-     * Reports failures without skipping notifications for later committed ports.
+     * Reports failures without skipping notifications for later committed hatches.
      */
     public static <T> boolean publishAll(Collection<T> participants, Consumer<T> publisher, Consumer<RuntimeException> onFailure) {
         boolean warning = false;

@@ -79,7 +79,7 @@ final class PreparedRecipeOutputs implements AutoCloseable {
                             recipe,
                             source.definitionEpoch(),
                             source.level().registryAccess(),
-                            source.allPorts(),
+                            source.allHatches(),
                             source.level().getGameTime(),
                             upgrades,
                             source.inputGroup(),

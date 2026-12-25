@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.upgrade.UpgradeBusData;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents;
 import com.lw.modularmachine.api.upgrade.UpgradeItemData;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
@@ -75,8 +75,8 @@ public final class UpgradeBusDataGameTests {
                            FactoryControllerBlockEntity factory,
                            UpgradeBusBlockEntity a,
                            UpgradeBusBlockEntity b,
-                           MachinePortBlockEntity input,
-                           MachinePortBlockEntity output,
+                           MachineHatchBlockEntity input,
+                           MachineHatchBlockEntity output,
                            Stats stats) {}
 
     @AfterBatch(batch = "upgrade_bus_data")
@@ -469,10 +469,10 @@ public final class UpgradeBusDataGameTests {
                     var factory = UpgradeBusGameTests.buildUpgradeFactory(helper, origin, MACHINE);
                     helper.getLevel().setBlockAndUpdate(
                             origin.offset(-1, 0, 1),
-                            MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                            MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
                     helper.getLevel().setBlockAndUpdate(
                             origin.offset(1, 0, 1),
-                            MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                            MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
                     var a = UpgradeBusGameTests.placeBus(helper, origin.south(), "normal");
                     var b = UpgradeBusGameTests.placeBus(helper, origin.south().east(2), "normal");
                     var marked = new ItemStack(Items.GLOW_INK_SAC, 2);
@@ -486,8 +486,8 @@ public final class UpgradeBusDataGameTests {
                             factory,
                             a,
                             b,
-                            (MachinePortBlockEntity) helper.getLevel().getBlockEntity(origin.offset(-1, 0, 1)),
-                            (MachinePortBlockEntity) helper.getLevel().getBlockEntity(origin.offset(1, 0, 1)),
+                            (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(origin.offset(-1, 0, 1)),
+                            (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(origin.offset(1, 0, 1)),
                             stats);
                     stats.current = fixture;
                     helper.runAfterDelay(1, () -> {

@@ -256,7 +256,7 @@ public final class KeyedRecipeExecution {
         private RecipeExecutionTicket source;
         private List<Map.Entry<ClaimKey, Long>> claims;
         private final List<Map.Entry<ClaimKey, Long>> excess = new ArrayList<>();
-        private Iterator<? extends Port> candidates;
+        private Iterator<? extends Hatch> candidates;
         private RoutedClaimCapture declarationPlan;
         private Supplier<Set<? extends Block>> blockTypes;
         private Set<? extends Block> captureBlocks;
@@ -264,32 +264,32 @@ public final class KeyedRecipeExecution {
         private final boolean output;
         private KeyedInputAllocation inputAllocation;
         private KeyedRequestAllocation replenishment;
-        private final Map<Object, Port> distinct = new IdentityHashMap<>();
-        private final List<Port> ports = new ArrayList<>();
-        private Map<Port, Long> credits = new HashMap<>();
+        private final Map<Object, Hatch> distinct = new IdentityHashMap<>();
+        private final List<Hatch> hatches = new ArrayList<>();
+        private Map<Hatch, Long> credits = new HashMap<>();
         private Map<StockAddress, Long> changes = new LinkedHashMap<>();
-        private Map<Port, Long> physicalReservations = new HashMap<>();
+        private Map<Hatch, Long> physicalReservations = new HashMap<>();
         private Map<ClaimKey, Long> deficits = new LinkedHashMap<>();
-        private final Map<Port, Observation> observations = new LinkedHashMap<>();
+        private final Map<Hatch, Observation> observations = new LinkedHashMap<>();
         private Map<ClaimKey, Long> liveDeficits;
         private RecipeSearchResource.ReplenishmentProof liveDeficitProof;
         private Status status;
         private boolean capturing = true;
         private boolean allocatingOverflow;
-        private boolean hasOverflowPort;
+        private boolean hasOverflowHatch;
         private int claimCursor;
-        private int portCursor;
+        private int hatchCursor;
         private Iterator<ResourceLocation> keys;
         private long remaining;
         private PeekingIterator<KeyedRequestAllocation.Request> publication;
         private boolean requested;
         private boolean closed;
 
-        Allocation(List<Map.Entry<ResourceLocation, Long>> claims, Iterator<? extends KeyedResourcePort> candidates, boolean output, boolean replenish, boolean overflow) {
+        Allocation(List<Map.Entry<ResourceLocation, Long>> claims, Iterator<? extends KeyedResourceHatch> candidates, boolean output, boolean replenish, boolean overflow) {
             this(null, claims, candidates, output, replenish, overflow);
         }
 
-        Allocation(RecipeExecutionTicket source, List<Map.Entry<ResourceLocation, Long>> claims, Iterator<? extends KeyedResourcePort> candidates, boolean output, boolean replenish, boolean overflow) {
+        Allocation(RecipeExecutionTicket source, List<Map.Entry<ResourceLocation, Long>> claims, Iterator<? extends KeyedResourceHatch> candidates, boolean output, boolean replenish, boolean overflow) {
             this.source = source;
             this.claims = claims.stream().map(entry -> Map.entry(new ClaimKey(entry.getKey(), ""), entry.getValue()))
                     .toList();
@@ -301,9 +301,9 @@ public final class KeyedRecipeExecution {
                 }
 
                 @Override
-                public Port next() {
-                    var port = candidates.next();
-                    return port == null ? null : new Port(port, port.resourceAddress());
+                public Hatch next() {
+                    var hatch = candidates.next();
+                    return hatch == null ? null : new Hatch(hatch, hatch.resourceAddress());
                 }
             };
             this.output = output;
@@ -312,11 +312,11 @@ public final class KeyedRecipeExecution {
             remaining = claims.isEmpty() ? 0 : claims.getFirst().getValue();
         }
 
-        Allocation(List<KeyedAmountRecipeData.Amount> rows, List<Port> candidates, boolean output) {
+        Allocation(List<KeyedAmountRecipeData.Amount> rows, List<Hatch> candidates, boolean output) {
             this(rows, candidates, output, false);
         }
 
-        Allocation(List<KeyedAmountRecipeData.Amount> rows, List<Port> candidates, boolean output, boolean replenish) {
+        Allocation(List<KeyedAmountRecipeData.Amount> rows, List<Hatch> candidates, boolean output, boolean replenish) {
             source = null;
             claims = rows.stream().map(row -> Map.entry(new ClaimKey(row.key(), row.selector()), row.amount())).toList();
             this.candidates = candidates.iterator();
@@ -355,7 +355,7 @@ public final class KeyedRecipeExecution {
                 if (declarationPlan != null) {
                     collectClaims();
                 } else if (capturing) {
-                    capturePort();
+                    captureHatch();
                 } else if (inputAllocation != null) {
                     allocateInputs();
                 } else {
@@ -380,24 +380,24 @@ public final class KeyedRecipeExecution {
             }
         }
 
-        private Port portAt(BlockPos position) {
+        private Hatch hatchAt(BlockPos position) {
             var chunk = source.level().getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
             if (chunk == null || !captureBlocks.contains(chunk.getBlockState(position).getBlock())) {
                 return null;
             }
             var entity = chunk.getBlockEntity(position);
-            var port = entity instanceof KeyedResourcePort.Host host ? host
-                    .keyedPort() : entity instanceof KeyedResourcePort local ? local : null;
-            if (port == null) {
+            var hatch = entity instanceof KeyedResourceHatch.Host host ? host
+                    .keyedHatch() : entity instanceof KeyedResourceHatch local ? local : null;
+            if (hatch == null) {
                 return null;
             }
-            return new Port(
-                    port,
-                    port.resourceAddress(),
+            return new Hatch(
+                    hatch,
+                    hatch.resourceAddress(),
                     new HashSet<>(Set.of(source.componentSelector(position))));
         }
 
-        private void capturePort() {
+        private void captureHatch() {
             if (blockTypes != null) {
                 if (positionPlan == null) {
                     captureBlocks = blockTypes.get();
@@ -411,11 +411,11 @@ public final class KeyedRecipeExecution {
                 }
                 return;
             }
-            Port port;
+            Hatch hatch;
             if (positionPlan != null && positionPlan.hasNext()) {
-                port = portAt(positionPlan.next());
+                hatch = hatchAt(positionPlan.next());
             } else if (candidates != null && candidates.hasNext()) {
-                port = candidates.next();
+                hatch = candidates.next();
             } else {
                 capturing = false;
                 if (positionPlan != null) {
@@ -429,22 +429,22 @@ public final class KeyedRecipeExecution {
                 }
                 return;
             }
-            var address = port == null ? null : port.address();
+            var address = hatch == null ? null : hatch.address();
             if (address != null) {
-                var previous = distinct.putIfAbsent(address, port);
+                var previous = distinct.putIfAbsent(address, hatch);
                 if (previous != null) {
-                    previous.selectors().addAll(port.selectors());
+                    previous.selectors().addAll(hatch.selectors());
                 } else {
-                    ports.add(port);
-                    if (output && !hasOverflowPort) {
-                        hasOverflowPort = port.hatch().overflowSpace() > 0;
+                    hatches.add(hatch);
+                    if (output && !hasOverflowHatch) {
+                        hasOverflowHatch = hatch.resource().overflowSpace() > 0;
                     }
                 }
             }
         }
 
         private void allocateInputs() {
-            var progress = inputAllocation.step(ports, this::captureInput, replenishment);
+            var progress = inputAllocation.step(hatches, this::captureInput, replenishment);
             if (progress == Status.REJECTED) {
                 status = Status.REJECTED;
                 return;
@@ -459,16 +459,16 @@ public final class KeyedRecipeExecution {
             status = !deficits.isEmpty() && replenishment == null ? Status.REJECTED : Status.READY;
         }
 
-        private KeyedInputAllocation.Capacity captureInput(Port port, ResourceLocation key) {
-            var observation = observations.computeIfAbsent(port, value -> new Observation(value, false));
-            long amount = observation.observe(key, port.hatch().available(key));
+        private KeyedInputAllocation.Capacity captureInput(Hatch hatch, ResourceLocation key) {
+            var observation = observations.computeIfAbsent(hatch, value -> new Observation(value, false));
+            long amount = observation.observe(key, hatch.resource().available(key));
             return new KeyedInputAllocation.Capacity(amount, observation.capacity);
         }
 
         private void advanceClaim() {
             var key = claims.get(claimCursor).getKey();
-            if (portCursor == ports.size()) {
-                if (hasOverflowPort && !allocatingOverflow) {
+            if (hatchCursor == hatches.size()) {
+                if (hasOverflowHatch && !allocatingOverflow) {
                     excess.add(Map.entry(key, remaining));
                     nextClaim();
                 } else {
@@ -476,20 +476,20 @@ public final class KeyedRecipeExecution {
                 }
                 return;
             }
-            var port = ports.get(portCursor);
-            if (!port.selectors().contains(key.selector())) {
-                portCursor++;
+            var hatch = hatches.get(hatchCursor);
+            if (!hatch.selectors().contains(key.selector())) {
+                hatchCursor++;
                 return;
             }
             if (keys == null) {
-                keys = output ? List.of(key.resource()).iterator() : port.hatch().inputKeys(key.resource()).iterator();
+                keys = output ? List.of(key.resource()).iterator() : hatch.resource().inputKeys(key.resource()).iterator();
             }
             if (keys.hasNext()) {
-                allocateStock(port, keys.next());
+                allocateStock(hatch, keys.next());
             }
             if (!keys.hasNext()) {
                 keys = null;
-                portCursor++;
+                hatchCursor++;
             }
             if (remaining == 0) {
                 nextClaim();
@@ -510,37 +510,37 @@ public final class KeyedRecipeExecution {
                 }
             } else {
                 remaining = claims.get(claimCursor).getValue();
-                portCursor = 0;
+                hatchCursor = 0;
                 keys = null;
             }
         }
 
-        private void allocateStock(Port port, ResourceLocation key) {
-            var stock = new StockAddress(port, key, allocatingOverflow);
-            var hatch = port.hatch();
-            var observation = observations.computeIfAbsent(port, value -> new Observation(value, output));
-            long captured = output ? hatch.space(key) : hatch.available(key);
+        private void allocateStock(Hatch hatch, ResourceLocation key) {
+            var stock = new StockAddress(hatch, key, allocatingOverflow);
+            var resource = hatch.resource();
+            var observation = observations.computeIfAbsent(hatch, value -> new Observation(value, output));
+            long captured = output ? resource.space(key) : resource.available(key);
             captured = observation.observe(key, captured);
-            long allowance = credits.computeIfAbsent(port, value -> {
+            long allowance = credits.computeIfAbsent(hatch, value -> {
                 if (allocatingOverflow) {
-                    return hatch.overflowSpace();
+                    return resource.overflowSpace();
                 }
-                return output ? hatch.totalSpace() : hatch.totalAvailable();
+                return output ? resource.totalSpace() : resource.totalAvailable();
             });
             long amount = allowance;
             if (!allocatingOverflow) {
                 amount = captured + (output ? 0 : changes.getOrDefault(stock, 0L));
             }
             long accepted = Math.min(remaining, Math.min(allowance, amount));
-            if (hasOverflowPort && !allocatingOverflow) {
-                // Include full ports: they may gain physical room while the plan is pending.
-                physicalReservations.merge(port, accepted, Long::sum);
+            if (hasOverflowHatch && !allocatingOverflow) {
+                // Include full hatches: they may gain physical room while the plan is pending.
+                physicalReservations.merge(hatch, accepted, Long::sum);
             }
             if (accepted > 0) {
-                credits.put(port, allowance - accepted);
+                credits.put(hatch, allowance - accepted);
                 changes.merge(stock, output ? accepted : -accepted, Long::sum);
                 if (replenishment != null) {
-                    physicalReservations.merge(port, accepted, Long::sum);
+                    physicalReservations.merge(hatch, accepted, Long::sum);
                 }
                 remaining -= accepted;
             }
@@ -597,10 +597,10 @@ public final class KeyedRecipeExecution {
         }
 
         private void publishRequest(KeyedRequestAllocation.Request request, BooleanSupplier current) {
-            var port = request.port();
-            var hatch = port.hatch();
+            var endpoint = request.hatch();
+            var hatch = endpoint.resource();
             long deficit = liveDeficits.getOrDefault(new ClaimKey(request.key(), request.selector()), 0L);
-            if (deficit == 0 || hatch.resourceAddress() != port.address() || !hatch.canRequest(request.key())) {
+            if (deficit == 0 || hatch.resourceAddress() != endpoint.address() || !hatch.canRequest(request.key())) {
                 return;
             }
             long space = Math.min(deficit, hatch.requestSpace());
@@ -631,7 +631,7 @@ public final class KeyedRecipeExecution {
 
             private final RecipeSearchResource.ReplenishmentProof proof;
             private final Iterator<Map.Entry<ClaimKey, Long>> keys = deficits.entrySet().iterator();
-            private final Map<Port, Long> remainingStock = new HashMap<>();
+            private final Map<Hatch, Long> remainingStock = new HashMap<>();
             private final Map<StockAddress, Long> remainingAmounts = new HashMap<>();
             private final Map<StockAddress, Long> remainingRequests = new HashMap<>();
             private final Map<StockAddress, Long> remainingPromises = new HashMap<>();
@@ -640,7 +640,7 @@ public final class KeyedRecipeExecution {
             private final Map<ClaimKey, Long> checked = new HashMap<>();
             private Map.Entry<ClaimKey, Long> claim = keys.next();
             private long missing = claim.getValue();
-            private int portIndex;
+            private int hatchIndex;
             private Status status = Status.PENDING;
 
             private DeficitCheck(RecipeSearchResource.ReplenishmentProof proof) {
@@ -662,9 +662,9 @@ public final class KeyedRecipeExecution {
                         continue;
                     }
                     var key = claim.getKey();
-                    missing -= extraStock(ports.get(portIndex++), key);
+                    missing -= extraStock(hatches.get(hatchIndex++), key);
                     used++;
-                    if (missing == 0 || portIndex == ports.size()) {
+                    if (missing == 0 || hatchIndex == hatches.size()) {
                         checked.put(key, missing);
                         releasePromises = replenishment.pendingClaims(key).entrySet().iterator();
                     }
@@ -685,7 +685,7 @@ public final class KeyedRecipeExecution {
                     if (keys.hasNext()) {
                         claim = keys.next();
                         missing = claim.getValue();
-                        portIndex = 0;
+                        hatchIndex = 0;
                     } else {
                         liveDeficits = checked;
                         liveDeficitProof = proof;
@@ -694,32 +694,32 @@ public final class KeyedRecipeExecution {
                 }
             }
 
-            private long extraStock(Port port, ClaimKey claim) {
-                if (!port.selectors().contains(claim.selector())) {
+            private long extraStock(Hatch hatch, ClaimKey claim) {
+                if (!hatch.selectors().contains(claim.selector())) {
                     return 0;
                 }
                 var key = claim.resource();
-                var hatch = port.hatch();
-                boolean liveCheck = proof != null && !hatch.watchInputAmount(proof);
-                if (hatch.resourceAddress() != port.address()) {
+                var resource = hatch.resource();
+                boolean liveCheck = proof != null && !resource.watchInputAmount(proof);
+                if (resource.resourceAddress() != hatch.address()) {
                     if (liveCheck) {
-                        proof.observeDeficit(key, () -> hatch.resourceAddress() != port.address());
+                        proof.observeDeficit(key, () -> resource.resourceAddress() != hatch.address());
                     }
                     return 0;
                 }
-                var address = new StockAddress(port, key);
-                long available = hatch.available(key);
-                long total = hatch.totalAvailable();
+                var address = new StockAddress(hatch, key);
+                long available = resource.available(key);
+                long total = resource.totalAvailable();
                 if (liveCheck) {
                     proof.observeDeficit(
                             key,
-                            () -> hatch.resourceAddress() == port.address() && hatch.available(key) == available && hatch.totalAvailable() == total);
+                            () -> resource.resourceAddress() == hatch.address() && resource.available(key) == available && resource.totalAvailable() == total);
                 }
                 long free = remainingStock
-                        .computeIfAbsent(port, value -> Math.max(0, total - physicalReservations.getOrDefault(value, 0L)));
+                        .computeIfAbsent(hatch, value -> Math.max(0, total - physicalReservations.getOrDefault(value, 0L)));
                 long unassigned = remainingAmounts
                         .computeIfAbsent(address, ignored -> Math.max(0, available + changes.getOrDefault(address, 0L)));
-                long pending = remainingRequests.computeIfAbsent(address, ignored -> hatch.outstandingRequest(key, proof));
+                long pending = remainingRequests.computeIfAbsent(address, ignored -> resource.outstandingRequest(key, proof));
                 long promises = remainingPromises.computeIfAbsent(address, replenishment::pendingTotal);
                 long reservedForOthers = Math.max(0, promises - replenishment.pendingClaim(claim, address));
                 remainingPromises.put(address, reservedForOthers);
@@ -737,7 +737,7 @@ public final class KeyedRecipeExecution {
                     // An earlier key's extra stock now affects the credit available to later keys.
                     proof.shareDeficitCredit();
                 }
-                remainingStock.put(port, free - extra);
+                remainingStock.put(hatch, free - extra);
                 remainingAmounts.put(address, unassigned - extra);
                 long outstanding = Math.min(Math.min(missing - extra, usable - extra), pending);
                 remainingRequests.put(address, pending - outstanding);
@@ -767,7 +767,7 @@ public final class KeyedRecipeExecution {
 
         /** Recheck the selected physical deltas without reviving an old observation. */
         boolean selectionRebindCurrent() {
-            return !closed && status == Status.READY && !waiting() && observations.keySet().stream().allMatch(port -> port.address() == port.hatch().resourceAddress()) && new Verification(changes, overflowRouting(), null).advance(Integer.MAX_VALUE).status() == Status.READY && observations.keySet().stream().allMatch(port -> port.address() == port.hatch().resourceAddress());
+            return !closed && status == Status.READY && !waiting() && observations.keySet().stream().allMatch(hatch -> hatch.address() == hatch.resource().resourceAddress()) && new Verification(changes, overflowRouting(), null).advance(Integer.MAX_VALUE).status() == Status.READY && observations.keySet().stream().allMatch(hatch -> hatch.address() == hatch.resource().resourceAddress());
         }
 
         @Override
@@ -775,7 +775,7 @@ public final class KeyedRecipeExecution {
             return !closed && source != null && status == Status.READY && !waiting() && bindingCurrent(source, refreshed, changes, overflowRouting(), List.copyOf(observations.values()));
         }
 
-        private Map<Port, Long> overflowRouting() {
+        private Map<Hatch, Long> overflowRouting() {
             return allocatingOverflow ? physicalReservations : Map.of();
         }
 
@@ -806,7 +806,7 @@ public final class KeyedRecipeExecution {
                 liveDeficitProof = null;
                 excess.clear();
                 distinct.clear();
-                ports.clear();
+                hatches.clear();
                 credits.clear();
                 changes.clear();
                 physicalReservations.clear();
@@ -815,45 +815,45 @@ public final class KeyedRecipeExecution {
         }
     }
 
-    record Port(KeyedResourcePort hatch, Object address, Set<String> selectors) {
+    record Hatch(KeyedResourceHatch resource, Object address, Set<String> selectors) {
 
-        Port(KeyedResourcePort hatch, Object address) {
-            this(hatch, address, new HashSet<>(Set.of("")));
+        Hatch(KeyedResourceHatch resource, Object address) {
+            this(resource, address, new HashSet<>(Set.of("")));
         }
 
         boolean physicalRoomFullyAllocated(long reserved) {
-            return address == hatch.resourceAddress() && reserved == hatch.totalSpace();
+            return address == resource.resourceAddress() && reserved == resource.totalSpace();
         }
     }
 
-    record StockAddress(Port port, ResourceLocation key, boolean overflow) {
+    record StockAddress(Hatch hatch, ResourceLocation key, boolean overflow) {
 
-        StockAddress(Port port, ResourceLocation key) {
-            this(port, key, false);
+        StockAddress(Hatch hatch, ResourceLocation key) {
+            this(hatch, key, false);
         }
     }
 
     /** A detached physical witness; reads never select replacement stock. */
     private static final class Observation {
 
-        private final Port port;
+        private final Hatch hatch;
         private final boolean output;
         private final RecipeSearchResource.ReplenishmentProof proof = new RecipeSearchResource.ReplenishmentProof();
         private final Map<ResourceLocation, Long> amounts = new LinkedHashMap<>();
         private final long capacity;
         private final long overflow;
 
-        private Observation(Port port, boolean output) {
-            this.port = port;
+        private Observation(Hatch hatch, boolean output) {
+            this.hatch = hatch;
             this.output = output;
-            var hatch = port.hatch();
+            var resource = hatch.resource();
             // Observe both directions: a restored local balance must not revive an
-            // earlier physical witness. Remote ports additionally need live reads.
+            // earlier physical witness. Remote hatches additionally need live reads.
             try {
-                hatch.watchInput(proof);
-                hatch.watchOutput(proof);
-                capacity = output ? hatch.totalSpace() : hatch.totalAvailable();
-                overflow = output ? hatch.overflowSpace() : 0;
+                resource.watchInput(proof);
+                resource.watchOutput(proof);
+                capacity = output ? resource.totalSpace() : resource.totalAvailable();
+                overflow = output ? resource.overflowSpace() : 0;
             } catch (RuntimeException failure) {
                 proof.invalidate();
                 throw failure;
@@ -865,7 +865,7 @@ public final class KeyedRecipeExecution {
         }
 
         private Observation rebound() {
-            var copy = new Observation(port, output);
+            var copy = new Observation(hatch, output);
             try {
                 for (var key : amounts.keySet()) {
                     copy.observe(key, copy.amount(key));
@@ -882,31 +882,31 @@ public final class KeyedRecipeExecution {
         }
 
         private long amount(ResourceLocation key) {
-            return output ? port.hatch().space(key) : port.hatch().available(key);
+            return output ? hatch.resource().space(key) : hatch.resource().available(key);
         }
 
         private boolean identityCurrent() {
-            return proof.current() && port.address() == port.hatch().resourceAddress();
+            return proof.current() && hatch.address() == hatch.resource().resourceAddress();
         }
 
         private boolean current() {
-            return identityCurrent() && capacity == (output ? port.hatch().totalSpace() : port.hatch().totalAvailable()) && (!output || overflow == port.hatch().overflowSpace()) && amounts.entrySet().stream().allMatch(entry -> amount(entry.getKey()) == entry.getValue()) && identityCurrent();
+            return identityCurrent() && capacity == (output ? hatch.resource().totalSpace() : hatch.resource().totalAvailable()) && (!output || overflow == hatch.resource().overflowSpace()) && amounts.entrySet().stream().allMatch(entry -> amount(entry.getKey()) == entry.getValue()) && identityCurrent();
         }
     }
 
     private static boolean current(StockAddress stock, long delta) {
-        var port = stock.port();
-        var hatch = port.hatch();
-        if (port.address() != hatch.resourceAddress()) {
+        var endpoint = stock.hatch();
+        var resource = endpoint.resource();
+        if (endpoint.address() != resource.resourceAddress()) {
             return false;
         }
         if (delta < 0) {
-            return hatch.available(stock.key()) >= -delta;
+            return resource.available(stock.key()) >= -delta;
         }
-        return (stock.overflow() ? hatch.overflowSpace() : hatch.space(stock.key())) >= delta;
+        return (stock.overflow() ? resource.overflowSpace() : resource.space(stock.key())) >= delta;
     }
 
-    private static boolean bindingCurrent(RecipeExecutionTicket source, RecipeExecutionTicket ticket, Map<StockAddress, Long> changes, Map<Port, Long> overflowRouting, List<Observation> observations) {
+    private static boolean bindingCurrent(RecipeExecutionTicket source, RecipeExecutionTicket ticket, Map<StockAddress, Long> changes, Map<Hatch, Long> overflowRouting, List<Observation> observations) {
         return source.canRebindPreparation(ticket) && observations.stream().allMatch(Observation::current) && new Verification(changes, overflowRouting, null).advance(Integer.MAX_VALUE)
                 .status() == RecipeResourcePlanning.Status.READY && source.canRebindPreparation(ticket) && observations.stream().allMatch(Observation::identityCurrent);
     }
@@ -914,15 +914,15 @@ public final class KeyedRecipeExecution {
     private static final class Verification implements RecipeResourcePlanning {
 
         private final Iterator<Map.Entry<StockAddress, Long>> changes;
-        private final Map<Port, Credit> credits = new HashMap<>();
-        private final Map<Port, Credit> overflowCredits = new HashMap<>();
-        private final Iterator<Map.Entry<Port, Long>> overflowRouting;
+        private final Map<Hatch, Credit> credits = new HashMap<>();
+        private final Map<Hatch, Credit> overflowCredits = new HashMap<>();
+        private final Iterator<Map.Entry<Hatch, Long>> overflowRouting;
         private final RecipeSearchResource.ReplenishmentProof proof;
         private Status status;
 
         private record Credit(long limit, long used, boolean liveCheck) {}
 
-        private Verification(Map<StockAddress, Long> changes, Map<Port, Long> overflowRouting, RecipeSearchResource.ReplenishmentProof proof) {
+        private Verification(Map<StockAddress, Long> changes, Map<Hatch, Long> overflowRouting, RecipeSearchResource.ReplenishmentProof proof) {
             this.changes = changes.entrySet().iterator();
             this.overflowRouting = overflowRouting.entrySet().iterator();
             this.proof = proof;
@@ -940,13 +940,13 @@ public final class KeyedRecipeExecution {
             while (status == Status.PENDING && used < budget) {
                 if (overflowRouting.hasNext()) {
                     var reservation = overflowRouting.next();
-                    var port = reservation.getKey();
+                    var hatch = reservation.getKey();
                     long reserved = reservation.getValue();
                     used++;
-                    if (!port.physicalRoomFullyAllocated(reserved)) {
+                    if (!hatch.physicalRoomFullyAllocated(reserved)) {
                         status = Status.REJECTED;
-                    } else if (proof != null && !port.hatch().watchInputAmount(proof)) {
-                        proof.addLiveCheck(() -> port.physicalRoomFullyAllocated(reserved));
+                    } else if (proof != null && !hatch.resource().watchInputAmount(proof)) {
+                        proof.addLiveCheck(() -> hatch.physicalRoomFullyAllocated(reserved));
                     }
                     continue;
                 }
@@ -955,17 +955,17 @@ public final class KeyedRecipeExecution {
                 long delta = change.getValue();
                 var pool = stock.overflow() ? overflowCredits : credits;
                 var credit = pool.computeIfAbsent(
-                        stock.port(),
-                        port -> stock.overflow() ? new Credit(port.hatch().overflowSpace(), 0, false) : credit(port, delta < 0));
+                        stock.hatch(),
+                        hatch -> stock.overflow() ? new Credit(hatch.resource().overflowSpace(), 0, false) : credit(hatch, delta < 0));
                 used++;
                 long amount = Math.abs(delta);
                 if (credit.limit() - credit.used() < amount || !current(stock, delta)) {
                     status = Status.REJECTED;
                 } else {
                     long total = credit.used() + amount;
-                    pool.put(stock.port(), new Credit(credit.limit(), total, credit.liveCheck()));
+                    pool.put(stock.hatch(), new Credit(credit.limit(), total, credit.liveCheck()));
                     if (credit.liveCheck()) {
-                        proof.addLiveCheck(() -> current(stock, delta) && stock.port().hatch().totalAvailable() >= total);
+                        proof.addLiveCheck(() -> current(stock, delta) && stock.hatch().resource().totalAvailable() >= total);
                     }
                     if (!changes.hasNext()) {
                         status = Status.READY;
@@ -975,16 +975,16 @@ public final class KeyedRecipeExecution {
             return new Progress(status, used);
         }
 
-        private Credit credit(Port port, boolean input) {
-            var hatch = port.hatch();
+        private Credit credit(Hatch hatch, boolean input) {
+            var resource = hatch.resource();
             if (input) {
-                boolean liveCheck = proof != null && !hatch.watchInput(proof);
-                return new Credit(hatch.totalAvailable(), 0, liveCheck);
+                boolean liveCheck = proof != null && !resource.watchInput(proof);
+                return new Credit(resource.totalAvailable(), 0, liveCheck);
             }
             if (proof != null) {
-                hatch.watchOutput(proof);
+                resource.watchOutput(proof);
             }
-            return new Credit(hatch.totalSpace(), 0, false);
+            return new Credit(resource.totalSpace(), 0, false);
         }
     }
 
@@ -993,7 +993,7 @@ public final class KeyedRecipeExecution {
         private final RecipeExecutionTicket source;
         private final RecipeExecutionTicket ticket;
         private final Map<StockAddress, Long> changes;
-        private final Map<Port, Long> overflowRouting;
+        private final Map<Hatch, Long> overflowRouting;
         private final List<Observation> observations;
         private final RecipeResourceTransaction transaction = new RecipeResourceTransaction();
         private boolean acquired;
@@ -1001,7 +1001,7 @@ public final class KeyedRecipeExecution {
         private boolean committed;
         private boolean published;
 
-        private Batch(RecipeExecutionTicket source, RecipeExecutionTicket ticket, Map<StockAddress, Long> changes, Map<Port, Long> overflowRouting, Map<Port, Observation> observations) {
+        private Batch(RecipeExecutionTicket source, RecipeExecutionTicket ticket, Map<StockAddress, Long> changes, Map<Hatch, Long> overflowRouting, Map<Hatch, Observation> observations) {
             this.source = source;
             this.ticket = ticket;
             this.changes = Collections.unmodifiableMap(new LinkedHashMap<>(changes));
@@ -1041,7 +1041,7 @@ public final class KeyedRecipeExecution {
                 if (!KeyedRecipeExecution.current(stock, change.getValue()) || !ticket.sameTickStampCurrent()) {
                     throw new IllegalStateException("Keyed hatch identity, stock or space changed");
                 }
-                phase.enlist(stock.port().hatch().acquire(stock.key(), change.getValue()));
+                phase.enlist(stock.hatch().resource().acquire(stock.key(), change.getValue()));
             }
         }
 
@@ -1069,7 +1069,7 @@ public final class KeyedRecipeExecution {
                 throw new IllegalStateException("Keyed preparation has no unpublished commit");
             }
             published = true;
-            changes.keySet().stream().map(stock -> stock.port().hatch()).distinct().forEach(KeyedResourcePort::publish);
+            changes.keySet().stream().map(stock -> stock.hatch().resource()).distinct().forEach(KeyedResourceHatch::publish);
         }
     }
 }

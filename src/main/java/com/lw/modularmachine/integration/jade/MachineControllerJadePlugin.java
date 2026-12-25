@@ -1,6 +1,6 @@
 package com.lw.modularmachine.integration.jade;
 
-import com.lw.modularmachine.block.ae2.NetworkPortBlock;
+import com.lw.modularmachine.block.ae2.NetworkHatchBlock;
 import com.lw.modularmachine.block.ae2.PatternMirrorBlock;
 import com.lw.modularmachine.block.ae2.PatternProviderBlock;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
@@ -21,7 +21,7 @@ public final class MachineControllerJadePlugin implements IWailaPlugin {
     public void register(IWailaCommonRegistration registration) {
         registration.registerBlockDataProvider(MachineControllerTooltipProvider.INSTANCE, MachineControllerBlock.class);
         registration.registerBlockDataProvider(FactoryControllerTooltipProvider.INSTANCE, FactoryControllerBlock.class);
-        registration.registerBlockDataProvider(NetworkDeviceTooltipProvider.INSTANCE, NetworkPortBlock.class);
+        registration.registerBlockDataProvider(NetworkDeviceTooltipProvider.INSTANCE, NetworkHatchBlock.class);
         registration.registerBlockDataProvider(NetworkDeviceTooltipProvider.INSTANCE, PatternProviderBlock.class);
         registration.registerBlockDataProvider(NetworkDeviceTooltipProvider.INSTANCE, PatternMirrorBlock.class);
     }
@@ -30,7 +30,7 @@ public final class MachineControllerJadePlugin implements IWailaPlugin {
     public void registerClient(IWailaClientRegistration registration) {
         registration.registerBlockComponent(MachineControllerTooltipProvider.INSTANCE, MachineControllerBlock.class);
         registration.registerBlockComponent(FactoryControllerTooltipProvider.INSTANCE, FactoryControllerBlock.class);
-        registration.registerBlockComponent(NetworkDeviceTooltipProvider.INSTANCE, NetworkPortBlock.class);
+        registration.registerBlockComponent(NetworkDeviceTooltipProvider.INSTANCE, NetworkHatchBlock.class);
         registration.registerBlockComponent(NetworkDeviceTooltipProvider.INSTANCE, PatternProviderBlock.class);
         registration.registerBlockComponent(NetworkDeviceTooltipProvider.INSTANCE, PatternMirrorBlock.class);
     }

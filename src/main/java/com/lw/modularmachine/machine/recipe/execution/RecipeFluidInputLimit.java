@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.search.FluidResourceKey;
 
@@ -14,14 +14,14 @@ import java.util.Map;
 
 /**
  * Plan-owned, read-only parallel bound over one captured fluid input view.
- * Rows, ports and key bounds consume the caller's remaining work. Quantities
+ * Rows, hatches and key bounds consume the caller's remaining work. Quantities
  * stay exact even when a pattern share and physical tanks exceed long in sum.
  */
 final class RecipeFluidInputLimit {
 
     private enum Phase {
         ROWS,
-        PORTS,
+        HATCHES,
         LIMITS,
         COMPLETE
     }
@@ -41,7 +41,7 @@ final class RecipeFluidInputLimit {
     private Iterator<Map.Entry<FluidResourceKey, Demand>> limits;
     private Phase phase;
     private int maximum;
-    private int rowIndex, portIndex;
+    private int rowIndex, hatchIndex;
 
     RecipeFluidInputLimit(RecipeExecutionTicket ticket, MachineRecipe definition, int maximum, boolean aggregate) {
         if (maximum < 0) {
@@ -65,7 +65,7 @@ final class RecipeFluidInputLimit {
             used++;
             switch (phase) {
                 case ROWS -> captureRow();
-                case PORTS -> capturePort();
+                case HATCHES -> captureHatch();
                 case LIMITS -> limitKey();
                 case COMPLETE -> throw new IllegalStateException("Completed fluid input admission was advanced");
             }
@@ -87,7 +87,7 @@ final class RecipeFluidInputLimit {
 
     private void captureRow() {
         if (rowIndex == rows.size()) {
-            phase = Phase.PORTS;
+            phase = Phase.HATCHES;
             return;
         }
         var row = rows.get(rowIndex++);
@@ -105,23 +105,23 @@ final class RecipeFluidInputLimit {
         }
     }
 
-    private void capturePort() {
-        if (portIndex == ticket.ports().size()) {
+    private void captureHatch() {
+        if (hatchIndex == ticket.hatches().size()) {
             limits = demands.entrySet().iterator();
             phase = Phase.LIMITS;
             return;
         }
-        var port = ticket.ports().get(portIndex++);
-        if (port.kind() != PortKind.FLUID_INPUT) {
+        var hatch = ticket.hatches().get(hatchIndex++);
+        if (hatch.kind() != HatchKind.FLUID_INPUT) {
             return;
         }
-        var fluid = port.fluid();
+        var fluid = hatch.fluid();
         if (fluid.isEmpty()) {
             return;
         }
-        var key = new FluidResourceKey(fluid, ticket.level().registryAccess()).withSelector(port.selector());
+        var key = new FluidResourceKey(fluid, ticket.level().registryAccess()).withSelector(hatch.selector());
         if (demands.containsKey(key)) {
-            amounts.merge(key, BigInteger.valueOf(port.fluidAmount()), BigInteger::add);
+            amounts.merge(key, BigInteger.valueOf(hatch.fluidAmount()), BigInteger::add);
         }
     }
 

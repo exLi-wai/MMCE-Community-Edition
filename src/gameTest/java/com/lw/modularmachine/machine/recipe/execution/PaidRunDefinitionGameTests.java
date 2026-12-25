@@ -46,7 +46,7 @@ public final class PaidRunDefinitionGameTests {
                 recipe,
                 0,
                 registries,
-                ticket.ports(),
+                ticket.hatches(),
                 -1,
                 UpgradeSnapshot.identity(0),
                 InputGroup.SHARED,
@@ -98,7 +98,7 @@ public final class PaidRunDefinitionGameTests {
                 """).getAsJsonObject(), registries);
         boolean rejected = false;
         try {
-            FrozenRecipeFactory.freeze(RECIPE, MachineRecipeCompiler.compile(declaration), 0, registries, ticket.ports(), -1);
+            FrozenRecipeFactory.freeze(RECIPE, MachineRecipeCompiler.compile(declaration), 0, registries, ticket.hatches(), -1);
         } catch (IllegalArgumentException expected) {
             rejected = true;
         }

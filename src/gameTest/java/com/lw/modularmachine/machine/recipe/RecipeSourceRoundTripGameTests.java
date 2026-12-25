@@ -8,7 +8,7 @@ import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterContext;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.adapter.builtin.SmeltingRecipeAdapter;
 import com.lw.modularmachine.machine.recipe.execution.AtomicRecipeStarter;
@@ -148,7 +148,7 @@ public final class RecipeSourceRoundTripGameTests {
         } finally {
             buffer.release();
         }
-        var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(controller.getBlockPos().offset(-1, 0, 1));
+        var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(controller.getBlockPos().offset(-1, 0, 1));
         var namedGold = new ItemStack(Items.GOLD_INGOT);
         namedGold.set(DataComponents.CUSTOM_NAME, Component.literal("actual source component " + id));
         input.resources().inventory().setStackInSlot(0, namedGold);
@@ -209,10 +209,10 @@ public final class RecipeSourceRoundTripGameTests {
                         .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
         level.setBlockAndUpdate(
                 position.offset(-1, 0, 1),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 position.offset(1, 0, 1),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         var controller = (MachineControllerBlockEntity) level.getBlockEntity(position);
         controller.bindMachine(MACHINE);
         for (int visit = 0; visit < 200; visit++) {

@@ -16,7 +16,7 @@ public final class DefinitionNames {
     }
 
     /**
-     * The empty selector addresses unlabelled ports. Only selectors allow a colon.
+     * The empty selector addresses unlabelled hatches. Only selectors allow a colon.
      */
     public static boolean validSelector(String value) {
         return value != null && value.length() <= MAX_LENGTH && (value.isEmpty() || valid(value, true));

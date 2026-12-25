@@ -66,16 +66,16 @@ public final class CompressedAirRecipeExecution {
      * Detached endpoint seam; it uses the same budgeted selection as native
      * planning.
      */
-    static AirPlan inputs(List<CompressedAirPort> ports, List<Amount> claims) {
+    static AirPlan inputs(List<CompressedAirHatch> hatches, List<Amount> claims) {
         var declarations = claims.stream().map(amount -> new CompressedAirRecipeData(Optional.of(amount), Optional.empty()))
                 .iterator();
-        return new AirPlan(ports.iterator(), declarations, Flow.INPUT);
+        return new AirPlan(hatches.iterator(), declarations, Flow.INPUT);
     }
 
-    static AirPlan outputs(List<CompressedAirPort> ports, List<Amount> claims) {
+    static AirPlan outputs(List<CompressedAirHatch> hatches, List<Amount> claims) {
         var declarations = claims.stream().map(amount -> new CompressedAirRecipeData(Optional.empty(), Optional.of(amount)))
                 .iterator();
-        return new AirPlan(ports.iterator(), declarations, Flow.OUTPUT);
+        return new AirPlan(hatches.iterator(), declarations, Flow.OUTPUT);
     }
 
     private record AirClaim(float pressure, String selector) {}
@@ -87,7 +87,7 @@ public final class CompressedAirRecipeExecution {
 
     private enum Stage {
         AGGREGATE,
-        PORTS,
+        HATCHES,
         CLAIM,
         ALLOCATE,
         CHANGES
@@ -95,12 +95,12 @@ public final class CompressedAirRecipeExecution {
 
     private static final class AirStock {
 
-        private final CompressedAirPort port;
+        private final CompressedAirHatch hatch;
         private final String selector;
         private final int index;
-        // The port retains this weakly; planning keeps it live until close().
+        // The hatch retains this weakly; planning keeps it live until close().
         private final Runnable changed;
-        private final CompressedAirPort.Observation observation;
+        private final CompressedAirHatch.Observation observation;
         private int before;
         private int volume;
         private int outputSpace;
@@ -109,20 +109,20 @@ public final class CompressedAirRecipeExecution {
         private long allocationGeneration;
         private long remaining;
 
-        private AirStock(CompressedAirPort port, AirPlan plan, int index, String selector) {
-            this.port = port;
+        private AirStock(CompressedAirHatch hatch, AirPlan plan, int index, String selector) {
+            this.hatch = hatch;
             this.selector = selector;
             this.index = index;
             changed = () -> plan.changed(this);
-            observation = port.observeAirChanges(changed);
+            observation = hatch.observeAirChanges(changed);
             capture();
         }
 
         private boolean capture() {
-            boolean nextCurrent = port.current();
-            int nextBefore = port.air();
-            int nextVolume = port.volume();
-            int nextOutputSpace = port.outputSpace();
+            boolean nextCurrent = hatch.current();
+            int nextBefore = hatch.air();
+            int nextVolume = hatch.volume();
+            int nextOutputSpace = hatch.outputSpace();
             boolean changed = current != nextCurrent || before != nextBefore || volume != nextVolume || outputSpace != nextOutputSpace;
             current = nextCurrent;
             before = nextBefore;
@@ -146,15 +146,15 @@ public final class CompressedAirRecipeExecution {
         private final Iterator<CompressedAirRecipeData> declarations;
         private final int instances;
         private final Flow flow;
-        private final Iterator<CompressedAirPort> suppliedPorts;
+        private final Iterator<CompressedAirHatch> suppliedHatches;
         private final Map<AirClaim, Long> totals = new TreeMap<>(
                 Comparator.comparing(AirClaim::pressure, Comparator.reverseOrder()).thenComparing(AirClaim::selector));
         private final List<AirStock> stocks = new ArrayList<>();
         private final ArrayDeque<AirStock> dirtyStocks = new ArrayDeque<>();
         private final List<AirChange> changes = new ArrayList<>();
         private final List<PressureUse> pressureUses = new ArrayList<>();
-        private final Set<CompressedAirPort> distinct = Collections.newSetFromMap(new IdentityHashMap<>());
-        private final Map<CompressedAirPort, Integer> plannedOutputChanges = new IdentityHashMap<>();
+        private final Set<CompressedAirHatch> distinct = Collections.newSetFromMap(new IdentityHashMap<>());
+        private final Map<CompressedAirHatch, Integer> plannedOutputChanges = new IdentityHashMap<>();
         private Stage stage = Stage.AGGREGATE;
         private Status status = Status.PENDING;
         private Block block;
@@ -175,12 +175,12 @@ public final class CompressedAirRecipeExecution {
             this.declarations = declarations;
             this.instances = instances;
             this.flow = flow;
-            suppliedPorts = null;
+            suppliedHatches = null;
         }
 
-        private AirPlan(Iterator<CompressedAirPort> suppliedPorts, Iterator<CompressedAirRecipeData> declarations, Flow flow) {
+        private AirPlan(Iterator<CompressedAirHatch> suppliedHatches, Iterator<CompressedAirRecipeData> declarations, Flow flow) {
             source = null;
-            this.suppliedPorts = suppliedPorts;
+            this.suppliedHatches = suppliedHatches;
             this.declarations = declarations;
             this.flow = flow;
             instances = 1;
@@ -209,7 +209,7 @@ public final class CompressedAirRecipeExecution {
                 // must not consume the entire owner budget while the plan is pending.
                 switch (stage) {
                     case AGGREGATE -> aggregate();
-                    case PORTS -> capturePort();
+                    case HATCHES -> captureHatch();
                     case CLAIM -> nextClaim();
                     case ALLOCATE -> allocate();
                     case CHANGES -> change();
@@ -236,19 +236,19 @@ public final class CompressedAirRecipeExecution {
             } else if (totals.isEmpty()) {
                 ready();
             } else {
-                stage = Stage.PORTS;
+                stage = Stage.HATCHES;
             }
         }
 
-        private void capturePort() {
-            CompressedAirPort port;
-            String portSelector = "";
-            if (suppliedPorts != null) {
-                if (!suppliedPorts.hasNext()) {
+        private void captureHatch() {
+            CompressedAirHatch hatch;
+            String hatchSelector = "";
+            if (suppliedHatches != null) {
+                if (!suppliedHatches.hasNext()) {
                     finishCapture();
                     return;
                 }
-                port = suppliedPorts.next();
+                hatch = suppliedHatches.next();
             } else {
                 if (positions == null) {
                     var registered = flow == Flow.INPUT ? MachineRegistries.COMPRESSED_AIR_INPUT : MachineRegistries.COMPRESSED_AIR_OUTPUT;
@@ -269,16 +269,16 @@ public final class CompressedAirRecipeExecution {
                     return;
                 }
                 var chunk = source.level().getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
-                if (chunk == null || !chunk.getBlockState(position).is(block) || !(chunk.getBlockEntity(position) instanceof CompressedAirPort candidate)) {
+                if (chunk == null || !chunk.getBlockState(position).is(block) || !(chunk.getBlockEntity(position) instanceof CompressedAirHatch candidate)) {
                     return;
                 }
-                port = candidate;
-                portSelector = source.componentSelector(position);
+                hatch = candidate;
+                hatchSelector = source.componentSelector(position);
             }
-            if (!distinct.add(port)) {
+            if (!distinct.add(hatch)) {
                 return;
             }
-            stocks.add(new AirStock(port, this, stocks.size(), portSelector));
+            stocks.add(new AirStock(hatch, this, stocks.size(), hatchSelector));
         }
 
         private void finishCapture() {
@@ -305,7 +305,7 @@ public final class CompressedAirRecipeExecution {
             }
             if (snapshotChanged && stage == Stage.ALLOCATE && remaining > 0 && cursor > stock.index) {
                 // Finish the forward scan before revisiting changed endpoints. Every
-                // later refill can schedule another pass without starving later ports.
+                // later refill can schedule another pass without starving later hatches.
                 retryCursor = retryCursor < 0 ? stock.index : Math.min(retryCursor, stock.index);
             }
         }
@@ -314,7 +314,7 @@ public final class CompressedAirRecipeExecution {
             changes.clear();
             pressureUses.clear();
             plannedOutputChanges.clear();
-            // Lazily restore each stock when visited; a change never rescans all ports
+            // Lazily restore each stock when visited; a change never rescans all hatches
             // just to reset their detached remaining amounts.
             allocationGeneration++;
             cursor = 0;
@@ -360,14 +360,14 @@ public final class CompressedAirRecipeExecution {
                     return;
                 }
                 if (flow == Flow.OUTPUT) {
-                    var changeIndex = plannedOutputChanges.get(stock.port);
+                    var changeIndex = plannedOutputChanges.get(stock.hatch);
                     int planned = changeIndex == null ? 0 : changes.get(changeIndex).delta();
                     int accepted = (int) Math.min(remaining, Math.max(0L, (long) stock.outputSpace - planned));
                     if (accepted > 0) {
                         // Revisited capacity extends the same physical reservation.
-                        var change = new AirChange(stock.port, stock.before, stock.volume, planned + accepted);
+                        var change = new AirChange(stock.hatch, stock.before, stock.volume, planned + accepted);
                         if (changeIndex == null) {
-                            plannedOutputChanges.put(stock.port, changes.size());
+                            plannedOutputChanges.put(stock.hatch, changes.size());
                             changes.add(change);
                         } else {
                             changes.set(changeIndex, change);
@@ -376,7 +376,7 @@ public final class CompressedAirRecipeExecution {
                     }
                 } else if (stock.remaining(allocationGeneration) > 0 && stock.remaining / (float) stock.volume >= pressure) {
                     int used = (int) Math.min(stock.remaining, remaining);
-                    pressureUses.add(new PressureUse(stock.port, pressure, stock.before - stock.remaining, used));
+                    pressureUses.add(new PressureUse(stock.hatch, pressure, stock.before - stock.remaining, used));
                     stock.remaining -= used;
                     remaining -= used;
                 }
@@ -390,7 +390,7 @@ public final class CompressedAirRecipeExecution {
                 var stock = stocks.get(cursor++);
                 long left = stock.remaining(allocationGeneration);
                 if (stock.before != left) {
-                    changes.add(new AirChange(stock.port, stock.before, stock.volume, Math.toIntExact(left - stock.before)));
+                    changes.add(new AirChange(stock.hatch, stock.before, stock.volume, Math.toIntExact(left - stock.before)));
                 }
             }
         }
@@ -446,32 +446,32 @@ public final class CompressedAirRecipeExecution {
         }
     }
 
-    private record AirChange(CompressedAirPort port, int before, int volume, int delta) {
+    private record AirChange(CompressedAirHatch hatch, int before, int volume, int delta) {
 
         private boolean current() {
-            return port.current() && port.air() == before && port.volume() == volume && (delta < 0 || port.outputSpace() >= delta);
+            return hatch.current() && hatch.air() == before && hatch.volume() == volume && (delta < 0 || hatch.outputSpace() >= delta);
         }
 
         private AirChange rebound() {
-            if (!port.current()) {
+            if (!hatch.current()) {
                 return null;
             }
-            int air = port.air();
-            int currentVolume = port.volume();
+            int air = hatch.air();
+            int currentVolume = hatch.volume();
             long after = (long) air + delta;
-            if (currentVolume <= 0 || after < Integer.MIN_VALUE || after > Integer.MAX_VALUE || delta < 0 && after < 0 || delta > 0 && port.outputSpace() < delta) {
+            if (currentVolume <= 0 || after < Integer.MIN_VALUE || after > Integer.MAX_VALUE || delta < 0 && after < 0 || delta > 0 && hatch.outputSpace() < delta) {
                 return null;
             }
-            var fresh = new AirChange(port, air, currentVolume, delta);
+            var fresh = new AirChange(hatch, air, currentVolume, delta);
             return fresh.current() ? fresh : null;
         }
     }
 
-    private record PressureUse(CompressedAirPort port, float pressure, long priorUsed, int amount) {
+    private record PressureUse(CompressedAirHatch hatch, float pressure, long priorUsed, int amount) {
 
         private boolean fundedBy(AirChange fresh) {
             long available = (long) fresh.before() - priorUsed;
-            return port == fresh.port() && fresh.volume() > 0 && available >= amount && available / (float) fresh.volume() >= pressure;
+            return hatch == fresh.hatch() && fresh.volume() > 0 && available >= amount && available / (float) fresh.volume() >= pressure;
         }
     }
 
@@ -502,17 +502,17 @@ public final class CompressedAirRecipeExecution {
             if (acquired || resolved) {
                 return null;
             }
-            var current = new IdentityHashMap<CompressedAirPort, AirChange>();
+            var current = new IdentityHashMap<CompressedAirHatch, AirChange>();
             var rebound = new ArrayList<AirChange>(changes.size());
             for (var change : changes) {
                 var fresh = change.rebound();
-                if (fresh == null || current.put(fresh.port(), fresh) != null) {
+                if (fresh == null || current.put(fresh.hatch(), fresh) != null) {
                     return null;
                 }
                 rebound.add(fresh);
             }
             for (var use : pressureUses) {
-                var fresh = current.get(use.port());
+                var fresh = current.get(use.hatch());
                 if (fresh == null || !use.fundedBy(fresh)) {
                     return null;
                 }
@@ -536,7 +536,7 @@ public final class CompressedAirRecipeExecution {
                 if (!change.current()) {
                     throw new IllegalStateException("Compressed-air pressure changed before acquisition");
                 }
-                phase.enlist(change.port().acquireAirChange(change.before(), change.volume(), change.delta()));
+                phase.enlist(change.hatch().acquireAirChange(change.before(), change.volume(), change.delta()));
             }
         }
 
@@ -559,7 +559,7 @@ public final class CompressedAirRecipeExecution {
                 throw new IllegalStateException("Unresolved compressed-air output selection");
             }
             if (committed) {
-                changes.forEach(change -> change.port().publishAirChange());
+                changes.forEach(change -> change.hatch().publishAirChange());
             }
         }
     }

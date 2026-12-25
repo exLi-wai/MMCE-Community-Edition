@@ -15,7 +15,7 @@ public final class InputGroup {
         return group;
     }
 
-    public static boolean includes(int selected, int portGroup) {
-        return portGroup == SHARED || selected == portGroup;
+    public static boolean includes(int selected, int hatchGroup) {
+        return hatchGroup == SHARED || selected == hatchGroup;
     }
 }

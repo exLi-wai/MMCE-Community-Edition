@@ -4,7 +4,7 @@ import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.thaumaturge.EssentiaComponent;
 import com.lw.modularmachine.blockentity.thaumaturge.PipeEssentiaHatch;
@@ -98,8 +98,8 @@ public final class WaitingQueueAcceptanceGameTests {
         protected final GameTestHelper helper;
         protected final BlockPos origin;
         protected final MachineControllerBlockEntity controller;
-        protected final MachinePortBlockEntity input;
-        protected final MachinePortBlockEntity output;
+        protected final MachineHatchBlockEntity input;
+        protected final MachineHatchBlockEntity output;
         protected final List<BlockPos> positions = new ArrayList<>();
         protected final String prefix;
         protected RecipeSearch search;
@@ -133,8 +133,8 @@ public final class WaitingQueueAcceptanceGameTests {
                     MachineControllerBlock.withOrientation(level.getBlockState(origin), MachineOrientation.IDENTITY));
             controller = (MachineControllerBlockEntity) level.getBlockEntity(origin);
             pause();
-            input = port(origin.offset(-1, 0, 1), "item_input_bus_normal");
-            output = port(origin.offset(1, 0, 1), "item_output_bus_normal");
+            input = hatch(origin.offset(-1, 0, 1), "item_input_bus_normal");
+            output = hatch(origin.offset(1, 0, 1), "item_output_bus_normal");
             controller.bindMachine(id(keyed ? "test_keyed_waiting_queue" : "test_provider_waiting_queue"));
             SCENARIOS.add(this);
         }
@@ -276,9 +276,9 @@ public final class WaitingQueueAcceptanceGameTests {
             positions.add(position);
         }
 
-        protected MachinePortBlockEntity port(BlockPos position, String port) {
-            place(position, MachineRegistries.PORTS.get(port).get().defaultBlockState());
-            return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(position);
+        protected MachineHatchBlockEntity hatch(BlockPos position, String hatch) {
+            place(position, MachineRegistries.HATCHES.get(hatch).get().defaultBlockState());
+            return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(position);
         }
 
         protected void cleanup() {

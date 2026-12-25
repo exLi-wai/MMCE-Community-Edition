@@ -14,8 +14,8 @@ import com.lw.modularmachine.menu.controller.FactoryMenuModules;
 import com.lw.modularmachine.menu.module.UiBindingValue;
 import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.network.machine.MachinePayloads.FactoryStatusThread;
-import com.lw.modularmachine.presentation.ControllerStatusFormat;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
+import com.lw.modularmachine.util.minecraft.text.ControllerStatusFormat;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;

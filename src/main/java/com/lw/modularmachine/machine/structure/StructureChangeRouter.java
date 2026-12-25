@@ -2,8 +2,8 @@ package com.lw.modularmachine.machine.structure;
 
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.controller.VerificationState;
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
-import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.machine.component.ResourceHatchComponent;
+import com.lw.modularmachine.machine.component.ResourceHatchHost;
 import com.lw.modularmachine.machine.selection.RangedSelectionTask;
 import com.lw.modularmachine.machine.structure.StructureService.Registration;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
@@ -98,11 +98,11 @@ public final class StructureChangeRouter {
         resourceChanged(level, pos, null);
     }
 
-    public static void resourceChanged(ServerLevel level, ResourcePortComponent port) {
-        resourceChanged(level, port.host().getBlockPos(), port);
+    public static void resourceChanged(ServerLevel level, ResourceHatchComponent hatch) {
+        resourceChanged(level, hatch.host().getBlockPos(), hatch);
     }
 
-    private static void resourceChanged(ServerLevel level, BlockPos pos, ResourcePortComponent port) {
+    private static void resourceChanged(ServerLevel level, BlockPos pos, ResourceHatchComponent hatch) {
         ServerThreadGuard.require(level, "Structure state accessed");
         StructureLevelState state = StructureService.levelState(level);
         if (state == null) {
@@ -116,8 +116,8 @@ public final class StructureChangeRouter {
         }
         for (Registration registration : watched) {
             if (registration.valid && registration.pattern.hasRecipePartAt(pos)) {
-                if (port != null) {
-                    registration.controller.wakeRecipeSearch(port);
+                if (hatch != null) {
+                    registration.controller.wakeRecipeSearch(hatch);
                 } else {
                     registration.controller.wakeRecipeSearch();
                 }
@@ -130,13 +130,13 @@ public final class StructureChangeRouter {
 
     /**
      * Vanilla and external BE dirty notifications cover only subscribed content
-     * dependencies. Typed ports publish configuration changes explicitly and
+     * dependencies. Typed hatches publish configuration changes explicitly and
      * resource changes after their transactions resolve.
      */
     public static void blockEntityChanged(ServerLevel level, BlockPos pos) {
         ServerThreadGuard.require(level, "Structure block entity contents changed");
         var state = StructureService.levelState(level);
-        if (state == null || !level.hasChunkAt(pos) || !watchesContents(state, pos) || level.getBlockEntity(pos) instanceof ResourcePortHost) {
+        if (state == null || !level.hasChunkAt(pos) || !watchesContents(state, pos) || level.getBlockEntity(pos) instanceof ResourceHatchHost) {
             return;
         }
         resourceChanged(level, pos);

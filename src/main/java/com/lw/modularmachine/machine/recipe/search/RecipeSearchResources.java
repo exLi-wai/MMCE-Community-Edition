@@ -3,10 +3,10 @@ package com.lw.modularmachine.machine.recipe.search;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeHatchSnapshot;
 import com.lw.modularmachine.machine.recipe.execution.RecipeItemInputAllocation;
-import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemSlotRef;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputQuery;
@@ -58,9 +58,9 @@ public final class RecipeSearchResources {
     final RecipeSearch.LockedRestart restart;
     final StartupItemIndex startupItems;
     private final Set<ItemResourceKey> targetInputKeys;
-    private Map<RecipePortSnapshot, StoredFluid> fluids;
-    private Map<RecipePortSnapshot, ChemicalResourceKey> chemicals;
-    private final Map<RecipeExecutionTicket, Map<RecipeSearchBinding.EnergyPort, Boolean>> energyPorts = new Reference2ObjectOpenHashMap<>();
+    private Map<RecipeHatchSnapshot, StoredFluid> fluids;
+    private Map<RecipeHatchSnapshot, ChemicalResourceKey> chemicals;
+    private final Map<RecipeExecutionTicket, Map<RecipeSearchBinding.EnergyPort, Boolean>> energyHatches = new Reference2ObjectOpenHashMap<>();
     private final Map<ItemSlotDomain, ResourceSnapshot.SlotLimit<ItemResourceKey>> limits = new Object2ObjectOpenHashMap<>();
     private final List<ItemSlotRef> outputRefs = new ArrayList<>();
     private final List<ResourceSnapshot.OutputSlot<ItemResourceKey>> buildingOutputs = new ArrayList<>();
@@ -99,7 +99,7 @@ public final class RecipeSearchResources {
     }
 
     /**
-     * Each group owns its counts, including the shared ports visible in that group.
+     * Each group owns its counts, including the shared hatches visible in that group.
      */
     final class GroupItems {
 
@@ -109,7 +109,7 @@ public final class RecipeSearchResources {
         private boolean validating;
         private boolean reusedCounts;
         private Object2LongMap<ItemResourceKey> counts = new Object2LongOpenHashMap<>();
-        private int portIndex;
+        private int hatchIndex;
         private int slotIndex;
         private final Set<PhysicalView> seen = new ObjectOpenHashSet<>();
         private final InputImage previous;
@@ -125,7 +125,7 @@ public final class RecipeSearchResources {
         private ItemResourceKey matchingKey;
         private long matchingCount;
         private boolean snapshotTaken;
-        private final Object2BooleanMap<RecipeSearchBinding.EnergyPort> energyPortKeys = new Object2BooleanOpenHashMap<>();
+        private final Object2BooleanMap<RecipeSearchBinding.EnergyPort> energyHatchKeys = new Object2BooleanOpenHashMap<>();
 
         GroupItems(RecipeExecutionTicket ticket) {
             this(ticket, null, null);
@@ -144,40 +144,40 @@ public final class RecipeSearchResources {
         // Even unchanged notifications are only hints. Check the actual occupied
         // slots, exact components and long counts before sharing the old map. This
         // also maps a reordered delivery to this ticket's current virtual indices.
-        private void validateSlot(RecipePortSnapshot port) {
+        private void validateSlot(RecipeHatchSnapshot hatch) {
             if (slotIndex == 0) {
-                address = port.patternInput() ? null : port.detachedPhysicalIdentity();
-                matchingSlots.include(port);
+                address = hatch.patternInput() ? null : hatch.detachedPhysicalIdentity();
+                matchingSlots.include(hatch);
             }
-            int slot = port.nextInputSlot(slotIndex);
+            int slot = hatch.nextInputSlot(slotIndex);
             if (slot < 0) {
-                portIndex++;
+                hatchIndex++;
                 slotIndex = 0;
                 return;
             }
             slotIndex = slot + 1;
-            var view = physicalView(port, slot);
+            var view = physicalView(hatch, slot);
             if (!seen.add(view)) {
                 return;
             }
             var old = previous.slots.get(view);
-            if (old == null || port.revision() < old.revision() || old.amount() != port.itemAmount(slot) || port.matchingItemKey(slot, old.key()) == null) {
+            if (old == null || hatch.revision() < old.revision() || old.amount() != hatch.itemAmount(slot) || hatch.matchingItemKey(slot, old.key()) == null) {
                 restartCapture();
                 return;
             }
-            matchingSlots.add(port, slot, old.key());
+            matchingSlots.add(hatch, slot, old.key());
         }
 
-        private PhysicalView physicalView(RecipePortSnapshot port, int slot) {
-            var key = port.patternInput() ? port.detachedItemStorage(slot) : address;
-            int index = port.patternInput() && !port.independentPatternStorage() ? 0 : slot;
-            return new PhysicalView(key, index, port.selector());
+        private PhysicalView physicalView(RecipeHatchSnapshot hatch, int slot) {
+            var key = hatch.patternInput() ? hatch.detachedItemStorage(slot) : address;
+            int index = hatch.patternInput() && !hatch.independentPatternStorage() ? 0 : slot;
+            return new PhysicalView(key, index, hatch.selector());
         }
 
         private void restartCapture() {
             validating = false;
             reusableCounts = null;
-            portIndex = 0;
+            hatchIndex = 0;
             slotIndex = 0;
             seen.clear();
             matchingSlots = new RecipeItemInputAllocation.MatchingSlots();
@@ -190,7 +190,7 @@ public final class RecipeSearchResources {
             int used = 0;
             while (validating && used < budget) {
                 used++;
-                if (portIndex == ticket.ports().size()) {
+                if (hatchIndex == ticket.hatches().size()) {
                     if (seen.size() != previous.slots.size()) {
                         restartCapture();
                     } else {
@@ -198,19 +198,19 @@ public final class RecipeSearchResources {
                         reusedCounts = true;
                         image = previous;
                         revisited = seen.size();
-                        portIndex = 0;
+                        hatchIndex = 0;
                     }
                 } else {
-                    var port = ticket.ports().get(portIndex);
-                    if (port.kind() == PortKind.ITEM_INPUT) {
-                        validateSlot(port);
+                    var hatch = ticket.hatches().get(hatchIndex);
+                    if (hatch.kind() == HatchKind.ITEM_INPUT) {
+                        validateSlot(hatch);
                     } else {
-                        portIndex++;
+                        hatchIndex++;
                     }
                 }
             }
-            while (portIndex < ticket.ports().size() && used < budget) {
-                var port = ticket.ports().get(portIndex);
+            while (hatchIndex < ticket.hatches().size() && used < budget) {
+                var hatch = ticket.hatches().get(hatchIndex);
                 used++;
                 if (reusedConditions != null) {
                     if (reusedConditions.hasNext()) {
@@ -228,51 +228,51 @@ public final class RecipeSearchResources {
                         }
                     } else {
                         matcherKeys = null;
-                        remember(port, null);
+                        remember(hatch, null);
                     }
                     continue;
                 }
-                if (port.kind() == PortKind.ITEM_INPUT && restart != null && !restart.requiresConditionProof()) {
-                    if ((restart.itemKeys() == null || !restart.itemKeys().isEmpty()) && (restart.singleInput == null || restart.singleInput.selector().equals(port.selector())) && slotIndex < port.itemSlotCount()) {
-                        captureLockedSlot(port, slotIndex++);
+                if (hatch.kind() == HatchKind.ITEM_INPUT && restart != null && !restart.requiresConditionProof()) {
+                    if ((restart.itemKeys() == null || !restart.itemKeys().isEmpty()) && (restart.singleInput == null || restart.singleInput.selector().equals(hatch.selector())) && slotIndex < hatch.itemSlotCount()) {
+                        captureLockedSlot(hatch, slotIndex++);
                         continue;
                     }
-                } else if (port.kind() == PortKind.ITEM_INPUT && !reusedCounts) {
+                } else if (hatch.kind() == HatchKind.ITEM_INPUT && !reusedCounts) {
                     if (slotIndex == 0) {
-                        address = port.patternInput() ? null : port.detachedPhysicalIdentity();
+                        address = hatch.patternInput() ? null : hatch.detachedPhysicalIdentity();
                         if (matchingSlots != null) {
-                            matchingSlots.include(port);
+                            matchingSlots.include(hatch);
                         }
                     }
-                    int slot = port.nextInputSlot(slotIndex);
+                    int slot = hatch.nextInputSlot(slotIndex);
                     if (slot >= 0) {
                         slotIndex = slot + 1;
-                        var view = physicalView(port, slot);
+                        var view = physicalView(hatch, slot);
                         var old = previous == null ? null : previous.slots.get(view);
-                        // The revision belongs to this exact port. Validate the actual key
+                        // The revision belongs to this exact hatch. Validate the actual key
                         // as well, so a missed notification cannot resurrect an old member.
-                        var same = old == null || port.revision() < old.revision() ? null : port.matchingItemKey(slot, old.key());
-                        var key = same == null ? port.itemKey(slot) : same;
+                        var same = old == null || hatch.revision() < old.revision() ? null : hatch.matchingItemKey(slot, old.key());
+                        var key = same == null ? hatch.itemKey(slot) : same;
                         if (key != null && seen.add(view)) {
-                            long count = port.itemAmount(slot);
+                            long count = hatch.itemAmount(slot);
                             matchingCount = count;
                             matchingKey = key;
                             matchingSlot = view;
                             if (same != null) {
                                 revisited++;
                                 slotChanged = count != old.amount();
-                                matchingSlots.add(port, slot, key);
+                                matchingSlots.add(hatch, slot, key);
                                 addCount(key, count);
                                 conditions = old.conditions();
                                 reusedConditions = conditions.iterator();
-                                remember(port, old);
+                                remember(hatch, old);
                                 continue;
                             }
                             slotChanged = true;
                             conditions = image == null ? null : new ArrayList<>();
                             var alias = inputAlias(key);
                             if (matchingSlots != null && (targetInputKeys == null || targetInputKeys.contains(key) || alias != null && targetInputKeys.contains(alias))) {
-                                matchingSlots.add(port, slot, key);
+                                matchingSlots.add(hatch, slot, key);
                             }
                             addCount(key, count);
                             if (alias != null) {
@@ -286,40 +286,40 @@ public final class RecipeSearchResources {
                         }
                         continue;
                     }
-                } else if (port.kind() == PortKind.ITEM_OUTPUT && outputSpaces == null && slotIndex < port.itemSlotCount()) {
+                } else if (hatch.kind() == HatchKind.ITEM_OUTPUT && outputSpaces == null && slotIndex < hatch.itemSlotCount()) {
                     int slot = slotIndex++;
-                    int capacity = port.slotLimits().get(slot);
-                    var domain = new ItemSlotDomain(capacity, port.selector(), port.bulkItems());
+                    int capacity = hatch.slotLimits().get(slot);
+                    var domain = new ItemSlotDomain(capacity, hatch.selector(), hatch.bulkItems());
                     var accepted = limits
                             .computeIfAbsent(domain, current -> current.outputLimits(catalog.recipes().outputKeys()));
-                    var output = new ResourceSnapshot.OutputSlot<>(port.itemKey(slot), port.itemAmount(slot), capacity, accepted);
-                    outputRefs.add(new ItemSlotRef(port.partId(), slot));
+                    var output = new ResourceSnapshot.OutputSlot<>(hatch.itemKey(slot), hatch.itemAmount(slot), capacity, accepted);
+                    outputRefs.add(new ItemSlotRef(hatch.partId(), slot));
                     buildingOutputs.add(output);
                     continue;
                 }
-                if (port.kind() == PortKind.ENERGY_INPUT) {
-                    energyPortKeys.put(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, port.selector()), true);
-                } else if (port.kind() == PortKind.ENERGY_OUTPUT) {
-                    energyPortKeys.put(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.OUTPUT, port.selector()), true);
+                if (hatch.kind() == HatchKind.ENERGY_INPUT) {
+                    energyHatchKeys.put(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, hatch.selector()), true);
+                } else if (hatch.kind() == HatchKind.ENERGY_OUTPUT) {
+                    energyHatchKeys.put(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.OUTPUT, hatch.selector()), true);
                 }
-                portIndex++;
+                hatchIndex++;
                 slotIndex = 0;
             }
             if (complete() && outputSpaces == null) {
-                // Every group has the same physical output ports, in the same order.
+                // Every group has the same physical output hatches, in the same order.
                 outputSpaces = List.copyOf(buildingOutputs);
                 buildingOutputs.clear();
             }
             if (complete()) {
-                // All port visits are already charged above; this private map never changes
+                // All hatch visits are already charged above; this private map never changes
                 // after completion.
-                energyPorts.putIfAbsent(ticket, Collections.unmodifiableMap(energyPortKeys));
+                energyHatches.putIfAbsent(ticket, Collections.unmodifiableMap(energyHatchKeys));
             }
             return used;
         }
 
         boolean complete() {
-            return !validating && portIndex == ticket.ports().size();
+            return !validating && hatchIndex == ticket.hatches().size();
         }
 
         private void addCount(ItemResourceKey key, long amount) {
@@ -350,15 +350,15 @@ public final class RecipeSearchResources {
             return true;
         }
 
-        private void remember(RecipePortSnapshot port, InputImage.Slot old) {
+        private void remember(RecipeHatchSnapshot hatch, InputImage.Slot old) {
             if (image == null || !canRetain(conditions.size())) {
                 return;
             }
             image.entries = Math.addExact(image.entries, Math.incrementExact(conditions.size()));
             image.slots.put(
                     matchingSlot,
-                    old != null && old.revision() == port.revision() && !slotChanged ? old : new InputImage.Slot(
-                            port.revision(),
+                    old != null && old.revision() == hatch.revision() && !slotChanged ? old : new InputImage.Slot(
+                            hatch.revision(),
                             matchingKey,
                             matchingCount,
                             List.copyOf(conditions)));
@@ -384,17 +384,17 @@ public final class RecipeSearchResources {
             return targetInputKeys == null && restart == null ? matchingSlots : null;
         }
 
-        private void captureLockedSlot(RecipePortSnapshot port, int slot) {
+        private void captureLockedSlot(RecipeHatchSnapshot hatch, int slot) {
             if (restart.singleInput != null) {
-                var key = port.matchingItemKey(slot, restart.singleInput);
+                var key = hatch.matchingItemKey(slot, restart.singleInput);
                 if (key != null) {
-                    long amount = port.itemAmount(slot);
+                    long amount = hatch.itemAmount(slot);
                     counts.mergeLong(restart.singleInput, amount, Math::addExact);
-                    matchingSlots.add(port, slot, key);
+                    matchingSlots.add(hatch, slot, key);
                 }
                 return;
             }
-            var key = port.itemKey(slot);
+            var key = hatch.itemKey(slot);
             if (key == null) {
                 return;
             }
@@ -407,8 +407,8 @@ public final class RecipeSearchResources {
             if (!exact && alias == null) {
                 return;
             }
-            matchingSlots.add(port, slot, key);
-            long amount = port.itemAmount(slot);
+            matchingSlots.add(hatch, slot, key);
+            long amount = hatch.itemAmount(slot);
             if (exact) {
                 counts.mergeLong(key, amount, Math::addExact);
             }
@@ -442,7 +442,7 @@ public final class RecipeSearchResources {
     }
 
     void release(RecipeExecutionTicket ticket) {
-        energyPorts.remove(ticket);
+        energyHatches.remove(ticket);
     }
 
     ItemSlotRef outputRef(int index) {
@@ -458,11 +458,11 @@ public final class RecipeSearchResources {
         var inputs = new Object2ObjectOpenHashMap<FluidRecipeIndex.Key, List<StoredFluid>>();
         var inputAmounts = new Object2ObjectOpenHashMap<FluidResourceKey, BigInteger>();
         var physicalInputs = new Object2ObjectOpenHashMap<Object, StoredFluid>();
-        for (var port : ticket.ports()) {
-            if (port.kind() != PortKind.FLUID_INPUT) {
+        for (var hatch : ticket.hatches()) {
+            if (hatch.kind() != HatchKind.FLUID_INPUT) {
                 continue;
             }
-            var stored = fluids.computeIfAbsent(port, current -> new StoredFluid(current, ticket.level().registryAccess()));
+            var stored = fluids.computeIfAbsent(hatch, current -> new StoredFluid(current, ticket.level().registryAccess()));
             var previous = physicalInputs.putIfAbsent(stored.address, stored);
             if (previous != null) {
                 if (!previous.sameInputImage(stored)) {
@@ -471,7 +471,7 @@ public final class RecipeSearchResources {
                 continue;
             }
             if (!stored.stack.isEmpty()) {
-                var key = new FluidRecipeIndex.Key(stored.stack.getFluid(), port.selector());
+                var key = new FluidRecipeIndex.Key(stored.stack.getFluid(), hatch.selector());
                 inputs.computeIfAbsent(key, ignored -> new ArrayList<>()).add(stored);
                 inputAmounts.merge(stored.key, BigInteger.valueOf(stored.amount), BigInteger::add);
             }
@@ -481,22 +481,22 @@ public final class RecipeSearchResources {
     }
 
     /**
-     * Available only after the shared, budgeted port capture finishes for this
+     * Available only after the shared, budgeted hatch capture finishes for this
      * exact input group. Internal cross-package access for recipe orchestration.
      */
-    public boolean energyPortsCaptured(RecipeExecutionTicket ticket) {
+    public boolean energyHatchesCaptured(RecipeExecutionTicket ticket) {
         ticket.requireServerThread();
-        return energyPorts.containsKey(ticket);
+        return energyHatches.containsKey(ticket);
     }
 
     /** Internal cross-package access for recipe orchestration. */
-    public Map<RecipeSearchBinding.EnergyPort, Boolean> energyPorts(RecipeExecutionTicket ticket) {
+    public Map<RecipeSearchBinding.EnergyPort, Boolean> energyHatches(RecipeExecutionTicket ticket) {
         ticket.requireServerThread();
-        var ports = energyPorts.get(ticket);
-        if (ports == null) {
+        var hatches = energyHatches.get(ticket);
+        if (hatches == null) {
             throw new IllegalStateException("Energy port capture is still pending");
         }
-        return ports;
+        return hatches;
     }
 
     /** Internal cross-package access for recipe orchestration. */
@@ -506,11 +506,11 @@ public final class RecipeSearchResources {
             chemicals = new Reference2ObjectOpenHashMap<>();
         }
         var keys = new ObjectOpenHashSet<ChemicalResourceKey>();
-        for (var port : ticket.ports()) {
-            if (port.kind() == PortKind.CHEMICAL_INPUT && !port.chemical().isEmpty()) {
+        for (var hatch : ticket.hatches()) {
+            if (hatch.kind() == HatchKind.CHEMICAL_INPUT && !hatch.chemical().isEmpty()) {
                 keys.add(
                         chemicals.computeIfAbsent(
-                                port,
+                                hatch,
                                 current -> new ChemicalResourceKey(current.chemical().chemical(), current.selector())));
             }
         }
@@ -527,12 +527,12 @@ public final class RecipeSearchResources {
         private final FluidResourceKey key;
         private final long amount;
 
-        private StoredFluid(RecipePortSnapshot port, HolderLookup.Provider registries) {
-            address = port.physicalIdentity();
-            revision = port.revision();
-            selector = port.selector();
-            stack = port.fluid();
-            amount = port.fluidAmount();
+        private StoredFluid(RecipeHatchSnapshot hatch, HolderLookup.Provider registries) {
+            address = hatch.physicalIdentity();
+            revision = hatch.revision();
+            selector = hatch.selector();
+            stack = hatch.fluid();
+            amount = hatch.fluidAmount();
             if (amount < 0 || (amount == 0) != stack.isEmpty()) {
                 throw new UpgradeRecipeCheckHandlers.StaleException();
             }

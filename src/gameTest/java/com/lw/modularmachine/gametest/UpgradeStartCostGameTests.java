@@ -4,7 +4,7 @@ import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
@@ -58,8 +58,8 @@ public final class UpgradeStartCostGameTests {
                            FactoryControllerBlockEntity factory,
                            UpgradeBusBlockEntity busA,
                            UpgradeBusBlockEntity busB,
-                           MachinePortBlockEntity input,
-                           MachinePortBlockEntity output) {}
+                           MachineHatchBlockEntity input,
+                           MachineHatchBlockEntity output) {}
 
     @AfterBatch(batch = "upgrade_start_costs")
     public static void cleanup(ServerLevel level) {
@@ -303,10 +303,10 @@ public final class UpgradeStartCostGameTests {
         var level = helper.getLevel();
         level.setBlockAndUpdate(
                 origin.offset(-1, 0, 1),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(1, 0, 1),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         var busA = UpgradeBusGameTests.placeBus(helper, origin.south(), "normal");
         var busB = UpgradeBusGameTests.placeBus(helper, origin.south().east(2), "normal");
         UpgradeBusGameTests.confirm(helper, factory);
@@ -315,8 +315,8 @@ public final class UpgradeStartCostGameTests {
                 factory,
                 busA,
                 busB,
-                (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1)),
-                (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1)));
+                (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1)),
+                (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1)));
     }
 
     private static void tick(Fixture fixture) {

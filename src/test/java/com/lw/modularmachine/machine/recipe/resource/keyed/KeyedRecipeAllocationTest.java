@@ -28,8 +28,8 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void availableMatchingSupplyTakesPrecedenceOverAnEmptyOrWrongAspectPipe() {
-        var pipe = new Port(64, Map.of(FIRE, 64L));
-        var bus = new Port(64, Map.of(AIR, 16L));
+        var pipe = new Hatch(64, Map.of(FIRE, 64L));
+        var bus = new Hatch(64, Map.of(AIR, 16L));
         var allocation = allocation(List.of(Map.entry(AIR, 16L)), List.of(pipe, bus));
 
         assertEquals(Status.READY, finishSliced(allocation));
@@ -43,8 +43,8 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void confirmedCapacityIsUsedBeforeFallbackAndEachHintCostsWork() {
-        var emptyPipe = new Port(64, Map.of());
-        var bus = new Port(64, Map.of(AIR, 3L));
+        var emptyPipe = new Hatch(64, Map.of());
+        var bus = new Hatch(64, Map.of(AIR, 3L));
         var allocation = allocation(List.of(Map.entry(AIR, 8L)), List.of(emptyPipe, bus));
 
         assertEquals(Status.READY, finishSliced(allocation));
@@ -58,8 +58,8 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void movesFlexibleSupplyToLeaveRoomForTheOnlySourceOfAnotherAspect() {
-        var shared = new Port(8, Map.of(AIR, 8L, FIRE, 8L));
-        var airOnly = new Port(8, Map.of(AIR, 8L));
+        var shared = new Hatch(8, Map.of(AIR, 8L, FIRE, 8L));
+        var airOnly = new Hatch(8, Map.of(AIR, 8L));
         var allocation = allocation(List.of(Map.entry(AIR, 8L), Map.entry(FIRE, 8L)), List.of(shared, airOnly));
 
         assertEquals(Status.READY, finishSliced(allocation));
@@ -70,9 +70,9 @@ class KeyedRecipeAllocationTest {
     }
 
     @Test
-    void reroutesFallbackToLeaveTheOnlyEligiblePortForAnotherAspect() {
-        var flexible = new Port(8, Map.of());
-        var airOnly = new Port(8, Map.of());
+    void reroutesFallbackToLeaveTheOnlyEligibleHatchForAnotherAspect() {
+        var flexible = new Hatch(8, Map.of());
+        var airOnly = new Hatch(8, Map.of());
         airOnly.blockedKey = FIRE;
         var allocation = allocation(List.of(Map.entry(AIR, 8L), Map.entry(FIRE, 8L)), List.of(flexible, airOnly));
 
@@ -83,9 +83,9 @@ class KeyedRecipeAllocationTest {
     }
 
     @Test
-    void reroutesConfirmedStockWhenTheOnlyFullAssignmentNeedsAnotherPort() {
-        var flexible = new Port(8, Map.of(AIR, 8L));
-        var airOnly = new Port(8, Map.of());
+    void reroutesConfirmedStockWhenTheOnlyFullAssignmentNeedsAnotherHatch() {
+        var flexible = new Hatch(8, Map.of(AIR, 8L));
+        var airOnly = new Hatch(8, Map.of());
         airOnly.blockedKey = FIRE;
         var allocation = allocation(List.of(Map.entry(AIR, 8L), Map.entry(FIRE, 8L)), List.of(flexible, airOnly));
 
@@ -96,11 +96,11 @@ class KeyedRecipeAllocationTest {
     }
 
     @Test
-    void reroutingTheSharedPortKeepsConfirmedSupplyEvenWhenAnEmptyPortComesFirst() {
-        var shared = new Port(8, Map.of(AIR, 8L));
-        var empty = new Port(8, Map.of());
+    void reroutingTheSharedHatchKeepsConfirmedSupplyEvenWhenAnEmptyHatchComesFirst() {
+        var shared = new Hatch(8, Map.of(AIR, 8L));
+        var empty = new Hatch(8, Map.of());
         empty.blockedKey = FIRE;
-        var stocked = new Port(8, Map.of(AIR, 8L));
+        var stocked = new Hatch(8, Map.of(AIR, 8L));
         stocked.blockedKey = FIRE;
         var allocation = allocation(List.of(Map.entry(AIR, 8L), Map.entry(FIRE, 8L)), List.of(shared, empty, stocked));
 
@@ -113,24 +113,24 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void refusesAnIncompletePlanAndRechecksTheRequestedKeyAtPublication() {
-        var port = new Port(16, Map.of());
-        var allocation = allocation(List.of(Map.entry(AIR, 8L), Map.entry(FIRE, 8L)), List.of(port));
+        var hatch = new Hatch(16, Map.of());
+        var allocation = allocation(List.of(Map.entry(AIR, 8L), Map.entry(FIRE, 8L)), List.of(hatch));
         var proof = verifyRequests(allocation);
 
-        port.blockedKey = AIR;
+        hatch.blockedKey = AIR;
 
         assertEquals(Status.PENDING, publishOne(allocation, proof).status());
         assertFalse(allocation.requested());
         assertEquals(Status.READY, publishOne(allocation, proof).status());
-        assertEquals(Map.of(FIRE, 8L), port.demands);
-        var next = allocation(List.of(Map.entry(AIR, 8L)), List.of(port));
+        assertEquals(Map.of(FIRE, 8L), hatch.demands);
+        var next = allocation(List.of(Map.entry(AIR, 8L)), List.of(hatch));
         assertEquals(Status.REJECTED, finishSliced(next));
     }
 
     @Test
     void fallbackForAnEarlierAspectDoesNotConsumeConfirmedCapacityForAnother() {
-        var bus = new Port(8, Map.of(FIRE, 8L));
-        var emptyPipe = new Port(8, Map.of());
+        var bus = new Hatch(8, Map.of(FIRE, 8L));
+        var emptyPipe = new Hatch(8, Map.of());
         var allocation = allocation(List.of(Map.entry(AIR, 8L), Map.entry(FIRE, 8L)), List.of(bus, emptyPipe));
 
         assertEquals(Status.READY, finishSliced(allocation));
@@ -143,20 +143,20 @@ class KeyedRecipeAllocationTest {
     }
 
     @Test
-    void confirmedAndFallbackOnTheSamePortBecomeOneDemandTarget() {
-        var port = new Port(8, Map.of(AIR, 3L));
-        var allocation = allocation(List.of(Map.entry(AIR, 8L)), List.of(port));
+    void confirmedAndFallbackOnTheSameHatchBecomeOneDemandTarget() {
+        var hatch = new Hatch(8, Map.of(AIR, 3L));
+        var allocation = allocation(List.of(Map.entry(AIR, 8L)), List.of(hatch));
 
         assertEquals(Status.READY, finishSliced(allocation));
         assertEquals(Status.READY, finishSliced(allocation.recheck(new ReplenishmentProof())));
         assertEquals(Status.READY, allocation.advanceRequests(1, () -> true).status());
-        assertEquals(Map.of(AIR, 8L), port.demands);
+        assertEquals(Map.of(AIR, 8L), hatch.demands);
     }
 
     @Test
     void publishesPureConfirmedSupplyBeforeACombinedConfirmedAndFallbackRequest() {
-        var mixed = new Port(8, Map.of(AIR, 1L));
-        var confirmed = new Port(4, Map.of(AIR, 4L));
+        var mixed = new Hatch(8, Map.of(AIR, 1L));
+        var confirmed = new Hatch(4, Map.of(AIR, 4L));
         var allocation = allocation(List.of(Map.entry(AIR, 8L)), List.of(mixed, confirmed));
         assertEquals(Status.READY, finishSliced(allocation));
         mixed.stock.move(AIR, 5, false);
@@ -172,22 +172,22 @@ class KeyedRecipeAllocationTest {
     @Test
     void mergedRequestRechecksItsConfirmedShareAndKeepsOnlyThePlannedFallback() {
         var supply = new HashMap<>(Map.of(AIR, 3L));
-        var port = new Port(8, supply);
-        var allocation = allocation(List.of(Map.entry(AIR, 8L)), List.of(port));
+        var hatch = new Hatch(8, supply);
+        var allocation = allocation(List.of(Map.entry(AIR, 8L)), List.of(hatch));
         assertEquals(Status.READY, finishSliced(allocation));
 
         supply.clear();
 
         assertEquals(Status.READY, finishSliced(allocation.recheck(new ReplenishmentProof())));
         assertEquals(Status.READY, allocation.advanceRequests(1, () -> true).status());
-        assertEquals(Map.of(AIR, 5L), port.demands);
+        assertEquals(Map.of(AIR, 5L), hatch.demands);
     }
 
     @Test
     void aSourceThatEmptiesWhileWaitingForPublicationDoesNotRegisterAStaleHint() {
-        var pipe = new Port(64, Map.of());
+        var pipe = new Hatch(64, Map.of());
         var stock = new HashMap<>(Map.of(AIR, 16L));
-        var bus = new Port(64, stock);
+        var bus = new Hatch(64, stock);
         var allocation = allocation(List.of(Map.entry(AIR, 16L)), List.of(pipe, bus));
 
         assertEquals(Status.READY, finishSliced(allocation));
@@ -200,8 +200,8 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void stockArrivingInAnyInputHatchReducesTheRequestBeforePublication() {
-        var bus = new Port(16, Map.of(AIR, 16L));
-        var other = new Port(16, Map.of());
+        var bus = new Hatch(16, Map.of(AIR, 16L));
+        var other = new Hatch(16, Map.of());
         var allocation = allocation(List.of(Map.entry(AIR, 8L)), List.of(bus, other));
         assertEquals(Status.READY, finishSliced(allocation));
         var oldProof = new ReplenishmentProof();
@@ -219,9 +219,9 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void aLaterHintCountsEarlierOutstandingRequestsAndNewStockOnlyOnce() {
-        var first = new Port(4, Map.of(AIR, 4L));
-        var second = new Port(4, Map.of(AIR, 4L));
-        var other = new Port(8, Map.of());
+        var first = new Hatch(4, Map.of(AIR, 4L));
+        var second = new Hatch(4, Map.of(AIR, 4L));
+        var other = new Hatch(8, Map.of());
         var allocation = allocation(List.of(Map.entry(AIR, 8L)), List.of(first, second, other));
         assertEquals(Status.READY, finishSliced(allocation));
         var oldProof = new ReplenishmentProof();
@@ -241,9 +241,9 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void aNewSearchCountsPartialStockAndOutstandingRequestsFromEarlierSearches() {
-        var first = new Port(4, Map.of(AIR, 4L));
-        var second = new Port(4, Map.of(AIR, 4L));
-        var other = new Port(8, Map.of(AIR, 8L));
+        var first = new Hatch(4, Map.of(AIR, 4L));
+        var second = new Hatch(4, Map.of(AIR, 4L));
+        var other = new Hatch(8, Map.of(AIR, 8L));
         var claims = List.of(Map.entry(AIR, 8L));
         publish(allocation(claims, List.of(first, second)));
         first.stock.move(AIR, 2, false);
@@ -260,23 +260,23 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void aNewSearchDoesNotRequestTheSameDeficitFromARecoveredSource() {
-        var first = new Port(16, Map.of(AIR, 8L));
+        var first = new Hatch(16, Map.of(AIR, 8L));
         var recoveredSupply = new HashMap<ResourceLocation, Long>();
-        var second = new Port(16, recoveredSupply);
+        var second = new Hatch(16, recoveredSupply);
         var claims = List.of(Map.entry(AIR, 8L));
-        var ports = List.<KeyedResourcePort>of(second, first);
-        publish(allocation(claims, ports));
+        var hatches = List.<KeyedResourceHatch>of(second, first);
+        publish(allocation(claims, hatches));
         assertEquals(8, first.outstandingRequest(AIR));
 
         recoveredSupply.put(AIR, 8L);
-        var next = allocation(claims, ports);
+        var next = allocation(claims, hatches);
         assertEquals(Status.REJECTED, finishSliced(next));
 
         assertFalse(next.requested());
         assertEquals(8, first.outstandingRequest(AIR) + second.outstandingRequest(AIR));
 
         first.demands.clear();
-        publish(allocation(claims, ports));
+        publish(allocation(claims, hatches));
         assertEquals(8, second.outstandingRequest(AIR));
     }
 
@@ -292,8 +292,8 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void anInterleavedRequestAtAnotherHatchReducesTheRemainingPublication() {
-        var first = new Port(4, Map.of(AIR, 4L));
-        var second = new Port(8, Map.of(AIR, 8L));
+        var first = new Hatch(4, Map.of(AIR, 4L));
+        var second = new Hatch(8, Map.of(AIR, 8L));
         var original = allocation(List.of(Map.entry(AIR, 8L)), List.of(first, second));
         var proof = verifyRequests(original);
         assertEquals(Status.PENDING, original.advanceRequests(1, proof::current).status());
@@ -311,14 +311,14 @@ class KeyedRecipeAllocationTest {
     }
 
     private static void interleaveRequests(long initial) {
-        var bus = new Port(16, Map.of(AIR, 16L));
-        var ports = List.<KeyedResourcePort>of(bus);
+        var bus = new Hatch(16, Map.of(AIR, 16L));
+        var hatches = List.<KeyedResourceHatch>of(bus);
         if (initial > 0) {
-            publish(allocation(List.of(Map.entry(AIR, initial)), ports));
+            publish(allocation(List.of(Map.entry(AIR, initial)), hatches));
         }
         var claims = List.of(Map.entry(AIR, 8L));
-        var first = allocation(claims, ports);
-        var second = allocation(claims, ports);
+        var first = allocation(claims, hatches);
+        var second = allocation(claims, hatches);
         var firstProof = verifyRequests(first);
         var secondProof = verifyRequests(second);
 
@@ -340,12 +340,12 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void aNewSearchExtendsTheSameHatchRequestOnlyByTheUncoveredAmount() {
-        var bus = new Port(16, Map.of(AIR, 16L));
-        var ports = List.<KeyedResourcePort>of(bus);
-        publish(allocation(List.of(Map.entry(AIR, 4L)), ports));
+        var bus = new Hatch(16, Map.of(AIR, 16L));
+        var hatches = List.<KeyedResourceHatch>of(bus);
+        publish(allocation(List.of(Map.entry(AIR, 4L)), hatches));
         bus.stock.move(AIR, 2, false);
 
-        publish(allocation(List.of(Map.entry(AIR, 7L)), ports));
+        publish(allocation(List.of(Map.entry(AIR, 7L)), hatches));
 
         assertEquals(7, bus.requested);
         assertEquals(5, bus.outstandingRequest(AIR));
@@ -353,8 +353,8 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void aHatchWithAllSpacePromisedLeavesTheOtherSourceEligible() {
-        var occupied = new Port(8, Map.of(FIRE, 8L, AIR, 8L));
-        var free = new Port(8, Map.of(AIR, 8L));
+        var occupied = new Hatch(8, Map.of(FIRE, 8L, AIR, 8L));
+        var free = new Hatch(8, Map.of(AIR, 8L));
         publish(allocation(List.of(Map.entry(FIRE, 8L)), List.of(occupied)));
 
         publish(allocation(List.of(Map.entry(AIR, 8L)), List.of(occupied, free)));
@@ -365,8 +365,8 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void aHatchWithAllSpacePromisedStillCoversPartOfTheSameDeficit() {
-        var occupied = new Port(4, Map.of(AIR, 4L));
-        var free = new Port(4, Map.of(AIR, 4L));
+        var occupied = new Hatch(4, Map.of(AIR, 4L));
+        var free = new Hatch(4, Map.of(AIR, 4L));
         publish(allocation(List.of(Map.entry(AIR, 4L)), List.of(occupied)));
 
         publish(allocation(List.of(Map.entry(AIR, 8L)), List.of(occupied, free)));
@@ -377,8 +377,8 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void aPreviouslyCountedRequestMustStillBeOutstandingAtPublication() {
-        var first = new Port(4, Map.of(AIR, 4L));
-        var second = new Port(8, Map.of(AIR, 8L));
+        var first = new Hatch(4, Map.of(AIR, 4L));
+        var second = new Hatch(8, Map.of(AIR, 8L));
         publish(allocation(List.of(Map.entry(AIR, 4L)), List.of(first)));
         var next = allocation(List.of(Map.entry(AIR, 8L)), List.of(second, first));
         assertEquals(Status.READY, finishSliced(next));
@@ -396,8 +396,8 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void reconnectingAnOldRequestRequiresARecheckBeforePublishingElsewhere() {
-        var disconnected = new Port(8, Map.of(AIR, 8L));
-        var backup = new Port(8, Map.of(AIR, 8L));
+        var disconnected = new Hatch(8, Map.of(AIR, 8L));
+        var backup = new Hatch(8, Map.of(AIR, 8L));
         var claims = List.of(Map.entry(AIR, 8L));
         publish(allocation(claims, List.of(disconnected)));
         disconnected.connected = false;
@@ -412,10 +412,10 @@ class KeyedRecipeAllocationTest {
     }
 
     @Test
-    void idlingAndBudgetSlicesDoNotScanAllPortsOrRepeatCapture() {
+    void idlingAndBudgetSlicesDoNotScanAllHatchesOrRepeatCapture() {
         var visits = new AtomicInteger();
-        var port = new Port(0, Map.of());
-        var positions = Collections.nCopies(40, port).stream().map(value -> {
+        var hatch = new Hatch(0, Map.of());
+        var positions = Collections.nCopies(40, hatch).stream().map(value -> {
             visits.incrementAndGet();
             return value;
         }).iterator();
@@ -429,21 +429,21 @@ class KeyedRecipeAllocationTest {
         }
         assertEquals(Status.REJECTED, finishSliced(allocation));
         assertFalse(allocation.waiting());
-        assertEquals(1, port.probes);
+        assertEquals(1, hatch.probes);
     }
 
     @Test
     void eachAllocatedOutputIsRecheckedUnderBudgetAndSharesPhysicalRoom() {
-        var port = new Port(16, Map.of());
+        var hatch = new Hatch(16, Map.of());
         var allocation = new KeyedRecipeExecution.Allocation(
                 List.of(Map.entry(AIR, 8L), Map.entry(FIRE, 8L)),
-                List.<KeyedResourcePort>of(port).iterator(),
+                List.<KeyedResourceHatch>of(hatch).iterator(),
                 true,
                 false,
                 false);
 
         assertEquals(Status.READY, finishSliced(allocation));
-        port.stock.move(FIRE, 4, false);
+        hatch.stock.move(FIRE, 4, false);
         var recheck = allocation.recheck(new ReplenishmentProof());
         assertEquals(new RecipeResourcePlanning.Progress(Status.PENDING, 1), recheck.advance(1));
         assertEquals(new RecipeResourcePlanning.Progress(Status.REJECTED, 1), recheck.advance(1));
@@ -451,8 +451,8 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void mixedOutputsUseSharedPhysicalRoomBeforeSpillingWithoutWriteAuthority() {
-        var ordinary = new OutputPort(2, 20);
-        var meBuffer = new OutputPort(5, 0);
+        var ordinary = new OutputHatch(2, 20);
+        var meBuffer = new OutputHatch(5, 0);
         var plan = new KeyedRecipeExecution.Allocation(
                 List.of(Map.entry(AIR, 5L), Map.entry(FIRE, 7L)),
                 List.of(ordinary, meBuffer).iterator(),
@@ -469,9 +469,9 @@ class KeyedRecipeAllocationTest {
     }
 
     @Test
-    void newlyFreedRoomInAnUnassignedPortInvalidatesOverflow() {
-        var ordinary = new OutputPort(2, 20);
-        var meBuffer = new OutputPort(4, 0);
+    void newlyFreedRoomInAnUnassignedHatchInvalidatesOverflow() {
+        var ordinary = new OutputHatch(2, 20);
+        var meBuffer = new OutputHatch(4, 0);
         ordinary.stock.move(AIR, 2, false);
         meBuffer.stock.move(AIR, 4, false);
         var plan = new KeyedRecipeExecution.Allocation(
@@ -491,14 +491,14 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void aCompletedOutputProofBlocksFirstPublicationAfterTheHatchFills() {
-        var output = new Port(8, Map.of());
+        var output = new Hatch(8, Map.of());
         var outputPlan = new KeyedRecipeExecution.Allocation(
                 List.of(Map.entry(FIRE, 8L)),
                 List.of(output).iterator(),
                 true,
                 false,
                 false);
-        var input = new Port(8, Map.of(AIR, 8L));
+        var input = new Hatch(8, Map.of(AIR, 8L));
         var inputPlan = allocation(List.of(Map.entry(AIR, 8L)), List.of(input));
         assertEquals(Status.READY, finishSliced(outputPlan));
         assertEquals(Status.READY, finishSliced(inputPlan));
@@ -516,16 +516,16 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void outputProofSurvivesBudgetSlicesButStopsLaterHintsAfterOutputChanges() {
-        var firstOutput = new Port(4, Map.of());
-        var secondOutput = new Port(4, Map.of());
+        var firstOutput = new Hatch(4, Map.of());
+        var secondOutput = new Hatch(4, Map.of());
         var outputPlan = new KeyedRecipeExecution.Allocation(
                 List.of(Map.entry(FIRE, 8L)),
                 List.of(firstOutput, secondOutput).iterator(),
                 true,
                 false,
                 false);
-        var firstInput = new Port(4, Map.of(AIR, 4L));
-        var secondInput = new Port(4, Map.of(AIR, 4L));
+        var firstInput = new Hatch(4, Map.of(AIR, 4L));
+        var secondInput = new Hatch(4, Map.of(AIR, 4L));
         var inputPlan = allocation(List.of(Map.entry(AIR, 8L)), List.of(firstInput, secondInput));
         assertEquals(Status.READY, finishSliced(outputPlan));
         assertEquals(Status.READY, finishSliced(inputPlan));
@@ -552,10 +552,10 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void losingVerifiedStockStopsLaterHintsUntilInputsAreRechecked() {
-        var stored = new Port(4, Map.of());
+        var stored = new Hatch(4, Map.of());
         stored.stock.move(AIR, 4, false);
-        var first = new Port(4, Map.of(FIRE, 4L));
-        var second = new Port(4, Map.of(FIRE, 4L));
+        var first = new Hatch(4, Map.of(FIRE, 4L));
+        var second = new Hatch(4, Map.of(FIRE, 4L));
         var allocation = allocation(List.of(Map.entry(AIR, 4L), Map.entry(FIRE, 8L)), List.of(stored, first, second));
         assertEquals(Status.READY, finishSliced(allocation));
         var proof = new ReplenishmentProof();
@@ -579,10 +579,10 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void eachPublicationVisitRechecksOneKeyAndChargesItsReservedWork() {
-        var network = new Port(8, Map.of());
+        var network = new Hatch(8, Map.of());
         network.watchStock = false;
         network.inputLimit = 8;
-        var hatch = new Port(8, Map.of(AIR, 4L, FIRE, 4L));
+        var hatch = new Hatch(8, Map.of(AIR, 4L, FIRE, 4L));
         var allocation = allocation(List.of(Map.entry(AIR, 4L), Map.entry(FIRE, 4L)), List.of(network, hatch));
         var proof = verifyRequests(allocation);
         int probes = network.probes;
@@ -603,11 +603,11 @@ class KeyedRecipeAllocationTest {
 
     @Test
     void liveInputRechecksKeysAndTheirSharedLimitBeforePublication() {
-        var network = new Port(8, Map.of());
+        var network = new Hatch(8, Map.of());
         network.watchStock = false;
         network.stock.move(AIR, 4, false);
         network.stock.move(FIRE, 4, false);
-        var pipe = new Port(4, Map.of(FIRE, 4L));
+        var pipe = new Hatch(4, Map.of(FIRE, 4L));
         var allocation = allocation(List.of(Map.entry(AIR, 4L), Map.entry(FIRE, 8L)), List.of(network, pipe));
         assertEquals(Status.READY, finishSliced(allocation));
         var proof = new ReplenishmentProof();
@@ -623,8 +623,8 @@ class KeyedRecipeAllocationTest {
         assertTrue(pipe.demands.isEmpty());
     }
 
-    private static KeyedRecipeExecution.Allocation allocation(List<Map.Entry<ResourceLocation, Long>> claims, List<KeyedResourcePort> ports) {
-        return new KeyedRecipeExecution.Allocation(claims, ports.iterator(), false, true, false);
+    private static KeyedRecipeExecution.Allocation allocation(List<Map.Entry<ResourceLocation, Long>> claims, List<KeyedResourceHatch> hatches) {
+        return new KeyedRecipeExecution.Allocation(claims, hatches.iterator(), false, true, false);
     }
 
     private static ReplenishmentProof verifyRequests(KeyedRecipeExecution.Allocation allocation) {
@@ -682,12 +682,12 @@ class KeyedRecipeAllocationTest {
         throw new AssertionError("Keyed allocation did not resume");
     }
 
-    private static final class OutputPort extends Port {
+    private static final class OutputHatch extends Hatch {
 
         private final long overflowRoom;
         private final Map<ResourceLocation, Long> spilled = new HashMap<>();
 
-        private OutputPort(long room, long overflowRoom) {
+        private OutputHatch(long room, long overflowRoom) {
             super(room, Map.of());
             this.overflowRoom = overflowRoom;
         }
@@ -712,7 +712,7 @@ class KeyedRecipeAllocationTest {
         }
     }
 
-    private static class Port implements KeyedResourcePort {
+    private static class Hatch implements KeyedResourceHatch {
 
         private final Map<ResourceLocation, Long> supply;
         private final Map<ResourceLocation, Long> demands = new HashMap<>();
@@ -726,7 +726,7 @@ class KeyedRecipeAllocationTest {
         private long requested;
         private int probes;
 
-        private Port(long room, Map<ResourceLocation, Long> supply) {
+        private Hatch(long room, Map<ResourceLocation, Long> supply) {
             this.supply = supply;
             stock = new KeyedStock(room);
         }

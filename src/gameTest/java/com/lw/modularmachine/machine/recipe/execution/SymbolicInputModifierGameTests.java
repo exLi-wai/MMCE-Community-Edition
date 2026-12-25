@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -73,7 +73,7 @@ public final class SymbolicInputModifierGameTests {
     private static void checkStart(GameTestHelper helper, boolean factory) {
         var owner = RecipeResourceRegressionGameTests.build(helper, factory).owner();
         try {
-            var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
+            var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
             var inventory = input.resources().inventory();
             int count = factory ? 2 : 1;
             inventory.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, count));

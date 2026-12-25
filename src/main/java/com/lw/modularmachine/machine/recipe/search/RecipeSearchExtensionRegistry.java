@@ -10,7 +10,7 @@ import com.lw.modularmachine.api.recipe.search.RecipeSearchBindingProvider;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchExtensionContract;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchExtensionId;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.search.index.item.ItemRecipeIndex;
@@ -64,7 +64,7 @@ public final class RecipeSearchExtensionRegistry {
                                     RecipeSearchExtensionContract.MatcherKind.ANY_OF)),
                     new RecipeSearchExtensionContract.FluidIdentityLanguage(),
                     new RecipeSearchExtensionContract.ChemicalIdentityLanguage(),
-                    new RecipeSearchExtensionContract.EnergyPortLanguage()));
+                    new RecipeSearchExtensionContract.EnergyHatchLanguage()));
     private static final RegistrationBook REGISTRATIONS = new RegistrationBook();
 
     private enum Builtin {
@@ -157,7 +157,7 @@ public final class RecipeSearchExtensionRegistry {
         }
         var transformed = new BitSet(recipes.size());
         var fallback = new BitSet(recipes.size());
-        var providerPorts = new HashMap<String, Set<RecipeResourceRequirements.RequiredPort>>();
+        var providerHatches = new HashMap<String, Set<RecipeResourceRequirements.RequiredHatch>>();
         boolean external = false;
         for (var registration : frozen) {
             var extension = Objects.requireNonNull(
@@ -190,7 +190,7 @@ public final class RecipeSearchExtensionRegistry {
                 if (applies && hasSoundBinding) {
                     bindings.get(rank).add(binding);
                     if (extension instanceof PublicRecipeSearchExtension<?>) {
-                        providerPorts.computeIfAbsent(candidate.id(), ignored -> new HashSet<>()).addAll(requiredPorts(binding));
+                        providerHatches.computeIfAbsent(candidate.id(), ignored -> new HashSet<>()).addAll(requiredHatches(binding));
                     }
                 } else if (applies) {
                     fallback.set(rank);
@@ -202,29 +202,29 @@ public final class RecipeSearchExtensionRegistry {
                 bindings.stream().map(List::copyOf).toList(),
                 transformed,
                 fallback,
-                freezeProviderPorts(providerPorts),
+                freezeProviderHatches(providerHatches),
                 external);
     }
 
-    private static Set<RecipeResourceRequirements.RequiredPort> requiredPorts(RecipeSearchBinding binding) {
-        var ports = new HashSet<RecipeResourceRequirements.RequiredPort>();
+    private static Set<RecipeResourceRequirements.RequiredHatch> requiredHatches(RecipeSearchBinding binding) {
+        var hatches = new HashSet<RecipeResourceRequirements.RequiredHatch>();
         binding.requiredItems().forEach(
-                group -> ports.add(new RecipeResourceRequirements.RequiredPort(PortKind.ITEM_INPUT, group.selector())));
+                group -> hatches.add(new RecipeResourceRequirements.RequiredHatch(HatchKind.ITEM_INPUT, group.selector())));
         binding.requiredFluids().forEach(
-                group -> ports.add(new RecipeResourceRequirements.RequiredPort(PortKind.FLUID_INPUT, group.selector())));
+                group -> hatches.add(new RecipeResourceRequirements.RequiredHatch(HatchKind.FLUID_INPUT, group.selector())));
         binding.requiredChemicals().forEach(
-                group -> ports.add(new RecipeResourceRequirements.RequiredPort(PortKind.CHEMICAL_INPUT, group.selector())));
-        binding.requiredEnergyPorts().forEach(
-                port -> ports.add(
-                        new RecipeResourceRequirements.RequiredPort(
-                                port.io() == RecipeModifier.Io.INPUT ? PortKind.ENERGY_INPUT : PortKind.ENERGY_OUTPUT,
-                                port.selector())));
-        return Set.copyOf(ports);
+                group -> hatches.add(new RecipeResourceRequirements.RequiredHatch(HatchKind.CHEMICAL_INPUT, group.selector())));
+        binding.requiredEnergyHatches().forEach(
+                hatch -> hatches.add(
+                        new RecipeResourceRequirements.RequiredHatch(
+                                hatch.io() == RecipeModifier.Io.INPUT ? HatchKind.ENERGY_INPUT : HatchKind.ENERGY_OUTPUT,
+                                hatch.selector())));
+        return Set.copyOf(hatches);
     }
 
-    private static Map<String, Set<RecipeResourceRequirements.RequiredPort>> freezeProviderPorts(Map<String, Set<RecipeResourceRequirements.RequiredPort>> providerPorts) {
-        var frozen = new HashMap<String, Set<RecipeResourceRequirements.RequiredPort>>();
-        providerPorts.forEach((recipeId, ports) -> frozen.put(recipeId, Set.copyOf(ports)));
+    private static Map<String, Set<RecipeResourceRequirements.RequiredHatch>> freezeProviderHatches(Map<String, Set<RecipeResourceRequirements.RequiredHatch>> providerHatches) {
+        var frozen = new HashMap<String, Set<RecipeResourceRequirements.RequiredHatch>>();
+        providerHatches.forEach((recipeId, hatches) -> frozen.put(recipeId, Set.copyOf(hatches)));
         return Map.copyOf(frozen);
     }
 
@@ -313,7 +313,7 @@ public final class RecipeSearchExtensionRegistry {
                        List<List<RecipeSearchBinding>> bindings,
                        BitSet transformedRanks,
                        BitSet fallbackRanks,
-                       Map<String, Set<RecipeResourceRequirements.RequiredPort>> providerPorts,
+                       Map<String, Set<RecipeResourceRequirements.RequiredHatch>> providerHatches,
                        boolean external) {
 
         Compilation(List<RecipeSearchExtension> extensions, List<List<RecipeSearchBinding>> bindings, BitSet transformedRanks, BitSet fallbackRanks, boolean external) {
@@ -325,7 +325,7 @@ public final class RecipeSearchExtensionRegistry {
             bindings = bindings.stream().map(List::copyOf).toList();
             transformedRanks = (BitSet) transformedRanks.clone();
             fallbackRanks = (BitSet) fallbackRanks.clone();
-            providerPorts = freezeProviderPorts(providerPorts);
+            providerHatches = freezeProviderHatches(providerHatches);
         }
 
         Suite bindIndex(ItemRecipeIndex items) {
@@ -391,7 +391,7 @@ public final class RecipeSearchExtensionRegistry {
             var groups = new ArrayList<RecipeSearchBinding.ItemGroup>();
             var fluids = new ArrayList<RecipeSearchBinding.FluidGroup>();
             var chemicals = new ArrayList<RecipeSearchBinding.ChemicalGroup>();
-            var energyPorts = new ArrayList<RecipeSearchBinding.EnergyPort>();
+            var energyHatches = new ArrayList<RecipeSearchBinding.EnergyPort>();
             boolean stableFluids = !hasConditionalRule(definition, RecipeModifier.Target.FLUID, RecipeModifier.Io.INPUT);
             boolean stableChemicals = !hasConditionalRule(
                     definition,
@@ -400,11 +400,11 @@ public final class RecipeSearchExtensionRegistry {
             requiredItemRows(candidate, definition, (group, amount) -> groups.add(group));
             if (definition != null) {
                 if (definition.energyPerTick() > 0 && !hasConditionalRule(definition, RecipeModifier.Target.ENERGY, RecipeModifier.Io.INPUT)) {
-                    energyPorts
+                    energyHatches
                             .add(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, definition.selectors().energyInput()));
                 }
                 if (definition.energyOutputPerTick() > 0 && !hasConditionalRule(definition, RecipeModifier.Target.ENERGY, RecipeModifier.Io.OUTPUT)) {
-                    energyPorts
+                    energyHatches
                             .add(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.OUTPUT, definition.selectors().energyOutput()));
                 }
                 for (var group : definition.ingredientArrays().inputs()) {
@@ -427,7 +427,7 @@ public final class RecipeSearchExtensionRegistry {
             groups.forEach(row -> conditions.add(new RecipeSearchCondition.Item(row)));
             fluids.forEach(row -> conditions.add(new RecipeSearchCondition.Fluid(row)));
             chemicals.forEach(row -> conditions.add(new RecipeSearchCondition.Chemical(row)));
-            energyPorts.forEach(row -> conditions.add(new RecipeSearchCondition.EnergyPort(row)));
+            energyHatches.forEach(row -> conditions.add(new RecipeSearchCondition.EnergyPort(row)));
             return new RecipeSearchBinding(RecipeSearchCondition.all(conditions));
         }
 

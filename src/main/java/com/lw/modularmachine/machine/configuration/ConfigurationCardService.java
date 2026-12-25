@@ -7,7 +7,7 @@ import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
 import com.lw.modularmachine.item.ConfigurationCardItem;
-import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.machine.component.ResourceHatchHost;
 import com.lw.modularmachine.machine.configuration.ConfigurationCardData.Kind;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
@@ -119,12 +119,12 @@ public final class ConfigurationCardService {
                             provider.providerId()));
         } else if (target instanceof ParallelControllerBlockEntity parallel && parallel.schemaSupported()) {
             copied = ConfigurationCardData.number(Kind.PARALLEL, parallel.parallelism());
-        } else if (target instanceof ResourcePortHost port && port.resources().schemaSupported() && (port.resources().configuration().canConfigureAutoIo() || port.resources().configuration().canGroupInput())) {
-            var settings = port.resources().configuration();
-            Kind kind = settings.canGroupInput() ? groupKind(port) : Kind.PORT_FACES;
+        } else if (target instanceof ResourceHatchHost hatch && hatch.resources().schemaSupported() && (hatch.resources().configuration().canConfigureAutoIo() || hatch.resources().configuration().canGroupInput())) {
+            var settings = hatch.resources().configuration();
+            Kind kind = settings.canGroupInput() ? groupKind(hatch) : Kind.HATCH_FACES;
             int group = settings.canGroupInput() ? settings.inputGroup() : 0;
             copied = settings.canConfigureAutoIo() ? ConfigurationCardData
-                    .port(kind, group, settings.autoIoMask()) : ConfigurationCardData.number(kind, group);
+                    .hatch(kind, group, settings.autoIoMask()) : ConfigurationCardData.number(kind, group);
         } else {
             message(player, "unsupported");
             return;
@@ -248,8 +248,8 @@ public final class ConfigurationCardService {
                 return;
             }
             applied = parallel.update(player, parallel.revision(), saved.number());
-        } else if (target instanceof ResourcePortHost port) {
-            pastePort(player, port, saved);
+        } else if (target instanceof ResourceHatchHost hatch) {
+            pasteHatch(player, hatch, saved);
             return;
         } else {
             message(player, "incompatible");
@@ -258,14 +258,14 @@ public final class ConfigurationCardService {
         message(player, applied ? "applied" : "incompatible", typeName(saved.kind()));
     }
 
-    private static Kind groupKind(ResourcePortHost port) {
-        return port.resources().kind().resource() == ResourceType.ITEM ? Kind.ITEM_GROUP : Kind.FLUID_GROUP;
+    private static Kind groupKind(ResourceHatchHost hatch) {
+        return hatch.resources().kind().resource() == ResourceType.ITEM ? Kind.ITEM_GROUP : Kind.FLUID_GROUP;
     }
 
-    private static void pastePort(ServerPlayer player, ResourcePortHost port, ConfigurationCardData saved) {
-        var settings = port.resources().configuration();
+    private static void pasteHatch(ServerPlayer player, ResourceHatchHost hatch, ConfigurationCardData saved) {
+        var settings = hatch.resources().configuration();
         Integer faces = settings.canConfigureAutoIo() && saved.autoIoFaces() >= 0 ? saved.autoIoFaces() : null;
-        Integer group = settings.canGroupInput() && saved.kind() == groupKind(port) ? saved.number() : null;
+        Integer group = settings.canGroupInput() && saved.kind() == groupKind(hatch) ? saved.number() : null;
         if (!settings.configure(faces, group, settings.groupRevision())) {
             message(player, "incompatible");
         } else if (faces == null) {

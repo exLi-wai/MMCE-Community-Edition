@@ -1,8 +1,8 @@
 package com.lw.modularmachine.integration.kubejs.recipe;
 
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
@@ -45,8 +45,8 @@ public final class KubeJSSearchTagGameTests {
         // Clear that seed and any eagerly produced output before taking the
         // KubeJS-specific search proof; otherwise the live machine legitimately
         // advances its output revision while this bounded search is suspended.
-        port(helper, ticket, PortKind.ITEM_INPUT).resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
-        port(helper, ticket, PortKind.ITEM_OUTPUT).resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
+        hatch(helper, ticket, HatchKind.ITEM_INPUT).resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
+        hatch(helper, ticket, HatchKind.ITEM_OUTPUT).resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
         helper.runAfterDelay(2, () -> {
             settleStructure(helper, owner);
             var catalog = MachineRecipeService.catalogFor(owner).orElse(null);
@@ -58,7 +58,7 @@ public final class KubeJSSearchTagGameTests {
                             group -> group.alternatives().stream()
                                     .anyMatch(choice -> choice.item().orElse(ItemStack.EMPTY).is(Items.BRICK))),
                     "Published KubeJS tag did not resolve its brick member");
-            var input = port(helper, ticket, PortKind.ITEM_INPUT);
+            var input = hatch(helper, ticket, HatchKind.ITEM_INPUT);
             input.resources().inventory().setStackInSlot(0, new ItemStack(Items.BRICK));
             var search = RecipeSearch.begin(owner, catalog, Set.of(RECIPE.toString())).orElse(null);
             helper.assertTrue(search != null, "Search could not start from the published KubeJS catalog");
@@ -74,13 +74,13 @@ public final class KubeJSSearchTagGameTests {
             var started = plan.start(4096);
             helper.assertTrue(started.committed(), "KubeJS tag recipe did not commit: " + started);
             helper.assertTrue(
-                    port(helper, ticket, PortKind.ITEM_INPUT).resources().inventory().getStackInSlot(0).isEmpty(),
+                    hatch(helper, ticket, HatchKind.ITEM_INPUT).resources().inventory().getStackInSlot(0).isEmpty(),
                     "Tag input was not paid");
             // Outputs are committed when the paid run completes (the fixture recipe
             // duration is 20 ticks), so verify the actual production boundary after
             // the run has had time to finish.
             helper.runAfterDelay(25, () -> {
-                var output = port(helper, ticket, PortKind.ITEM_OUTPUT).resources().inventory();
+                var output = hatch(helper, ticket, HatchKind.ITEM_OUTPUT).resources().inventory();
                 boolean producedStone = false;
                 StringBuilder outputState = new StringBuilder();
                 for (int slot = 0; slot < output.getSlots(); slot++) {
@@ -110,8 +110,8 @@ public final class KubeJSSearchTagGameTests {
                 "KubeJS search fixture structure did not settle");
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper helper, RecipeExecutionTicket ticket, PortKind kind) {
-        var snapshot = ticket.ports().stream().filter(value -> value.kind() == kind).findFirst().orElseThrow();
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(snapshot.position());
+    private static MachineHatchBlockEntity hatch(GameTestHelper helper, RecipeExecutionTicket ticket, HatchKind kind) {
+        var snapshot = ticket.hatches().stream().filter(value -> value.kind() == kind).findFirst().orElseThrow();
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(snapshot.position());
     }
 }

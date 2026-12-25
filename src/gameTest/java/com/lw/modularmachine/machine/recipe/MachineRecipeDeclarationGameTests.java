@@ -9,8 +9,8 @@ import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterContext;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.recipe.execution.RecipeDeclarationExecutionFixture;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
@@ -92,9 +92,9 @@ public final class MachineRecipeDeclarationGameTests {
         } finally {
             buffer.release();
         }
-        var inputPort = ticket.ports().stream().filter(port -> port.kind() == PortKind.ITEM_INPUT).findFirst()
+        var inputHatch = ticket.hatches().stream().filter(hatch -> hatch.kind() == HatchKind.ITEM_INPUT).findFirst()
                 .orElseThrow();
-        var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(inputPort.position());
+        var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(inputHatch.position());
         var namedIron = new ItemStack(Items.IRON_INGOT, 2);
         namedIron.set(DataComponents.CUSTOM_NAME, Component.literal("selected input"));
         var inventory = new ItemStackHandler(2);
@@ -112,7 +112,7 @@ public final class MachineRecipeDeclarationGameTests {
         helper.assertTrue(
                 input.resources().inventory().getStackInSlot(0).getCount() == 2 && input.resources().inventory().getStackInSlot(1).is(Items.DIAMOND) && input.resources().inventory().getStackInSlot(1).getCount() == 1,
                 "Read-only catalyst preparation preserves the complete physical stock");
-        var run = RecipeDeclarationExecutionFixture.freeze(JAVA_ID, selected, 0, registries, ticket.ports(), -1);
+        var run = RecipeDeclarationExecutionFixture.freeze(JAVA_ID, selected, 0, registries, ticket.hatches(), -1);
         var restored = FrozenRecipeRun.read(run.save(), registries);
         helper.assertValueEqual(restored.save().getInt("schema"), 5, "Paid run schema");
         var items = restored.resourceData(registries).get(RecipeResourceDefinitions.ITEM);

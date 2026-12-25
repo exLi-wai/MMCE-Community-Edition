@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.structure;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.machine.assembly.ProjectionRules;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
 
@@ -81,7 +81,7 @@ class FunctionalReplacementTest {
     }
 
     @Test
-    void typedPortProjectionAndRoleConflicts() {
+    void typedHatchProjectionAndRoleConflicts() {
         var groups = """
                 {"id":"one","parts":[{"part_id":"a","block":"item_input","selector":"feed"}],"modifiers":[]},
                 {"id":"two","parts":[{"part_id":"a","block":"item_input_bus","selector":"feed"}],"modifiers":[]}
@@ -89,8 +89,8 @@ class FunctionalReplacementTest {
         var pattern = compile(groups);
         assertEquals(List.of(0), pattern.recipePartIndices());
         assertEquals(
-                PortKind.ITEM_INPUT,
-                ProjectionRules.compile(pattern.definition, pattern.orientation, List.of("one", "two")).getFirst().port());
+                HatchKind.ITEM_INPUT,
+                ProjectionRules.compile(pattern.definition, pattern.orientation, List.of("one", "two")).getFirst().hatch());
         var conflict = compile(
                 groups.replace("item_input_bus\",\"selector\":\"feed", "item_input_bus\",\"selector\":\"other"));
         assertThrows(
@@ -112,7 +112,7 @@ class FunctionalReplacementTest {
         var snapshot = new StateOrientationAdapters.RegistrySnapshot(blocks);
         var rule = MachineDefinitionParser.parse(id, json, snapshot).structureModifiers().getFirst().conditions().getFirst()
                 .rule();
-        assertNull(rule.port());
+        assertNull(rule.hatch());
         assertEquals(
                 List.of(Blocks.COPPER_BLOCK, candidate),
                 rule.alternatives().stream().map(alt -> alt.block()).toList());
@@ -136,8 +136,8 @@ class FunctionalReplacementTest {
                 MachineOrientation.IDENTITY);
         assertEquals(List.of(0), pattern.recipePartIndices());
         assertEquals(
-                PortKind.ITEM_INPUT,
-                pattern.definition.structureModifiers().getFirst().conditions().getFirst().rule().port());
+                HatchKind.ITEM_INPUT,
+                pattern.definition.structureModifiers().getFirst().conditions().getFirst().rule().hatch());
     }
 
     @Test

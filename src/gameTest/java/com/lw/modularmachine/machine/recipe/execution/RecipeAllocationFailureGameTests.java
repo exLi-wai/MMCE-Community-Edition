@@ -3,11 +3,11 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.appearance.ControllerAppearanceState;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.controller.ControllerRecipeSearch;
 import com.lw.modularmachine.machine.factory.FactorySearchCoordinator;
 import com.lw.modularmachine.machine.factory.thread.FactoryScheduler;
@@ -43,7 +43,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 
-import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
+import static com.lw.modularmachine.machine.component.HatchMenuFixtures.menuSlots;
 
 /**
  * Capacity bounds prove simple shortages; exhausted proofs remain explicit
@@ -296,10 +296,10 @@ public final class RecipeAllocationFailureGameTests {
                     "One recheck work exposed an unfinished proof as a search result");
             expectSameError(helper, search, failure);
 
-            port(helper, fixture.ticket(), PortKind.ENERGY_INPUT).resources().energy().receiveEnergy(123, false);
+            hatch(helper, fixture.ticket(), HatchKind.ENERGY_INPUT).resources().energy().receiveEnergy(123, false);
             helper.assertTrue(search.dependenciesCurrent(), "FE stock invalidated a retained fixed-demand error");
             expectSameError(helper, search, failure);
-            port(helper, fixture.ticket(), PortKind.ITEM_OUTPUT).resources().inventory()
+            hatch(helper, fixture.ticket(), HatchKind.ITEM_OUTPUT).resources().inventory()
                     .setStackInSlot(0, new ItemStack(Items.STICK));
             expectChangedInputs(helper, search);
             int retainedTools = 0;
@@ -431,7 +431,7 @@ public final class RecipeAllocationFailureGameTests {
             long now = helper.getLevel().getGameTime();
             boolean errorObserved = false;
             for (int visit = 0; visit < 8; visit++) {
-                port(helper, fixture.ticket(), PortKind.ENERGY_INPUT).resources().energy().receiveEnergy(1, false);
+                hatch(helper, fixture.ticket(), HatchKind.ENERGY_INPUT).resources().energy().receiveEnergy(1, false);
                 coordinator.wakeIdleRetry(now + visit * 100);
                 coordinator.advance(now + visit * 100, visit);
                 helper.assertTrue(
@@ -540,7 +540,7 @@ public final class RecipeAllocationFailureGameTests {
             var metrics = new ControllerMetrics();
             for (int visit = 0; visit < 8; visit++) {
                 now[0] += 100;
-                port(helper, fixture.ticket(), PortKind.ENERGY_INPUT).resources().energy().receiveEnergy(1, false);
+                hatch(helper, fixture.ticket(), HatchKind.ENERGY_INPUT).resources().energy().receiveEnergy(1, false);
                 coordinator.wakeRetries();
                 coordinator.advance(fixture.catalog(), metrics, visit);
                 helper.assertTrue(
@@ -560,7 +560,7 @@ public final class RecipeAllocationFailureGameTests {
 
     private record Fixture(
                            RecipeExecutionTicket ticket,
-                           MachinePortBlockEntity input,
+                           MachineHatchBlockEntity input,
                            MachineRecipe definition,
                            RecipeCatalog catalog) {
 
@@ -646,7 +646,7 @@ public final class RecipeAllocationFailureGameTests {
 
     private static void withFixture(GameTestHelper helper, boolean factory, Consumer<Fixture> test) {
         var original = RecipeResourceRegressionGameTests.build(helper, factory);
-        var input = port(helper, original, PortKind.ITEM_INPUT);
+        var input = hatch(helper, original, HatchKind.ITEM_INPUT);
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.COAL, 8));
         helper.runAfterDelay(2, () -> {
             settle(helper, original.owner());
@@ -673,8 +673,8 @@ public final class RecipeAllocationFailureGameTests {
         var original = RecipeResourceRegressionGameTests.build(helper, factory);
         var inputPosition = original.owner().structurePosition().offset(-1, 0, 1);
         helper.getLevel()
-                .setBlockAndUpdate(inputPosition, MachineRegistries.PORTS.get("item_input_bus_huge").get().defaultBlockState());
-        var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(inputPosition);
+                .setBlockAndUpdate(inputPosition, MachineRegistries.HATCHES.get("item_input_bus_huge").get().defaultBlockState());
+        var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(inputPosition);
         helper.assertTrue(
                 input.resources().inventory().getSlots() >= 12,
                 "Tool allocation fixture needs a twelve-slot input bus");
@@ -826,7 +826,7 @@ public final class RecipeAllocationFailureGameTests {
                         "Changed input proof produced a match or no-match before invalidation");
             } catch (RecipeSearchInvalidation invalid) {
                 helper.assertTrue(
-                        invalid.firstFence() != null && invalid.firstFence().fence() == RecipeExecutionTicket.Fence.PORT_CONTENTS,
+                        invalid.firstFence() != null && invalid.firstFence().fence() == RecipeExecutionTicket.Fence.HATCH_CONTENTS,
                         "Changed retained item proof lost its PORT_CONTENTS diagnostic: " + invalid);
                 return;
             }
@@ -845,8 +845,8 @@ public final class RecipeAllocationFailureGameTests {
         helper.fail("Allocation-failure fixture structure did not settle");
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper helper, RecipeExecutionTicket ticket, PortKind kind) {
-        var position = ticket.ports().stream().filter(port -> port.kind() == kind).findFirst().orElseThrow().position();
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(position);
+    private static MachineHatchBlockEntity hatch(GameTestHelper helper, RecipeExecutionTicket ticket, HatchKind kind) {
+        var position = ticket.hatches().stream().filter(hatch -> hatch.kind() == kind).findFirst().orElseThrow().position();
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(position);
     }
 }

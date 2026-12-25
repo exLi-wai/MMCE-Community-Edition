@@ -147,7 +147,7 @@ final class RecipeSearchFailureLedger {
     }
 
     /**
-     * Uses immutable full group snapshots. No intermediate port delta is visible.
+     * Uses immutable full group snapshots. No intermediate hatch delta is visible.
      */
     static final class Update {
 

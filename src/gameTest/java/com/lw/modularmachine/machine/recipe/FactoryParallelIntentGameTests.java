@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.recipe;
 
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
@@ -215,8 +215,8 @@ public final class FactoryParallelIntentGameTests {
         private final GameTestHelper helper;
         private final ServerLevel level;
         private final BlockPos pos;
-        private final MachinePortBlockEntity input;
-        private final MachinePortBlockEntity output;
+        private final MachineHatchBlockEntity input;
+        private final MachineHatchBlockEntity output;
 
         private Fixture(GameTestHelper helper, int x, int upgrade) {
             this(helper, x, upgrade, false);
@@ -228,8 +228,8 @@ public final class FactoryParallelIntentGameTests {
             pos = helper.absolutePos(new BlockPos(x, 5, 7));
             var back = pos.south();
             var tier = superHardware ? "ludicrous" : "normal";
-            input = port(back.west(), "item_input_bus_" + tier);
-            output = port(back.east(), "item_output_bus_" + tier);
+            input = hatch(back.west(), "item_input_bus_" + tier);
+            output = hatch(back.east(), "item_output_bus_" + tier);
             var controller = superHardware ? "parallel_controller_super" : "parallel_controller_normal";
             var hardware = MachineRegistries.PARALLEL_CONTROLLERS.get(controller).get();
             level.setBlockAndUpdate(back.above(), hardware.defaultBlockState());
@@ -245,9 +245,9 @@ public final class FactoryParallelIntentGameTests {
             factory().bindMachine(MACHINE);
         }
 
-        private MachinePortBlockEntity port(BlockPos position, String type) {
-            level.setBlockAndUpdate(position, MachineRegistries.PORTS.get(type).get().defaultBlockState());
-            return (MachinePortBlockEntity) level.getBlockEntity(position);
+        private MachineHatchBlockEntity hatch(BlockPos position, String type) {
+            level.setBlockAndUpdate(position, MachineRegistries.HATCHES.get(type).get().defaultBlockState());
+            return (MachineHatchBlockEntity) level.getBlockEntity(position);
         }
 
         private FactoryControllerBlockEntity factory() {
@@ -364,15 +364,15 @@ public final class FactoryParallelIntentGameTests {
             checkStacks(input, Items.IRON_INGOT, 1);
         }
 
-        private void checkStacks(MachinePortBlockEntity port, Item item, int expected) {
-            var inventory = port.resources().inventory();
+        private void checkStacks(MachineHatchBlockEntity hatch, Item item, int expected) {
+            var inventory = hatch.resources().inventory();
             int count = 0;
             for (int slot = 0; slot < inventory.getSlots(); slot++) {
                 var stack = inventory.getStackInSlot(slot);
-                helper.assertTrue(stack.isEmpty() || stack.is(item), "Expected " + item + " in " + port.getBlockPos());
+                helper.assertTrue(stack.isEmpty() || stack.is(item), "Expected " + item + " in " + hatch.getBlockPos());
                 count += stack.getCount();
             }
-            helper.assertValueEqual(count, expected, "Total " + item + " at " + port.getBlockPos());
+            helper.assertValueEqual(count, expected, "Total " + item + " at " + hatch.getBlockPos());
         }
 
         private void reloadAndReplace() {

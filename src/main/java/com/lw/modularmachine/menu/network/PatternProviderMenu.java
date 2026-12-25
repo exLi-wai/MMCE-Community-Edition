@@ -1,7 +1,7 @@
 package com.lw.modularmachine.menu.network;
 
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderState;
 import com.lw.modularmachine.menu.AuxiliaryMenu;
 import com.lw.modularmachine.menu.MenuBlockEntities;
@@ -9,7 +9,7 @@ import com.lw.modularmachine.menu.PlayerInventorySlots;
 import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.SlotSemantic;
-import com.lw.modularmachine.network.port.PatternProviderPayloads;
+import com.lw.modularmachine.network.hatch.PatternProviderPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -278,7 +278,7 @@ public final class PatternProviderMenu extends AbstractContainerMenu implements 
                 firstRow,
                 totalRows,
                 entries,
-                fluid.isEmpty() ? null : new NetworkPortResource.Fluid(fluid),
+                fluid.isEmpty() ? null : new NetworkHatchResource.Fluid(fluid),
                 fluid.getAmount(),
                 provider.independentFluid().getCapacity());
     }

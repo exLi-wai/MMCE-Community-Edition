@@ -18,8 +18,8 @@ public final class RecipeDeclarationExecutionFixture {
         return allocation.deductions(sampled);
     }
 
-    public static FrozenRecipeRun freeze(ResourceLocation id, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipePortSnapshot> ports, long tick) {
-        return FrozenRecipeFactory.freeze(id, recipe, epoch, registries, ports, tick);
+    public static FrozenRecipeRun freeze(ResourceLocation id, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipeHatchSnapshot> hatches, long tick) {
+        return FrozenRecipeFactory.freeze(id, recipe, epoch, registries, hatches, tick);
     }
 
     public static int randomOutputLimit(MachineRecipe definition, int limit, boolean aggregate) {

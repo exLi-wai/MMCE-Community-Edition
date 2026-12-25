@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.ItemAllocationMode;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeIngredientArrayResolution.Selection;
@@ -37,7 +37,7 @@ final class RecipeIngredientItemExpansion {
     private final List<List<Selection>> groups = new ArrayList<>();
     private boolean inventoryReady;
     private boolean complete;
-    private int portIndex, slotIndex, groupIndex, choiceIndex;
+    private int hatchIndex, slotIndex, groupIndex, choiceIndex;
     private Iterator<ItemStack> prototypes;
     private List<ItemStack> currentStacks;
 
@@ -102,20 +102,20 @@ final class RecipeIngredientItemExpansion {
     }
 
     private void captureSlot() {
-        if (portIndex == ticket.ports().size()) {
+        if (hatchIndex == ticket.hatches().size()) {
             inventoryReady = true;
             return;
         }
-        var current = ticket.ports().get(portIndex);
-        if (current.kind() != PortKind.ITEM_INPUT) {
-            portIndex++;
+        var current = ticket.hatches().get(hatchIndex);
+        if (current.kind() != HatchKind.ITEM_INPUT) {
+            hatchIndex++;
             return;
         }
         if (currentStacks == null) {
             currentStacks = current.items();
         }
         if (slotIndex == currentStacks.size()) {
-            portIndex++;
+            hatchIndex++;
             slotIndex = 0;
             currentStacks = null;
             return;

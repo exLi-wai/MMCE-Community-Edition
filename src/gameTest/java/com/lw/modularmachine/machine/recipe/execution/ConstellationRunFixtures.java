@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
@@ -29,11 +29,11 @@ public final class ConstellationRunFixtures {
         declaration.add("constellations", active);
         var definition = MachineRecipeCompiler
                 .compile(RecipeTestDefinitions.decode(declaration, source.level().registryAccess()));
-        var nativePorts = RecipeExecutionTicket.capture(source.owner())
+        var nativeHatches = RecipeExecutionTicket.capture(source.owner())
                 .orElseThrow(
                         () -> new IllegalStateException("Constellation run fixture could not capture its actual native item ports"))
-                .ports();
-        if (nativePorts.stream().noneMatch(port -> port.kind() == PortKind.ITEM_OUTPUT)) {
+                .hatches();
+        if (nativeHatches.stream().noneMatch(hatch -> hatch.kind() == HatchKind.ITEM_OUTPUT)) {
             throw new IllegalStateException(
                     "Constellation run fixture definition did not declare a typed logical item output bus");
         }
@@ -42,7 +42,7 @@ public final class ConstellationRunFixtures {
                 definition,
                 source.definitionEpoch(),
                 source.level().registryAccess(),
-                nativePorts,
+                nativeHatches,
                 source.level().getGameTime(),
                 UpgradeSnapshot.identity(0),
                 InputGroup.SHARED,

@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Internal built-in recipe search implementation. Stable energy port identities
+ * Internal built-in recipe search implementation. Stable energy hatch identities
  * only; FE admission and payment stay in their existing phase owners.
  */
 public final class EnergyRecipeSearchResource implements RecipeSearchResource {
@@ -38,11 +38,11 @@ public final class EnergyRecipeSearchResource implements RecipeSearchResource {
 
     @Override
     public Captured capture(RecipeExecutionTicket ticket, RecipeSearchResources resources) {
-        // Replenishment rechecks capture only exact planning state and do not rerun the item/port bootstrap.
-        // That path gets no exclusion proof rather than scanning ports outside the owner's budget.
+        // Replenishment rechecks capture only exact planning state and do not rerun the item/hatch bootstrap.
+        // That path gets no exclusion proof rather than scanning hatches outside the owner's budget.
         ResourceInputQuery query;
-        if (resources.energyPortsCaptured(ticket)) {
-            query = RequiredInputQuery.fromImmutableSnapshot(index.inputs(), resources.energyPorts(ticket)).withLeafKeys(leafKeys);
+        if (resources.energyHatchesCaptured(ticket)) {
+            query = RequiredInputQuery.fromImmutableSnapshot(index.inputs(), resources.energyHatches(ticket)).withLeafKeys(leafKeys);
         } else {
             query = unindexed;
         }
@@ -56,7 +56,7 @@ public final class EnergyRecipeSearchResource implements RecipeSearchResource {
 
             @Override
             public RecipeResourcePlanning outputs(String recipeId, MachineRecipe definition) {
-                // Port presence grants neither storage space nor permission to insert FE.
+                // Hatch presence grants neither storage space nor permission to insert FE.
                 return new ResourcePlanningSequence(List.of());
             }
         };

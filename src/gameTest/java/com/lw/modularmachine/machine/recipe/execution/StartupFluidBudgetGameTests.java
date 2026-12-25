@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
@@ -51,7 +51,7 @@ import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 /**
  * Startup sampling yields before the same original resource/run transaction.
@@ -125,7 +125,7 @@ public final class StartupFluidBudgetGameTests {
                         recipe,
                         ticket.definitionEpoch(),
                         helper.getLevel().registryAccess(),
-                        ticket.allPorts(),
+                        ticket.allHatches(),
                         helper.getLevel().getGameTime(),
                         UpgradeSnapshot.identity(0),
                         InputGroup.SHARED,
@@ -202,7 +202,7 @@ public final class StartupFluidBudgetGameTests {
                         recipe,
                         ticket.definitionEpoch(),
                         helper.getLevel().registryAccess(),
-                        ticket.allPorts(),
+                        ticket.allHatches(),
                         helper.getLevel().getGameTime(),
                         UpgradeSnapshot.identity(0),
                         InputGroup.SHARED,
@@ -308,7 +308,7 @@ public final class StartupFluidBudgetGameTests {
                     recipe,
                     source.definitionEpoch(),
                     helper.getLevel().registryAccess(),
-                    source.allPorts(),
+                    source.allHatches(),
                     helper.getLevel().getGameTime(),
                     UpgradeSnapshot.identity(0),
                     InputGroup.SHARED,
@@ -329,7 +329,7 @@ public final class StartupFluidBudgetGameTests {
                     assertResources(helper, fixture, full, 0);
                 }
                 helper.assertTrue(
-                        progress.status() == StartupFluidAllocation.Status.READY && visits > ROWS && progress.debits().stream().mapToInt(debit -> debit.amount().getAmount()).sum() == sampled(8) && progress.debits().stream().allMatch(debit -> debit.port().identity() == fixture.feed()),
+                        progress.status() == StartupFluidAllocation.Status.READY && visits > ROWS && progress.debits().stream().mapToInt(debit -> debit.amount().getAmount()).sum() == sampled(8) && progress.debits().stream().allMatch(debit -> debit.hatch().identity() == fixture.feed()),
                         "The completed physical reservation differs from the original sampled/exact selected demand");
                 setFluid(fixture.feed().resources(), namedWater(full));
                 var replaced = RecipeExecutionTicket.capture(fixture.owner()).orElseThrow();
@@ -387,7 +387,7 @@ public final class StartupFluidBudgetGameTests {
                         recipe,
                         ticket.definitionEpoch(),
                         helper.getLevel().registryAccess(),
-                        ticket.allPorts(),
+                        ticket.allHatches(),
                         helper.getLevel().getGameTime(),
                         UpgradeSnapshot.identity(0),
                         InputGroup.SHARED,
@@ -456,7 +456,7 @@ public final class StartupFluidBudgetGameTests {
                         recipe,
                         ticket.definitionEpoch(),
                         helper.getLevel().registryAccess(),
-                        ticket.allPorts(),
+                        ticket.allHatches(),
                         helper.getLevel().getGameTime(),
                         UpgradeSnapshot.identity(0),
                         InputGroup.SHARED,
@@ -730,17 +730,17 @@ public final class StartupFluidBudgetGameTests {
                         MachineOrientation.IDENTITY) :
                         MachineControllerBlock
                                 .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
-        var ports = new ArrayList<MachinePortBlockEntity>();
+        var hatches = new ArrayList<MachineHatchBlockEntity>();
         for (int index = 0; index < OFFSETS.length; index++) {
             var offset = OFFSETS[index];
             var position = origin.offset(offset[0], offset[1], offset[2]);
-            String port = switch (index) {
+            String hatch = switch (index) {
                 case 0 -> "item_input_bus_normal";
                 case 1 -> "item_output_bus_normal";
                 default -> "fluid_input_hatch_normal";
             };
-            level.setBlockAndUpdate(position, MachineRegistries.PORTS.get(port).get().defaultBlockState());
-            ports.add((MachinePortBlockEntity) level.getBlockEntity(position));
+            level.setBlockAndUpdate(position, MachineRegistries.HATCHES.get(hatch).get().defaultBlockState());
+            hatches.add((MachineHatchBlockEntity) level.getBlockEntity(position));
         }
         var owner = (StructureService.StructureSubject) level.getBlockEntity(origin);
         if (owner instanceof FactoryControllerBlockEntity controller) {
@@ -748,10 +748,10 @@ public final class StartupFluidBudgetGameTests {
         } else {
             ((MachineControllerBlockEntity) owner).bindMachine(MACHINE);
         }
-        setFluid(ports.get(3).resources(), namedWater(SENTINEL));
-        setFluid(ports.get(4).resources(), new FluidStack(Fluids.WATER, SENTINEL));
+        setFluid(hatches.get(3).resources(), namedWater(SENTINEL));
+        setFluid(hatches.get(4).resources(), new FluidStack(Fluids.WATER, SENTINEL));
         settle(helper, owner);
-        return new Fixture(owner, ports.get(0), ports.get(1), ports.get(2), ports.get(3), ports.get(4));
+        return new Fixture(owner, hatches.get(0), hatches.get(1), hatches.get(2), hatches.get(3), hatches.get(4));
     }
 
     private static void settle(GameTestHelper helper, StructureService.StructureSubject owner) {
@@ -776,9 +776,9 @@ public final class StartupFluidBudgetGameTests {
 
     private record Fixture(
                            StructureService.StructureSubject owner,
-                           MachinePortBlockEntity input,
-                           MachinePortBlockEntity output,
-                           MachinePortBlockEntity feed,
-                           MachinePortBlockEntity named,
-                           MachinePortBlockEntity other) {}
+                           MachineHatchBlockEntity input,
+                           MachineHatchBlockEntity output,
+                           MachineHatchBlockEntity feed,
+                           MachineHatchBlockEntity named,
+                           MachineHatchBlockEntity other) {}
 }

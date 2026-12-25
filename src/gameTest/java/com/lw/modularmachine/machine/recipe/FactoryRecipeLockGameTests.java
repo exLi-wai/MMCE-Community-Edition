@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.recipe;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.configuration.ConfigurationCardData;
 import com.lw.modularmachine.machine.configuration.ConfigurationCardService;
@@ -439,23 +439,23 @@ public final class FactoryRecipeLockGameTests {
         private final GameTestHelper helper;
         private final ServerLevel level;
         private final BlockPos pos;
-        private final MachinePortBlockEntity input;
-        private final MachinePortBlockEntity output;
+        private final MachineHatchBlockEntity input;
+        private final MachineHatchBlockEntity output;
 
         private Fixture(GameTestHelper helper, int x) {
             this.helper = helper;
             level = helper.getLevel();
             pos = helper.absolutePos(new BlockPos(x, 5, 7));
-            input = port(pos.south().west(), "item_input_bus_normal");
-            output = port(pos.south().east(), "item_output_bus_normal");
+            input = hatch(pos.south().west(), "item_input_bus_normal");
+            output = hatch(pos.south().east(), "item_output_bus_normal");
             level.setBlockAndUpdate(pos.south().above(), Blocks.CHISELED_DEEPSLATE.defaultBlockState());
             level.setBlockAndUpdate(pos, MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState());
             factory().bindMachine(MACHINE);
         }
 
-        private MachinePortBlockEntity port(BlockPos position, String type) {
-            level.setBlockAndUpdate(position, MachineRegistries.PORTS.get(type).get().defaultBlockState());
-            return (MachinePortBlockEntity) level.getBlockEntity(position);
+        private MachineHatchBlockEntity hatch(BlockPos position, String type) {
+            level.setBlockAndUpdate(position, MachineRegistries.HATCHES.get(type).get().defaultBlockState());
+            return (MachineHatchBlockEntity) level.getBlockEntity(position);
         }
 
         private FactoryControllerBlockEntity factory() {

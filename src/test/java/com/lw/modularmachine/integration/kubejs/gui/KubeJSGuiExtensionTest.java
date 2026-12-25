@@ -4,21 +4,21 @@ import com.lw.modularmachine.api.client.gui.GuiDrawContext;
 import com.lw.modularmachine.api.client.gui.GuiRect;
 import com.lw.modularmachine.api.client.gui.MachineGuiExtensions;
 import com.lw.modularmachine.client.ui.BoundProgressBarElement;
+import com.lw.modularmachine.client.ui.HatchUiActions;
+import com.lw.modularmachine.client.ui.HatchUiAutoAssembler;
 import com.lw.modularmachine.client.ui.NineSliceElement;
-import com.lw.modularmachine.client.ui.PortUiActions;
-import com.lw.modularmachine.client.ui.PortUiAutoAssembler;
 import com.lw.modularmachine.client.ui.UiBlueprint;
 import com.lw.modularmachine.client.ui.UiBounds;
 import com.lw.modularmachine.client.ui.UiEvent;
 import com.lw.modularmachine.client.ui.UiLayer;
 import com.lw.modularmachine.client.ui.template.UiControls.Action;
 import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
+import com.lw.modularmachine.machine.component.HatchBuilder;
 import com.lw.modularmachine.machine.component.HatchTier;
-import com.lw.modularmachine.machine.component.PortBuilder;
 import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
+import com.lw.modularmachine.menu.hatch.HatchItemSlots;
 import com.lw.modularmachine.menu.module.UiBindingSource;
 import com.lw.modularmachine.menu.module.UiBindingValue;
-import com.lw.modularmachine.menu.port.PortItemSlots;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
@@ -56,7 +56,7 @@ class KubeJSGuiExtensionTest {
     private static final String RATIO = "gauge_water.ratio";
     private static final String PNG = "addon:textures/gui/water.png";
     private final UiTemplateLoader loader = UiTemplateLoader.INSTANCE;
-    private final PortUiAutoAssembler assembler = new PortUiAutoAssembler(loader);
+    private final HatchUiAutoAssembler assembler = new HatchUiAutoAssembler(loader);
     private final AtomicBoolean enabled = new AtomicBoolean();
     private final AtomicInteger fired = new AtomicInteger();
     private final UiBindingSource bindings = UiBindingSource.snapshot(Map.of("gauge_water.amount", new UiBindingValue.LongValue(75),
@@ -78,12 +78,12 @@ class KubeJSGuiExtensionTest {
         loader.reload(Map.of());
     }
 
-    private PortUiAutoAssembler.Screen open() {
-        var definition = PortBuilder.create("mixed_hatch").itemInput("items", HatchTier.ITEMS.get(2)).fluidInput("water", HatchTier.FLUIDS.get(2)).build();
-        var slots = PortItemSlots.create(definition, Map.of("items", new PortItemSlots.Size(6, 5)));
-        var actions = new PortUiActions(Map.of(ACTIVATE, new Action(enabled::get, fired::incrementAndGet), "other", new Action(() -> true, () -> fail())),
+    private HatchUiAutoAssembler.Screen open() {
+        var definition = HatchBuilder.create("mixed_hatch").itemInput("items", HatchTier.ITEMS.get(2)).fluidInput("water", HatchTier.FLUIDS.get(2)).build();
+        var slots = HatchItemSlots.create(definition, Map.of("items", new HatchItemSlots.Size(6, 5)));
+        var actions = new HatchUiActions(Map.of(ACTIVATE, new Action(enabled::get, fired::incrementAndGet), "other", new Action(() -> true, () -> fail())),
                 (module, action, payload) -> fail("unexpected packet"));
-        return assembler.assemble(new PortUiAutoAssembler.Host(ID, definition, slots.plan(), slots.channels(), bindings, actions), 400, 300, ignored -> {});
+        return assembler.assemble(new HatchUiAutoAssembler.Host(ID, definition, slots.plan(), slots.channels(), bindings, actions), 400, 300, ignored -> {});
     }
 
     private void reload(Consumer<KubeJSGuiBuilder> declaration) {
@@ -96,7 +96,7 @@ class KubeJSGuiExtensionTest {
     }
 
     @Test
-    void builtinPortOverrideJavaScriptAndJsonMergeAndUnwindIndependently() {
+    void builtinHatchOverrideJavaScriptAndJsonMergeAndUnwindIndependently() {
         assertEquals(176, open().panel().bounds().width());
         assembler.register(ID, new UiBlueprint(Map.of(), null, panel -> {}, new UiBounds(0, 0, 210, 210), UiBlueprint.DEFAULT.style()));
         assertEquals(210, open().panel().bounds().width());

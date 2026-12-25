@@ -6,7 +6,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 /**
- * Default port groups for fluid rows and port groups for energy phases.
+ * Default hatch groups for fluid rows and hatch groups for energy phases.
  */
 public record RecipeSelectors(
                               String fluidInput,

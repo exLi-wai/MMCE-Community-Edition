@@ -4,7 +4,7 @@ import com.lw.modularmachine.item.MachineBlueprintItem;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.network.machine.MachinePayloads;
-import com.lw.modularmachine.presentation.ControllerStatusFormat;
+import com.lw.modularmachine.util.minecraft.text.ControllerStatusFormat;
 
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;

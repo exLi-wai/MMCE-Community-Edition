@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.factory;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
@@ -626,14 +626,14 @@ public final class FactorySearchCoordinator {
         }
     }
 
-    public void wakeRetries(ResourcePortComponent port) {
-        if (!RecipeSearch.wakesOnPortChange(searchCatalog, port.kind())) {
+    public void wakeRetries(ResourceHatchComponent hatch) {
+        if (!RecipeSearch.wakesOnHatchChange(searchCatalog, hatch.kind())) {
             return;
         }
-        if (port.configuration().canGroupInput()) {
+        if (hatch.configuration().canGroupInput()) {
             inputRevision++;
             missingInputs.entrySet().removeIf(entry -> {
-                if (!entry.getValue().portChanged(port)) {
+                if (!entry.getValue().hatchChanged(hatch)) {
                     return false;
                 }
                 retries.cancelInputCheck(entry.getKey());

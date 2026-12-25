@@ -1,12 +1,12 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
-import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
+import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
 import com.lw.modularmachine.machine.structure.StructureService;
 
@@ -28,8 +28,8 @@ import java.util.function.Consumer;
 @PrefixGameTestTemplate(false)
 public final class RecipeOutputPreparationGameTests {
 
-    private static final Set<RequiredPort> ROLES = Set
-            .of(new RequiredPort(PortKind.ITEM_INPUT, ""), new RequiredPort(PortKind.ITEM_OUTPUT, ""));
+    private static final Set<RequiredHatch> ROLES = Set
+            .of(new RequiredHatch(HatchKind.ITEM_INPUT, ""), new RequiredHatch(HatchKind.ITEM_OUTPUT, ""));
 
     private RecipeOutputPreparationGameTests() {}
 
@@ -119,7 +119,7 @@ public final class RecipeOutputPreparationGameTests {
     private static void fixture(GameTestHelper helper, Consumer<Scenario> verification) {
         var initial = RecipeResourceRegressionGameTests.build(helper, false);
         var owner = (MachineControllerBlockEntity) initial.owner();
-        var input = port(helper, initial, PortKind.ITEM_INPUT);
+        var input = hatch(helper, initial, HatchKind.ITEM_INPUT);
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
         helper.runAfterDelay(2, () -> {
             for (int attempt = 0; attempt < 200 && !owner.canCommitProduction(); attempt++) {
@@ -130,7 +130,7 @@ public final class RecipeOutputPreparationGameTests {
             owner.refreshUpgradeSources();
             input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
             var current = RecipeExecutionTicket.capture(owner).orElseThrow();
-            verification.accept(new Scenario(helper, owner, input, port(helper, current, PortKind.ITEM_OUTPUT)));
+            verification.accept(new Scenario(helper, owner, input, hatch(helper, current, HatchKind.ITEM_OUTPUT)));
         });
     }
 
@@ -153,23 +153,23 @@ public final class RecipeOutputPreparationGameTests {
         throw new IllegalStateException("The small native recipe did not finish its bounded search");
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper helper, RecipeExecutionTicket ticket, PortKind kind) {
-        var snapshot = ticket.ports().stream().filter(value -> value.kind() == kind).findFirst().orElseThrow();
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(snapshot.position());
+    private static MachineHatchBlockEntity hatch(GameTestHelper helper, RecipeExecutionTicket ticket, HatchKind kind) {
+        var snapshot = ticket.hatches().stream().filter(value -> value.kind() == kind).findFirst().orElseThrow();
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(snapshot.position());
     }
 
     private record Scenario(
                             GameTestHelper helper,
                             MachineControllerBlockEntity owner,
-                            MachinePortBlockEntity input,
-                            MachinePortBlockEntity output) {
+                            MachineHatchBlockEntity input,
+                            MachineHatchBlockEntity output) {
 
         private RecipeExecutionTicket capture() {
             return RecipeExecutionTicket.capture(owner).orElseThrow();
         }
 
         private RecipeExecutionTicket project(RecipeExecutionTicket ticket) {
-            return ticket.forRecipePorts(
+            return ticket.forRecipeHatches(
                     ROLES,
                     Set.of(ItemResourceKey.of(new ItemStack(Items.IRON_INGOT), helper.getLevel().registryAccess())));
         }

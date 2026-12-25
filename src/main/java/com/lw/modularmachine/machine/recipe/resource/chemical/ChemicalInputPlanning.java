@@ -3,13 +3,13 @@ package com.lw.modularmachine.machine.recipe.resource.chemical;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.execution.ChemicalRecipeSampling;
 import com.lw.modularmachine.machine.recipe.execution.ChemicalTransactions;
 import com.lw.modularmachine.machine.recipe.execution.PatternInputTransaction;
 import com.lw.modularmachine.machine.recipe.execution.RecipeCommitGuard;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
+import com.lw.modularmachine.machine.recipe.execution.RecipeHatchSnapshot;
 import com.lw.modularmachine.machine.recipe.execution.TickInputAllocation;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
@@ -35,7 +35,7 @@ import java.util.Set;
 final class ChemicalInputPlanning implements RecipeResourceExecution.Preparation {
 
     private enum Phase {
-        PORTS,
+        HATCHES,
         INPUT,
         ROWS,
         SAMPLE,
@@ -55,9 +55,9 @@ final class ChemicalInputPlanning implements RecipeResourceExecution.Preparation
     private Map<ChemicalResourceKey, Long> sampledTotals = new LinkedHashMap<>();
     private Iterator<Map.Entry<ChemicalResourceKey, Long>> demandEntries;
     private ChemicalRecipeSampling.Cursor sampling;
-    private Phase phase = Phase.PORTS;
+    private Phase phase = Phase.HATCHES;
     private Status status = Status.PENDING;
-    private int portIndex;
+    private int hatchIndex;
     private int inputIndex;
     private int rowIndex;
     private int sampledIndex;
@@ -66,7 +66,7 @@ final class ChemicalInputPlanning implements RecipeResourceExecution.Preparation
         ticket.requireServerThread();
         origin = ticket;
         // The registry owns an immutable input declaration list. Capturing its rows
-        // and the ticket's detached ports starts only after nonzero owner work.
+        // and the ticket's detached hatches starts only after nonzero owner work.
         this.inputs = inputs;
     }
 
@@ -101,7 +101,7 @@ final class ChemicalInputPlanning implements RecipeResourceExecution.Preparation
                 } else {
                     used++;
                     switch (phase) {
-                        case PORTS -> capturePort();
+                        case HATCHES -> captureHatch();
                         case INPUT -> beginInput();
                         case ROWS -> captureRow();
                         case SAMPLED_TOTALS -> captureSampledRow();
@@ -118,15 +118,15 @@ final class ChemicalInputPlanning implements RecipeResourceExecution.Preparation
         }
     }
 
-    private void capturePort() {
-        if (portIndex == origin.ports().size()) {
+    private void captureHatch() {
+        if (hatchIndex == origin.hatches().size()) {
             phase = Phase.INPUT;
             return;
         }
-        var port = origin.ports().get(portIndex++);
-        if (port.kind() == PortKind.CHEMICAL_INPUT) {
-            selectors.add(port.selector());
-            supplies.add(capture(port));
+        var hatch = origin.hatches().get(hatchIndex++);
+        if (hatch.kind() == HatchKind.CHEMICAL_INPUT) {
+            selectors.add(hatch.selector());
+            supplies.add(capture(hatch));
         }
     }
 
@@ -227,13 +227,13 @@ final class ChemicalInputPlanning implements RecipeResourceExecution.Preparation
         if (origin == null || status != Status.READY || !origin.canRebindPreparation(ticket)) {
             return null;
         }
-        var ports = inputPorts(ticket);
+        var hatches = inputHatches(ticket);
         if (!allocation
-                .canBind(ticket.structureRevision(), ticket.definitionEpoch(), List.of(), List.of(capture(ports)), demands)) {
+                .canBind(ticket.structureRevision(), ticket.definitionEpoch(), List.of(), List.of(capture(hatches)), demands)) {
             return null;
         }
         var debits = allocation.debits().stream()
-                .map(debit -> new ChemicalTransactions.InputDebit(ports.get(debit.port()), debit.amount())).toList();
+                .map(debit -> new ChemicalTransactions.InputDebit(hatches.get(debit.hatch()), debit.amount())).toList();
         var batch = ChemicalTransactions.inputsSelected(debits);
         if (batch == null) {
             return null;
@@ -242,7 +242,7 @@ final class ChemicalInputPlanning implements RecipeResourceExecution.Preparation
         // participant keeps its own proof and batch until the transaction resolves.
         var source = origin;
 
-        return new PreparedRecipeResource.PortBatch() {
+        return new PreparedRecipeResource.HatchBatch() {
 
             @Override
             public boolean current() {
@@ -255,13 +255,13 @@ final class ChemicalInputPlanning implements RecipeResourceExecution.Preparation
             }
 
             @Override
-            public void reservePorts() {
-                batch.reservePorts();
+            public void reserveHatches() {
+                batch.reserveHatches();
             }
 
             @Override
-            public void writePorts() {
-                batch.writePorts();
+            public void writeHatches() {
+                batch.writeHatches();
             }
 
             @Override
@@ -298,23 +298,23 @@ final class ChemicalInputPlanning implements RecipeResourceExecution.Preparation
         status = Status.REJECTED;
     }
 
-    private static List<RecipePortSnapshot> inputPorts(RecipeExecutionTicket ticket) {
-        return ticket.ports().stream().filter(port -> port.kind() == PortKind.CHEMICAL_INPUT).toList();
+    private static List<RecipeHatchSnapshot> inputHatches(RecipeExecutionTicket ticket) {
+        return ticket.hatches().stream().filter(hatch -> hatch.kind() == HatchKind.CHEMICAL_INPUT).toList();
     }
 
-    private static List<TickInputAllocation.Supply<ResourceLocation>> capture(List<RecipePortSnapshot> ports) {
-        return ports.stream().map(ChemicalInputPlanning::capture).toList();
+    private static List<TickInputAllocation.Supply<ResourceLocation>> capture(List<RecipeHatchSnapshot> hatches) {
+        return hatches.stream().map(ChemicalInputPlanning::capture).toList();
     }
 
-    private static TickInputAllocation.Supply<ResourceLocation> capture(RecipePortSnapshot port) {
+    private static TickInputAllocation.Supply<ResourceLocation> capture(RecipeHatchSnapshot hatch) {
         return new TickInputAllocation.Supply<>(
-                port.detachedPhysicalIdentity(),
-                port.partId(),
-                port.revision(),
-                port.inputGroup(),
-                port.selector(),
-                port.chemical().isEmpty() ? null : port.chemical().chemical(),
-                port.chemical().amount());
+                hatch.detachedPhysicalIdentity(),
+                hatch.partId(),
+                hatch.revision(),
+                hatch.inputGroup(),
+                hatch.selector(),
+                hatch.chemical().isEmpty() ? null : hatch.chemical().chemical(),
+                hatch.chemical().amount());
     }
 
     private static Status convert(TickInputAllocation.Status value) {

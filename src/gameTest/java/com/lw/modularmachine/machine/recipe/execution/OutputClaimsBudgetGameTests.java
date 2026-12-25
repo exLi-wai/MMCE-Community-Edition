@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
@@ -85,9 +85,9 @@ public final class OutputClaimsBudgetGameTests {
             MachineConfig.FACTORY_OUTPUT_WORK.set(1);
             var ticket = RecipeResourceRegressionGameTests.build(helper, factory);
             var owner = ticket.owner();
-            var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
+            var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
             input.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
-            var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(1, 0, 1));
+            var output = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(1, 0, 1));
             var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
                     {"machine":"mmcece:test_recipe_resources","duration":1,
                      "inputs":[{"stack":{"id":"minecraft:dirt"},"amount":1}],
@@ -101,7 +101,7 @@ public final class OutputClaimsBudgetGameTests {
                         recipe,
                         ticket.definitionEpoch(),
                         helper.getLevel().registryAccess(),
-                        ticket.ports(),
+                        ticket.hatches(),
                         now - 2,
                         UpgradeSnapshot.identity(0),
                         InputGroup.SHARED,
@@ -219,7 +219,7 @@ public final class OutputClaimsBudgetGameTests {
 
     private record Fixture(
                            StructureService.StructureSubject owner,
-                           MachinePortBlockEntity output,
+                           MachineHatchBlockEntity output,
                            List<UUID> runs,
                            int[] notifications) {}
 }

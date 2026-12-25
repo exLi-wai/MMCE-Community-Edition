@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.ResourceStartLeases.FluidStartLease;
 import com.lw.modularmachine.machine.component.ResourceStartLeases.ItemStartLease;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemSlotRef;
@@ -39,26 +39,26 @@ final class RecipeStartupInputs {
      * Prepares item replacements and pattern claims without acquiring resources.
      */
     Map<String, NonNullList<ItemStack>> prepareItemDeductions(RecipeStartPlan plan, RecipeExecutionTicket ticket) {
-        var ports = new HashMap<String, RecipePortSnapshot>();
-        for (var port : ticket.ports()) {
-            ports.put(port.partId(), port);
+        var hatches = new HashMap<String, RecipeHatchSnapshot>();
+        for (var hatch : ticket.hatches()) {
+            hatches.put(hatch.partId(), hatch);
         }
         Map<String, NonNullList<ItemStack>> replacements = new HashMap<>();
         var deductions = new HashSet<ItemSlotRef>();
         for (var deduction : plan.deductions()) {
             var ref = deduction.slot();
-            var port = ports.get(ref.partId());
-            if (port == null || port.kind() != PortKind.ITEM_INPUT || !deductions.add(ref)) {
+            var hatch = hatches.get(ref.partId());
+            if (hatch == null || hatch.kind() != HatchKind.ITEM_INPUT || !deductions.add(ref)) {
                 return null;
             }
-            if (port.patternInput()) {
-                if (!port.matchesItem(ref.slot(), deduction.key())) {
+            if (hatch.patternInput()) {
+                if (!hatch.matchesItem(ref.slot(), deduction.key())) {
                     return null;
                 }
-                patterns.consumeItem(port, ref.slot(), deduction.count());
+                patterns.consumeItem(hatch, ref.slot(), deduction.count());
                 continue;
             }
-            var contents = replacements.computeIfAbsent(ref.partId(), ignored -> port.copyItemContents());
+            var contents = replacements.computeIfAbsent(ref.partId(), ignored -> hatch.copyItemContents());
             if (ref.slot() >= contents.size()) {
                 return null;
             }
@@ -75,26 +75,26 @@ final class RecipeStartupInputs {
     void bindPatterns(RecipeExecutionTicket ticket, List<FrozenRecipeRun> runs, List<StartupFluidAllocation.Debit> debits) {
         patterns.bindStart(ticket, runs);
         for (var debit : debits) {
-            if (debit.port().patternInput()) {
-                patterns.consumeFluid(debit.port(), debit.amount());
+            if (debit.hatch().patternInput()) {
+                patterns.consumeFluid(debit.hatch(), debit.amount());
             }
         }
     }
 
     /** Enlist every physical store before applying any replacement or drain. */
     void reserve(RecipeExecutionTicket ticket, List<StartupFluidAllocation.Debit> debits) {
-        for (var port : ticket.ports()) {
-            if (port.patternInput()) {
+        for (var hatch : ticket.hatches()) {
+            if (hatch.patternInput()) {
                 continue;
             }
-            if (port.kind().resource() == ResourceType.ITEM) {
+            if (hatch.kind().resource() == ResourceType.ITEM) {
                 items.put(
-                        port.partId(),
-                        itemPhase.enlist(port.resources().items().acquire(port.revision()), ItemStartLease::resolve));
-            } else if (port.kind() == PortKind.FLUID_INPUT && !debits.isEmpty()) {
+                        hatch.partId(),
+                        itemPhase.enlist(hatch.resources().items().acquire(hatch.revision()), ItemStartLease::resolve));
+            } else if (hatch.kind() == HatchKind.FLUID_INPUT && !debits.isEmpty()) {
                 fluids.put(
-                        port.partId(),
-                        fluidPhase.enlist(RecipeFluidLeases.acquire(port, PortKind.FLUID_INPUT), FluidStartLease::resolve));
+                        hatch.partId(),
+                        fluidPhase.enlist(RecipeFluidLeases.acquire(hatch, HatchKind.FLUID_INPUT), FluidStartLease::resolve));
             }
         }
     }
@@ -108,14 +108,14 @@ final class RecipeStartupInputs {
             lease.replacePrepared(entry.getValue());
         }
         for (var debit : debits) {
-            if (!debit.port().patternInput() && !fluids.get(debit.port().partId()).drainExact(debit.amount())) {
+            if (!debit.hatch().patternInput() && !fluids.get(debit.hatch().partId()).drainExact(debit.amount())) {
                 return false;
             }
         }
         return true;
     }
 
-    boolean publishPorts() {
+    boolean publishHatches() {
         boolean warning = RecipeResourceTransaction.publishAll(
                 items.values(),
                 ItemStartLease::publish,

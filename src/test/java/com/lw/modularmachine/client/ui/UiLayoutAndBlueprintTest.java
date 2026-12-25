@@ -1,16 +1,16 @@
 package com.lw.modularmachine.client.ui;
 
+import com.lw.modularmachine.machine.component.HatchBuilder;
+import com.lw.modularmachine.machine.component.HatchDefinition;
 import com.lw.modularmachine.machine.component.HatchTier;
-import com.lw.modularmachine.machine.component.PortBuilder;
-import com.lw.modularmachine.machine.component.PortDefinition;
 import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
+import com.lw.modularmachine.menu.hatch.HatchItemSlots;
+import com.lw.modularmachine.menu.hatch.HatchMenuModules;
 import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.SlotSemantic;
 import com.lw.modularmachine.menu.module.UiBindingPredicate;
 import com.lw.modularmachine.menu.module.UiBindingSource;
 import com.lw.modularmachine.menu.module.UiBindingValue;
-import com.lw.modularmachine.menu.port.PortItemSlots;
-import com.lw.modularmachine.menu.port.PortMenuModules;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
 
 import net.minecraft.resources.ResourceLocation;
@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class UiLayoutAndBlueprintTest {
 
     private static final ResourceLocation ID = ResourceLocation.parse("mmcece_testaddon:dual");
-    private static final PortBuilder ITEMS = PortBuilder.create("dual").itemInput("items", HatchTier.ITEMS.get(1));
+    private static final HatchBuilder ITEMS = HatchBuilder.create("dual").itemInput("items", HatchTier.ITEMS.get(1));
     private static final UiBounds PANEL = new UiBounds(0, 0, 176, 166);
 
     private static UiRoot root(AbsoluteLayer panel) {
@@ -90,7 +90,7 @@ class UiLayoutAndBlueprintTest {
         assertTrue(root.exclusionAreas().isEmpty());
     }
 
-    private static PortUiAutoAssembler.Screen assemble(PortUiAutoAssembler assembler, PortDefinition definition, SlotPlan plan, UiBindingSource bindings, UiRoot.Actions send) {
+    private static HatchUiAutoAssembler.Screen assemble(HatchUiAutoAssembler assembler, HatchDefinition definition, SlotPlan plan, UiBindingSource bindings, UiRoot.Actions send) {
         var segments = new java.util.LinkedHashMap<String, SlotPlan.Segment>();
         var slots = plan.segments().iterator();
         for (var channel : definition.channels()) {
@@ -98,17 +98,17 @@ class UiLayoutAndBlueprintTest {
                 segments.put(channel.id(), slots.next());
             }
         }
-        var actions = definition.hasSingleChannel() ? PortUiActions.single(definition, null, null, null, () -> false, face -> fail()) : PortUiActions.combined(
-                definition, PortMenuModules.descriptors(definition), bindings, send, () -> true, () -> true);
-        var host = new PortUiAutoAssembler.Host(ID, definition, plan, segments, bindings, actions);
+        var actions = definition.hasSingleChannel() ? HatchUiActions.single(definition, null, null, null, () -> false, face -> fail()) : HatchUiActions.combined(
+                definition, HatchMenuModules.descriptors(definition), bindings, send, () -> true, () -> true);
+        var host = new HatchUiAutoAssembler.Host(ID, definition, plan, segments, bindings, actions);
         return assembler.assemble(host, 176, 166, screen -> {});
     }
 
-    private static PortUiAutoAssembler.Screen assemble(PortUiAutoAssembler assembler, PortDefinition definition, SlotPlan plan, UiBindingSource bindings) {
+    private static HatchUiAutoAssembler.Screen assemble(HatchUiAutoAssembler assembler, HatchDefinition definition, SlotPlan plan, UiBindingSource bindings) {
         return assemble(assembler, definition, plan, bindings, (index, id, payload) -> fail());
     }
 
-    private static Map<Integer, Position> machine(PortUiAutoAssembler.Screen screen) {
+    private static Map<Integer, Position> machine(HatchUiAutoAssembler.Screen screen) {
         var slots = screen.positions();
         slots.keySet().removeIf(index -> screen.plan().segment(index).semantic() == SlotSemantic.PLAYER_INVENTORY || screen.plan().segment(index).semantic() == SlotSemantic.PLAYER_HOTBAR);
         return slots;
@@ -116,15 +116,15 @@ class UiLayoutAndBlueprintTest {
 
     @Test
     void classicMixedAndDuplexLayoutsResolveTheCorrectSegments() {
-        var assembler = new PortUiAutoAssembler();
-        var plan = SlotPlan.itemPort(4, 4, true);
+        var assembler = new HatchUiAutoAssembler();
+        var plan = SlotPlan.itemHatch(4, 4, true);
         var single = assemble(assembler, ITEMS.build(), plan, UiBindingSource.EMPTY);
         assertNull(single.tabs());
         assertEquals(new Position(70, 18), single.positions().get(0));
         assertEquals(new Position(88, 36), single.positions().get(3));
         var mixed = ITEMS.fluidInput("water", HatchTier.FLUIDS.getFirst()).build();
         var events = new ArrayList<Integer>();
-        var modules = PortMenuModules.descriptors(mixed);
+        var modules = HatchMenuModules.descriptors(mixed);
         var readings = UiBindingSource.snapshot(Map.of("gauge_water.capacity", new UiBindingValue.LongValue(100), "group_water.value", new UiBindingValue.LongValue(3)));
         var screen = assemble(assembler, mixed, plan, readings, (index, id, data) -> events.add(index));
         assertEquals(4, machine(screen).size());
@@ -134,7 +134,7 @@ class UiLayoutAndBlueprintTest {
         assertTrue(screen.root().dispatch(press(182, 135)));
         assertEquals("group_water", modules.get(events.getLast()).instanceId());
         var duplex = ITEMS.itemOutput("out", HatchTier.ITEMS.getFirst()).build();
-        var slots = PortItemSlots.create(duplex, Map.of("items", new PortItemSlots.Size(4, 4), "out", new PortItemSlots.Size(1, 0)));
+        var slots = HatchItemSlots.create(duplex, Map.of("items", new HatchItemSlots.Size(4, 4), "out", new HatchItemSlots.Size(1, 0)));
         var both = assemble(assembler, duplex, slots.plan(), UiBindingSource.EMPTY);
         assertEquals(4, machine(both).size());
         assertTrue(both.root().dispatch(press(140, 9)));
@@ -145,9 +145,9 @@ class UiLayoutAndBlueprintTest {
 
     @Test
     void blueprintOverridesOrderVisibilityAndAtlasWithoutRenumbering() {
-        var assembler = new PortUiAutoAssembler();
+        var assembler = new HatchUiAutoAssembler();
         var duplex = ITEMS.itemOutput("out", HatchTier.ITEMS.getFirst()).build();
-        var slots = PortItemSlots.create(duplex, Map.of("items", new PortItemSlots.Size(4, 4), "out", new PortItemSlots.Size(1, 0)));
+        var slots = HatchItemSlots.create(duplex, Map.of("items", new HatchItemSlots.Size(4, 4), "out", new HatchItemSlots.Size(1, 0)));
         var count = new AtomicInteger();
         var blueprint = new UiBlueprint(Map.of("out", new UiBlueprint.Rule(new UiBounds(16, 3, 18, 18), -1, UiBindingPredicate.flag("show"))), null, panel -> count.incrementAndGet()).nineSlice(GuiTextures.LEGACY_BUTTON);
         assembler.register(ID, blueprint);
@@ -164,7 +164,7 @@ class UiLayoutAndBlueprintTest {
     @Test
     void wheelAndCapturedThumbUpdateVisibleSlotsWithoutChangingNumbers() {
         var mixed = ITEMS.fluidInput("water", HatchTier.FLUIDS.getFirst()).build();
-        var screen = assemble(new PortUiAutoAssembler(), mixed, SlotPlan.itemPort(70, 68, true), UiBindingSource.EMPTY);
+        var screen = assemble(new HatchUiAutoAssembler(), mixed, SlotPlan.itemHatch(70, 68, true), UiBindingSource.EMPTY);
         var root = screen.root();
         assertEquals(28, machine(screen).size());
         var pos = screen.positions().get(0);

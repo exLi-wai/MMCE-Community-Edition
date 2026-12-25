@@ -2,8 +2,8 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.recipe.ItemAllocationMode;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.allocation.ItemCapacityAllocation;
@@ -41,11 +41,11 @@ public final class RecipeItemInputAllocation {
         }
     }
 
-    private record Slice(RecipePortSnapshot port, int slot, ItemResourceKey key, long count) {}
+    private record Slice(RecipeHatchSnapshot hatch, int slot, ItemResourceKey key, long count) {}
 
     private record Row(int index, boolean checked, List<Slice> slices) {}
 
-    record ReservedSlice(RecipePortSnapshot port, int slot, ItemResourceKey key, long count) {}
+    record ReservedSlice(RecipeHatchSnapshot hatch, int slot, ItemResourceKey key, long count) {}
 
     private final Row[] rows;
     private final int instances;
@@ -93,19 +93,19 @@ public final class RecipeItemInputAllocation {
         return new Cursor(recipe, null, ticket, instances, aggregate, matches);
     }
 
-    /** Physical matches are valid only on the port snapshots that supplied them. */
+    /** Physical matches are valid only on the hatch snapshots that supplied them. */
     public static final class MatchingSlots {
 
         private record Match(int index, ItemResourceKey key) {}
 
-        private final Map<RecipePortSnapshot, List<Match>> byPort = new IdentityHashMap<>();
+        private final Map<RecipeHatchSnapshot, List<Match>> byHatch = new IdentityHashMap<>();
 
-        public void include(RecipePortSnapshot port) {
-            byPort.computeIfAbsent(port, ignored -> new ArrayList<>());
+        public void include(RecipeHatchSnapshot hatch) {
+            byHatch.computeIfAbsent(hatch, ignored -> new ArrayList<>());
         }
 
-        public void add(RecipePortSnapshot port, int index, ItemResourceKey key) {
-            byPort.computeIfAbsent(port, ignored -> new ArrayList<>()).add(new Match(index, key));
+        public void add(RecipeHatchSnapshot hatch, int index, ItemResourceKey key) {
+            byHatch.computeIfAbsent(hatch, ignored -> new ArrayList<>()).add(new Match(index, key));
         }
     }
 
@@ -154,15 +154,15 @@ public final class RecipeItemInputAllocation {
     public static final class Cursor implements AutoCloseable {
 
         private record Slot(
-                            RecipePortSnapshot port,
+                            RecipeHatchSnapshot hatch,
                             int index,
                             ItemResourceKey key,
                             PhysicalSlot physical,
                             ItemStack stack,
-                            List<RecipePortSnapshot> views,
+                            List<RecipeHatchSnapshot> views,
                             long declaredAmount) {}
 
-        private record ViewSequence(int previous, RecipePortSnapshot view) {
+        private record ViewSequence(int previous, RecipeHatchSnapshot view) {
 
             @Override
             public boolean equals(Object other) {
@@ -197,7 +197,7 @@ public final class RecipeItemInputAllocation {
         private final SingleKeyInputChoices<ItemResourceKey> singleKeys;
         private int callbackIndex;
         private int declarationIndex;
-        private int portIndex;
+        private int hatchIndex;
         private int slotIndex;
         private int matchRow;
         private int matchSlot;
@@ -461,16 +461,16 @@ public final class RecipeItemInputAllocation {
         }
 
         private void scanNextSlot() {
-            if (portIndex == ticket.ports().size()) {
+            if (hatchIndex == ticket.hatches().size()) {
                 capturedAll = true;
                 return;
             }
-            var port = ticket.ports().get(portIndex);
+            var hatch = ticket.hatches().get(hatchIndex);
             // A newly bound ticket has different snapshot identities. It must scan
             // its fresh inventory even when a previous witness supplied an index.
-            var matches = matchingSlots == null ? null : matchingSlots.byPort.get(port);
-            if (port.kind() != PortKind.ITEM_INPUT || slotIndex == (matches == null ? port.itemSlotCount() : matches.size())) {
-                portIndex++;
+            var matches = matchingSlots == null ? null : matchingSlots.byHatch.get(hatch);
+            if (hatch.kind() != HatchKind.ITEM_INPUT || slotIndex == (matches == null ? hatch.itemSlotCount() : matches.size())) {
+                hatchIndex++;
                 slotIndex = 0;
                 return;
             }
@@ -478,33 +478,33 @@ public final class RecipeItemInputAllocation {
             ItemResourceKey key;
             if (matches == null) {
                 index = slotIndex++;
-                key = port.itemKey(index);
+                key = hatch.itemKey(index);
             } else {
                 var match = matches.get(slotIndex++);
                 index = match.index();
                 key = match.key();
             }
-            var physical = new PhysicalSlot(port.physicalIdentity(), index);
+            var physical = new PhysicalSlot(hatch.physicalIdentity(), index);
             if (key != null) {
                 var previous = captured.get(physical);
                 if (previous == null) {
-                    var views = new ArrayList<RecipePortSnapshot>();
-                    views.add(port);
-                    var stack = port.copyItem(index).copyWithCount(1);
+                    var views = new ArrayList<RecipeHatchSnapshot>();
+                    views.add(hatch);
+                    var stack = hatch.copyItem(index).copyWithCount(1);
                     var source = ticket.patternSource();
                     long declared = 0;
                     if (source != null && source.container() != null && source.definition() != null) {
-                        var patternKey = port.patternInput() && !port.independentPatternStorage() ? port
+                        var patternKey = hatch.patternInput() && !hatch.independentPatternStorage() ? hatch
                                 .patternKey(index) :
                                 PatternResourceKey
-                                        .capture(new NetworkPortResource.Item(stack), ticket.level().registryAccess());
+                                        .capture(new NetworkHatchResource.Item(stack), ticket.level().registryAccess());
                         declared = source.definition().inputs().getOrDefault(patternKey, 0L);
                     }
-                    var slot = new Slot(port, index, key, physical, stack, views, declared);
+                    var slot = new Slot(hatch, index, key, physical, stack, views, declared);
                     captured.put(physical, slot);
                     slots.add(slot);
                 } else {
-                    previous.views().add(port);
+                    previous.views().add(hatch);
                 }
             }
         }
@@ -517,7 +517,7 @@ public final class RecipeItemInputAllocation {
             return !singleKeys.required(row) || singleKeys.selected(row).equals(slot.key());
         }
 
-        private RecipePortSnapshot view(int row, Slot slot) {
+        private RecipeHatchSnapshot view(int row, Slot slot) {
             for (var view : slot.views()) {
                 if (keys[row].selector().equals(view.selector())) {
                     var source = ticket.patternSource();
@@ -576,8 +576,8 @@ public final class RecipeItemInputAllocation {
                     supplyView = 0;
                     supplySequence = 0;
                 }
-                long capacity = capacityOverrides.getOrDefault(slot.physical(), slot.port().itemAmount(slot.index()));
-                if (receiptRequired != null && slot.port().patternInput() && !slot.port().independentPatternStorage()) {
+                long capacity = capacityOverrides.getOrDefault(slot.physical(), slot.hatch().itemAmount(slot.index()));
+                if (receiptRequired != null && slot.hatch().patternInput() && !slot.hatch().independentPatternStorage()) {
                     long expected = slot.declaredAmount() > Long.MAX_VALUE / instances ? Long.MAX_VALUE : slot
                             .declaredAmount() * instances;
                     receiptRequired[buildIndex] = expected;
@@ -655,8 +655,8 @@ public final class RecipeItemInputAllocation {
                         .allocated(solverRow(matchRow), supply);
                 if (count > 0) {
                     var slot = slots.get(supply);
-                    var port = view(matchRow, slot);
-                    rows[matchRow].slices().add(new Slice(port, slot.index(), slot.key().withSelector(port.selector()), count));
+                    var hatch = view(matchRow, slot);
+                    rows[matchRow].slices().add(new Slice(hatch, slot.index(), slot.key().withSelector(hatch.selector()), count));
                 }
             }
         }
@@ -671,7 +671,7 @@ public final class RecipeItemInputAllocation {
             if (row != null && row.checked()) {
                 for (var slice : row.slices()) {
                     target.add(
-                            new RecipeItemCallbackService.InputItem(row.index(), slice.port().copyItem(slice.slot()), slice.count()));
+                            new RecipeItemCallbackService.InputItem(row.index(), slice.hatch().copyItem(slice.slot()), slice.count()));
                 }
             }
         }
@@ -690,7 +690,7 @@ public final class RecipeItemInputAllocation {
                 continue;
             }
             for (var slice : row.slices()) {
-                var current = RecipeItemPayments.bindInputSlot(views, slice.port(), slice.slot(), slice.key());
+                var current = RecipeItemPayments.bindInputSlot(views, slice.hatch(), slice.slot(), slice.key());
                 if (current == null) {
                     return false;
                 }
@@ -720,7 +720,7 @@ public final class RecipeItemInputAllocation {
         for (var row : rows) {
             if (row != null) {
                 for (var slice : row.slices()) {
-                    result.add(new ReservedSlice(slice.port(), slice.slot(), slice.key(), slice.count()));
+                    result.add(new ReservedSlice(slice.hatch(), slice.slot(), slice.key(), slice.count()));
                 }
             }
         }
@@ -801,7 +801,7 @@ public final class RecipeItemInputAllocation {
             }
             var slice = slices.get(sliceIndex++);
             long take = Math.min(remaining, slice.count());
-            var slot = new ItemSlotRef(slice.port().partId(), slice.slot());
+            var slot = new ItemSlotRef(slice.hatch().partId(), slice.slot());
             var index = slotIndices.putIfAbsent(slot, debits.size());
             if (index == null) {
                 debits.add(new RecipeStartPlan.Deduction(slot, slice.key(), take));

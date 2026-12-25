@@ -8,7 +8,7 @@ import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
@@ -17,7 +17,7 @@ import com.lw.modularmachine.machine.factory.run.FactoryRunSetCodec;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
-import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedResourcePort;
+import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedResourceHatch;
 import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedStock;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.ReplenishmentProof;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -193,7 +193,7 @@ public final class PreparedOuterOwnershipGameTests {
                 """).getAsJsonObject();
         var recipe = RecipeTestDefinitions.compile(json, helper.getLevel().registryAccess());
         long tick = helper.getLevel().getGameTime();
-        return FrozenRecipeFactory.freeze(RECIPE, recipe, 0, helper.getLevel().registryAccess(), ticket.ports(), tick - 2)
+        return FrozenRecipeFactory.freeze(RECIPE, recipe, 0, helper.getLevel().registryAccess(), ticket.hatches(), tick - 2)
                 .advanced(tick - 1).finished();
     }
 
@@ -211,12 +211,12 @@ public final class PreparedOuterOwnershipGameTests {
         var output = proxy(helper, origin.offset(1, 0, 1), MachineRegistries.ESSENTIA_OUTPUT.get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(0, -1, 1),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(0, 1, 1),
-                MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
-        var items = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, -1, 1));
-        var energy = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, 1, 1));
+                MachineRegistries.HATCHES.get("energy_input_hatch_normal").get().defaultBlockState());
+        var items = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(0, -1, 1));
+        var energy = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(0, 1, 1));
         helper.assertTrue(energy.resources().energy().receiveEnergy(64, false) == 64, "FE fixture could not receive stock");
         input.stock.move(AIR, 8, false);
         var owner = (StructureService.StructureSubject) level.getBlockEntity(origin);
@@ -261,10 +261,10 @@ public final class PreparedOuterOwnershipGameTests {
                            StructureService.StructureSubject owner,
                            RecordingKeyedHatch input,
                            RecordingKeyedHatch output,
-                           MachinePortBlockEntity items,
-                           MachinePortBlockEntity energy) {}
+                           MachineHatchBlockEntity items,
+                           MachineHatchBlockEntity energy) {}
 
-    private static final class RecordingKeyedHatch extends MMBaseBlockEntity implements MachineColorable, KeyedResourcePort {
+    private static final class RecordingKeyedHatch extends MMBaseBlockEntity implements MachineColorable, KeyedResourceHatch {
 
         private final MachineColorState colorState = addComponent(new MachineColorState(this));
         private final KeyedStock stock = new KeyedStock(64);

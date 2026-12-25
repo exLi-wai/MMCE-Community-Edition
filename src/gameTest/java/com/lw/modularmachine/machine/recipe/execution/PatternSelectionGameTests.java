@@ -4,9 +4,9 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderState;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
@@ -45,7 +45,7 @@ import appeng.api.stacks.GenericStack;
 import java.util.List;
 import java.util.Map;
 
-import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
+import static com.lw.modularmachine.machine.component.HatchMenuFixtures.menuSlots;
 
 /** Real AE processing patterns using explicit unowned shares. */
 @GameTestHolder("mmcece_i6_mirror_production")
@@ -182,17 +182,17 @@ public final class PatternSelectionGameTests {
         level.setBlockAndUpdate(origin.south(), MachineRegistries.ME_PATTERN_PROVIDER.get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(-1, 0, 1),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(1, 0, 1),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         var controller = (MachineControllerBlockEntity) level.getBlockEntity(origin);
         var provider = (PatternProviderBlockEntity) level.getBlockEntity(origin.south());
         var pause = Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.CEILING)
                 .setValue(LeverBlock.FACING, Direction.NORTH).setValue(LeverBlock.POWERED, true);
         level.setBlockAndUpdate(origin.below(), pause);
         controller.bindMachine(ResourceLocation.parse("mmcece:test_provider_waiting_queue"));
-        var bus = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
+        var bus = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
         var inventory = scenario == SearchScenario.ORDINARY_BUS ? menuSlots(bus.resources()) : provider.independentItems();
         if (ordinary) {
             inventory.setStackInSlot(0, new ItemStack(Items.DIRT));
@@ -213,7 +213,7 @@ public final class PatternSelectionGameTests {
             higher = installPattern(provider, 1, Items.IRON_INGOT, Items.DIAMOND);
         }
         var extra = Map.of(
-                PatternResourceKey.capture(new NetworkPortResource.Item(new ItemStack(Items.PAPER)), level.registryAccess()),
+                PatternResourceKey.capture(new NetworkHatchResource.Item(new ItemStack(Items.PAPER)), level.registryAccess()),
                 1L);
         var tank = provider.independentFluid();
         tank.setFluid(new FluidStack(Fluids.WATER, 1000));

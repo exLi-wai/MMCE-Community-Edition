@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.TriggeredResourceData;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -46,7 +46,7 @@ class TriggeredResourceProgressTest {
         rows.add(row);
         source.getCompound("definition").put("triggered_resources", rows);
         source.putInt("trigger_progress", 0);
-        FrozenRecipeRunTest.addPort(source, PortKind.CHEMICAL_OUTPUT);
+        FrozenRecipeRunTest.addHatch(source, HatchKind.CHEMICAL_OUTPUT);
         return source;
     }
 

@@ -4,7 +4,7 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.network.pattern.PatternJobs;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
@@ -105,7 +105,7 @@ public final class AeCpuMirrorProductionGameTests {
         private final GameTestHelper helper;
         private final MachineControllerBlockEntity controller;
         private final PatternProviderBlockEntity provider;
-        private final MachinePortBlockEntity output;
+        private final MachineHatchBlockEntity output;
         private final DriveBlockEntity drive;
         private final CraftingBlockEntity cpu;
         private final CreativeEnergyCellBlockEntity power;
@@ -136,11 +136,11 @@ public final class AeCpuMirrorProductionGameTests {
             level.setBlockAndUpdate(origin.offset(1, 0, 1), MachineRegistries.ME_PATTERN_MIRROR.get().defaultBlockState());
             level.setBlockAndUpdate(
                     origin.offset(0, 0, 2),
-                    MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                    MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
             controller = (MachineControllerBlockEntity) level.getBlockEntity(origin);
             pauseProduction();
             provider = (PatternProviderBlockEntity) level.getBlockEntity(providerPosition);
-            output = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, 0, 2));
+            output = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(0, 0, 2));
             player = FakePlayerFactory.get(level, new GameProfile(new UUID(0, 0xAE6C0), "real_cpu_mirror"));
             player.setGameMode(GameType.SURVIVAL);
             provider.connection().setOwningPlayer(player);

@@ -2,10 +2,10 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.gametest.PatternRecipeLockGameTest;
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternRecipeDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
@@ -71,8 +71,8 @@ public final class PatternMatcherVectorGameTests {
                  "inputs":[{"ingredient":{"kind":"item","id":"minecraft:iron_ingot"},"amount":4}],
                  "outputs":[{"stack":{"id":"minecraft:diamond"},"amount":1}]}
                 """).getAsJsonObject(), registries));
-        var iron = PatternResourceKey.capture(new NetworkPortResource.Item(new ItemStack(Items.IRON_INGOT)), registries);
-        var diamond = PatternResourceKey.capture(new NetworkPortResource.Item(new ItemStack(Items.DIAMOND)), registries);
+        var iron = PatternResourceKey.capture(new NetworkHatchResource.Item(new ItemStack(Items.IRON_INGOT)), registries);
+        var diamond = PatternResourceKey.capture(new NetworkHatchResource.Item(new ItemStack(Items.DIAMOND)), registries);
         var pattern = new PatternRecipeDefinition(
                 PatternDefinition.capture(new ItemStack(Items.PAPER), registries),
                 Map.of(iron, 2L),
@@ -113,8 +113,8 @@ public final class PatternMatcherVectorGameTests {
     public static void symbolicRemainderRequiresARealNonemptyTagMember(GameTestHelper helper) {
         var registries = helper.getLevel().registryAccess();
         var copper = PatternResourceKey
-                .capture(new NetworkPortResource.Item(new ItemStack(Items.COPPER_INGOT)), registries);
-        var diamond = PatternResourceKey.capture(new NetworkPortResource.Item(new ItemStack(Items.DIAMOND)), registries);
+                .capture(new NetworkHatchResource.Item(new ItemStack(Items.COPPER_INGOT)), registries);
+        var diamond = PatternResourceKey.capture(new NetworkHatchResource.Item(new ItemStack(Items.DIAMOND)), registries);
         var pattern = new PatternRecipeDefinition(
                 PatternDefinition.capture(new ItemStack(Items.PAPER), registries),
                 Map.of(copper, 1L),
@@ -155,14 +155,14 @@ public final class PatternMatcherVectorGameTests {
         var initial = RecipeResourceRegressionGameTests.build(helper, false);
         var level = helper.getLevel();
         var registries = level.registryAccess();
-        var ordinary = (MachinePortBlockEntity) level.getBlockEntity(initial.owner().structurePosition().offset(-1, 0, 1));
+        var ordinary = (MachineHatchBlockEntity) level.getBlockEntity(initial.owner().structurePosition().offset(-1, 0, 1));
         ordinary.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_PICKAXE));
         var providerPosition = initial.owner().structurePosition().offset(5, 0, 0);
         level.setBlockAndUpdate(providerPosition, MachineRegistries.ME_PATTERN_PROVIDER.get().defaultBlockState());
         var provider = (PatternProviderBlockEntity) level.getBlockEntity(providerPosition);
-        var iron = PatternResourceKey.capture(new NetworkPortResource.Item(new ItemStack(Items.IRON_INGOT)), registries);
-        var gold = PatternResourceKey.capture(new NetworkPortResource.Item(new ItemStack(Items.GOLD_INGOT)), registries);
-        var output = PatternResourceKey.capture(new NetworkPortResource.Item(new ItemStack(Items.DIAMOND)), registries);
+        var iron = PatternResourceKey.capture(new NetworkHatchResource.Item(new ItemStack(Items.IRON_INGOT)), registries);
+        var gold = PatternResourceKey.capture(new NetworkHatchResource.Item(new ItemStack(Items.GOLD_INGOT)), registries);
+        var output = PatternResourceKey.capture(new NetworkHatchResource.Item(new ItemStack(Items.DIAMOND)), registries);
         var pattern = PatternDefinition.capture(new ItemStack(Items.PAPER), registries);
         var declaration = new PatternRecipeDefinition(pattern, Map.of(iron, 2L), Map.of(output, 1L));
         try (var lease = provider.state().acquire(provider.instanceId(), provider.state().revision())) {
@@ -194,10 +194,10 @@ public final class PatternMatcherVectorGameTests {
             helper.assertTrue(allocation.paymentWitness() != null, "The joint allocation carries its tool witness");
             var selected = allocation.reservedSlices();
             helper.assertTrue(
-                    selected.size() == 1 && selected.getFirst().port().patternInput() && selected.getFirst().count() == 2,
+                    selected.size() == 1 && selected.getFirst().hatch().patternInput() && selected.getFirst().count() == 2,
                     "The ordinary row reserves two real pattern items");
             helper.assertTrue(
-                    selected.getFirst().port().itemAmount(selected.getFirst().slot()) == supplied,
+                    selected.getFirst().hatch().itemAmount(selected.getFirst().slot()) == supplied,
                     "The selected pattern slot retains the long ledger rather than its count-one prototype");
         } finally {
             cursor.close();
@@ -291,13 +291,13 @@ public final class PatternMatcherVectorGameTests {
         var initial = RecipeResourceRegressionGameTests.build(helper, false);
         var level = helper.getLevel();
         var registries = level.registryAccess();
-        var ordinary = (MachinePortBlockEntity) level.getBlockEntity(initial.owner().structurePosition().offset(-1, 0, 1));
+        var ordinary = (MachineHatchBlockEntity) level.getBlockEntity(initial.owner().structurePosition().offset(-1, 0, 1));
         ordinary.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 64));
         var providerPosition = initial.owner().structurePosition().offset(5, 0, 0);
         level.setBlockAndUpdate(providerPosition, MachineRegistries.ME_PATTERN_PROVIDER.get().defaultBlockState());
         var provider = (PatternProviderBlockEntity) level.getBlockEntity(providerPosition);
-        var plain = PatternResourceKey.capture(new NetworkPortResource.Item(new ItemStack(Items.IRON_INGOT)), registries);
-        var output = PatternResourceKey.capture(new NetworkPortResource.Item(new ItemStack(Items.DIAMOND)), registries);
+        var plain = PatternResourceKey.capture(new NetworkHatchResource.Item(new ItemStack(Items.IRON_INGOT)), registries);
+        var output = PatternResourceKey.capture(new NetworkHatchResource.Item(new ItemStack(Items.DIAMOND)), registries);
         var pattern = PatternDefinition.capture(new ItemStack(Items.PAPER), registries);
         var declaration = new PatternRecipeDefinition(pattern, Map.of(plain, 2L), Map.of(output, 1L));
         try (var lease = provider.state().acquire(provider.instanceId(), provider.state().revision())) {
@@ -336,7 +336,7 @@ public final class PatternMatcherVectorGameTests {
                 recipe,
                 ticket.definitionEpoch(),
                 registries,
-                ticket.ports(),
+                ticket.hatches(),
                 level.getGameTime());
         var rollback = payment(ticket, deductions, run);
         rollback.acquire();
@@ -384,13 +384,13 @@ public final class PatternMatcherVectorGameTests {
         var transaction = new PatternInputTransaction();
         transaction.bindStart(ticket, List.of(run));
         for (var deduction : deductions) {
-            var port = ticket.ports().stream()
-                    .filter(value -> value.kind() == PortKind.ITEM_INPUT && value.partId().equals(deduction.slot().partId()))
+            var hatch = ticket.hatches().stream()
+                    .filter(value -> value.kind() == HatchKind.ITEM_INPUT && value.partId().equals(deduction.slot().partId()))
                     .findFirst().orElseThrow();
-            if (!port.patternInput()) {
+            if (!hatch.patternInput()) {
                 throw new IllegalStateException("The exact vector selected forbidden ordinary supply");
             }
-            transaction.consumeItem(port, deduction.slot().slot(), deduction.count());
+            transaction.consumeItem(hatch, deduction.slot().slot(), deduction.count());
         }
 
         return transaction;

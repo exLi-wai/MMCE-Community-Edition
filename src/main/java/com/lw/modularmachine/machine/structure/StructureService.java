@@ -9,7 +9,7 @@ import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.controller.MachineEventPublisher;
 import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
@@ -958,7 +958,7 @@ public final class StructureService {
 
         default void wakeRecipeSearch() {}
 
-        default void wakeRecipeSearch(ResourcePortComponent port) {
+        default void wakeRecipeSearch(ResourceHatchComponent hatch) {
             wakeRecipeSearch();
         }
 

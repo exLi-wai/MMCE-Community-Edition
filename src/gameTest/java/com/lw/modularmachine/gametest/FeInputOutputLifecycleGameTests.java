@@ -3,7 +3,7 @@ package com.lw.modularmachine.gametest;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
@@ -30,7 +30,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.restoreEnergy;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.restoreEnergy;
 
 @EventBusSubscriber(modid = "mmcece")
 @GameTestHolder("mmcece_fe_io_lifecycle")
@@ -98,8 +98,8 @@ public final class FeInputOutputLifecycleGameTests {
                                                 upgrades)));
 
                         var origin = factory.getBlockPos();
-                        var energyInput = port(helper, origin.offset(-1, 1, 1));
-                        var energyOutput = port(helper, origin.offset(1, -1, 1));
+                        var energyInput = hatch(helper, origin.offset(-1, 1, 1));
+                        var energyOutput = hatch(helper, origin.offset(1, -1, 1));
                         helper.assertTrue(
                                 energyInput.resources().energy().transferLimit() == 512 && energyOutput.resources().energy().transferLimit() == 512,
                                 "The normal FE hatches must expose a shared 512 FE/t limit");
@@ -150,17 +150,17 @@ public final class FeInputOutputLifecycleGameTests {
                     readyFixture(helper, controller, ready -> {
                         try {
                             var origin = ready.getBlockPos();
-                            var input = port(helper, origin.offset(-1, 1, 1));
-                            var output = port(helper, origin.offset(1, -1, 1));
+                            var input = hatch(helper, origin.offset(-1, 1, 1));
+                            var output = hatch(helper, origin.offset(1, -1, 1));
                             restoreEnergy(input, 100);
                             restoreEnergy(output, blockOutput ? output.resources().energy().capacity() : 0);
                             var catalog = MachineRecipeService.catalogFor(ready).orElseThrow();
                             var search = RecipeSearch.begin(ready, catalog, Set.of(RECIPE.toString())).orElseThrow();
                             var result = search.advance(10_000);
                             var candidateIds = catalog.recipes().candidates().stream().map(candidate -> candidate.id()).toList();
-                            var snapshots = RecipeExecutionTicket.captureForSearch(ready).orElseThrow().ports().stream()
+                            var snapshots = RecipeExecutionTicket.captureForSearch(ready).orElseThrow().hatches().stream()
                                     .map(
-                                            port -> port.kind() + ":" + port.selector() + ":items=" + port.items().stream()
+                                            hatch -> hatch.kind() + ":" + hatch.selector() + ":items=" + hatch.items().stream()
                                                     .map(stack -> stack.getItem() + "x" + stack.getCount()).toList())
                                     .toList();
                             helper.assertTrue(
@@ -196,8 +196,8 @@ public final class FeInputOutputLifecycleGameTests {
                 }));
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper helper, BlockPos position) {
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(position);
+    private static MachineHatchBlockEntity hatch(GameTestHelper helper, BlockPos position) {
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(position);
     }
 
     private static void readyFixture(GameTestHelper helper, MachineControllerBlockEntity controller, Consumer<MachineControllerBlockEntity> next) {

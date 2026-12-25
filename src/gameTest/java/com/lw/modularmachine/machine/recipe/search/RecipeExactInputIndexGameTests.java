@@ -4,7 +4,7 @@ import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
@@ -47,7 +47,7 @@ public final class RecipeExactInputIndexGameTests {
         var catalog = new RecipeCatalog(MACHINE, candidates);
         var ticket = supplied(helper, marker(4095));
         var capture = new RecipeSearchResources(catalog).new GroupItems(ticket);
-        int physicalWork = ticket.ports().size() + ticket.ports().stream().mapToInt(port -> port.itemSlotCount()).sum();
+        int physicalWork = ticket.hatches().size() + ticket.hatches().stream().mapToInt(hatch -> hatch.itemSlotCount()).sum();
         int work = 0;
         helper.assertValueEqual(capture.advance(0), 0, "No physical capture work with zero owner budget");
         while (!capture.complete() && work < physicalWork + 32) {
@@ -207,7 +207,7 @@ public final class RecipeExactInputIndexGameTests {
 
     private static RecipeExecutionTicket supplied(GameTestHelper helper, ItemStack stack) {
         var owner = RecipeResourceRegressionGameTests.build(helper, false).owner();
-        var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
+        var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
         input.resources().inventory().setStackInSlot(0, stack);
         return RecipeExecutionTicket.capture(owner).orElseThrow();
     }

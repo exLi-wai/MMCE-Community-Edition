@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
@@ -173,7 +173,7 @@ public final class InputAdmissionWarmStartGameTests {
         helper.succeed();
     }
 
-    private record Fixture(RecipeExecutionTicket ticket, MachinePortBlockEntity input, RecipeCatalog catalog) {}
+    private record Fixture(RecipeExecutionTicket ticket, MachineHatchBlockEntity input, RecipeCatalog catalog) {}
 
     private static JsonObject declaration(HolderLookup.Provider registries) {
         var source = JsonParser.parseString("""
@@ -200,7 +200,7 @@ public final class InputAdmissionWarmStartGameTests {
 
     private static Fixture fixture(GameTestHelper helper, boolean factory, boolean blockOutputs) {
         var owner = RecipeResourceRegressionGameTests.build(helper, factory).owner();
-        var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
+        var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
         int slotCount = Math.max(4, input.resources().inventory().getSlots());
         var saved = new ItemStackHandler(slotCount);
         saved.setStackInSlot(0, namedIron("A", 3));
@@ -216,7 +216,7 @@ public final class InputAdmissionWarmStartGameTests {
                 slotCount,
                 "Configured slots and occupied tail stay readable");
         if (blockOutputs) {
-            var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(1, 0, 1));
+            var output = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(1, 0, 1));
             for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
                 output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.COBBLESTONE, 64));
             }

@@ -4,9 +4,9 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -51,7 +51,7 @@ public final class PatternMirrorProductionGameTests {
     private static final ResourceLocation MACHINE = ResourceLocation.parse("mmcece:test_pattern_mirror_production");
     private static final ResourceLocation RECIPE = ResourceLocation.parse("mmcece:mmcece/test_pattern_mirror_production");
     // Pattern gateways are unmarked components; named selectors require typed
-    // ports.
+    // hatches.
     private static final String SELECTOR = "";
     private static final int DURATION = 40;
 
@@ -68,14 +68,14 @@ public final class PatternMirrorProductionGameTests {
         level.setBlockAndUpdate(origin.offset(1, 0, 1), MachineRegistries.ME_PATTERN_MIRROR.get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(0, 0, 2),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(origin.offset(5, 0, 1), MachineRegistries.ME_PATTERN_PROVIDER.get().defaultBlockState());
         var controller = (MachineControllerBlockEntity) level.getBlockEntity(origin);
         var providerA = (PatternProviderBlockEntity) level.getBlockEntity(origin.offset(-2, 0, 1));
         var providerB = (PatternProviderBlockEntity) level.getBlockEntity(origin.offset(5, 0, 1));
         var first = (PatternMirrorBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
         var second = (PatternMirrorBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
-        var output = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, 0, 2));
+        var output = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(0, 0, 2));
         bind(helper, first, providerA);
         bind(helper, second, providerA);
         controller.bindMachine(MACHINE);
@@ -94,7 +94,7 @@ public final class PatternMirrorProductionGameTests {
                 var declaration = providerA.connection().pattern(pattern)
                         .orElseThrow(() -> new IllegalStateException("The real AE processing pattern did not decode"));
                 var water = PatternResourceKey
-                        .capture(new NetworkPortResource.Fluid(new FluidStack(Fluids.WATER, 1)), level.registryAccess());
+                        .capture(new NetworkHatchResource.Fluid(new FluidStack(Fluids.WATER, 1)), level.registryAccess());
                 receive(helper, providerA, declaration.inputs());
                 // This is explicit unowned stock, with no fabricated CPU/job acceptance.
                 receive(helper, providerB, Map.of(water, (long) DURATION));

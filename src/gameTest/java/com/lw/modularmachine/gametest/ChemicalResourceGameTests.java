@@ -1,7 +1,7 @@
 package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.network.machine.MachinePayloads;
 
 import net.minecraft.core.BlockPos;
@@ -23,10 +23,10 @@ public final class ChemicalResourceGameTests {
     @GameTest(template = "empty16", batch = "chemical_resource")
     public static void chemical_status_preserves_stock_after_capacity_reduction(GameTestHelper helper) {
         var chemical = new ChemicalStackData(ResourceLocation.parse("mekanism:hydrogen"), Long.MAX_VALUE);
-        var status = new MachinePayloads.ResourcePortStatusPayload(
+        var status = new MachinePayloads.ResourceHatchStatusPayload(
                 MachinePayloads.RESOURCE_PROTOCOL_VERSION,
                 BlockPos.ZERO,
-                PortKind.CHEMICAL_OUTPUT,
+                HatchKind.CHEMICAL_OUTPUT,
                 "tiny",
                 Long.MAX_VALUE,
                 100,
@@ -38,10 +38,10 @@ public final class ChemicalResourceGameTests {
                 "Chemical status truncated stored quantity after capacity reduction");
         boolean rejected = false;
         try {
-            new MachinePayloads.ResourcePortStatusPayload(
+            new MachinePayloads.ResourceHatchStatusPayload(
                     MachinePayloads.RESOURCE_PROTOCOL_VERSION,
                     BlockPos.ZERO,
-                    PortKind.CHEMICAL_OUTPUT,
+                    HatchKind.CHEMICAL_OUTPUT,
                     "tiny",
                     1,
                     100,

@@ -1,11 +1,11 @@
 package com.lw.modularmachine.menu.module;
 
+import com.lw.modularmachine.menu.hatch.HatchMenuModules;
 import com.lw.modularmachine.menu.module.UiBindingPredicate.Comparison;
 import com.lw.modularmachine.menu.module.UiBindingValue.BooleanValue;
 import com.lw.modularmachine.menu.module.UiBindingValue.DoubleValue;
 import com.lw.modularmachine.menu.module.UiBindingValue.LongValue;
 import com.lw.modularmachine.menu.module.UiBindingValue.TextValue;
-import com.lw.modularmachine.menu.port.PortMenuModules;
 import com.lw.modularmachine.network.gui.MenuModulePayloads.MenuOpenData;
 import com.lw.modularmachine.network.gui.MenuModulePayloads.ModuleActionRequest;
 import com.lw.modularmachine.network.gui.MenuModulePayloads.ModuleActionResult;
@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class MenuModuleSessionTest {
 
-    private static final SlotPlan PLAN = SlotPlan.itemPort(40, 33, true);
+    private static final SlotPlan PLAN = SlotPlan.itemHatch(40, 33, true);
     private static final ResourceLocation TYPE = ResourceLocation.parse("mmcece:counter");
     private final ModuleCodecRegistry codecs = new ModuleCodecRegistry();
     private final ModuleCodecRegistry.Type<Counter, Integer> counter = codecs.register(TYPE, 2,
@@ -175,7 +175,7 @@ final class MenuModuleSessionTest {
         var view = new MenuModuleView(codecs, open.modules(), PLAN);
         var updates = new ArrayList<ModuleStateUpdate>();
         session.broadcast(1, updates::add);
-        view.accept(new MenuOpenData(9, open.session(), 4, open.modules(), SlotPlan.itemPort(40, 40, true)));
+        view.accept(new MenuOpenData(9, open.session(), 4, open.modules(), SlotPlan.itemHatch(40, 40, true)));
         view.accept(updates.getFirst());
         assertSame(UiBindingValue.EMPTY, view.get("items0.value"));
         view.accept(open);
@@ -207,7 +207,7 @@ final class MenuModuleSessionTest {
         assertEquals(SlotSemantic.PLAYER_HOTBAR, PLAN.segment(67).semantic());
         assertEquals(new SlotPlan.Route(40, 76, true), PLAN.segment(39).quickMove());
         assertEquals(new SlotPlan.Route(0, 33, false), PLAN.segment(75).quickMove());
-        assertEquals(SlotSemantic.OUTPUT, SlotPlan.itemPort(8, 8, false).segment(0).semantic());
+        assertEquals(SlotSemantic.OUTPUT, SlotPlan.itemHatch(8, 8, false).segment(0).semantic());
         assertThrows(IndexOutOfBoundsException.class, () -> PLAN.segment(76));
         assertThrows(IllegalArgumentException.class, () -> new SlotPlan(List.of(PLAN.segment(0), PLAN.segment(0))));
         assertThrows(IllegalArgumentException.class, () -> new SlotPlan(List.of(PLAN.segment(40))));
@@ -239,12 +239,12 @@ final class MenuModuleSessionTest {
 
     @Test
     void faceAdapterRoundTripsActualFaceActionsAndRejectsInvalidDirection() {
-        var type = PortMenuModules.AUTO_IO;
-        var action = new PortMenuModules.SetFace(Direction.EAST, true);
+        var type = HatchMenuModules.AUTO_IO;
+        var action = new HatchMenuModules.SetFace(Direction.EAST, true);
         assertEquals(action, type.decodeAction(0, type.encodeAction(0, action)));
         assertThrows(IllegalArgumentException.class, () -> type.decodeAction(0, new byte[] { 6, 1 }));
         assertThrows(IllegalArgumentException.class, () -> type.decodeAction(0, new byte[] { 0, 2 }));
-        var source = type.decodeState(type.encodeState(new PortMenuModules.Faces(42, true)));
+        var source = type.decodeState(type.encodeState(new HatchMenuModules.Faces(42, true)));
         assertEquals(42, source.integer("mask"));
         assertTrue(UiBindingPredicate.flag("editable").test(source));
     }

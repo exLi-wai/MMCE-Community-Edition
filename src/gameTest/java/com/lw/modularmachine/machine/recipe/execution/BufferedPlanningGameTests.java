@@ -52,7 +52,7 @@ public final class BufferedPlanningGameTests {
         var owner = build(helper, false);
         helper.runAfterDelay(2, () -> {
             settle(helper, owner);
-            var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipePorts(Set.of());
+            var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipeHatches(Set.of());
             var inputs = hatches(source, false);
             long capacity = inputs.getFirst().recipeBuffer().capacity();
             long total = Math.multiplyExact(capacity, inputs.size());
@@ -122,11 +122,11 @@ public final class BufferedPlanningGameTests {
     }
 
     @GameTest(template = "empty16", timeoutTicks = 120)
-    public static void factoryFinishScansLongPortListAndRejectsReplacementWithoutReselection(GameTestHelper helper) {
+    public static void factoryFinishScansLongHatchListAndRejectsReplacementWithoutReselection(GameTestHelper helper) {
         var owner = build(helper, true);
         helper.runAfterDelay(2, () -> {
             settle(helper, owner);
-            var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipePorts(Set.of());
+            var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipeHatches(Set.of());
             var outputs = hatches(source, true);
             long capacity = outputs.getFirst().recipeBuffer().capacity();
             long before = 0;
@@ -188,7 +188,7 @@ public final class BufferedPlanningGameTests {
         var owner = build(helper, false);
         helper.runAfterDelay(2, () -> {
             settle(helper, owner);
-            var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipePorts(Set.of());
+            var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipeHatches(Set.of());
             var empty = BufferedRecipeResources.HEAT.inputs(source, new BufferedAmountRecipeData(7, 0));
             acrossTicks(helper, empty, 100, status -> {
                 helper.assertTrue(
@@ -226,7 +226,7 @@ public final class BufferedPlanningGameTests {
                     MachineRecipeService.catalogFor(owner)
                             .filter(catalog -> catalog.isCurrent() && catalog.machineId().equals(MACHINE)).isPresent(),
                     "Cold startup must publish the current machine recipe catalog");
-            var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipePorts(Set.of());
+            var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipeHatches(Set.of());
             var inputs = hatches(source, false);
             var plan = BufferedRecipeResources.HEAT.inputs(source, new BufferedAmountRecipeData(10, 0));
             // Aggregate one claim, initialize the block/position cursors, capture all
@@ -265,7 +265,7 @@ public final class BufferedPlanningGameTests {
         var owner = build(helper, true);
         helper.runAfterDelay(2, () -> {
             settle(helper, owner);
-            var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipePorts(Set.of());
+            var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipeHatches(Set.of());
             var outputs = hatches(source, true);
             for (var hatch : outputs) {
                 try (var lease = hatch.recipeBuffer().acquire()) {
@@ -312,7 +312,7 @@ public final class BufferedPlanningGameTests {
         var owner = build(helper, false);
         helper.runAfterDelay(2, () -> {
             settle(helper, owner);
-            var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipePorts(Set.of());
+            var source = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipeHatches(Set.of());
             var input = firstCandidate(source, false);
             var output = firstCandidate(source, true);
             var outputs = hatches(source, true);
@@ -386,7 +386,7 @@ public final class BufferedPlanningGameTests {
                 recipe,
                 ticket.definitionEpoch(),
                 helper.getLevel().registryAccess(),
-                ticket.ports(),
+                ticket.hatches(),
                 helper.getLevel().getGameTime(),
                 UpgradeSnapshot.identity(0),
                 InputGroup.SHARED,

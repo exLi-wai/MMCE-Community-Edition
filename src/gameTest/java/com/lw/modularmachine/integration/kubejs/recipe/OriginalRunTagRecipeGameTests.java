@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
@@ -114,8 +114,8 @@ public final class OriginalRunTagRecipeGameTests {
         private final ServerLevel level;
         private final BlockPos origin;
         private final List<BlockPos> placed = new ArrayList<>();
-        private final List<MachinePortBlockEntity> inputs = new ArrayList<>();
-        private final List<MachinePortBlockEntity> outputs = new ArrayList<>();
+        private final List<MachineHatchBlockEntity> inputs = new ArrayList<>();
+        private final List<MachineHatchBlockEntity> outputs = new ArrayList<>();
         private final Set<RecipeSearch> searches = Collections.newSetFromMap(new IdentityHashMap<>());
         private final Map<String, Integer> invalidations = new LinkedHashMap<>();
         private final Map<RecipeSearch, Integer> searchIds = new IdentityHashMap<>();
@@ -231,11 +231,11 @@ public final class OriginalRunTagRecipeGameTests {
         }
 
         private BlockState state(MachineDefinition.Part part) {
-            var input = MachineRegistries.PORTS.get("item_input_bus_ludicrous").get().defaultBlockState();
+            var input = MachineRegistries.HATCHES.get("item_input_bus_ludicrous").get().defaultBlockState();
             if (part.rule().matches(input)) {
                 return input;
             }
-            var output = MachineRegistries.PORTS.get("item_output_bus_ludicrous").get().defaultBlockState();
+            var output = MachineRegistries.HATCHES.get("item_output_bus_ludicrous").get().defaultBlockState();
             if (part.rule().matches(output)) {
                 return output;
             }
@@ -261,13 +261,13 @@ public final class OriginalRunTagRecipeGameTests {
                     "The unchanged script must retain the native #c:ingots membership, priority, nonparallel flag and all three input rows");
             if (inputs.isEmpty()) {
                 for (int y = 1; y <= 3; y++) {
-                    if (level.getBlockEntity(origin.offset(-2, y, 3)) instanceof MachinePortBlockEntity input) {
+                    if (level.getBlockEntity(origin.offset(-2, y, 3)) instanceof MachineHatchBlockEntity input) {
                         inputs.add(input);
                     }
                     helper.assertTrue(
-                            level.getBlockEntity(origin.offset(2, y, 3)) instanceof MachinePortBlockEntity,
+                            level.getBlockEntity(origin.offset(2, y, 3)) instanceof MachineHatchBlockEntity,
                             "Every original output position must contain an actual item bus");
-                    outputs.add((MachinePortBlockEntity) level.getBlockEntity(origin.offset(2, y, 3)));
+                    outputs.add((MachineHatchBlockEntity) level.getBlockEntity(origin.offset(2, y, 3)));
                 }
             }
             helper.assertTrue(
@@ -536,9 +536,9 @@ public final class OriginalRunTagRecipeGameTests {
                 controller.setRemoved();
             }
             for (var position : placed) {
-                if (level.getBlockEntity(position) instanceof MachinePortBlockEntity port) {
-                    for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
-                        port.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
+                if (level.getBlockEntity(position) instanceof MachineHatchBlockEntity hatch) {
+                    for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
+                        hatch.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
                     }
                 }
                 level.removeBlock(position, false);

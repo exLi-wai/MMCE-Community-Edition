@@ -288,7 +288,7 @@ class RecipeSearchExtensionContractTest {
     }
 
     @Test
-    void energyPortLanguageRoundTripsWithoutGrantingStockOrCapacityProof() {
+    void energyHatchLanguageRoundTripsWithoutGrantingStockOrCapacityProof() {
         var binding = new RecipeSearchBinding(
                 List.of(),
                 List.of(),
@@ -300,7 +300,7 @@ class RecipeSearchExtensionContractTest {
                 RecipeSearchExtensionContract.MatcherSemantics.AND,
                 RecipeSearchExtensionContract.Proof.SOUND,
                 Set.of(ResourceType.ENERGY),
-                List.of(new RecipeSearchExtensionContract.EnergyPortLanguage()));
+                List.of(new RecipeSearchExtensionContract.EnergyHatchLanguage()));
         var encoded = RecipeSearchExtensionContract.CODEC.encodeStart(JsonOps.INSTANCE, contract).getOrThrow();
         var restored = RecipeSearchExtensionContract.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
 
@@ -321,25 +321,25 @@ class RecipeSearchExtensionContractTest {
                         RecipeSearchExtensionContract.MatcherSemantics.AND,
                         RecipeSearchExtensionContract.Proof.SOUND,
                         Set.of(ResourceType.ITEM),
-                        List.of(new RecipeSearchExtensionContract.EnergyPortLanguage())));
+                        List.of(new RecipeSearchExtensionContract.EnergyHatchLanguage())));
     }
 
     @Test
-    void energyPortBindingsAreImmutableAndRejectWildcardSelectors() {
-        var port = new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, "");
-        var ports = new ArrayList<>(List.of(port));
-        var binding = new RecipeSearchBinding(List.of(), List.of(), List.of(), ports);
-        ports.clear();
+    void energyHatchBindingsAreImmutableAndRejectWildcardSelectors() {
+        var hatch = new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, "");
+        var hatches = new ArrayList<>(List.of(hatch));
+        var binding = new RecipeSearchBinding(List.of(), List.of(), List.of(), hatches);
+        hatches.clear();
 
-        assertEquals(List.of(port), binding.requiredEnergyPorts());
-        assertThrows(UnsupportedOperationException.class, () -> binding.requiredEnergyPorts().clear());
+        assertEquals(List.of(hatch), binding.requiredEnergyHatches());
+        assertThrows(UnsupportedOperationException.class, () -> binding.requiredEnergyHatches().clear());
         assertThrows(NullPointerException.class, () -> new RecipeSearchBinding.EnergyPort(null, ""));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, "*"));
         assertEquals(
                 257,
-                new RecipeSearchBinding(List.of(), List.of(), List.of(), Collections.nCopies(257, port)).requiredEnergyPorts()
+                new RecipeSearchBinding(List.of(), List.of(), List.of(), Collections.nCopies(257, hatch)).requiredEnergyHatches()
                         .size());
     }
 

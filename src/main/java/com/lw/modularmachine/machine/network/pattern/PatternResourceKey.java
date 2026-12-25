@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.network.pattern;
 
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.codec.NetworkResourceCodecs;
 
 import net.minecraft.core.HolderLookup;
@@ -16,21 +16,21 @@ import java.util.Objects;
  */
 public final class PatternResourceKey {
 
-    private final NetworkPortResource identity;
+    private final NetworkHatchResource identity;
     private final CompoundTag encoded;
     private final int hash;
 
-    private PatternResourceKey(NetworkPortResource identity, HolderLookup.Provider registries) {
+    private PatternResourceKey(NetworkHatchResource identity, HolderLookup.Provider registries) {
         Objects.requireNonNull(identity, "identity");
         encoded = identity.save(registries).copy();
-        this.identity = NetworkPortResource.load(registries, encoded.copy());
+        this.identity = NetworkHatchResource.load(registries, encoded.copy());
         if (!identity.equals(this.identity)) {
             throw new IllegalArgumentException("Lossy pattern resource components");
         }
         hash = this.identity.hashCode();
     }
 
-    public static PatternResourceKey capture(NetworkPortResource identity, HolderLookup.Provider registries) {
+    public static PatternResourceKey capture(NetworkHatchResource identity, HolderLookup.Provider registries) {
         return new PatternResourceKey(identity, Objects.requireNonNull(registries, "registries"));
     }
 
@@ -41,8 +41,8 @@ public final class PatternResourceKey {
         return capture(identity, registries);
     }
 
-    public NetworkPortResource resource(HolderLookup.Provider registries) {
-        return NetworkPortResource.load(registries, encoded.copy());
+    public NetworkHatchResource resource(HolderLookup.Provider registries) {
+        return NetworkHatchResource.load(registries, encoded.copy());
     }
 
     public ResourceType kind() {

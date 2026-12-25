@@ -3,9 +3,9 @@ package com.lw.modularmachine.network.machine;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortResourceAccess;
+import com.lw.modularmachine.machine.component.HatchResourceAccess;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
@@ -19,9 +19,9 @@ import static com.lw.modularmachine.network.machine.MachinePayloads.FACTORY_STAT
 import static com.lw.modularmachine.network.machine.MachinePayloads.FactoryStatusPayload;
 import static com.lw.modularmachine.network.machine.MachinePayloads.FactoryStatusThread;
 import static com.lw.modularmachine.network.machine.MachinePayloads.RESOURCE_PROTOCOL_VERSION;
-import static com.lw.modularmachine.network.machine.MachinePayloads.ResourcePortStatusPayload;
+import static com.lw.modularmachine.network.machine.MachinePayloads.ResourceHatchStatusPayload;
 
-/** Server snapshots for resource ports and factory status. */
+/** Server snapshots for resource hatches and factory status. */
 final class MachineStatusSnapshots {
 
     private MachineStatusSnapshots() {}
@@ -81,21 +81,21 @@ final class MachineStatusSnapshots {
                 run == null ? 0 : run.duration());
     }
 
-    static ResourcePortStatusPayload resourceStatus(MachinePortBlockEntity port) {
-        var fluid = port.resources().kind().resource() == ResourceType.FLUID ? port.resources().fluidTank()
+    static ResourceHatchStatusPayload resourceStatus(MachineHatchBlockEntity hatch) {
+        var fluid = hatch.resources().kind().resource() == ResourceType.FLUID ? hatch.resources().fluidTank()
                 .getFluid() : FluidStack.EMPTY;
-        var chemical = port.resources().kind().resource() == ResourceType.CHEMICAL ? port.resources().chemicalTank()
+        var chemical = hatch.resources().kind().resource() == ResourceType.CHEMICAL ? hatch.resources().chemicalTank()
                 .getStack() : ChemicalStackData.EMPTY;
-        long amount = PortResourceAccess.require(port.resources().kind().resource()).amount().read(port.resources(), 0);
-        long capacity = PortResourceAccess.require(port.resources().kind().resource()).capacity().read(port.resources(), 0);
-        return new ResourcePortStatusPayload(
+        long amount = HatchResourceAccess.require(hatch.resources().kind().resource()).amount().read(hatch.resources(), 0);
+        long capacity = HatchResourceAccess.require(hatch.resources().kind().resource()).capacity().read(hatch.resources(), 0);
+        return new ResourceHatchStatusPayload(
                 RESOURCE_PROTOCOL_VERSION,
-                port.getBlockPos(),
-                port.resources().kind(),
-                port.resources().tier().name(),
+                hatch.getBlockPos(),
+                hatch.resources().kind(),
+                hatch.resources().tier().name(),
                 amount,
                 capacity,
-                port.resources().kind().resource() == ResourceType.ENERGY ? port.resources().energy().transferLimit() : 0,
+                hatch.resources().kind().resource() == ResourceType.ENERGY ? hatch.resources().energy().transferLimit() : 0,
                 fluid,
                 chemical);
     }

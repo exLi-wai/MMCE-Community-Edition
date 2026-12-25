@@ -6,8 +6,8 @@ import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
-import com.lw.modularmachine.machine.recipe.resource.pneumatic.CompressedAirPort;
-import com.lw.modularmachine.menu.port.LegacyHatchMenu;
+import com.lw.modularmachine.machine.recipe.resource.pneumatic.CompressedAirHatch;
+import com.lw.modularmachine.menu.hatch.LegacyHatchMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 
@@ -37,7 +37,7 @@ import java.util.Objects;
  * Internal pneumatic hatch state, block interactions and capability entry
  * points.
  */
-public final class CompressedAirHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, ServerTicking, CompressedAirPort {
+public final class CompressedAirHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, ServerTicking, CompressedAirHatch {
 
     private final MachineColorState colorState = addComponent(new MachineColorState(this));
     private static final String AIR = "pneumatic_air";

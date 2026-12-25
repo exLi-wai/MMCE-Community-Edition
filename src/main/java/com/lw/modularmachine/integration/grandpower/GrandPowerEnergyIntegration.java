@@ -17,7 +17,7 @@ public final class GrandPowerEnergyIntegration {
     private GrandPowerEnergyIntegration() {}
 
     public static void registerCapabilities(RegisterCapabilitiesEvent event) {
-        MachineCapabilities.registerEnergy(event, ILongEnergyStorage.BLOCK, PortStorage::new);
+        MachineCapabilities.registerEnergy(event, ILongEnergyStorage.BLOCK, HatchStorage::new);
     }
 
     public static ExternalEnergyStorage find(Level level, BlockPos pos, Direction side) {
@@ -34,7 +34,7 @@ public final class GrandPowerEnergyIntegration {
         return storage == null ? null : new NeighborStorage(storage);
     }
 
-    private record PortStorage(ExternalEnergyStorage storage) implements ILongEnergyStorage {
+    private record HatchStorage(ExternalEnergyStorage storage) implements ILongEnergyStorage {
 
         @Override
         public long receive(long amount, boolean simulate) {

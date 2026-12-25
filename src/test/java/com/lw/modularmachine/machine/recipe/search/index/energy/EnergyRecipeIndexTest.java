@@ -21,11 +21,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class EnergyRecipeIndexTest {
 
     private static final String RECIPE = "test:energy_ports";
-    private static final RecipeSearchBinding.EnergyPort INPUT_MAIN = port(RecipeModifier.Io.INPUT, "main");
-    private static final RecipeSearchBinding.EnergyPort OUTPUT_MAIN = port(RecipeModifier.Io.OUTPUT, "main");
-    private static final RecipeSearchBinding.EnergyPort INPUT_OTHER = port(RecipeModifier.Io.INPUT, "other");
-    private static final RecipeSearchBinding.EnergyPort OUTPUT_OTHER = port(RecipeModifier.Io.OUTPUT, "other");
-    private static final RecipeSearchBinding.EnergyPort INPUT_EMPTY = port(RecipeModifier.Io.INPUT, "");
+    private static final RecipeSearchBinding.EnergyPort INPUT_MAIN = hatch(RecipeModifier.Io.INPUT, "main");
+    private static final RecipeSearchBinding.EnergyPort OUTPUT_MAIN = hatch(RecipeModifier.Io.OUTPUT, "main");
+    private static final RecipeSearchBinding.EnergyPort INPUT_OTHER = hatch(RecipeModifier.Io.INPUT, "other");
+    private static final RecipeSearchBinding.EnergyPort OUTPUT_OTHER = hatch(RecipeModifier.Io.OUTPUT, "other");
+    private static final RecipeSearchBinding.EnergyPort INPUT_EMPTY = hatch(RecipeModifier.Io.INPUT, "");
 
     @Test
     void inputAndOutputPresenceAreIndependentRequiredConditions() {
@@ -108,7 +108,7 @@ class EnergyRecipeIndexTest {
     }
 
     @Test
-    void allSmallPortSnapshotsAgreeWithReferenceRoleAndSelectorConditions() {
+    void allSmallHatchSnapshotsAgreeWithReferenceRoleAndSelectorConditions() {
         var recipeIds = List.of("test:both", "test:input", "test:output", "test:empty", "test:free");
         var requirements = Map.of(
                 recipeIds.get(0), List.of(INPUT_MAIN, OUTPUT_OTHER),
@@ -133,12 +133,12 @@ class EnergyRecipeIndexTest {
         }
     }
 
-    private static RecipeSearchBinding.EnergyPort port(RecipeModifier.Io io, String selector) {
+    private static RecipeSearchBinding.EnergyPort hatch(RecipeModifier.Io io, String selector) {
         return new RecipeSearchBinding.EnergyPort(io, selector);
     }
 
-    private static EnergyRecipeIndex index(List<RecipeSearchBinding.EnergyPort> ports) {
-        return new EnergyRecipeIndex(List.of(RECIPE), ignored -> ports);
+    private static EnergyRecipeIndex index(List<RecipeSearchBinding.EnergyPort> hatches) {
+        return new EnergyRecipeIndex(List.of(RECIPE), ignored -> hatches);
     }
 
     private static List<Integer> select(EnergyRecipeIndex index, Set<RecipeSearchBinding.EnergyPort> available) {

@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.network.pattern.PatternContainerRef;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 
@@ -47,13 +47,13 @@ class FrozenPatternInputTest {
     }
 
     @Test
-    void itemPatternInputSurvivesFreezeProgressAndRestoreWithoutAddingStructuralPorts() {
+    void itemPatternInputSurvivesFreezeProgressAndRestoreWithoutAddingStructuralHatches() {
         var run = FrozenRecipeRun.read(patternRun("", "ITEM_INPUT", "FLUID_INPUT"));
-        assertEquals(Map.of("out", PortKind.ITEM_OUTPUT), run.logicalPorts());
+        assertEquals(Map.of("out", HatchKind.ITEM_OUTPUT), run.logicalHatches());
         assertTrue(run.matchesPatternSource(binding("")));
         var restored = FrozenRecipeRun.read(run.advanced(1).save());
         assertTrue(run.sameRecipe(restored));
-        assertEquals(run.logicalPorts(), restored.logicalPorts());
+        assertEquals(run.logicalHatches(), restored.logicalHatches());
         assertTrue(restored.matchesPatternSource(binding("")));
         assertTrue(FrozenRecipeRun.read(restored.advanced(2, 20).finished().save()).matchesPatternSource(binding("")));
     }
@@ -74,7 +74,7 @@ class FrozenPatternInputTest {
     }
 
     @Test
-    void chemicalPatternRoleValidatesItsSelectorWithoutAnOrdinaryChemicalPort() {
+    void chemicalPatternRoleValidatesItsSelectorWithoutAnOrdinaryChemicalHatch() {
         var data = patternRun("feed", "ITEM_INPUT", "CHEMICAL_INPUT");
         var fee = new CompoundTag();
         fee.putString("chemical", "mekanism:hydrogen");

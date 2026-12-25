@@ -238,7 +238,7 @@ public final class RecipeChemicalSearchBindingGameTests {
         helper.assertTrue(compiled.bindings().getFirst().size() == 1, "Missing neutral necessary-condition binding");
         var binding = compiled.bindings().getFirst().getFirst();
         helper.assertTrue(
-                binding.requiredItems().isEmpty() && binding.requiredFluids().isEmpty() && binding.requiredChemicals().isEmpty() && binding.requiredEnergyPorts().isEmpty(),
+                binding.requiredItems().isEmpty() && binding.requiredFluids().isEmpty() && binding.requiredChemicals().isEmpty() && binding.requiredEnergyHatches().isEmpty(),
                 "Dynamic or optional Chemical declaration emitted an exclusion condition");
         helper.assertTrue(
                 !compiled.fallbackRanks().get(0) && compiled.transformedRanks().get(0),

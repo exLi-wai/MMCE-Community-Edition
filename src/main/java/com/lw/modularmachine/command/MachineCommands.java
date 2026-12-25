@@ -6,7 +6,7 @@ import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBloc
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
 import com.lw.modularmachine.machine.structure.StructureService;
-import com.lw.modularmachine.presentation.MachineDiagnosticText;
+import com.lw.modularmachine.util.minecraft.text.MachineDiagnosticText;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;

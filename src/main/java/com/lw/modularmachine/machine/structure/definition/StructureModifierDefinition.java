@@ -137,7 +137,7 @@ public record StructureModifierDefinition(
                 offset.add(target.offset().getY());
                 offset.add(target.offset().getZ());
                 condition.add("offset", offset);
-                if (!condition.has("properties_space") && MachinePartParser.candidatePort(condition) == null) {
+                if (!condition.has("properties_space") && MachinePartParser.candidateHatch(condition) == null) {
                     condition.addProperty("properties_space", target.propertiesSpace().serializedName());
                 }
             }

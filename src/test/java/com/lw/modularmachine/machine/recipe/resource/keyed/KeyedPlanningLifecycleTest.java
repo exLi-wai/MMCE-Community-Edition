@@ -23,39 +23,39 @@ class KeyedPlanningLifecycleTest {
 
     @Test
     void closingRetainedReadyAllocationImmediatelyDetachesBothStockObservers() {
-        var port = new ObservedPort();
+        var hatch = new ObservedHatch();
         var allocation = new KeyedRecipeExecution.Allocation(
-                List.of(Map.entry(KEY, 5L)), List.of(port).iterator(), false, false, false);
+                List.of(Map.entry(KEY, 5L)), List.of(hatch).iterator(), false, false, false);
         while (allocation.status() == RecipeResourcePlanning.Status.PENDING) {
             assertTrue(allocation.advance(1).workUsed() <= 1);
         }
         assertEquals(RecipeResourcePlanning.Status.READY, allocation.status());
-        assertEquals(1, port.inputs.size());
-        assertEquals(1, port.outputs.size());
-        var proof = port.inputs.iterator().next();
+        assertEquals(1, hatch.inputs.size());
+        assertEquals(1, hatch.outputs.size());
+        var proof = hatch.inputs.iterator().next();
         assertTrue(proof.current());
         allocation.close();
         allocation.close();
         assertFalse(proof.current());
-        assertTrue(port.inputs.isEmpty());
-        assertTrue(port.outputs.isEmpty());
+        assertTrue(hatch.inputs.isEmpty());
+        assertTrue(hatch.outputs.isEmpty());
         assertEquals(0, allocation.advance(1).workUsed());
-        assertEquals(8, port.available(KEY));
+        assertEquals(8, hatch.available(KEY));
     }
 
     @Test
-    void closingBeforeCandidateCaptureDoesNotReadOrSubscribeThePort() {
-        var port = new ObservedPort();
+    void closingBeforeCandidateCaptureDoesNotReadOrSubscribeTheHatch() {
+        var hatch = new ObservedHatch();
         var allocation = new KeyedRecipeExecution.Allocation(
-                List.of(Map.entry(KEY, 5L)), List.of(port).iterator(), false, false, false);
+                List.of(Map.entry(KEY, 5L)), List.of(hatch).iterator(), false, false, false);
         allocation.close();
         assertEquals(0, allocation.advance(1).workUsed());
-        assertTrue(port.inputs.isEmpty());
-        assertTrue(port.outputs.isEmpty());
-        assertEquals(0, port.addressReads);
+        assertTrue(hatch.inputs.isEmpty());
+        assertTrue(hatch.outputs.isEmpty());
+        assertEquals(0, hatch.addressReads);
     }
 
-    private static final class ObservedPort implements KeyedResourcePort {
+    private static final class ObservedHatch implements KeyedResourceHatch {
 
         private final Set<ReplenishmentProof> inputs = new HashSet<>();
         private final Set<ReplenishmentProof> outputs = new HashSet<>();

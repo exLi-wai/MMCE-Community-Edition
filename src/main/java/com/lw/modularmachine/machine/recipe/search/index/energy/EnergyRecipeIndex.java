@@ -10,20 +10,20 @@ import java.util.Map;
 import java.util.function.Function;
 
 /**
- * Stable energy port presence conditions, independent of stored FE and transfer
- * limits. Port presence does not establish resource admission or payment.
+ * Stable energy hatch presence conditions, independent of stored FE and transfer
+ * limits. Hatch presence does not establish resource admission or payment.
  */
 public final class EnergyRecipeIndex {
 
     private final RequiredInputIndex<RecipeSearchBinding.EnergyPort> inputs;
 
-    public EnergyRecipeIndex(List<String> recipeIds, Function<String, List<RecipeSearchBinding.EnergyPort>> boundPorts) {
+    public EnergyRecipeIndex(List<String> recipeIds, Function<String, List<RecipeSearchBinding.EnergyPort>> boundHatches) {
         this.inputs = RequiredInputIndex.grouped(
                 recipeIds.stream()
                         .map(
                                 recipeId -> new RequiredInputIndex.RecipeInputGroups<>(
                                         recipeId,
-                                        boundPorts.apply(recipeId).stream().map(List::of).toList()))
+                                        boundHatches.apply(recipeId).stream().map(List::of).toList()))
                         .toList());
     }
 

@@ -2,7 +2,7 @@ package com.lw.modularmachine.client.screen.network;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.client.resource.ChemicalDisplay;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
 
@@ -20,14 +20,14 @@ final class NetworkResourceDisplay {
 
     private NetworkResourceDisplay() {}
 
-    static void drawResource(GuiGraphics graphics, Font font, NetworkPortResource resource, long count, int x, int y, boolean showQuantity) {
+    static void drawResource(GuiGraphics graphics, Font font, NetworkHatchResource resource, long count, int x, int y, boolean showQuantity) {
         if (resource == null || count <= 0) {
             return;
         }
         switch (resource) {
-            case NetworkPortResource.Item item -> graphics.renderItem(item.stack(), x, y);
-            case NetworkPortResource.Fluid fluid -> GuiTextures.fluidSprite(graphics, fluid.stack(), x, y, 16, 16);
-            case NetworkPortResource.Chemical chemical -> ChemicalDisplay.describe(new ChemicalStackData(chemical.id(), 1)).draw(graphics, x, y, 16, 16);
+            case NetworkHatchResource.Item item -> graphics.renderItem(item.stack(), x, y);
+            case NetworkHatchResource.Fluid fluid -> GuiTextures.fluidSprite(graphics, fluid.stack(), x, y, 16, 16);
+            case NetworkHatchResource.Chemical chemical -> ChemicalDisplay.describe(new ChemicalStackData(chemical.id(), 1)).draw(graphics, x, y, 16, 16);
             default -> graphics.drawString(font, "?", x + 5, y + 4, 0xFFFFFF, true);
         }
         if (showQuantity) {
@@ -50,11 +50,11 @@ final class NetworkResourceDisplay {
         return String.format(Locale.ROOT, "%.1f%s", scaled, units[index]);
     }
 
-    static Component resourceName(NetworkPortResource value) {
+    static Component resourceName(NetworkHatchResource value) {
         return switch (value) {
-            case NetworkPortResource.Item item -> item.stack().getHoverName();
-            case NetworkPortResource.Fluid fluid -> fluid.stack().getHoverName();
-            case NetworkPortResource.Chemical chemical -> ChemicalDisplay.describe(new ChemicalStackData(chemical.id(), 1)).name();
+            case NetworkHatchResource.Item item -> item.stack().getHoverName();
+            case NetworkHatchResource.Fluid fluid -> fluid.stack().getHoverName();
+            case NetworkHatchResource.Chemical chemical -> ChemicalDisplay.describe(new ChemicalStackData(chemical.id(), 1)).name();
             default -> Component.literal(value.kind().name());
         };
     }

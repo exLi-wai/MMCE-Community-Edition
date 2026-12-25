@@ -3,7 +3,7 @@ package com.lw.modularmachine.gametest;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.AtomicRecipeStarter;
 import com.lw.modularmachine.machine.recipe.execution.RecipeRunEngine;
@@ -37,7 +37,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 @GameTestHolder("mmcece")
 @PrefixGameTestTemplate(false)
@@ -55,8 +55,8 @@ public final class RecipeEnergyLifecycleGameTests {
     public static void fe_per_tick_is_atomic_waits_and_splits_across_input_hatches(GameTestHelper helper) {
         reloadFixture(helper, RecipeEnergyLifecycleGameTests::build, controller -> {
             try {
-                var energyA = port(helper, "energy_a");
-                var energyB = port(helper, "energy_b");
+                var energyA = hatch(helper, "energy_a");
+                var energyB = hatch(helper, "energy_b");
                 energyA.resources().energy().receiveEnergy(10, false);
                 start(helper, controller, Items.DIRT);
                 afterWorldTick(helper, controller.runningRecipe().orElseThrow().lastProgressTick(), () -> {
@@ -75,7 +75,7 @@ public final class RecipeEnergyLifecycleGameTests {
                                 controller.serverTick();
                                 controller.serverTick();
                                 helper.assertTrue(
-                                        controller.runningRecipe().isEmpty() && count(port(helper, "item_out"), Items.IRON_INGOT) == 1 && energyA.resources().energy().stored() == 0,
+                                        controller.runningRecipe().isEmpty() && count(hatch(helper, "item_out"), Items.IRON_INGOT) == 1 && energyA.resources().energy().stored() == 0,
                                         "Paid FE run did not charge each progress tick and output exactly once");
                                 readyFixture(helper, build(helper), next -> insufficientEnergyWaits(helper, next));
                             } catch (RuntimeException failure) {
@@ -97,7 +97,7 @@ public final class RecipeEnergyLifecycleGameTests {
         reloadFixture(helper, RecipeEnergyLifecycleGameTests::buildFailureActionFixture, reset -> {
             try {
                 var resetEngine = new RecipeRunEngine();
-                var resetEnergy = RecipeResourceTicketGameTests.port(helper, reset, "energy_a");
+                var resetEnergy = RecipeResourceTicketGameTests.hatch(helper, reset, "energy_a");
                 resetEnergy.resources().energy().receiveEnergy(5, false);
                 start(helper, reset, Items.DIRT);
                 afterWorldTick(helper, helper.getLevel().getGameTime(), () -> {
@@ -138,9 +138,9 @@ public final class RecipeEnergyLifecycleGameTests {
     }
 
     private static void beginDecrease(GameTestHelper helper, MachineControllerBlockEntity decrease) {
-        var energy = RecipeResourceTicketGameTests.port(helper, decrease, "energy_a");
+        var energy = RecipeResourceTicketGameTests.hatch(helper, decrease, "energy_a");
         energy.resources().energy().receiveEnergy(15, false);
-        RecipeResourceTicketGameTests.port(helper, decrease, "item_in").resources().inventory()
+        RecipeResourceTicketGameTests.hatch(helper, decrease, "item_in").resources().inventory()
                 .setStackInSlot(0, new ItemStack(Items.MAGMA_BLOCK));
         var plan = RecipeSearch.begin(decrease).orElseThrow().advance(10_000).plan().orElseThrow();
         helper.assertTrue(
@@ -150,7 +150,7 @@ public final class RecipeEnergyLifecycleGameTests {
         advanceDecreaseFixture(helper, decrease, energy, new RecipeRunEngine(), 1);
     }
 
-    private static void advanceDecreaseFixture(GameTestHelper helper, MachineControllerBlockEntity decrease, MachinePortBlockEntity energy, RecipeRunEngine engine, int attempt) {
+    private static void advanceDecreaseFixture(GameTestHelper helper, MachineControllerBlockEntity decrease, MachineHatchBlockEntity energy, RecipeRunEngine engine, int attempt) {
         afterWorldTick(helper, helper.getLevel().getGameTime(), () -> {
             try {
                 engine.tick(decrease, helper.getLevel());
@@ -227,8 +227,8 @@ public final class RecipeEnergyLifecycleGameTests {
     public static void fixed_fluid_input_is_required_during_search_and_consumed_at_start(GameTestHelper helper) {
         reloadFixture(helper, RecipeEnergyLifecycleGameTests::build, controller -> {
             try {
-                var input = port(helper, "item_in");
-                var fluid = port(helper, "fluid_a");
+                var input = hatch(helper, "item_in");
+                var fluid = hatch(helper, "fluid_a");
                 input.resources().inventory().setStackInSlot(0, new ItemStack(Items.ENDER_PEARL));
                 var missing = RecipeSearch.begin(controller).orElseThrow().advance(10_000);
                 helper.assertTrue(missing.plan().isEmpty(), "Fluid-input recipe was selectable without its required fluid");
@@ -242,13 +242,13 @@ public final class RecipeEnergyLifecycleGameTests {
                     try {
                         controller.serverTick();
                         helper.assertTrue(
-                                controller.runningRecipe().isEmpty() && count(port(helper, "item_out"), Items.QUARTZ) == 1,
+                                controller.runningRecipe().isEmpty() && count(hatch(helper, "item_out"), Items.QUARTZ) == 1,
                                 "Fluid-input run did not finish exactly once: status=" + controller
                                         .recipeRunStatus() + ", run=" +
                                         controller.runningRecipe()
                                                 .map(run -> run.progress() + "/" + run.duration()) +
                                         ", output=" + count(
-                                                port(helper, "item_out"),
+                                                hatch(helper, "item_out"),
                                                 Items.QUARTZ));
                         helper.succeed();
                     } catch (RuntimeException failure) {
@@ -265,17 +265,17 @@ public final class RecipeEnergyLifecycleGameTests {
     public static void fixed_fluid_output_commits_with_item_output_atomically(GameTestHelper helper) {
         reloadFixture(helper, RecipeEnergyLifecycleGameTests::buildFluidOutput, controller -> {
             try {
-                var input = port(helper, "item_in");
+                var input = hatch(helper, "item_in");
                 input.resources().inventory().setStackInSlot(0, new ItemStack(Items.CHORUS_FRUIT));
                 var plan = RecipeSearch.begin(controller).orElseThrow().advance(10_000).plan().orElseThrow();
                 helper.assertTrue(plan.start() == AtomicRecipeStarter.Result.STARTED, "Fluid-output recipe did not start");
-                var fluid = port(helper, "fluid_out");
+                var fluid = hatch(helper, "fluid_out");
                 helper.assertTrue(fluid.resources().fluidTank().isEmpty(), "Fluid output was committed during startup");
                 helper.runAfterDelay(2, () -> {
                     try {
                         controller.serverTick();
                         helper.assertTrue(
-                                controller.runningRecipe().isEmpty() && count(port(helper, "item_out"), Items.IRON_INGOT) == 1 && fluid.resources().fluidTank().getFluid().getFluid() == Fluids.WATER && fluid.resources().fluidTank().getFluidAmount() == 40,
+                                controller.runningRecipe().isEmpty() && count(hatch(helper, "item_out"), Items.IRON_INGOT) == 1 && fluid.resources().fluidTank().getFluid().getFluid() == Fluids.WATER && fluid.resources().fluidTank().getFluidAmount() == 40,
                                 "Item and fluid outputs were not committed exactly once");
                         helper.succeed();
                     } catch (RuntimeException failure) {
@@ -291,8 +291,8 @@ public final class RecipeEnergyLifecycleGameTests {
     @GameTest(template = "empty16", batch = "fluid_output_recovery", timeoutTicks = 1200)
     public static void fluid_outputs_check_admission_add_only_the_delta_and_resume_saved_pending_run(GameTestHelper helper) {
         reloadFixture(helper, RecipeEnergyLifecycleGameTests::buildFluidOutput, controller -> {
-            var input = port(helper, "item_in");
-            var fluid = port(helper, "fluid_out");
+            var input = hatch(helper, "item_in");
+            var fluid = hatch(helper, "fluid_out");
             input.resources().inventory().setStackInSlot(0, new ItemStack(Items.CHORUS_FRUIT));
             setFluid(fluid.resources(), new FluidStack(Fluids.WATER, 960));
             var search = RecipeSearch.begin(controller).orElseThrow();
@@ -325,7 +325,7 @@ public final class RecipeEnergyLifecycleGameTests {
             helper.runAfterDelay(2, () -> {
                 controller.serverTick();
                 helper.assertTrue(
-                        controller.runningRecipe().isEmpty() && fluid.resources().fluidTank().getFluidAmount() == 1000 && count(port(helper, "item_out"), Items.IRON_INGOT) == 1,
+                        controller.runningRecipe().isEmpty() && fluid.resources().fluidTank().getFluidAmount() == 1000 && count(hatch(helper, "item_out"), Items.IRON_INGOT) == 1,
                         "Output to an existing stack did not add exactly 40 mB: " + controller.recipeRunStatus());
                 readyFixture(helper, buildFluidOutput(helper), next -> savedPendingFluidOutput(helper, next));
             });
@@ -341,9 +341,9 @@ public final class RecipeEnergyLifecycleGameTests {
             return controller;
         }, controller -> {
             var origin = controller.getBlockPos();
-            var large = port(helper, "fluid_out");
-            var small = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(origin.offset(0, -1, 1));
-            port(helper, "item_in").resources().inventory().setStackInSlot(0, new ItemStack(Items.CHORUS_FRUIT));
+            var large = hatch(helper, "fluid_out");
+            var small = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(origin.offset(0, -1, 1));
+            hatch(helper, "item_in").resources().inventory().setStackInSlot(0, new ItemStack(Items.CHORUS_FRUIT));
             var search = RecipeSearch.begin(controller).orElseThrow();
             RecipeSearch.Result result;
             int calls = 0;
@@ -360,7 +360,7 @@ public final class RecipeEnergyLifecycleGameTests {
             helper.runAfterDelay(2, () -> {
                 controller.serverTick();
                 helper.assertTrue(
-                        controller.runningRecipe().isEmpty() && large.resources().fluidTank().getFluid().getFluid() == Fluids.LAVA && large.resources().fluidTank().getFluidAmount() == 1000 && small.resources().fluidTank().getFluid().getFluid() == Fluids.WATER && small.resources().fluidTank().getFluidAmount() == 100 && count(port(helper, "item_out"), Items.DIAMOND) == 1,
+                        controller.runningRecipe().isEmpty() && large.resources().fluidTank().getFluid().getFluid() == Fluids.LAVA && large.resources().fluidTank().getFluidAmount() == 1000 && small.resources().fluidTank().getFluid().getFluid() == Fluids.WATER && small.resources().fluidTank().getFluidAmount() == 100 && count(hatch(helper, "item_out"), Items.DIAMOND) == 1,
                         "Mixed fluids claimed capacity twice or used a greedy assignment");
                 helper.succeed();
             });
@@ -368,9 +368,9 @@ public final class RecipeEnergyLifecycleGameTests {
     }
 
     private static void savedPendingFluidOutput(GameTestHelper helper, MachineControllerBlockEntity controller) {
-        var input = port(helper, "item_in");
-        var output = port(helper, "item_out");
-        var fluid = port(helper, "fluid_out");
+        var input = hatch(helper, "item_in");
+        var output = hatch(helper, "item_out");
+        var fluid = hatch(helper, "fluid_out");
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.CHORUS_FRUIT));
         var plan = RecipeSearch.begin(controller).orElseThrow().advance(10_000).plan().orElseThrow();
         helper.assertTrue(plan.start() == AtomicRecipeStarter.Result.STARTED, "Pending fixture failed to start");
@@ -403,7 +403,7 @@ public final class RecipeEnergyLifecycleGameTests {
     }
 
     private static void insufficientEnergyWaits(GameTestHelper helper, MachineControllerBlockEntity waitingController) {
-        var waitingEnergy = port(helper, "energy_a");
+        var waitingEnergy = hatch(helper, "energy_a");
         waitingEnergy.resources().energy().receiveEnergy(4, false);
         start(helper, waitingController, Items.SAND);
         helper.runAfterDelay(3, () -> {
@@ -417,7 +417,7 @@ public final class RecipeEnergyLifecycleGameTests {
                     try {
                         waitingController.serverTick();
                         helper.assertTrue(
-                                waitingController.runningRecipe().isEmpty() && count(port(helper, "item_out"), Items.GOLD_INGOT) == 1 && waitingEnergy.resources().energy().stored() == 0,
+                                waitingController.runningRecipe().isEmpty() && count(hatch(helper, "item_out"), Items.GOLD_INGOT) == 1 && waitingEnergy.resources().energy().stored() == 0,
                                 "Run did not resume after the full FE fee became available");
                         readyFixture(helper, build(helper), next -> splitEnergyHatches(helper, next));
                     } catch (RuntimeException failure) {
@@ -431,8 +431,8 @@ public final class RecipeEnergyLifecycleGameTests {
     }
 
     private static void splitEnergyHatches(GameTestHelper helper, MachineControllerBlockEntity controller) {
-        var energyA = port(helper, "energy_a");
-        var energyB = port(helper, "energy_b");
+        var energyA = hatch(helper, "energy_a");
+        var energyB = hatch(helper, "energy_b");
         energyA.resources().energy().receiveEnergy(3, false);
         energyB.resources().energy().receiveEnergy(5, false);
         start(helper, controller, Items.GRAVEL);
@@ -440,7 +440,7 @@ public final class RecipeEnergyLifecycleGameTests {
             try {
                 controller.serverTick();
                 helper.assertTrue(
-                        controller.runningRecipe().isEmpty() && count(port(helper, "item_out"), Items.DIAMOND) == 1 && energyA.resources().energy().stored() == 0 && energyB.resources().energy().stored() == 0,
+                        controller.runningRecipe().isEmpty() && count(hatch(helper, "item_out"), Items.DIAMOND) == 1 && energyA.resources().energy().stored() == 0 && energyB.resources().energy().stored() == 0,
                         "FE fee was not atomically split across energy input hatches");
                 readyFixture(helper, build(helper), next -> fluidFeeWaitsWithoutPartiallyCharging(helper, next));
             } catch (RuntimeException failure) {
@@ -450,9 +450,9 @@ public final class RecipeEnergyLifecycleGameTests {
     }
 
     private static void fluidFeeWaitsWithoutPartiallyCharging(GameTestHelper helper, MachineControllerBlockEntity controller) {
-        var energy = port(helper, "energy_a");
-        var fluidA = port(helper, "fluid_a");
-        var fluidB = port(helper, "fluid_b");
+        var energy = hatch(helper, "energy_a");
+        var fluidA = hatch(helper, "fluid_a");
+        var fluidB = hatch(helper, "fluid_b");
         energy.resources().energy().receiveEnergy(5, false);
         fluidA.resources().fluids().fill(new FluidStack(Fluids.WATER, 30), FluidAction.EXECUTE);
         fluidB.resources().fluids().fill(new FluidStack(Fluids.LAVA, 20), FluidAction.EXECUTE);
@@ -473,7 +473,7 @@ public final class RecipeEnergyLifecycleGameTests {
                     try {
                         restored.serverTick();
                         helper.assertTrue(
-                                restored.runningRecipe().isEmpty() && count(port(helper, "item_out"), Items.EMERALD) == 1 && energy.resources().energy().stored() == 0 && fluidA.resources().fluidTank().isEmpty() && fluidB.resources().fluidTank().getFluid().getFluid() == Fluids.LAVA,
+                                restored.runningRecipe().isEmpty() && count(hatch(helper, "item_out"), Items.EMERALD) == 1 && energy.resources().energy().stored() == 0 && fluidA.resources().fluidTank().isEmpty() && fluidB.resources().fluidTank().getFluid().getFluid() == Fluids.LAVA,
                                 "Hybrid fee did not resume atomically or consumed the wrong fluid");
                         readyFixture(helper, build(helper), next -> splitFluidHatches(helper, next));
                     } catch (RuntimeException failure) {
@@ -487,8 +487,8 @@ public final class RecipeEnergyLifecycleGameTests {
     }
 
     private static void splitFluidHatches(GameTestHelper helper, MachineControllerBlockEntity controller) {
-        var fluidA = port(helper, "fluid_a");
-        var fluidB = port(helper, "fluid_b");
+        var fluidA = hatch(helper, "fluid_a");
+        var fluidB = hatch(helper, "fluid_b");
         fluidA.resources().fluids().fill(new FluidStack(Fluids.WATER, 30), FluidAction.EXECUTE);
         fluidB.resources().fluids().fill(new FluidStack(Fluids.WATER, 20), FluidAction.EXECUTE);
         var rollback = fluidA.resources().fluids().acquire(fluidA.resources().resourceRevision(), 0);
@@ -501,7 +501,7 @@ public final class RecipeEnergyLifecycleGameTests {
             try {
                 controller.serverTick();
                 helper.assertTrue(
-                        controller.runningRecipe().isEmpty() && count(port(helper, "item_out"), Items.AMETHYST_SHARD) == 1 && fluidA.resources().fluidTank().isEmpty() && fluidB.resources().fluidTank().isEmpty(),
+                        controller.runningRecipe().isEmpty() && count(hatch(helper, "item_out"), Items.AMETHYST_SHARD) == 1 && fluidA.resources().fluidTank().isEmpty() && fluidB.resources().fluidTank().isEmpty(),
                         "Fluid fee was not split across matching input tanks");
                 helper.succeed();
             } catch (RuntimeException failure) {
@@ -523,7 +523,7 @@ public final class RecipeEnergyLifecycleGameTests {
     }
 
     private static void readyFixture(GameTestHelper helper, MachineControllerBlockEntity controller, Consumer<MachineControllerBlockEntity> next) {
-        // Fresh ports invalidate the structure proof when NeoForge delivers onLoad.
+        // Fresh hatches invalidate the structure proof when NeoForge delivers onLoad.
         // Let that world tick finish before supplying any material or measuring fees.
         helper.runAfterDelay(2, () -> {
             confirm(helper, controller);
@@ -600,11 +600,11 @@ public final class RecipeEnergyLifecycleGameTests {
     private static void place(GameTestHelper helper, BlockPos origin, BlockPos local, String block) {
         helper.getLevel().setBlockAndUpdate(
                 origin.offset(MachineOrientation.IDENTITY.toWorldOffset(local)),
-                MachineRegistries.PORTS.get(block).get().defaultBlockState());
+                MachineRegistries.HATCHES.get(block).get().defaultBlockState());
     }
 
     private static void start(GameTestHelper helper, MachineControllerBlockEntity controller, Item input) {
-        RecipeResourceTicketGameTests.port(helper, controller, "item_in").resources().inventory()
+        RecipeResourceTicketGameTests.hatch(helper, controller, "item_in").resources().inventory()
                 .setStackInSlot(0, new ItemStack(input));
         var search = RecipeSearch.begin(controller).orElseThrow();
         var plan = search.advance(10_000).plan().orElseThrow();
@@ -618,7 +618,7 @@ public final class RecipeEnergyLifecycleGameTests {
         helper.assertTrue(controller.canCommitProduction(), "FE recipe structure failed to confirm");
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper helper, String part) {
+    private static MachineHatchBlockEntity hatch(GameTestHelper helper, String part) {
         var anchor = findController(helper);
         var local = switch (part) {
             case "item_in" -> new BlockPos(-1, 0, 1);
@@ -631,17 +631,17 @@ public final class RecipeEnergyLifecycleGameTests {
             default -> throw new IllegalArgumentException("Unknown test port " + part);
         };
 
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(anchor.offset(local));
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(anchor.offset(local));
     }
 
     private static BlockPos findController(GameTestHelper helper) {
         return helper.absolutePos(new BlockPos(7, 5, 7));
     }
 
-    private static int count(MachinePortBlockEntity port, Item item) {
+    private static int count(MachineHatchBlockEntity hatch, Item item) {
         int count = 0;
-        for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
-            var stack = port.resources().inventory().getStackInSlot(slot);
+        for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
+            var stack = hatch.resources().inventory().getStackInSlot(slot);
             if (stack.is(item)) {
                 count += stack.getCount();
             }

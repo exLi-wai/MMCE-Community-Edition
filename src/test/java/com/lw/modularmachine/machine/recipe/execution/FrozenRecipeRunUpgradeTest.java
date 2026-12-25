@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.network.pattern.PatternRecipeDefinition;
 import com.lw.modularmachine.machine.upgrade.UpgradeSnapshotCodec;
 
@@ -62,8 +62,8 @@ class FrozenRecipeRunUpgradeTest {
         fluid.putString("id", "minecraft:water");
         fluid.putInt("amount", 125);
         definition.put("fluid_per_tick", fluid);
-        FrozenRecipeRunTest.addPort(source, PortKind.ENERGY_INPUT);
-        FrozenRecipeRunTest.addPort(source, PortKind.FLUID_INPUT);
+        FrozenRecipeRunTest.addHatch(source, HatchKind.ENERGY_INPUT);
+        FrozenRecipeRunTest.addHatch(source, HatchKind.FLUID_INPUT);
         var before = definition.copy();
         var upgrades = new UpgradeSnapshot(8, Integer.MAX_VALUE, 3, 2, 3, 2, 1, 2);
         var frozen = FrozenRecipeFactory.applyUpgrades(definition, upgrades);
@@ -84,7 +84,7 @@ class FrozenRecipeRunUpgradeTest {
         var source = FrozenRecipeRunTest.valid();
         var definition = source.getCompound("definition");
         definition.putLong("energy_per_tick", 100);
-        FrozenRecipeRunTest.addPort(source, PortKind.ENERGY_INPUT);
+        FrozenRecipeRunTest.addHatch(source, HatchKind.ENERGY_INPUT);
         var upgraded = new UpgradeSnapshot(1, 1, 1771561, 1000000, 531441, 1000000, 1, 1);
         var paid = FrozenRecipeFactory.applyUpgrades(definition, upgraded);
         source.put("definition", paid);

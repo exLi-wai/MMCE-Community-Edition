@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
@@ -46,8 +46,8 @@ public final class FactoryCapacityBudgetGameTests {
 
     private record Fixture(
                            FactoryControllerBlockEntity factory,
-                           MachinePortBlockEntity input,
-                           MachinePortBlockEntity output,
+                           MachineHatchBlockEntity input,
+                           MachineHatchBlockEntity output,
                            List<ItemStack> outputImage,
                            long inputRevision,
                            long outputRevision) {}
@@ -77,15 +77,15 @@ public final class FactoryCapacityBudgetGameTests {
                         MachineOrientation.IDENTITY));
         level.setBlockAndUpdate(
                 origin.offset(-1, 0, 1),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(1, 0, 1),
-                MachineRegistries.PORTS.get("item_output_bus_ludicrous").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_ludicrous").get().defaultBlockState());
         for (var offset : List
                 .of(new BlockPos(0, 1, 1), new BlockPos(0, 2, 1), new BlockPos(1, 1, 1), new BlockPos(-1, 1, 1))) {
             level.setBlockAndUpdate(
                     origin.offset(offset),
-                    MachineRegistries.PORTS.get("fluid_input_hatch_normal").get().defaultBlockState());
+                    MachineRegistries.HATCHES.get("fluid_input_hatch_normal").get().defaultBlockState());
         }
         var factory = (FactoryControllerBlockEntity) level.getBlockEntity(origin);
         factory.bindMachine(MACHINE);
@@ -97,8 +97,8 @@ public final class FactoryCapacityBudgetGameTests {
             helper.assertTrue(
                     MachineRecipeService.catalogFor(factory).orElseThrow().definition(RECIPE.toString()) != null,
                     "Factory capacity recipe was not published in the real catalog");
-            var input = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
-            var output = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
+            var input = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
+            var output = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
             helper.assertTrue(
                     output.resources().inventory().getSlots() > SEARCH_WORK,
                     "Output capture must exceed one unchanged factory search work slice");

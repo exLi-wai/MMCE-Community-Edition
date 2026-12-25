@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.structure.definition;
 
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.machine.component.PortBlockVariants;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchBlockVariants;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.orientation.PropertySpace;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import com.lw.modularmachine.machine.structure.StructureScriptChecks;
@@ -60,7 +60,7 @@ final class MachinePartParser {
                 throw error(partPath + ".offset", "Duplicate/controller-anchor part");
             }
             String partId = partId(part, offset, partPath);
-            if (partId.isBlank() || partId.length() > LogicalPortIds.MAX_LENGTH || !partIds.add(partId)) {
+            if (partId.isBlank() || partId.length() > LogicalHatchIds.MAX_LENGTH || !partIds.add(partId)) {
                 throw error(partPath + ".part_id", "Expected unique nonblank part ID of at most 128 characters");
             }
             PropertySpace space;
@@ -73,9 +73,9 @@ final class MachinePartParser {
             if (!part.has("block")) {
                 throw error(partPath, "Expected block");
             }
-            PortKind port = candidatePort(part);
+            HatchKind hatch = candidateHatch(part);
             List<Alternative> alternatives = new ArrayList<>();
-            if (port != null) {
+            if (hatch != null) {
                 if (part.has("properties") || part.has("properties_space")) {
                     throw error(partPath, "Core ports do not have state properties");
                 }
@@ -105,7 +105,7 @@ final class MachinePartParser {
             }
             FieldCondition condition = null;
             if (part.has("field")) {
-                if (port == null) {
+                if (hatch == null) {
                     throw error(partPath + ".field", "BE fields require an explicitly typed core port");
                 }
                 JsonObject field = object(part.get("field"), partPath + ".field");
@@ -117,7 +117,7 @@ final class MachinePartParser {
                     case "item_count" -> ResourceType.ITEM;
                     default -> throw error(partPath + ".field.name", "Unsupported BE field: " + name);
                 };
-                if (port.resource() != expected) {
+                if (hatch.resource() != expected) {
                     throw error(partPath + ".field", "BE field/port resource mismatch");
                 }
                 long min = optionalInteger(field, "min", 0, partPath + ".field");
@@ -130,7 +130,7 @@ final class MachinePartParser {
             String selector = part.has("selector") ? string(part.get("selector"), partPath + ".selector") : "";
             var script = part.has("script_condition") ? StructureScriptChecks
                     .find(string(part.get("script_condition"), partPath + ".script_condition")) : null;
-            parts.add(new Part(partId, offset, new Rule(port, alternatives), condition, space, selector, script));
+            parts.add(new Part(partId, offset, new Rule(hatch, alternatives), condition, space, selector, script));
         }
         if (skippedParts > 0) {
             LOGGER.warn(
@@ -178,7 +178,7 @@ final class MachinePartParser {
     }
 
     /**
-     * Single port aliases stay typed. Mixed candidates become ordinary block IDs
+     * Single hatch aliases stay typed. Mixed candidates become ordinary block IDs
      * before capture.
      */
     static List<ResourceLocation> blockIds(JsonObject part, String blockPath) {
@@ -193,7 +193,7 @@ final class MachinePartParser {
         for (int i = 0; i < elements.size(); i++) {
             String candidatePath = blockPath + "[" + i + "]";
             String name = string(elements.get(i), candidatePath);
-            if (!PortBlockVariants.collectCandidate(name, result)) {
+            if (!HatchBlockVariants.collectCandidate(name, result)) {
                 throw error(candidatePath, "Invalid block ID: " + name);
             }
         }
@@ -286,7 +286,7 @@ final class MachinePartParser {
 
         private void countPart(JsonObject part, String path, String blockPath) {
             checkPartCount(++parts, path);
-            if (!part.has("block") || candidatePort(part) != null) {
+            if (!part.has("block") || candidateHatch(part) != null) {
                 return;
             }
             var properties = part.has("properties") ? object(part.get("properties"), path + ".properties") : new JsonObject();
@@ -361,21 +361,21 @@ final class MachinePartParser {
         }
     }
 
-    static PortKind blockPort(JsonElement value) {
+    static HatchKind blockHatch(JsonElement value) {
         if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
-            return PortKind.tryParseAlias(value.getAsString());
+            return HatchKind.tryParseAlias(value.getAsString());
         }
         if (value.isJsonArray() && value.getAsJsonArray().size() == 1) {
             JsonElement candidate = value.getAsJsonArray().get(0);
             if (candidate.isJsonPrimitive() && candidate.getAsJsonPrimitive().isString()) {
-                return PortKind.tryParseAlias(candidate.getAsString());
+                return HatchKind.tryParseAlias(candidate.getAsString());
             }
         }
         return null;
     }
 
-    static PortKind candidatePort(JsonObject part) {
-        return blockPort(part.get("block"));
+    static HatchKind candidateHatch(JsonObject part) {
+        return blockHatch(part.get("block"));
     }
 
     private static ResourceLocation blockId(String name, String path) {

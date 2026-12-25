@@ -6,7 +6,7 @@ import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
@@ -55,7 +55,7 @@ public final class SolverOwnerLifecycleGameTests {
     private static final ResourceLocation OBSERVER = ResourceLocation.parse("mmcece_test:solver_owner_lifecycle");
     private static final int ROUNDS = 3;
     private static final int[][] OFFSETS = { { -1, 0, 1 }, { 1, 0, 1 }, { 0, 1, 1 }, { 0, -1, 1 }, { -1, 1, 1 }, { 1, -1, 1 } };
-    private static final String[] PORTS = { "item_input_bus_normal", "item_output_bus_normal", "fluid_input_hatch_normal",
+    private static final String[] HATCHES = { "item_input_bus_normal", "item_output_bus_normal", "fluid_input_hatch_normal",
             "fluid_output_hatch_normal", "energy_input_hatch_normal", "energy_output_hatch_normal" };
     private static ItemSolverMemoryAdmission.Request blocker;
     private static int ordinaryWork = -1;
@@ -204,8 +204,8 @@ public final class SolverOwnerLifecycleGameTests {
         private final BlockPos factoryPosition;
         private final MachineControllerBlockEntity ordinary;
         private final FactoryControllerBlockEntity factory;
-        private final MachinePortBlockEntity ordinaryInput;
-        private final MachinePortBlockEntity factoryInput;
+        private final MachineHatchBlockEntity ordinaryInput;
+        private final MachineHatchBlockEntity factoryInput;
         private final int round;
         private final Map<String, Integer> baseline;
         private Object ordinarySearch;
@@ -246,8 +246,8 @@ public final class SolverOwnerLifecycleGameTests {
                                     FactoryThreadState.Reason.NONE,
                                     0,
                                     UpgradeSnapshot.identity(0))));
-            ordinaryInput = (MachinePortBlockEntity) level.getBlockEntity(ordinaryPosition.offset(-1, 0, 1));
-            factoryInput = (MachinePortBlockEntity) level.getBlockEntity(factoryPosition.offset(-1, 0, 1));
+            ordinaryInput = (MachineHatchBlockEntity) level.getBlockEntity(ordinaryPosition.offset(-1, 0, 1));
+            factoryInput = (MachineHatchBlockEntity) level.getBlockEntity(factoryPosition.offset(-1, 0, 1));
             ordinaryInput.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
             factoryInput.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
             RecipeLifecycleEvents.register(
@@ -287,7 +287,7 @@ public final class SolverOwnerLifecycleGameTests {
             for (int index = 0; index < OFFSETS.length; index++) {
                 level.setBlockAndUpdate(
                         origin.offset(OFFSETS[index][0], OFFSETS[index][1], OFFSETS[index][2]),
-                        MachineRegistries.PORTS.get(PORTS[index]).get().defaultBlockState());
+                        MachineRegistries.HATCHES.get(HATCHES[index]).get().defaultBlockState());
             }
         }
 
@@ -583,9 +583,9 @@ public final class SolverOwnerLifecycleGameTests {
                 level.removeBlock(origin.below(), false);
                 for (var offset : OFFSETS) {
                     var position = origin.offset(offset[0], offset[1], offset[2]);
-                    if (level.getBlockEntity(position) instanceof MachinePortBlockEntity port) {
-                        for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
-                            port.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
+                    if (level.getBlockEntity(position) instanceof MachineHatchBlockEntity hatch) {
+                        for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
+                            hatch.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
                         }
                     }
                     level.removeBlock(position, false);

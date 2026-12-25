@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternRecipeDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
@@ -145,7 +145,7 @@ final class PatternNativeDeclarationProof {
                 if (item.chance() != 1 || item.minimumAmount() != item.amount() || item.ignoresComponents()) {
                     reject();
                 } else if (item.matcher().isEmpty()) {
-                    add(input(item.selector()), new NetworkPortResource.Item(item.prototype(registries)), item.amount());
+                    add(input(item.selector()), new NetworkHatchResource.Item(item.prototype(registries)), item.amount());
                 }
             }
             case ITEM_OUTPUTS -> {
@@ -157,7 +157,7 @@ final class PatternNativeDeclarationProof {
                 if (item.chance() != 1 || item.minimumAmount() != item.amount() || item.matcher().isPresent() || item.ignoreOutputCheck() || item.ignoresComponents()) {
                     reject();
                 } else {
-                    add(outputs, new NetworkPortResource.Item(item.prototype(registries)), item.amount());
+                    add(outputs, new NetworkHatchResource.Item(item.prototype(registries)), item.amount());
                 }
             }
             case FLUID_INPUTS -> {
@@ -172,7 +172,7 @@ final class PatternNativeDeclarationProof {
                     var fluid = requirement.stack();
                     add(
                             input(requirement.selector(recipe.selectors().fluidInput())),
-                            new NetworkPortResource.Fluid(fluid),
+                            new NetworkHatchResource.Fluid(fluid),
                             fluid.getAmount());
                 }
             }
@@ -186,7 +186,7 @@ final class PatternNativeDeclarationProof {
                     reject();
                 } else {
                     var fluid = requirement.stack();
-                    add(outputs, new NetworkPortResource.Fluid(fluid), fluid.getAmount());
+                    add(outputs, new NetworkHatchResource.Fluid(fluid), fluid.getAmount());
                 }
             }
             case FLUID_TICK_INPUTS -> {
@@ -201,7 +201,7 @@ final class PatternNativeDeclarationProof {
                     var fluid = requirement.stack();
                     add(
                             input(requirement.selector(recipe.selectors().fluidPerTick())),
-                            new NetworkPortResource.Fluid(fluid),
+                            new NetworkHatchResource.Fluid(fluid),
                             costs.totalFluidInput(fluid.getAmount()));
                 }
             }
@@ -214,7 +214,7 @@ final class PatternNativeDeclarationProof {
                 if (chemical.chance() != 1) {
                     reject();
                 } else {
-                    add(input(chemical.selector()), new NetworkPortResource.Chemical(chemical.chemical()), chemical.amount());
+                    add(input(chemical.selector()), new NetworkHatchResource.Chemical(chemical.chemical()), chemical.amount());
                 }
             }
             case CHEMICAL_OUTPUTS -> {
@@ -226,7 +226,7 @@ final class PatternNativeDeclarationProof {
                 if (chemical.chance() != 1 || chemical.ignoreOutputCheck()) {
                     reject();
                 } else {
-                    add(outputs, new NetworkPortResource.Chemical(chemical.chemical()), chemical.amount());
+                    add(outputs, new NetworkHatchResource.Chemical(chemical.chemical()), chemical.amount());
                 }
             }
             case CHEMICAL_TICK_INPUTS -> {
@@ -240,7 +240,7 @@ final class PatternNativeDeclarationProof {
                 } else {
                     add(
                             input(chemical.selector()),
-                            new NetworkPortResource.Chemical(chemical.chemical()),
+                            new NetworkHatchResource.Chemical(chemical.chemical()),
                             costs.totalPerTick(chemical.amount()));
                 }
             }
@@ -252,7 +252,7 @@ final class PatternNativeDeclarationProof {
         return inputs.computeIfAbsent(selector, ignored -> new HashMap<>());
     }
 
-    private void add(Map<PatternResourceKey, Long> target, NetworkPortResource resource, long amount) {
+    private void add(Map<PatternResourceKey, Long> target, NetworkHatchResource resource, long amount) {
         if (amount <= 0) {
             throw new IllegalArgumentException("Nonpositive native pattern quantity");
         }

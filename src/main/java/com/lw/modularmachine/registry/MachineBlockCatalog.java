@@ -34,10 +34,10 @@ public final class MachineBlockCatalog {
         PARALLEL_CONTROLLERS(BlockPresentation.COMPONENT),
         UPGRADE_BUSES(BlockPresentation.COMPONENT),
         CASINGS(BlockPresentation.CASING),
-        RESOURCE_PORTS(BlockPresentation.COMPONENT),
+        RESOURCE_HATCHES(BlockPresentation.COMPONENT),
         EMBER_HATCHES(BlockPresentation.CASING),
         TICKING_HATCHES(BlockPresentation.CASING),
-        NETWORK_PORTS(BlockPresentation.COMPONENT);
+        NETWORK_HATCHES(BlockPresentation.COMPONENT);
 
         final BlockPresentation presentation;
 
@@ -73,7 +73,7 @@ public final class MachineBlockCatalog {
         }
     }
 
-    void addExternalPort(Block block, ResourceLocation id) {
+    void addExternalHatch(Block block, ResourceLocation id) {
         add(block, id, BlockPresentation.COMPONENT);
     }
 

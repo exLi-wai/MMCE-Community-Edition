@@ -42,7 +42,7 @@ public record ConfigurationCardData(
         ITEM_GROUP("item_group"),
         FLUID_GROUP("fluid_group"),
         PATTERN_PROVIDER("pattern_provider"),
-        PORT_FACES("port_faces");
+        HATCH_FACES("port_faces");
 
         private final String name;
 
@@ -109,8 +109,8 @@ public record ConfigurationCardData(
         if (patternTarget.isPresent() != (kind == Kind.PATTERN_PROVIDER) || kind == Kind.PATTERN_PROVIDER && number != 0) {
             throw new IllegalArgumentException("Invalid pattern provider reference fields");
         }
-        boolean portConfiguration = kind == Kind.ITEM_GROUP || kind == Kind.FLUID_GROUP || kind == Kind.PORT_FACES;
-        if (!(version == 2 && autoIoFaces == -1 && kind != Kind.PORT_FACES || version == 3 && portConfiguration && autoIoFaces >= 0 && autoIoFaces <= 63) || kind == Kind.PORT_FACES && number != 0) {
+        boolean hatchConfiguration = kind == Kind.ITEM_GROUP || kind == Kind.FLUID_GROUP || kind == Kind.HATCH_FACES;
+        if (!(version == 2 && autoIoFaces == -1 && kind != Kind.HATCH_FACES || version == 3 && hatchConfiguration && autoIoFaces >= 0 && autoIoFaces <= 63) || kind == Kind.HATCH_FACES && number != 0) {
             throw new IllegalArgumentException("Invalid configuration card version or port faces");
         }
         if (compatibilityMachine.filter(id -> id.toString().length() > MAX_MACHINE_ID).isPresent()) {
@@ -152,7 +152,7 @@ public record ConfigurationCardData(
         return new ConfigurationCardData(2, kind, Optional.empty(), List.of(), number, Optional.empty(), -1);
     }
 
-    public static ConfigurationCardData port(Kind kind, int number, int faces) {
+    public static ConfigurationCardData hatch(Kind kind, int number, int faces) {
         return new ConfigurationCardData(3, kind, Optional.empty(), List.of(), number, Optional.empty(), faces);
     }
 

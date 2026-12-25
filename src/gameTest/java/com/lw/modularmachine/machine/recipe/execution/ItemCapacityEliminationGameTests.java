@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -143,7 +143,7 @@ public final class ItemCapacityEliminationGameTests {
 
     private record Fixture(
                            RecipeExecutionTicket ticket,
-                           MachinePortBlockEntity input,
+                           MachineHatchBlockEntity input,
                            RecipeCatalog catalog,
                            boolean shortage) {}
 
@@ -189,7 +189,7 @@ public final class ItemCapacityEliminationGameTests {
 
     private static Fixture fixture(GameTestHelper helper, boolean factory, boolean shortage) {
         var owner = RecipeResourceRegressionGameTests.build(helper, factory).owner();
-        var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
+        var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
         int slotCount = Math.max(7, input.resources().inventory().getSlots());
         var saved = new ItemStackHandler(slotCount);
         for (int slot = 0; slot < 6; slot++) {

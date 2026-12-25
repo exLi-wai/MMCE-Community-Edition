@@ -1,7 +1,7 @@
 package com.lw.modularmachine.client.controller;
 
 import com.lw.modularmachine.client.screen.controller.MachineControllerScreen;
-import com.lw.modularmachine.client.screen.port.MachineResourceScreen;
+import com.lw.modularmachine.client.screen.hatch.MachineResourceScreen;
 import com.lw.modularmachine.menu.controller.FactoryControllerMenu;
 import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
 import com.lw.modularmachine.network.machine.MachinePayloads;
@@ -12,7 +12,7 @@ import net.minecraft.client.Minecraft;
 public final class MachineControllerStatusClient {
 
     private static MachinePayloads.ControllerStatusPayload pendingController;
-    private static MachinePayloads.ResourcePortStatusPayload pendingResource;
+    private static MachinePayloads.ResourceHatchStatusPayload pendingResource;
 
     private MachineControllerStatusClient() {}
 
@@ -25,7 +25,7 @@ public final class MachineControllerStatusClient {
         }
     }
 
-    public static void receiveResource(MachinePayloads.ResourcePortStatusPayload payload) {
+    public static void receiveResource(MachinePayloads.ResourceHatchStatusPayload payload) {
         pendingResource = payload;
         var screen = Minecraft.getInstance().screen;
         if (screen instanceof MachineResourceScreen resourceScreen) {
@@ -56,7 +56,7 @@ public final class MachineControllerStatusClient {
     }
 
     public static void attach(MachineResourceScreen screen) {
-        if (pendingResource != null && pendingResource.position().equals(screen.getMenu().port().getBlockPos())) {
+        if (pendingResource != null && pendingResource.position().equals(screen.getMenu().hatch().getBlockPos())) {
             screen.getMenu().acceptStatus(pendingResource);
             pendingResource = null;
         }

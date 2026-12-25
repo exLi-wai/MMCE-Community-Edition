@@ -4,7 +4,7 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -77,9 +77,9 @@ public final class ManaLifeEssenceTickAtomicGameTests {
 
         private final GameTestHelper helper;
         private final MachineControllerBlockEntity owner;
-        private final MachinePortBlockEntity itemsIn;
-        private final MachinePortBlockEntity itemsOut;
-        private final MachinePortBlockEntity energy;
+        private final MachineHatchBlockEntity itemsIn;
+        private final MachineHatchBlockEntity itemsOut;
+        private final MachineHatchBlockEntity energy;
         private final UpgradeBusBlockEntity upgrade;
         private final RecipeBufferComponent.Host manaIn;
         private final RecipeBufferComponent.Host manaOut;
@@ -129,9 +129,9 @@ public final class ManaLifeEssenceTickAtomicGameTests {
             level.setBlockAndUpdate(origin.offset(2, -1, 1), MachineRegistries.LIFE_ESSENCE_OUTPUT.get().defaultBlockState());
             owner = (MachineControllerBlockEntity) level.getBlockEntity(origin);
             owner.bindMachine(MACHINE);
-            itemsIn = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
-            itemsOut = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
-            energy = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 1, 1));
+            itemsIn = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
+            itemsOut = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
+            energy = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(-1, 1, 1));
             upgrade = (UpgradeBusBlockEntity) level.getBlockEntity(origin.south());
             manaIn = (RecipeBufferComponent.Host) level.getBlockEntity(origin.offset(-2, 1, 1));
             manaOut = (RecipeBufferComponent.Host) level.getBlockEntity(origin.offset(2, 1, 1));
@@ -280,8 +280,8 @@ public final class ManaLifeEssenceTickAtomicGameTests {
             hatch.recipeBuffer().owner().loadWithComponents(saved, registries);
         }
 
-        private void place(BlockPos position, String port) {
-            helper.getLevel().setBlockAndUpdate(position, MachineRegistries.PORTS.get(port).get().defaultBlockState());
+        private void place(BlockPos position, String hatch) {
+            helper.getLevel().setBlockAndUpdate(position, MachineRegistries.HATCHES.get(hatch).get().defaultBlockState());
         }
     }
 }

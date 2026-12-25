@@ -4,7 +4,7 @@ import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.ResourceStartLeases;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
@@ -27,10 +27,10 @@ public final class ChemicalTransactions {
 
     private ChemicalTransactions() {}
 
-    public record InputDebit(RecipePortSnapshot port, long amount) {
+    public record InputDebit(RecipeHatchSnapshot hatch, long amount) {
 
         public InputDebit {
-            Objects.requireNonNull(port, "port");
+            Objects.requireNonNull(hatch, "port");
             if (amount <= 0) {
                 throw new IllegalArgumentException("Selected Chemical input debit must be positive");
             }
@@ -47,21 +47,21 @@ public final class ChemicalTransactions {
     public static Batch inputsSelected(List<InputDebit> debits) {
         var changes = new LinkedHashMap<Object, Change>();
         for (var debit : debits) {
-            var port = debit.port();
-            var captured = port.chemical();
-            if (port.kind() != PortKind.CHEMICAL_INPUT || captured.isEmpty()) {
+            var hatch = debit.hatch();
+            var captured = hatch.chemical();
+            if (hatch.kind() != HatchKind.CHEMICAL_INPUT || captured.isEmpty()) {
                 return null;
             }
-            var address = port.physicalIdentity();
+            var address = hatch.physicalIdentity();
             var previous = changes.get(address);
-            if (previous != null && (previous.port().revision() != port.revision() || !previous.port().chemical().equals(captured) || !previous.amount().chemical().equals(captured.chemical()))) {
+            if (previous != null && (previous.hatch().revision() != hatch.revision() || !previous.hatch().chemical().equals(captured) || !previous.amount().chemical().equals(captured.chemical()))) {
                 return null;
             }
             long reserved = Math.addExact(previous == null ? 0 : previous.amount().amount(), debit.amount());
             if (reserved > captured.amount()) {
                 return null;
             }
-            changes.put(address, new Change(port, captured.withAmount(reserved)));
+            changes.put(address, new Change(hatch, captured.withAmount(reserved)));
         }
         return new Batch(List.copyOf(changes.values()), false);
     }
@@ -69,13 +69,13 @@ public final class ChemicalTransactions {
     public static Batch outputs(RecipeExecutionTicket ticket, Map<String, ChemicalStackData> additions) {
         var changes = new ArrayList<Change>();
         var found = new HashSet<Object>();
-        for (var port : ticket.ports()) {
-            var amount = additions.get(port.partId());
+        for (var hatch : ticket.hatches()) {
+            var amount = additions.get(hatch.partId());
             if (amount != null) {
-                if (port.kind() != PortKind.CHEMICAL_OUTPUT || !found.add(port.physicalIdentity())) {
+                if (hatch.kind() != HatchKind.CHEMICAL_OUTPUT || !found.add(hatch.physicalIdentity())) {
                     throw new IllegalStateException("Invalid chemical output identity");
                 }
-                changes.add(new Change(port, amount));
+                changes.add(new Change(hatch, amount));
             }
         }
         if (changes.size() != additions.size()) {
@@ -178,9 +178,9 @@ public final class ChemicalTransactions {
         }
     }
 
-    private record Change(RecipePortSnapshot port, ChemicalStackData amount) {}
+    private record Change(RecipeHatchSnapshot hatch, ChemicalStackData amount) {}
 
-    public static final class Batch implements PreparedRecipeResource.PortBatch {
+    public static final class Batch implements PreparedRecipeResource.HatchBatch {
 
         private final List<Change> changes;
         private final boolean output;
@@ -196,36 +196,36 @@ public final class ChemicalTransactions {
         @Override
         public void addPatterns(PatternInputTransaction patterns) {
             for (var change : changes) {
-                if (change.port().patternInput()) {
+                if (change.hatch().patternInput()) {
                     if (output) {
                         throw new IllegalStateException("Pattern caches are not production outputs");
                     }
-                    patterns.consumeChemical(change.port(), change.amount());
+                    patterns.consumeChemical(change.hatch(), change.amount());
                 }
             }
         }
 
         @Override
-        public void reservePorts() {
+        public void reserveHatches() {
             for (var change : changes) {
-                var port = change.port();
-                if (port.patternInput()) {
+                var hatch = change.hatch();
+                if (hatch.patternInput()) {
                     continue;
                 }
-                var resources = port.resources();
-                if (resources.kind() != (output ? PortKind.CHEMICAL_OUTPUT : PortKind.CHEMICAL_INPUT)) {
+                var resources = hatch.resources();
+                if (resources.kind() != (output ? HatchKind.CHEMICAL_OUTPUT : HatchKind.CHEMICAL_INPUT)) {
                     throw new IllegalStateException("Stale chemical port role");
                 }
-                var lease = resources.chemicals().acquire(port.revision(), port.tankIndex());
+                var lease = resources.chemicals().acquire(hatch.revision(), hatch.tankIndex());
                 leases.add(chemicals.enlist(lease, ResourceStartLeases.ChemicalStartLease::resolve));
             }
         }
 
         @Override
-        public void writePorts() {
+        public void writeHatches() {
             int index = 0;
             for (var change : changes) {
-                if (change.port().patternInput()) {
+                if (change.hatch().patternInput()) {
                     continue;
                 }
                 var lease = leases.get(index++);

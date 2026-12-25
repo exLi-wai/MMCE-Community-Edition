@@ -10,7 +10,7 @@ import com.lw.modularmachine.client.ui.UiLayer;
 import com.lw.modularmachine.client.ui.UiRenderContext;
 import com.lw.modularmachine.client.ui.UiRoot;
 import com.lw.modularmachine.menu.module.UiBindingSource;
-import com.lw.modularmachine.menu.network.NetworkPortMenu;
+import com.lw.modularmachine.menu.network.NetworkHatchMenu;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
 
 import net.minecraft.client.gui.navigation.ScreenRectangle;
@@ -24,14 +24,14 @@ import java.util.function.BiPredicate;
 /** Virtual rows never enter the menu slot list. Viewer targets and local input use the same 16px cells. */
 final class NetworkResourceGrid extends UiElement {
 
-    private final NetworkPortMenu menu;
+    private final NetworkHatchMenu menu;
     private final SlotGrid grid;
     private final int count;
     private final boolean frames;
     private final GuiTextures.NineSlice style;
     private final BiPredicate<Integer, UiEvent> edit;
 
-    NetworkResourceGrid(ContainerUiAssembler ui, String id, UiBounds fallback, NetworkPortMenu menu, int count, BiPredicate<Integer, UiEvent> edit) {
+    NetworkResourceGrid(ContainerUiAssembler ui, String id, UiBounds fallback, NetworkHatchMenu menu, int count, BiPredicate<Integer, UiEvent> edit) {
         super(ui.rule(id).layerOr(UiLayer.BEHIND_SLOTS), ui.reserve(id, fallback));
         this.menu = menu;
         this.count = count;
@@ -81,7 +81,7 @@ final class NetworkResourceGrid extends UiElement {
             int x = cell.left(), y = cell.top();
             if (frames) {
                 if (style == null) {
-                    NetworkPortAmountWidgets.slotBackground(context.graphics(), x - 1, y - 1);
+                    NetworkHatchAmountWidgets.slotBackground(context.graphics(), x - 1, y - 1);
                 } else {
                     GuiTextures.blitNineSlice(context.graphics(), style, x - 1, y - 1, 18, 18);
                 }

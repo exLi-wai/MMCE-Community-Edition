@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.structure.CompiledStructure;
@@ -59,11 +59,11 @@ public class FrozenRecipeRunTest {
         return requirement;
     }
 
-    static void addPort(CompoundTag source, PortKind kind) {
-        var port = new CompoundTag();
-        port.putString("id", kind.name().toLowerCase(Locale.ROOT));
-        port.putString("kind", kind.name());
-        source.getList("ports", Tag.TAG_COMPOUND).add(port);
+    static void addHatch(CompoundTag source, HatchKind kind) {
+        var hatch = new CompoundTag();
+        hatch.putString("id", kind.name().toLowerCase(Locale.ROOT));
+        hatch.putString("kind", kind.name());
+        source.getList("ports", Tag.TAG_COMPOUND).add(hatch);
     }
 
     /** Shared persisted-run fixture for recipe and factory codec tests. */
@@ -91,16 +91,16 @@ public class FrozenRecipeRunTest {
         run.putLong("last_progress_tick", -1);
         run.putLong("random_seed", 0);
         run.put("definition", definition);
-        var ports = new ListTag();
+        var hatches = new ListTag();
         var in = new CompoundTag();
         in.putString("id", "in");
         in.putString("kind", "ITEM_INPUT");
-        ports.add(in);
+        hatches.add(in);
         var out = new CompoundTag();
         out.putString("id", "out");
         out.putString("kind", "ITEM_OUTPUT");
-        ports.add(out);
-        run.put("ports", ports);
+        hatches.add(out);
+        run.put("ports", hatches);
         return run;
     }
 
@@ -114,14 +114,14 @@ public class FrozenRecipeRunTest {
     }
 
     @Test
-    void explicitEmptyNativeMapRemainsDistinctFromNativePortLayouts() {
+    void explicitEmptyNativeMapRemainsDistinctFromNativeHatchLayouts() {
         var source = valid();
         source.put("ports", new ListTag());
         source.getCompound("definition").put("outputs", new ListTag());
         // Real external-only declarations and save/restore use the installed
         // descriptor registry in GameTest; this JVM checks detached routing only.
         var bindings = new FrozenRecipeBindings(source);
-        assertTrue(bindings.logicalPorts().isEmpty());
+        assertTrue(bindings.logicalHatches().isEmpty());
         assertTrue(bindings.sameLayout(new FrozenRecipeBindings(source.copy())));
         assertFalse(bindings.sameLayout(new FrozenRecipeBindings(valid())));
         var adapters = new StateOrientationAdapters.RegistrySnapshot(Map.of());
@@ -152,7 +152,7 @@ public class FrozenRecipeRunTest {
     }
 
     @Test
-    void missingWronglyTypedOrNonCompoundPortMapsRemainInvalid() {
+    void missingWronglyTypedOrNonCompoundHatchMapsRemainInvalid() {
         var source = valid();
         source.getCompound("definition").put("outputs", new ListTag());
         source.remove("ports");
@@ -166,7 +166,7 @@ public class FrozenRecipeRunTest {
     }
 
     @Test
-    void compiledBindingsMatchByIdAndRejectReboundOrMissingPorts() {
+    void compiledBindingsMatchByIdAndRejectReboundOrMissingHatches() {
         var definition = MachineDefinitionParser.parse(ResourceLocation.parse("mmcece:test"), JsonParser.parseString("""
                 {"parts":[
                   {"part_id":"out","offset":[1,0,0],"block":"item_output"},
@@ -180,7 +180,7 @@ public class FrozenRecipeRunTest {
         assertFalse(FrozenRecipeRun.read(rebound).matchesBindings(pattern));
 
         var extra = valid();
-        addPort(extra, PortKind.FLUID_OUTPUT);
+        addHatch(extra, HatchKind.FLUID_OUTPUT);
         assertFalse(FrozenRecipeRun.read(extra).matchesBindings(pattern));
     }
 
@@ -190,7 +190,7 @@ public class FrozenRecipeRunTest {
         source.putInt("schema", 5);
         source.putLong("last_progress_tick", 40);
         source.getCompound("definition").putLong("energy_per_tick", 128);
-        addPort(source, PortKind.ENERGY_INPUT);
+        addHatch(source, HatchKind.ENERGY_INPUT);
         var run = FrozenRecipeRun.read(source);
         var restored = FrozenRecipeRun.read(run.save());
         assertEquals(128, restored.energyPerTick());
@@ -225,7 +225,7 @@ public class FrozenRecipeRunTest {
         definition.put("fluid_per_tick", new CompoundTag());
         definition.getCompound("fluid_per_tick").putString("id", "minecraft:water");
         definition.getCompound("fluid_per_tick").putInt("amount", 125);
-        addPort(source, PortKind.FLUID_INPUT);
+        addHatch(source, HatchKind.FLUID_INPUT);
         var restored = FrozenRecipeRun.read(FrozenRecipeRun.read(source).save());
         var fee = restored.definition().getCompound("fluid_per_tick");
         assertEquals("minecraft:water", fee.getString("id"));
@@ -253,7 +253,7 @@ public class FrozenRecipeRunTest {
         var fluids = new ListTag();
         fluids.add(fluid);
         source.getCompound("definition").put("fluid_outputs", fluids);
-        addPort(source, PortKind.FLUID_OUTPUT);
+        addHatch(source, HatchKind.FLUID_OUTPUT);
         source.putInt("progress", 19);
         var pending = FrozenRecipeRun.read(source).advanced(41).finished();
         var saved = pending.save();
@@ -437,7 +437,7 @@ public class FrozenRecipeRunTest {
         var fluids = new ListTag();
         fluids.add(fluid);
         definition.put("fluid_outputs", fluids);
-        addPort(source, PortKind.FLUID_OUTPUT);
+        addHatch(source, HatchKind.FLUID_OUTPUT);
         var chemical = new CompoundTag();
         chemical.putString("chemical", "mekanism:oxygen");
         chemical.putLong("amount", 1);
@@ -446,7 +446,7 @@ public class FrozenRecipeRunTest {
         var chemicals = new CompoundTag();
         chemicals.put("outputs", outputs);
         definition.put("chemicals", chemicals);
-        addPort(source, PortKind.CHEMICAL_OUTPUT);
+        addHatch(source, HatchKind.CHEMICAL_OUTPUT);
         var trigger = new CompoundTag();
         trigger.putString("resource", "item");
         trigger.putString("io", "output");
@@ -523,7 +523,7 @@ public class FrozenRecipeRunTest {
         assertThrows(IllegalArgumentException.class, () -> FrozenRecipeRun.read(uuid));
         var requirement = valid();
         requirement.getCompound("definition").putLong("energy_per_tick", 1);
-        addPort(requirement, PortKind.ENERGY_INPUT);
+        addHatch(requirement, HatchKind.ENERGY_INPUT);
         assertEquals(1L, FrozenRecipeRun.read(requirement).save().getCompound("definition").getLong("energy_per_tick"));
     }
 
@@ -536,13 +536,13 @@ public class FrozenRecipeRunTest {
     }
 
     @Test
-    void rejectsDuplicateOrMissingLogicalPorts() {
+    void rejectsDuplicateOrMissingLogicalHatches() {
         var duplicate = valid();
         duplicate.getList("ports", Tag.TAG_COMPOUND).add(duplicate.getList("ports", Tag.TAG_COMPOUND).get(0).copy());
         assertThrows(IllegalArgumentException.class, () -> FrozenRecipeRun.read(duplicate));
         var missing = valid();
         missing.remove("ports");
         assertThrows(IllegalArgumentException.class, () -> FrozenRecipeRun.read(missing));
-        assertEquals(PortKind.ITEM_INPUT, FrozenRecipeRun.read(valid()).logicalPorts().get("in"));
+        assertEquals(HatchKind.ITEM_INPUT, FrozenRecipeRun.read(valid()).logicalHatches().get("in"));
     }
 }

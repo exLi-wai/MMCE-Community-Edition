@@ -97,7 +97,7 @@ class TickInputAllocationTest {
             finish(plan, 1);
             assertEquals(TickInputAllocation.Status.READY, plan.status());
             assertWitness(plan.debits(), sources, demands);
-            assertTrue(plan.debits().stream().allMatch(debit -> debit.port() == 2));
+            assertTrue(plan.debits().stream().allMatch(debit -> debit.hatch() == 2));
         }
     }
 
@@ -200,8 +200,8 @@ class TickInputAllocationTest {
         for (var debit : debits) {
             assertTrue(debit.source() >= 0 && debit.source() < sources.size());
             var source = sources.get(debit.source());
-            assertTrue(debit.port() >= 0 && debit.port() < source.size());
-            var supply = source.get(debit.port());
+            assertTrue(debit.hatch() >= 0 && debit.hatch() < source.size());
+            var supply = source.get(debit.hatch());
             assertTrue(debit.amount() > 0);
             long reserved = physicalTotals.merge(supply.address(), debit.amount(), Math::addExact);
             assertTrue(reserved <= supply.amount(), "Aliased views exceeded their common physical capacity");

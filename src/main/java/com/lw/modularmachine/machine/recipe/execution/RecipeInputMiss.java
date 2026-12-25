@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.controller.script.ControllerScriptState.Stamp;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -40,22 +40,22 @@ public final class RecipeInputMiss {
     private final long structureRevision;
     private final Stamp scriptStamp;
     private final long configurationRevision;
-    private final List<RecipePortSnapshot> inputs = new LinkedList<>();
+    private final List<RecipeHatchSnapshot> inputs = new LinkedList<>();
     private final List<RecipeTicketProof.GroupStamp> groups;
 
     private record ChannelAddress(BlockPos position, String channelId) {
 
-        ChannelAddress(ResourcePortComponent port) {
-            this(port.host().getBlockPos(), port.id());
+        ChannelAddress(ResourceHatchComponent hatch) {
+            this(hatch.host().getBlockPos(), hatch.id());
         }
     }
 
-    private final Map<String, RecipePortSnapshot> inputById = new HashMap<>();
+    private final Map<String, RecipeHatchSnapshot> inputById = new HashMap<>();
     private final Map<ChannelAddress, RecipeTicketProof.GroupStamp> inputChannels = new HashMap<>();
     private long nextCheck = Long.MIN_VALUE;
     private boolean scanning;
-    private Iterator<RecipePortSnapshot> remainingInputs;
-    private RecipePortSnapshot currentInput;
+    private Iterator<RecipeHatchSnapshot> remainingInputs;
+    private RecipeHatchSnapshot currentInput;
     private int slotIndex;
     private int groupIndex;
 
@@ -75,30 +75,30 @@ public final class RecipeInputMiss {
         if (!(proof.owner instanceof FactoryControllerBlockEntity factory) || threadId == null || proof.patternSources != null && proof.patternSources.hasGateways() || !PatternProductionService.hasObservedNoGateways(factory)) {
             return null;
         }
-        return new Capture(new RecipeInputMiss(factory, threadId, catalog, proof), proof.ports);
+        return new Capture(new RecipeInputMiss(factory, threadId, catalog, proof), proof.hatches);
     }
 
     public static final class Capture {
 
         private final RecipeInputMiss miss;
-        private final List<RecipePortSnapshot> ports;
-        private int portIndex;
+        private final List<RecipeHatchSnapshot> hatches;
+        private int hatchIndex;
         private int groupIndex;
 
-        private Capture(RecipeInputMiss miss, List<RecipePortSnapshot> ports) {
+        private Capture(RecipeInputMiss miss, List<RecipeHatchSnapshot> hatches) {
             this.miss = miss;
-            this.ports = ports;
+            this.hatches = hatches;
         }
 
         public int advance(int budget, long deadline) {
             int used = 0;
             while (used < budget && (deadline == Long.MAX_VALUE || System.nanoTime() - deadline < 0)) {
-                if (portIndex < ports.size()) {
-                    var port = ports.get(portIndex++);
-                    if (port.kind() == PortKind.ITEM_INPUT || port.kind() == PortKind.FLUID_INPUT) {
-                        miss.inputs.add(port);
+                if (hatchIndex < hatches.size()) {
+                    var hatch = hatches.get(hatchIndex++);
+                    if (hatch.kind() == HatchKind.ITEM_INPUT || hatch.kind() == HatchKind.FLUID_INPUT) {
+                        miss.inputs.add(hatch);
                         // All tanks of one logical channel share a revision. Keep every tank for content scans.
-                        miss.inputById.putIfAbsent(port.logicalPartId(), port);
+                        miss.inputById.putIfAbsent(hatch.logicalPartId(), hatch);
                     }
                 } else if (groupIndex < miss.groups.size()) {
                     var group = miss.groups.get(groupIndex++);
@@ -114,20 +114,20 @@ public final class RecipeInputMiss {
         }
 
         public RecipeInputMiss result() {
-            return portIndex == ports.size() && groupIndex == miss.groups.size() ? miss : null;
+            return hatchIndex == hatches.size() && groupIndex == miss.groups.size() ? miss : null;
         }
     }
 
-    public boolean portChanged(ResourcePortComponent port) {
-        var group = inputChannels.get(new ChannelAddress(port));
+    public boolean hatchChanged(ResourceHatchComponent hatch) {
+        var group = inputChannels.get(new ChannelAddress(hatch));
         if (group == null) {
             return false;
         }
-        if (group.resources() != port || group.revision() != port.configuration().groupRevision()) {
+        if (group.resources() != hatch || group.revision() != hatch.configuration().groupRevision()) {
             return true;
         }
         var input = inputById.get(group.part());
-        return input != null && (input.revision() != port.resourceRevision() || input.inputGroup() != port.configuration().inputGroup());
+        return input != null && (input.revision() != hatch.resourceRevision() || input.inputGroup() != hatch.configuration().inputGroup());
     }
 
     public long nextCheck() {
@@ -157,7 +157,7 @@ public final class RecipeInputMiss {
                 if (currentInput == null) {
                     currentInput = remainingInputs.next();
                 }
-                if (currentInput.kind() == PortKind.ITEM_INPUT) {
+                if (currentInput.kind() == HatchKind.ITEM_INPUT) {
                     if (!currentInput.itemInputSlotCurrent(level, slotIndex)) {
                         return Status.STALE;
                     }

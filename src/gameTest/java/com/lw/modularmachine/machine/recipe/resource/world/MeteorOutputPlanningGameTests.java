@@ -164,12 +164,12 @@ public final class MeteorOutputPlanningGameTests {
         var positions = source.indexedComponentCandidates(MachineRegistries.METEOR_OUTPUT.get());
         var first = positions.next().orElseThrow();
         var second = positions.next().orElseThrow();
-        var firstPort = (MeteorPort) helper.getLevel().getBlockEntity(first);
-        helper.assertTrue(firstPort.available(CATALYST), "The column fixture must start with a ready physical hatch");
+        var firstHatch = (MeteorHatch) helper.getLevel().getBlockEntity(first);
+        helper.assertTrue(firstHatch.available(CATALYST), "The column fixture must start with a ready physical hatch");
         helper.getLevel().setBlockAndUpdate(first.above(2), Blocks.STONE.defaultBlockState());
         helper.getLevel().setBlockAndUpdate(first.above(4), Blocks.STONE.defaultBlockState());
-        helper.assertTrue(!firstPort.available(CATALYST), "Both fixture obstructions must block the actual target column");
-        var reserved = ((MeteorPort) helper.getLevel().getBlockEntity(second)).acquire(CATALYST);
+        helper.assertTrue(!firstHatch.available(CATALYST), "Both fixture obstructions must block the actual target column");
+        var reserved = ((MeteorHatch) helper.getLevel().getBlockEntity(second)).acquire(CATALYST);
         var planning = MeteorExecution.plan(source, List.of(new Launch(CATALYST, 1)));
         try {
             helper.assertTrue(
@@ -178,7 +178,7 @@ public final class MeteorOutputPlanningGameTests {
             helper.getLevel().setBlockAndUpdate(first.above(4), Blocks.AIR.defaultBlockState());
             helper.getLevel().setBlockAndUpdate(first.above(2), Blocks.AIR.defaultBlockState());
             helper.assertTrue(
-                    firstPort.available(CATALYST),
+                    firstHatch.available(CATALYST),
                     "The visited physical hatch must be ready after clearing its target column");
             Scenario.finish(helper, planning, fixture);
             var participant = planning.prepared(source);

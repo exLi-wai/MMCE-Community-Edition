@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.search;
 
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
@@ -23,7 +23,7 @@ public final class RecipeSelectionProof {
     private record Exclusion(RecipeSearchFailureLedger quantities, int rankLimit) {}
 
     /**
-     * Ordinary ports are shared by all delivery and independent views of this
+     * Ordinary hatches are shared by all delivery and independent views of this
      * capture and input group.
      */
     private static final class PhysicalGroup {
@@ -99,7 +99,7 @@ public final class RecipeSelectionProof {
         if (parallel) {
             group.tankCandidates.set(rankLimit);
             // Only the winning view can enlarge the selected batch. Other views
-            // sharing this group's physical ports have independent quantity proofs.
+            // sharing this group's physical hatches have independent quantity proofs.
             if (ticket.patternSource() == null && index.exactParallelDemand(rankLimit)) {
                 group.exactParallel = exclusion;
             } else {
@@ -162,21 +162,21 @@ public final class RecipeSelectionProof {
             return exact(group.ticket);
         }
         var gains = new Object2LongOpenHashMap<ItemResourceKey>();
-        for (var port : group.ticket.ports()) {
+        for (var hatch : group.ticket.hatches()) {
             // The discovery fence checks the independent stores and all shares once,
             // including shares that did not own an eligible group in this pass.
-            if (port.patternInput()) {
+            if (hatch.patternInput()) {
                 continue;
             }
-            if (port.kind() == PortKind.ITEM_OUTPUT && !group.checkOutputs) {
+            if (hatch.kind() == HatchKind.ITEM_OUTPUT && !group.checkOutputs) {
                 // Output space cannot revive an absent or quantity-blocked input.
                 // The selected plan always revalidates its own output reservation.
                 continue;
             }
-            if (port.kind() != PortKind.ITEM_INPUT && port.kind() != PortKind.ITEM_OUTPUT && !catalog.usesTank(group.tankCandidates, port.kind(), port.selector())) {
+            if (hatch.kind() != HatchKind.ITEM_INPUT && hatch.kind() != HatchKind.ITEM_OUTPUT && !catalog.usesTank(group.tankCandidates, hatch.kind(), hatch.selector())) {
                 continue;
             }
-            if (!port.selectionCurrent(catalog.recipes().outputKeys(), (key, amount) -> gains.addTo(key, amount))) {
+            if (!hatch.selectionCurrent(catalog.recipes().outputKeys(), (key, amount) -> gains.addTo(key, amount))) {
                 return false;
             }
         }

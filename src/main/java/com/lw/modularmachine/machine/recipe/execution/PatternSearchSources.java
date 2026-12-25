@@ -25,7 +25,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Main-thread discovery for one search. No virtual ports or matcher state are
+ * Main-thread discovery for one search. No virtual hatches or matcher state are
  * created here. A slot cursor holds the published ledger generation it started
  * with, never a live iterator over mutable receipts.
  */

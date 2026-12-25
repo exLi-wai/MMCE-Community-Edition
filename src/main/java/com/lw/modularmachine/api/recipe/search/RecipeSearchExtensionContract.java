@@ -117,14 +117,14 @@ public record RecipeSearchExtensionContract(
             return false;
         }
         if (necessaryConditions.stream().anyMatch(
-                condition -> !(condition instanceof ResourcePresence itemPresence && itemPresence.resource() == ResourceType.ITEM) && !(condition instanceof ResourcePresence fluidPresence && fluidPresence.resource() == ResourceType.FLUID) && !(condition instanceof ResourcePresence chemicalPresence && chemicalPresence.resource() == ResourceType.CHEMICAL) && !(condition instanceof ItemMatcherLanguage) && !(condition instanceof FluidIdentityLanguage) && !(condition instanceof ChemicalIdentityLanguage) && !(condition instanceof EnergyPortLanguage))) {
+                condition -> !(condition instanceof ResourcePresence itemPresence && itemPresence.resource() == ResourceType.ITEM) && !(condition instanceof ResourcePresence fluidPresence && fluidPresence.resource() == ResourceType.FLUID) && !(condition instanceof ResourcePresence chemicalPresence && chemicalPresence.resource() == ResourceType.CHEMICAL) && !(condition instanceof ItemMatcherLanguage) && !(condition instanceof FluidIdentityLanguage) && !(condition instanceof ChemicalIdentityLanguage) && !(condition instanceof EnergyHatchLanguage))) {
             return false;
         }
         var language = necessaryConditions.stream().filter(ItemMatcherLanguage.class::isInstance)
                 .map(ItemMatcherLanguage.class::cast).findFirst().orElse(null);
         boolean hasFluidLanguage = necessaryConditions.stream().anyMatch(FluidIdentityLanguage.class::isInstance);
         boolean hasChemicalLanguage = necessaryConditions.stream().anyMatch(ChemicalIdentityLanguage.class::isInstance);
-        boolean hasEnergyLanguage = necessaryConditions.stream().anyMatch(EnergyPortLanguage.class::isInstance);
+        boolean hasEnergyLanguage = necessaryConditions.stream().anyMatch(EnergyHatchLanguage.class::isInstance);
         boolean itemPresence = declaresPresence(ResourceType.ITEM);
         boolean fluidPresence = declaresPresence(ResourceType.FLUID);
         boolean chemicalPresence = declaresPresence(ResourceType.CHEMICAL);
@@ -200,7 +200,7 @@ public record RecipeSearchExtensionContract(
 
     /** A data-only necessary condition understood by the core compiler. */
     public sealed interface RequiredCondition permits ResourcePresence, ItemMatcher, ItemMatcherLanguage,
-                                              FluidIdentityLanguage, ChemicalIdentityLanguage, EnergyPortLanguage {
+                                              FluidIdentityLanguage, ChemicalIdentityLanguage, EnergyHatchLanguage {
 
         Codec<RequiredCondition> CODEC = Codec.STRING.dispatch("kind", RequiredCondition::kind, RequiredCondition::codec);
 
@@ -215,7 +215,7 @@ public record RecipeSearchExtensionContract(
                 case "item_matcher_language" -> ItemMatcherLanguage.CODEC;
                 case "fluid_identity_language" -> FluidIdentityLanguage.CODEC;
                 case "chemical_identity_language" -> ChemicalIdentityLanguage.CODEC;
-                case "energy_port_language" -> EnergyPortLanguage.CODEC;
+                case "energy_port_language" -> EnergyHatchLanguage.CODEC;
                 default -> throw new IllegalArgumentException("Unknown recipe search condition: " + kind);
             };
         }
@@ -333,12 +333,12 @@ public record RecipeSearchExtensionContract(
     }
 
     /**
-     * Declares only input/output energy port identities, independent of all FE
+     * Declares only input/output energy hatch identities, independent of all FE
      * quantities.
      */
-    public record EnergyPortLanguage() implements RequiredCondition {
+    public record EnergyHatchLanguage() implements RequiredCondition {
 
-        private static final MapCodec<EnergyPortLanguage> CODEC = Codec.unit(EnergyPortLanguage::new)
+        private static final MapCodec<EnergyHatchLanguage> CODEC = Codec.unit(EnergyHatchLanguage::new)
                 .fieldOf("energy_port");
 
         @Override

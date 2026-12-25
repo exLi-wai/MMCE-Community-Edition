@@ -6,15 +6,15 @@ import com.lw.modularmachine.api.recipe.RecipeSelectors;
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.ModifierSequence;
 import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeItemPreparation;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
-import com.lw.modularmachine.machine.recipe.routing.RecipePortKinds;
-import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
+import com.lw.modularmachine.machine.recipe.routing.RecipeHatchKinds;
+import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputQuery;
 import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery;
 import com.lw.modularmachine.machine.recipe.search.index.item.ItemMatcherBinding;
@@ -48,7 +48,7 @@ import java.util.stream.Collectors;
  */
 public final class RecipeCatalog {
 
-    private static final int DIAGNOSTIC_PORT_SLICE = 32;
+    private static final int DIAGNOSTIC_HATCH_SLICE = 32;
     private final ResourceLocation machineId;
     private final CompiledRecipeSet<ItemResourceKey> recipes;
     private final Map<String, List<FluidRequirement>> fluidInputs;
@@ -66,13 +66,13 @@ public final class RecipeCatalog {
     private final PatternOutputIndex patternOutputs;
     private final Set<String> callbackRecipes;
     private final BitSet eagerPreparation = new BitSet();
-    private final Map<RequiredPort, BitSet> tankRanks = new HashMap<>();
-    private final BitSet unknownPorts = new BitSet();
+    private final Map<RequiredHatch, BitSet> tankRanks = new HashMap<>();
+    private final BitSet unknownHatches = new BitSet();
     private final RecipeBooleanNecessaryConditions booleanConditions;
     private final RecipeSearchResourceRegistry.Suite resourceSearches;
     private final RecipeSearchExtensionRegistry.Suite searchExtensions;
-    private final Map<String, Set<RecipeResourceRequirements.RequiredPort>> extensionPortRequirements;
-    private final Set<RecipeResourceRequirements.RequiredPort> requiredPorts;
+    private final Map<String, Set<RecipeResourceRequirements.RequiredHatch>> extensionHatchRequirements;
+    private final Set<RecipeResourceRequirements.RequiredHatch> requiredHatches;
 
     record SearchEntry(ResourceLocation id, boolean transformsInputs, CompiledRecipeSet.Entry<ItemResourceKey> inputs) {}
 
@@ -141,7 +141,7 @@ public final class RecipeCatalog {
         this.contextRules = ModifierSequence.freeze(contextRules);
         this.selectors = Map.copyOf(selectors);
         var extensionCompilation = RecipeSearchExtensionRegistry.compile(recipes, this.definitions);
-        extensionPortRequirements = extensionCompilation.providerPorts();
+        extensionHatchRequirements = extensionCompilation.providerHatches();
         booleanConditions = new RecipeBooleanNecessaryConditions(extensionCompilation.bindings());
         var necessaryBindings = compileNecessaryBindings(
                 extensionCompilation,
@@ -151,7 +151,7 @@ public final class RecipeCatalog {
         energySearchBindings = necessaryBindings.energyBindings();
         itemIndex = ItemRecipeIndex
                 .withBoundClauses(recipes, necessaryBindings.itemBindings(), conditionLeaves(ResourceType.ITEM));
-        var ports = new HashSet<RecipeResourceRequirements.RequiredPort>();
+        var hatches = new HashSet<RecipeResourceRequirements.RequiredHatch>();
         var planningEntries = new HashMap<String, SearchEntry>();
         searchExtensions = extensionCompilation.bindIndex(itemIndex);
         var transformedRanks = searchExtensions.transformedRanks();
@@ -159,11 +159,11 @@ public final class RecipeCatalog {
             var entry = recipes.entries().get(rank);
             var definition = this.definitions.get(entry.recipe.id());
             indexTanks(rank, definition);
-            for (var port : extensionPortRequirements.getOrDefault(entry.recipe.id(), Set.of())) {
-                indexTank(rank, port);
+            for (var hatch : extensionHatchRequirements.getOrDefault(entry.recipe.id(), Set.of())) {
+                indexTank(rank, hatch);
             }
             if (definition != null) {
-                ports.addAll(definition.requiredPorts());
+                hatches.addAll(definition.requiredHatches());
             }
             var candidate = RecipeItemPreparation.inputCandidate(entry.recipe, definition);
             boolean transforms = transformedRanks.get(rank);
@@ -175,8 +175,8 @@ public final class RecipeCatalog {
                             candidate == entry.recipe ? entry : CompiledRecipeSet.compileCandidate(candidate)));
         }
         searchEntries = Map.copyOf(planningEntries);
-        extensionPortRequirements.values().forEach(ports::addAll);
-        requiredPorts = Set.copyOf(ports);
+        extensionHatchRequirements.values().forEach(hatches::addAll);
+        requiredHatches = Set.copyOf(hatches);
         resourceSearches = RecipeSearchResourceRegistry.compile(this);
         patternOutputs = registries == null || hasExternalSearchStrategies() ? null : new PatternOutputIndex(recipes, this.definitions, registries);
         startupItems = hasExternalSearchStrategies() ? null : StartupItemIndex
@@ -214,13 +214,13 @@ public final class RecipeCatalog {
         callbackRecipes = prepared.callbackRecipes;
         eagerPreparation.or(prepared.eagerPreparation);
         tankRanks.putAll(prepared.tankRanks);
-        unknownPorts.or(prepared.unknownPorts);
+        unknownHatches.or(prepared.unknownHatches);
         booleanConditions = prepared.booleanConditions;
         resourceSearches = prepared.resourceSearches;
         searchExtensions = prepared.searchExtensions;
-        extensionPortRequirements = prepared.extensionPortRequirements;
+        extensionHatchRequirements = prepared.extensionHatchRequirements;
         searchEntries = prepared.searchEntries;
-        requiredPorts = prepared.requiredPorts;
+        requiredHatches = prepared.requiredHatches;
     }
 
     private static Map<String, List<FluidRequirement>> fluidRows(Map<String, List<FluidStack>> stacks) {
@@ -305,39 +305,39 @@ public final class RecipeCatalog {
         return searchExtensions.hasTransformedInputs();
     }
 
-    private void indexTank(int rank, RequiredPort port) {
-        if (port.kind().resource() == ResourceType.FLUID || port.kind().resource() == ResourceType.CHEMICAL) {
-            tankRanks.computeIfAbsent(port, ignored -> new BitSet()).set(rank);
+    private void indexTank(int rank, RequiredHatch hatch) {
+        if (hatch.kind().resource() == ResourceType.FLUID || hatch.kind().resource() == ResourceType.CHEMICAL) {
+            tankRanks.computeIfAbsent(hatch, ignored -> new BitSet()).set(rank);
         }
     }
 
     private void indexTanks(int rank, MachineRecipe definition) {
         if (definition == null) {
-            unknownPorts.set(rank);
+            unknownHatches.set(rank);
             return;
         }
-        for (var port : definition.requiredPorts()) {
-            indexTank(rank, port);
+        for (var hatch : definition.requiredHatches()) {
+            indexTank(rank, hatch);
         }
-        // Optional catalysts can change the prepared recipe without requiring a port.
+        // Optional catalysts can change the prepared recipe without requiring a hatch.
         for (var group : definition.ingredientArrays().inputs()) {
             if (group.optional()) {
-                indexTank(rank, new RequiredPort(RecipePortKinds.ingredientInput(group.resource()), group.selector()));
+                indexTank(rank, new RequiredHatch(RecipeHatchKinds.ingredientInput(group.resource()), group.selector()));
             }
         }
     }
 
-    boolean usesTank(BitSet candidates, PortKind kind, String selector) {
-        var ranks = tankRanks.get(new RequiredPort(kind, selector));
-        return unknownPorts.intersects(candidates) || ranks != null && ranks.intersects(candidates);
+    boolean usesTank(BitSet candidates, HatchKind kind, String selector) {
+        var ranks = tankRanks.get(new RequiredHatch(kind, selector));
+        return unknownHatches.intersects(candidates) || ranks != null && ranks.intersects(candidates);
     }
 
     int firstFluidInput(BitSet candidates, String selector) {
-        var ranks = tankRanks.get(new RequiredPort(PortKind.FLUID_INPUT, selector));
-        if (ranks == null && unknownPorts.isEmpty()) {
+        var ranks = tankRanks.get(new RequiredHatch(HatchKind.FLUID_INPUT, selector));
+        if (ranks == null && unknownHatches.isEmpty()) {
             return Integer.MAX_VALUE;
         }
-        var eligible = (BitSet) unknownPorts.clone();
+        var eligible = (BitSet) unknownHatches.clone();
         if (ranks != null) {
             eligible.or(ranks);
         }
@@ -393,21 +393,21 @@ public final class RecipeCatalog {
     }
 
     boolean hasProviderConditions(String recipeId) {
-        return extensionPortRequirements.containsKey(recipeId);
+        return extensionHatchRequirements.containsKey(recipeId);
     }
 
     boolean allDiagnosticRolesPresent(RecipeResourceRequirements roles, CandidateFilter filter) {
         if (filter.allowedIds != null && filter.allowedIds.size() == 1) {
             var recipeId = filter.allowedIds.iterator().next();
-            var required = new HashSet<>(extensionPortRequirements.getOrDefault(recipeId, Set.of()));
+            var required = new HashSet<>(extensionHatchRequirements.getOrDefault(recipeId, Set.of()));
             var definition = definitions.get(recipeId);
             if (definition != null) {
-                required.addAll(definition.requiredPorts());
+                required.addAll(definition.requiredHatches());
             }
-            return required.size() <= DIAGNOSTIC_PORT_SLICE && roles.containsAll(required);
+            return required.size() <= DIAGNOSTIC_HATCH_SLICE && roles.containsAll(required);
         }
         // Large selector sets keep the normal resumable diagnostic pass.
-        return requiredPorts.size() <= DIAGNOSTIC_PORT_SLICE && roles.containsAll(requiredPorts);
+        return requiredHatches.size() <= DIAGNOSTIC_HATCH_SLICE && roles.containsAll(requiredHatches);
     }
 
     /**
@@ -563,13 +563,13 @@ public final class RecipeCatalog {
     }
 
     RecipeExecutionTicket ticketForRecipe(RecipeExecutionTicket ticket, RecipeCandidate<ItemResourceKey> candidate, MachineRecipe definition) {
-        // An extension may inspect any physical port, including undeclared roles.
-        return hasExternalSearchStrategies() ? ticket : ticket.forRecipePorts(
+        // An extension may inspect any physical hatch, including undeclared roles.
+        return hasExternalSearchStrategies() ? ticket : ticket.forRecipeHatches(
                 RecipeResourceRequirements.forCandidate(
                         this,
                         candidate,
                         definition,
-                        extensionPortRequirements.getOrDefault(candidate.id(), Set.of())),
+                        extensionHatchRequirements.getOrDefault(candidate.id(), Set.of())),
                 definition == null || RecipeItemPreparation.transformsOutputs(definition) || definition.outputs().stream().anyMatch(output -> output.chance() != 1.0D) || definition.triggeredResources().rows().stream()
                         .anyMatch(row -> row.resource().equals("item")) ? null : candidate.outputs().stream()
                                 .map(RecipeCandidate.Output::key).collect(Collectors.toUnmodifiableSet()));

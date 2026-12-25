@@ -19,7 +19,7 @@ public final class MeteorRunFixtures {
     private MeteorRunFixtures() {}
 
     public static FrozenRecipeRun prepare(RecipeExecutionTicket ticket, int index) {
-        if (!ticket.ports().isEmpty()) {
+        if (!ticket.hatches().isEmpty()) {
             throw new IllegalArgumentException("The external-only meteor fixture must have no native logical ports");
         }
         var recipe = MachineRecipeCompiler.compile(RecipeTestDefinitions.decode(JsonParser.parseString("""
@@ -32,7 +32,7 @@ public final class MeteorRunFixtures {
                 recipe,
                 0,
                 ticket.level().registryAccess(),
-                ticket.ports(),
+                ticket.hatches(),
                 ticket.level().getGameTime(),
                 UpgradeSnapshot.identity(0),
                 InputGroup.SHARED,

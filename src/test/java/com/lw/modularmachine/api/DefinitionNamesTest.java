@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class DefinitionNamesTest {
 
     @Test
-    void recipeSearchPreservesLocalSelectorsAcrossAllPortTypes() {
+    void recipeSearchPreservesLocalSelectorsAcrossAllHatchTypes() {
         var item = ResourceLocation.parse("test:iron");
         for (String name : List.of("", "熔炼 1", "输入:铁锭 2", "A-b.C_1")) {
             String selector = ResourceSelector.require(name);

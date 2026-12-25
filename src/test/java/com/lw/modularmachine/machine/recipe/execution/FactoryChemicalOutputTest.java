@@ -85,16 +85,16 @@ class FactoryChemicalOutputTest {
         }
         chemicals.put("outputs", rows);
         definition.put("chemicals", chemicals);
-        var ports = new ListTag();
-        ports.add(source.getList("ports", Tag.TAG_COMPOUND).getCompound(0).copy());
+        var hatches = new ListTag();
+        hatches.add(source.getList("ports", Tag.TAG_COMPOUND).getCompound(0).copy());
         for (var selector : outputs.stream().map(ChemicalRequirement::selector).distinct().toList()) {
-            var port = new CompoundTag();
-            port.putString("id", "out_" + ports.size());
-            port.putString("kind", "CHEMICAL_OUTPUT");
-            port.putString("selector", selector);
-            ports.add(port);
+            var hatch = new CompoundTag();
+            hatch.putString("id", "out_" + hatches.size());
+            hatch.putString("kind", "CHEMICAL_OUTPUT");
+            hatch.putString("selector", selector);
+            hatches.add(hatch);
         }
-        source.put("ports", ports);
+        source.put("ports", hatches);
 
         return FrozenRecipeRun.read(source).advanced(1, 20).finished();
     }

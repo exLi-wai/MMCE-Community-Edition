@@ -1,10 +1,10 @@
 package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
+import com.lw.modularmachine.machine.recipe.execution.RecipeHatchSnapshot;
 import com.lw.modularmachine.machine.recipe.execution.RecipeStartPlan;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
@@ -35,7 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
-import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
+import static com.lw.modularmachine.machine.component.HatchMenuFixtures.menuSlots;
 
 @GameTestHolder("mmcece")
 @PrefixGameTestTemplate(false)
@@ -87,7 +87,7 @@ public final class ComponentRecipePlanningGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void input_matching_does_not_merge_distinct_components_of_the_same_item(GameTestHelper helper) {
         var controller = build(helper);
-        var in = port(helper, controller, "item_in");
+        var in = hatch(helper, controller, "item_in");
         in.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 64));
         var catalog = catalog(recipe("a", 1, ItemResourceKey.of(named(Items.DIRT, "A", 1)), 1, key(Items.IRON_INGOT), 1));
         helper.assertTrue(
@@ -108,8 +108,8 @@ public final class ComponentRecipePlanningGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void duplicate_inputs_and_output_b_occupancy_produce_exact_physical_slot_plans(GameTestHelper helper) {
         var controller = build(helper);
-        var in = port(helper, controller, "item_in");
-        var out = port(helper, controller, "item_out");
+        var in = hatch(helper, controller, "item_in");
+        var out = hatch(helper, controller, "item_out");
         in.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
         in.resources().inventory().setStackInSlot(1, new ItemStack(Items.DIRT, 2));
         fill(out, new ItemStack(Items.DIAMOND, 63));
@@ -139,8 +139,8 @@ public final class ComponentRecipePlanningGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void output_components_participate_in_fallback_selection(GameTestHelper helper) {
         var controller = build(helper);
-        port(helper, controller, "item_in").resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
-        var out = port(helper, controller, "item_out");
+        hatch(helper, controller, "item_in").resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+        var out = hatch(helper, controller, "item_out");
         fill(out, new ItemStack(Items.DIRT, 63));
         out.resources().inventory().setStackInSlot(0, named(Items.DIRT, "A", 63));
         var named = ItemResourceKey.of(named(Items.DIRT, "A", 1));
@@ -157,8 +157,8 @@ public final class ComponentRecipePlanningGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void real_item_stack_limits_are_used_for_existing_and_empty_output_slots(GameTestHelper helper) {
         var controller = build(helper);
-        port(helper, controller, "item_in").resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
-        var out = port(helper, controller, "item_out");
+        hatch(helper, controller, "item_in").resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+        var out = hatch(helper, controller, "item_out");
         fill(out, new ItemStack(Items.STONE, 64));
         out.resources().inventory().setStackInSlot(0, new ItemStack(Items.ENDER_PEARL, 15));
         var catalog = catalog(recipe("pearls", 1, key(Items.DIRT), 1, key(Items.ENDER_PEARL), 2));
@@ -178,8 +178,8 @@ public final class ComponentRecipePlanningGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void component_override_stack_limit_splits_output_across_distinct_slots(GameTestHelper helper) {
         var controller = build(helper);
-        port(helper, controller, "item_in").resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
-        var out = port(helper, controller, "item_out");
+        hatch(helper, controller, "item_in").resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+        var out = hatch(helper, controller, "item_out");
         fill(out, new ItemStack(Items.STONE, 64));
         out.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
         out.resources().inventory().setStackInSlot(1, ItemStack.EMPTY);
@@ -198,8 +198,8 @@ public final class ComponentRecipePlanningGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void sliced_native_search_keeps_progress_and_never_mutates_storage(GameTestHelper helper) {
         var controller = build(helper);
-        var in = port(helper, controller, "item_in");
-        var energy = port(helper, controller, "energy_in").resources().energy();
+        var in = hatch(helper, controller, "item_in");
+        var energy = hatch(helper, controller, "energy_in").resources().energy();
         in.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
         var catalog = catalog(recipe("a", 10, key(Items.DIRT), 1, key(Items.IRON_INGOT), 1));
         var search = search(helper, controller, catalog);
@@ -225,7 +225,7 @@ public final class ComponentRecipePlanningGameTests {
     public static void unchanged_item_admission_can_be_revalidated_on_a_new_tick_without_reusing_an_old_tick_proof(GameTestHelper helper) {
         var origin = helper.absolutePos(new BlockPos(7, 5, 3));
         var controller = RecipeResourceTicketGameTests.build(helper, origin, MachineOrientation.IDENTITY);
-        var in = port(helper, controller, "item_in");
+        var in = hatch(helper, controller, "item_in");
         // The same machine's automatic fixture recipes consume two dirt during the
         // wait.
         in.resources().inventory().setStackInSlot(0, new ItemStack(Items.FLINT, 2));
@@ -241,7 +241,7 @@ public final class ComponentRecipePlanningGameTests {
             long revision = registration.verifier.revision();
             var plan = plan(helper, controller, catalog);
             helper.runAfterDelay(1, () -> {
-                var energy = port(helper, controller, "energy_in").resources().energy();
+                var energy = hatch(helper, controller, "energy_in").resources().energy();
                 helper.assertTrue(energy.receiveEnergy(1, false) == 1, "Fixture did not change the unrelated energy port");
                 helper.assertTrue(
                         plan.validateForStart(catalog) && in.resources().inventory().getStackInSlot(0).getCount() == 2,
@@ -257,7 +257,7 @@ public final class ComponentRecipePlanningGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void structural_reverification_does_not_refresh_an_old_item_plan_even_with_identical_inventory(GameTestHelper helper) {
         var controller = build(helper);
-        port(helper, controller, "item_in").resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+        hatch(helper, controller, "item_in").resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
         var catalog = catalog(recipe("a", 1, key(Items.DIRT), 1, key(Items.IRON_INGOT), 1));
         var old = plan(helper, controller, catalog);
         StructureService.requestAudit(controller);
@@ -276,8 +276,8 @@ public final class ComponentRecipePlanningGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void live_input_or_output_changes_invalidate_the_old_admission_and_reselect_priority(GameTestHelper helper) {
         var controller = build(helper);
-        var in = port(helper, controller, "item_in");
-        var out = port(helper, controller, "item_out");
+        var in = hatch(helper, controller, "item_in");
+        var out = hatch(helper, controller, "item_out");
         in.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
         fill(out, new ItemStack(Items.DIAMOND, 63));
         var catalog = catalog(
@@ -306,7 +306,7 @@ public final class ComponentRecipePlanningGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void catalog_machine_and_orientation_binding_are_checked_before_start_admission(GameTestHelper helper) {
         var controller = build(helper);
-        port(helper, controller, "item_in").resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+        hatch(helper, controller, "item_in").resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
         var recipe = recipe("a", 1, key(Items.DIRT), 1, key(Items.IRON_INGOT), 1);
         var catalog = catalog(recipe);
         var plan = plan(helper, controller, catalog);
@@ -326,7 +326,7 @@ public final class ComponentRecipePlanningGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void detached_search_is_pure_but_native_bridge_and_validation_reject_worker_threads(GameTestHelper helper) {
         var controller = build(helper);
-        port(helper, controller, "item_in").resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+        hatch(helper, controller, "item_in").resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
         var inputKey = key(Items.DIRT);
         var outputKey = key(Items.IRON_INGOT);
         var catalog = catalog(recipe("a", 0, inputKey, 1, outputKey, 1));
@@ -369,14 +369,14 @@ public final class ComponentRecipePlanningGameTests {
         var catalog = catalog(recipe("a", 1, key(Items.DIRT), 1, key(Items.IRON_INGOT), 1));
         for (var orientation : MachineOrientation.all()) {
             var controller = RecipeResourceTicketGameTests.build(helper, origin, orientation);
-            port(helper, controller, "item_in").resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
+            hatch(helper, controller, "item_in").resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
             var plan = plan(helper, controller, catalog);
             var ticket = RecipeExecutionTicket.capture(controller).orElseThrow();
             helper.assertTrue(
                     logicalPartId(ticket, plan.deductions().getFirst().slot().partId()).equals("item_in") && plan.deductions().getFirst().slot().slot() == 0 && logicalPartId(ticket, plan.placements().getFirst().slot().partId()).equals("item_out") && plan.validateForStart(catalog),
                     "Rotation reordered logical slots");
-            for (var port : ticket.ports()) {
-                helper.getLevel().setBlockAndUpdate(port.position(), Blocks.AIR.defaultBlockState());
+            for (var hatch : ticket.hatches()) {
+                helper.getLevel().setBlockAndUpdate(hatch.position(), Blocks.AIR.defaultBlockState());
             }
             helper.getLevel().setBlockAndUpdate(origin, Blocks.AIR.defaultBlockState());
         }
@@ -389,12 +389,12 @@ public final class ComponentRecipePlanningGameTests {
     }
 
     private static String logicalPartId(RecipeExecutionTicket ticket, String address) {
-        return ticket.ports().stream().filter(port -> port.partId().equals(address)).map(RecipePortSnapshot::logicalPartId)
+        return ticket.hatches().stream().filter(hatch -> hatch.partId().equals(address)).map(RecipeHatchSnapshot::logicalPartId)
                 .findFirst().orElseThrow();
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper helper, MachineControllerBlockEntity controller, String id) {
-        return RecipeResourceTicketGameTests.port(helper, controller, id);
+    private static MachineHatchBlockEntity hatch(GameTestHelper helper, MachineControllerBlockEntity controller, String id) {
+        return RecipeResourceTicketGameTests.hatch(helper, controller, id);
     }
 
     private static ItemResourceKey key(Item item) {
@@ -434,9 +434,9 @@ public final class ComponentRecipePlanningGameTests {
         return result.plan().orElseThrow();
     }
 
-    private static void fill(MachinePortBlockEntity port, ItemStack stack) {
-        for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
-            port.resources().inventory().setStackInSlot(slot, stack.copy());
+    private static void fill(MachineHatchBlockEntity hatch, ItemStack stack) {
+        for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
+            hatch.resources().inventory().setStackInSlot(slot, stack.copy());
         }
     }
 }

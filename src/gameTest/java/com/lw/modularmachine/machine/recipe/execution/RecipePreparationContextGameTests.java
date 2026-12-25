@@ -3,14 +3,14 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternRecipeDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
-import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
+import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
@@ -33,8 +33,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
-import static com.lw.modularmachine.machine.component.PortMenuFixtures.resizeFluidTank;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
+import static com.lw.modularmachine.machine.component.HatchMenuFixtures.resizeFluidTank;
 
 /**
  * Context retention never substitutes for a fresh resource witness or commit
@@ -45,27 +45,27 @@ import static com.lw.modularmachine.machine.component.PortMenuFixtures.resizeFlu
 public final class RecipePreparationContextGameTests {
 
     private static final int[][] OFFSETS = { { -1, 0, 1 }, { 1, 0, 1 }, { 0, 1, 1 }, { 0, -1, 1 }, { -1, 1, 1 }, { 1, -1, 1 } };
-    private static final String[] PORTS = { "item_input_bus_normal", "item_output_bus_normal", "fluid_input_hatch_normal",
+    private static final String[] HATCHES = { "item_input_bus_normal", "item_output_bus_normal", "fluid_input_hatch_normal",
             "fluid_output_hatch_normal", "energy_input_hatch_normal", "energy_output_hatch_normal" };
 
     @GameTest(templateNamespace = "mmcece", template = "empty16", timeoutTicks = 80)
     public static void resource_keys_amounts_and_capacity_keep_context_but_require_fresh_scoped_authority(GameTestHelper helper) {
         var controller = build(helper);
-        var input = port(helper, controller, "item_in");
-        var output = port(helper, controller, "item_out");
-        var fluidInput = port(helper, controller, "fluid_in");
-        var fluidOutput = port(helper, controller, "fluid_out");
+        var input = hatch(helper, controller, "item_in");
+        var output = hatch(helper, controller, "item_out");
+        var fluidInput = hatch(helper, controller, "fluid_in");
+        var fluidOutput = hatch(helper, controller, "fluid_out");
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
         setFluid(fluidInput.resources(), new FluidStack(Fluids.WATER, 100));
         var original = RecipeExecutionTicket.capture(controller).orElseThrow();
-        var scoped = original.forRecipePorts(roles(original));
+        var scoped = original.forRecipeHatches(roles(original));
         var changed = new ItemStack(Items.GOLD_INGOT, 7);
         changed.set(DataComponents.CUSTOM_NAME, Component.literal("fresh key"));
         input.resources().inventory().setStackInSlot(0, changed);
         output.resources().inventory().setStackInSlot(0, new ItemStack(Items.STONE, 64));
         setFluid(fluidInput.resources(), new FluidStack(Fluids.LAVA, 37));
         resizeFluidTank(fluidOutput.resources(), fluidOutput.resources().fluidTank().getCapacity() - 1);
-        port(helper, controller, "energy_in").resources().energy().receiveEnergy(128, false);
+        hatch(helper, controller, "energy_in").resources().energy().receiveEnergy(128, false);
 
         helper.assertTrue(
                 original.searchContextCurrent() && scoped.preparationContextCurrent(),
@@ -90,11 +90,11 @@ public final class RecipePreparationContextGameTests {
     }
 
     @GameTest(templateNamespace = "mmcece", template = "empty16", timeoutTicks = 80)
-    public static void group_generation_and_same_position_port_replacement_revoke_context(GameTestHelper helper) {
+    public static void group_generation_and_same_position_hatch_replacement_revoke_context(GameTestHelper helper) {
         var controller = build(helper);
-        var input = port(helper, controller, "item_in");
+        var input = hatch(helper, controller, "item_in");
         var original = RecipeExecutionTicket.capture(controller).orElseThrow();
-        var scoped = original.forRecipePorts(roles(original));
+        var scoped = original.forRecipeHatches(roles(original));
         int originalGroup = input.resources().configuration().inputGroup();
         helper.assertTrue(
                 input.resources().configuration().configureInputGroup(4, input.resources().configuration().groupRevision()),
@@ -107,10 +107,10 @@ public final class RecipePreparationContextGameTests {
                         .configureInputGroup(originalGroup, input.resources().configuration().groupRevision()),
                 "Cannot restore input group");
         var replacementProof = RecipeExecutionTicket.capture(controller).orElseThrow();
-        var output = port(helper, controller, "item_out");
+        var output = hatch(helper, controller, "item_out");
         var position = output.getBlockPos();
         helper.getLevel().removeBlockEntity(position);
-        helper.getLevel().setBlockEntity(MachineRegistries.PORT_ENTITY.get().create(position, output.getBlockState()));
+        helper.getLevel().setBlockEntity(MachineRegistries.HATCH_ENTITY.get().create(position, output.getBlockState()));
         helper.assertTrue(
                 !replacementProof.preparationContextCurrent(),
                 "A new port instance inherited the old physical address context");
@@ -130,7 +130,7 @@ public final class RecipePreparationContextGameTests {
         var provider = (PatternProviderBlockEntity) level.getBlockEntity(position);
         var registries = level.registryAccess();
         var pattern = PatternDefinition.capture(new ItemStack(Items.PAPER), registries);
-        var key = PatternResourceKey.capture(new NetworkPortResource.Item(new ItemStack(Items.DIRT)), registries);
+        var key = PatternResourceKey.capture(new NetworkHatchResource.Item(new ItemStack(Items.DIRT)), registries);
         var decoded = new PatternRecipeDefinition(pattern, Map.of(key, 1L), Map.of(key, 1L));
         try (var lease = provider.state().acquire(provider.instanceId(), provider.state().revision())) {
             helper.assertTrue(lease.setPattern(0, 0, pattern), "Cannot install pattern generation");
@@ -151,7 +151,7 @@ public final class RecipePreparationContextGameTests {
                 provider.state().container(address).orElseThrow(),
                 decoded);
         var original = RecipeExecutionTicket.capture(controller).orElseThrow().withPatternSource(source)
-                .forRecipePorts(Set.of(new RequiredPort(PortKind.ITEM_INPUT, "")));
+                .forRecipeHatches(Set.of(new RequiredHatch(HatchKind.ITEM_INPUT, "")));
         try (var lease = provider.state().acquire(provider.instanceId(), provider.state().revision())) {
             helper.assertTrue(lease.receive(address, null, Map.of(key, 3L)), "Cannot update share stock");
             lease.resolve(true);
@@ -186,7 +186,7 @@ public final class RecipePreparationContextGameTests {
             var offset = OFFSETS[index];
             helper.getLevel().setBlockAndUpdate(
                     origin.offset(offset[0], offset[1], offset[2]),
-                    MachineRegistries.PORTS.get(PORTS[index]).get().defaultBlockState());
+                    MachineRegistries.HATCHES.get(HATCHES[index]).get().defaultBlockState());
         }
         var controller = (MachineControllerBlockEntity) helper.getLevel().getBlockEntity(origin);
         controller.bindMachine(ResourceLocation.fromNamespaceAndPath("mmcece", "test_recipe_resources"));
@@ -197,16 +197,16 @@ public final class RecipePreparationContextGameTests {
         return controller;
     }
 
-    private static Set<RequiredPort> roles(RecipeExecutionTicket ticket) {
-        return ticket.ports().stream().map(port -> new RequiredPort(port.kind(), port.selector()))
+    private static Set<RequiredHatch> roles(RecipeExecutionTicket ticket) {
+        return ticket.hatches().stream().map(hatch -> new RequiredHatch(hatch.kind(), hatch.selector()))
                 .collect(Collectors.toSet());
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper helper, MachineControllerBlockEntity controller, String part) {
+    private static MachineHatchBlockEntity hatch(GameTestHelper helper, MachineControllerBlockEntity controller, String part) {
         var pattern = controller.registration().pattern;
         for (int index = 0; index < pattern.definition.parts().size(); index++) {
             if (pattern.definition.parts().get(index).id().equals(part)) {
-                return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(pattern.position(index));
+                return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(pattern.position(index));
             }
         }
         throw new IllegalArgumentException(part);

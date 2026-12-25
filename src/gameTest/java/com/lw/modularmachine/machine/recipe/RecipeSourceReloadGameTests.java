@@ -6,7 +6,7 @@ import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterContext;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.adapter.builtin.SmeltingRecipeAdapter;
 import com.lw.modularmachine.machine.recipe.execution.AtomicRecipeStarter;
@@ -308,7 +308,7 @@ public final class RecipeSourceReloadGameTests {
                     .orElseThrow(() -> new IllegalStateException("Committed reload source lost run: " + plan.recipe().id()));
             paid.add(run);
             frozenDefinitions.add(run.definition());
-            var output = port(controller, 1);
+            var output = hatch(controller, 1);
             for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
                 output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.COBBLESTONE, 64));
             }
@@ -401,20 +401,20 @@ public final class RecipeSourceReloadGameTests {
                         .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
         level.setBlockAndUpdate(
                 position.offset(-1, 0, 1),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 position.offset(1, 0, 1),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         var controller = (MachineControllerBlockEntity) level.getBlockEntity(position);
         controller.bindMachine(MACHINE);
         return controller;
     }
 
-    private static MachinePortBlockEntity input(MachineControllerBlockEntity controller) {
-        return port(controller, -1);
+    private static MachineHatchBlockEntity input(MachineControllerBlockEntity controller) {
+        return hatch(controller, -1);
     }
 
-    private static MachinePortBlockEntity port(MachineControllerBlockEntity controller, int x) {
-        return (MachinePortBlockEntity) controller.getLevel().getBlockEntity(controller.getBlockPos().offset(x, 0, 1));
+    private static MachineHatchBlockEntity hatch(MachineControllerBlockEntity controller, int x) {
+        return (MachineHatchBlockEntity) controller.getLevel().getBlockEntity(controller.getBlockPos().offset(x, 0, 1));
     }
 }

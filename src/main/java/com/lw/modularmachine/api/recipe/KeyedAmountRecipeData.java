@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.LongUnaryOperator;
 
-/** Exact registry-keyed claims, retaining each physical port selector. */
+/** Exact registry-keyed claims, retaining each physical hatch selector. */
 public record KeyedAmountRecipeData(List<Amount> inputRows, List<Amount> outputRows) {
 
     public static final KeyedAmountRecipeData NONE = new KeyedAmountRecipeData(Map.of(), Map.of());

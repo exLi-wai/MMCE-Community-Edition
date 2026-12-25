@@ -6,7 +6,7 @@ import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
@@ -70,7 +70,7 @@ public final class SolverOwnerLoadGameTests {
     private static final int CANCEL_COUNT = 4;
     private static final BlockPos ORIGIN = new BlockPos(160_008, 80, 160_008);
     private static final int[][] OFFSETS = { { -1, 0, 1 }, { 1, 0, 1 }, { 0, 1, 1 }, { 0, -1, 1 }, { -1, 1, 1 }, { 1, -1, 1 } };
-    private static final String[] PORTS = { "item_input_bus_normal", "item_output_bus_normal", "fluid_input_hatch_normal",
+    private static final String[] HATCHES = { "item_input_bus_normal", "item_output_bus_normal", "fluid_input_hatch_normal",
             "fluid_output_hatch_normal", "energy_input_hatch_normal", "energy_output_hatch_normal" };
     private static Scenario active;
 
@@ -115,8 +115,8 @@ public final class SolverOwnerLoadGameTests {
         private final int id;
         private final StructureService.StructureSubject controller;
         private final long placedTick;
-        private MachinePortBlockEntity input;
-        private MachinePortBlockEntity output;
+        private MachineHatchBlockEntity input;
+        private MachineHatchBlockEntity output;
         private long initialRevision;
         private boolean seeded;
         private int started;
@@ -245,7 +245,7 @@ public final class SolverOwnerLoadGameTests {
             level.removeBlock(origin.below(), false);
             for (var offset : OFFSETS) {
                 var position = origin.offset(offset[0], offset[1], offset[2]);
-                clearPortInventory(position);
+                clearHatchInventory(position);
                 level.removeBlock(position, false);
             }
             level.setBlockAndUpdate(
@@ -272,7 +272,7 @@ public final class SolverOwnerLoadGameTests {
             for (int index = 0; index < OFFSETS.length; index++) {
                 level.setBlockAndUpdate(
                         origin.offset(OFFSETS[index][0], OFFSETS[index][1], OFFSETS[index][2]),
-                        MachineRegistries.PORTS.get(PORTS[index]).get().defaultBlockState());
+                        MachineRegistries.HATCHES.get(HATCHES[index]).get().defaultBlockState());
             }
             if (controller instanceof FactoryControllerBlockEntity factory) {
                 factory.bindMachine(MACHINE);
@@ -300,8 +300,8 @@ public final class SolverOwnerLoadGameTests {
                     level.getGameTime() > owner.placedTick,
                     "Defer real input setup until at least one world tick after placement");
             var origin = owner.controller.structurePosition();
-            owner.input = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
-            owner.output = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
+            owner.input = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
+            owner.output = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
             helper.assertTrue(
                     owner.input != null && owner.output != null,
                     "Actual load ports must be initialized after placement");
@@ -611,10 +611,10 @@ public final class SolverOwnerLoadGameTests {
                     "The actual load area must contain no dropped ItemEntity pollution before production or after cleanup");
         }
 
-        private void clearPortInventory(BlockPos position) {
-            if (level.getBlockEntity(position) instanceof MachinePortBlockEntity port) {
-                for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
-                    port.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
+        private void clearHatchInventory(BlockPos position) {
+            if (level.getBlockEntity(position) instanceof MachineHatchBlockEntity hatch) {
+                for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
+                    hatch.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
                 }
             }
         }
@@ -645,7 +645,7 @@ public final class SolverOwnerLoadGameTests {
                     var position = owner.controller.structurePosition().offset(offset[0], offset[1], offset[2]);
                     // Cancellation assertions retain the input until this final cleanup.
                     // Removing a filled native bus would correctly drop every slot.
-                    clearPortInventory(position);
+                    clearHatchInventory(position);
                     level.removeBlock(position, false);
                 }
             }

@@ -27,7 +27,7 @@ import com.lw.modularmachine.machine.recipe.resource.world.ConstellationExecutio
 import com.lw.modularmachine.machine.recipe.resource.world.MeteorExecution;
 import com.lw.modularmachine.machine.recipe.resource.world.WorldPoolResources;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
-import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
+import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
 import com.lw.modularmachine.machine.recipe.search.ResourcePlanningSequence;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
@@ -1212,9 +1212,9 @@ public final class RecipeResourceExecutionRegistry {
         }
 
         /**
-         * External finish strategies may inspect any native output port on the ticket.
+         * External finish strategies may inspect any native output hatch on the ticket.
          */
-        public boolean requiresAllOutputPorts() {
+        public boolean requiresAllOutputHatches() {
             if (aborted || capturing != null) {
                 throw new IllegalStateException("Output declarations are incomplete or aborted");
             }
@@ -1271,7 +1271,7 @@ public final class RecipeResourceExecutionRegistry {
         }
     }
 
-    public static final class Prepared implements PreparedRecipeResource.PortBatch {
+    public static final class Prepared implements PreparedRecipeResource.HatchBatch {
 
         private final List<PreparedRecipeResource> participants;
         private final List<RecipeExecutionTicket> proofs;
@@ -1303,7 +1303,7 @@ public final class RecipeResourceExecutionRegistry {
         }
 
         @Override
-        public void reservePorts() {
+        public void reserveHatches() {
             // Preflight belongs before any participant acquires locks. Never invoke
             // structure predicates or callbacks in the critical acquisition section.
             if (acquired || resolved) {
@@ -1311,21 +1311,21 @@ public final class RecipeResourceExecutionRegistry {
             }
             acquired = true;
             for (var participant : participants) {
-                if (participant instanceof PreparedRecipeResource.PortBatch batch) {
-                    batch.reservePorts();
+                if (participant instanceof PreparedRecipeResource.HatchBatch batch) {
+                    batch.reserveHatches();
                 }
             }
         }
 
         @Override
-        public void writePorts() {
+        public void writeHatches() {
             if (!acquired || written || resolved) {
                 throw new IllegalStateException("Invalid resource write phase");
             }
             written = true;
             for (var participant : participants) {
-                if (participant instanceof PreparedRecipeResource.PortBatch batch) {
-                    batch.writePorts();
+                if (participant instanceof PreparedRecipeResource.HatchBatch batch) {
+                    batch.writeHatches();
                 } else {
                     participant.acquire();
                 }
@@ -1499,8 +1499,8 @@ public final class RecipeResourceExecutionRegistry {
             }
         }
 
-        public void addDiscardedOutputPorts(Set<RequiredPort> ports) {
-            plans.forEach(plan -> plan.addDiscardedOutputPorts(ports));
+        public void addDiscardedOutputHatches(Set<RequiredHatch> hatches) {
+            plans.forEach(plan -> plan.addDiscardedOutputHatches(hatches));
         }
 
         @Override

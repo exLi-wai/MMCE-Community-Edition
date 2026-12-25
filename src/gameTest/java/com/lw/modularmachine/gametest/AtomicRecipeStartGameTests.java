@@ -2,10 +2,10 @@ package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.execution.AtomicRecipeStarter;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
@@ -44,7 +44,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
+import static com.lw.modularmachine.machine.component.HatchMenuFixtures.menuSlots;
 
 @GameTestHolder("mmcece")
 @PrefixGameTestTemplate(false)
@@ -53,7 +53,7 @@ public final class AtomicRecipeStartGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void quiet_item_leases_restore_aborted_swaps_and_publish_one_revision_after_commit(GameTestHelper helper) {
         var controller = standard(helper);
-        var input = port(helper, controller, "item_in");
+        var input = hatch(helper, controller, "item_in");
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
         long before = input.resources().resourceRevision();
         var prepared = NonNullList.withSize(input.resources().inventory().getSlots(), ItemStack.EMPTY);
@@ -83,7 +83,7 @@ public final class AtomicRecipeStartGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void leased_item_inventory_rejects_reentrant_io_and_restore(GameTestHelper helper) {
         var controller = standard(helper);
-        var input = port(helper, controller, "item_in");
+        var input = hatch(helper, controller, "item_in");
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 3));
         var full = input.saveWithoutMetadata(helper.getLevel().registryAccess());
         long revision = input.resources().resourceRevision();
@@ -144,7 +144,7 @@ public final class AtomicRecipeStartGameTests {
                                     }
                                     try {
                                         var controller = standard(helper);
-                                        port(helper, controller, "item_in").resources().inventory()
+                                        hatch(helper, controller, "item_in").resources().inventory()
                                                 .setStackInSlot(0, new ItemStack(Items.DIRT, 2));
                                         helper.assertTrue(
                                                 plan(controller).start() == AtomicRecipeStarter.Result.STARTED,
@@ -163,8 +163,8 @@ public final class AtomicRecipeStartGameTests {
 
     private static void paidStartAndPortableRecovery(GameTestHelper helper) {
         var controller = standard(helper);
-        var input = port(helper, controller, "item_in");
-        var output = port(helper, controller, "item_out");
+        var input = hatch(helper, controller, "item_in");
+        var output = hatch(helper, controller, "item_out");
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
         input.resources().inventory().setStackInSlot(1, new ItemStack(Items.DIRT, 1));
         fill(output, new ItemStack(Items.DIAMOND, 63));
@@ -242,7 +242,7 @@ public final class AtomicRecipeStartGameTests {
                 "Repair did not restore preserved run identity");
     }
 
-    private static void checkCoalLimits(GameTestHelper helper, MachineControllerBlockEntity controller, MachinePortBlockEntity input) {
+    private static void checkCoalLimits(GameTestHelper helper, MachineControllerBlockEntity controller, MachineHatchBlockEntity input) {
         var definition = RecipeTestDefinitions.compile(JsonParser.parseString("""
                  {"machine":"mmcece:test_recipe_resources","duration":1,
                  "inputs":[{"stack":{"id":"minecraft:coal"},"amount":1}],
@@ -296,7 +296,7 @@ public final class AtomicRecipeStartGameTests {
 
     private static void checkOrdinarySearchBudget(GameTestHelper helper) {
         var controller = standard(helper);
-        var input = port(helper, controller, "item_in");
+        var input = hatch(helper, controller, "item_in");
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.COAL, 2));
         checkCoalLimits(helper, controller, input);
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
@@ -331,8 +331,8 @@ public final class AtomicRecipeStartGameTests {
 
     private static void stalePlansAndThreadGuards(GameTestHelper helper) {
         var controller = standard(helper);
-        var input = port(helper, controller, "item_in");
-        var output = port(helper, controller, "item_out");
+        var input = hatch(helper, controller, "item_in");
+        var output = hatch(helper, controller, "item_out");
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
         var plan = plan(controller);
         fill(output, new ItemStack(Items.STONE, 64));
@@ -362,8 +362,8 @@ public final class AtomicRecipeStartGameTests {
 
     private static FrozenRecipeRun multiBusStart(GameTestHelper helper) {
         var controller = multi(helper);
-        var a = port(helper, controller, "input_a");
-        var b = port(helper, controller, "input_b");
+        var a = hatch(helper, controller, "input_a");
+        var b = hatch(helper, controller, "input_b");
         a.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
         b.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
         long ar = a.resources().resourceRevision(), br = b.resources().resourceRevision();
@@ -379,22 +379,22 @@ public final class AtomicRecipeStartGameTests {
         for (var pose : MachineOrientation.all()) {
             clear(helper, p);
             var controller = RecipeResourceTicketGameTests.build(helper, p, pose);
-            var input = port(helper, controller, "item_in");
-            var output = port(helper, controller, "item_out");
+            var input = hatch(helper, controller, "item_in");
+            var output = hatch(helper, controller, "item_out");
             input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
             helper.assertTrue(
                     plan(controller).start() == AtomicRecipeStarter.Result.STARTED && input.resources().inventory().getStackInSlot(0).isEmpty() && output.resources().inventory().getStackInSlot(0).isEmpty(),
                     "Orientation start failed or generated early output: " + pose);
             helper.assertTrue(
-                    controller.runningRecipe().orElseThrow().logicalPorts().get("item_in") == PortKind.ITEM_INPUT && controller.runningRecipe().orElseThrow().logicalPorts().get("item_out") == PortKind.ITEM_OUTPUT,
+                    controller.runningRecipe().orElseThrow().logicalHatches().get("item_in") == HatchKind.ITEM_INPUT && controller.runningRecipe().orElseThrow().logicalHatches().get("item_out") == HatchKind.ITEM_OUTPUT,
                     "Frozen logical port roles changed with orientation");
         }
     }
 
     private static void multiBusRollbackAndBusyRetry(GameTestHelper helper, FrozenRecipeRun run) {
         var controller = multi(helper);
-        var a = port(helper, controller, "input_a");
-        var b = port(helper, controller, "input_b");
+        var a = hatch(helper, controller, "input_a");
+        var b = hatch(helper, controller, "input_b");
         a.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
         b.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
         long ar = a.resources().resourceRevision(), br = b.resources().resourceRevision();
@@ -461,10 +461,10 @@ public final class AtomicRecipeStartGameTests {
         var second = multiAt(helper, p.offset(-1, 0, 0));
         confirm(helper, first);
         confirm(helper, second);
-        var a = port(helper, first, "input_a");
-        var shared = port(helper, first, "input_b");
-        var b = port(helper, second, "input_b");
-        helper.assertTrue(shared == port(helper, second, "input_a"), "Competition fixture does not share a physical bus");
+        var a = hatch(helper, first, "input_a");
+        var shared = hatch(helper, first, "input_b");
+        var b = hatch(helper, second, "input_b");
+        helper.assertTrue(shared == hatch(helper, second, "input_a"), "Competition fixture does not share a physical bus");
         a.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
         shared.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
         b.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 1));
@@ -499,13 +499,13 @@ public final class AtomicRecipeStartGameTests {
         helper.getLevel().setBlockAndUpdate(p, MachineRegistries.CONTROLLER.get().defaultBlockState());
         helper.getLevel().setBlockAndUpdate(
                 p.offset(-1, 0, 1),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         helper.getLevel().setBlockAndUpdate(
                 p.offset(-1, 1, 1),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         helper.getLevel().setBlockAndUpdate(
                 p.offset(1, 0, 1),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         var c = (MachineControllerBlockEntity) helper.getLevel().getBlockEntity(p);
         c.bindMachine(id("test_recipe_multi_input"));
         confirm(helper, c);
@@ -521,10 +521,10 @@ public final class AtomicRecipeStartGameTests {
                 MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), pose));
         helper.getLevel().setBlockAndUpdate(
                 p.offset(pose.toWorldOffset(new BlockPos(-1, 0, 1))),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         helper.getLevel().setBlockAndUpdate(
                 p.offset(pose.toWorldOffset(new BlockPos(1, 0, 1))),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         helper.getLevel().setBlockAndUpdate(
                 p.offset(pose.toWorldOffset(new BlockPos(0, 1, 1))),
                 TestPredicateBlock.INSTANCE.defaultBlockState()
@@ -535,8 +535,8 @@ public final class AtomicRecipeStartGameTests {
         return c;
     }
 
-    private static MachinePortBlockEntity legacyInput(GameTestHelper helper, MachineControllerBlockEntity c) {
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(
+    private static MachineHatchBlockEntity legacyInput(GameTestHelper helper, MachineControllerBlockEntity c) {
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(
                 c.getBlockPos().offset(MachineOrientation.of(Direction.EAST, 0).toWorldOffset(new BlockPos(-1, 0, 1))));
     }
 
@@ -554,8 +554,8 @@ public final class AtomicRecipeStartGameTests {
         return helper.absolutePos(new BlockPos(7, 5, 7));
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper h, MachineControllerBlockEntity c, String id) {
-        return RecipeResourceTicketGameTests.port(h, c, id);
+    private static MachineHatchBlockEntity hatch(GameTestHelper h, MachineControllerBlockEntity c, String id) {
+        return RecipeResourceTicketGameTests.hatch(h, c, id);
     }
 
     private static RecipeStartPlan plan(MachineControllerBlockEntity c) {
@@ -573,9 +573,9 @@ public final class AtomicRecipeStartGameTests {
         return ResourceLocation.fromNamespaceAndPath("mmcece", path);
     }
 
-    private static void fill(MachinePortBlockEntity port, ItemStack value) {
-        for (int i = 0; i < port.resources().inventory().getSlots(); i++) {
-            port.resources().inventory().setStackInSlot(i, value.copy());
+    private static void fill(MachineHatchBlockEntity hatch, ItemStack value) {
+        for (int i = 0; i < hatch.resources().inventory().getSlots(); i++) {
+            hatch.resources().inventory().setStackInSlot(i, value.copy());
         }
     }
 

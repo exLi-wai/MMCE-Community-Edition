@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.search.FluidResourceKey;
 
@@ -26,7 +26,7 @@ final class StartupFluidAllocation {
         STALE
     }
 
-    record Debit(RecipePortSnapshot port, FluidStack amount) {}
+    record Debit(RecipeHatchSnapshot hatch, FluidStack amount) {}
 
     record Progress(Status status, List<Debit> debits, int workUsed) {
 
@@ -50,14 +50,14 @@ final class StartupFluidAllocation {
 
     private record Reserved(long revision, FluidResourceKey resource, long captured, long amount) {}
 
-    private record Selected(int port, FluidResourceKey resource, int amount) {}
+    private record Selected(int hatch, FluidResourceKey resource, int amount) {}
 
     private StartupFluidAllocation() {}
 
     /**
      * Retains only detached images and frozen declarations between visits. Full
      * demand and sampled payment reserve the same physical addresses in separate
-     * passes, preserving the original row and port order without pairing rows
+     * passes, preserving the original row and hatch order without pairing rows
      * omitted by sampling. The final fresh authorization remains synchronous.
      */
     static final class Planning implements AutoCloseable {
@@ -65,17 +65,17 @@ final class StartupFluidAllocation {
         private enum Phase {
             CAPTURE,
             FULL_ROW,
-            FULL_PORT,
+            FULL_HATCH,
             FULL_SLICE,
             SAMPLED_ROW,
-            SAMPLED_PORT,
+            SAMPLED_HATCH,
             SAMPLED_SLICE
         }
 
         private final long structureRevision;
         private final long definitionEpoch;
         private final int inputGroup;
-        private final int portCount;
+        private final int hatchCount;
         private final PatternRunSources.Binding pattern;
         private final HolderLookup.Provider registries;
         private final boolean aggregate;
@@ -95,8 +95,8 @@ final class StartupFluidAllocation {
         private int captureIndex;
         private int rowIndex;
         private int runIndex;
-        private int portIndex;
-        private int selectedPort;
+        private int hatchIndex;
+        private int selectedHatch;
         private boolean closed;
         // Only the active call may retain a world-bearing ticket.
         private RecipeExecutionTicket fresh;
@@ -108,7 +108,7 @@ final class StartupFluidAllocation {
             structureRevision = ticket.structureRevision();
             definitionEpoch = ticket.definitionEpoch();
             inputGroup = ticket.inputGroup();
-            portCount = ticket.ports().size();
+            hatchCount = ticket.hatches().size();
             pattern = pattern(ticket);
             registries = ticket.level().registryAccess();
             this.definition = definition;
@@ -121,7 +121,7 @@ final class StartupFluidAllocation {
         }
 
         boolean matches(RecipeExecutionTicket ticket, MachineRecipe actual, List<PreparedRecipeStart> current, boolean actualAggregate) {
-            if (closed || status == Status.STALE || definition != actual || aggregate != actualAggregate || structureRevision != ticket.structureRevision() || definitionEpoch != ticket.definitionEpoch() || portCount != ticket.ports().size() || inputGroup != ticket.inputGroup() || !Objects.equals(pattern, pattern(ticket)) || starts.size() != current.size()) {
+            if (closed || status == Status.STALE || definition != actual || aggregate != actualAggregate || structureRevision != ticket.structureRevision() || definitionEpoch != ticket.definitionEpoch() || hatchCount != ticket.hatches().size() || inputGroup != ticket.inputGroup() || !Objects.equals(pattern, pattern(ticket)) || starts.size() != current.size()) {
                 return false;
             }
             for (int index = 0; index < starts.size(); index++) {
@@ -149,10 +149,10 @@ final class StartupFluidAllocation {
                 while (status == Status.PENDING && used < budget) {
                     used++;
                     switch (phase) {
-                        case CAPTURE -> capturePort();
+                        case CAPTURE -> captureHatch();
                         case FULL_ROW -> beginFullRow();
                         case SAMPLED_ROW -> beginSampledRow();
-                        case FULL_PORT, SAMPLED_PORT -> findPort();
+                        case FULL_HATCH, SAMPLED_HATCH -> findHatch();
                         case FULL_SLICE, SAMPLED_SLICE -> reserveSlice();
                     }
                 }
@@ -172,27 +172,27 @@ final class StartupFluidAllocation {
             return ticket.patternSource() == null ? null : PatternRunSources.Binding.capture(ticket.patternSource());
         }
 
-        private Image image(RecipePortSnapshot port) {
-            var fluid = port.fluid();
+        private Image image(RecipeHatchSnapshot hatch) {
+            var fluid = hatch.fluid();
             return new Image(
-                    port.detachedPhysicalIdentity(),
-                    port.partId(),
-                    port.revision(),
-                    port.inputGroup(),
-                    port.selector(),
+                    hatch.detachedPhysicalIdentity(),
+                    hatch.partId(),
+                    hatch.revision(),
+                    hatch.inputGroup(),
+                    hatch.selector(),
                     fluid.isEmpty() ? null : new FluidResourceKey(fluid, registries),
-                    port.fluidAmount(),
-                    port.capacity());
+                    hatch.fluidAmount(),
+                    hatch.capacity());
         }
 
-        private void capturePort() {
-            if (captureIndex == fresh.ports().size()) {
+        private void captureHatch() {
+            if (captureIndex == fresh.hatches().size()) {
                 phase = Phase.FULL_ROW;
                 return;
             }
-            var port = fresh.ports().get(captureIndex++);
-            if (port.kind() == PortKind.FLUID_INPUT) {
-                images.add(image(port));
+            var hatch = fresh.hatches().get(captureIndex++);
+            if (hatch.kind() == HatchKind.FLUID_INPUT) {
+                images.add(image(hatch));
             }
         }
 
@@ -211,7 +211,7 @@ final class StartupFluidAllocation {
                 repetitions = row.parallelUnaffected() ? 1 : starts.getFirst().run().parallelInstances();
             }
             beginRow(row, repetitions);
-            phase = Phase.FULL_PORT;
+            phase = Phase.FULL_HATCH;
         }
 
         private void beginSampledRow() {
@@ -226,7 +226,7 @@ final class StartupFluidAllocation {
                 return;
             }
             beginRow(requirements.get(rowIndex++), 1);
-            phase = Phase.SAMPLED_PORT;
+            phase = Phase.SAMPLED_HATCH;
         }
 
         private void beginRow(FluidRequirement row, int repetitions) {
@@ -234,17 +234,17 @@ final class StartupFluidAllocation {
             rowResource = new FluidResourceKey(fluid, registries);
             rowSelector = row.selector(definition.selectors().fluidInput());
             remaining = Math.multiplyExact((long) fluid.getAmount(), repetitions);
-            portIndex = 0;
+            hatchIndex = 0;
         }
 
-        private void findPort() {
-            boolean sampled = phase == Phase.SAMPLED_PORT;
-            if (portIndex == images.size()) {
+        private void findHatch() {
+            boolean sampled = phase == Phase.SAMPLED_HATCH;
+            if (hatchIndex == images.size()) {
                 status = sampled ? Status.STALE : Status.INSUFFICIENT;
                 return;
             }
-            selectedPort = portIndex++;
-            var supply = images.get(selectedPort);
+            selectedHatch = hatchIndex++;
+            var supply = images.get(selectedHatch);
             if (!supply.selector().equals(rowSelector) || !Objects.equals(supply.resource(), rowResource)) {
                 return;
             }
@@ -261,7 +261,7 @@ final class StartupFluidAllocation {
 
         private void reserveSlice() {
             boolean sampled = phase == Phase.SAMPLED_SLICE;
-            var supply = images.get(selectedPort);
+            var supply = images.get(selectedHatch);
             int take = (int) Math.min(Integer.MAX_VALUE, Math.min(remaining, available));
             var previous = reserved.get(supply.address());
             long already = previous == null ? 0 : previous.amount();
@@ -269,7 +269,7 @@ final class StartupFluidAllocation {
                     supply.address(),
                     new Reserved(supply.revision(), supply.resource(), supply.amount(), Math.addExact(already, take)));
             if (sampled) {
-                selected.add(new Selected(selectedPort, rowResource, take));
+                selected.add(new Selected(selectedHatch, rowResource, take));
             }
             remaining -= take;
             available -= take;
@@ -278,7 +278,7 @@ final class StartupFluidAllocation {
                 rowSelector = null;
                 phase = sampled ? Phase.SAMPLED_ROW : Phase.FULL_ROW;
             } else if (available == 0) {
-                phase = sampled ? Phase.SAMPLED_PORT : Phase.FULL_PORT;
+                phase = sampled ? Phase.SAMPLED_HATCH : Phase.FULL_HATCH;
             }
         }
 
@@ -286,15 +286,15 @@ final class StartupFluidAllocation {
             if (empty) {
                 return new Progress(Status.READY, List.of(), used);
             }
-            var ports = new ArrayList<RecipePortSnapshot>();
+            var hatches = new ArrayList<RecipeHatchSnapshot>();
             var current = new HashMap<Object, Image>();
-            for (var port : fresh.ports()) {
-                if (port.kind() == PortKind.FLUID_INPUT) {
-                    if (ports.size() == images.size()) {
+            for (var hatch : fresh.hatches()) {
+                if (hatch.kind() == HatchKind.FLUID_INPUT) {
+                    if (hatches.size() == images.size()) {
                         return stale(used);
                     }
-                    var before = images.get(ports.size());
-                    var supply = image(port);
+                    var before = images.get(hatches.size());
+                    var supply = image(hatch);
                     if (!Objects.equals(before.address(), supply.address()) || !before.part().equals(supply.part()) || before.inputGroup() != supply.inputGroup() || !before.selector().equals(supply.selector())) {
                         return stale(used);
                     }
@@ -302,10 +302,10 @@ final class StartupFluidAllocation {
                     if (previous != null && (previous.revision() != supply.revision() || previous.amount() != supply.amount() || !Objects.equals(previous.resource(), supply.resource()))) {
                         return stale(used);
                     }
-                    ports.add(port);
+                    hatches.add(hatch);
                 }
             }
-            if (ports.size() != images.size()) {
+            if (hatches.size() != images.size()) {
                 return stale(used);
             }
             if (status != Status.READY) {
@@ -316,7 +316,7 @@ final class StartupFluidAllocation {
             }
             var debits = new ArrayList<Debit>(selected.size());
             for (var debit : selected) {
-                debits.add(new Debit(ports.get(debit.port()), debit.resource().amount(debit.amount())));
+                debits.add(new Debit(hatches.get(debit.hatch()), debit.resource().amount(debit.amount())));
             }
             return new Progress(Status.READY, debits, used);
         }

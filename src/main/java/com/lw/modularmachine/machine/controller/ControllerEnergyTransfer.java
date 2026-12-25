@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.controller;
 
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.component.PortResourceAccess;
-import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.component.HatchResourceAccess;
+import com.lw.modularmachine.machine.component.ResourceHatchHost;
 import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
 import com.lw.modularmachine.machine.controller.lifecycle.MachineComponent;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -18,9 +18,9 @@ public final class ControllerEnergyTransfer implements MachineComponent {
 
     private final ControllerServices.Host host;
     // Telemetry remembers identity across a casing repair. Each payment still
-    // resolves both loaded ports and neither reference keeps an unloaded BE alive.
-    private WeakReference<ResourcePortHost> input;
-    private WeakReference<ResourcePortHost> output;
+    // resolves both loaded hatches and neither reference keeps an unloaded BE alive.
+    private WeakReference<ResourceHatchHost> input;
+    private WeakReference<ResourceHatchHost> output;
     private long successfulTransfers;
     private boolean inProgress;
     private long lastTransfer = Long.MIN_VALUE;
@@ -85,8 +85,8 @@ public final class ControllerEnergyTransfer implements MachineComponent {
             detach();
             return false;
         }
-        var foundInput = PortResourceAccess.loaded(server, roles.energyInput(), PortKind.ENERGY_INPUT);
-        var foundOutput = PortResourceAccess.loaded(server, roles.energyOutput(), PortKind.ENERGY_OUTPUT);
+        var foundInput = HatchResourceAccess.loaded(server, roles.energyInput(), HatchKind.ENERGY_INPUT);
+        var foundOutput = HatchResourceAccess.loaded(server, roles.energyOutput(), HatchKind.ENERGY_OUTPUT);
         if (foundInput == null || foundOutput == null) {
             detach();
             return false;
@@ -106,7 +106,7 @@ public final class ControllerEnergyTransfer implements MachineComponent {
         if (!source.canTransferExactTo(target, amount) || !host.revalidateStructure(ticket)) {
             return false;
         }
-        if (ticket.roles() != roles || host.structureRegistration() != ticket || !host.canCommitProduction() || PortResourceAccess.loaded(server, roles.energyInput(), PortKind.ENERGY_INPUT) != foundInput || PortResourceAccess.loaded(server, roles.energyOutput(), PortKind.ENERGY_OUTPUT) != foundOutput || foundInput.resources().energyStorage() != source || foundOutput.resources().energyStorage() != target || source.revision() != sourceRevision || target.revision() != targetRevision) {
+        if (ticket.roles() != roles || host.structureRegistration() != ticket || !host.canCommitProduction() || HatchResourceAccess.loaded(server, roles.energyInput(), HatchKind.ENERGY_INPUT) != foundInput || HatchResourceAccess.loaded(server, roles.energyOutput(), HatchKind.ENERGY_OUTPUT) != foundOutput || foundInput.resources().energyStorage() != source || foundOutput.resources().energyStorage() != target || source.revision() != sourceRevision || target.revision() != targetRevision) {
             return false;
         }
         if (source.transferExactTo(target, amount)) {

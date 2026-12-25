@@ -1,7 +1,7 @@
 package com.lw.modularmachine.integration.jade.tooltip;
 
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.NetworkHatchBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
@@ -60,7 +60,7 @@ public final class NetworkDeviceTooltipProvider implements IBlockComponentProvid
     public boolean shouldRequestData(BlockAccessor accessor) {
         var entity = accessor.getBlockEntity();
 
-        return entity instanceof NetworkPortBlockEntity || entity instanceof PatternProviderBlockEntity || entity instanceof PatternMirrorBlockEntity;
+        return entity instanceof NetworkHatchBlockEntity || entity instanceof PatternProviderBlockEntity || entity instanceof PatternMirrorBlockEntity;
     }
 
     @Override
@@ -74,11 +74,11 @@ public final class NetworkDeviceTooltipProvider implements IBlockComponentProvid
             return;
         }
         Status status;
-        if (entity instanceof NetworkPortBlockEntity port) {
-            if (!port.resources().schemaSupported() || !MachineNetworkPlatform.available() || port.resources().kind().resource() == ResourceType.CHEMICAL && !MachineNetworkPlatform.chemicalAvailable()) {
+        if (entity instanceof NetworkHatchBlockEntity hatch) {
+            if (!hatch.resources().schemaSupported() || !MachineNetworkPlatform.available() || hatch.resources().kind().resource() == ResourceType.CHEMICAL && !MachineNetworkPlatform.chemicalAvailable()) {
                 status = Status.UNAVAILABLE;
             } else {
-                status = port.connection().active() ? Status.ONLINE : Status.OFFLINE;
+                status = hatch.connection().active() ? Status.ONLINE : Status.OFFLINE;
             }
         } else if (entity instanceof PatternProviderBlockEntity provider) {
             if (provider.state().inTransaction()) {

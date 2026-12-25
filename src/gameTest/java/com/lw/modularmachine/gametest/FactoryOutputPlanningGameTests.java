@@ -2,7 +2,7 @@ package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.Change;
@@ -37,8 +37,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
-import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
+import static com.lw.modularmachine.machine.component.HatchMenuFixtures.menuSlots;
 
 @GameTestHolder("mmcece")
 @PrefixGameTestTemplate(false)
@@ -53,9 +53,9 @@ public final class FactoryOutputPlanningGameTests {
     private static final class Fixture {
 
         FactoryControllerBlockEntity factory;
-        MachinePortBlockEntity input;
-        MachinePortBlockEntity output;
-        MachinePortBlockEntity fluid;
+        MachineHatchBlockEntity input;
+        MachineHatchBlockEntity output;
+        MachineHatchBlockEntity fluid;
     }
 
     @AfterBatch(batch = "factory_output_component_copy")
@@ -213,7 +213,7 @@ public final class FactoryOutputPlanningGameTests {
     }
 
     @GameTest(template = "empty16", batch = "factory_output_planning")
-    public static void same_tick_factory_capture_reuses_only_current_port_contents(GameTestHelper helper) {
+    public static void same_tick_factory_capture_reuses_only_current_hatch_contents(GameTestHelper helper) {
         var fixture = build(helper);
         var before = RecipeExecutionTicket.captureTickItems(fixture.factory).orElseThrow();
         helper.assertTrue(
@@ -228,21 +228,21 @@ public final class FactoryOutputPlanningGameTests {
         var name = Component.literal("before");
         live.set(DataComponents.CUSTOM_NAME, name);
         var firstFull = RecipeExecutionTicket.capture(fixture.factory).orElseThrow();
-        var firstPort = firstFull.ports().stream().filter(port -> port.position().equals(fixture.input.getBlockPos()))
+        var firstHatch = firstFull.hatches().stream().filter(hatch -> hatch.position().equals(fixture.input.getBlockPos()))
                 .findFirst().orElseThrow();
         live.grow(1);
         var nextFull = RecipeExecutionTicket.capture(fixture.factory).orElseThrow();
-        var nextPort = nextFull.ports().stream().filter(port -> port.position().equals(fixture.input.getBlockPos()))
+        var nextHatch = nextFull.hatches().stream().filter(hatch -> hatch.position().equals(fixture.input.getBlockPos()))
                 .findFirst().orElseThrow();
         helper.assertTrue(
-                firstPort.itemAmount(0) == 2 && nextPort.itemAmount(0) == 3 && !firstFull.dependenciesCurrent(),
+                firstHatch.itemAmount(0) == 2 && nextHatch.itemAmount(0) == 3 && !firstFull.dependenciesCurrent(),
                 "Reusing detached components changed an earlier ticket's count");
         name.append(" edited");
         var changed = RecipeExecutionTicket.capture(fixture.factory).orElseThrow();
-        var changedPort = changed.ports().stream().filter(port -> port.position().equals(fixture.input.getBlockPos()))
+        var changedHatch = changed.hatches().stream().filter(hatch -> hatch.position().equals(fixture.input.getBlockPos()))
                 .findFirst().orElseThrow();
         helper.assertTrue(
-                !nextFull.dependenciesCurrent() && !nextPort.itemKey(0).equals(changedPort.itemKey(0)) && changedPort.itemKey(0).matches(live),
+                !nextFull.dependenciesCurrent() && !nextHatch.itemKey(0).equals(changedHatch.itemKey(0)) && changedHatch.itemKey(0).matches(live),
                 "A nested component edit was missed by a fresh factory ticket");
         helper.succeed();
     }
@@ -308,8 +308,8 @@ public final class FactoryOutputPlanningGameTests {
     public static void paid_output_settles_while_either_same_selector_bus_changes(GameTestHelper helper) {
         var level = helper.getLevel();
         var secondPos = helper.absolutePos(new BlockPos(7, 4, 8));
-        level.setBlockAndUpdate(secondPos, MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
-        var second = (MachinePortBlockEntity) level.getBlockEntity(secondPos);
+        level.setBlockAndUpdate(secondPos, MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
+        var second = (MachineHatchBlockEntity) level.getBlockEntity(secondPos);
         var fixture = build(helper, id("test_factory_shared_output"), id("mmcece/test_factory_shared_output"));
         savedBudget = MachineConfig.FACTORY_OUTPUT_WORK.get();
         MachineConfig.FACTORY_OUTPUT_WORK.set(4);
@@ -329,7 +329,7 @@ public final class FactoryOutputPlanningGameTests {
         });
     }
 
-    private static void settleUnderChurn(GameTestHelper helper, Fixture fixture, MachinePortBlockEntity noisy, Runnable next) {
+    private static void settleUnderChurn(GameTestHelper helper, Fixture fixture, MachineHatchBlockEntity noisy, Runnable next) {
         fixture.input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
         until(
                 helper,
@@ -351,8 +351,8 @@ public final class FactoryOutputPlanningGameTests {
     public static void unrelated_output_churn_preserves_planning_and_target_changes_still_block(GameTestHelper helper) {
         var level = helper.getLevel();
         var otherPos = helper.absolutePos(new BlockPos(7, 4, 8));
-        level.setBlockAndUpdate(otherPos, MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
-        var other = (MachinePortBlockEntity) level.getBlockEntity(otherPos);
+        level.setBlockAndUpdate(otherPos, MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
+        var other = (MachineHatchBlockEntity) level.getBlockEntity(otherPos);
         var fixture = build(helper, id("test_factory_scoped_output"), id("mmcece/test_factory_scoped_output"));
         savedBudget = MachineConfig.FACTORY_OUTPUT_WORK.get();
         MachineConfig.FACTORY_OUTPUT_WORK.set(1);
@@ -584,13 +584,13 @@ public final class FactoryOutputPlanningGameTests {
         level.setBlockAndUpdate(position, MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState());
         level.setBlockAndUpdate(
                 position.offset(-1, 0, 1),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 position.offset(1, 0, 1),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 position.offset(0, 1, 1),
-                MachineRegistries.PORTS.get("fluid_output_hatch_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("fluid_output_hatch_normal").get().defaultBlockState());
         var fixture = new Fixture();
         fixture.factory = (FactoryControllerBlockEntity) level.getBlockEntity(position);
         fixture.factory.bindMachine(machine);
@@ -608,9 +608,9 @@ public final class FactoryOutputPlanningGameTests {
                                 FactoryThreadState.Reason.NONE,
                                 0,
                                 new UpgradeSnapshot(0, 2, 1, 1, 1, 1, 1, 1))));
-        fixture.input = (MachinePortBlockEntity) level.getBlockEntity(position.offset(-1, 0, 1));
-        fixture.output = (MachinePortBlockEntity) level.getBlockEntity(position.offset(1, 0, 1));
-        fixture.fluid = (MachinePortBlockEntity) level.getBlockEntity(position.offset(0, 1, 1));
+        fixture.input = (MachineHatchBlockEntity) level.getBlockEntity(position.offset(-1, 0, 1));
+        fixture.output = (MachineHatchBlockEntity) level.getBlockEntity(position.offset(1, 0, 1));
+        fixture.fluid = (MachineHatchBlockEntity) level.getBlockEntity(position.offset(0, 1, 1));
         confirm(helper, fixture.factory);
 
         return fixture;

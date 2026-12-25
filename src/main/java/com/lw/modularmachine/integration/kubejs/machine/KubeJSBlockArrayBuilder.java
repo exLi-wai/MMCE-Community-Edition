@@ -1,7 +1,7 @@
 package com.lw.modularmachine.integration.kubejs.machine;
 
 import com.lw.modularmachine.api.structure.StructureBlockCheck;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.lw.modularmachine.machine.structure.StructureScriptChecks;
 import com.lw.modularmachine.machine.structure.definition.DynamicPatternDefinition;
@@ -250,7 +250,7 @@ public final class KubeJSBlockArrayBuilder {
             result.addProperty("block", BuiltInRegistries.BLOCK.getKey(block).toString());
         } else if (input instanceof CharSequence text) {
             String literal = text.toString();
-            var kind = PortKind.tryParseAlias(literal);
+            var kind = HatchKind.tryParseAlias(literal);
             if (kind != null) {
                 result.addProperty("block", kind.path());
                 result.add("properties", properties);

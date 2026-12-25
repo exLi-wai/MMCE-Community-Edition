@@ -7,7 +7,7 @@ import com.lw.modularmachine.api.recipe.resource.RecipeResources;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
@@ -25,7 +25,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.ArrayList;
 import java.util.List;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setChemical;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setChemical;
 
 /**
  * The real registry checks all four scaled tables before creating its read-only
@@ -146,17 +146,17 @@ public final class ChemicalAdmissionInputBudgetGameTests {
                         .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
         level.setBlockAndUpdate(
                 origin.offset(-1, 0, 0),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(1, 0, 0),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
-        var inputs = new ArrayList<MachinePortBlockEntity>();
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
+        var inputs = new ArrayList<MachineHatchBlockEntity>();
         for (int index = 0; index < 65; index++) {
             var position = origin.offset(index % 11 - 5, 0, index / 11 + 2);
             level.setBlockAndUpdate(
                     position,
-                    MachineRegistries.PORTS.get("chemical_input_hatch_normal").get().defaultBlockState());
-            inputs.add((MachinePortBlockEntity) level.getBlockEntity(position));
+                    MachineRegistries.HATCHES.get("chemical_input_hatch_normal").get().defaultBlockState());
+            inputs.add((MachineHatchBlockEntity) level.getBlockEntity(position));
         }
         var owner = (MachineControllerBlockEntity) level.getBlockEntity(origin);
         owner.bindMachine(MACHINE);
@@ -180,6 +180,6 @@ public final class ChemicalAdmissionInputBudgetGameTests {
 
     private record Fixture(
                            MachineControllerBlockEntity owner,
-                           MachinePortBlockEntity feed,
-                           MachinePortBlockEntity other) {}
+                           MachineHatchBlockEntity feed,
+                           MachineHatchBlockEntity other) {}
 }

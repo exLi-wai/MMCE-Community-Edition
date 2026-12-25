@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.recipe.resource;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
+import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
 import com.lw.modularmachine.machine.structure.StructureService;
 
 import net.minecraft.core.HolderLookup;
@@ -211,7 +211,7 @@ public final class RecipeResourceExecution {
 
     public interface Output extends Preparation {
 
-        default void addDiscardedOutputPorts(Set<RequiredPort> ports) {}
+        default void addDiscardedOutputHatches(Set<RequiredHatch> hatches) {}
 
         default boolean searchCurrent(RecipeExecutionTicket ticket) {
             try (var temporary = new RecipeResourceExecutionRegistry.PreparedParticipants()) {

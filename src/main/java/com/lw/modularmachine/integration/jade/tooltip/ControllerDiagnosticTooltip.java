@@ -1,8 +1,8 @@
 package com.lw.modularmachine.integration.jade.tooltip;
 
 import com.lw.modularmachine.api.controller.MachineControllerApi.StructureDiagnostic;
-import com.lw.modularmachine.presentation.ControllerStatusFormat;
-import com.lw.modularmachine.presentation.MachineDiagnosticText;
+import com.lw.modularmachine.util.minecraft.text.ControllerStatusFormat;
+import com.lw.modularmachine.util.minecraft.text.MachineDiagnosticText;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;

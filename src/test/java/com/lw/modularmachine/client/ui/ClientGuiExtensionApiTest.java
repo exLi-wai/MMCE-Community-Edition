@@ -13,13 +13,13 @@ import com.lw.modularmachine.api.client.gui.MachineGuiBuilder;
 import com.lw.modularmachine.api.client.gui.MachineGuiExtensions;
 import com.lw.modularmachine.client.ui.template.UiControls.Action;
 import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
+import com.lw.modularmachine.machine.component.HatchBuilder;
 import com.lw.modularmachine.machine.component.HatchTier;
-import com.lw.modularmachine.machine.component.PortBuilder;
 import com.lw.modularmachine.menu.PlayerInventorySlots.Position;
 import com.lw.modularmachine.menu.controller.ControllerMenu;
+import com.lw.modularmachine.menu.hatch.HatchItemSlots;
 import com.lw.modularmachine.menu.module.UiBindingSource;
 import com.lw.modularmachine.menu.module.UiBindingValue;
-import com.lw.modularmachine.menu.port.PortItemSlots;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
@@ -61,7 +61,7 @@ class ClientGuiExtensionApiTest {
     private static final ResourceLocation PNG = ResourceLocation.parse("mmcece_testaddon:textures/test.png");
     private static final String ACTIVATE = "gauge_water.activate";
     private final UiTemplateLoader loader = UiTemplateLoader.INSTANCE;
-    private final PortUiAutoAssembler assembler = new PortUiAutoAssembler(loader);
+    private final HatchUiAutoAssembler assembler = new HatchUiAutoAssembler(loader);
     private final AtomicBoolean enabled = new AtomicBoolean();
     private final AtomicInteger calls = new AtomicInteger();
     private final UiBindingSource bindings = UiBindingSource.snapshot(Map.of(
@@ -90,12 +90,12 @@ class ClientGuiExtensionApiTest {
         return registration;
     }
 
-    private PortUiAutoAssembler.Screen open() {
-        var definition = PortBuilder.create("mixed_hatch").itemInput("items", HatchTier.ITEMS.get(2)).fluidInput("water", HatchTier.FLUIDS.getFirst()).build();
-        var slots = PortItemSlots.create(definition, Map.of("items", new PortItemSlots.Size(9, 8)));
-        var actions = new PortUiActions(Map.of(ACTIVATE, new Action(enabled::get, calls::incrementAndGet), "another", new Action(() -> true, () -> fail("wrong action"))),
+    private HatchUiAutoAssembler.Screen open() {
+        var definition = HatchBuilder.create("mixed_hatch").itemInput("items", HatchTier.ITEMS.get(2)).fluidInput("water", HatchTier.FLUIDS.getFirst()).build();
+        var slots = HatchItemSlots.create(definition, Map.of("items", new HatchItemSlots.Size(9, 8)));
+        var actions = new HatchUiActions(Map.of(ACTIVATE, new Action(enabled::get, calls::incrementAndGet), "another", new Action(() -> true, () -> fail("wrong action"))),
                 (module, action, payload) -> fail("unexpected packet"));
-        var host = new PortUiAutoAssembler.Host(MIXED, definition, slots.plan(), slots.channels(), bindings, actions);
+        var host = new HatchUiAutoAssembler.Host(MIXED, definition, slots.plan(), slots.channels(), bindings, actions);
         return assembler.assemble(host, 400, 300, ignored -> {});
     }
 
@@ -107,7 +107,7 @@ class ClientGuiExtensionApiTest {
                 .region("player.hotbar", new GuiRect(28, 178, 162, 18), 9, true);
     }
 
-    private static boolean press(PortUiAutoAssembler.Screen screen, int x, int button) {
+    private static boolean press(HatchUiAutoAssembler.Screen screen, int x, int button) {
         var window = screen.panel().bounds();
         return screen.root().dispatch(UiEvent.mouse(UiEvent.Kind.PRESS, window.x() + x, window.y() + 8, button, 0, 0));
     }
@@ -322,7 +322,7 @@ class ClientGuiExtensionApiTest {
     }
 
     @Test
-    void tabsAndTheExistingPortOverrideShareOnePhysicalPlan() {
+    void tabsAndTheExistingHatchOverrideShareOnePhysicalPlan() {
         var mounted = new AtomicInteger();
         assembler.register(MIXED, new UiBlueprint(Map.of(), null, panel -> mounted.incrementAndGet(),
                 new UiBounds(0, 0, 220, 210), com.lw.modularmachine.client.ui.template.UiStyle.DEFAULT));

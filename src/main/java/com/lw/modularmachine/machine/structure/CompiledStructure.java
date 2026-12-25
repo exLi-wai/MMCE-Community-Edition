@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.structure;
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.block.PortBlock;
+import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.block.StatedMachineComponentBlock;
 import com.lw.modularmachine.block.ae2.PatternMirrorBlock;
 import com.lw.modularmachine.block.ae2.PatternProviderBlock;
@@ -11,8 +11,8 @@ import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.component.ResourceHatchHost;
 import com.lw.modularmachine.machine.orientation.OrientationCompilation;
 import com.lw.modularmachine.machine.orientation.PropertySpace;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
@@ -68,7 +68,7 @@ public final class CompiledStructure {
 
     private final List<BlockPos> positions;
     private final IntList recipePartIndices;
-    private final BitSet alternativePorts;
+    private final BitSet alternativeHatches;
     private final Set<BlockPos> recipePartPositions;
     private final Object2ObjectMap<Block, IntList> componentIndices;
     private final Object2ObjectMap<BlockPos, String> componentSelectors;
@@ -100,7 +100,7 @@ public final class CompiledStructure {
         facing = orientation.front();
         positions = data.positions;
         recipePartIndices = data.recipePartIndices;
-        alternativePorts = data.alternativePorts;
+        alternativeHatches = data.alternativeHatches;
         var recipePositions = new ObjectOpenHashSet<BlockPos>(recipePartIndices.size());
         for (int index : recipePartIndices) {
             recipePositions.add(positions.get(index));
@@ -192,10 +192,10 @@ public final class CompiledStructure {
             if (watchesContents(part) || modifierPlan.contentParts.contains(index)) {
                 contents.add(pos);
             }
-            if (part.rule().port() == PortKind.ENERGY_INPUT) {
+            if (part.rule().hatch() == HatchKind.ENERGY_INPUT) {
                 input = pos;
             }
-            if (part.rule().port() == PortKind.ENERGY_OUTPUT) {
+            if (part.rule().hatch() == HatchKind.ENERGY_OUTPUT) {
                 output = pos;
             }
             lowX = Math.min(lowX, pos.getX());
@@ -212,7 +212,7 @@ public final class CompiledStructure {
                         orientation,
                         List.copyOf(shifted),
                         recipePartIndices,
-                        alternativePorts,
+                        alternativeHatches,
                         componentIndices,
                         Object2ObjectMaps.unmodifiable(selectors),
                         componentSelectorBindings,
@@ -250,7 +250,7 @@ public final class CompiledStructure {
                         MachineOrientation orientation,
                         List<BlockPos> positions,
                         IntList recipePartIndices,
-                        BitSet alternativePorts,
+                        BitSet alternativeHatches,
                         Object2ObjectMap<Block, IntList> componentIndices,
                         Object2ObjectMap<BlockPos, String> componentSelectors,
                         Map<String, String> componentSelectorBindings,
@@ -283,7 +283,7 @@ public final class CompiledStructure {
         private final StructureModifierTracker.Builder modifiers;
         private final List<BlockPos> positions = new ArrayList<>();
         private final IntList recipePartIndices = new IntArrayList();
-        private final BitSet alternativePorts = new BitSet();
+        private final BitSet alternativeHatches = new BitSet();
         private final Object2ObjectMap<Block, IntList> componentIndices = new Object2ObjectLinkedOpenHashMap<>();
         private final Object2ObjectMap<BlockPos, String> componentSelectors = new Object2ObjectLinkedOpenHashMap<>();
         private final Map<String, String> componentSelectorBindings = new LinkedHashMap<>();
@@ -350,8 +350,8 @@ public final class CompiledStructure {
             while (used < budget && cursor < definition.parts().size()) {
                 var part = definition.parts().get(cursor);
                 boolean recipeCandidate = part.recipeCandidate();
-                if (recipeCandidate && part.rule().port() == null) {
-                    alternativePorts.set(cursor);
+                if (recipeCandidate && part.rule().hatch() == null) {
+                    alternativeHatches.set(cursor);
                 }
                 indexBlocks(rules.result().get(cursor));
                 var plan = modifiers.result();
@@ -374,7 +374,7 @@ public final class CompiledStructure {
                 positions.add(position);
                 if (!part.selector().isEmpty()) {
                     componentSelectors.put(position, part.selector());
-                    if (part.rule().port() == null) {
+                    if (part.rule().hatch() == null) {
                         componentSelectorBindings.put(part.id(), part.selector());
                     }
                 }
@@ -389,10 +389,10 @@ public final class CompiledStructure {
                 if (watchesContents(part) || modifiers.result().contentParts.contains(cursor)) {
                     contents.add(position);
                 }
-                if (part.rule().port() == PortKind.ENERGY_INPUT) {
+                if (part.rule().hatch() == HatchKind.ENERGY_INPUT) {
                     input = position;
                 }
-                if (part.rule().port() == PortKind.ENERGY_OUTPUT) {
+                if (part.rule().hatch() == HatchKind.ENERGY_OUTPUT) {
                     output = position;
                 }
                 rotateProperties[cursor] = part.propertiesSpace() == PropertySpace.LEGACY && orientation != MachineOrientation.IDENTITY && part.rule().alternatives().stream().anyMatch(alt -> !alt.properties().isEmpty());
@@ -416,7 +416,7 @@ public final class CompiledStructure {
                         orientation,
                         List.copyOf(positions),
                         new IntImmutableList(recipePartIndices),
-                        alternativePorts,
+                        alternativeHatches,
                         Object2ObjectMaps.unmodifiable(new Object2ObjectLinkedOpenHashMap<>(componentIndices)),
                         Object2ObjectMaps.unmodifiable(new Object2ObjectLinkedOpenHashMap<>(componentSelectors)),
                         Map.copyOf(componentSelectorBindings),
@@ -482,14 +482,14 @@ public final class CompiledStructure {
     static CheckResult checkDetails(BlockState state, MachineDefinition.Part part, Supplier<BlockEntity> entityAt) {
         // These are the same entity/schema fences for base and replacement matches.
         // Discovery and business behavior remain with each component's owner.
-        if (state.getBlock() instanceof PortBlock block) {
-            if (!(entityAt.get() instanceof ResourcePortHost port)) {
+        if (state.getBlock() instanceof HatchBlock block) {
+            if (!(entityAt.get() instanceof ResourceHatchHost hatch)) {
                 return CheckResult.UNAVAILABLE;
             }
-            if (!supportedChannels(block, port)) {
+            if (!supportedChannels(block, hatch)) {
                 return CheckResult.UNSUPPORTED;
             }
-            return part.field() == null || part.field().matches(port) ? CheckResult.MATCH : CheckResult.MISMATCH;
+            return part.field() == null || part.field().matches(hatch) ? CheckResult.MATCH : CheckResult.MISMATCH;
         }
         return switch (state.getBlock()) {
             case ParallelControllerBlock ignored -> schema(entityAt.get(), ParallelControllerBlockEntity.class, ParallelControllerBlockEntity::schemaSupported);
@@ -499,12 +499,12 @@ public final class CompiledStructure {
         };
     }
 
-    private static boolean supportedChannels(PortBlock block, ResourcePortHost host) {
-        var definition = block.portDefinition();
+    private static boolean supportedChannels(HatchBlock block, ResourceHatchHost host) {
+        var definition = block.hatchDefinition();
         if (definition.hasSingleChannel()) {
             return host.resources().kind() == block.kind() && host.resources().schemaSupported();
         }
-        var channels = host.portChannels();
+        var channels = host.hatchChannels();
         if (channels.size() != definition.channels().size()) {
             return false;
         }
@@ -664,31 +664,31 @@ public final class CompiledStructure {
         return positions.get(index);
     }
 
-    /** Candidate resource ports, once per position in definition order. */
+    /** Candidate resource hatches, once per position in definition order. */
     public List<Integer> recipePartIndices() {
         return recipePartIndices;
     }
 
-    boolean hasAlternativePort(int index) {
-        return alternativePorts.get(index);
+    boolean hasAlternativeHatch(int index) {
+        return alternativeHatches.get(index);
     }
 
     /**
      * A full world reference has no capture list. Detached checks visit only
      * captured indices.
      */
-    void forEachAlternativePort(int[] checks, IntConsumer action) {
-        if (alternativePorts.isEmpty()) {
+    void forEachAlternativeHatch(int[] checks, IntConsumer action) {
+        if (alternativeHatches.isEmpty()) {
             return;
         }
         if (checks == null) {
-            for (int i = alternativePorts.nextSetBit(0); i >= 0; i = alternativePorts.nextSetBit(i + 1)) {
+            for (int i = alternativeHatches.nextSetBit(0); i >= 0; i = alternativeHatches.nextSetBit(i + 1)) {
                 action.accept(i);
             }
             return;
         }
         for (int index : checks) {
-            if (alternativePorts.get(index)) {
+            if (alternativeHatches.get(index)) {
                 action.accept(index);
             }
         }

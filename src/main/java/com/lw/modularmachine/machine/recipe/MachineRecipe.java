@@ -117,7 +117,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
     private final boolean parallelized;
     private final long randomSeed;
     private final RecipeSelectors selectors;
-    private final List<RecipeResourceRequirements.RequiredPort> requiredPorts;
+    private final List<RecipeResourceRequirements.RequiredHatch> requiredHatches;
 
     static MachineRecipe effective(MachineRecipeDeclaration declaration, int duration, RecipeResources resources, RecipeFailureAction failureAction, boolean parallelized, IngredientArrayData groups, TriggeredResourceData triggers, Timing timing) {
         return new MachineRecipe(
@@ -208,7 +208,7 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
         if (outputs().stream().anyMatch(ItemAmount::ignoresComponents) || outputs().stream().anyMatch(value -> value.matcher().isPresent())) {
             throw new IllegalArgumentException("Item outputs require exact matching");
         }
-        requiredPorts = RecipeResourceRequirements.declared(this);
+        requiredHatches = RecipeResourceRequirements.declared(this);
     }
 
     /**
@@ -224,8 +224,8 @@ public final class MachineRecipe implements Recipe<RecipeInput> {
         return definition;
     }
 
-    public List<RecipeResourceRequirements.RequiredPort> requiredPorts() {
-        return requiredPorts;
+    public List<RecipeResourceRequirements.RequiredHatch> requiredHatches() {
+        return requiredHatches;
     }
 
     private static void validateResourceIo(RecipeResources resources, IngredientArrayData groups, TriggeredResourceData triggers) {

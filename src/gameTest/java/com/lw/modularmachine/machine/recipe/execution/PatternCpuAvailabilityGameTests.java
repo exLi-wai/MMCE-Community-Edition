@@ -57,10 +57,10 @@ public final class PatternCpuAvailabilityGameTests {
         level.setBlockAndUpdate(origin.south(), MachineRegistries.ME_PATTERN_PROVIDER.get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(-1, 0, 1),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(1, 0, 1),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         var controller = (MachineControllerBlockEntity) level.getBlockEntity(origin);
         var provider = (PatternProviderBlockEntity) level.getBlockEntity(origin.south());
         var pause = Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.CEILING)

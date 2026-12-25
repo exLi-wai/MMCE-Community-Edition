@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.api.recipe.RecipeRunState;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
-import com.lw.modularmachine.presentation.ControllerStatusFormat;
+import com.lw.modularmachine.util.minecraft.text.ControllerStatusFormat;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;

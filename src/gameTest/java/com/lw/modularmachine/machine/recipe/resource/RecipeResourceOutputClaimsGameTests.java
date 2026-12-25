@@ -37,21 +37,21 @@ public final class RecipeResourceOutputClaimsGameTests {
         })) {
             assertEquals(0, capture.advance(0).workUsed());
             assertEquals(0, decoded.get());
-            assertThrows(IllegalStateException.class, owner::requiresAllOutputPorts);
+            assertThrows(IllegalStateException.class, owner::requiresAllOutputHatches);
             assertThrows(IllegalStateException.class, () -> owner.plan(null));
             int visits = 0;
             while (capture.status() == RecipeResourcePlanning.Status.PENDING && visits++ < 1000) {
                 assertEquals(1, capture.advance(1).workUsed());
                 assertTrue(decoded.get() <= 1);
                 if (capture.status() == RecipeResourcePlanning.Status.PENDING) {
-                    assertThrows(IllegalStateException.class, owner::requiresAllOutputPorts);
+                    assertThrows(IllegalStateException.class, owner::requiresAllOutputHatches);
                 }
             }
             assertEquals(RecipeResourcePlanning.Status.READY, capture.status());
             assertEquals(1, decoded.get());
             assertTrue(visits > 2, "Installed output bindings must consume owner work before publication");
             assertEquals(0, capture.advance(1).workUsed());
-            assertFalse(owner.requiresAllOutputPorts());
+            assertFalse(owner.requiresAllOutputHatches());
         }
         helper.succeed();
     }
@@ -92,7 +92,7 @@ public final class RecipeResourceOutputClaimsGameTests {
         assertEquals(0, capture.advance(0).workUsed());
         assertThrows(IllegalArgumentException.class, () -> capture.advance(1000));
         assertThrows(IllegalStateException.class, () -> capture.advance(1));
-        assertThrows(IllegalStateException.class, owner::requiresAllOutputPorts);
+        assertThrows(IllegalStateException.class, owner::requiresAllOutputHatches);
         assertThrows(IllegalStateException.class, () -> owner.plan(null));
         assertThrows(IllegalStateException.class, () -> owner.beginAdd(run(), () -> new RecipeResources(List.of())));
         capture.close();
@@ -174,14 +174,14 @@ public final class RecipeResourceOutputClaimsGameTests {
         source.putLong("last_progress_tick", -1);
         source.putLong("random_seed", 0);
         source.put("definition", definition);
-        var ports = new ListTag();
+        var hatches = new ListTag();
         for (String kind : List.of("ITEM_INPUT", "ITEM_OUTPUT")) {
-            var port = new CompoundTag();
-            port.putString("id", kind.toLowerCase(Locale.ROOT));
-            port.putString("kind", kind);
-            ports.add(port);
+            var hatch = new CompoundTag();
+            hatch.putString("id", kind.toLowerCase(Locale.ROOT));
+            hatch.putString("kind", kind);
+            hatches.add(hatch);
         }
-        source.put("ports", ports);
+        source.put("ports", hatches);
         return FrozenRecipeRun.read(source);
     }
 }

@@ -203,10 +203,10 @@ public final class RecipeRunEngine {
                     patterns.reserve();
                     inputs.reserve(resources.energy().debits());
                     energyOutputs.reserve();
-                    additionalResources.reservePorts();
+                    additionalResources.reserveHatches();
                     tickCosts.acquireInto(tickCostLeases);
                     patterns.apply();
-                    additionalResources.writePorts();
+                    additionalResources.writeHatches();
                     if (!inputs.pay(resources.energy().debits())) {
                         return status = RecipeRunStatus.STALE;
                     }
@@ -434,10 +434,10 @@ public final class RecipeRunEngine {
                     .enlist(controller.runState().acquireUpdate(run), ControllerRunState.RunUpdateLease::resolve);
             patternRelease.reserve();
             writes.reserve(checked.orElseThrow(), replacements, fluidAdditions);
-            additionalResources.reservePorts();
+            additionalResources.reserveHatches();
             runtime.acquireInto(upgradeLeases);
             patternRelease.apply();
-            additionalResources.writePorts();
+            additionalResources.writeHatches();
             if (!writes.apply(checked.orElseThrow(), replacements, fluidAdditions)) {
                 return RecipeRunStatus.STALE;
             }

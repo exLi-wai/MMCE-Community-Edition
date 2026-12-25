@@ -32,7 +32,7 @@ public final class StarlightOutputHatch extends TileEntityNetwork<StarlightOutpu
     }
 
     @Override
-    public StarlightComponent keyedPort() {
+    public StarlightComponent keyedHatch() {
         return starlight;
     }
 

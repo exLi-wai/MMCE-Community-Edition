@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.chemical;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -29,9 +29,9 @@ public final class ChemicalPlatform {
 
         boolean hasContainer(ItemStack stack);
 
-        boolean interact(Player player, InteractionHand hand, ResourcePortComponent port);
+        boolean interact(Player player, InteractionHand hand, ResourceHatchComponent hatch);
 
-        default long transferAdjacent(ServerLevel level, ResourcePortComponent port, BlockPos neighbor, Direction face, long cursor) {
+        default long transferAdjacent(ServerLevel level, ResourceHatchComponent hatch, BlockPos neighbor, Direction face, long cursor) {
             return cursor;
         }
 
@@ -63,11 +63,11 @@ public final class ChemicalPlatform {
         return adapter != null && adapter.hasContainer(stack);
     }
 
-    public static boolean interact(Player player, InteractionHand hand, ResourcePortComponent port) {
-        return adapter != null && adapter.interact(player, hand, port);
+    public static boolean interact(Player player, InteractionHand hand, ResourceHatchComponent hatch) {
+        return adapter != null && adapter.interact(player, hand, hatch);
     }
 
-    public static long transferAdjacent(ServerLevel level, ResourcePortComponent port, BlockPos neighbor, Direction face, long cursor) {
-        return adapter == null ? cursor : adapter.transferAdjacent(level, port, neighbor, face, cursor);
+    public static long transferAdjacent(ServerLevel level, ResourceHatchComponent hatch, BlockPos neighbor, Direction face, long cursor) {
+        return adapter == null ? cursor : adapter.transferAdjacent(level, hatch, neighbor, face, cursor);
     }
 }

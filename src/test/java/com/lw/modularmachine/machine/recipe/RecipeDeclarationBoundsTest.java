@@ -127,17 +127,17 @@ class RecipeDeclarationBoundsTest {
                     .any(List.of(atLimit));
         }
         var valid = atLimit;
-        assertEquals(1, new RecipeSearchBinding(valid).requiredEnergyPorts().size());
+        assertEquals(1, new RecipeSearchBinding(valid).requiredEnergyHatches().size());
         var tooDeep = RecipeSearchCondition.all(List.of(valid));
         assertThrows(IllegalArgumentException.class, () -> new RecipeSearchBinding(tooDeep));
         var leaf = new RecipeSearchCondition.EnergyPort(new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, ""));
         assertEquals(
                 256,
-                new RecipeSearchBinding(RecipeSearchCondition.any(Collections.nCopies(256, leaf))).requiredEnergyPorts()
+                new RecipeSearchBinding(RecipeSearchCondition.any(Collections.nCopies(256, leaf))).requiredEnergyHatches()
                         .size());
         assertEquals(
                 257,
-                new RecipeSearchBinding(RecipeSearchCondition.any(Collections.nCopies(257, leaf))).requiredEnergyPorts()
+                new RecipeSearchBinding(RecipeSearchCondition.any(Collections.nCopies(257, leaf))).requiredEnergyHatches()
                         .size());
     }
 

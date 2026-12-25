@@ -7,11 +7,11 @@ import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
@@ -41,8 +41,8 @@ import com.mojang.serialization.JsonOps;
 import java.util.List;
 import java.util.Map;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setChemical;
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setChemical;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 /**
  * Actual captured input availability keeps exact quantities separate from
@@ -70,12 +70,12 @@ public final class NativeInputAvailabilityGameTests {
             helper.runAfterDelay(2, () -> checked(helper, "Captured Fluid availability", () -> {
                 settle(helper, owner);
                 var empty = RecipeExecutionTicket.capture(owner).orElseThrow();
-                var ports = empty.ports().stream().filter(port -> port.kind() == PortKind.FLUID_INPUT).toList();
-                helper.assertTrue(ports.size() == 65, "The real Fluid capture must contain all 65 typed inputs");
-                var firstNamed = (MachinePortBlockEntity) helper.getLevel()
-                        .getBlockEntity(ports.get(ports.size() - 3).position());
-                var named = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(ports.get(ports.size() - 2).position());
-                var plain = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(ports.getLast().position());
+                var hatches = empty.hatches().stream().filter(hatch -> hatch.kind() == HatchKind.FLUID_INPUT).toList();
+                helper.assertTrue(hatches.size() == 65, "The real Fluid capture must contain all 65 typed inputs");
+                var firstNamed = (MachineHatchBlockEntity) helper.getLevel()
+                        .getBlockEntity(hatches.get(hatches.size() - 3).position());
+                var named = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(hatches.get(hatches.size() - 2).position());
+                var plain = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(hatches.getLast().position());
                 setFluid(firstNamed.resources(), water(1, true));
                 setFluid(named.resources(), water(2, true));
                 setFluid(plain.resources(), water(5, false));
@@ -129,15 +129,15 @@ public final class NativeInputAvailabilityGameTests {
             helper.runAfterDelay(2, () -> checked(helper, "Captured Chemical availability", () -> {
                 settle(helper, owner);
                 var empty = RecipeExecutionTicket.capture(owner).orElseThrow();
-                var ports = empty.ports().stream().filter(port -> port.kind() == PortKind.CHEMICAL_INPUT).toList();
-                helper.assertTrue(ports.size() == 65, "The real Chemical capture must contain all 65 typed inputs");
-                var feedViews = ports.stream().filter(port -> port.selector().equals("feed")).toList();
-                var firstFeed = (MachinePortBlockEntity) helper.getLevel()
+                var hatches = empty.hatches().stream().filter(hatch -> hatch.kind() == HatchKind.CHEMICAL_INPUT).toList();
+                helper.assertTrue(hatches.size() == 65, "The real Chemical capture must contain all 65 typed inputs");
+                var feedViews = hatches.stream().filter(hatch -> hatch.selector().equals("feed")).toList();
+                var firstFeed = (MachineHatchBlockEntity) helper.getLevel()
                         .getBlockEntity(feedViews.get(feedViews.size() - 2).position());
                 var feedView = feedViews.getLast();
-                var otherView = ports.stream().filter(port -> port.selector().equals("other")).findFirst().orElseThrow();
-                var feed = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(feedView.position());
-                var other = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(otherView.position());
+                var otherView = hatches.stream().filter(hatch -> hatch.selector().equals("other")).findFirst().orElseThrow();
+                var feed = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(feedView.position());
+                var other = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(otherView.position());
                 setChemical(firstFeed.resources(), new ChemicalStackData(HYDROGEN, 1));
                 setChemical(feed.resources(), new ChemicalStackData(HYDROGEN, 2));
                 setChemical(other.resources(), new ChemicalStackData(HYDROGEN, 9));
@@ -192,15 +192,15 @@ public final class NativeInputAvailabilityGameTests {
             helper.runAfterDelay(2, () -> checked(helper, "Captured Fluid output feasibility", () -> {
                 settle(helper, owner);
                 var initial = RecipeExecutionTicket.capture(owner).orElseThrow();
-                var outputs = initial.ports().stream().filter(port -> port.kind() == PortKind.FLUID_OUTPUT)
-                        .map(port -> (MachinePortBlockEntity) helper.getLevel().getBlockEntity(port.position())).toList();
+                var outputs = initial.hatches().stream().filter(hatch -> hatch.kind() == HatchKind.FLUID_OUTPUT)
+                        .map(hatch -> (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(hatch.position())).toList();
                 helper.assertTrue(outputs.size() == 65, "The output fixture did not capture all 65 actual Fluid hatches");
                 int capacity = outputs.getFirst().resources().fluidTank().getCapacity();
                 helper.assertTrue(
-                        capacity >= 6 && capacity % 2 == 0 && outputs.stream().allMatch(port -> port.resources().fluidTank().getCapacity() == capacity),
+                        capacity >= 6 && capacity % 2 == 0 && outputs.stream().allMatch(hatch -> hatch.resources().fluidTank().getCapacity() == capacity),
                         "The native output fixture requires equal, even hatch capacities");
-                for (var port : outputs) {
-                    setFluid(port.resources(), new FluidStack(Fluids.LAVA, capacity));
+                for (var hatch : outputs) {
+                    setFluid(hatch.resources(), new FluidStack(Fluids.LAVA, capacity));
                 }
                 setFluid(outputs.getFirst().resources(), FluidStack.EMPTY);
                 setFluid(outputs.getLast().resources(), water(capacity / 2, false));
@@ -218,8 +218,8 @@ public final class NativeInputAvailabilityGameTests {
                         "A greedy coarse check rejected water that fits its existing tank while lava uses the empty tank");
                 finishOutputPlanning(helper, owner, feasibleCapture, feasible, outputs, RecipeResourcePlanning.Status.READY);
 
-                for (var port : outputs) {
-                    setFluid(port.resources(), new FluidStack(Fluids.LAVA, capacity));
+                for (var hatch : outputs) {
+                    setFluid(hatch.resources(), new FluidStack(Fluids.LAVA, capacity));
                 }
                 setFluid(outputs.getFirst().resources(), FluidStack.EMPTY);
                 setFluid(outputs.getLast().resources(), FluidStack.EMPTY);
@@ -253,9 +253,9 @@ public final class NativeInputAvailabilityGameTests {
         });
     }
 
-    private static void finishOutputPlanning(GameTestHelper helper, StructureService.StructureSubject owner, RecipeSearchResource.Captured captured, MachineRecipe definition, List<MachinePortBlockEntity> outputs, RecipeResourcePlanning.Status expected) {
+    private static void finishOutputPlanning(GameTestHelper helper, StructureService.StructureSubject owner, RecipeSearchResource.Captured captured, MachineRecipe definition, List<MachineHatchBlockEntity> outputs, RecipeResourcePlanning.Status expected) {
         var images = outputs.stream().map(
-                port -> new OutputImage(port.resources().fluidTank().getFluid().copy(), port.resources().resourceRevision()))
+                hatch -> new OutputImage(hatch.resources().fluidTank().getFluid().copy(), hatch.resources().resourceRevision()))
                 .toList();
         try (var planning = captured.outputs(FLUID_RECIPE.toString(), definition)) {
             var zero = planning.advance(0);
@@ -278,12 +278,12 @@ public final class NativeInputAvailabilityGameTests {
         assertOutputImages(helper, owner, outputs, images);
     }
 
-    private static void assertOutputImages(GameTestHelper helper, StructureService.StructureSubject owner, List<MachinePortBlockEntity> outputs, List<OutputImage> images) {
+    private static void assertOutputImages(GameTestHelper helper, StructureService.StructureSubject owner, List<MachineHatchBlockEntity> outputs, List<OutputImage> images) {
         for (int index = 0; index < outputs.size(); index++) {
-            var port = outputs.get(index);
+            var hatch = outputs.get(index);
             var before = images.get(index);
             helper.assertTrue(
-                    port.resources().resourceRevision() == before.revision() && FluidStack.matches(port.resources().fluidTank().getFluid(), before.fluid()),
+                    hatch.resources().resourceRevision() == before.revision() && FluidStack.matches(hatch.resources().fluidTank().getFluid(), before.fluid()),
                     "Read-only exact Fluid planning changed output contents, components, or resource revision");
         }
         assertNoRun(helper, owner);
@@ -369,14 +369,14 @@ public final class NativeInputAvailabilityGameTests {
                                 .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
         level.setBlockAndUpdate(
                 origin.offset(-1, 0, 0),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(1, 0, 0),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         if (fluids) {
             level.setBlockAndUpdate(
                     origin.offset(0, 1, 1),
-                    MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
+                    MachineRegistries.HATCHES.get("energy_input_hatch_normal").get().defaultBlockState());
         }
         var blocks = fluids ? List.of(
                 "fluid_input_hatch_normal",
@@ -387,7 +387,7 @@ public final class NativeInputAvailabilityGameTests {
             for (int index = 0; index < 65; index++) {
                 level.setBlockAndUpdate(
                         origin.offset(index % 11 - 5, layer, index / 11 + 2),
-                        MachineRegistries.PORTS.get(blocks.get(layer)).get().defaultBlockState());
+                        MachineRegistries.HATCHES.get(blocks.get(layer)).get().defaultBlockState());
             }
         }
         var owner = (StructureService.StructureSubject) level.getBlockEntity(origin);

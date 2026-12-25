@@ -2,10 +2,10 @@ package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeHatchSnapshot;
 import com.lw.modularmachine.machine.recipe.execution.RecipeOutputClaims;
-import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -37,7 +37,7 @@ public final class ChemicalOutputLayout {
     private ResourceSnapshot<ChemicalResourceKey> snapshot;
 
     public ChemicalOutputLayout(RecipeExecutionTicket ticket) {
-        capture = new Capture(ticket.structureRevision(), ticket.ports(), null);
+        capture = new Capture(ticket.structureRevision(), ticket.hatches(), null);
     }
 
     public ChemicalOutputLayout(long structureRevision, List<? extends Tank> tanks) {
@@ -47,29 +47,29 @@ public final class ChemicalOutputLayout {
     private static final class Capture {
 
         private final long revision;
-        private List<RecipePortSnapshot> ports;
+        private List<RecipeHatchSnapshot> hatches;
         private List<? extends Tank> tanks;
         private final int size;
         private final List<String> ids = new ArrayList<>();
         private final List<ResourceSnapshot.OutputSlot<ChemicalResourceKey>> spaces = new ArrayList<>();
         private int index;
 
-        private Capture(long revision, List<RecipePortSnapshot> ports, List<? extends Tank> tanks) {
+        private Capture(long revision, List<RecipeHatchSnapshot> hatches, List<? extends Tank> tanks) {
             this.revision = revision;
-            this.ports = ports;
+            this.hatches = hatches;
             this.tanks = tanks;
-            size = ports == null ? tanks.size() : ports.size();
+            size = hatches == null ? tanks.size() : hatches.size();
         }
 
         private int advance(int budget) {
             int used = 0;
             while (index < size && used < budget) {
                 used++;
-                if (ports != null) {
-                    var port = ports.get(index++);
-                    if (port.kind() == PortKind.CHEMICAL_OUTPUT) {
-                        ids.add(port.partId());
-                        spaces.add(outputSlot(port.chemical(), port.selector(), port.capacity()));
+                if (hatches != null) {
+                    var hatch = hatches.get(index++);
+                    if (hatch.kind() == HatchKind.CHEMICAL_OUTPUT) {
+                        ids.add(hatch.partId());
+                        spaces.add(outputSlot(hatch.chemical(), hatch.selector(), hatch.capacity()));
                     }
                 } else {
                     var tank = tanks.get(index++);
@@ -84,7 +84,7 @@ public final class ChemicalOutputLayout {
                 }
             }
             if (complete()) {
-                ports = null;
+                hatches = null;
                 tanks = null;
             }
 

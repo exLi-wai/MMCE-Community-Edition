@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.ModularMachine;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.ResourceStartLeases;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceTransaction;
 import com.lw.modularmachine.machine.recipe.search.FluidOutputLayout;
@@ -38,20 +38,20 @@ final class RecipeOutputWrites {
     }
 
     void reserve(RecipeExecutionTicket checked, Map<String, ItemOutputLayout.Replacement> replacements, Map<String, FluidOutputLayout.Addition> additions) {
-        for (var port : checked.ports()) {
-            var id = port.partId();
-            if (scope == Scope.ALL_ITEM_OUTPUTS ? port.kind() == PortKind.ITEM_OUTPUT : replacements.containsKey(id)) {
+        for (var hatch : checked.hatches()) {
+            var id = hatch.partId();
+            if (scope == Scope.ALL_ITEM_OUTPUTS ? hatch.kind() == HatchKind.ITEM_OUTPUT : replacements.containsKey(id)) {
                 items.put(
                         id,
                         itemResources.enlist(
-                                port.resources().items().acquire(port.revision()),
+                                hatch.resources().items().acquire(hatch.revision()),
                                 ResourceStartLeases.ItemStartLease::resolve));
             }
             if (additions.containsKey(id)) {
                 fluids.put(
                         id,
                         fluidResources.enlist(
-                                RecipeFluidLeases.acquire(port, PortKind.FLUID_OUTPUT),
+                                RecipeFluidLeases.acquire(hatch, HatchKind.FLUID_OUTPUT),
                                 ResourceStartLeases.FluidStartLease::resolve));
             }
         }
@@ -59,8 +59,8 @@ final class RecipeOutputWrites {
 
     boolean apply(RecipeExecutionTicket checked, Map<String, ItemOutputLayout.Replacement> replacements, Map<String, FluidOutputLayout.Addition> additions) {
         if (scope == Scope.ALL_ITEM_OUTPUTS) {
-            for (var port : checked.ports()) {
-                var id = port.partId();
+            for (var hatch : checked.hatches()) {
+                var id = hatch.partId();
                 if (!replace(id, replacements.get(id)) || !fill(id, additions.get(id))) {
                     return false;
                 }

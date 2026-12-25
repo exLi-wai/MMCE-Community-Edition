@@ -184,10 +184,10 @@ public final class FactoryRecipeStarter {
             }
             patterns.reserve();
             resources.inputs.reserve(ticket, fluidDebits);
-            additionalResources.reservePorts();
+            additionalResources.reserveHatches();
             startCosts.acquireInto(resources.upgradeLeases());
             patterns.apply();
-            additionalResources.writePorts();
+            additionalResources.writeHatches();
             if (!run.preparedItemCallbacksCurrent()) {
                 return Result.STALE;
             }

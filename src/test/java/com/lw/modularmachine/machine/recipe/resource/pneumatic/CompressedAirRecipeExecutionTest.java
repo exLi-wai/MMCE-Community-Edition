@@ -21,10 +21,10 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void equalPressureRunsPayTheSameDebitAsOneScaledAdmissionClaim() {
-        var hatch = new Port(20);
-        var ports = List.<CompressedAirPort>of(hatch);
-        assertNotNull(prepared(ports, List.of(new Amount(2, 16))));
-        var payment = prepared(ports, List.of(new Amount(2, 8), new Amount(2, 8)));
+        var hatch = new Hatch(20);
+        var hatches = List.<CompressedAirHatch>of(hatch);
+        assertNotNull(prepared(hatches, List.of(new Amount(2, 16))));
+        var payment = prepared(hatches, List.of(new Amount(2, 8), new Amount(2, 8)));
         assertNotNull(payment);
         payment.acquire();
         assertEquals(4, hatch.air());
@@ -34,11 +34,11 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void lowerPressureClaimsCanUseStockLeftByTheHigherPressureGroup() {
-        var hatch = new Port(20);
-        var ports = List.<CompressedAirPort>of(hatch);
-        var payment = prepared(ports, List.of(new Amount(1, 12), new Amount(2, 8)));
+        var hatch = new Hatch(20);
+        var hatches = List.<CompressedAirHatch>of(hatch);
+        var payment = prepared(hatches, List.of(new Amount(1, 12), new Amount(2, 8)));
         assertNotNull(payment);
-        assertNull(prepared(ports, List.of(new Amount(1.5F, 12), new Amount(2, 8))));
+        assertNull(prepared(hatches, List.of(new Amount(1.5F, 12), new Amount(2, 8))));
         payment.acquire();
         payment.resolve(true);
         assertEquals(0, hatch.air());
@@ -46,9 +46,9 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void volumeChangeInvalidatesTheSelectedPressureWithoutChangingAir() {
-        var hatch = new Port(20);
-        var ports = List.<CompressedAirPort>of(hatch);
-        var payment = prepared(ports, List.of(new Amount(2, 8)));
+        var hatch = new Hatch(20);
+        var hatches = List.<CompressedAirHatch>of(hatch);
+        var payment = prepared(hatches, List.of(new Amount(2, 8)));
         assertNotNull(payment);
         assertTrue(payment.current());
 
@@ -58,9 +58,9 @@ class CompressedAirRecipeExecutionTest {
         assertThrows(IllegalStateException.class, payment::acquire);
         payment.resolve(false);
         assertEquals(20, hatch.air());
-        assertNull(prepared(ports, List.of(new Amount(2, 8))));
+        assertNull(prepared(hatches, List.of(new Amount(2, 8))));
 
-        var fresh = prepared(ports, List.of(new Amount(1, 8)));
+        var fresh = prepared(hatches, List.of(new Amount(1, 8)));
         assertNotNull(fresh);
         fresh.acquire();
         fresh.resolve(true);
@@ -69,8 +69,8 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void laterVolumeChangeRollsBackEarlierAcquisition() {
-        var first = new Port(20);
-        var second = new Port(20);
+        var first = new Hatch(20);
+        var second = new Hatch(20);
         var payment = prepared(List.of(first, second), List.of(new Amount(2, 30)));
         assertNotNull(payment);
         first.afterAcquire = () -> second.volume = 20;
@@ -86,7 +86,7 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void zeroWorkDoesNotObserveStockAndOneWorkKeepsThePressureCursorPending() {
-        var hatch = new Port(20);
+        var hatch = new Hatch(20);
         var plan = CompressedAirRecipeExecution.inputs(List.of(hatch), List.of(new Amount(2, 8)));
         assertEquals(0, hatch.reads);
         assertEquals(0, plan.advance(0).workUsed());
@@ -106,7 +106,7 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void repeatedStockNotificationsDoNotStarveOneWorkPlanning() {
-        var hatch = new Port(20);
+        var hatch = new Hatch(20);
         var plan = CompressedAirRecipeExecution.inputs(List.of(hatch), List.of(new Amount(2, 8)));
 
         for (int tick = 0; plan.status() == RecipeResourcePlanning.Status.PENDING && tick < 100; tick++) {
@@ -127,7 +127,7 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void refreshedStockPreservesItsAlreadyPlannedDebit() {
-        var hatch = new Port(20);
+        var hatch = new Hatch(20);
         var plan = CompressedAirRecipeExecution.inputs(List.of(hatch), List.of(new Amount(2, 8)));
         assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(6).status());
 
@@ -141,8 +141,8 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void refreshedEndpointCanBeRevisitedAfterTheAllocationCursorPassedIt() {
-        var first = new Port(0);
-        var second = new Port(0);
+        var first = new Hatch(0);
+        var second = new Hatch(0);
         var plan = CompressedAirRecipeExecution.inputs(List.of(first, second), List.of(new Amount(2, 8)));
         for (int step = 0; step < 8; step++) {
             assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(1).status());
@@ -159,8 +159,8 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void unchangedQueuedNotificationCannotRejectBeforeLaterReplenishmentIsRefreshed() {
-        var first = new Port(0);
-        var second = new Port(0);
+        var first = new Hatch(0);
+        var second = new Hatch(0);
         var plan = CompressedAirRecipeExecution.inputs(List.of(first, second), List.of(new Amount(2, 8)));
         assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(8).status());
 
@@ -177,7 +177,7 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void secondReplenishmentCanSatisfyPressureAfterTheFirstRemainsInsufficient() {
-        var hatch = new Port(0);
+        var hatch = new Hatch(0);
         var plan = CompressedAirRecipeExecution.inputs(List.of(hatch), List.of(new Amount(2, 8)));
         assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(6).status());
 
@@ -194,7 +194,7 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void repeatedReplenishmentPreservesEachAlreadyPlannedPartialDebit() {
-        var hatch = new Port(1);
+        var hatch = new Hatch(1);
         var plan = CompressedAirRecipeExecution.inputs(List.of(hatch), List.of(new Amount(0, 8)));
         assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(6).status());
         assertEquals(1, hatch.air);
@@ -213,9 +213,9 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void repeatedLowPressureChangesCannotStarveLaterFundedEndpoints() {
-        var first = new Port(0);
-        var middle = new Port(0);
-        var last = new Port(20);
+        var first = new Hatch(0);
+        var middle = new Hatch(0);
+        var last = new Hatch(20);
         var plan = CompressedAirRecipeExecution.inputs(List.of(first, middle, last), List.of(new Amount(2, 8)));
         assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(8).status());
 
@@ -237,7 +237,7 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void duplicatePhysicalEndpointsNeverContributeAnotherCopyOfInputOrOutputCapacity() {
-        var hatch = new Port(20);
+        var hatch = new Hatch(20);
         hatch.space = 10;
         assertNull(prepared(List.of(hatch, hatch), List.of(new Amount(2, 30))));
         assertNull(finish(CompressedAirRecipeExecution.outputs(List.of(hatch, hatch), List.of(new Amount(0, 15)))));
@@ -251,7 +251,7 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void aggregationOverflowRejectsBeforeReadingAnyPhysicalEndpoint() {
-        var hatch = new Port(20);
+        var hatch = new Hatch(20);
         var plan = CompressedAirRecipeExecution
                 .inputs(List.of(hatch), List.of(new Amount(2, Long.MAX_VALUE), new Amount(2, 1)));
         for (int visit = 0; plan.status() == RecipeResourcePlanning.Status.PENDING && visit < 8; visit++) {
@@ -265,7 +265,7 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void outputPlanningCanFillNegativeNativeAirWithoutTreatingItAsInputStock() {
-        var hatch = new Port(-4);
+        var hatch = new Hatch(-4);
         hatch.space = 10;
         assertNull(prepared(List.of(hatch), List.of(new Amount(-1, 1))));
         var output = finish(CompressedAirRecipeExecution.outputs(List.of(hatch), List.of(new Amount(0, 6))));
@@ -278,34 +278,34 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void manyAliasedEndpointsAndPressureGroupsResumeWithoutHoldingOrDebitingStock() {
-        var ports = new ArrayList<CompressedAirPort>();
+        var hatches = new ArrayList<CompressedAirHatch>();
         for (int index = 0; index < 256; index++) {
-            var port = new Port(20);
-            ports.add(port);
-            ports.add(port);
+            var hatch = new Hatch(20);
+            hatches.add(hatch);
+            hatches.add(hatch);
         }
-        var plan = CompressedAirRecipeExecution.inputs(ports, List.of(new Amount(1, 2_800), new Amount(2, 2_000)));
+        var plan = CompressedAirRecipeExecution.inputs(hatches, List.of(new Amount(1, 2_800), new Amount(2, 2_000)));
         for (int visit = 0; plan.status() == RecipeResourcePlanning.Status.PENDING && visit < 4096; visit++) {
             assertEquals(1, plan.advance(1).workUsed());
-            assertEquals(20, ((Port) ports.get(visit % ports.size())).air);
+            assertEquals(20, ((Hatch) hatches.get(visit % hatches.size())).air);
         }
         var payment = plan.selection();
         assertNotNull(payment);
         payment.acquire();
         payment.resolve(true);
-        assertEquals(320, ports.stream().distinct().mapToInt(CompressedAirPort::air).sum());
+        assertEquals(320, hatches.stream().distinct().mapToInt(CompressedAirHatch::air).sum());
         assertFalse(payment.current());
     }
 
     @Test
     void zeroStockReplenishedAfterItsSliceIsRecapturedBeforeRejecting() {
-        var first = new Port(0);
-        var ports = new ArrayList<CompressedAirPort>();
-        ports.add(first);
+        var first = new Hatch(0);
+        var hatches = new ArrayList<CompressedAirHatch>();
+        hatches.add(first);
         for (int index = 1; index < 65; index++) {
-            ports.add(new Port(0));
+            hatches.add(new Hatch(0));
         }
-        var plan = CompressedAirRecipeExecution.inputs(ports, List.of(new Amount(2, 8)));
+        var plan = CompressedAirRecipeExecution.inputs(hatches, List.of(new Amount(2, 8)));
         while (first.reads == 0) {
             assertEquals(1, plan.advance(1).workUsed());
         }
@@ -321,7 +321,7 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void unselectedLowPressureEndpointIsRecapturedAfterItsVolumeChanges() {
-        var hatch = new Port(20);
+        var hatch = new Hatch(20);
         hatch.volume = 20;
         var plan = CompressedAirRecipeExecution.inputs(List.of(hatch), List.of(new Amount(2, 8)));
         assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(6).status());
@@ -335,7 +335,7 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void exhaustedOutputCapacityRestoredAfterItsSliceIsRecapturedBeforeRejecting() {
-        var hatch = new Port(20);
+        var hatch = new Hatch(20);
         var plan = CompressedAirRecipeExecution.outputs(List.of(hatch), List.of(new Amount(0, 6)));
         assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(5).status());
         hatch.setSpace(10);
@@ -349,12 +349,12 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void outputRewindSkipsEndpointsAlreadySelectedForTheSamePlan() {
-        var earlier = new Port(0);
-        var later = new Port(0);
-        var finalPort = new Port(0);
+        var earlier = new Hatch(0);
+        var later = new Hatch(0);
+        var finalHatch = new Hatch(0);
         later.space = 4;
-        finalPort.space = 4;
-        var plan = CompressedAirRecipeExecution.outputs(List.of(earlier, later, finalPort), List.of(new Amount(0, 12)));
+        finalHatch.space = 4;
+        var plan = CompressedAirRecipeExecution.outputs(List.of(earlier, later, finalHatch), List.of(new Amount(0, 12)));
         for (int step = 0; step < 8; step++) {
             assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(1).status());
         }
@@ -367,12 +367,12 @@ class CompressedAirRecipeExecutionTest {
 
         assertEquals(4, earlier.air);
         assertEquals(4, later.air);
-        assertEquals(4, finalPort.air);
+        assertEquals(4, finalHatch.air);
     }
 
     @Test
     void selectedOutputEndpointCanAddNewSpaceToItsSinglePreparedChange() {
-        var hatch = new Port(0);
+        var hatch = new Hatch(0);
         hatch.space = 4;
         var plan = CompressedAirRecipeExecution.outputs(List.of(hatch), List.of(new Amount(0, 8)));
         assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(5).status());
@@ -389,7 +389,7 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void selectedOutputEndpointOnlyCountsSpaceBeyondItsPlannedReservation() {
-        var hatch = new Port(0);
+        var hatch = new Hatch(0);
         hatch.space = 4;
         var plan = CompressedAirRecipeExecution.outputs(List.of(hatch), List.of(new Amount(0, 8)));
         assertEquals(RecipeResourcePlanning.Status.PENDING, plan.advance(5).status());
@@ -402,7 +402,7 @@ class CompressedAirRecipeExecutionTest {
 
     @Test
     void closingReadyPlanningReleasesObservationsWithoutClearingItsPreparedChanges() {
-        var hatch = new Port(20);
+        var hatch = new Hatch(20);
         var plan = CompressedAirRecipeExecution.inputs(List.of(hatch), List.of(new Amount(2, 8)));
         var payment = finish(plan);
         assertNotNull(payment);
@@ -415,8 +415,8 @@ class CompressedAirRecipeExecutionTest {
         assertEquals(12, hatch.air);
     }
 
-    private static PreparedRecipeResource prepared(List<CompressedAirPort> ports, List<Amount> claims) {
-        return finish(CompressedAirRecipeExecution.inputs(ports, claims));
+    private static PreparedRecipeResource prepared(List<CompressedAirHatch> hatches, List<Amount> claims) {
+        return finish(CompressedAirRecipeExecution.inputs(hatches, claims));
     }
 
     private static PreparedRecipeResource finish(CompressedAirRecipeExecution.AirPlan plan) {
@@ -429,7 +429,7 @@ class CompressedAirRecipeExecutionTest {
         return plan.selection();
     }
 
-    private static final class Port implements CompressedAirPort {
+    private static final class Hatch implements CompressedAirHatch {
 
         private int air;
         private int volume = 10;
@@ -438,7 +438,7 @@ class CompressedAirRecipeExecutionTest {
         private final List<Runnable> observers = new ArrayList<>();
         private Runnable afterAcquire = () -> {};
 
-        private Port(int air) {
+        private Hatch(int air) {
             this.air = air;
         }
 

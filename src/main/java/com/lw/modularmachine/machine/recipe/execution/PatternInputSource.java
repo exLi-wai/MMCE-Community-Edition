@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.network.pattern.PatternContainerRef;
 import com.lw.modularmachine.machine.network.pattern.PatternJobs;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderState;
@@ -208,9 +208,9 @@ public final class PatternInputSource {
         return identity;
     }
 
-    long portRevision(PortKind kind, boolean separate) {
+    long hatchRevision(HatchKind kind, boolean separate) {
         if (separate) {
-            return kind == PortKind.ITEM_INPUT ? independent.itemRevision : independent.fluidRevision;
+            return kind == HatchKind.ITEM_INPUT ? independent.itemRevision : independent.fluidRevision;
         }
         return share == null ? 0 : share.metadata().resourceRevision();
     }
@@ -219,11 +219,11 @@ public final class PatternInputSource {
         return provider;
     }
 
-    RecipePortSnapshot independentItemPort() {
+    RecipeHatchSnapshot independentItemHatch() {
         var amounts = independent.items.stream().map(stack -> (long) stack.getCount()).toList();
-        return new RecipePortSnapshot(
+        return new RecipeHatchSnapshot(
                 this,
-                PortKind.ITEM_INPUT,
+                HatchKind.ITEM_INPUT,
                 0,
                 true,
                 independent.items,

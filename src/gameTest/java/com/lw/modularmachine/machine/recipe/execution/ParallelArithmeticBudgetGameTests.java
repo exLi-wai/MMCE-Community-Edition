@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
@@ -132,9 +132,9 @@ public final class ParallelArithmeticBudgetGameTests {
                 () -> true,
                 null,
                 List.of());
-        var input = (MachinePortBlockEntity) helper.getLevel()
+        var input = (MachineHatchBlockEntity) helper.getLevel()
                 .getBlockEntity(ticket.owner().structurePosition().offset(-1, 0, 1));
-        var output = (MachinePortBlockEntity) helper.getLevel()
+        var output = (MachineHatchBlockEntity) helper.getLevel()
                 .getBlockEntity(ticket.owner().structurePosition().offset(1, 0, 1));
         for (boolean aggregate : List.of(true, false)) {
             var plan = RecipeStartPlan.prepared(ticket, catalog, candidate, List.of(), List.of(), 42, null);

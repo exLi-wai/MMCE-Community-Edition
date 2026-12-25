@@ -11,7 +11,7 @@ import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterContext;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterTags;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
@@ -93,13 +93,13 @@ public final class RecipeAdapterGameTests {
                         .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
         helper.getLevel().setBlockAndUpdate(
                 inputPosition,
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         helper.getLevel().setBlockAndUpdate(
                 outputPosition,
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         var controller = (MachineControllerBlockEntity) helper.getLevel().getBlockEntity(origin);
-        var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(inputPosition);
-        var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(outputPosition);
+        var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(inputPosition);
+        var output = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(outputPosition);
         controller.bindMachine(machine);
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT));
         for (int attempt = 0; attempt < 200 && !controller.canCommitProduction(); attempt++) {

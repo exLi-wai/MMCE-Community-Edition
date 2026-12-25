@@ -13,9 +13,9 @@ import com.lw.modularmachine.api.recipe.search.RecipeSearchExtensionContract;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchExtensionId;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchExtensions;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -50,7 +50,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 /**
  * Public registration, physical capture and the production rank cursor share
@@ -102,7 +102,7 @@ public final class RecipePublicConditionQueryGameTests {
                                 Set.of(RecipeSearchExtensionContract.MatcherKind.ITEM)),
                         new RecipeSearchExtensionContract.FluidIdentityLanguage(),
                         new RecipeSearchExtensionContract.ChemicalIdentityLanguage(),
-                        new RecipeSearchExtensionContract.EnergyPortLanguage()),
+                        new RecipeSearchExtensionContract.EnergyHatchLanguage()),
                 Set.of(RecipeSearchExtensionContract.MatcherSemantics.AND, RecipeSearchExtensionContract.MatcherSemantics.OR));
         for (String extension : List.of("primary", "secondary")) {
             RecipeSearchExtensions.register(
@@ -129,23 +129,23 @@ public final class RecipePublicConditionQueryGameTests {
         var catalog = catalog(List.of("roles", "fluid", "missing_energy"));
         var compilation = RecipeSearchExtensionRegistry.compile(catalog.recipes(), Map.of());
         var expected = Set.of(
-                new RecipeResourceRequirements.RequiredPort(PortKind.ITEM_INPUT, "public_item"),
-                new RecipeResourceRequirements.RequiredPort(PortKind.FLUID_INPUT, "public_fluid"),
-                new RecipeResourceRequirements.RequiredPort(PortKind.CHEMICAL_INPUT, "public_chemical"),
-                new RecipeResourceRequirements.RequiredPort(PortKind.ENERGY_INPUT, "public_energy_in"),
-                new RecipeResourceRequirements.RequiredPort(PortKind.ENERGY_OUTPUT, "public_energy_out"));
+                new RecipeResourceRequirements.RequiredHatch(HatchKind.ITEM_INPUT, "public_item"),
+                new RecipeResourceRequirements.RequiredHatch(HatchKind.FLUID_INPUT, "public_fluid"),
+                new RecipeResourceRequirements.RequiredHatch(HatchKind.CHEMICAL_INPUT, "public_chemical"),
+                new RecipeResourceRequirements.RequiredHatch(HatchKind.ENERGY_INPUT, "public_energy_in"),
+                new RecipeResourceRequirements.RequiredHatch(HatchKind.ENERGY_OUTPUT, "public_energy_out"));
         helper.assertTrue(
-                compilation.providerPorts().get(id("roles")).equals(expected),
+                compilation.providerHatches().get(id("roles")).equals(expected),
                 "Accepted provider bindings lost a resource role, energy direction or exact selector");
         var candidate = catalog.recipes().candidate(id("fluid")).orElseThrow();
         var narrowed = catalog.ticketForRecipe(ticket, candidate, null);
         helper.assertTrue(
-                !narrowed.ports().isEmpty() && narrowed.ports().stream()
-                        .allMatch(port -> port.kind() == PortKind.FLUID_INPUT && port.selector().isEmpty()),
+                !narrowed.hatches().isEmpty() && narrowed.hatches().stream()
+                        .allMatch(hatch -> hatch.kind() == HatchKind.FLUID_INPUT && hatch.selector().isEmpty()),
                 "Provider-only fluid input was dropped or unrelated native roles survived candidate narrowing");
         var missing = catalog
                 .ticketForRecipe(ticket, catalog.recipes().candidate(id("missing_energy")).orElseThrow(), null);
-        helper.assertTrue(missing.ports().isEmpty(), "A provider selector matched an unmarked energy input");
+        helper.assertTrue(missing.hatches().isEmpty(), "A provider selector matched an unmarked energy input");
         helper.assertTrue(catalog.supportsLockedRestart(), "A typed immutable provider disabled all locked restarts");
         helper.succeed();
     }
@@ -170,9 +170,9 @@ public final class RecipePublicConditionQueryGameTests {
                                 FactoryThreadState.Reason.NONE,
                                 0,
                                 new UpgradeSnapshot(0, 2, 1, 1, 1, 1, 1, 1))));
-        var inputImage = ticket.ports().stream().filter(port -> port.kind() == PortKind.ITEM_INPUT).findFirst()
+        var inputImage = ticket.hatches().stream().filter(hatch -> hatch.kind() == HatchKind.ITEM_INPUT).findFirst()
                 .orElseThrow();
-        var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(inputImage.position());
+        var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(inputImage.position());
         helper.assertTrue(
                 input.resources().inventory().getSlots() >= 2,
                 "The native and provider input fixture requires two slots");
@@ -239,8 +239,8 @@ public final class RecipePublicConditionQueryGameTests {
         assertSelected(helper, catalog, items, energy, "energy", true);
         assertSelected(helper, catalog, items, missingEnergy, "missing_energy", false);
 
-        var hatch = ticket.ports().stream().filter(port -> port.kind() == PortKind.FLUID_INPUT).findFirst().orElseThrow();
-        var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(hatch.position());
+        var hatch = ticket.hatches().stream().filter(candidate -> candidate.kind() == HatchKind.FLUID_INPUT).findFirst().orElseThrow();
+        var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(hatch.position());
         setFluid(input.resources(), new FluidStack(Fluids.WATER, 1));
         var fresh = RecipeExecutionTicket.capture(ticket.owner()).orElseThrow();
         var refreshed = new RecipeSearchResources(catalog);
@@ -326,17 +326,17 @@ public final class RecipePublicConditionQueryGameTests {
         var catalog = catalog(List.of("item_fluid", "cross_or", "split", "independent"));
         assertPhysical(helper, catalog, ticket, "item_fluid", false);
         assertPhysical(helper, catalog, ticket, "cross_or", false);
-        var port = ticket.ports().stream().filter(value -> value.kind() == PortKind.ITEM_INPUT).findFirst().orElseThrow();
-        var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(port.position());
+        var hatch = ticket.hatches().stream().filter(value -> value.kind() == HatchKind.ITEM_INPUT).findFirst().orElseThrow();
+        var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(hatch.position());
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.BRICK));
         var fresh = RecipeExecutionTicket.capture(ticket.owner()).orElseThrow();
         assertPhysical(helper, catalog, fresh, "item_fluid", true);
         assertPhysical(helper, catalog, fresh, "cross_or", false);
         assertPhysical(helper, catalog, fresh, "split", true);
         assertPhysical(helper, catalog, fresh, "independent", true);
-        var fluidPort = fresh.ports().stream().filter(value -> value.kind() == PortKind.FLUID_INPUT).findFirst()
+        var fluidHatch = fresh.hatches().stream().filter(value -> value.kind() == HatchKind.FLUID_INPUT).findFirst()
                 .orElseThrow();
-        var fluidInput = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(fluidPort.position());
+        var fluidInput = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(fluidHatch.position());
         setFluid(fluidInput.resources(), new FluidStack(Fluids.WATER, 1));
         var finalTicket = RecipeExecutionTicket.capture(ticket.owner()).orElseThrow();
         assertPhysical(helper, catalog, finalTicket, "cross_or", true);
@@ -347,7 +347,7 @@ public final class RecipePublicConditionQueryGameTests {
     }
 
     @GameTest(template = "empty16")
-    public static void uncapturedResourceInAnOrKeepsCandidateWithoutAnExtraPortScan(GameTestHelper helper) {
+    public static void uncapturedResourceInAnOrKeepsCandidateWithoutAnExtraHatchScan(GameTestHelper helper) {
         var catalog = catalog(List.of("cross_or", "split", "item"));
         assertSelected(helper, catalog, Map.of(), List.of(), "cross_or", true);
         assertSelected(helper, catalog, Map.of(), List.of(), "split", true);

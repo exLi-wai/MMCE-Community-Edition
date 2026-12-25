@@ -1,7 +1,7 @@
 package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.api.upgrade.UpgradeRecipeChecks;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
@@ -54,8 +54,8 @@ public final class UpgradeRecipeCheckGameTests {
     private record Fixture(
                            FactoryControllerBlockEntity factory,
                            UpgradeBusBlockEntity bus,
-                           MachinePortBlockEntity input,
-                           MachinePortBlockEntity output) {}
+                           MachineHatchBlockEntity input,
+                           MachineHatchBlockEntity output) {}
 
     @AfterBatch(batch = "upgrade_recipe_check_veto")
     public static void cleanupVeto(ServerLevel level) {
@@ -358,10 +358,10 @@ public final class UpgradeRecipeCheckGameTests {
                     var factory = UpgradeBusGameTests.buildUpgradeFactory(helper, origin, MACHINE);
                     helper.getLevel().setBlockAndUpdate(
                             origin.offset(-1, 0, 1),
-                            MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                            MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
                     helper.getLevel().setBlockAndUpdate(
                             origin.offset(1, 0, 1),
-                            MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                            MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
                     var bus = UpgradeBusGameTests.placeBus(helper, origin.south(), "normal");
                     bus.inventory().setStackInSlot(0, new ItemStack(Items.SUGAR, 2));
                     bus.inventory().setStackInSlot(1, new ItemStack(Items.SUGAR));
@@ -373,8 +373,8 @@ public final class UpgradeRecipeCheckGameTests {
                             new Fixture(
                                     factory,
                                     bus,
-                                    (MachinePortBlockEntity) helper.getLevel().getBlockEntity(origin.offset(-1, 0, 1)),
-                                    (MachinePortBlockEntity) helper.getLevel().getBlockEntity(origin.offset(1, 0, 1))));
+                                    (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(origin.offset(-1, 0, 1)),
+                                    (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(origin.offset(1, 0, 1))));
                 })));
     }
 

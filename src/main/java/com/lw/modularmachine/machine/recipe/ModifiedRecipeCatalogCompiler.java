@@ -109,7 +109,7 @@ final class ModifiedRecipeCatalogCompiler {
                         recipe
                                 .fluidPerTickOutputs()
                                 .size() +
-                        recipe.triggeredResources().rows().size() + recipe.requiredPorts().size();
+                        recipe.triggeredResources().rows().size() + recipe.requiredHatches().size();
                 estimatedRecipeBytes += 4096L + 512L * rows;
                 definitions.put(id.toString(), recipe);
                 cursor++;

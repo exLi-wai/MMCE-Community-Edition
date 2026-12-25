@@ -23,7 +23,7 @@ final class TriggeredItemInputPlanning implements TickOutputWork.Plan {
                   long revision,
                   int inputGroup,
                   String selector,
-                  int port,
+                  int hatch,
                   int slot,
                   ItemResourceKey key,
                   long amount) {
@@ -32,7 +32,7 @@ final class TriggeredItemInputPlanning implements TickOutputWork.Plan {
             Objects.requireNonNull(address, "address");
             Objects.requireNonNull(part, "part");
             Objects.requireNonNull(selector, "selector");
-            if (port < 0 || slot < 0 || amount < 0) {
+            if (hatch < 0 || slot < 0 || amount < 0) {
                 throw new IllegalArgumentException("Invalid captured trigger input supply");
             }
         }
@@ -48,7 +48,7 @@ final class TriggeredItemInputPlanning implements TickOutputWork.Plan {
         }
     }
 
-    record Debit(int source, int port, int slot, long amount) {}
+    record Debit(int source, int hatch, int slot, long amount) {}
 
     private record Slot(Object address, int slot) {}
 
@@ -246,7 +246,7 @@ final class TriggeredItemInputPlanning implements TickOutputWork.Plan {
             if (view == null) {
                 throw new IllegalStateException("Selected trigger input lost its source-qualified view");
             }
-            selected.add(new Debit(demand.source(), view.port(), view.slot(), amount));
+            selected.add(new Debit(demand.source(), view.hatch(), view.slot(), amount));
         }
     }
 

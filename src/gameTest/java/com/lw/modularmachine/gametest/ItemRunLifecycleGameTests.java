@@ -4,7 +4,7 @@ import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -45,7 +45,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
+import static com.lw.modularmachine.machine.component.HatchMenuFixtures.menuSlots;
 
 @GameTestHolder("mmcece")
 @PrefixGameTestTemplate(false)
@@ -97,7 +97,7 @@ public final class ItemRunLifecycleGameTests {
     private static void zeroChanceOutput(GameTestHelper h, Runnable next) {
         var controller = build(h, MachineOrientation.IDENTITY);
         start(h, controller, Items.CLAY_BALL);
-        var output = port(h, controller, "output");
+        var output = hatch(h, controller, "output");
         after(h, 8, () -> {
             h.assertTrue(
                     controller.runningRecipe().isEmpty() && count(output, Items.DIAMOND) == 0,
@@ -132,8 +132,8 @@ public final class ItemRunLifecycleGameTests {
     private static void simple(GameTestHelper h, Runnable next) {
         var c = build(h, MachineOrientation.IDENTITY);
         start(h, c, Items.DIRT);
-        var input = port(h, c, "input");
-        var output = port(h, c, "output");
+        var input = hatch(h, c, "input");
+        var output = hatch(h, c, "output");
         for (int i = 0; i < 10; i++) {
             c.serverTick();
         }
@@ -154,14 +154,14 @@ public final class ItemRunLifecycleGameTests {
 
     private static void seamlessNextRecipe(GameTestHelper h, Runnable next) {
         var controller = build(h, MachineOrientation.IDENTITY);
-        var input = port(h, controller, "input");
-        var output = port(h, controller, "output");
+        var input = hatch(h, controller, "input");
+        var output = hatch(h, controller, "output");
         start(h, controller, Items.DIRT, 2);
         var firstRun = controller.runningRecipe().orElseThrow().runId();
         awaitSeamlessNextRecipe(h, controller, input, output, firstRun, 40, next);
     }
 
-    private static void awaitSeamlessNextRecipe(GameTestHelper h, MachineControllerBlockEntity controller, MachinePortBlockEntity input, MachinePortBlockEntity output, UUID firstRun, int remaining, Runnable next) {
+    private static void awaitSeamlessNextRecipe(GameTestHelper h, MachineControllerBlockEntity controller, MachineHatchBlockEntity input, MachineHatchBlockEntity output, UUID firstRun, int remaining, Runnable next) {
         after(h, 1, () -> {
             var current = controller.runningRecipe().orElse(null);
             if (count(output, Items.IRON_INGOT) == 1 && input.resources().inventory().getStackInSlot(0).isEmpty() && current != null && !current.pendingOutput() && !current.runId().equals(firstRun)) {
@@ -182,8 +182,8 @@ public final class ItemRunLifecycleGameTests {
     private static void runningRunEntityRestore(GameTestHelper h, Runnable next) {
         var controller = build(h, MachineOrientation.IDENTITY);
         start(h, controller, Items.DIRT);
-        var input = port(h, controller, "input");
-        var output = port(h, controller, "output");
+        var input = hatch(h, controller, "input");
+        var output = hatch(h, controller, "output");
         after(h, 4, () -> {
             var run = controller.runningRecipe().orElseThrow();
             var saved = controller.saveWithFullMetadata(h.getLevel().registryAccess());
@@ -217,7 +217,7 @@ public final class ItemRunLifecycleGameTests {
     private static void pendingRunEntityRestore(GameTestHelper h, Runnable next) {
         var controller = build(h, MachineOrientation.IDENTITY);
         start(h, controller, Items.SAND);
-        var output = port(h, controller, "output");
+        var output = hatch(h, controller, "output");
         fill(output, new ItemStack(Items.STONE, 64));
         output.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
         after(h, 14, () -> {
@@ -236,7 +236,7 @@ public final class ItemRunLifecycleGameTests {
             h.assertTrue(
                     restored.pendingOutput() && restored.runId().equals(pending.runId()),
                     "Fresh controller entity lost its frozen pending output");
-            var input = port(h, replacement, "input");
+            var input = hatch(h, replacement, "input");
             h.assertTrue(input.resources().inventory().getStackInSlot(0).isEmpty(), "Pending restore charged inputs again");
             output.resources().inventory().setStackInSlot(1, ItemStack.EMPTY);
             after(h, 14, () -> {
@@ -251,7 +251,7 @@ public final class ItemRunLifecycleGameTests {
     private static void multiAndPortable(GameTestHelper h, Runnable next) {
         var c = build(h, MachineOrientation.IDENTITY);
         start(h, c, Items.SAND);
-        var output = port(h, c, "output");
+        var output = hatch(h, c, "output");
         fill(output, new ItemStack(Items.STONE, 64));
         output.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
         after(h, 14, () -> {
@@ -287,7 +287,7 @@ public final class ItemRunLifecycleGameTests {
                     "Pending drop/place lost or replayed the frozen output buffer");
             StructureService.reorient(placed, MachineOrientation.IDENTITY);
             confirm(h, placed);
-            var replacementInput = port(h, placed, "input");
+            var replacementInput = hatch(h, placed, "input");
             output.resources().inventory().setStackInSlot(1, ItemStack.EMPTY);
             replacementInput.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 5));
             after(h, 14, () -> {
@@ -305,7 +305,7 @@ public final class ItemRunLifecycleGameTests {
     private static void large(GameTestHelper h, Runnable next) {
         var c = build(h, MachineOrientation.IDENTITY);
         start(h, c, Items.GRAVEL);
-        var output = port(h, c, "output");
+        var output = hatch(h, c, "output");
         fill(output, new ItemStack(Items.STONE, 64));
         output.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 63));
         after(h, 14, () -> {
@@ -331,9 +331,9 @@ public final class ItemRunLifecycleGameTests {
     private static void paused(GameTestHelper h, Runnable next) {
         var c = build(h, MachineOrientation.IDENTITY);
         start(h, c, Items.DIRT);
-        var output = port(h, c, "output");
+        var output = hatch(h, c, "output");
         var p = c.getBlockPos();
-        var inputPos = port(h, c, "input").getBlockPos();
+        var inputPos = hatch(h, c, "input").getBlockPos();
         after(h, 4, () -> {
             int progress = c.runningRecipe().orElseThrow().progress();
             h.getLevel().setBlockAndUpdate(
@@ -352,9 +352,9 @@ public final class ItemRunLifecycleGameTests {
                             "Pending/Invalid zero-fee run advanced");
                     h.getLevel().setBlockAndUpdate(
                             inputPos,
-                            MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                            MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
                     confirm(h, c);
-                    var repairedInput = (MachinePortBlockEntity) h.getLevel().getBlockEntity(inputPos);
+                    var repairedInput = (MachineHatchBlockEntity) h.getLevel().getBlockEntity(inputPos);
                     after(h, 14, () -> {
                         h.assertTrue(
                                 c.runningRecipe().isEmpty() && count(output, Items.IRON_INGOT) == 1 && repairedInput.resources().inventory().getStackInSlot(0).isEmpty(),
@@ -369,7 +369,7 @@ public final class ItemRunLifecycleGameTests {
     private static void untracked(GameTestHelper h, Runnable next) {
         var c = build(h, MachineOrientation.IDENTITY);
         start(h, c, Items.DIRT);
-        var output = port(h, c, "output");
+        var output = hatch(h, c, "output");
         after(h, 3, () -> {
             int progress = c.runningRecipe().orElseThrow().progress();
             var pos = output.getBlockPos();
@@ -401,7 +401,7 @@ public final class ItemRunLifecycleGameTests {
         }
         var pose = MachineOrientation.all().get(index);
         var c = build(h, pose);
-        var output = port(h, c, "output");
+        var output = hatch(h, c, "output");
         start(h, c, Items.DIRT);
         after(h, 14, () -> {
             h.assertTrue(
@@ -413,8 +413,8 @@ public final class ItemRunLifecycleGameTests {
 
     private static void rotationDuringPaidRun(GameTestHelper h, Runnable next) {
         var controller = build(h, MachineOrientation.IDENTITY);
-        var input = port(h, controller, "input");
-        var output = port(h, controller, "output");
+        var input = hatch(h, controller, "input");
+        var output = hatch(h, controller, "output");
         start(h, controller, Items.DIRT);
         after(h, 3, () -> {
             var before = controller.runningRecipe().orElseThrow();
@@ -446,7 +446,7 @@ public final class ItemRunLifecycleGameTests {
     private static void pendingBindingChange(GameTestHelper h, Runnable next) {
         var controller = build(h, MachineOrientation.IDENTITY);
         start(h, controller, Items.SAND);
-        var output = port(h, controller, "output");
+        var output = hatch(h, controller, "output");
         fill(output, new ItemStack(Items.STONE, 64));
         output.resources().inventory().setStackInSlot(0, ItemStack.EMPTY);
         after(h, 14, () -> {
@@ -494,10 +494,10 @@ public final class ItemRunLifecycleGameTests {
         var b = buildAt(h, p.offset(1, 0, 2), MachineOrientation.of(Direction.SOUTH, 0));
         confirm(h, a);
         confirm(h, b);
-        var output = port(h, a, "output");
-        var aInput = port(h, a, "input");
-        var bInput = port(h, b, "input");
-        h.assertTrue(output == port(h, b, "output"), "Finish fixture does not share a physical output");
+        var output = hatch(h, a, "output");
+        var aInput = hatch(h, a, "input");
+        var bInput = hatch(h, b, "input");
+        h.assertTrue(output == hatch(h, b, "output"), "Finish fixture does not share a physical output");
         fill(output, new ItemStack(Items.STONE, 64));
         output.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 63));
         start(h, a, Items.DIRT);
@@ -523,7 +523,7 @@ public final class ItemRunLifecycleGameTests {
 
     private static void changedBindingsAndRecipe(GameTestHelper h) {
         var c = build(h, MachineOrientation.IDENTITY);
-        var output = port(h, c, "output");
+        var output = hatch(h, c, "output");
         start(h, c, Items.DIRT);
         int progress = c.runningRecipe().orElseThrow().progress();
         var paidId = c.runningRecipe().orElseThrow().runId();
@@ -562,7 +562,7 @@ public final class ItemRunLifecycleGameTests {
         }));
     }
 
-    private static void awaitLogicalBindingChange(GameTestHelper h, MachineControllerBlockEntity controller, MachinePortBlockEntity output, UUID paidId, int progress, int remaining, Runnable next) {
+    private static void awaitLogicalBindingChange(GameTestHelper h, MachineControllerBlockEntity controller, MachineHatchBlockEntity output, UUID paidId, int progress, int remaining, Runnable next) {
         after(h, 1, () -> {
             var run = controller.runningRecipe().orElse(null);
             h.assertTrue(
@@ -592,10 +592,10 @@ public final class ItemRunLifecycleGameTests {
                 MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), pose));
         h.getLevel().setBlockAndUpdate(
                 p.offset(pose.toWorldOffset(new BlockPos(-1, 0, 1))),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         h.getLevel().setBlockAndUpdate(
                 p.offset(pose.toWorldOffset(new BlockPos(1, 0, 1))),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         var c = (MachineControllerBlockEntity) h.getLevel().getBlockEntity(p);
         c.bindMachine(MACHINE);
         confirm(h, c);
@@ -607,7 +607,7 @@ public final class ItemRunLifecycleGameTests {
     }
 
     private static void start(GameTestHelper h, MachineControllerBlockEntity c, Item input, int count) {
-        port(h, c, "input").resources().inventory().setStackInSlot(0, new ItemStack(input, count));
+        hatch(h, c, "input").resources().inventory().setStackInSlot(0, new ItemStack(input, count));
         var search = RecipeSearch.begin(c);
         h.assertTrue(search.isPresent(), "No coordinated lifecycle catalog: " + c.statusMessage().getString());
         var plan = search.orElseThrow().advance(10_000).plan();
@@ -615,17 +615,17 @@ public final class ItemRunLifecycleGameTests {
         h.assertTrue(plan.orElseThrow().start() == AtomicRecipeStarter.Result.STARTED, "Lifecycle start did not commit");
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper h, MachineControllerBlockEntity c, String id) {
-        return RecipeResourceTicketGameTests.port(h, c, id);
+    private static MachineHatchBlockEntity hatch(GameTestHelper h, MachineControllerBlockEntity c, String id) {
+        return RecipeResourceTicketGameTests.hatch(h, c, id);
     }
 
-    private static void fill(MachinePortBlockEntity p, ItemStack value) {
+    private static void fill(MachineHatchBlockEntity p, ItemStack value) {
         for (int i = 0; i < p.resources().inventory().getSlots(); i++) {
             p.resources().inventory().setStackInSlot(i, value.copy());
         }
     }
 
-    private static int count(MachinePortBlockEntity p, Item item) {
+    private static int count(MachineHatchBlockEntity p, Item item) {
         int count = 0;
         for (int i = 0; i < p.resources().inventory().getSlots(); i++) {
             var stack = p.resources().inventory().getStackInSlot(i);

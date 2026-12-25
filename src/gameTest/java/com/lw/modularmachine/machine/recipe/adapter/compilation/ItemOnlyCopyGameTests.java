@@ -8,7 +8,7 @@ import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterCustomization;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
@@ -298,8 +298,8 @@ public final class ItemOnlyCopyGameTests {
         return progress.maximum();
     }
 
-    private static MachinePortBlockEntity input(GameTestHelper helper, MachineControllerBlockEntity controller) {
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(controller.structurePosition().offset(-1, 0, 1));
+    private static MachineHatchBlockEntity input(GameTestHelper helper, MachineControllerBlockEntity controller) {
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(controller.structurePosition().offset(-1, 0, 1));
     }
 
     private static List<MachineRecipe> originalAndCopies(GameTestHelper helper, JsonObject json) {

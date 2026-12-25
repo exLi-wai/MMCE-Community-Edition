@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
@@ -37,7 +37,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.function.Consumer;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 /**
  * Real captured capacity bounds yield without paying or bypassing the exact
@@ -55,9 +55,9 @@ public final class ParallelCapacityBudgetGameTests {
 
     private record Fixture(
                            MachineControllerBlockEntity owner,
-                           MachinePortBlockEntity input,
-                           MachinePortBlockEntity output,
-                           List<MachinePortBlockEntity> fluids) {}
+                           MachineHatchBlockEntity input,
+                           MachineHatchBlockEntity output,
+                           List<MachineHatchBlockEntity> fluids) {}
 
     private record Image(List<Long> revisions, List<List<ItemStack>> items, List<FluidStack> fluids) {}
 
@@ -269,7 +269,7 @@ public final class ParallelCapacityBudgetGameTests {
                     helper.assertTrue(
                             limit.complete() && limit.maximum() == expected,
                             "Indexed capacity differs from the independent per-key physical-slot reference");
-                    int ceiling = rows.size() + ticket.ports().size() + slots + keys.size() * 6 + 8;
+                    int ceiling = rows.size() + ticket.hatches().size() + slots + keys.size() * 6 + 8;
                     helper.assertTrue(
                             work <= ceiling,
                             "Output capacity repeated a physical-slot scan for each output key: " + work + " > " + ceiling);
@@ -457,18 +457,18 @@ public final class ParallelCapacityBudgetGameTests {
     private static Image image(Fixture fixture) {
         var revisions = new ArrayList<Long>();
         var items = new ArrayList<List<ItemStack>>();
-        for (var port : List.of(fixture.input(), fixture.output())) {
-            revisions.add(port.resources().resourceRevision());
+        for (var hatch : List.of(fixture.input(), fixture.output())) {
+            revisions.add(hatch.resources().resourceRevision());
             var contents = new ArrayList<ItemStack>();
-            for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
-                contents.add(port.resources().inventory().getStackInSlot(slot).copy());
+            for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
+                contents.add(hatch.resources().inventory().getStackInSlot(slot).copy());
             }
             items.add(List.copyOf(contents));
         }
         var fluids = new ArrayList<FluidStack>();
-        for (var port : fixture.fluids()) {
-            revisions.add(port.resources().resourceRevision());
-            fluids.add(port.resources().fluidTank().getFluid().copy());
+        for (var hatch : fixture.fluids()) {
+            revisions.add(hatch.resources().resourceRevision());
+            fluids.add(hatch.resources().fluidTank().getFluid().copy());
         }
 
         return new Image(List.copyOf(revisions), List.copyOf(items), List.copyOf(fluids));
@@ -499,7 +499,7 @@ public final class ParallelCapacityBudgetGameTests {
         withFixture(helper, "item_output_bus_normal", test);
     }
 
-    private static void withFixture(GameTestHelper helper, String outputPort, Consumer<Fixture> test) {
+    private static void withFixture(GameTestHelper helper, String outputHatch, Consumer<Fixture> test) {
         var level = helper.getLevel();
         var origin = helper.absolutePos(new BlockPos(7, 5, 7));
         level.setBlockAndUpdate(
@@ -508,20 +508,20 @@ public final class ParallelCapacityBudgetGameTests {
                         .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
         level.setBlockAndUpdate(
                 origin.offset(-1, 0, 1),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
-        level.setBlockAndUpdate(origin.offset(1, 0, 1), MachineRegistries.PORTS.get(outputPort).get().defaultBlockState());
-        var fluids = new ArrayList<MachinePortBlockEntity>();
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
+        level.setBlockAndUpdate(origin.offset(1, 0, 1), MachineRegistries.HATCHES.get(outputHatch).get().defaultBlockState());
+        var fluids = new ArrayList<MachineHatchBlockEntity>();
         for (var offset : FLUID_OFFSETS) {
             var position = origin.offset(offset[0], offset[1], offset[2]);
             level.setBlockAndUpdate(
                     position,
-                    MachineRegistries.PORTS.get("fluid_input_hatch_normal").get().defaultBlockState());
-            fluids.add((MachinePortBlockEntity) level.getBlockEntity(position));
+                    MachineRegistries.HATCHES.get("fluid_input_hatch_normal").get().defaultBlockState());
+            fluids.add((MachineHatchBlockEntity) level.getBlockEntity(position));
         }
         var owner = (MachineControllerBlockEntity) level.getBlockEntity(origin);
         owner.bindMachine(MACHINE);
-        var input = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
-        var output = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
+        var input = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
+        var output = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 8));
         setFluid(fluids.get(0).resources(), new FluidStack(Fluids.WATER, 3));
         setFluid(fluids.get(1).resources(), new FluidStack(Fluids.WATER, 4));

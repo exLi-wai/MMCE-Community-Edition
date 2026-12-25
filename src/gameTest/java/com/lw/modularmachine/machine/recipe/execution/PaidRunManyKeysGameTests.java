@@ -6,7 +6,7 @@ import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
@@ -84,9 +84,9 @@ public final class PaidRunManyKeysGameTests {
         private final GameTestHelper helper;
         private final BlockPos origin;
         private final StructureService.StructureSubject owner;
-        private final MachinePortBlockEntity input;
-        private final MachinePortBlockEntity output;
-        private final MachinePortBlockEntity energy;
+        private final MachineHatchBlockEntity input;
+        private final MachineHatchBlockEntity output;
+        private final MachineHatchBlockEntity energy;
         private int starts;
         private int ticks;
         private int finishes;
@@ -115,9 +115,9 @@ public final class PaidRunManyKeysGameTests {
                             MachineControllerBlock.withOrientation(
                                     MachineRegistries.CONTROLLER.get().defaultBlockState(),
                                     MachineOrientation.IDENTITY));
-            input = port(level, origin.offset(-1, 0, 1), "item_input_bus_normal");
-            output = port(level, origin.offset(1, 0, 1), "item_output_bus_normal");
-            energy = port(level, origin.offset(-1, 1, 1), "energy_input_hatch_normal");
+            input = hatch(level, origin.offset(-1, 0, 1), "item_input_bus_normal");
+            output = hatch(level, origin.offset(1, 0, 1), "item_output_bus_normal");
+            energy = hatch(level, origin.offset(-1, 1, 1), "energy_input_hatch_normal");
             helper.assertTrue(
                     input.resources().inventory().getSlots() >= 257,
                     "Start the actual JVM with COMMON input normal512 before loading the world");
@@ -326,9 +326,9 @@ public final class PaidRunManyKeysGameTests {
 
         private void cleanup() {
             var level = helper.getLevel();
-            for (var port : List.of(input, output)) {
-                for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
-                    port.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
+            for (var hatch : List.of(input, output)) {
+                for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
+                    hatch.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
                 }
             }
             for (var position : List.of(origin, input.getBlockPos(), output.getBlockPos(), energy.getBlockPos())) {
@@ -338,8 +338,8 @@ public final class PaidRunManyKeysGameTests {
         }
     }
 
-    private static MachinePortBlockEntity port(ServerLevel level, BlockPos position, String id) {
-        level.setBlockAndUpdate(position, MachineRegistries.PORTS.get(id).get().defaultBlockState());
-        return (MachinePortBlockEntity) level.getBlockEntity(position);
+    private static MachineHatchBlockEntity hatch(ServerLevel level, BlockPos position, String id) {
+        level.setBlockAndUpdate(position, MachineRegistries.HATCHES.get(id).get().defaultBlockState());
+        return (MachineHatchBlockEntity) level.getBlockEntity(position);
     }
 }

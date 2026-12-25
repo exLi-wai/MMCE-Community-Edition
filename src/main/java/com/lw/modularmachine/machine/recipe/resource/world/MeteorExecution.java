@@ -75,8 +75,8 @@ public final class MeteorExecution {
         private final int instances;
         private final List<Launch> launches = new ArrayList<>();
         private final List<Placement> placements = new ArrayList<>();
-        private final Set<MeteorPort> distinct = Collections.newSetFromMap(new IdentityHashMap<>());
-        private final Set<MeteorPort> watched = Collections.newSetFromMap(new IdentityHashMap<>());
+        private final Set<MeteorHatch> distinct = Collections.newSetFromMap(new IdentityHashMap<>());
+        private final Set<MeteorHatch> watched = Collections.newSetFromMap(new IdentityHashMap<>());
         private final List<MeteorReadinessObservations> columns = new ArrayList<>();
         private final Set<BlockPos> columnPositions = new HashSet<>();
         private final Runnable readinessChanged = () -> this.dirty = true;
@@ -174,13 +174,13 @@ public final class MeteorExecution {
                 columns.add(MeteorReadinessObservations.watch(source.level(), position, readinessChanged));
             }
             var chunk = source.level().getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4);
-            if (chunk != null && chunk.getBlockState(position).is(block) && chunk.getBlockEntity(position) instanceof MeteorPort port) {
-                if (watched.add(port)) {
-                    port.watchReadiness(readinessChanged);
+            if (chunk != null && chunk.getBlockState(position).is(block) && chunk.getBlockEntity(position) instanceof MeteorHatch hatch) {
+                if (watched.add(hatch)) {
+                    hatch.watchReadiness(readinessChanged);
                 }
-                if (!distinct.contains(port) && port.current() && port.available(launch.catalyst())) {
-                    distinct.add(port);
-                    placements.add(new Placement(port, launch.catalyst(), position.immutable(), launch.selector()));
+                if (!distinct.contains(hatch) && hatch.current() && hatch.available(launch.catalyst())) {
+                    distinct.add(hatch);
+                    placements.add(new Placement(hatch, launch.catalyst(), position.immutable(), launch.selector()));
                     if (--needed == 0) {
                         if (++launchIndex == launches.size()) {
                             ready();
@@ -204,7 +204,7 @@ public final class MeteorExecution {
         }
 
         private void unwatch() {
-            watched.forEach(port -> port.unwatchReadiness(readinessChanged));
+            watched.forEach(hatch -> hatch.unwatchReadiness(readinessChanged));
             watched.clear();
             columns.forEach(MeteorReadinessObservations::close);
             columns.clear();
@@ -228,10 +228,10 @@ public final class MeteorExecution {
         }
     }
 
-    private record Placement(MeteorPort port, ResourceLocation catalyst, BlockPos position, String selector) {
+    private record Placement(MeteorHatch hatch, ResourceLocation catalyst, BlockPos position, String selector) {
 
         private boolean current() {
-            return port.current() && port.available(catalyst);
+            return hatch.current() && hatch.available(catalyst);
         }
     }
 
@@ -262,7 +262,7 @@ public final class MeteorExecution {
             }
             acquired = true;
             var phase = transaction.phase();
-            placements.forEach(placement -> phase.enlist(placement.port().acquire(placement.catalyst())));
+            placements.forEach(placement -> phase.enlist(placement.hatch().acquire(placement.catalyst())));
         }
 
         @Override
@@ -284,7 +284,7 @@ public final class MeteorExecution {
                 throw new IllegalStateException("Unresolved meteor output selection");
             }
             if (committed) {
-                placements.forEach(placement -> placement.port().publishLaunch());
+                placements.forEach(placement -> placement.hatch().publishLaunch());
             }
         }
     }

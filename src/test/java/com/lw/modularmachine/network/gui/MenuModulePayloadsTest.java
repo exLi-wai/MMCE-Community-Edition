@@ -43,7 +43,7 @@ final class MenuModulePayloadsTest {
     @Test
     void opensWithPhysicalPlanAndResyncKeepsSessionIdentity() {
         var descriptor = new ModuleDescriptor(ResourceLocation.parse("mmcece:auto_io"), "main", 0, 1);
-        var open = new MenuOpenData(48, id, 9, List.of(descriptor), SlotPlan.itemPort(8192, 256, true));
+        var open = new MenuOpenData(48, id, 9, List.of(descriptor), SlotPlan.itemHatch(8192, 256, true));
         assertEquals(open, roundTrip(OPEN_CODEC, open));
         var request = new ModuleResyncRequest(48, id, 9, 0, Long.MAX_VALUE);
         assertEquals(request, roundTrip(RESYNC_CODEC, request));

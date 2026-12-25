@@ -70,8 +70,8 @@ public final class CompressedAirPressureGameTests {
         private static void volumeUpgrade(GameTestHelper helper) {
             var input = input(helper, new BlockPos(3, 2, 3));
             int originalVolume = input.volume();
-            var ports = List.<CompressedAirPort>of(input);
-            var old = prepared(ports, List.of(new Amount(2, 4_000)));
+            var hatches = List.<CompressedAirHatch>of(input);
+            var old = prepared(hatches, List.of(new Amount(2, 4_000)));
             helper.assertTrue(old != null && old.current(), "The original actual pressure was not prepared");
 
             upgrade(helper, input);
@@ -88,10 +88,10 @@ public final class CompressedAirPressureGameTests {
             }
             helper.assertTrue(denied && input.air() == 32_000, "Stale pressure preparation debited actual air");
             helper.assertTrue(
-                    prepared(ports, List.of(new Amount(2, 4_000))) == null,
+                    prepared(hatches, List.of(new Amount(2, 4_000))) == null,
                     "A fresh input check ignored the actual lower pressure");
 
-            var fresh = prepared(ports, List.of(new Amount(0, 4_000)));
+            var fresh = prepared(hatches, List.of(new Amount(0, 4_000)));
             helper.assertTrue(fresh != null && fresh.current(), "Fresh pressure preparation was unavailable");
             fresh.acquire();
             fresh.resolve(true);
@@ -196,8 +196,8 @@ public final class CompressedAirPressureGameTests {
             hatch.loadWithComponents(data, registries);
         }
 
-        private static PreparedRecipeResource prepared(List<CompressedAirPort> ports, List<Amount> claims) {
-            var plan = CompressedAirRecipeExecution.inputs(ports, claims);
+        private static PreparedRecipeResource prepared(List<CompressedAirHatch> hatches, List<Amount> claims) {
+            var plan = CompressedAirRecipeExecution.inputs(hatches, claims);
             var selected = finish(plan);
             plan.close();
             return selected;

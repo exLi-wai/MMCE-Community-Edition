@@ -777,7 +777,7 @@ public final class RecipeStartPlan {
                                 definition,
                                 ticket.definitionEpoch(),
                                 ticket.level().registryAccess(),
-                                ticket.allPorts(),
+                                ticket.allHatches(),
                                 ticket.level().getGameTime(),
                                 upgrades,
                                 ticket.inputGroup(),

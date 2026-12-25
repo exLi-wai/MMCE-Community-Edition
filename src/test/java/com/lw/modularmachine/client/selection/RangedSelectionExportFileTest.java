@@ -301,7 +301,7 @@ class RangedSelectionExportFileTest {
         assertDoesNotThrow(
                 () -> RangedSelectionExportFile
                         .validateCandidate(machine, Map.of(machine, effective), registry, defaults, additions));
-        // MachineBuilder's set.parts can add a fixed port at the new segment's start.
+        // MachineBuilder's set.parts can add a fixed hatch at the new segment's start.
         var patchedParts = JsonParser.parseString("""
                 [{"offset":[1,0,0],"block":"item_input"},{"offset":[3,0,0],"block":"energy_output"}]
                 """).getAsJsonArray();

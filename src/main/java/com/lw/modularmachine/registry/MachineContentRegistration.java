@@ -1,14 +1,14 @@
 package com.lw.modularmachine.registry;
 
-import com.lw.modularmachine.api.port.ExternalPortSpec;
+import com.lw.modularmachine.api.hatch.ExternalHatchSpec;
 import com.lw.modularmachine.block.MMBaseBlock;
 import com.lw.modularmachine.block.RecipeResourceHatchBlock;
-import com.lw.modularmachine.block.ae2.NetworkPortBlock;
+import com.lw.modularmachine.block.ae2.NetworkHatchBlock;
 import com.lw.modularmachine.block.astralsorcery.StarlightHatchBlock;
 import com.lw.modularmachine.block.embers.EmberInputHatchBlock;
 import com.lw.modularmachine.block.mekanism.LaserInputHatchBlock;
 import com.lw.modularmachine.block.mmcece.MachineCasingBlock;
-import com.lw.modularmachine.block.mmcece.MachinePortBlock;
+import com.lw.modularmachine.block.mmcece.MachineHatchBlock;
 import com.lw.modularmachine.block.mmcece.UpgradeBusBlock;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
@@ -17,16 +17,16 @@ import com.lw.modularmachine.block.thaumaturge.EssentiaHatchBlock;
 import com.lw.modularmachine.blockentity.appliedthaumaturge.MeEssentiaHatch;
 import com.lw.modularmachine.blockentity.mmcece.MachineCasingBlockEntity;
 import com.lw.modularmachine.item.MachineBlueprintItem;
-import com.lw.modularmachine.item.ae2.NetworkPortBlockItem;
+import com.lw.modularmachine.item.ae2.NetworkHatchBlockItem;
 import com.lw.modularmachine.item.ae2.PatternMirrorBlockItem;
 import com.lw.modularmachine.item.ae2.PatternProviderBlockItem;
 import com.lw.modularmachine.item.controller.ControllerBlockItem;
 import com.lw.modularmachine.item.controller.DedicatedControllerItem;
 import com.lw.modularmachine.item.controller.MachineControllerItem;
 import com.lw.modularmachine.machine.component.EmberHatchTier;
-import com.lw.modularmachine.machine.component.PortBlockVariants;
-import com.lw.modularmachine.machine.component.PortDefinition;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchBlockVariants;
+import com.lw.modularmachine.machine.component.HatchDefinition;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
 import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
@@ -59,12 +59,12 @@ import static com.lw.modularmachine.registry.MachineRegistries.CONTROLLER;
 import static com.lw.modularmachine.registry.MachineRegistries.DEDICATED_CONTROLLERS;
 import static com.lw.modularmachine.registry.MachineRegistries.DEDICATED_FACTORIES;
 import static com.lw.modularmachine.registry.MachineRegistries.FACTORY_CONTROLLER;
+import static com.lw.modularmachine.registry.MachineRegistries.HATCHES;
 import static com.lw.modularmachine.registry.MachineRegistries.ITEMS;
 import static com.lw.modularmachine.registry.MachineRegistries.ME_PATTERN_MIRROR;
 import static com.lw.modularmachine.registry.MachineRegistries.ME_PATTERN_PROVIDER;
-import static com.lw.modularmachine.registry.MachineRegistries.NETWORK_PORTS;
+import static com.lw.modularmachine.registry.MachineRegistries.NETWORK_HATCHES;
 import static com.lw.modularmachine.registry.MachineRegistries.PARALLEL_CONTROLLERS;
-import static com.lw.modularmachine.registry.MachineRegistries.PORTS;
 import static com.lw.modularmachine.registry.MachineRegistries.UPGRADE_BUSES;
 
 /**
@@ -91,12 +91,12 @@ final class MachineContentRegistration {
         });
     }
 
-    static DeferredBlock<MachinePortBlock> externalPort(DeferredRegister.Blocks blocks, ExternalPortSpec spec, PortDefinition definition) {
+    static DeferredBlock<MachineHatchBlock> externalHatch(DeferredRegister.Blocks blocks, ExternalHatchSpec spec, HatchDefinition definition) {
         return blocks.register(spec.id().getPath(), id -> {
-            var port = MachinePortBlock.external(properties().strength(3F, 10F), definition);
-            BLOCK_CATALOG.addExternalPort(port, id);
+            var hatch = MachineHatchBlock.external(properties().strength(3F, 10F), definition);
+            BLOCK_CATALOG.addExternalHatch(hatch, id);
 
-            return port;
+            return hatch;
         });
     }
 
@@ -124,8 +124,8 @@ final class MachineContentRegistration {
         registerParallelControllers();
         registerUpgradeBuses();
         registerCasings();
-        registerResourcePorts();
-        registerNetworkPorts();
+        registerResourceHatches();
+        registerNetworkHatches();
         registerEmberHatches();
     }
 
@@ -236,23 +236,23 @@ final class MachineContentRegistration {
         }
     }
 
-    private static void registerResourcePorts() {
-        for (PortKind kind : PortKind.values()) {
-            PortBlockVariants.forKind(kind).tiers().forEach((tier, location) -> {
+    private static void registerResourceHatches() {
+        for (HatchKind kind : HatchKind.values()) {
+            HatchBlockVariants.forKind(kind).tiers().forEach((tier, location) -> {
                 String id = location.getPath();
-                var port = block(id, 3F, p -> new MachinePortBlock(p, kind, tier), CreativeSection.RESOURCE_PORTS);
-                variant(PORTS, id, port);
+                var hatch = block(id, 3F, p -> new MachineHatchBlock(p, kind, tier), CreativeSection.RESOURCE_HATCHES);
+                variant(HATCHES, id, hatch);
             });
         }
     }
 
-    private static void registerNetworkPorts() {
-        for (PortKind kind : PortKind.values()) {
-            PortBlockVariants.forKind(kind).network().ifPresent(location -> {
+    private static void registerNetworkHatches() {
+        for (HatchKind kind : HatchKind.values()) {
+            HatchBlockVariants.forKind(kind).network().ifPresent(location -> {
                 String id = location.getPath();
-                var port = block(id, 3F, p -> new NetworkPortBlock(p, kind), CreativeSection.NETWORK_PORTS);
-                NETWORK_PORTS.put(id, port);
-                item(port, NetworkPortBlockItem::new);
+                var hatch = block(id, 3F, p -> new NetworkHatchBlock(p, kind), CreativeSection.NETWORK_HATCHES);
+                NETWORK_HATCHES.put(id, hatch);
+                item(hatch, NetworkHatchBlockItem::new);
             });
         }
     }

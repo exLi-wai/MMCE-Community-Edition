@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedRequestObservers;
-import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedResourcePort;
+import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedResourceHatch;
 import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedStock;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.ReplenishmentProof;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
@@ -35,10 +35,10 @@ import java.util.function.ObjLongConsumer;
 public final class EssentiaComponent implements BlockEntityComponent.Staged {
 
     /**
-     * Internal port dispatch. Direct ME and pipe overflow override only the
+     * Internal hatch dispatch. Direct ME and pipe overflow override only the
      * operations they own.
      */
-    public interface Host extends KeyedResourcePort {
+    public interface Host extends KeyedResourceHatch {
 
         EssentiaComponent essentia();
 

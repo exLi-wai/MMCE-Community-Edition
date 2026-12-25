@@ -13,13 +13,13 @@ import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
 import com.lw.modularmachine.menu.controller.FactoryControllerMenu;
 import com.lw.modularmachine.network.machine.MachinePayloads;
-import com.lw.modularmachine.presentation.ControllerStatusFormat;
 import com.lw.modularmachine.util.client.gui.ButtonPresets;
 import com.lw.modularmachine.util.client.gui.GuiButtons;
 import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
 import com.lw.modularmachine.util.client.gui.PanelDragHandle;
 import com.lw.modularmachine.util.client.search.NameSearch;
+import com.lw.modularmachine.util.minecraft.text.ControllerStatusFormat;
 
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;

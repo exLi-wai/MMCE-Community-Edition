@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
@@ -217,8 +217,8 @@ public final class ChemicalFinishPendingGameTests {
             items += stack.getCount();
         }
         long chemicals = 0;
-        for (var port : fixture.chemicals()) {
-            var chemical = port.resources().chemicalTank().getStack();
+        for (var hatch : fixture.chemicals()) {
+            var chemical = hatch.resources().chemicalTank().getStack();
             helper.assertTrue(
                     chemical.isEmpty() || chemical.chemical().equals(HYDROGEN),
                     "Finish emitted an unexpected Chemical identity");
@@ -257,7 +257,7 @@ public final class ChemicalFinishPendingGameTests {
                 recipe,
                 ticket.definitionEpoch(),
                 helper.getLevel().registryAccess(),
-                ticket.ports(),
+                ticket.hatches(),
                 tick - 2,
                 UpgradeSnapshot.identity(0),
                 InputGroup.SHARED,
@@ -308,20 +308,20 @@ public final class ChemicalFinishPendingGameTests {
                                 .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
         level.setBlockAndUpdate(
                 origin.offset(-1, 0, 0),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(1, 0, 0),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(0, 1, 1),
-                MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
-        var chemicals = new ArrayList<MachinePortBlockEntity>();
+                MachineRegistries.HATCHES.get("energy_input_hatch_normal").get().defaultBlockState());
+        var chemicals = new ArrayList<MachineHatchBlockEntity>();
         for (int index = 0; index < 65; index++) {
             var position = origin.offset(index % 11 - 5, 0, index / 11 + 2);
             level.setBlockAndUpdate(
                     position,
-                    MachineRegistries.PORTS.get("chemical_output_hatch_normal").get().defaultBlockState());
-            chemicals.add((MachinePortBlockEntity) level.getBlockEntity(position));
+                    MachineRegistries.HATCHES.get("chemical_output_hatch_normal").get().defaultBlockState());
+            chemicals.add((MachineHatchBlockEntity) level.getBlockEntity(position));
         }
         var owner = (StructureService.StructureSubject) level.getBlockEntity(origin);
         if (owner instanceof FactoryControllerBlockEntity controller) {
@@ -333,8 +333,8 @@ public final class ChemicalFinishPendingGameTests {
             StructureService.advance(level, 1024, 128, 50_000_000L);
         }
         helper.assertTrue(ready(owner), "The Chemical finish machine did not confirm its 65 typed output hatches");
-        var items = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 0));
-        var energy = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, 1, 1));
+        var items = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(1, 0, 0));
+        var energy = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(0, 1, 1));
         helper.assertTrue(
                 energy.resources().energy().receiveEnergy(INITIAL_FE, false) == INITIAL_FE,
                 "Could not seed the unchanged finish-stage FE baseline");
@@ -348,9 +348,9 @@ public final class ChemicalFinishPendingGameTests {
 
     private record Fixture(
                            StructureService.StructureSubject owner,
-                           MachinePortBlockEntity items,
-                           MachinePortBlockEntity energy,
-                           List<MachinePortBlockEntity> chemicals) {}
+                           MachineHatchBlockEntity items,
+                           MachineHatchBlockEntity energy,
+                           List<MachineHatchBlockEntity> chemicals) {}
 
     private record ExpectedOutput(int items, long chemicals) {
 

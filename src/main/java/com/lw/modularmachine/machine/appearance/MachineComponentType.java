@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.appearance;
 
 import com.lw.modularmachine.api.component.ResourceType;
+import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.block.MMBaseBlock;
-import com.lw.modularmachine.block.PortBlock;
 import com.lw.modularmachine.block.StatedMachineComponentBlock;
 import com.lw.modularmachine.block.mmcece.UpgradeBusBlock;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
@@ -61,8 +61,8 @@ public enum MachineComponentType implements StringRepresentable {
         if (isCasing(block) || block instanceof StatedMachineComponentBlock) {
             return CASING;
         }
-        if (block instanceof PortBlock port && port.portDefinition().hasSingleChannel()) {
-            return RESOURCE_MODELS.get(port.kind().resource());
+        if (block instanceof HatchBlock hatch && hatch.hatchDefinition().hasSingleChannel()) {
+            return RESOURCE_MODELS.get(hatch.kind().resource());
         }
         if (block instanceof ParallelControllerBlock) {
             return PARALLEL_CONTROLLER;

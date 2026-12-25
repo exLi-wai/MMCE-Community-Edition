@@ -50,7 +50,7 @@ public class TickInputAllocation<K> implements TickOutputWork.Plan {
         }
     }
 
-    public record Debit(int source, int port, long amount) {}
+    public record Debit(int source, int hatch, long amount) {}
 
     private record Reserved<K>(long revision, K resource, long captured, long amount) {}
 
@@ -64,7 +64,7 @@ public class TickInputAllocation<K> implements TickOutputWork.Plan {
     private final List<Debit> selected = new ArrayList<>();
     private Status status = Status.PENDING;
     private int row;
-    private int port;
+    private int hatch;
     private long remaining;
     private boolean initialized;
     private boolean sampled;
@@ -101,9 +101,9 @@ public class TickInputAllocation<K> implements TickOutputWork.Plan {
             if (before.size() != fresh.size()) {
                 return false;
             }
-            for (int port = 0; port < before.size(); port++) {
-                var captured = before.get(port);
-                var supply = fresh.get(port);
+            for (int hatch = 0; hatch < before.size(); hatch++) {
+                var captured = before.get(hatch);
+                var supply = fresh.get(hatch);
                 if (!Objects.equals(captured.address(), supply.address()) || !captured.part().equals(supply.part()) || captured.inputGroup() != supply.inputGroup() || !captured.selector().equals(supply.selector())) {
                     return false;
                 }
@@ -171,19 +171,19 @@ public class TickInputAllocation<K> implements TickOutputWork.Plan {
                 }
                 remaining = sampled ? demand.sampledAmount() : demand.fullAmount();
                 initialized = true;
-                port = 0;
+                hatch = 0;
                 if (remaining == 0) {
                     nextRow();
                 }
                 continue;
             }
             var supplies = sources.get(demand.source());
-            if (port == supplies.size()) {
+            if (hatch == supplies.size()) {
                 status = sampled ? Status.STALE : Status.INSUFFICIENT;
                 break;
             }
-            int selectedPort = port++;
-            var supply = supplies.get(selectedPort);
+            int selectedHatch = hatch++;
+            var supply = supplies.get(selectedHatch);
             if (!supply.selector().equals(demand.selector()) || !Objects.equals(supply.resource(), demand.resource())) {
                 continue;
             }
@@ -199,7 +199,7 @@ public class TickInputAllocation<K> implements TickOutputWork.Plan {
                         supply.address(),
                         new Reserved<>(supply.revision(), supply.resource(), supply.amount(), Math.addExact(already, take)));
                 if (sampled) {
-                    selected.add(new Debit(demand.source(), selectedPort, take));
+                    selected.add(new Debit(demand.source(), selectedHatch, take));
                 }
                 remaining -= take;
             }

@@ -7,7 +7,7 @@ import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -160,7 +160,7 @@ public final class RecipeSearch implements AutoCloseable {
     private List<RecipeCandidate<ItemResourceKey>> diagnosticCandidates;
     private int diagnosticCursor;
     private Iterator<RecipeResourceRequirements> diagnosticRoles;
-    private PortKind missingResource;
+    private HatchKind missingResource;
     private boolean resourcesDiagnosed;
     private boolean physicalInputsMissing;
     private boolean allGroupsMissingInputs = true;
@@ -910,11 +910,11 @@ public final class RecipeSearch implements AutoCloseable {
     }
 
     /**
-     * Built-in search checks FE port roles and selectors. Payment checks stored FE,
+     * Built-in search checks FE hatch roles and selectors. Payment checks stored FE,
      * so transfers can leave the scheduled retry in place. External strategies may
-     * inspect any port's current amount.
+     * inspect any hatch's current amount.
      */
-    public static boolean wakesOnPortChange(RecipeCatalog catalog, PortKind kind) {
+    public static boolean wakesOnHatchChange(RecipeCatalog catalog, HatchKind kind) {
         return kind.resource() != ResourceType.ENERGY || catalog != null && catalog.hasExternalSearchStrategies();
     }
 
@@ -2299,7 +2299,7 @@ public final class RecipeSearch implements AutoCloseable {
     }
 
     private Result advanceGroups(int budget, long deadline) {
-        // A mirror can unbind or its target can unload between two port rows.
+        // A mirror can unbind or its target can unload between two hatch rows.
         // Check the owner token before touching any old provider cursor.
         requirePatternDiscovery();
         if (selected != null) {
@@ -2332,7 +2332,7 @@ public final class RecipeSearch implements AutoCloseable {
                 groupSearch = groupSearches.get(groupCursor);
                 if (groupSearch == null) {
                     if (groups instanceof RecipeExecutionTicket.SearchContexts contexts) {
-                        int captured = contexts.advancePorts(groupCursor, budget - used);
+                        int captured = contexts.advanceHatches(groupCursor, budget - used);
                         used += captured;
                         completedGroupWork += captured;
                         if (used == budget) {
@@ -2531,7 +2531,7 @@ public final class RecipeSearch implements AutoCloseable {
     }
 
     /** Known absent roles after a complete search, never inventory shortages. */
-    public Optional<PortKind> missingResource() {
+    public Optional<HatchKind> missingResource() {
         ticket.requireServerThread();
         return Optional.ofNullable(missingResource);
     }

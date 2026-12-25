@@ -6,7 +6,7 @@ import com.lw.modularmachine.api.recipe.ItemAmount;
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.machine.recipe.allocation.PatternItemCapacityAllocation;
 
@@ -162,7 +162,7 @@ final class PatternIngredientInputs {
             }
             var entry = patternEntries.next();
             long base = fixed.getOrDefault(entry.getKey(), 0L);
-            if (entry.getKey().resource(registries) instanceof NetworkPortResource.Item item) {
+            if (entry.getKey().resource(registries) instanceof NetworkHatchResource.Item item) {
                 if (base > entry.getValue()) {
                     finish(Status.NO_MATCH);
                     return;
@@ -300,7 +300,7 @@ final class PatternIngredientInputs {
             var member = member(memberIndex);
             boolean unlisted;
             if (member instanceof ItemInputMatcher.Exact exact) {
-                var key = PatternResourceKey.capture(new NetworkPortResource.Item(exact.prototype().item().orElseThrow()), registries);
+                var key = PatternResourceKey.capture(new NetworkHatchResource.Item(exact.prototype().item().orElseThrow()), registries);
                 unlisted = !pattern.containsKey(key);
             } else if (member instanceof ItemInputMatcher.ItemId item) {
                 unlisted = BuiltInRegistries.ITEM.getOptional(item.id()).filter(value -> value != Items.AIR).isPresent();

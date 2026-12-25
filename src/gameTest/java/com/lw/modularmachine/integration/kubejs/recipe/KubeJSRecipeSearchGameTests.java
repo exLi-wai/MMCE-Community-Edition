@@ -1,8 +1,8 @@
 package com.lw.modularmachine.integration.kubejs.recipe;
 
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
@@ -23,7 +23,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 /**
  * Real KubeJS tag publication and search proof; not a production reproduction.
@@ -77,7 +77,7 @@ public final class KubeJSRecipeSearchGameTests {
                                     "Reloaded tag member did not reach the published choice");
                             runSearch(helper, owner, reloaded.orElseThrow(), Items.FEATHER, "reloaded tag member", true);
                             helper.runAfterDelay(25, () -> {
-                                var output = port(helper, ticket, PortKind.ITEM_OUTPUT).resources().inventory();
+                                var output = hatch(helper, ticket, HatchKind.ITEM_OUTPUT).resources().inventory();
                                 boolean producedStone = false;
                                 StringBuilder outputState = new StringBuilder();
                                 for (int slot = 0; slot < output.getSlots(); slot++) {
@@ -100,9 +100,9 @@ public final class KubeJSRecipeSearchGameTests {
     }
 
     private static void runSearch(GameTestHelper helper, MachineControllerBlockEntity owner, RecipeCatalog catalog, Item item, String phase, boolean expectStart) {
-        var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
+        var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
         input.resources().inventory().setStackInSlot(0, new ItemStack(item));
-        var fluidInput = (MachinePortBlockEntity) helper.getLevel()
+        var fluidInput = (MachineHatchBlockEntity) helper.getLevel()
                 .getBlockEntity(owner.structurePosition().offset(0, 1, 1));
         setFluid(fluidInput.resources(), new FluidStack(Fluids.WATER, 100));
         var search = RecipeSearch.begin(owner, catalog)
@@ -148,8 +148,8 @@ public final class KubeJSRecipeSearchGameTests {
                 "KubeJS search fixture structure did not settle");
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper helper, RecipeExecutionTicket ticket, PortKind kind) {
-        var snapshot = ticket.ports().stream().filter(value -> value.kind() == kind).findFirst().orElseThrow();
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(snapshot.position());
+    private static MachineHatchBlockEntity hatch(GameTestHelper helper, RecipeExecutionTicket ticket, HatchKind kind) {
+        var snapshot = ticket.hatches().stream().filter(value -> value.kind() == kind).findFirst().orElseThrow();
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(snapshot.position());
     }
 }

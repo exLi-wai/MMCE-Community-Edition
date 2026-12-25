@@ -4,13 +4,13 @@ import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.component.PortResourceAccess;
-import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.component.HatchResourceAccess;
+import com.lw.modularmachine.machine.component.ResourceHatchHost;
 import com.lw.modularmachine.machine.component.StorageComponent;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
-import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
+import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
 import com.lw.modularmachine.machine.structure.StructureRoles.ChannelBinding;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
@@ -44,12 +44,12 @@ final class RecipeResourceCapture {
         }
         ServerThreadGuard.require(level, "Frozen recipe port binding");
         for (var channels : composites) {
-            var host = PortResourceAccess.loaded(level, channels.getFirst().position());
-            if (host == null || host.portChannels().size() != channels.size()) {
+            var host = HatchResourceAccess.loaded(level, channels.getFirst().position());
+            if (host == null || host.hatchChannels().size() != channels.size()) {
                 return false;
             }
             for (var binding : channels) {
-                if (PortResourceAccess.channel(host, binding.channelId(), binding.kind()) == null) {
+                if (HatchResourceAccess.channel(host, binding.channelId(), binding.kind()) == null) {
                     return false;
                 }
             }
@@ -72,20 +72,20 @@ final class RecipeResourceCapture {
         TICK_FLUIDS,
         ENERGY_IO;
 
-        boolean includes(PortKind kind) {
+        boolean includes(HatchKind kind) {
             return switch (this) {
                 case ALL -> true;
                 case COMPONENTS -> false;
-                case OUTPUTS -> !kind.isInput() && kind != PortKind.ENERGY_OUTPUT;
-                case ENERGY_INPUTS -> kind == PortKind.ENERGY_INPUT;
-                case ENERGY_OUTPUTS -> kind == PortKind.ENERGY_OUTPUT;
-                case ENERGY_IO -> kind == PortKind.ENERGY_INPUT || kind == PortKind.ENERGY_OUTPUT;
-                case FLUID_INPUTS -> kind == PortKind.FLUID_INPUT;
-                case CHEMICAL_INPUTS -> kind == PortKind.CHEMICAL_INPUT;
-                case CHEMICAL_OUTPUTS -> kind == PortKind.CHEMICAL_OUTPUT;
-                case CHEMICAL_IO -> kind == PortKind.CHEMICAL_INPUT || kind == PortKind.CHEMICAL_OUTPUT;
-                case TICK_ITEMS -> kind == PortKind.ITEM_INPUT || kind == PortKind.ITEM_OUTPUT;
-                case TICK_FLUIDS -> kind == PortKind.FLUID_INPUT || kind == PortKind.FLUID_OUTPUT;
+                case OUTPUTS -> !kind.isInput() && kind != HatchKind.ENERGY_OUTPUT;
+                case ENERGY_INPUTS -> kind == HatchKind.ENERGY_INPUT;
+                case ENERGY_OUTPUTS -> kind == HatchKind.ENERGY_OUTPUT;
+                case ENERGY_IO -> kind == HatchKind.ENERGY_INPUT || kind == HatchKind.ENERGY_OUTPUT;
+                case FLUID_INPUTS -> kind == HatchKind.FLUID_INPUT;
+                case CHEMICAL_INPUTS -> kind == HatchKind.CHEMICAL_INPUT;
+                case CHEMICAL_OUTPUTS -> kind == HatchKind.CHEMICAL_OUTPUT;
+                case CHEMICAL_IO -> kind == HatchKind.CHEMICAL_INPUT || kind == HatchKind.CHEMICAL_OUTPUT;
+                case TICK_ITEMS -> kind == HatchKind.ITEM_INPUT || kind == HatchKind.ITEM_OUTPUT;
+                case TICK_FLUIDS -> kind == HatchKind.FLUID_INPUT || kind == HatchKind.FLUID_OUTPUT;
             };
         }
     }
@@ -94,8 +94,8 @@ final class RecipeResourceCapture {
         return capture(owner, mode, false, null, null, true);
     }
 
-    static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode, RecipeTicketProof.PortImageFence portImageFence) {
-        return capture(owner, mode, false, null, portImageFence, true);
+    static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode, RecipeTicketProof.HatchImageFence hatchImageFence) {
+        return capture(owner, mode, false, null, hatchImageFence, true);
     }
 
     static Optional<RecipeExecutionTicket> captureForSearch(StructureService.StructureSubject owner, boolean includeScriptData) {
@@ -106,13 +106,13 @@ final class RecipeResourceCapture {
         return capture(proof.owner, proof.mode, false, null, null, proof.includesScriptData());
     }
 
-    static Optional<RecipeExecutionTicket> captureOutputs(StructureService.StructureSubject owner, Set<RequiredPort> required) {
+    static Optional<RecipeExecutionTicket> captureOutputs(StructureService.StructureSubject owner, Set<RequiredHatch> required) {
         return capture(owner, CaptureMode.OUTPUTS, false, required == null ? null : Set.copyOf(required), null, true);
     }
 
-    private static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode, boolean factorySearch, Set<RequiredPort> required, RecipeTicketProof.PortImageFence portImageFence, boolean includeScriptData) {
-        if (portImageFence != null) {
-            portImageFence.beginValidation();
+    private static Optional<RecipeExecutionTicket> capture(StructureService.StructureSubject owner, CaptureMode mode, boolean factorySearch, Set<RequiredHatch> required, RecipeTicketProof.HatchImageFence hatchImageFence, boolean includeScriptData) {
+        if (hatchImageFence != null) {
+            hatchImageFence.beginValidation();
         }
         if (mode == CaptureMode.ALL && owner instanceof MachineControllerBlockEntity ordinary && owner.structureLevel() instanceof ServerLevel server) {
             ServerThreadGuard.require(server, "Ordinary upgrade source capture");
@@ -140,16 +140,16 @@ final class RecipeResourceCapture {
                     }
                 }
             } else {
-                var reused = cache.current(mode, required, portImageFence);
+                var reused = cache.current(mode, required, hatchImageFence);
                 if (reused != null) {
                     return Optional.of(reused);
                 }
             }
         }
-        if (portImageFence != null) {
-            portImageFence.beginValidation();
+        if (hatchImageFence != null) {
+            hatchImageFence.beginValidation();
         }
-        var ports = new ArrayList<RecipePortSnapshot>();
+        var hatches = new ArrayList<RecipeHatchSnapshot>();
         var groups = new ArrayList<RecipeTicketProof.GroupStamp>();
         var stores = Collections.newSetFromMap(new IdentityHashMap<StorageComponent, Boolean>());
         var roles = registration.roles();
@@ -159,24 +159,24 @@ final class RecipeResourceCapture {
             default -> registration.pattern.recipePartIndices();
         };
         for (int index : indices) {
-            ResourcePortHost host = null;
+            ResourceHatchHost host = null;
             for (var binding : roles.channels(index)) {
                 var kind = binding.kind();
-                if (required != null && !required.contains(new RequiredPort(kind, binding.selector()))) {
+                if (required != null && !required.contains(new RequiredHatch(kind, binding.selector()))) {
                     continue;
                 }
                 boolean contents = mode.includes(kind);
-                boolean groupOnly = (mode == CaptureMode.TICK_ITEMS || mode == CaptureMode.TICK_FLUIDS) && (kind == PortKind.ITEM_INPUT || kind == PortKind.FLUID_INPUT || kind == PortKind.CHEMICAL_INPUT);
+                boolean groupOnly = (mode == CaptureMode.TICK_ITEMS || mode == CaptureMode.TICK_FLUIDS) && (kind == HatchKind.ITEM_INPUT || kind == HatchKind.FLUID_INPUT || kind == HatchKind.CHEMICAL_INPUT);
                 if (!contents && !groupOnly) {
                     continue;
                 }
                 if (host == null) {
-                    host = PortResourceAccess.loaded(level, binding.position());
+                    host = HatchResourceAccess.loaded(level, binding.position());
                     if (host == null) {
                         return Optional.empty();
                     }
                 }
-                var channel = PortResourceAccess.channel(host, binding.channelId(), kind);
+                var channel = HatchResourceAccess.channel(host, binding.channelId(), kind);
                 if (channel == null || channel.resources().resourceTransactionInProgress() || !stores.add(channel.resources().storage())) {
                     return Optional.empty();
                 }
@@ -186,20 +186,20 @@ final class RecipeResourceCapture {
                 if (!contents) {
                     continue;
                 }
-                int tankCount = PortResourceAccess.require(kind.resource()).tanks().applyAsInt(channel);
+                int tankCount = HatchResourceAccess.require(kind.resource()).tanks().applyAsInt(channel);
                 var images = cache != null && kind.resource() == ResourceType.ITEM ? cache.itemImages(registration, channel.resources()) : null;
                 for (int tank = 0; tank < tankCount; tank++) {
-                    ports.add(new RecipePortSnapshot(binding.logicalId(), binding.position(), channel, level, binding.selector(), tank, tankCount, images));
+                    hatches.add(new RecipeHatchSnapshot(binding.logicalId(), binding.position(), channel, level, binding.selector(), tank, tankCount, images));
                 }
             }
         }
         if (roles != registration.roles()) {
             return Optional.empty();
         }
-        ports.sort(Comparator.comparing(RecipePortSnapshot::logicalPartId).thenComparingInt(RecipePortSnapshot::tankIndex));
-        var proof = new RecipeTicketProof(owner, level, registration, ports, mode, groups, sources, includeScriptData);
+        hatches.sort(Comparator.comparing(RecipeHatchSnapshot::logicalPartId).thenComparingInt(RecipeHatchSnapshot::tankIndex));
+        var proof = new RecipeTicketProof(owner, level, registration, hatches, mode, groups, sources, includeScriptData);
         var ticket = new RecipeExecutionTicket(proof, required);
-        if (!ticket.matchesLive(portImageFence)) {
+        if (!ticket.matchesLive(hatchImageFence)) {
             return Optional.empty();
         }
         if (cache != null && (mode != CaptureMode.ALL || factorySearch)) {
@@ -208,33 +208,33 @@ final class RecipeResourceCapture {
         return Optional.of(ticket);
     }
 
-    static List<RecipePortSnapshot> patternPorts(ServerLevel level, CaptureMode mode, PatternInputSource source) {
-        var capture = new PatternPorts(level, mode, source);
+    static List<RecipeHatchSnapshot> patternHatches(ServerLevel level, CaptureMode mode, PatternInputSource source) {
+        var capture = new PatternHatches(level, mode, source);
         while (!capture.complete()) {
             capture.advance(Integer.MAX_VALUE);
         }
-        return capture.ports;
+        return capture.hatches;
     }
 
     /**
      * Search pays for each distinct resource once, irrespective of its actual long
      * amount.
      */
-    static final class PatternPorts {
+    static final class PatternHatches {
 
         private final ServerLevel level;
         private final CaptureMode mode;
         private final PatternInputSource source;
         private final Iterator<Map.Entry<PatternResourceKey, Long>> rows;
-        private final List<RecipePortSnapshot> result = new ArrayList<>();
+        private final List<RecipeHatchSnapshot> result = new ArrayList<>();
         private final List<ItemStack> itemStacks = new ArrayList<>();
         private final List<Long> amounts = new ArrayList<>();
         private final List<PatternResourceKey> itemKeys = new ArrayList<>();
         private int fluidIndex;
         private int chemicalIndex;
-        private List<RecipePortSnapshot> ports;
+        private List<RecipeHatchSnapshot> hatches;
 
-        PatternPorts(ServerLevel level, CaptureMode mode, PatternInputSource source) {
+        PatternHatches(ServerLevel level, CaptureMode mode, PatternInputSource source) {
             this.level = level;
             this.mode = mode;
             this.source = source;
@@ -242,11 +242,11 @@ final class RecipeResourceCapture {
         }
 
         boolean complete() {
-            return ports != null;
+            return hatches != null;
         }
 
-        List<RecipePortSnapshot> result() {
-            return ports;
+        List<RecipeHatchSnapshot> result() {
+            return hatches;
         }
 
         int advance(int budget) {
@@ -264,20 +264,20 @@ final class RecipeResourceCapture {
 
         private void add(Map.Entry<PatternResourceKey, Long> entry) {
             var kind = entry.getKey().kind();
-            if (!(mode.includes(PortKind.ITEM_INPUT) && kind == PortKind.ITEM_INPUT.resource() || mode.includes(PortKind.FLUID_INPUT) && kind == PortKind.FLUID_INPUT.resource() || mode.includes(PortKind.CHEMICAL_INPUT) && kind == PortKind.CHEMICAL_INPUT.resource())) {
+            if (!(mode.includes(HatchKind.ITEM_INPUT) && kind == HatchKind.ITEM_INPUT.resource() || mode.includes(HatchKind.FLUID_INPUT) && kind == HatchKind.FLUID_INPUT.resource() || mode.includes(HatchKind.CHEMICAL_INPUT) && kind == HatchKind.CHEMICAL_INPUT.resource())) {
                 return;
             }
             var resource = entry.getKey().resource(level.registryAccess());
             switch (resource) {
-                case NetworkPortResource.Item item -> {
+                case NetworkHatchResource.Item item -> {
                     itemStacks.add(item.stack());
                     amounts.add(entry.getValue());
                     itemKeys.add(entry.getKey());
                 }
-                case NetworkPortResource.Fluid fluid -> result.add(
-                        new RecipePortSnapshot(
+                case NetworkHatchResource.Fluid fluid -> result.add(
+                        new RecipeHatchSnapshot(
                                 source,
-                                PortKind.FLUID_INPUT,
+                                HatchKind.FLUID_INPUT,
                                 fluidIndex++,
                                 false,
                                 List.of(),
@@ -285,10 +285,10 @@ final class RecipeResourceCapture {
                                 List.of(entry.getKey()),
                                 fluid.stack().copyWithAmount((int) Math.min(Integer.MAX_VALUE, entry.getValue())),
                                 ChemicalStackData.EMPTY));
-                case NetworkPortResource.Chemical chemical -> result.add(
-                        new RecipePortSnapshot(
+                case NetworkHatchResource.Chemical chemical -> result.add(
+                        new RecipeHatchSnapshot(
                                 source,
-                                PortKind.CHEMICAL_INPUT,
+                                HatchKind.CHEMICAL_INPUT,
                                 chemicalIndex++,
                                 false,
                                 List.of(),
@@ -301,11 +301,11 @@ final class RecipeResourceCapture {
         }
 
         private void finish() {
-            if (mode.includes(PortKind.ITEM_INPUT)) {
+            if (mode.includes(HatchKind.ITEM_INPUT)) {
                 result.add(
-                        new RecipePortSnapshot(
+                        new RecipeHatchSnapshot(
                                 source,
-                                PortKind.ITEM_INPUT,
+                                HatchKind.ITEM_INPUT,
                                 0,
                                 false,
                                 itemStacks,
@@ -313,13 +313,13 @@ final class RecipeResourceCapture {
                                 itemKeys,
                                 FluidStack.EMPTY,
                                 ChemicalStackData.EMPTY));
-                result.add(source.independentItemPort());
+                result.add(source.independentItemHatch());
             }
-            if (mode.includes(PortKind.FLUID_INPUT)) {
+            if (mode.includes(HatchKind.FLUID_INPUT)) {
                 result.add(
-                        new RecipePortSnapshot(
+                        new RecipeHatchSnapshot(
                                 source,
-                                PortKind.FLUID_INPUT,
+                                HatchKind.FLUID_INPUT,
                                 0,
                                 true,
                                 List.of(),
@@ -328,7 +328,7 @@ final class RecipeResourceCapture {
                                 source.capturedIndependentFluid(),
                                 ChemicalStackData.EMPTY));
             }
-            ports = List.copyOf(result);
+            hatches = List.copyOf(result);
         }
     }
 }

@@ -5,21 +5,21 @@ import com.lw.modularmachine.client.preview.model.ClientMachineCatalog;
 import com.lw.modularmachine.client.screen.controller.FactoryControllerScreen;
 import com.lw.modularmachine.client.screen.controller.MachineControllerScreen;
 import com.lw.modularmachine.client.screen.controller.ParallelControllerScreen;
-import com.lw.modularmachine.client.screen.network.NetworkPortScreen;
+import com.lw.modularmachine.client.screen.hatch.GroupInputScreen;
+import com.lw.modularmachine.client.screen.hatch.LegacyHatchScreen;
+import com.lw.modularmachine.client.screen.hatch.MachineHatchScreen;
+import com.lw.modularmachine.client.screen.hatch.MachineResourceScreen;
+import com.lw.modularmachine.client.screen.network.NetworkHatchScreen;
 import com.lw.modularmachine.client.screen.network.PatternProviderScreen;
-import com.lw.modularmachine.client.screen.port.GroupInputScreen;
-import com.lw.modularmachine.client.screen.port.LegacyHatchScreen;
-import com.lw.modularmachine.client.screen.port.MachinePortScreen;
-import com.lw.modularmachine.client.screen.port.MachineResourceScreen;
 import com.lw.modularmachine.client.screen.upgrade.UpgradeBusScreen;
 import com.lw.modularmachine.integration.jei.recipe.MachineItemRecipeJeiCategory;
 import com.lw.modularmachine.integration.jei.recipe.MachineRecipeJeiPage;
 import com.lw.modularmachine.integration.jei.recipe.MachineStructureJeiCategory;
-import com.lw.modularmachine.integration.jei.transfer.NetworkPortGhostIngredientHandler;
-import com.lw.modularmachine.integration.jei.transfer.NetworkPortRecipeTransfer;
+import com.lw.modularmachine.integration.jei.transfer.NetworkHatchGhostIngredientHandler;
+import com.lw.modularmachine.integration.jei.transfer.NetworkHatchRecipeTransfer;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
-import com.lw.modularmachine.network.port.NetworkPortPayloads;
+import com.lw.modularmachine.network.hatch.NetworkHatchPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
 import com.lw.modularmachine.util.minecraft.registry.RegisteredMachineItems;
@@ -54,7 +54,7 @@ import java.util.function.Function;
 public final class MachineJeiPlugin implements IModPlugin {
 
     private final Map<ResourceLocation, MachineItemRecipeJeiCategory> categories = new LinkedHashMap<>();
-    private final NetworkPortRecipeTransfer.Pending pendingTransfers = new NetworkPortRecipeTransfer.Pending();
+    private final NetworkHatchRecipeTransfer.Pending pendingTransfers = new NetworkHatchRecipeTransfer.Pending();
     private MachineStructureJeiCategory structureOverview;
     private Map<ResourceLocation, List<RecipeHolder<MachineRecipe>>> recipes = Map.of();
     private static IJeiRuntime runtime;
@@ -71,8 +71,8 @@ public final class MachineJeiPlugin implements IModPlugin {
 
     @Override
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
-        registration.addGhostIngredientHandler(NetworkPortScreen.class, new NetworkPortGhostIngredientHandler());
-        registration.addGuiContainerHandler(MachinePortScreen.class, extraAreas(MachinePortScreen::autoIoExclusionAreas));
+        registration.addGhostIngredientHandler(NetworkHatchScreen.class, new NetworkHatchGhostIngredientHandler());
+        registration.addGuiContainerHandler(MachineHatchScreen.class, extraAreas(MachineHatchScreen::autoIoExclusionAreas));
         registration.addGuiContainerHandler(MachineResourceScreen.class, extraAreas(MachineResourceScreen::autoIoExclusionAreas));
         registration.addGuiContainerHandler(MachineControllerScreen.class, extraAreas(MachineControllerScreen::uiExclusionAreas));
         registration.addGuiContainerHandler(FactoryControllerScreen.class, extraAreas(FactoryControllerScreen::uiExclusionAreas));
@@ -80,7 +80,7 @@ public final class MachineJeiPlugin implements IModPlugin {
         registration.addGuiContainerHandler(UpgradeBusScreen.class, extraAreas(UpgradeBusScreen::uiExclusionAreas));
         registration.addGuiContainerHandler(GroupInputScreen.class, extraAreas(GroupInputScreen::uiExclusionAreas));
         registration.addGuiContainerHandler(LegacyHatchScreen.class, extraAreas(LegacyHatchScreen::uiExclusionAreas));
-        registration.addGuiContainerHandler(NetworkPortScreen.class, extraAreas(NetworkPortScreen::uiExclusionAreas));
+        registration.addGuiContainerHandler(NetworkHatchScreen.class, extraAreas(NetworkHatchScreen::uiExclusionAreas));
         registration.addGuiContainerHandler(PatternProviderScreen.class, extraAreas(PatternProviderScreen::uiExclusionAreas));
     }
 
@@ -99,7 +99,7 @@ public final class MachineJeiPlugin implements IModPlugin {
         if (Mods.AE2.isLoaded()) {
             for (var category : categories.values()) {
                 var type = category.getRecipeType();
-                registration.addRecipeTransferHandler(new NetworkPortRecipeTransfer(type, registration.getTransferHelper(), pendingTransfers), type);
+                registration.addRecipeTransferHandler(new NetworkHatchRecipeTransfer(type, registration.getTransferHelper(), pendingTransfers), type);
             }
         }
     }
@@ -170,13 +170,13 @@ public final class MachineJeiPlugin implements IModPlugin {
     @Override
     public void onRuntimeAvailable(IJeiRuntime value) {
         runtime = value;
-        NetworkPortPayloads.setRecipeResultReceiver(pendingTransfers::receive);
+        NetworkHatchPayloads.setRecipeResultReceiver(pendingTransfers::receive);
     }
 
     @Override
     public void onRuntimeUnavailable() {
         runtime = null;
-        NetworkPortPayloads.setRecipeResultReceiver(ignored -> {});
+        NetworkHatchPayloads.setRecipeResultReceiver(ignored -> {});
         pendingTransfers.rejectAll();
     }
 }

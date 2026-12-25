@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.assembly;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -37,8 +37,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.restoreEnergy;
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.restoreEnergy;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 @GameTestHolder("mmcece_assembly_rollback")
 @PrefixGameTestTemplate(false)
@@ -50,13 +50,13 @@ public final class AssemblyCreativeRollbackGameTests {
     public static void failed_batch_restores_all_resources_and_partial_write_without_drops(GameTestHelper helper) {
         var level = helper.getLevel();
         var origin = helper.absolutePos(new BlockPos(3, 3, 3));
-        var item = port(helper, origin, "item_input_bus_normal");
+        var item = hatch(helper, origin, "item_input_bus_normal");
         item.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 23));
-        var fluid = port(helper, origin.east(), "fluid_input_hatch_normal");
+        var fluid = hatch(helper, origin.east(), "fluid_input_hatch_normal");
         setFluid(fluid.resources(), new FluidStack(Fluids.WATER, 2345));
-        var energy = port(helper, origin.east(2), "energy_input_hatch_normal");
+        var energy = hatch(helper, origin.east(2), "energy_input_hatch_normal");
         restoreEnergy(energy, 12345);
-        var partial = port(helper, origin.east(3), "fluid_input_hatch_normal");
+        var partial = hatch(helper, origin.east(3), "fluid_input_hatch_normal");
         setFluid(partial.resources(), new FluidStack(Fluids.LAVA, 321));
         var originals = List.of(item, fluid, energy, partial);
         var saved = new ArrayList<CompoundTag>();
@@ -221,7 +221,7 @@ public final class AssemblyCreativeRollbackGameTests {
     public static void successful_batch_drops_displaced_items_once_and_matching_container_is_untouched(GameTestHelper helper) {
         var level = helper.getLevel();
         var origin = helper.absolutePos(new BlockPos(3, 3, 3));
-        var item = port(helper, origin, "item_input_bus_normal");
+        var item = hatch(helper, origin, "item_input_bus_normal");
         item.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIAMOND, 23));
         level.setBlockAndUpdate(origin.east(), Blocks.CHEST.defaultBlockState());
         var chest = (ChestBlockEntity) level.getBlockEntity(origin.east());
@@ -246,10 +246,10 @@ public final class AssemblyCreativeRollbackGameTests {
         helper.succeed();
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper helper, BlockPos position, String name) {
-        helper.getLevel().setBlockAndUpdate(position, MachineRegistries.PORTS.get(name).get().defaultBlockState());
+    private static MachineHatchBlockEntity hatch(GameTestHelper helper, BlockPos position, String name) {
+        helper.getLevel().setBlockAndUpdate(position, MachineRegistries.HATCHES.get(name).get().defaultBlockState());
 
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(position);
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(position);
     }
 
     private static AssemblyPattern.Part part(BlockPos position, BlockState state) {

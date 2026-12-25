@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.recipe.resource.keyed;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning.Status;
 import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedRecipeExecution.ClaimKey;
-import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedRecipeExecution.Port;
+import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedRecipeExecution.Hatch;
 import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedRecipeExecution.StockAddress;
 
 import net.minecraft.resources.ResourceLocation;
@@ -38,14 +38,14 @@ final class KeyedInputAllocation {
     private final Node sink = new Node();
     private final List<Edge> demands = new ArrayList<>();
     private final List<List<Edge>> stockRoutes = new ArrayList<>();
-    private final Map<Port, Node> destinations = new HashMap<>();
+    private final Map<Hatch, Node> destinations = new HashMap<>();
     private final Map<StockAddress, Edge> stocks = new LinkedHashMap<>();
     private final Map<StockAddress, Long> changes = new LinkedHashMap<>();
-    private final Map<Port, Long> reservations = new HashMap<>();
+    private final Map<Hatch, Long> reservations = new HashMap<>();
     private final Map<ClaimKey, Long> deficits = new LinkedHashMap<>();
     private Phase phase = Phase.CONNECT;
     private int claimCursor;
-    private int portCursor;
+    private int hatchCursor;
     private int unsatisfied;
     private Iterator<ResourceLocation> keys;
     private Map<Node, Path> visited;
@@ -67,7 +67,7 @@ final class KeyedInputAllocation {
         return changes;
     }
 
-    Map<Port, Long> reservations() {
+    Map<Hatch, Long> reservations() {
         return reservations;
     }
 
@@ -75,18 +75,18 @@ final class KeyedInputAllocation {
         return deficits;
     }
 
-    Status step(List<Port> ports, BiFunction<Port, ResourceLocation, Capacity> capture, KeyedRequestAllocation replenishment) {
+    Status step(List<Hatch> hatches, BiFunction<Hatch, ResourceLocation, Capacity> capture, KeyedRequestAllocation replenishment) {
         this.replenishment = replenishment;
         return switch (phase) {
-            case CONNECT -> connect(ports, capture);
+            case CONNECT -> connect(hatches, capture);
             case SEARCH -> search();
-            case REPLENISH -> replenish(ports);
+            case REPLENISH -> replenish(hatches);
             case COLLECT_STOCK -> collectStock();
             case COLLECT_DEFICITS -> collectDeficits();
         };
     }
 
-    private Status connect(List<Port> ports, BiFunction<Port, ResourceLocation, Capacity> capture) {
+    private Status connect(List<Hatch> hatches, BiFunction<Hatch, ResourceLocation, Capacity> capture) {
         if (claimCursor == claims.size()) {
             phase = Phase.SEARCH;
             beginPath();
@@ -99,26 +99,26 @@ final class KeyedInputAllocation {
             unsatisfied++;
             return Status.PENDING;
         }
-        if (portCursor == ports.size()) {
-            portCursor = 0;
+        if (hatchCursor == hatches.size()) {
+            hatchCursor = 0;
             claimCursor++;
             return Status.PENDING;
         }
-        var port = ports.get(portCursor);
-        if (!port.selectors().contains(claim.getKey().selector())) {
-            portCursor++;
+        var hatch = hatches.get(hatchCursor);
+        if (!hatch.selectors().contains(claim.getKey().selector())) {
+            hatchCursor++;
             return Status.PENDING;
         }
         if (keys == null) {
-            keys = port.hatch().inputKeys(claim.getKey().resource()).iterator();
+            keys = hatch.resource().inputKeys(claim.getKey().resource()).iterator();
         }
         if (keys.hasNext()) {
             var key = keys.next();
-            var address = new StockAddress(port, key);
+            var address = new StockAddress(hatch, key);
             var stock = stocks.get(address);
             if (stock == null) {
-                var capacity = capture.apply(port, key);
-                var destination = destinations.computeIfAbsent(port, value -> {
+                var capacity = capture.apply(hatch, key);
+                var destination = destinations.computeIfAbsent(hatch, value -> {
                     var node = new Node();
                     node.connect(sink, capacity.total());
                     return node;
@@ -133,7 +133,7 @@ final class KeyedInputAllocation {
         }
         if (!keys.hasNext()) {
             keys = null;
-            portCursor++;
+            hatchCursor++;
         }
         return Status.PENDING;
     }
@@ -187,8 +187,8 @@ final class KeyedInputAllocation {
         return Status.PENDING;
     }
 
-    private Status replenish(List<Port> ports) {
-        var status = replenishment.step(ports);
+    private Status replenish(List<Hatch> hatches) {
+        var status = replenishment.step(hatches);
         if (status == Status.READY) {
             beginCollection();
             return Status.PENDING;
@@ -207,7 +207,7 @@ final class KeyedInputAllocation {
             long selected = stock.getValue().reverse.room;
             if (selected > 0) {
                 changes.put(stock.getKey(), -selected);
-                reservations.merge(stock.getKey().port(), selected, Math::addExact);
+                reservations.merge(stock.getKey().hatch(), selected, Math::addExact);
             }
         } else {
             phase = Phase.COLLECT_DEFICITS;

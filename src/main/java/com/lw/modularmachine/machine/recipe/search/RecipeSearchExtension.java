@@ -64,7 +64,7 @@ public interface RecipeSearchExtension {
     }
 
     /**
-     * External extensions may inspect undeclared ports and disable locked restart.
+     * External extensions may inspect undeclared hatches and disable locked restart.
      */
     default boolean external() {
         return false;

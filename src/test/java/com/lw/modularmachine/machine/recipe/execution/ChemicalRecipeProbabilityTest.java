@@ -93,11 +93,11 @@ class ChemicalRecipeProbabilityTest {
         source.getCompound("definition")
                 .put("chemicals", ChemicalRecipeData.CODEC.encodeStart(NbtOps.INSTANCE, chemicals).getOrThrow());
         source.putInt("resource_output_progress", 0);
-        var port = new CompoundTag();
-        port.putString("id", "chemical_product");
-        port.putString("kind", "CHEMICAL_OUTPUT");
-        port.putString("selector", "product");
-        source.getList("ports", Tag.TAG_COMPOUND).add(port);
+        var hatch = new CompoundTag();
+        hatch.putString("id", "chemical_product");
+        hatch.putString("kind", "CHEMICAL_OUTPUT");
+        hatch.putString("selector", "product");
+        source.getList("ports", Tag.TAG_COMPOUND).add(hatch);
 
         return source;
     }

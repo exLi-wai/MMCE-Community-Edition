@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -142,7 +142,7 @@ class FrozenRecipeCompletionSamplingTest {
         var fluids = new ListTag();
         fluids.add(fluid);
         definition.put("fluid_outputs", fluids);
-        FrozenRecipeRunTest.addPort(source, PortKind.FLUID_OUTPUT);
+        FrozenRecipeRunTest.addHatch(source, HatchKind.FLUID_OUTPUT);
         return source;
     }
 }

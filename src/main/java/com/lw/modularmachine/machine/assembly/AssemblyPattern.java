@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.assembly;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.machine.component.PortBlockVariants;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchBlockVariants;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.orientation.PropertySpace;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.util.minecraft.state.BlockStateValues;
@@ -96,7 +96,7 @@ public record AssemblyPattern(
             Part freeze() {
                 return new Part(
                         position,
-                        source.port() == null ? new MachineDefinition.Rule(null, alternatives) : source,
+                        source.hatch() == null ? new MachineDefinition.Rule(null, alternatives) : source,
                         states);
             }
         }
@@ -108,15 +108,15 @@ public record AssemblyPattern(
         private final List<MachineDefinition.Rule> rules;
         private final List<String> selectedModifierGroups;
         private final ArrayList<CapturedPart> parts = new ArrayList<>();
-        private final Map<PortKind, List<BlockState>> ports = new EnumMap<>(PortKind.class);
+        private final Map<HatchKind, List<BlockState>> hatches = new EnumMap<>(HatchKind.class);
         private final Rotation rotation;
         private int cursor;
         private int alternativeCursor;
         private MachineDefinition.Rule activeRule;
         private List<BlockState> activeStates;
         private List<MachineDefinition.Alternative> activeAlternatives;
-        private Iterator<Block> portScan;
-        private ArrayList<BlockState> portStates;
+        private Iterator<Block> hatchScan;
+        private ArrayList<BlockState> hatchStates;
         private boolean finished;
 
         public Preparation(MachineDefinition definition, long epoch, BlockPos origin, MachineOrientation orientation, List<MachineDefinition.Rule> rules) {
@@ -157,29 +157,29 @@ public record AssemblyPattern(
                 if (activeRule == null) {
                     activeRule = rules.get(cursor);
                     alternativeCursor = 0;
-                    if (activeRule.port() == null) {
+                    if (activeRule.hatch() == null) {
                         activeStates = new ArrayList<>();
                         activeAlternatives = new ArrayList<>();
-                    } else if (!ports.containsKey(activeRule.port())) {
-                        portScan = PortBlockVariants.forKind(activeRule.port()).blocks().iterator();
-                        portStates = new ArrayList<>();
+                    } else if (!hatches.containsKey(activeRule.hatch())) {
+                        hatchScan = HatchBlockVariants.forKind(activeRule.hatch()).blocks().iterator();
+                        hatchStates = new ArrayList<>();
                     }
                     used++;
                     continue;
                 }
-                if (portScan != null) {
-                    if (portScan.hasNext()) {
-                        portStates.add(portScan.next().defaultBlockState());
+                if (hatchScan != null) {
+                    if (hatchScan.hasNext()) {
+                        hatchStates.add(hatchScan.next().defaultBlockState());
                     } else {
-                        // Freeze once per port kind so repeated hatches share the same candidate list.
-                        ports.put(activeRule.port(), List.copyOf(portStates));
-                        portStates = null;
-                        portScan = null;
+                        // Freeze once per hatch kind so repeated hatches share the same candidate list.
+                        hatches.put(activeRule.hatch(), List.copyOf(hatchStates));
+                        hatchStates = null;
+                        hatchScan = null;
                     }
                     used++;
                     continue;
                 }
-                if (activeRule.port() == null && alternativeCursor < activeRule.alternatives().size()) {
+                if (activeRule.hatch() == null && alternativeCursor < activeRule.alternatives().size()) {
                     var alternative = activeRule.alternatives().get(alternativeCursor++);
                     var state = BlockStateValues.apply(alternative.block().defaultBlockState(), alternative.properties());
                     var properties = alternative.properties();
@@ -196,7 +196,7 @@ public record AssemblyPattern(
                     used++;
                     continue;
                 }
-                var states = activeRule.port() == null ? activeStates : ports.get(activeRule.port());
+                var states = activeRule.hatch() == null ? activeStates : hatches.get(activeRule.hatch());
                 parts.add(
                         new CapturedPart(
                                 origin.offset(orientation.toWorldOffset(definition.parts().get(cursor).offset())),

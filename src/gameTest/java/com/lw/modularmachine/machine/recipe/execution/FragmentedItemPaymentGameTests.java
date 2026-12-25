@@ -4,12 +4,12 @@ import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.PortTestAccess;
+import com.lw.modularmachine.blockentity.mmcece.HatchTestAccess;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.component.ItemStorageComponent.PortInventory;
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.machine.component.ItemStorageComponent.HatchInventory;
+import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
@@ -41,7 +41,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.IntFunction;
 
-import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
+import static com.lw.modularmachine.machine.component.HatchMenuFixtures.menuSlots;
 
 @EventBusSubscriber(modid = "mmcece")
 @GameTestHolder("mmcece_adapter")
@@ -94,7 +94,7 @@ public final class FragmentedItemPaymentGameTests {
 
     private record Fixture(
                            RecipeExecutionTicket ticket,
-                           MachinePortBlockEntity bus,
+                           MachineHatchBlockEntity bus,
                            MachineRecipe recipe,
                            RecipeCatalog catalog) {
 
@@ -113,7 +113,7 @@ public final class FragmentedItemPaymentGameTests {
     private static Fixture fixture(GameTestHelper helper, boolean factory, int amount) {
         var owner = RecipeResourceRegressionGameTests.build(helper, factory).owner();
         var registries = helper.getLevel().registryAccess();
-        var bus = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
+        var bus = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
         var saved = new ItemStackHandler(SLOTS);
         for (int slot = 0; slot < SLOTS; slot++) {
             saved.setStackInSlot(slot, new ItemStack(slot < SLOTS / 2 ? Items.IRON_INGOT : Items.GOLD_INGOT));
@@ -229,16 +229,16 @@ public final class FragmentedItemPaymentGameTests {
         helper.succeed();
     }
 
-    private static final class CountingBus extends ResourcePortComponent {
+    private static final class CountingBus extends ResourceHatchComponent {
 
         int inventoryReads;
 
-        CountingBus(MachinePortBlockEntity port, BlockState state) {
-            super(port, state);
+        CountingBus(MachineHatchBlockEntity hatch, BlockState state) {
+            super(hatch, state);
         }
 
         @Override
-        public PortInventory inventory() {
+        public HatchInventory inventory() {
             inventoryReads++;
             return super.inventory();
         }
@@ -273,7 +273,7 @@ public final class FragmentedItemPaymentGameTests {
                                 new UpgradeSnapshot(0, 2, 1, 1, 1, 1, 1, 1))));
         var level = helper.getLevel();
         var pos = factory.structurePosition().offset(-1, 0, 1);
-        var bus = PortTestAccess.create(pos, level.getBlockState(pos), CountingBus::new);
+        var bus = HatchTestAccess.create(pos, level.getBlockState(pos), CountingBus::new);
         level.removeBlockEntity(pos);
         level.setBlockEntity(bus);
         for (int i = 0; i < 200 && RecipeExecutionTicket.capture(factory).isEmpty(); i++) {
@@ -289,7 +289,7 @@ public final class FragmentedItemPaymentGameTests {
     public static void parallelStartReusesOutputCapacityAndRechecksFilledSlots(GameTestHelper helper) {
         var f = lockedFactory(helper, CAPACITY);
         f.bus().inventory().setStackInSlot(0, new ItemStack(Items.ECHO_SHARD, 2));
-        var output = (MachinePortBlockEntity) helper.getLevel()
+        var output = (MachineHatchBlockEntity) helper.getLevel()
                 .getBlockEntity(f.factory().structurePosition().offset(1, 0, 1));
         var registries = helper.getLevel().registryAccess();
         var saved = new ItemStackHandler(SLOTS);
@@ -608,7 +608,7 @@ public final class FragmentedItemPaymentGameTests {
         }
     }
 
-    private static void assertFullInput(GameTestHelper helper, MachinePortBlockEntity bus) {
+    private static void assertFullInput(GameTestHelper helper, MachineHatchBlockEntity bus) {
         for (int slot = 0; slot < SLOTS; slot++) {
             helper.assertValueEqual(
                     bus.resources().inventory().getStackInSlot(slot).getCount(),

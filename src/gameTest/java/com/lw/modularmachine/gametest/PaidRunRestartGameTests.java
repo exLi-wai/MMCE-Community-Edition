@@ -3,7 +3,7 @@ package com.lw.modularmachine.gametest;
 import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.execution.AtomicRecipeStarter;
@@ -83,34 +83,34 @@ public final class PaidRunRestartGameTests {
                 MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), pose));
         level.setBlockAndUpdate(
                 ORIGIN.offset(pose.toWorldOffset(new BlockPos(-1, 0, 1))),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
-        placePort(level, ORIGIN, pose, new BlockPos(1, 0, 1), "item_output_bus_normal");
-        placePort(level, ORIGIN, pose, new BlockPos(0, 1, 1), "energy_input_hatch_normal");
-        placePort(level, ORIGIN, pose, new BlockPos(0, -1, 1), "energy_input_hatch_normal");
-        placePort(level, ORIGIN, pose, new BlockPos(1, 1, 1), "fluid_input_hatch_normal");
-        placePort(level, ORIGIN, pose, new BlockPos(1, -1, 1), "fluid_input_hatch_normal");
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
+        placeHatch(level, ORIGIN, pose, new BlockPos(1, 0, 1), "item_output_bus_normal");
+        placeHatch(level, ORIGIN, pose, new BlockPos(0, 1, 1), "energy_input_hatch_normal");
+        placeHatch(level, ORIGIN, pose, new BlockPos(0, -1, 1), "energy_input_hatch_normal");
+        placeHatch(level, ORIGIN, pose, new BlockPos(1, 1, 1), "fluid_input_hatch_normal");
+        placeHatch(level, ORIGIN, pose, new BlockPos(1, -1, 1), "fluid_input_hatch_normal");
         var controller = (MachineControllerBlockEntity) level.getBlockEntity(ORIGIN);
         controller.bindMachine(PaidRunRestartGameTests.machineId());
         confirmStructure(helper, controller);
         helper.assertTrue(MachineRecipeService.catalogFor(controller).isPresent(), "Restart recipe catalog unavailable");
-        var input = port(helper, ORIGIN.offset(new BlockPos(-1, 0, 1)));
+        var input = hatch(helper, ORIGIN.offset(new BlockPos(-1, 0, 1)));
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.COBBLESTONE));
-        var energy = port(helper, ORIGIN.offset(new BlockPos(0, 1, 1)));
-        var fluid = port(helper, ORIGIN.offset(new BlockPos(1, 1, 1)));
-        var fluidB = port(helper, ORIGIN.offset(new BlockPos(1, -1, 1)));
+        var energy = hatch(helper, ORIGIN.offset(new BlockPos(0, 1, 1)));
+        var fluid = hatch(helper, ORIGIN.offset(new BlockPos(1, 1, 1)));
+        var fluidB = hatch(helper, ORIGIN.offset(new BlockPos(1, -1, 1)));
         energy.resources().energy().receiveEnergy(1_000, false);
         fluid.resources().fluids().fill(new FluidStack(Fluids.WATER, 2_000), FluidAction.EXECUTE);
         fluidB.resources().fluids().fill(new FluidStack(Fluids.WATER, 2_000), FluidAction.EXECUTE);
         var plan = RecipeSearch.begin(controller).orElseThrow().advance(10_000).plan().orElseThrow();
         helper.assertTrue(plan.start() == AtomicRecipeStarter.Result.STARTED, "Restart fixture did not start a paid run");
-        var output = port(helper, ORIGIN.offset(new BlockPos(1, 0, 1)));
+        var output = hatch(helper, ORIGIN.offset(new BlockPos(1, 0, 1)));
         for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
             output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
         }
         awaitPendingOutput(helper, controller, output, energy, fluid, fluidB, 60);
     }
 
-    private static void awaitPendingOutput(GameTestHelper helper, MachineControllerBlockEntity controller, MachinePortBlockEntity output, MachinePortBlockEntity energy, MachinePortBlockEntity fluid, MachinePortBlockEntity fluidB, int remainingTicks) {
+    private static void awaitPendingOutput(GameTestHelper helper, MachineControllerBlockEntity controller, MachineHatchBlockEntity output, MachineHatchBlockEntity energy, MachineHatchBlockEntity fluid, MachineHatchBlockEntity fluidB, int remainingTicks) {
         helper.runAfterDelay(1, () -> {
             controller.serverTick();
             var run = controller.runningRecipe().orElseThrow();
@@ -167,17 +167,17 @@ public final class PaidRunRestartGameTests {
                 helper
                         .assertTrue(MachineRecipeService.catalogFor(controller).isPresent(), "Restart recipe catalog unavailable");
                 var run = controller.runningRecipe().orElseThrow();
-                var energy = port(helper, ORIGIN.offset(new BlockPos(0, 1, 1)));
-                var fluid = port(helper, ORIGIN.offset(new BlockPos(1, 1, 1)));
-                var fluidB = port(helper, ORIGIN.offset(new BlockPos(1, -1, 1)));
+                var energy = hatch(helper, ORIGIN.offset(new BlockPos(0, 1, 1)));
+                var fluid = hatch(helper, ORIGIN.offset(new BlockPos(1, 1, 1)));
+                var fluidB = hatch(helper, ORIGIN.offset(new BlockPos(1, -1, 1)));
                 helper.assertTrue(
-                        run.runId().equals(expectedRun) && run.progress() == expectedProgress && run.pendingOutput() && run.randomSeed() == expectedSeed && energy.resources().energy().stored() == expectedEnergy && fluid.resources().fluidTank().getFluidAmount() == expectedFluid && fluidB.resources().fluidTank().getFluidAmount() == expectedFluidB && count(port(helper, ORIGIN.offset(new BlockPos(1, 0, 1))), Items.STONE) > 0,
+                        run.runId().equals(expectedRun) && run.progress() == expectedProgress && run.pendingOutput() && run.randomSeed() == expectedSeed && energy.resources().energy().stored() == expectedEnergy && fluid.resources().fluidTank().getFluidAmount() == expectedFluid && fluidB.resources().fluidTank().getFluidAmount() == expectedFluidB && count(hatch(helper, ORIGIN.offset(new BlockPos(1, 0, 1))), Items.STONE) > 0,
                         "Server restart did not restore the blocked pending run, seed, and resource balances");
-                var input = port(helper, ORIGIN.offset(new BlockPos(-1, 0, 1)));
+                var input = hatch(helper, ORIGIN.offset(new BlockPos(-1, 0, 1)));
                 helper.assertTrue(
                         input.resources().inventory().getStackInSlot(0).isEmpty(),
                         "Restart recovery charged input a second time");
-                var output = port(helper, ORIGIN.offset(new BlockPos(1, 0, 1)));
+                var output = hatch(helper, ORIGIN.offset(new BlockPos(1, 0, 1)));
                 for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
                     output.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
                 }
@@ -207,11 +207,11 @@ public final class PaidRunRestartGameTests {
 
     private static void finishRestoredRun(GameTestHelper helper, MachineControllerBlockEntity controller) {
         try {
-            var input = port(helper, ORIGIN.offset(new BlockPos(-1, 0, 1)));
-            var output = port(helper, ORIGIN.offset(new BlockPos(1, 0, 1)));
-            var energy = port(helper, ORIGIN.offset(new BlockPos(0, 1, 1)));
-            var fluid = port(helper, ORIGIN.offset(new BlockPos(1, 1, 1)));
-            var fluidB = port(helper, ORIGIN.offset(new BlockPos(1, -1, 1)));
+            var input = hatch(helper, ORIGIN.offset(new BlockPos(-1, 0, 1)));
+            var output = hatch(helper, ORIGIN.offset(new BlockPos(1, 0, 1)));
+            var energy = hatch(helper, ORIGIN.offset(new BlockPos(0, 1, 1)));
+            var fluid = hatch(helper, ORIGIN.offset(new BlockPos(1, 1, 1)));
+            var fluidB = hatch(helper, ORIGIN.offset(new BlockPos(1, -1, 1)));
             int outputCount = count(output, Items.EMERALD);
             int diamondCount = count(output, Items.DIAMOND);
             helper.assertTrue(
@@ -252,10 +252,10 @@ public final class PaidRunRestartGameTests {
         }
     }
 
-    private static void placePort(ServerLevel level, BlockPos origin, MachineOrientation pose, BlockPos local, String port) {
+    private static void placeHatch(ServerLevel level, BlockPos origin, MachineOrientation pose, BlockPos local, String hatch) {
         level.setBlockAndUpdate(
                 origin.offset(pose.toWorldOffset(local)),
-                MachineRegistries.PORTS.get(port).get().defaultBlockState());
+                MachineRegistries.HATCHES.get(hatch).get().defaultBlockState());
     }
 
     private static void confirm(GameTestHelper helper, MachineControllerBlockEntity controller) {
@@ -275,14 +275,14 @@ public final class PaidRunRestartGameTests {
                 "Restarted structure did not confirm: " + controller.statusMessage().getString());
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper helper, BlockPos pos) {
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(pos);
+    private static MachineHatchBlockEntity hatch(GameTestHelper helper, BlockPos pos) {
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(pos);
     }
 
-    private static int count(MachinePortBlockEntity port, Item item) {
+    private static int count(MachineHatchBlockEntity hatch, Item item) {
         int count = 0;
-        for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
-            var stack = port.resources().inventory().getStackInSlot(slot);
+        for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
+            var stack = hatch.resources().inventory().getStackInSlot(slot);
             if (stack.is(item)) {
                 count += stack.getCount();
             }
@@ -290,15 +290,15 @@ public final class PaidRunRestartGameTests {
         return count;
     }
 
-    private static String contents(MachinePortBlockEntity port) {
+    private static String contents(MachineHatchBlockEntity hatch) {
         var contents = new ArrayList<String>();
-        for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
-            var stack = port.resources().inventory().getStackInSlot(slot);
+        for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
+            var stack = hatch.resources().inventory().getStackInSlot(slot);
             if (!stack.isEmpty()) {
                 contents.add(slot + "=" + stack);
             }
         }
-        return port.resources().kind() + contents.toString();
+        return hatch.resources().kind() + contents.toString();
     }
 
     private static ResourceLocation machineId() {

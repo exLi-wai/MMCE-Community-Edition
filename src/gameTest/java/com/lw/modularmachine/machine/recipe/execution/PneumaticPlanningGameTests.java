@@ -188,7 +188,7 @@ public final class PneumaticPlanningGameTests {
                 recipe,
                 0,
                 ticket.level().registryAccess(),
-                ticket.ports(),
+                ticket.hatches(),
                 ticket.level().getGameTime(),
                 UpgradeSnapshot.identity(0),
                 InputGroup.SHARED,

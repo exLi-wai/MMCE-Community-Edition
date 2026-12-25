@@ -15,10 +15,10 @@ final class IntegrationBoundaryTest {
 
     @Test
     void machineDomainMustNotAddNewDirectDependenciesOnIntegrationPackage() {
-        // Baseline debt: PortAutoTransfer (ExternalEnergyProtocols) and
+        // Baseline debt: HatchAutoTransfer (ExternalEnergyProtocols) and
         // WorldPoolResources (three pool access bridges).
         noClasses().that().resideInAPackage("com.lw.modularmachine.machine..").and()
-                .doNotHaveFullyQualifiedName("com.lw.modularmachine.machine.component.PortAutoTransfer").and()
+                .doNotHaveFullyQualifiedName("com.lw.modularmachine.machine.component.HatchAutoTransfer").and()
                 .doNotHaveFullyQualifiedName("com.lw.modularmachine.machine.recipe.resource.world.WorldPoolResources").should()
                 .dependOnClassesThat().resideInAPackage("com.lw.modularmachine.integration..").allowEmptyShould(false)
                 .check(ArchitectureClasses.mainClasses());

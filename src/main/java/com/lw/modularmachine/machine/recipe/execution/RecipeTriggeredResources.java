@@ -9,11 +9,11 @@ import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.data.FluidRecipeData;
-import com.lw.modularmachine.machine.recipe.routing.RecipePortKinds;
+import com.lw.modularmachine.machine.recipe.routing.RecipeHatchKinds;
 
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.nbt.CompoundTag;
@@ -365,8 +365,8 @@ public final class RecipeTriggeredResources {
         return next <= run.duration() && row.tick() == next && (row.repeatable() || next > run.triggerProgress());
     }
 
-    public static PortKind kind(TriggeredResourceData.Row row) {
-        return RecipePortKinds.trigger(row.resource(), row.io());
+    public static HatchKind kind(TriggeredResourceData.Row row) {
+        return RecipeHatchKinds.trigger(row.resource(), row.io());
     }
 
     static List<TriggeredResourceData.Row> dueRows(FrozenRecipeRun run, String resource) {

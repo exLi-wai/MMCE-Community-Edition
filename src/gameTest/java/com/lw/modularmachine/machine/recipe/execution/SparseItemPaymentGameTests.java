@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -132,11 +132,11 @@ public final class SparseItemPaymentGameTests {
         assertShortage(helper, true);
     }
 
-    private record Fixture(RecipeExecutionTicket ticket, MachinePortBlockEntity input, RecipeCatalog catalog) {}
+    private record Fixture(RecipeExecutionTicket ticket, MachineHatchBlockEntity input, RecipeCatalog catalog) {}
 
     private static Fixture fixture(GameTestHelper helper, boolean factory, boolean shortage) {
         var owner = RecipeResourceRegressionGameTests.build(helper, factory).owner();
-        var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
+        var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(-1, 0, 1));
         var saved = new ItemStackHandler(SLOTS);
         for (int slot = shortage ? 1 : 0; slot < SLOTS; slot++) {
             saved.setStackInSlot(slot, namedIron(slot));

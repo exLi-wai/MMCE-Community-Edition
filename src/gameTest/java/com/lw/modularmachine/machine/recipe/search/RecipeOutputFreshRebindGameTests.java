@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.search;
 
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.execution.RecipeCommitGuard;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
@@ -42,8 +42,8 @@ public final class RecipeOutputFreshRebindGameTests {
             var fresh = RecipeExecutionTicket.capture(fixture.ticket().owner()).orElseThrow();
             helper.assertTrue(RecipeCommitGuard.validate(fresh), "Rebinding needs a strict current full ticket");
             var replacements = plan.prepare(fresh);
-            var port = fresh.ports().stream().filter(value -> value.kind() == PortKind.ITEM_OUTPUT).findFirst().orElseThrow();
-            var after = replacements.get(port.partId()).items();
+            var hatch = fresh.hatches().stream().filter(value -> value.kind() == HatchKind.ITEM_OUTPUT).findFirst().orElseThrow();
+            var after = replacements.get(hatch.partId()).items();
             helper.assertValueEqual(after.get(0).getCount(), count + 3, "The output target must add to its current count");
             helper.assertTrue(key.matches(after.get(0)), "The planned exact output key changed during rebind");
             helper.assertTrue(
@@ -98,13 +98,13 @@ public final class RecipeOutputFreshRebindGameTests {
         helper.succeed();
     }
 
-    private record Fixture(RecipeExecutionTicket ticket, MachinePortBlockEntity output) {}
+    private record Fixture(RecipeExecutionTicket ticket, MachineHatchBlockEntity output) {}
 
     private static Fixture fixture(GameTestHelper helper, ItemStack target) {
         var original = RecipeResourceRegressionGameTests.build(helper, false);
-        var port = original.ports().stream().filter(value -> value.kind() == PortKind.ITEM_OUTPUT).findFirst()
+        var hatch = original.hatches().stream().filter(value -> value.kind() == HatchKind.ITEM_OUTPUT).findFirst()
                 .orElseThrow();
-        var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(port.position());
+        var output = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(hatch.position());
         helper.assertTrue(output.resources().inventory().getSlots() > 1, "Output fixture needs an unrelated physical slot");
         for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
             output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.COBBLESTONE, 64));

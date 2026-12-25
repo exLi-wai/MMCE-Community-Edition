@@ -1,6 +1,6 @@
 package com.lw.modularmachine.mixin.emi;
 
-import com.lw.modularmachine.client.screen.network.NetworkPortScreen;
+import com.lw.modularmachine.client.screen.network.NetworkHatchScreen;
 
 import net.minecraft.client.Minecraft;
 
@@ -19,14 +19,14 @@ public abstract class EmiGhostPickerInputMixin {
 
     @Inject(method = "keyPressed(III)Z", at = @At("HEAD"), cancellable = true)
     private static void MMCECE$handlePickerKey(int key, int scanCode, int modifiers, CallbackInfoReturnable<Boolean> callback) {
-        if (Minecraft.getInstance().screen instanceof NetworkPortScreen screen && screen.hasGhostPicker()) {
+        if (Minecraft.getInstance().screen instanceof NetworkHatchScreen screen && screen.hasGhostPicker()) {
             callback.setReturnValue(screen.keyPressed(key, scanCode, modifiers));
         }
     }
 
     @Inject(method = "renderCurrentTooltip", at = @At("HEAD"), cancellable = true)
     private static void MMCECE$hideCoveredTooltip(EmiDrawContext context, int mouseX, int mouseY, float delta, EmiScreenBase base, CallbackInfo callback) {
-        if (Minecraft.getInstance().screen instanceof NetworkPortScreen screen && screen.isOverGhostPicker(mouseX, mouseY)) {
+        if (Minecraft.getInstance().screen instanceof NetworkHatchScreen screen && screen.isOverGhostPicker(mouseX, mouseY)) {
             callback.cancel();
         }
     }

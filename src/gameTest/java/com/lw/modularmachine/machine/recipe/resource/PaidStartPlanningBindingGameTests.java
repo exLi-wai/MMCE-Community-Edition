@@ -1,12 +1,12 @@
 package com.lw.modularmachine.machine.recipe.resource;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.execution.RecipeCommitGuard;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
-import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
+import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
 import com.lw.modularmachine.machine.structure.StructureService;
 
 import net.minecraft.gametest.framework.GameTest;
@@ -26,10 +26,10 @@ import java.util.Set;
 @PrefixGameTestTemplate(false)
 public final class PaidStartPlanningBindingGameTests {
 
-    private static final Set<RequiredPort> ROLES = Set.of(
-            new RequiredPort(PortKind.ITEM_INPUT, ""),
-            new RequiredPort(PortKind.ITEM_OUTPUT, ""),
-            new RequiredPort(PortKind.ENERGY_INPUT, ""));
+    private static final Set<RequiredHatch> ROLES = Set.of(
+            new RequiredHatch(HatchKind.ITEM_INPUT, ""),
+            new RequiredHatch(HatchKind.ITEM_OUTPUT, ""),
+            new RequiredHatch(HatchKind.ENERGY_INPUT, ""));
 
     private PaidStartPlanningBindingGameTests() {}
 
@@ -40,10 +40,10 @@ public final class PaidStartPlanningBindingGameTests {
 
     private static void checkDispatcher(GameTestHelper helper, boolean factory, Runnable next) {
         var initial = RecipeResourceRegressionGameTests.build(helper, factory);
-        port(helper, initial, PortKind.ITEM_INPUT).resources().inventory()
+        hatch(helper, initial, HatchKind.ITEM_INPUT).resources().inventory()
                 .setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
         helper.runAfterDelay(2, () -> {
-            var original = confirm(helper, initial.owner()).forRecipePorts(ROLES);
+            var original = confirm(helper, initial.owner()).forRecipeHatches(ROLES);
             var first = new RecordingStart<String>(2, List.of("first"));
             var second = new RecordingStart<Integer>(1, List.of(7));
             var planning = new RecipeResourceExecutionRegistry.PaidStartPlanning(
@@ -62,7 +62,7 @@ public final class PaidStartPlanningBindingGameTests {
                 incompleteRejected = true;
             }
             helper.assertTrue(incompleteRejected && first.materialized == 0, "Incomplete plan materialized a participant");
-            var energy = port(helper, original, PortKind.ENERGY_INPUT);
+            var energy = hatch(helper, original, HatchKind.ENERGY_INPUT);
             helper.assertTrue(energy.resources().energy().receiveEnergy(64, false) == 64, "First FE change failed");
             helper.assertTrue(!RecipeCommitGuard.validate(original), "Old commit survived FE change");
             helper.runAfterDelay(1, () -> {
@@ -84,7 +84,7 @@ public final class PaidStartPlanningBindingGameTests {
                             participants.size() == 2 && first.materialized == 1 && second.materialized == 1 && first.boundTicket == current && second.boundTicket == current && first.acquired == 0 && second.acquired == 0,
                             "READY did not bind both witnesses without acquisition");
                     helper.assertTrue(
-                            port(helper, current, PortKind.ITEM_INPUT).resources().inventory().getStackInSlot(0).getCount() == 2 && port(helper, current, PortKind.ITEM_OUTPUT).resources().inventory().getStackInSlot(0).isEmpty(),
+                            hatch(helper, current, HatchKind.ITEM_INPUT).resources().inventory().getStackInSlot(0).getCount() == 2 && hatch(helper, current, HatchKind.ITEM_OUTPUT).resources().inventory().getStackInSlot(0).isEmpty(),
                             "Dispatcher changed real inventories");
                     next.run();
                 });
@@ -108,9 +108,9 @@ public final class PaidStartPlanningBindingGameTests {
         throw new IllegalStateException("Paid dispatcher fixture did not become ready");
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper helper, RecipeExecutionTicket ticket, PortKind kind) {
-        var snapshot = ticket.ports().stream().filter(value -> value.kind() == kind).findFirst().orElseThrow();
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(snapshot.position());
+    private static MachineHatchBlockEntity hatch(GameTestHelper helper, RecipeExecutionTicket ticket, HatchKind kind) {
+        var snapshot = ticket.hatches().stream().filter(value -> value.kind() == kind).findFirst().orElseThrow();
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(snapshot.position());
     }
 
     private static final class RecordingStart<D> implements RecipeResourceExecution.PlannedStart<D> {

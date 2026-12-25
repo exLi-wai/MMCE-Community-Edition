@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.recipe;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout.Kind;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout.Part;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
@@ -352,14 +352,14 @@ public final class RecipePreviewStreamGameTest {
         definition.putString("type", MachineRecipe.TYPE_ID);
         definition.put("inputs", new ListTag());
         saved.put("definition", definition);
-        var ports = new ListTag();
-        for (var kind : List.of(PortKind.ITEM_INPUT, PortKind.ITEM_OUTPUT, PortKind.FLUID_INPUT)) {
-            var port = new CompoundTag();
-            port.putString("id", kind.name().toLowerCase(Locale.ROOT));
-            port.putString("kind", kind.name());
-            ports.add(port);
+        var hatches = new ListTag();
+        for (var kind : List.of(HatchKind.ITEM_INPUT, HatchKind.ITEM_OUTPUT, HatchKind.FLUID_INPUT)) {
+            var hatch = new CompoundTag();
+            hatch.putString("id", kind.name().toLowerCase(Locale.ROOT));
+            hatch.putString("kind", kind.name());
+            hatches.add(hatch);
         }
-        saved.put("ports", ports);
+        saved.put("ports", hatches);
         var restored = FrozenRecipeRun.read(saved, registries);
         var paidEntries = new ArrayList<RecipeResources.Entry<?>>(recipe.resourceData().entries());
         for (int index = 0; index < paidEntries.size(); index++) {

@@ -3,10 +3,10 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.component.ResourceHatchHost;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSetCodec;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
@@ -65,10 +65,10 @@ public final class TriggeredItemInputBudgetGameTests {
             var fixture = build(helper);
             var ticket = RecipeExecutionTicket.captureTickItems(fixture.factory()).orElseThrow();
             var slots = new ArrayList<PhysicalSlot>();
-            for (var port : ticket.ports()) {
-                if (port.kind() == PortKind.ITEM_INPUT) {
-                    for (int slot = 0; slot < port.itemSlotCount(); slot++) {
-                        slots.add(new PhysicalSlot(port.identity(), slot));
+            for (var hatch : ticket.hatches()) {
+                if (hatch.kind() == HatchKind.ITEM_INPUT) {
+                    for (int slot = 0; slot < hatch.itemSlotCount(); slot++) {
+                        slots.add(new PhysicalSlot(hatch.identity(), slot));
                     }
                 }
             }
@@ -92,7 +92,7 @@ public final class TriggeredItemInputBudgetGameTests {
                     recipe,
                     ticket.definitionEpoch(),
                     helper.getLevel().registryAccess(),
-                    ticket.ports(),
+                    ticket.hatches(),
                     helper.getLevel().getGameTime(),
                     UpgradeSnapshot.identity(0),
                     InputGroup.SHARED,
@@ -120,16 +120,16 @@ public final class TriggeredItemInputBudgetGameTests {
     }
 
     private static void fundSampleInput(List<PhysicalSlot> slots, int amount) {
-        slots.getFirst().port().resources().inventory().setStackInSlot(
+        slots.getFirst().hatch().resources().inventory().setStackInSlot(
                 slots.getFirst().slot(),
                 amount == 0 ? ItemStack.EMPTY : new ItemStack(Items.IRON_INGOT, Math.min(64, amount)));
-        slots.getLast().port().resources().inventory().setStackInSlot(
+        slots.getLast().hatch().resources().inventory().setStackInSlot(
                 slots.getLast().slot(),
                 amount <= 64 ? ItemStack.EMPTY : new ItemStack(Items.IRON_INGOT, amount - 64));
     }
 
     private static int sampleInputTotal(List<PhysicalSlot> slots) {
-        return slots.stream().mapToInt(slot -> slot.port().resources().inventory().getStackInSlot(slot.slot()).getCount())
+        return slots.stream().mapToInt(slot -> slot.hatch().resources().inventory().getStackInSlot(slot.slot()).getCount())
                 .sum();
     }
 
@@ -204,10 +204,10 @@ public final class TriggeredItemInputBudgetGameTests {
                 try {
                     var inputSlots = new ArrayList<PhysicalSlot>();
                     var captured = RecipeExecutionTicket.captureTickItems(fixture.factory()).orElseThrow();
-                    for (var port : captured.ports()) {
-                        if (port.kind() == PortKind.ITEM_INPUT) {
-                            for (int slot = 0; slot < port.itemSlotCount(); slot++) {
-                                inputSlots.add(new PhysicalSlot(port.identity(), slot));
+                    for (var hatch : captured.hatches()) {
+                        if (hatch.kind() == HatchKind.ITEM_INPUT) {
+                            for (int slot = 0; slot < hatch.itemSlotCount(); slot++) {
+                                inputSlots.add(new PhysicalSlot(hatch.identity(), slot));
                             }
                         }
                     }
@@ -217,10 +217,10 @@ public final class TriggeredItemInputBudgetGameTests {
                     var namedSlot = inputSlots.get(inputSlots.size() - 2);
                     var plainSlot = inputSlots.getLast();
                     helper.assertTrue(
-                            namedSlot.port() != plainSlot.port() || namedSlot.slot() != plainSlot.slot(),
+                            namedSlot.hatch() != plainSlot.hatch() || namedSlot.slot() != plainSlot.slot(),
                             "The fixture selected the same physical slot twice");
-                    namedSlot.port().resources().inventory().setStackInSlot(namedSlot.slot(), namedIron(2));
-                    plainSlot.port().resources().inventory().setStackInSlot(plainSlot.slot(), new ItemStack(Items.IRON_INGOT, 1));
+                    namedSlot.hatch().resources().inventory().setStackInSlot(namedSlot.slot(), namedIron(2));
+                    plainSlot.hatch().resources().inventory().setStackInSlot(plainSlot.slot(), new ItemStack(Items.IRON_INGOT, 1));
                     helper.assertTrue(
                             fixture.energy().resources().energy().receiveEnergy(6, false) == 6,
                             "Could not fund precisely one combined paid tick");
@@ -237,7 +237,7 @@ public final class TriggeredItemInputBudgetGameTests {
                             recipe,
                             ticket.definitionEpoch(),
                             helper.getLevel().registryAccess(),
-                            ticket.ports(),
+                            ticket.hatches(),
                             tick,
                             upgrades,
                             InputGroup.SHARED,
@@ -248,7 +248,7 @@ public final class TriggeredItemInputBudgetGameTests {
                             recipe,
                             ticket.definitionEpoch(),
                             helper.getLevel().registryAccess(),
-                            ticket.ports(),
+                            ticket.hatches(),
                             tick,
                             upgrades,
                             InputGroup.SHARED,
@@ -308,11 +308,11 @@ public final class TriggeredItemInputBudgetGameTests {
                     helper.assertTrue(
                             before > 0 && channel.state() == FactoryThreadState.State.WAITING,
                             "The actual input shortage bypassed bounded preparation or did not wait");
-                    var current = plainSlot.port().resources().inventory().getStackInSlot(plainSlot.slot());
+                    var current = plainSlot.hatch().resources().inventory().getStackInSlot(plainSlot.slot());
                     helper.assertTrue(
                             ItemStack.isSameItemSameComponents(current, new ItemStack(Items.IRON_INGOT)) && current.getCount() == 1,
                             "Planning consumed or changed the ordinary iron before replenishment");
-                    plainSlot.port().resources().inventory().setStackInSlot(plainSlot.slot(), new ItemStack(Items.IRON_INGOT, 2));
+                    plainSlot.hatch().resources().inventory().setStackInSlot(plainSlot.slot(), new ItemStack(Items.IRON_INGOT, 2));
                     assertResources(helper, fixture, 2, 2, 0, 6);
                     supplied = true;
                 }
@@ -351,9 +351,9 @@ public final class TriggeredItemInputBudgetGameTests {
                 "Trigger input planning or commit changed the exact FE balance");
         int named = 0;
         int plain = 0;
-        for (var port : fixture.inputs()) {
-            for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
-                var stack = port.resources().inventory().getStackInSlot(slot);
+        for (var hatch : fixture.inputs()) {
+            for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
+                var stack = hatch.resources().inventory().getStackInSlot(slot);
                 if (stack.isEmpty()) {
                     continue;
                 }
@@ -444,15 +444,15 @@ public final class TriggeredItemInputBudgetGameTests {
                         MachineOrientation.IDENTITY));
         level.setBlockAndUpdate(
                 origin.offset(1, 0, 0),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(0, 1, 1),
-                MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
-        var inputs = new ArrayList<MachinePortBlockEntity>();
+                MachineRegistries.HATCHES.get("energy_input_hatch_normal").get().defaultBlockState());
+        var inputs = new ArrayList<MachineHatchBlockEntity>();
         for (int index = 0; index < 65; index++) {
             var position = origin.offset(index % 11 - 5, 0, index / 11 + 2);
-            level.setBlockAndUpdate(position, MachineRegistries.PORTS.get("item_input_bus_tiny").get().defaultBlockState());
-            inputs.add((MachinePortBlockEntity) level.getBlockEntity(position));
+            level.setBlockAndUpdate(position, MachineRegistries.HATCHES.get("item_input_bus_tiny").get().defaultBlockState());
+            inputs.add((MachineHatchBlockEntity) level.getBlockEntity(position));
         }
         var factory = (FactoryControllerBlockEntity) level.getBlockEntity(origin);
         factory.bindMachine(MACHINE);
@@ -460,16 +460,16 @@ public final class TriggeredItemInputBudgetGameTests {
             StructureService.advance(level, 4096, 256, 50_000_000L);
         }
         helper.assertTrue(factory.canCommitStructure(), "The 65-bus trigger input factory did not confirm its structure");
-        var output = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 0));
-        var energy = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, 1, 1));
+        var output = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(1, 0, 0));
+        var energy = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(0, 1, 1));
         return new Fixture(factory, List.copyOf(inputs), output, energy);
     }
 
-    private record PhysicalSlot(ResourcePortHost port, int slot) {}
+    private record PhysicalSlot(ResourceHatchHost hatch, int slot) {}
 
     private record Fixture(
                            FactoryControllerBlockEntity factory,
-                           List<MachinePortBlockEntity> inputs,
-                           MachinePortBlockEntity output,
-                           MachinePortBlockEntity energy) {}
+                           List<MachineHatchBlockEntity> inputs,
+                           MachineHatchBlockEntity output,
+                           MachineHatchBlockEntity energy) {}
 }

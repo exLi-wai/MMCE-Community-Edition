@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRecipeDa
 import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRequirement;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.environment.EnvironmentRecipeExecution;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
@@ -29,7 +29,7 @@ import java.util.Map;
 public final class FunctionalReplacementGameTests {
 
     @GameTest(template = "empty16")
-    public static void mixedBasePortFollowsTheMatchedBlock(GameTestHelper helper) {
+    public static void mixedBaseHatchFollowsTheMatchedBlock(GameTestHelper helper) {
         var json = JsonParser
                 .parseString(
                         """
@@ -42,14 +42,14 @@ public final class FunctionalReplacementGameTests {
         var definition = MachineDefinitionParser.parse(ResourceLocation.parse("mmcece:test_mixed_ports"), json);
         var pattern = new CompiledStructure(definition, BlockPos.ZERO, net.minecraft.core.Direction.NORTH);
         var plan = pattern.modifierPlan();
-        var bus = MachineRegistries.PORTS.get("item_input_bus_tiny").get();
-        var other = MachineRegistries.PORTS.get("item_output_bus_tiny").get();
+        var bus = MachineRegistries.HATCHES.get("item_input_bus_tiny").get();
+        var other = MachineRegistries.HATCHES.get("item_output_bus_tiny").get();
         var stone = Blocks.STONE.defaultBlockState();
         var states = new net.minecraft.world.level.block.state.BlockState[] { bus.defaultBlockState(), stone };
         var base = plan.referenceSnapshot(pattern, null, i -> states[i], ignored -> false);
         var roles = base.roles;
         helper.assertTrue(
-                pattern.recipePartIndices().equals(List.of(0)) && roles.part(0).rule().port() == PortKind.ITEM_INPUT && roles.part(0).selector().isEmpty() && !plan.allows(0, base) && !roles.permits(0, Blocks.STONE),
+                pattern.recipePartIndices().equals(List.of(0)) && roles.part(0).rule().hatch() == HatchKind.ITEM_INPUT && roles.part(0).selector().isEmpty() && !plan.allows(0, base) && !roles.permits(0, Blocks.STONE),
                 "Base input must grant one port and no replacement or inactive component");
         states[1] = Blocks.GOLD_BLOCK.defaultBlockState();
         var replacement = plan.referenceSnapshot(pattern, roles, i -> states[i], ignored -> false);
@@ -60,7 +60,7 @@ public final class FunctionalReplacementGameTests {
         states[1] = stone;
         var restored = plan.referenceSnapshot(pattern, roles, new int[] { 1 }, i -> states[i], ignored -> false).roles;
         helper.assertTrue(
-                restored.part(0).rule().port() == PortKind.ITEM_INPUT && restored.selector(pattern.position(0)).isEmpty(),
+                restored.part(0).rule().hatch() == HatchKind.ITEM_INPUT && restored.selector(pattern.position(0)).isEmpty(),
                 "Changing only the group key must restore the mixed base role");
         states[0] = other.defaultBlockState();
         var rejected = plan.referenceSnapshot(pattern, roles, i -> states[i], ignored -> false);
@@ -70,12 +70,12 @@ public final class FunctionalReplacementGameTests {
         states[0] = stone;
         var cleared = plan.referenceSnapshot(pattern, roles, i -> states[i], ignored -> false).roles;
         helper
-                .assertTrue(cleared.part(0).rule().port() == null && !cleared.permits(0, bus), "Stone retained the input role");
+                .assertTrue(cleared.part(0).rule().hatch() == null && !cleared.permits(0, bus), "Stone retained the input role");
         helper.succeed();
     }
 
     @GameTest(template = "empty16")
-    public static void optionalEnergyPortsFollowSparseCaptures(GameTestHelper helper) {
+    public static void optionalEnergyHatchesFollowSparseCaptures(GameTestHelper helper) {
         var json = JsonParser.parseString("""
                 {"operation":{"type":"energy_transfer","energy_per_tick":10},
                  "parts":[{"offset":[1,0,0],"block":"energy_input"},
@@ -89,8 +89,8 @@ public final class FunctionalReplacementGameTests {
         var origin = helper.absolutePos(new BlockPos(4, 4, 4));
         var pattern = new CompiledStructure(definition, origin, net.minecraft.core.Direction.NORTH);
         var level = helper.getLevel();
-        var input = MachineRegistries.PORTS.get("energy_input_hatch_tiny").get();
-        var output = MachineRegistries.PORTS.get("energy_output_hatch_tiny").get();
+        var input = MachineRegistries.HATCHES.get("energy_input_hatch_tiny").get();
+        var output = MachineRegistries.HATCHES.get("energy_output_hatch_tiny").get();
         var stone = Blocks.STONE.defaultBlockState();
         level.setBlockAndUpdate(pattern.position(0), input.defaultBlockState());
         level.setBlockAndUpdate(pattern.position(1), output.defaultBlockState());
@@ -152,14 +152,14 @@ public final class FunctionalReplacementGameTests {
         var pos = origin.offset(orientation.toWorldOffset(new BlockPos(1, 0, 0)));
         var key = origin.offset(orientation.toWorldOffset(new BlockPos(2, 0, 0)));
         var shell = Blocks.STONE.defaultBlockState();
-        var bus = MachineRegistries.PORTS.get("item_input_bus_normal").get();
+        var bus = MachineRegistries.HATCHES.get("item_input_bus_normal").get();
         var environment = MachineRegistries.ENVIRONMENT_HATCH.get();
         level.setBlockAndUpdate(pos, shell);
         level.setBlockAndUpdate(key, Blocks.GOLD_BLOCK.defaultBlockState());
         helper.startSequence().thenWaitUntil(() -> {
             var base = ticket(helper, controller);
             helper.assertTrue(
-                    base.ports().isEmpty() && base.componentPositions(environment).isEmpty(),
+                    base.hatches().isEmpty() && base.componentPositions(environment).isEmpty(),
                     "Candidates granted resources");
             var dimension = new EnvironmentRequirement.Dimension(List.of(level.dimension().location()));
             try (var plan = EnvironmentRecipeExecution.plan(base, new EnvironmentRecipeData(List.of(dimension)))) {
@@ -173,7 +173,7 @@ public final class FunctionalReplacementGameTests {
         }).thenExecute(() -> level.setBlockAndUpdate(pos, bus.defaultBlockState())).thenWaitUntil(() -> {
             var active = ticket(helper, controller);
             helper.assertTrue(
-                    active.ports().size() == 1 && active.ports().getFirst().selector().equals("feed") && active.ports().getFirst().logicalPartId().equals("slot"),
+                    active.hatches().size() == 1 && active.hatches().getFirst().selector().equals("feed") && active.hatches().getFirst().logicalPartId().equals("slot"),
                     "Missing or duplicated resource role");
             helper.assertTrue(active.componentPositions(bus).equals(List.of(pos)), "Duplicated physical bus");
         }).thenExecute(() -> {
@@ -184,7 +184,7 @@ public final class FunctionalReplacementGameTests {
             helper.assertFalse(controller.canCommitProduction(), "Incomplete group retained its port");
             level.setBlockAndUpdate(pos, shell);
         }).thenWaitUntil(() -> {
-            helper.assertTrue(ticket(helper, controller).ports().isEmpty(), "Old port survived restoration");
+            helper.assertTrue(ticket(helper, controller).hatches().isEmpty(), "Old port survived restoration");
         }).thenExecute(() -> level.setBlockAndUpdate(pos, environment.defaultBlockState())).thenWaitUntil(() -> {
             var active = ticket(helper, controller);
             helper.assertTrue(
@@ -227,11 +227,11 @@ public final class FunctionalReplacementGameTests {
                 });
         sequence.thenExecute(
                 () -> level
-                        .setBlockAndUpdate(pos, MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState()))
+                        .setBlockAndUpdate(pos, MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState()))
                 .thenWaitUntil(() -> {
                     var active = ticket(helper, controller);
                     helper.assertTrue(
-                            active.ports().size() == 1 && active.ports().getFirst().kind() == PortKind.ITEM_OUTPUT && active.ports().getFirst().selector().equals("side") && active.componentSelectorBindings().isEmpty(),
+                            active.hatches().size() == 1 && active.hatches().getFirst().kind() == HatchKind.ITEM_OUTPUT && active.hatches().getFirst().selector().equals("side") && active.componentSelectorBindings().isEmpty(),
                             "Exact output role was not resolved");
                 });
         if (MachineRegistries.HEAT_INPUT != null) {
@@ -239,7 +239,7 @@ public final class FunctionalReplacementGameTests {
             sequence.thenExecute(() -> level.setBlockAndUpdate(pos, heat.defaultBlockState())).thenWaitUntil(() -> {
                 var active = ticket(helper, controller);
                 helper.assertTrue(
-                        active.ports().isEmpty() && active.componentPositions(heat).equals(List.of(pos)) && active.componentSelectorBindings().equals(Map.of("slot", "side")) && active.componentSelector(pos).equals("side"),
+                        active.hatches().isEmpty() && active.componentPositions(heat).equals(List.of(pos)) && active.componentSelectorBindings().equals(Map.of("slot", "side")) && active.componentSelector(pos).equals("side"),
                         "Heat hatch inherited the native output role");
             });
         }

@@ -6,9 +6,9 @@ import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternJobs;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
@@ -189,7 +189,7 @@ public final class AeCpuRestartGameTests {
         private final PatternProviderBlockEntity provider;
         private final PatternMirrorBlockEntity first;
         private final PatternMirrorBlockEntity second;
-        private final MachinePortBlockEntity output;
+        private final MachineHatchBlockEntity output;
         private final DriveBlockEntity drive;
         private final CreativeEnergyCellBlockEntity power;
         private final CraftingBlockEntity cpu;
@@ -217,7 +217,7 @@ public final class AeCpuRestartGameTests {
                 level.setBlockAndUpdate(ORIGIN.offset(1, 0, 1), MachineRegistries.ME_PATTERN_MIRROR.get().defaultBlockState());
                 level.setBlockAndUpdate(
                         ORIGIN.offset(0, 0, 2),
-                        MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                        MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
                 // Drive's north/front face cannot connect. A real east-side cable spine
                 // connects every block and restores the topology without injected links.
                 level.setBlockAndUpdate(
@@ -234,7 +234,7 @@ public final class AeCpuRestartGameTests {
             controller = (MachineControllerBlockEntity) level.getBlockEntity(ORIGIN);
             first = (PatternMirrorBlockEntity) level.getBlockEntity(ORIGIN.offset(-1, 0, 1));
             second = (PatternMirrorBlockEntity) level.getBlockEntity(ORIGIN.offset(1, 0, 1));
-            output = (MachinePortBlockEntity) level.getBlockEntity(ORIGIN.offset(0, 0, 2));
+            output = (MachineHatchBlockEntity) level.getBlockEntity(ORIGIN.offset(0, 0, 2));
             provider = (PatternProviderBlockEntity) level.getBlockEntity(ORIGIN.offset(-5, 0, 0));
             drive = (DriveBlockEntity) level.getBlockEntity(ORIGIN.offset(-5, 0, 1));
             power = (CreativeEnergyCellBlockEntity) level.getBlockEntity(ORIGIN.offset(-5, 0, 2));
@@ -570,12 +570,12 @@ public final class AeCpuRestartGameTests {
 
         private PatternResourceKey waterKey() {
             return PatternResourceKey
-                    .capture(new NetworkPortResource.Fluid(new FluidStack(Fluids.WATER, 1)), helper.getLevel().registryAccess());
+                    .capture(new NetworkHatchResource.Fluid(new FluidStack(Fluids.WATER, 1)), helper.getLevel().registryAccess());
         }
 
         private PatternResourceKey itemKey(Item item) {
             return PatternResourceKey
-                    .capture(new NetworkPortResource.Item(new ItemStack(item)), helper.getLevel().registryAccess());
+                    .capture(new NetworkHatchResource.Item(new ItemStack(item)), helper.getLevel().registryAccess());
         }
 
         private CompoundTag interfaceData() {

@@ -4,11 +4,11 @@ import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.gametest.PortStorageFixtures;
+import com.lw.modularmachine.gametest.HatchStorageFixtures;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
@@ -179,9 +179,9 @@ public final class ParallelSwitchGameTests {
         private final int capacity;
         private final int expected;
         private final UpgradeBusOwner owner;
-        private final MachinePortBlockEntity input;
-        private final MachinePortBlockEntity output;
-        private final MachinePortBlockEntity energy;
+        private final MachineHatchBlockEntity input;
+        private final MachineHatchBlockEntity output;
+        private final MachineHatchBlockEntity energy;
         private final UpgradeBusBlockEntity bus;
         private final List<Check> checks = new ArrayList<>();
         private final String description;
@@ -199,10 +199,10 @@ public final class ParallelSwitchGameTests {
             var level = helper.getLevel();
             var pos = helper.absolutePos(relative);
             var back = pos.south();
-            input = port(level, back.west(), "item_input_bus_normal");
-            output = port(level, back.east(), "item_output_bus_normal");
-            energy = port(level, back.below(), "energy_input_hatch_normal");
-            PortStorageFixtures.restoreEnergy(energy, ENERGY);
+            input = hatch(level, back.west(), "item_input_bus_normal");
+            output = hatch(level, back.east(), "item_output_bus_normal");
+            energy = hatch(level, back.below(), "energy_input_hatch_normal");
+            HatchStorageFixtures.restoreEnergy(energy, ENERGY);
             level.setBlockAndUpdate(
                     back.above(),
                     hardware ? MachineRegistries.PARALLEL_CONTROLLERS.get("parallel_controller_normal").get()
@@ -236,9 +236,9 @@ public final class ParallelSwitchGameTests {
             }
         }
 
-        private static MachinePortBlockEntity port(ServerLevel level, BlockPos pos, String type) {
-            level.setBlockAndUpdate(pos, MachineRegistries.PORTS.get(type).get().defaultBlockState());
-            return (MachinePortBlockEntity) level.getBlockEntity(pos);
+        private static MachineHatchBlockEntity hatch(ServerLevel level, BlockPos pos, String type) {
+            level.setBlockAndUpdate(pos, MachineRegistries.HATCHES.get(type).get().defaultBlockState());
+            return (MachineHatchBlockEntity) level.getBlockEntity(pos);
         }
 
         private void ready() {

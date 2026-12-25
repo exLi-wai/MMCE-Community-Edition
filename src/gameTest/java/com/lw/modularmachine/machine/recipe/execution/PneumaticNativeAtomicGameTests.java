@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.pneumaticcraft.CompressedAirHatchBlockEntity;
@@ -42,7 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 /**
  * Actual pressure/volume and native resources through both real controller
@@ -102,11 +102,11 @@ public final class PneumaticNativeAtomicGameTests {
 
         private final GameTestHelper helper;
         private final StructureService.StructureSubject owner;
-        private final MachinePortBlockEntity input;
-        private final MachinePortBlockEntity output;
-        private final MachinePortBlockEntity fluidInput;
-        private final MachinePortBlockEntity fluidOutput;
-        private final MachinePortBlockEntity energy;
+        private final MachineHatchBlockEntity input;
+        private final MachineHatchBlockEntity output;
+        private final MachineHatchBlockEntity fluidInput;
+        private final MachineHatchBlockEntity fluidOutput;
+        private final MachineHatchBlockEntity energy;
         private final CompressedAirHatchBlockEntity airInput;
         private final CompressedAirHatchBlockEntity airOutput;
         private final Counters counters = new Counters();
@@ -161,11 +161,11 @@ public final class PneumaticNativeAtomicGameTests {
             } else {
                 ((MachineControllerBlockEntity) owner).bindMachine(MACHINE);
             }
-            input = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
-            output = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
-            fluidInput = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, 1, 1));
-            fluidOutput = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, -1, 1));
-            energy = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 1, 1));
+            input = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
+            output = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
+            fluidInput = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(0, 1, 1));
+            fluidOutput = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(0, -1, 1));
+            energy = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(-1, 1, 1));
             airInput = (CompressedAirHatchBlockEntity) level.getBlockEntity(origin.offset(-2, 1, 1));
             airOutput = (CompressedAirHatchBlockEntity) level.getBlockEntity(origin.offset(2, 1, 1));
             COUNTERS.put(origin, counters);
@@ -364,14 +364,14 @@ public final class PneumaticNativeAtomicGameTests {
         }
     }
 
-    private static void place(ServerLevel level, BlockPos position, String port) {
-        level.setBlockAndUpdate(position, MachineRegistries.PORTS.get(port).get().defaultBlockState());
+    private static void place(ServerLevel level, BlockPos position, String hatch) {
+        level.setBlockAndUpdate(position, MachineRegistries.HATCHES.get(hatch).get().defaultBlockState());
     }
 
-    private static int count(MachinePortBlockEntity port, Item item) {
+    private static int count(MachineHatchBlockEntity hatch, Item item) {
         int count = 0;
-        for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
-            var stack = port.resources().inventory().getStackInSlot(slot);
+        for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
+            var stack = hatch.resources().inventory().getStackInSlot(slot);
             if (stack.is(item)) {
                 count += stack.getCount();
             }

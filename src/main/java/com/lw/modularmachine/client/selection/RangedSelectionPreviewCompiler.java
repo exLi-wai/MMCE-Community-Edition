@@ -1,10 +1,10 @@
 package com.lw.modularmachine.client.selection;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.block.PortBlock;
+import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.client.preview.model.MachinePreviewDefinition;
-import com.lw.modularmachine.machine.component.PortBlockVariants;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchBlockVariants;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.selection.PartOverrides;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Design;
@@ -327,8 +327,8 @@ final class RangedSelectionPreviewCompiler {
     /** Mirrors the retained export declaration's property-space fallback. */
     private JsonObject declaration(BlockState state) {
         var value = new JsonObject();
-        if (state.getBlock() instanceof PortBlock port) {
-            value.addProperty("block", port.selectionId(BuiltInRegistries.BLOCK.getKey(state.getBlock())));
+        if (state.getBlock() instanceof HatchBlock hatch) {
+            value.addProperty("block", hatch.selectionId(BuiltInRegistries.BLOCK.getKey(state.getBlock())));
             return value;
         }
         value.addProperty("block", BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
@@ -359,12 +359,12 @@ final class RangedSelectionPreviewCompiler {
         Alternatives(JsonObject declaration) {
             var names = strings(declaration.get("block"));
             properties = declaration.has("properties") ? declaration.getAsJsonObject("properties") : new JsonObject();
-            if (names.size() == 1 && PortKind.tryParseAlias(names.getFirst()) != null && (declaration.has("properties") || declaration.has("properties_space"))) {
+            if (names.size() == 1 && HatchKind.tryParseAlias(names.getFirst()) != null && (declaration.has("properties") || declaration.has("properties_space"))) {
                 throw new Failure("preview_property", names.getFirst());
             }
             var candidates = new LinkedHashSet<ResourceLocation>();
             for (String name : names) {
-                if (!PortBlockVariants.collectCandidate(name, candidates)) {
+                if (!HatchBlockVariants.collectCandidate(name, candidates)) {
                     throw new Failure("preview_unknown_variable", name);
                 }
             }

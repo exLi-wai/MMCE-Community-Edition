@@ -5,12 +5,12 @@ import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.api.recipe.TriggeredResourceData;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources;
-import com.lw.modularmachine.machine.recipe.routing.RecipePortKinds;
-import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
+import com.lw.modularmachine.machine.recipe.routing.RecipeHatchKinds;
+import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
@@ -52,11 +52,11 @@ class RecipeResourceRequirementsTest {
     }
 
     @ParameterizedTest
-    @EnumSource(PortKind.class)
-    void missingPortReportsTheSameResourceAndDirectionForBothControllers(PortKind port) {
-        String expected = "MISSING_" + port.name();
-        assertEquals(RecipeRunStatus.valueOf(expected), RecipeResourceRequirements.ordinaryResult(port));
-        assertEquals(FactoryThreadState.Reason.valueOf(expected), RecipeResourceRequirements.factoryReason(port));
+    @EnumSource(HatchKind.class)
+    void missingHatchReportsTheSameResourceAndDirectionForBothControllers(HatchKind hatch) {
+        String expected = "MISSING_" + hatch.name();
+        assertEquals(RecipeRunStatus.valueOf(expected), RecipeResourceRequirements.ordinaryResult(hatch));
+        assertEquals(FactoryThreadState.Reason.valueOf(expected), RecipeResourceRequirements.factoryReason(hatch));
     }
 
     @ParameterizedTest
@@ -65,9 +65,9 @@ class RecipeResourceRequirementsTest {
             "fluid, FLUID_INPUT, FLUID_OUTPUT",
             "chemical, CHEMICAL_INPUT, CHEMICAL_OUTPUT"
     })
-    void triggerDirectionAndIngredientInputUseTheSameResource(String resource, PortKind input, PortKind output) {
+    void triggerDirectionAndIngredientInputUseTheSameResource(String resource, HatchKind input, HatchKind output) {
         var choice = choice(resource);
-        assertEquals(input, RecipePortKinds.ingredientInput(resource));
+        assertEquals(input, RecipeHatchKinds.ingredientInput(resource));
         for (var io : RecipeModifier.Io.values()) {
             var row = new TriggeredResourceData.Row(
                     resource,
@@ -91,11 +91,11 @@ class RecipeResourceRequirementsTest {
     void otherResourcesAndAliasesRemainUnsupported(String resource) {
         assertEquals(
                 "Unsupported trigger resource",
-                assertThrows(IllegalArgumentException.class, () -> RecipePortKinds.trigger(resource, RecipeModifier.Io.OUTPUT))
+                assertThrows(IllegalArgumentException.class, () -> RecipeHatchKinds.trigger(resource, RecipeModifier.Io.OUTPUT))
                         .getMessage());
         assertEquals(
                 "Unsupported ingredient group resource",
-                assertThrows(IllegalArgumentException.class, () -> RecipePortKinds.ingredientInput(resource)).getMessage());
+                assertThrows(IllegalArgumentException.class, () -> RecipeHatchKinds.ingredientInput(resource)).getMessage());
     }
 
     @Test
@@ -111,11 +111,11 @@ class RecipeResourceRequirementsTest {
         var definition = MachineRecipeCompiler.compile(builder.itemOutput(new ItemStack(Items.BRICK), 1).build(registries));
         assertEquals(
                 List.of(
-                        new RequiredPort(PortKind.CHEMICAL_INPUT, "required"),
-                        new RequiredPort(PortKind.ITEM_INPUT, "required"),
-                        new RequiredPort(PortKind.FLUID_INPUT, "required"),
-                        new RequiredPort(PortKind.ITEM_OUTPUT, "")),
-                definition.requiredPorts());
+                        new RequiredHatch(HatchKind.CHEMICAL_INPUT, "required"),
+                        new RequiredHatch(HatchKind.ITEM_INPUT, "required"),
+                        new RequiredHatch(HatchKind.FLUID_INPUT, "required"),
+                        new RequiredHatch(HatchKind.ITEM_OUTPUT, "")),
+                definition.requiredHatches());
         var catalog = RecipeCatalog.fromDefinitions(
                 machine,
                 List.of(definition.compile(id, registries)),
@@ -126,10 +126,10 @@ class RecipeResourceRequirementsTest {
                 registries);
         var candidates = new BitSet();
         candidates.set(0);
-        assertTrue(catalog.usesTank(candidates, PortKind.FLUID_INPUT, "optional"));
-        assertTrue(catalog.usesTank(candidates, PortKind.CHEMICAL_INPUT, "optional"));
-        assertFalse(catalog.usesTank(candidates, PortKind.ITEM_INPUT, "optional"));
-        assertFalse(catalog.usesTank(candidates, PortKind.FLUID_OUTPUT, "optional"));
+        assertTrue(catalog.usesTank(candidates, HatchKind.FLUID_INPUT, "optional"));
+        assertTrue(catalog.usesTank(candidates, HatchKind.CHEMICAL_INPUT, "optional"));
+        assertFalse(catalog.usesTank(candidates, HatchKind.ITEM_INPUT, "optional"));
+        assertFalse(catalog.usesTank(candidates, HatchKind.FLUID_OUTPUT, "optional"));
     }
 
     private static IngredientArrayData.Choice choice(String resource) {

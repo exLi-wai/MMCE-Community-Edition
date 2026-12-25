@@ -2,7 +2,7 @@ package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.appearance.ControllerAppearance;
@@ -35,7 +35,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.restoreEnergy;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.restoreEnergy;
 
 @EventBusSubscriber(modid = "mmcece")
 @GameTestHolder("mmcece_transfer_operation")
@@ -230,10 +230,10 @@ public final class TransferOperationGameTests {
         private final Case mode;
         private final MachineControllerBlockEntity ordinary;
         private final FactoryControllerBlockEntity factory;
-        private final MachinePortBlockEntity input;
-        private final MachinePortBlockEntity output;
-        private final MachinePortBlockEntity source;
-        private final MachinePortBlockEntity target;
+        private final MachineHatchBlockEntity input;
+        private final MachineHatchBlockEntity output;
+        private final MachineHatchBlockEntity source;
+        private final MachineHatchBlockEntity target;
         private long previousTick;
         private long previousSource;
         private long previousTarget;
@@ -253,10 +253,10 @@ public final class TransferOperationGameTests {
             level = helper.getLevel();
             origin = helper.absolutePos(new BlockPos(x, 5, 7));
             var back = origin.south();
-            input = port(back.west(), "item_input_bus_normal");
-            output = port(back.east(), "item_output_bus_normal");
-            source = port(back.west().above(), "energy_input_hatch_normal");
-            target = port(back.east().below(), "energy_output_hatch_normal");
+            input = hatch(back.west(), "item_input_bus_normal");
+            output = hatch(back.east(), "item_output_bus_normal");
+            source = hatch(back.west().above(), "energy_input_hatch_normal");
+            target = hatch(back.east().below(), "energy_output_hatch_normal");
             level.setBlockAndUpdate(back, mode.marker.defaultBlockState());
             helper.assertTrue(
                     source.resources().energy().transferLimit() == 512 && target.resources().energy().transferLimit() == 512,
@@ -276,9 +276,9 @@ public final class TransferOperationGameTests {
             }
         }
 
-        private MachinePortBlockEntity port(BlockPos pos, String type) {
-            level.setBlockAndUpdate(pos, MachineRegistries.PORTS.get(type).get().defaultBlockState());
-            return (MachinePortBlockEntity) level.getBlockEntity(pos);
+        private MachineHatchBlockEntity hatch(BlockPos pos, String type) {
+            level.setBlockAndUpdate(pos, MachineRegistries.HATCHES.get(type).get().defaultBlockState());
+            return (MachineHatchBlockEntity) level.getBlockEntity(pos);
         }
 
         private FrozenRecipeRun run() {
@@ -353,8 +353,8 @@ public final class TransferOperationGameTests {
             });
         }
 
-        private static long stored(MachinePortBlockEntity port) {
-            return port.resources().energy().stored();
+        private static long stored(MachineHatchBlockEntity hatch) {
+            return hatch.resources().energy().stored();
         }
 
         private void remember() {

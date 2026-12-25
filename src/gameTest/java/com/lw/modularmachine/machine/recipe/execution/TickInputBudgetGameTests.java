@@ -4,10 +4,10 @@ import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSetCodec;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
@@ -40,8 +40,8 @@ import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setChemical;
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setChemical;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 /**
  * Real factory tick input/output continuation with shared physical input
@@ -70,14 +70,14 @@ public final class TickInputBudgetGameTests {
                 recipe(helper),
                 ticket.definitionEpoch(),
                 helper.getLevel().registryAccess(),
-                ticket.ports(),
+                ticket.hatches(),
                 helper.getLevel().getGameTime());
 
         // The 260 fluid and chemical hatches alone exceed the shared tick budget.
         var result = EnergyTickPlanning.prepare(fixture.factory(), run, List.of(run));
         helper.assertTrue(!result.pending(), "Unrelated hatches consumed the FE planning budget");
         helper.assertTrue(
-                result.inputStatus() == EnergyTickPlanning.InputStatus.READY && result.debits().size() == 1 && result.debits().getFirst().port().position().equals(fixture.energy().getBlockPos()) && result.debits().getFirst().amount() == 3,
+                result.inputStatus() == EnergyTickPlanning.InputStatus.READY && result.debits().size() == 1 && result.debits().getFirst().hatch().position().equals(fixture.energy().getBlockPos()) && result.debits().getFirst().amount() == 3,
                 "Expected a single debit from the matched energy input");
         helper.assertTrue(energy.stored() == 3 && run.progress() == 0, "Planning alone paid or advanced the run");
         helper.succeed();
@@ -92,13 +92,13 @@ public final class TickInputBudgetGameTests {
             var fixture = build(helper);
             var captured = RecipeExecutionTicket.captureChemicalIo(fixture.factory()).orElseThrow();
             helper.assertTrue(
-                    captured.ports().size() == 130 && captured.ports().stream()
-                            .allMatch(port -> port.kind() == PortKind.CHEMICAL_INPUT || port.kind() == PortKind.CHEMICAL_OUTPUT),
+                    captured.hatches().size() == 130 && captured.hatches().stream()
+                            .allMatch(hatch -> hatch.kind() == HatchKind.CHEMICAL_INPUT || hatch.kind() == HatchKind.CHEMICAL_OUTPUT),
                     "One Chemical IO capture must include all 65 input and 65 output tanks without unrelated resource ports");
-            var inputs = captured.forPortKind(PortKind.CHEMICAL_INPUT);
-            var outputs = captured.forPortKind(PortKind.CHEMICAL_OUTPUT);
+            var inputs = captured.forHatchKind(HatchKind.CHEMICAL_INPUT);
+            var outputs = captured.forHatchKind(HatchKind.CHEMICAL_OUTPUT);
             helper.assertTrue(
-                    inputs.ports().size() == 65 && outputs.ports().size() == 65 && RecipeCommitGuard.validate(inputs) && RecipeCommitGuard.validate(outputs),
+                    inputs.hatches().size() == 65 && outputs.hatches().size() == 65 && RecipeCommitGuard.validate(inputs) && RecipeCommitGuard.validate(outputs),
                     "The two Chemical role views did not retain fresh role-specific authority");
 
             setChemical(fixture.chemicalsIn().getLast().resources(), new ChemicalStackData(HYDROGEN, 1));
@@ -107,8 +107,8 @@ public final class TickInputBudgetGameTests {
                     "An input mutation must reject the Chemical input proof without invalidating the output proof");
 
             var refreshed = RecipeExecutionTicket.captureChemicalIo(fixture.factory()).orElseThrow();
-            var freshInputs = refreshed.forPortKind(PortKind.CHEMICAL_INPUT);
-            var freshOutputs = refreshed.forPortKind(PortKind.CHEMICAL_OUTPUT);
+            var freshInputs = refreshed.forHatchKind(HatchKind.CHEMICAL_INPUT);
+            var freshOutputs = refreshed.forHatchKind(HatchKind.CHEMICAL_OUTPUT);
             helper.assertTrue(
                     RecipeCommitGuard.validate(freshInputs) && RecipeCommitGuard.validate(freshOutputs),
                     "A new Chemical IO capture did not bind both roles after the input mutation");
@@ -138,7 +138,7 @@ public final class TickInputBudgetGameTests {
                     recipe,
                     ticket.definitionEpoch(),
                     helper.getLevel().registryAccess(),
-                    ticket.ports(),
+                    ticket.hatches(),
                     helper.getLevel().getGameTime(),
                     UpgradeSnapshot.identity(0),
                     InputGroup.SHARED,
@@ -165,7 +165,7 @@ public final class TickInputBudgetGameTests {
         }
     }
 
-    private static void resumeProbabilityInput(GameTestHelper helper, Fixture fixture, MachinePortBlockEntity input, FrozenRecipeRun run, int sampled, boolean replenished, int visits) {
+    private static void resumeProbabilityInput(GameTestHelper helper, Fixture fixture, MachineHatchBlockEntity input, FrozenRecipeRun run, int sampled, boolean replenished, int visits) {
         helper.runAfterDelay(1, () -> {
             try {
                 var result = RecipeResourceExecutionRegistry.prepareTick(fixture.factory(), List.of(run));
@@ -239,16 +239,16 @@ public final class TickInputBudgetGameTests {
             var fixture = build(helper);
             helper.runAfterDelay(2, () -> {
                 try {
-                    var fluidPorts = RecipeExecutionTicket.captureFluidInputs(fixture.factory()).orElseThrow().ports().stream()
-                            .filter(port -> port.kind() == PortKind.FLUID_INPUT).toList();
-                    var chemicalPorts = RecipeExecutionTicket.captureChemicalInputs(fixture.factory()).orElseThrow().ports()
-                            .stream().filter(port -> port.kind() == PortKind.CHEMICAL_INPUT).toList();
+                    var fluidHatches = RecipeExecutionTicket.captureFluidInputs(fixture.factory()).orElseThrow().hatches().stream()
+                            .filter(hatch -> hatch.kind() == HatchKind.FLUID_INPUT).toList();
+                    var chemicalHatches = RecipeExecutionTicket.captureChemicalInputs(fixture.factory()).orElseThrow().hatches()
+                            .stream().filter(hatch -> hatch.kind() == HatchKind.CHEMICAL_INPUT).toList();
                     helper.assertTrue(
-                            fluidPorts.size() == 65 && chemicalPorts.size() == 65,
+                            fluidHatches.size() == 65 && chemicalHatches.size() == 65,
                             "The real capture did not contain all 65 input tanks per resource");
-                    var lastFluid = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(fluidPorts.getLast().position());
-                    var lastChemical = (MachinePortBlockEntity) helper.getLevel()
-                            .getBlockEntity(chemicalPorts.getLast().position());
+                    var lastFluid = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(fluidHatches.getLast().position());
+                    var lastChemical = (MachineHatchBlockEntity) helper.getLevel()
+                            .getBlockEntity(chemicalHatches.getLast().position());
                     setFluid(lastFluid.resources(), new FluidStack(Fluids.WATER, 3));
                     setChemical(lastChemical.resources(), new ChemicalStackData(HYDROGEN, 3));
                     helper.assertTrue(
@@ -263,7 +263,7 @@ public final class TickInputBudgetGameTests {
                             recipe,
                             ticket.definitionEpoch(),
                             helper.getLevel().registryAccess(),
-                            ticket.ports(),
+                            ticket.hatches(),
                             tick,
                             upgrades,
                             InputGroup.SHARED,
@@ -274,7 +274,7 @@ public final class TickInputBudgetGameTests {
                             recipe,
                             ticket.definitionEpoch(),
                             helper.getLevel().registryAccess(),
-                            ticket.ports(),
+                            ticket.hatches(),
                             tick,
                             upgrades,
                             InputGroup.SHARED,
@@ -296,7 +296,7 @@ public final class TickInputBudgetGameTests {
         }
     }
 
-    private static void poll(GameTestHelper helper, Fixture fixture, MachinePortBlockEntity lastFluid, MachinePortBlockEntity lastChemical, List<UUID> ids, boolean replenished, int visits, int pendingBefore, int pendingAfter) {
+    private static void poll(GameTestHelper helper, Fixture fixture, MachineHatchBlockEntity lastFluid, MachineHatchBlockEntity lastChemical, List<UUID> ids, boolean replenished, int visits, int pendingBefore, int pendingAfter) {
         helper.runAfterDelay(1, () -> {
             try {
                 var runs = fixture.factory().runSet(THREAD).runs();
@@ -383,10 +383,10 @@ public final class TickInputBudgetGameTests {
         }
     }
 
-    private static long fluidTotal(GameTestHelper helper, List<MachinePortBlockEntity> ports) {
+    private static long fluidTotal(GameTestHelper helper, List<MachineHatchBlockEntity> hatches) {
         long amount = 0;
-        for (var port : ports) {
-            var stack = port.resources().fluidTank().getFluid();
+        for (var hatch : hatches) {
+            var stack = hatch.resources().fluidTank().getFluid();
             helper.assertTrue(
                     stack.isEmpty() || stack.getFluid() == Fluids.WATER,
                     "The mixed-resource fixture observed an unexpected Fluid identity");
@@ -395,10 +395,10 @@ public final class TickInputBudgetGameTests {
         return amount;
     }
 
-    private static long chemicalTotal(GameTestHelper helper, List<MachinePortBlockEntity> ports) {
+    private static long chemicalTotal(GameTestHelper helper, List<MachineHatchBlockEntity> hatches) {
         long amount = 0;
-        for (var port : ports) {
-            var stack = port.resources().chemicalTank().getStack();
+        for (var hatch : hatches) {
+            var stack = hatch.resources().chemicalTank().getStack();
             helper.assertTrue(
                     stack.isEmpty() || stack.chemical().equals(HYDROGEN),
                     "The mixed-resource fixture observed an unexpected Chemical identity");
@@ -460,27 +460,27 @@ public final class TickInputBudgetGameTests {
                         MachineOrientation.IDENTITY));
         level.setBlockAndUpdate(
                 origin.offset(-1, 0, 0),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(1, 0, 0),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(0, 1, 1),
-                MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
-        var groups = new ArrayList<List<MachinePortBlockEntity>>();
+                MachineRegistries.HATCHES.get("energy_input_hatch_normal").get().defaultBlockState());
+        var groups = new ArrayList<List<MachineHatchBlockEntity>>();
         var blocks = List.of(
                 "fluid_input_hatch_normal",
                 "chemical_input_hatch_normal",
                 "fluid_output_hatch_normal",
                 "chemical_output_hatch_normal");
         for (int layer = 0; layer < blocks.size(); layer++) {
-            var ports = new ArrayList<MachinePortBlockEntity>();
+            var hatches = new ArrayList<MachineHatchBlockEntity>();
             for (int index = 0; index < 65; index++) {
                 var position = origin.offset(index % 11 - 5, layer, index / 11 + 2);
-                level.setBlockAndUpdate(position, MachineRegistries.PORTS.get(blocks.get(layer)).get().defaultBlockState());
-                ports.add((MachinePortBlockEntity) level.getBlockEntity(position));
+                level.setBlockAndUpdate(position, MachineRegistries.HATCHES.get(blocks.get(layer)).get().defaultBlockState());
+                hatches.add((MachineHatchBlockEntity) level.getBlockEntity(position));
             }
-            groups.add(List.copyOf(ports));
+            groups.add(List.copyOf(hatches));
         }
         var factory = (FactoryControllerBlockEntity) level.getBlockEntity(origin);
         factory.bindMachine(MACHINE);
@@ -488,17 +488,17 @@ public final class TickInputBudgetGameTests {
             StructureService.advance(level, 4096, 256, 50_000_000L);
         }
         helper.assertTrue(factory.canCommitStructure(), "The 260 typed hatches did not form the actual factory structure");
-        var items = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 0));
-        var energy = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, 1, 1));
+        var items = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(1, 0, 0));
+        var energy = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(0, 1, 1));
         return new Fixture(factory, items, energy, groups.get(0), groups.get(1), groups.get(2), groups.get(3));
     }
 
     private record Fixture(
                            FactoryControllerBlockEntity factory,
-                           MachinePortBlockEntity items,
-                           MachinePortBlockEntity energy,
-                           List<MachinePortBlockEntity> fluidsIn,
-                           List<MachinePortBlockEntity> chemicalsIn,
-                           List<MachinePortBlockEntity> fluidsOut,
-                           List<MachinePortBlockEntity> chemicalsOut) {}
+                           MachineHatchBlockEntity items,
+                           MachineHatchBlockEntity energy,
+                           List<MachineHatchBlockEntity> fluidsIn,
+                           List<MachineHatchBlockEntity> chemicalsIn,
+                           List<MachineHatchBlockEntity> fluidsOut,
+                           List<MachineHatchBlockEntity> chemicalsOut) {}
 }

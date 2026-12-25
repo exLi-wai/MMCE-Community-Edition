@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.network.pattern.PatternJobs;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
@@ -103,7 +103,7 @@ public final class AeConcurrentReceiptGameTests {
                 .thenWaitUntil(scenario::completed).thenExecuteAfter(80, scenario::noReplay).thenSucceed();
     }
 
-    private record Owner(MachineControllerBlockEntity controller, MachinePortBlockEntity output, BlockPos stop) {}
+    private record Owner(MachineControllerBlockEntity controller, MachineHatchBlockEntity output, BlockPos stop) {}
 
     private static final class Scenario {
 
@@ -195,9 +195,9 @@ public final class AeConcurrentReceiptGameTests {
             var outputPosition = origin.offset(0, 0, 2);
             level.setBlockAndUpdate(
                     outputPosition,
-                    MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                    MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
             controller.bindMachine(MACHINE);
-            return new Owner(controller, (MachinePortBlockEntity) level.getBlockEntity(outputPosition), stop);
+            return new Owner(controller, (MachineHatchBlockEntity) level.getBlockEntity(outputPosition), stop);
         }
 
         private IGridNode providerNode() {

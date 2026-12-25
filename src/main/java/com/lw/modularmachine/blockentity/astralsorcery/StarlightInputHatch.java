@@ -31,7 +31,7 @@ public final class StarlightInputHatch extends TileEntityNetwork<ForwardingStarl
     }
 
     @Override
-    public StarlightComponent keyedPort() {
+    public StarlightComponent keyedHatch() {
         return starlight;
     }
 

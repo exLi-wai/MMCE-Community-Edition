@@ -1,7 +1,7 @@
 package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.upgrade.UpgradeCatalogService;
@@ -55,13 +55,13 @@ public final class UpgradeCompatibilityRunGameTests {
         var factory = UpgradeBusGameTests.buildUpgradeFactory(helper, origin, MACHINE);
         level.setBlockAndUpdate(
                 origin.offset(-1, 0, 1),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(1, 0, 1),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         var bus = UpgradeBusGameTests.placeBus(helper, origin.south(), "normal");
-        var input = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
-        var output = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
+        var input = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
+        var output = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
         bus.inventory().setStackInSlot(0, new ItemStack(Items.AMETHYST_SHARD));
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
         UpgradeBusGameTests.confirm(helper, factory);
@@ -85,7 +85,7 @@ public final class UpgradeCompatibilityRunGameTests {
         awaitNextRun(helper, factory, bus, input, output, paidId, 80);
     }
 
-    static void awaitNextRun(GameTestHelper helper, FactoryControllerBlockEntity factory, UpgradeBusBlockEntity bus, MachinePortBlockEntity input, MachinePortBlockEntity output, UUID paidId, int remaining) {
+    static void awaitNextRun(GameTestHelper helper, FactoryControllerBlockEntity factory, UpgradeBusBlockEntity bus, MachineHatchBlockEntity input, MachineHatchBlockEntity output, UUID paidId, int remaining) {
         helper.runAfterDelay(1, () -> {
             factory.serverTick();
             var current = factory.run(THREAD).orElse(null);
@@ -102,7 +102,7 @@ public final class UpgradeCompatibilityRunGameTests {
         });
     }
 
-    private static void awaitCompletion(GameTestHelper helper, FactoryControllerBlockEntity factory, MachinePortBlockEntity output, int remaining) {
+    private static void awaitCompletion(GameTestHelper helper, FactoryControllerBlockEntity factory, MachineHatchBlockEntity output, int remaining) {
         helper.runAfterDelay(1, () -> {
             factory.serverTick();
             if (factory.run(THREAD).isEmpty() && countIron(output) == 2) {
@@ -115,7 +115,7 @@ public final class UpgradeCompatibilityRunGameTests {
         });
     }
 
-    private static int countIron(MachinePortBlockEntity output) {
+    private static int countIron(MachineHatchBlockEntity output) {
         int count = 0;
         for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
             var stack = output.resources().inventory().getStackInSlot(slot);

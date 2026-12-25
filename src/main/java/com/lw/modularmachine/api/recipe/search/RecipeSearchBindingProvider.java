@@ -15,7 +15,7 @@ import java.util.Optional;
  * Any tag condition must carry the authoritative members for that catalog
  * generation. Unresolved tag IDs and live registry lookups are not a staged
  * membership proof. The declared condition must be necessary for the recipe;
- * it cannot add an alternative payment rule or authorize access to a port.
+ * it cannot add an alternative payment rule or authorize access to a hatch.
  * </p>
  */
 @FunctionalInterface

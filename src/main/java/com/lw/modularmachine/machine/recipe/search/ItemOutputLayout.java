@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.recipe.search;
 
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
+import com.lw.modularmachine.machine.recipe.execution.RecipeHatchSnapshot;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
 
@@ -27,7 +27,7 @@ import java.util.function.Supplier;
  */
 public final class ItemOutputLayout {
 
-    /** Detached bus image for a paid continuation; no ticket or live port. */
+    /** Detached bus image for a paid continuation; no ticket or live hatch. */
     public interface Bus {
 
         String part();
@@ -50,7 +50,7 @@ public final class ItemOutputLayout {
     private record SlotAddition(int capturedSlot, int index, ItemResourceKey key, long count) {}
 
     /** A fresh replacement image; never retained by a pending planner. */
-    public record Replacement(RecipePortSnapshot port, NonNullList<ItemStack> items) {}
+    public record Replacement(RecipeHatchSnapshot hatch, NonNullList<ItemStack> items) {}
 
     private final Capture capture;
 
@@ -69,27 +69,27 @@ public final class ItemOutputLayout {
     public static final class Capture {
 
         private final long revision;
-        private List<RecipePortSnapshot> ports;
+        private List<RecipeHatchSnapshot> hatches;
         private List<? extends Bus> buses;
-        private final int portCount;
+        private final int hatchCount;
         private final Set<ItemResourceKey> keys;
         private final List<Slot> refs = new ArrayList<>();
         private final List<ResourceSnapshot.OutputSlot<ItemResourceKey>> spaces = new ArrayList<>();
         private final Map<ItemSlotDomain, ResourceSnapshot.SlotLimit<ItemResourceKey>> limitsBySize = new HashMap<>();
         private ResourceSnapshot<ItemResourceKey> snapshot;
-        private int portIndex, slot;
+        private int hatchIndex, slot;
 
         public Capture(RecipeExecutionTicket ticket, Set<ItemResourceKey> keys) {
             revision = ticket.structureRevision();
-            ports = ticket.ports();
-            portCount = ports.size();
+            hatches = ticket.hatches();
+            hatchCount = hatches.size();
             this.keys = Set.copyOf(keys);
         }
 
         private Capture(long revision, List<? extends Bus> buses, Set<ItemResourceKey> keys) {
             this.revision = revision;
             this.buses = buses;
-            portCount = buses.size();
+            hatchCount = buses.size();
             this.keys = Set.copyOf(keys);
         }
 
@@ -98,29 +98,29 @@ public final class ItemOutputLayout {
                 throw new IllegalArgumentException("Negative item output capture budget");
             }
             int used = 0;
-            while (portIndex < portCount && used < budget) {
+            while (hatchIndex < hatchCount && used < budget) {
                 used++;
-                if (ports != null) {
-                    var port = ports.get(portIndex);
-                    if (port.kind() != PortKind.ITEM_OUTPUT || slot == port.itemSlotCount()) {
-                        portIndex++;
+                if (hatches != null) {
+                    var hatch = hatches.get(hatchIndex);
+                    if (hatch.kind() != HatchKind.ITEM_OUTPUT || slot == hatch.itemSlotCount()) {
+                        hatchIndex++;
                         slot = 0;
                         continue;
                     }
                     int i = slot++;
                     add(
-                            port.partId(),
+                            hatch.partId(),
                             i,
-                            port.selector(),
-                            port.bulkItems(),
-                            port.slotLimits().get(i),
-                            port.itemKey(i),
-                            port.itemAmount(i),
-                            port.detachedPhysicalIdentity());
+                            hatch.selector(),
+                            hatch.bulkItems(),
+                            hatch.slotLimits().get(i),
+                            hatch.itemKey(i),
+                            hatch.itemAmount(i),
+                            hatch.detachedPhysicalIdentity());
                 } else {
-                    var bus = buses.get(portIndex);
+                    var bus = buses.get(hatchIndex);
                     if (slot == bus.itemSlotCount()) {
-                        portIndex++;
+                        hatchIndex++;
                         slot = 0;
                         continue;
                     }
@@ -138,7 +138,7 @@ public final class ItemOutputLayout {
             }
             if (complete() && snapshot == null) {
                 snapshot = ResourceSnapshot.takeOwnership(revision, Map.of(), spaces);
-                ports = null;
+                hatches = null;
                 buses = null;
             }
             return used;
@@ -152,7 +152,7 @@ public final class ItemOutputLayout {
         }
 
         public boolean complete() {
-            return portIndex == portCount;
+            return hatchIndex == hatchCount;
         }
 
         public ItemOutputLayout layout() {
@@ -260,33 +260,33 @@ public final class ItemOutputLayout {
             if (selected().sourceRevision() != snapshot.revision() || fresh.structureRevision() != snapshot.revision()) {
                 throw new UpgradeRecipeCheckHandlers.StaleException();
             }
-            var ports = new HashMap<String, RecipePortSnapshot>();
-            for (var port : fresh.ports()) {
-                if (port.kind() == PortKind.ITEM_OUTPUT && ports.putIfAbsent(port.partId(), port) != null) {
+            var hatches = new HashMap<String, RecipeHatchSnapshot>();
+            for (var hatch : fresh.hatches()) {
+                if (hatch.kind() == HatchKind.ITEM_OUTPUT && hatches.putIfAbsent(hatch.partId(), hatch) != null) {
                     throw new UpgradeRecipeCheckHandlers.StaleException();
                 }
             }
             var changed = new LinkedHashMap<String, Replacement>();
             for (var group : additions.entrySet()) {
-                var port = ports.get(group.getKey());
-                if (port == null) {
+                var hatch = hatches.get(group.getKey());
+                if (hatch == null) {
                     throw new UpgradeRecipeCheckHandlers.StaleException();
                 }
                 NonNullList<ItemStack> contents = null;
                 for (var addition : group.getValue()) {
                     var slot = capture.refs.get(addition.capturedSlot());
-                    if (addition.index() >= port.itemSlotCount() || slot.domain().bulk() != port.bulkItems() || !slot.domain().selector().equals(port.selector()) || !addition.key().selector().equals(port.selector()) || slot.physicalIdentity() != null && !slot.physicalIdentity().equals(port.detachedPhysicalIdentity())) {
+                    if (addition.index() >= hatch.itemSlotCount() || slot.domain().bulk() != hatch.bulkItems() || !slot.domain().selector().equals(hatch.selector()) || !addition.key().selector().equals(hatch.selector()) || slot.physicalIdentity() != null && !slot.physicalIdentity().equals(hatch.detachedPhysicalIdentity())) {
                         throw new UpgradeRecipeCheckHandlers.StaleException();
                     }
                     if (contents == null) {
-                        contents = port.copyItemContents();
+                        contents = hatch.copyItemContents();
                     }
                     var before = contents.get(addition.index());
                     int amount = Math.toIntExact(addition.count());
                     var currentDomain = new ItemSlotDomain(
-                            port.slotLimits().get(addition.index()),
-                            port.selector(),
-                            port.bulkItems());
+                            hatch.slotLimits().get(addition.index()),
+                            hatch.selector(),
+                            hatch.bulkItems());
                     long total = (long) before.getCount() + amount;
                     if (amount <= 0 || total > currentDomain.capacityFor(addition.key()) || !before.isEmpty() && !addition.key().matches(before)) {
                         throw new UpgradeRecipeCheckHandlers.StaleException();
@@ -299,7 +299,7 @@ public final class ItemOutputLayout {
                         contents.set(addition.index(), before.copyWithCount(Math.toIntExact(total)));
                     }
                 }
-                changed.put(group.getKey(), new Replacement(port, contents));
+                changed.put(group.getKey(), new Replacement(hatch, contents));
             }
             return Map.copyOf(changed);
         }

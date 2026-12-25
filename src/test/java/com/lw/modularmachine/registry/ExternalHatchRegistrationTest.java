@@ -1,0 +1,191 @@
+package com.lw.modularmachine.registry;
+
+import com.lw.modularmachine.api.component.ResourceType;
+import com.lw.modularmachine.api.hatch.ExternalHatchSpec;
+import com.lw.modularmachine.api.hatch.HatchChannelDeclaration;
+import com.lw.modularmachine.api.hatch.HatchDirection;
+import com.lw.modularmachine.block.mmcece.MachineHatchBlock;
+import com.lw.modularmachine.machine.component.HatchKind;
+
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class ExternalHatchRegistrationTest {
+
+    private static final String NAMESPACE = "mmcece_testaddon";
+
+    private static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath(NAMESPACE, path);
+    }
+
+    private static HatchChannelDeclaration channel(String id, ResourceType resource, HatchDirection direction, String tier) {
+        return HatchChannelDeclaration.preset(id, resource, direction, tier);
+    }
+
+    private static ExternalHatchRegistrationRegistry registryWithHolder(DeferredBlock<MachineHatchBlock> holder) {
+        return new ExternalHatchRegistrationRegistry((blocks, spec) -> holder);
+    }
+
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    private static DeferredBlock<MachineHatchBlock> holder(ResourceLocation id) {
+        var holder = mock(DeferredBlock.class);
+        when(holder.getId()).thenReturn(id);
+
+        return holder;
+    }
+
+    @Test
+    void publicDeclarationsTranslateAllEightChannelKindsWithoutChangingSingleHatchKinds() {
+        var channels = List.of(
+                channel("item_in", ResourceType.ITEM, HatchDirection.INPUT, "small"),
+                channel("item_out", ResourceType.ITEM, HatchDirection.OUTPUT, "normal"),
+                channel("fluid_in", ResourceType.FLUID, HatchDirection.INPUT, "tiny"),
+                channel("fluid_out", ResourceType.FLUID, HatchDirection.OUTPUT, "normal"),
+                channel("energy_in", ResourceType.ENERGY, HatchDirection.INPUT, "tiny"),
+                channel("energy_out", ResourceType.ENERGY, HatchDirection.OUTPUT, "normal"),
+                channel("chemical_in", ResourceType.CHEMICAL, HatchDirection.INPUT, "small"),
+                channel("chemical_out", ResourceType.CHEMICAL, HatchDirection.OUTPUT, "normal"));
+        var spec = new ExternalHatchSpec(id("all_channels"), channels);
+        var definition = ExternalHatchRegistrationRegistry.translate(spec);
+
+        assertEquals(
+                List.of(
+                        HatchKind.ITEM_INPUT,
+                        HatchKind.ITEM_OUTPUT,
+                        HatchKind.FLUID_INPUT,
+                        HatchKind.FLUID_OUTPUT,
+                        HatchKind.ENERGY_INPUT,
+                        HatchKind.ENERGY_OUTPUT,
+                        HatchKind.CHEMICAL_INPUT,
+                        HatchKind.CHEMICAL_OUTPUT),
+                definition.channels().stream().map(value -> value.spec().kind()).toList());
+        assertEquals(8, HatchKind.values().length);
+        assertEquals("mmcece_item_in", definition.channels().getFirst().storageKey());
+        assertEquals("mmcece_chemical_out", definition.channels().getLast().storageKey());
+    }
+
+    @Test
+    void declarationRejectsEmptyDuplicateAndOverlongValuesBeforeRegistration() {
+        assertThrows(NullPointerException.class, () -> new ExternalHatchSpec(null, List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new ExternalHatchSpec(id("empty"), List.of()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ExternalHatchSpec(
+                        id("duplicate"),
+                        List.of(
+                                channel("same", ResourceType.ITEM, HatchDirection.INPUT, "tiny"),
+                                channel("same", ResourceType.FLUID, HatchDirection.INPUT, "tiny"))));
+        String overlong = "a".repeat(59);
+        var tooLong = channel(overlong, ResourceType.FLUID, HatchDirection.INPUT, "tiny");
+        var nameFailure = assertThrows(
+                IllegalArgumentException.class,
+                () -> new ExternalHatchSpec(id("long_module"), List.of(tooLong)));
+        assertTrue(nameFailure.getMessage().contains("gauge_" + overlong));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> HatchChannelDeclaration.custom("x", ResourceType.ITEM, HatchDirection.INPUT, "slots", 1025, 0));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> HatchChannelDeclaration.custom("x", ResourceType.ENERGY, HatchDirection.INPUT, "bad", 0, 0));
+    }
+
+    @Test
+    void declarationRejectsModuleAndContainerSlotUpperBounds() {
+        var tooManyModules = new ArrayList<HatchChannelDeclaration>();
+        for (int index = 0; index < 22; index++) {
+            tooManyModules.add(channel("fluid_" + index, ResourceType.FLUID, HatchDirection.INPUT, "tiny"));
+        }
+        var moduleFailure = assertThrows(
+                IllegalArgumentException.class,
+                () -> new ExternalHatchSpec(id("too_many_modules"), tooManyModules));
+        assertTrue(moduleFailure.getMessage().contains("66 modules"));
+
+        var tooManySlots = new ArrayList<HatchChannelDeclaration>();
+        for (int index = 0; index < 32; index++) {
+            tooManySlots.add(HatchChannelDeclaration.custom(
+                    "item_" + index,
+                    ResourceType.ITEM,
+                    HatchDirection.OUTPUT,
+                    "slotsmax",
+                    1024,
+                    0));
+        }
+        var slotFailure = assertThrows(
+                IllegalArgumentException.class,
+                () -> new ExternalHatchSpec(id("too_many_slots"), tooManySlots));
+        assertTrue(slotFailure.getMessage().contains("32768 item slots"));
+
+        var tooManySegments = new ArrayList<HatchChannelDeclaration>();
+        for (int index = 0; index < 127; index++) {
+            tooManySegments.add(channel("item_" + index, ResourceType.ITEM, HatchDirection.OUTPUT, "tiny"));
+        }
+        var segmentFailure = assertThrows(
+                IllegalArgumentException.class,
+                () -> new ExternalHatchSpec(id("too_many_segments"), tooManySegments));
+        assertTrue(segmentFailure.getMessage().contains("129 SlotPlan segments"));
+    }
+
+    @Test
+    void registryRejectsDuplicateIdsAndRegistrationsAfterFreeze() {
+        var registry = registryWithHolder(holder(id("duplicate")));
+        var blocks = DeferredRegister.createBlocks(NAMESPACE);
+        var spec = new ExternalHatchSpec(
+                id("duplicate"),
+                List.of(channel("items", ResourceType.ITEM, HatchDirection.INPUT, "small")));
+        var holder = registry.add(blocks, spec);
+        assertEquals(id("duplicate"), holder.getId());
+        assertThrows(IllegalArgumentException.class, () -> registry.add(blocks, spec));
+        assertEquals(1, registry.freezeContributions().size());
+        var lateFailure = assertThrows(IllegalStateException.class, () -> registry.add(
+                blocks,
+                new ExternalHatchSpec(id("late"), List.of(channel("items", ResourceType.ITEM, HatchDirection.INPUT, "small")))));
+        assertTrue(lateFailure.getMessage().contains("HATCH_ENTITY"));
+    }
+
+    @Test
+    void registryRejectsMismatchedNamespacesAndKeepsContributionSnapshotsImmutable() {
+        var registry = registryWithHolder(holder(id("first")));
+        var blocks = DeferredRegister.createBlocks(NAMESPACE);
+        var wrongNamespace = new ExternalHatchSpec(
+                ResourceLocation.fromNamespaceAndPath("other_addon", "wrong"),
+                List.of(channel("items", ResourceType.ITEM, HatchDirection.INPUT, "small")));
+        assertThrows(IllegalArgumentException.class, () -> registry.add(blocks, wrongNamespace));
+
+        registry.add(
+                blocks,
+                new ExternalHatchSpec(
+                        id("first"),
+                        List.of(channel("items", ResourceType.ITEM, HatchDirection.INPUT, "small"))));
+        var frozen = registry.freezeContributions();
+        assertFalse(frozen.isEmpty());
+        assertThrows(UnsupportedOperationException.class, frozen::clear);
+    }
+
+    @Test
+    void registryRejectsIdsAlreadyDeclaredDirectlyOnTheAddonRegister() {
+        var registry = registryWithHolder(holder(id("taken")));
+        var blocks = mock(DeferredRegister.Blocks.class);
+        var existing = holder(id("taken"));
+        when(blocks.getNamespace()).thenReturn(NAMESPACE);
+        when(blocks.getEntries()).thenReturn(List.of(existing));
+        var spec = new ExternalHatchSpec(
+                id("taken"),
+                List.of(channel("items", ResourceType.ITEM, HatchDirection.INPUT, "small")));
+
+        var failure = assertThrows(IllegalArgumentException.class, () -> registry.add(blocks, spec));
+        assertTrue(failure.getMessage().contains("already declared"));
+    }
+}

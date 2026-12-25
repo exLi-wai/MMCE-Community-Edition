@@ -3,8 +3,8 @@ package com.lw.modularmachine.integration.ae2;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
-import com.lw.modularmachine.machine.network.NetworkPortService;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
+import com.lw.modularmachine.machine.network.NetworkHatchService;
 import com.lw.modularmachine.machine.network.pattern.PatternContainerRef;
 import com.lw.modularmachine.machine.network.pattern.PatternDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternJobs;
@@ -52,7 +52,7 @@ import java.util.function.Function;
 /**
  * Internal real provider node and exact CPU delivery/partial return boundary.
  */
-final class Ae2PatternConnection implements PatternNetworkPlatform.Connection, ICraftingProvider, IInWorldGridNodeHost, IActionHost, NetworkPortService.Work {
+final class Ae2PatternConnection implements PatternNetworkPlatform.Connection, ICraftingProvider, IInWorldGridNodeHost, IActionHost, NetworkHatchService.Work {
 
     private static final IGridNodeListener<Ae2PatternConnection> LISTENER = new IGridNodeListener<>() {
 
@@ -92,7 +92,7 @@ final class Ae2PatternConnection implements PatternNetworkPlatform.Connection, I
         }
     }
 
-    Ae2PatternConnection(PatternProviderBlockEntity provider, Function<ChemicalStackData, AEKey> chemicalKeys, Function<AEKey, NetworkPortResource> chemicalDecoder) {
+    Ae2PatternConnection(PatternProviderBlockEntity provider, Function<ChemicalStackData, AEKey> chemicalKeys, Function<AEKey, NetworkHatchResource> chemicalDecoder) {
         this.provider = provider;
         gridNode = new Ae2ConnectionNode(provider);
         this.chemicalKeys = chemicalKeys;
@@ -107,7 +107,7 @@ final class Ae2PatternConnection implements PatternNetworkPlatform.Connection, I
         ServerThreadGuard.require(level, "Pattern provider load");
         patternsDirty = true;
         Ae2PatternJobs.ensure(level);
-        NetworkPortService.add(this);
+        NetworkHatchService.add(this);
         gridNode.onLoad(
                 this::current,
                 () -> gridNode.configure(this, LISTENER).addService(ICraftingProvider.class, this),
@@ -119,7 +119,7 @@ final class Ae2PatternConnection implements PatternNetworkPlatform.Connection, I
         if (provider.getLevel() instanceof ServerLevel level) {
             ServerThreadGuard.require(level, "Pattern provider unload");
         }
-        NetworkPortService.remove(this);
+        NetworkHatchService.remove(this);
         shares = List.<PatternProviderState.NetworkShare>of().iterator();
         keys = List.<PatternResourceKey>of().iterator();
         share = null;
@@ -360,9 +360,9 @@ final class Ae2PatternConnection implements PatternNetworkPlatform.Connection, I
 
     private AEKey key(PatternResourceKey key) {
         return switch (key.resource(provider.getLevel().registryAccess())) {
-            case NetworkPortResource.Item item -> AEItemKey.of(item.stack());
-            case NetworkPortResource.Fluid fluid -> AEFluidKey.of(fluid.stack());
-            case NetworkPortResource.Chemical chemical -> chemicalKeys == null ? null : chemicalKeys.apply(new ChemicalStackData(chemical.id(), 1));
+            case NetworkHatchResource.Item item -> AEItemKey.of(item.stack());
+            case NetworkHatchResource.Fluid fluid -> AEFluidKey.of(fluid.stack());
+            case NetworkHatchResource.Chemical chemical -> chemicalKeys == null ? null : chemicalKeys.apply(new ChemicalStackData(chemical.id(), 1));
             // No transport codec: leave the complete share in its physical ledger.
             default -> null;
         };

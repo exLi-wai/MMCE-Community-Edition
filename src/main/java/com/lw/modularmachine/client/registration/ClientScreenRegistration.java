@@ -3,12 +3,12 @@ package com.lw.modularmachine.client.registration;
 import com.lw.modularmachine.client.screen.controller.FactoryControllerScreen;
 import com.lw.modularmachine.client.screen.controller.MachineControllerScreen;
 import com.lw.modularmachine.client.screen.controller.ParallelControllerScreen;
-import com.lw.modularmachine.client.screen.network.NetworkPortScreen;
+import com.lw.modularmachine.client.screen.hatch.GroupInputScreen;
+import com.lw.modularmachine.client.screen.hatch.LegacyHatchScreen;
+import com.lw.modularmachine.client.screen.hatch.MachineHatchScreen;
+import com.lw.modularmachine.client.screen.hatch.MachineResourceScreen;
+import com.lw.modularmachine.client.screen.network.NetworkHatchScreen;
 import com.lw.modularmachine.client.screen.network.PatternProviderScreen;
-import com.lw.modularmachine.client.screen.port.GroupInputScreen;
-import com.lw.modularmachine.client.screen.port.LegacyHatchScreen;
-import com.lw.modularmachine.client.screen.port.MachinePortScreen;
-import com.lw.modularmachine.client.screen.port.MachineResourceScreen;
 import com.lw.modularmachine.client.screen.upgrade.UpgradeBusScreen;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -20,8 +20,8 @@ public final class ClientScreenRegistration {
     private ClientScreenRegistration() {}
 
     public static void register(RegisterMenuScreensEvent event) {
-        event.register(MachineRegistries.PORT_MENU.get(), MachinePortScreen::new);
-        event.register(MachineRegistries.NETWORK_PORT_MENU.get(), NetworkPortScreen::new);
+        event.register(MachineRegistries.HATCH_MENU.get(), MachineHatchScreen::new);
+        event.register(MachineRegistries.NETWORK_HATCH_MENU.get(), NetworkHatchScreen::new);
         event.register(MachineRegistries.PATTERN_PROVIDER_MENU.get(), PatternProviderScreen::new);
         event.register(MachineRegistries.CONTROLLER_MENU.get(), MachineControllerScreen::new);
         event.register(MachineRegistries.RESOURCE_MENU.get(), MachineResourceScreen::new);

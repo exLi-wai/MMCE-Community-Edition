@@ -2,14 +2,14 @@ package com.lw.modularmachine.machine.recipe.resource.chemical;
 
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.execution.ChemicalRecipeSampling;
 import com.lw.modularmachine.machine.recipe.execution.ChemicalTransactions;
 import com.lw.modularmachine.machine.recipe.execution.PatternInputTransaction;
 import com.lw.modularmachine.machine.recipe.execution.RecipeCommitGuard;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
+import com.lw.modularmachine.machine.recipe.execution.RecipeHatchSnapshot;
 import com.lw.modularmachine.machine.recipe.execution.RecipeOutputClaims;
-import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
 import com.lw.modularmachine.machine.recipe.execution.SampledTickPlan;
 import com.lw.modularmachine.machine.recipe.execution.TickInputAllocation;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
@@ -39,9 +39,9 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
 
     private enum Phase {
         RUNS,
-        OUTPUT_PORTS,
+        OUTPUT_HATCHES,
         INPUT_RUN,
-        INPUT_PORTS,
+        INPUT_HATCHES,
         INPUT_ROWS,
         INPUT_SAMPLED,
         INPUT_DEMANDS,
@@ -86,7 +86,7 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
     private boolean inputsRequired;
     private boolean outputsRequired;
     private int runIndex;
-    private int portIndex;
+    private int hatchIndex;
     private int rowIndex;
     private int sampledIndex;
 
@@ -97,8 +97,8 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
 
     @Override
     protected void attach(RecipeExecutionTicket capture) {
-        var inputs = capture.forPortKind(PortKind.CHEMICAL_INPUT);
-        var outputs = capture.forPortKind(PortKind.CHEMICAL_OUTPUT);
+        var inputs = capture.forHatchKind(HatchKind.CHEMICAL_INPUT);
+        var outputs = capture.forHatchKind(HatchKind.CHEMICAL_OUTPUT);
         freshInputs = inputs;
         freshOutputs = outputs;
     }
@@ -131,9 +131,9 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
     protected void captureStep() {
         switch (phase) {
             case RUNS -> captureRunRoles();
-            case OUTPUT_PORTS -> captureOutputPort();
+            case OUTPUT_HATCHES -> captureOutputHatch();
             case INPUT_RUN -> beginInputRun();
-            case INPUT_PORTS -> captureInputPort();
+            case INPUT_HATCHES -> captureInputHatch();
             case INPUT_ROWS -> captureInputRow();
             case INPUT_SAMPLED -> captureSampledInput();
             case INPUT_DEMANDS -> captureDemand();
@@ -147,7 +147,7 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
     private void captureRunRoles() {
         if (runIndex == runs.size()) {
             runIndex = 0;
-            phase = outputsRequired ? Phase.OUTPUT_PORTS : Phase.INPUT_RUN;
+            phase = outputsRequired ? Phase.OUTPUT_HATCHES : Phase.INPUT_RUN;
             return;
         }
         var value = runs.get(runIndex++);
@@ -159,38 +159,38 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
         return value.run().canEmitTickOutputs() || !value.run().triggeredResources().isEmpty();
     }
 
-    private static Tank tank(RecipePortSnapshot port) {
+    private static Tank tank(RecipeHatchSnapshot hatch) {
         return new Tank(
-                port.detachedPhysicalIdentity(),
-                port.partId(),
-                port.revision(),
-                port.selector(),
-                port.chemical().isEmpty() ? null : new ChemicalResourceKey(port.chemical().chemical(), port.selector()),
-                port.chemical().amount(),
-                port.capacity());
+                hatch.detachedPhysicalIdentity(),
+                hatch.partId(),
+                hatch.revision(),
+                hatch.selector(),
+                hatch.chemical().isEmpty() ? null : new ChemicalResourceKey(hatch.chemical().chemical(), hatch.selector()),
+                hatch.chemical().amount(),
+                hatch.capacity());
     }
 
-    private static TickInputAllocation.Supply<ResourceLocation> supply(RecipePortSnapshot port) {
+    private static TickInputAllocation.Supply<ResourceLocation> supply(RecipeHatchSnapshot hatch) {
         return new TickInputAllocation.Supply<>(
-                port.detachedPhysicalIdentity(),
-                port.partId(),
-                port.revision(),
-                port.inputGroup(),
-                port.selector(),
-                port.chemical().isEmpty() ? null : port.chemical().chemical(),
-                port.chemical().amount());
+                hatch.detachedPhysicalIdentity(),
+                hatch.partId(),
+                hatch.revision(),
+                hatch.inputGroup(),
+                hatch.selector(),
+                hatch.chemical().isEmpty() ? null : hatch.chemical().chemical(),
+                hatch.chemical().amount());
     }
 
-    private void captureOutputPort() {
-        if (portIndex == freshOutputs.ports().size()) {
-            portIndex = 0;
+    private void captureOutputHatch() {
+        if (hatchIndex == freshOutputs.hatches().size()) {
+            hatchIndex = 0;
             phase = Phase.INPUT_RUN;
             return;
         }
-        var port = freshOutputs.ports().get(portIndex++);
-        if (port.kind() == PortKind.CHEMICAL_OUTPUT) {
-            outputSelectors.add(port.selector());
-            tanks.add(tank(port));
+        var hatch = freshOutputs.hatches().get(hatchIndex++);
+        if (hatch.kind() == HatchKind.CHEMICAL_OUTPUT) {
+            outputSelectors.add(hatch.selector());
+            tanks.add(tank(hatch));
         }
     }
 
@@ -212,25 +212,25 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
         sources.add(new Source(runIndex));
         full = new LinkedHashMap<>();
         sampled = new LinkedHashMap<>();
-        portIndex = rowIndex = sampledIndex = 0;
-        phase = Phase.INPUT_PORTS;
+        hatchIndex = rowIndex = sampledIndex = 0;
+        phase = Phase.INPUT_HATCHES;
     }
 
-    private void captureInputPort() {
+    private void captureInputHatch() {
         var source = sourceFor(runs.get(runIndex).run());
         if (source == null) {
             status = TickStatus.STALE;
             return;
         }
-        if (portIndex == source.ports().size()) {
+        if (hatchIndex == source.hatches().size()) {
             phase = Phase.INPUT_ROWS;
             return;
         }
-        var port = source.ports().get(portIndex++);
-        if (port.kind() == PortKind.CHEMICAL_INPUT) {
+        var hatch = source.hatches().get(hatchIndex++);
+        if (hatch.kind() == HatchKind.CHEMICAL_INPUT) {
             var selected = sources.getLast();
-            selected.selectors.add(port.selector());
-            selected.supplies.add(supply(port));
+            selected.selectors.add(hatch.selector());
+            selected.supplies.add(supply(hatch));
         }
     }
 
@@ -338,7 +338,7 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
         var captured = freshInputs;
         var outputTicket = freshOutputs;
         var proofs = new ArrayList<RecipeExecutionTicket>();
-        var ports = new ArrayList<List<RecipePortSnapshot>>();
+        var hatches = new ArrayList<List<RecipeHatchSnapshot>>();
         // This final same-tick witness binding deliberately retains the existing
         // synchronous authorization boundary. It never recomputes draws or flow.
         for (var source : sources) {
@@ -347,7 +347,7 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
             if (!value.run().matchesInputGroups(captured) || proof == null) {
                 return stale();
             }
-            var selected = proof.ports().stream().filter(port -> port.kind() == PortKind.CHEMICAL_INPUT).toList();
+            var selected = proof.hatches().stream().filter(hatch -> hatch.kind() == HatchKind.CHEMICAL_INPUT).toList();
             if (selected.size() != source.supplies.size()) {
                 return stale();
             }
@@ -357,13 +357,13 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
                 }
             }
             proofs.add(proof);
-            ports.add(selected);
+            hatches.add(selected);
         }
         if (outputsRequired) {
             int index = 0;
-            for (var port : outputTicket.ports()) {
-                if (port.kind() == PortKind.CHEMICAL_OUTPUT) {
-                    if (index == tanks.size() || !tank(port).equals(tanks.get(index++))) {
+            for (var hatch : outputTicket.hatches()) {
+                if (hatch.kind() == HatchKind.CHEMICAL_OUTPUT) {
+                    if (index == tanks.size() || !tank(hatch).equals(tanks.get(index++))) {
                         return stale();
                     }
                 }
@@ -382,7 +382,7 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
         if (inputs != null) {
             var debits = inputs.debits().stream()
                     .map(
-                            debit -> new ChemicalTransactions.InputDebit(ports.get(debit.source()).get(debit.port()), debit.amount()))
+                            debit -> new ChemicalTransactions.InputDebit(hatches.get(debit.source()).get(debit.hatch()), debit.amount()))
                     .toList();
             var batch = ChemicalTransactions.inputsSelected(debits);
             if (batch == null) {
@@ -398,7 +398,7 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
         boolean checkInputs = inputsRequired;
         boolean checkOutputs = outputsRequired;
 
-        return TickResult.ready(new PreparedRecipeResource.PortBatch() {
+        return TickResult.ready(new PreparedRecipeResource.HatchBatch() {
 
             @Override
             public boolean current() {
@@ -411,13 +411,13 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
             }
 
             @Override
-            public void reservePorts() {
-                batches.forEach(ChemicalTransactions.Batch::reservePorts);
+            public void reserveHatches() {
+                batches.forEach(ChemicalTransactions.Batch::reserveHatches);
             }
 
             @Override
-            public void writePorts() {
-                batches.forEach(ChemicalTransactions.Batch::writePorts);
+            public void writeHatches() {
+                batches.forEach(ChemicalTransactions.Batch::writeHatches);
             }
 
             @Override

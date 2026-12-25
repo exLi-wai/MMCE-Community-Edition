@@ -1,10 +1,10 @@
 package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -19,7 +19,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 @GameTestHolder("mmcece_resource_regression")
 @PrefixGameTestTemplate(false)
@@ -41,10 +41,10 @@ public final class FluidRowRoutingGameTests {
         var level = helper.getLevel();
         var origin = helper.absolutePos(new BlockPos(7, 5, 7));
         var machine = ResourceLocation.parse("mmcece:test_fluid_row_routes");
-        var feed = port(helper, origin.offset(-1, 0, 1), "fluid_input_hatch_normal");
-        var coolant = port(helper, origin.offset(1, 0, 1), "fluid_input_hatch_normal");
-        var product = port(helper, origin.offset(0, 1, 1), "fluid_output_hatch_normal");
-        var untagged = port(helper, origin.offset(0, -1, 1), "fluid_output_hatch_normal");
+        var feed = hatch(helper, origin.offset(-1, 0, 1), "fluid_input_hatch_normal");
+        var coolant = hatch(helper, origin.offset(1, 0, 1), "fluid_input_hatch_normal");
+        var product = hatch(helper, origin.offset(0, 1, 1), "fluid_output_hatch_normal");
+        var untagged = hatch(helper, origin.offset(0, -1, 1), "fluid_output_hatch_normal");
         if (factory) {
             level.setBlockAndUpdate(origin, MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState());
             var controller = (FactoryControllerBlockEntity) level.getBlockEntity(origin);
@@ -97,9 +97,9 @@ public final class FluidRowRoutingGameTests {
         });
     }
 
-    private static ResourcePortComponent port(GameTestHelper helper, BlockPos pos, String block) {
+    private static ResourceHatchComponent hatch(GameTestHelper helper, BlockPos pos, String block) {
         var level = helper.getLevel();
-        level.setBlockAndUpdate(pos, MachineRegistries.PORTS.get(block).get().defaultBlockState());
-        return ((MachinePortBlockEntity) level.getBlockEntity(pos)).resources();
+        level.setBlockAndUpdate(pos, MachineRegistries.HATCHES.get(block).get().defaultBlockState());
+        return ((MachineHatchBlockEntity) level.getBlockEntity(pos)).resources();
     }
 }

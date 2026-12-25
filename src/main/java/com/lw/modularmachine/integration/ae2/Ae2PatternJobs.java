@@ -1,6 +1,6 @@
 package com.lw.modularmachine.integration.ae2;
 
-import com.lw.modularmachine.machine.network.NetworkPortService;
+import com.lw.modularmachine.machine.network.NetworkHatchService;
 import com.lw.modularmachine.machine.network.pattern.PatternJobs;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceLedger.JobStatus;
 import com.lw.modularmachine.machine.recipe.execution.PatternProductionService;
@@ -47,7 +47,7 @@ public final class Ae2PatternJobs {
     private static void stopped(ServerStoppedEvent event) {
         var tracker = TRACKERS.remove(event.getServer());
         if (tracker != null) {
-            NetworkPortService.remove(tracker);
+            NetworkHatchService.remove(tracker);
         }
         // No world-less proof can authorize another integrated server session.
         PENDING.clear();
@@ -62,7 +62,7 @@ public final class Ae2PatternJobs {
         ServerThreadGuard.require(level, "Pattern CPU association");
         return TRACKERS.computeIfAbsent(level.getServer(), server -> {
             var value = new Tracker(server, PatternJobs.get(level));
-            NetworkPortService.add(value);
+            NetworkHatchService.add(value);
             return value;
         });
     }
@@ -242,7 +242,7 @@ public final class Ae2PatternJobs {
 
     private record Proof(UUID job, boolean success) {}
 
-    private static final class Tracker implements NetworkPortService.Work {
+    private static final class Tracker implements NetworkHatchService.Work {
 
         private final MinecraftServer server;
         private final PatternJobs state;

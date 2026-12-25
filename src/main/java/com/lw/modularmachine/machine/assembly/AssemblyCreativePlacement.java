@@ -2,9 +2,9 @@ package com.lw.modularmachine.machine.assembly;
 
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.block.mmcece.MachineCasingBlock;
-import com.lw.modularmachine.block.mmcece.MachinePortBlock;
+import com.lw.modularmachine.block.mmcece.MachineHatchBlock;
 import com.lw.modularmachine.blockentity.mmcece.MachineCasingBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 
 import net.minecraft.core.BlockPos;
@@ -138,11 +138,11 @@ final class AssemblyCreativePlacement {
     private static BlockSnapshot snapshot(ServerLevel level, BlockPos position, BlockState state) {
         var entity = level.getBlockEntity(position);
         if (state.hasBlockEntity() || entity != null) {
-            boolean nativePort = state.getBlock().getClass() == MachinePortBlock.class && entity != null && entity.getClass() == MachinePortBlockEntity.class && ((MachinePortBlockEntity) entity).portChannels().stream().noneMatch(channel -> channel.resources().resourceTransactionInProgress());
+            boolean nativeHatch = state.getBlock().getClass() == MachineHatchBlock.class && entity != null && entity.getClass() == MachineHatchBlockEntity.class && ((MachineHatchBlockEntity) entity).hatchChannels().stream().noneMatch(channel -> channel.resources().resourceTransactionInProgress());
             boolean nativeCasing = state.getBlock().getClass() == MachineCasingBlock.class && entity instanceof MachineCasingBlockEntity;
             // Unknown removal hooks (including vanilla containers) can drop items or
             // change external state outside NeoForge's snapshot restoration protocol.
-            if (!nativePort && !nativeCasing) {
+            if (!nativeHatch && !nativeCasing) {
                 throw new Failure("message.mmcece.assembly.creative.unsafe_block_entity", position);
             }
         }
@@ -184,11 +184,11 @@ final class AssemblyCreativePlacement {
     }
 
     private static List<ItemStack> displacedItems(ServerLevel level, BlockPos position, BlockState before, BlockState after) {
-        if (before.is(after.getBlock()) || !(level.getBlockEntity(position) instanceof MachinePortBlockEntity port)) {
+        if (before.is(after.getBlock()) || !(level.getBlockEntity(position) instanceof MachineHatchBlockEntity hatch)) {
             return List.of();
         }
         var stacks = new ArrayList<ItemStack>();
-        for (var channel : port.supported(ResourceType.ITEM)) {
+        for (var channel : hatch.supported(ResourceType.ITEM)) {
             var inventory = channel.inventory();
             for (int slot = 0; slot < inventory.getSlots(); slot++) {
                 var stack = inventory.getStackInSlot(slot);

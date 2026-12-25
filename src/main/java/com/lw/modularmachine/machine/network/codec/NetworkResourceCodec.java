@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.network.codec;
 
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.NbtOps;
@@ -16,11 +16,11 @@ import java.util.Objects;
 /**
  * Internal typed codecs for the quantity-free value of one network resource.
  */
-public record NetworkResourceCodec<T extends NetworkPortResource>(
-                                                                  ResourceType kind,
-                                                                  Class<T> valueClass,
-                                                                  Codec<T> valueCodec,
-                                                                  StreamCodec<RegistryFriendlyByteBuf, T> valueStreamCodec) {
+public record NetworkResourceCodec<T extends NetworkHatchResource>(
+                                                                   ResourceType kind,
+                                                                   Class<T> valueClass,
+                                                                   Codec<T> valueCodec,
+                                                                   StreamCodec<RegistryFriendlyByteBuf, T> valueStreamCodec) {
 
     public NetworkResourceCodec {
         Objects.requireNonNull(kind, "kind");
@@ -29,7 +29,7 @@ public record NetworkResourceCodec<T extends NetworkPortResource>(
         Objects.requireNonNull(valueStreamCodec, "valueStreamCodec");
     }
 
-    Tag save(HolderLookup.Provider registries, NetworkPortResource value) {
+    Tag save(HolderLookup.Provider registries, NetworkHatchResource value) {
         var ops = registries.createSerializationContext(NbtOps.INSTANCE);
 
         return valueCodec.encodeStart(ops, requireValue(value)).getOrThrow();
@@ -41,7 +41,7 @@ public record NetworkResourceCodec<T extends NetworkPortResource>(
         return requireValue(valueCodec.parse(ops, encoded).getOrThrow());
     }
 
-    void write(RegistryFriendlyByteBuf buffer, NetworkPortResource value) {
+    void write(RegistryFriendlyByteBuf buffer, NetworkHatchResource value) {
         valueStreamCodec.encode(buffer, requireValue(value));
     }
 
@@ -49,7 +49,7 @@ public record NetworkResourceCodec<T extends NetworkPortResource>(
         return requireValue(valueStreamCodec.decode(buffer));
     }
 
-    private T requireValue(NetworkPortResource value) {
+    private T requireValue(NetworkHatchResource value) {
         if (Objects.requireNonNull(value, "value").kind() != kind || !valueClass.isInstance(value)) {
             throw new IllegalArgumentException("Network resource value does not match codec: " + kind);
         }

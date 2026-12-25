@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.network;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.block.MMBaseBlock;
-import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.NetworkHatchBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -18,7 +18,7 @@ import java.util.Objects;
 import java.util.function.BiConsumer;
 
 /**
- * Internal platform boundary. Recipes only consume the port's physical buffers.
+ * Internal platform boundary. Recipes only consume the hatch's physical buffers.
  */
 public final class MachineNetworkPlatform {
 
@@ -37,7 +37,7 @@ public final class MachineNetworkPlatform {
 
     public interface Adapter {
 
-        Connection create(NetworkPortBlockEntity port);
+        Connection create(NetworkHatchBlockEntity hatch);
 
         boolean chemicalAvailable();
     }
@@ -90,8 +90,8 @@ public final class MachineNetworkPlatform {
         return adapter != null && adapter.chemicalAvailable();
     }
 
-    public static Connection create(NetworkPortBlockEntity port) {
-        return adapter == null ? UnavailableConnection.INSTANCE : adapter.create(port);
+    public static Connection create(NetworkHatchBlockEntity hatch) {
+        return adapter == null ? UnavailableConnection.INSTANCE : adapter.create(hatch);
     }
 
     private enum UnavailableConnection implements Connection {

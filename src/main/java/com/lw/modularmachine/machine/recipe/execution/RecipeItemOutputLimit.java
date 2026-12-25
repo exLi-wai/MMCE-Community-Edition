@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.search.ItemSlotDomain;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
@@ -46,7 +46,7 @@ final class RecipeItemOutputLimit {
     private Iterator<Map.Entry<ItemResourceKey, Demand>> entries;
     private Map.Entry<ItemResourceKey, Demand> current;
     private Iterator<Map.Entry<ItemSlotDomain, BigInteger>> domains;
-    private int portIndex;
+    private int hatchIndex;
     private int slotIndex;
     private BigInteger capacity;
     private int maximum = Integer.MAX_VALUE;
@@ -122,26 +122,26 @@ final class RecipeItemOutputLimit {
     }
 
     private void captureSlot() {
-        if (portIndex == source.ports().size()) {
+        if (hatchIndex == source.hatches().size()) {
             entries = demands.entrySet().iterator();
             phase = Phase.NEXT_KEY;
             return;
         }
-        var port = source.ports().get(portIndex);
-        if (port.kind() != PortKind.ITEM_OUTPUT || slotIndex == port.itemSlotCount()) {
-            portIndex++;
+        var hatch = source.hatches().get(hatchIndex);
+        if (hatch.kind() != HatchKind.ITEM_OUTPUT || slotIndex == hatch.itemSlotCount()) {
+            hatchIndex++;
             slotIndex = 0;
             return;
         }
         int slot = slotIndex++;
-        long amount = port.itemAmount(slot);
-        var domain = new ItemSlotDomain(port.slotLimits().get(slot), port.selector(), port.bulkItems());
+        long amount = hatch.itemAmount(slot);
+        var domain = new ItemSlotDomain(hatch.slotLimits().get(slot), hatch.selector(), hatch.bulkItems());
         if (amount == 0) {
-            emptyDomains.computeIfAbsent(port.selector(), ignored -> new HashMap<>())
+            emptyDomains.computeIfAbsent(hatch.selector(), ignored -> new HashMap<>())
                     .merge(domain, BigInteger.ONE, BigInteger::add);
             return;
         }
-        var key = port.itemKey(slot);
+        var key = hatch.itemKey(slot);
         if (demands.containsKey(key)) {
             long available = Math.max(0L, (long) domain.capacityFor(key) - amount);
             occupiedCapacity.merge(key, BigInteger.valueOf(available), BigInteger::add);

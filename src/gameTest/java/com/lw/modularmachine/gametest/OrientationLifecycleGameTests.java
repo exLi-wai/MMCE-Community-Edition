@@ -4,7 +4,7 @@ import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -91,7 +91,7 @@ public final class OrientationLifecycleGameTests {
             { 1, -1, 0 }, { 1, -1, 0 }, { 0, -1, 1 }, { -1, -1, 0 }, { 0, -1, -1 }, { 1, 1, 0 }, { 0, 1, -1 }, { -1, 1, 0 }, { 0, 1, 1 } };
 
     @GameTest(template = "empty16", timeoutTicks = 100)
-    public static void all_24_world_generations_match_literal_ports_and_transfer_exactly_once(GameTestHelper helper) {
+    public static void all_24_world_generations_match_literal_hatches_and_transfer_exactly_once(GameTestHelper helper) {
         BlockPos origin = helper.absolutePos(new BlockPos(7, 5, 7));
         StructureService.Registration previous = null;
         for (int index = 0; index < 24; index++) {
@@ -109,8 +109,8 @@ public final class OrientationLifecycleGameTests {
             helper.assertTrue(
                     controller.fullScan().state() == VerificationState.CONFIRMED,
                     "Full scan disagrees at " + orientation);
-            var source = port(helper, offset(origin, INPUT[index]));
-            var target = port(helper, offset(origin, OUTPUT[index]));
+            var source = hatch(helper, offset(origin, INPUT[index]));
+            var target = hatch(helper, offset(origin, OUTPUT[index]));
             helper.assertTrue(source.resources().energy().receiveEnergy(128, false) == 128, "Input refused seed energy");
             controller.serverTick();
             helper.assertTrue(
@@ -128,8 +128,8 @@ public final class OrientationLifecycleGameTests {
         var controller = build(helper, origin, MachineOrientation.IDENTITY);
         confirm(helper, controller);
         var old = controller.registration();
-        var source = port(helper, origin.offset(-1, 0, 1));
-        var target = port(helper, origin.offset(1, 0, 1));
+        var source = hatch(helper, origin.offset(-1, 0, 1));
+        var target = hatch(helper, origin.offset(1, 0, 1));
         source.resources().energy().receiveEnergy(128, false);
         helper.assertTrue(
                 StructureService
@@ -185,8 +185,8 @@ public final class OrientationLifecycleGameTests {
         var controller = build(helper, origin, MachineOrientation.IDENTITY);
         confirm(helper, controller);
         var old = controller.registration();
-        var source = port(helper, origin.offset(-1, 0, 1));
-        var target = port(helper, origin.offset(1, 0, 1));
+        var source = hatch(helper, origin.offset(-1, 0, 1));
+        var target = hatch(helper, origin.offset(1, 0, 1));
         source.resources().energy().receiveEnergy(128, false);
         var chunk = helper.getLevel().getChunkAt(origin);
         var section = chunk.getSection(chunk.getSectionIndex(origin.getY()));
@@ -312,9 +312,9 @@ public final class OrientationLifecycleGameTests {
         BlockPos in = literal(origin, -1, 0, 1, orientation), out = literal(origin, 1, 0, 1, orientation),
                 callback = literal(origin, 0, 1, 1, orientation);
         helper.getLevel()
-                .setBlockAndUpdate(in, MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
+                .setBlockAndUpdate(in, MachineRegistries.HATCHES.get("energy_input_hatch_normal").get().defaultBlockState());
         helper.getLevel()
-                .setBlockAndUpdate(out, MachineRegistries.PORTS.get("energy_output_hatch_normal").get().defaultBlockState());
+                .setBlockAndUpdate(out, MachineRegistries.HATCHES.get("energy_output_hatch_normal").get().defaultBlockState());
         helper.getLevel().setBlockAndUpdate(
                 callback,
                 TestPredicateBlock.INSTANCE.defaultBlockState()
@@ -323,8 +323,8 @@ public final class OrientationLifecycleGameTests {
         controller.bindMachine(id("test_reentrant_machine"));
         confirm(helper, controller);
         var ticket = controller.registration();
-        var source = port(helper, in);
-        var target = port(helper, out);
+        var source = hatch(helper, in);
+        var target = hatch(helper, out);
         source.resources().energy().receiveEnergy(128, false);
         var invoked = new AtomicBoolean();
         TestPredicateBlock.CALLBACK.set(() -> {
@@ -384,10 +384,10 @@ public final class OrientationLifecycleGameTests {
                 MachineControllerBlock.withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), orientation));
         helper.getLevel().setBlockAndUpdate(
                 literal(origin, -1, 0, 1, orientation),
-                MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("energy_input_hatch_normal").get().defaultBlockState());
         helper.getLevel().setBlockAndUpdate(
                 literal(origin, 1, 0, 1, orientation),
-                MachineRegistries.PORTS.get("energy_output_hatch_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("energy_output_hatch_normal").get().defaultBlockState());
         int[] right = right(orientation);
         Direction.Axis axis = right[0] != 0 ? Direction.Axis.X : right[1] != 0 ? Direction.Axis.Y : Direction.Axis.Z;
         helper.getLevel().setBlockAndUpdate(
@@ -414,8 +414,8 @@ public final class OrientationLifecycleGameTests {
         helper.assertTrue(controller.canCommitProduction(), "Did not confirm: " + controller.statusMessage().getString());
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper helper, BlockPos position) {
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(position);
+    private static MachineHatchBlockEntity hatch(GameTestHelper helper, BlockPos position) {
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(position);
     }
 
     private static BlockPos offset(BlockPos origin, int[] p) {

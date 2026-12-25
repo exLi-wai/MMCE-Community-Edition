@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRecipeData;
 import com.lw.modularmachine.api.recipe.resource.environment.EnvironmentRequirement;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.EnvironmentRunFixtures;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
@@ -221,16 +221,16 @@ public final class EnvironmentPlanningGameTests {
         }
         level.setBlockAndUpdate(
                 origin.offset(0, 1, 0),
-                MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("energy_input_hatch_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(-1, 1, 0),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(1, 1, 0),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         var owner = (MachineControllerBlockEntity) level.getBlockEntity(origin);
         owner.bindMachine(MACHINE);
-        var energy = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(0, 1, 0));
+        var energy = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(0, 1, 0));
         helper.assertTrue(
                 energy.resources().energy().receiveEnergy(123, false) == 123,
                 "Could not seed the unrelated real FE buffer");
@@ -242,7 +242,7 @@ public final class EnvironmentPlanningGameTests {
             StructureService.advance(helper.getLevel(), 1024, 128, 50_000_000L);
             var ticket = RecipeExecutionTicket.capture(fixture.owner());
             if (ticket.isPresent()) {
-                var source = ticket.orElseThrow().forRecipePorts(Set.of());
+                var source = ticket.orElseThrow().forRecipeHatches(Set.of());
                 helper.assertTrue(
                         source.componentPositions(MachineRegistries.ENVIRONMENT_HATCH.get()).size() == 65,
                         "The installed fixture did not expose all 65 real environment hatches");
@@ -287,7 +287,7 @@ public final class EnvironmentPlanningGameTests {
                 "Read-only environment planning or proof resolution changed unrelated real resources");
     }
 
-    private record Fixture(MachineControllerBlockEntity owner, List<BlockPos> hatches, MachinePortBlockEntity energy) {}
+    private record Fixture(MachineControllerBlockEntity owner, List<BlockPos> hatches, MachineHatchBlockEntity energy) {}
 
     private record Section(LevelChunkSection section, PalettedContainerRO<Holder<Biome>> original) {
 

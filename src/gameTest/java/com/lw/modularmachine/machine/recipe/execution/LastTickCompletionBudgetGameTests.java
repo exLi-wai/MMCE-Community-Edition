@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
@@ -53,7 +53,7 @@ public final class LastTickCompletionBudgetGameTests {
     private static final int RESERVE_FE = 17;
     private static final int MAX_POLLS = 80;
     private static final int[][] OFFSETS = { { -1, 0, 1 }, { 1, 0, 1 }, { 0, 1, 1 }, { 0, -1, 1 }, { -1, 1, 1 }, { 1, -1, 1 } };
-    private static final String[] PORTS = { "item_input_bus_normal", "item_output_bus_normal", "fluid_input_hatch_normal",
+    private static final String[] HATCHES = { "item_input_bus_normal", "item_output_bus_normal", "fluid_input_hatch_normal",
             "fluid_output_hatch_normal", "energy_input_hatch_reinforced", "energy_output_hatch_normal" };
 
     private LastTickCompletionBudgetGameTests() {}
@@ -94,7 +94,7 @@ public final class LastTickCompletionBudgetGameTests {
                                         recipe,
                                         ticket.definitionEpoch(),
                                         helper.getLevel().registryAccess(),
-                                        ticket.ports(),
+                                        ticket.hatches(),
                                         tick,
                                         UpgradeSnapshot.identity(0),
                                         InputGroup.SHARED,
@@ -285,12 +285,12 @@ public final class LastTickCompletionBudgetGameTests {
                         MachineOrientation.IDENTITY) :
                         MachineControllerBlock
                                 .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
-        var ports = new ArrayList<MachinePortBlockEntity>();
-        for (int index = 0; index < PORTS.length; index++) {
+        var hatches = new ArrayList<MachineHatchBlockEntity>();
+        for (int index = 0; index < HATCHES.length; index++) {
             var offset = OFFSETS[index];
             var position = origin.offset(offset[0], offset[1], offset[2]);
-            level.setBlockAndUpdate(position, MachineRegistries.PORTS.get(PORTS[index]).get().defaultBlockState());
-            ports.add((MachinePortBlockEntity) level.getBlockEntity(position));
+            level.setBlockAndUpdate(position, MachineRegistries.HATCHES.get(HATCHES[index]).get().defaultBlockState());
+            hatches.add((MachineHatchBlockEntity) level.getBlockEntity(position));
         }
         var owner = (StructureService.StructureSubject) level.getBlockEntity(origin);
         if (owner instanceof FactoryControllerBlockEntity controller) {
@@ -302,7 +302,7 @@ public final class LastTickCompletionBudgetGameTests {
             StructureService.advance(level, 1024, 128, 50_000_000L);
         }
         helper.assertTrue(ready(owner), "The final-tick fixture could not confirm its six typed ports");
-        return new Fixture(owner, ports.get(1), ports.get(3), ports.get(4));
+        return new Fixture(owner, hatches.get(1), hatches.get(3), hatches.get(4));
     }
 
     private static boolean ready(StructureService.StructureSubject owner) {
@@ -312,7 +312,7 @@ public final class LastTickCompletionBudgetGameTests {
 
     private record Fixture(
                            StructureService.StructureSubject owner,
-                           MachinePortBlockEntity items,
-                           MachinePortBlockEntity fluid,
-                           MachinePortBlockEntity energy) {}
+                           MachineHatchBlockEntity items,
+                           MachineHatchBlockEntity fluid,
+                           MachineHatchBlockEntity energy) {}
 }

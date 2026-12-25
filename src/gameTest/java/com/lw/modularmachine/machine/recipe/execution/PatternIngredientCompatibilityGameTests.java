@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternRecipeDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
@@ -378,7 +378,7 @@ public final class PatternIngredientCompatibilityGameTests {
     }
 
     private static PatternResourceKey key(GameTestHelper helper, ItemStack stack) {
-        return PatternResourceKey.capture(new NetworkPortResource.Item(stack), helper.getLevel().registryAccess());
+        return PatternResourceKey.capture(new NetworkHatchResource.Item(stack), helper.getLevel().registryAccess());
     }
 
     private static PatternRecipeDefinition pattern(GameTestHelper helper, Map<PatternResourceKey, Long> inputs, Map<PatternResourceKey, Long> outputs) {

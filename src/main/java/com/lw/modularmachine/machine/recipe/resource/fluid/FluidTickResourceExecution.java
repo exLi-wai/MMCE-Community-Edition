@@ -7,7 +7,7 @@ import com.lw.modularmachine.machine.recipe.execution.PatternInputTransaction;
 import com.lw.modularmachine.machine.recipe.execution.RecipeCommitGuard;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeFluidLeases;
-import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
+import com.lw.modularmachine.machine.recipe.execution.RecipeHatchSnapshot;
 import com.lw.modularmachine.machine.recipe.execution.TickOutputWork;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
@@ -32,7 +32,7 @@ import static com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecut
  */
 public final class FluidTickResourceExecution {
 
-    record Change(RecipePortSnapshot port, FluidStack amount, RecipeModifier.Io io) {}
+    record Change(RecipeHatchSnapshot hatch, FluidStack amount, RecipeModifier.Io io) {}
 
     private FluidTickResourceExecution() {}
 
@@ -109,7 +109,7 @@ public final class FluidTickResourceExecution {
         };
     }
 
-    static final class Batch implements PreparedRecipeResource.PortBatch {
+    static final class Batch implements PreparedRecipeResource.HatchBatch {
 
         private final List<RecipeExecutionTicket> proofs;
         private final RecipeExecutionTicket outputProof;
@@ -131,33 +131,33 @@ public final class FluidTickResourceExecution {
         @Override
         public void addPatterns(PatternInputTransaction patterns) {
             for (var change : changes) {
-                if (change.io() == RecipeModifier.Io.INPUT && change.port().patternInput()) {
-                    patterns.consumeFluid(change.port(), change.amount());
+                if (change.io() == RecipeModifier.Io.INPUT && change.hatch().patternInput()) {
+                    patterns.consumeFluid(change.hatch(), change.amount());
                 }
             }
         }
 
         @Override
-        public void reservePorts() {
+        public void reserveHatches() {
             var phase = transaction.phase();
             for (var change : changes) {
-                if (change.port().patternInput()) {
+                if (change.hatch().patternInput()) {
                     continue;
                 }
                 leases.computeIfAbsent(
-                        change.port().physicalIdentity(),
+                        change.hatch().physicalIdentity(),
                         ignored -> phase
-                                .enlist(RecipeFluidLeases.acquire(change.port()), ResourceStartLeases.FluidStartLease::resolve));
+                                .enlist(RecipeFluidLeases.acquire(change.hatch()), ResourceStartLeases.FluidStartLease::resolve));
             }
         }
 
         @Override
-        public void writePorts() {
+        public void writeHatches() {
             for (var change : changes) {
-                if (change.port().patternInput()) {
+                if (change.hatch().patternInput()) {
                     continue;
                 }
-                var lease = leases.get(change.port().physicalIdentity());
+                var lease = leases.get(change.hatch().physicalIdentity());
                 boolean accepted = change.io() == RecipeModifier.Io.OUTPUT ? lease.fillExact(change.amount()) : lease
                         .drainExact(change.amount());
                 if (!accepted) {

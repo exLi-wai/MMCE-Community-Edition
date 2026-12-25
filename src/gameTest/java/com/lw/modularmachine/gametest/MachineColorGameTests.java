@@ -4,7 +4,7 @@ import com.lw.modularmachine.api.component.BlockEntityVisualState;
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.ParallelControllerBlockEntity;
@@ -29,34 +29,34 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class MachineColorGameTests {
 
     @GameTest(template = "empty16", batch = "machine_color", timeoutTicks = 80)
-    public static void port_persists_first_explicit_default_color_and_ignores_reassignment(GameTestHelper helper) {
+    public static void hatch_persists_first_explicit_default_color_and_ignores_reassignment(GameTestHelper helper) {
         var level = helper.getLevel();
         var pos = helper.absolutePos(new BlockPos(7, 5, 7));
-        var state = MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState();
+        var state = MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState();
         level.setBlockAndUpdate(pos, state);
         level.setBlockAndUpdate(pos.east(), state);
-        var port = (MachinePortBlockEntity) level.getBlockEntity(pos);
-        var neighbor = (MachinePortBlockEntity) level.getBlockEntity(pos.east());
+        var hatch = (MachineHatchBlockEntity) level.getBlockEntity(pos);
+        var neighbor = (MachineHatchBlockEntity) level.getBlockEntity(pos.east());
         var registries = level.registryAccess();
-        int defaultColor = port.machineColor();
+        int defaultColor = hatch.machineColor();
         helper
-                .assertFalse(port.machineTint() instanceof BlockEntityVisualState, "Public tint exposes snapshot restoration");
-        helper.assertFalse(port.machineColorAssigned(), "New port color already explicit");
+                .assertFalse(hatch.machineTint() instanceof BlockEntityVisualState, "Public tint exposes snapshot restoration");
+        helper.assertFalse(hatch.machineColorAssigned(), "New port color already explicit");
         helper.assertFalse(
-                port.saveWithFullMetadata(registries).contains(MachineColorable.COLOR_TAG),
+                hatch.saveWithFullMetadata(registries).contains(MachineColorable.COLOR_TAG),
                 "New port saved a color");
         var chunk = level.getChunkAt(pos);
         try {
             chunk.setUnsaved(false);
-            port.setMachineColor(defaultColor | 0xFF000000);
+            hatch.setMachineColor(defaultColor | 0xFF000000);
             helper.assertTrue(
-                    chunk.isUnsaved() && port.machineColorAssigned(),
+                    chunk.isUnsaved() && hatch.machineColorAssigned(),
                     "First default-color assignment did not mark the port changed");
-            var saved = port.saveWithFullMetadata(registries);
+            var saved = hatch.saveWithFullMetadata(registries);
             helper.assertTrue(
                     saved.contains(MachineColorable.COLOR_TAG) && saved.getInt(MachineColorable.COLOR_TAG) == defaultColor,
                     "Explicit default color did not survive 24-bit normalization");
-            var restored = (MachinePortBlockEntity) BlockEntity.loadStatic(pos, state, saved, registries);
+            var restored = (MachineHatchBlockEntity) BlockEntity.loadStatic(pos, state, saved, registries);
             helper.assertTrue(
                     restored != null && restored.machineColorAssigned() && restored.machineColor() == defaultColor,
                     "Reload lost the explicit default color");
@@ -143,15 +143,15 @@ public final class MachineColorGameTests {
         var inputPos = origin.offset(-1, 0, 1);
         var outputPos = origin.offset(1, 0, 1);
         var parallelPos = origin.offset(0, 1, 1);
-        level.setBlockAndUpdate(inputPos, MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
-        level.setBlockAndUpdate(outputPos, MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+        level.setBlockAndUpdate(inputPos, MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
+        level.setBlockAndUpdate(outputPos, MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 parallelPos,
                 MachineRegistries.PARALLEL_CONTROLLERS.get("parallel_controller_" + tier.path()).get().defaultBlockState());
         var controller = (MachineControllerBlockEntity) level.getBlockEntity(origin);
         controller.bindMachine(ResourceLocation.fromNamespaceAndPath("mmcece", "test_parallel_color"));
-        var input = (MachinePortBlockEntity) level.getBlockEntity(inputPos);
-        var output = (MachinePortBlockEntity) level.getBlockEntity(outputPos);
+        var input = (MachineHatchBlockEntity) level.getBlockEntity(inputPos);
+        var output = (MachineHatchBlockEntity) level.getBlockEntity(outputPos);
         var parallel = (ParallelControllerBlockEntity) level.getBlockEntity(parallelPos);
         for (int round = 0; round < 2; round++) {
             input.setMachineColor(0xFFFFFF);
@@ -181,12 +181,12 @@ public final class MachineColorGameTests {
                         .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
         var inputPos = origin.offset(-1, 0, 1);
         var outputPos = origin.offset(1, 0, 1);
-        level.setBlockAndUpdate(inputPos, MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
-        level.setBlockAndUpdate(outputPos, MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+        level.setBlockAndUpdate(inputPos, MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
+        level.setBlockAndUpdate(outputPos, MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         var controller = (MachineControllerBlockEntity) level.getBlockEntity(origin);
         controller.bindMachine(ResourceLocation.fromNamespaceAndPath("mmcece", "test_recipe_lifecycle"));
-        var input = (MachinePortBlockEntity) level.getBlockEntity(inputPos);
-        var output = (MachinePortBlockEntity) level.getBlockEntity(outputPos);
+        var input = (MachineHatchBlockEntity) level.getBlockEntity(inputPos);
+        var output = (MachineHatchBlockEntity) level.getBlockEntity(outputPos);
 
         for (int attempt = 0; attempt < 200 && (!controller.canCommitProduction() || input.machineColor() != 0x38A6D2 || output.machineColor() != 0x38A6D2); attempt++) {
             StructureService.advance(level, 512, 1, 50_000_000L);
@@ -231,12 +231,12 @@ public final class MachineColorGameTests {
         for (String role : new String[] { "chemical_input_hatch_", "chemical_output_hatch_" }) {
             for (var tier : HatchTier.CHEMICALS) {
                 var position = origin.offset(index % 4, 0, index / 4);
-                var state = MachineRegistries.PORTS.get(role + tier.name()).get().defaultBlockState();
+                var state = MachineRegistries.HATCHES.get(role + tier.name()).get().defaultBlockState();
                 level.setBlockAndUpdate(position, state);
-                var port = (MachinePortBlockEntity) level.getBlockEntity(position);
-                port.setMachineColor(0x38A6D2);
+                var hatch = (MachineHatchBlockEntity) level.getBlockEntity(position);
+                hatch.setMachineColor(0x38A6D2);
                 helper.assertTrue(
-                        restoredColor(port, position, state, level),
+                        restoredColor(hatch, position, state, level),
                         "Chemical hatch lost saved/synced color: " + role + tier.name());
                 index++;
             }
@@ -260,14 +260,14 @@ public final class MachineColorGameTests {
         var outputPos = origin.offset(1, 0, 1);
         level.setBlockAndUpdate(
                 inputPos,
-                MachineRegistries.PORTS.get("chemical_input_hatch_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("chemical_input_hatch_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 outputPos,
-                MachineRegistries.PORTS.get("chemical_output_hatch_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("chemical_output_hatch_normal").get().defaultBlockState());
         var controller = (MachineControllerBlockEntity) level.getBlockEntity(origin);
         controller.bindMachine(ResourceLocation.fromNamespaceAndPath("mmcece", "test_chemical_color"));
-        var input = (MachinePortBlockEntity) level.getBlockEntity(inputPos);
-        var output = (MachinePortBlockEntity) level.getBlockEntity(outputPos);
+        var input = (MachineHatchBlockEntity) level.getBlockEntity(inputPos);
+        var output = (MachineHatchBlockEntity) level.getBlockEntity(outputPos);
         for (int round = 0; round < 2; round++) {
             input.setMachineColor(0xFFFFFF);
             output.setMachineColor(0xFFFFFF);

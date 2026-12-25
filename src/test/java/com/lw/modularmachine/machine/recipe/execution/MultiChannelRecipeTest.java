@@ -3,13 +3,13 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.blockentity.MMBaseBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
+import com.lw.modularmachine.machine.component.HatchBuilder;
+import com.lw.modularmachine.machine.component.HatchChannel;
+import com.lw.modularmachine.machine.component.HatchDefinition;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.HatchTier;
-import com.lw.modularmachine.machine.component.PortBuilder;
-import com.lw.modularmachine.machine.component.PortChannel;
-import com.lw.modularmachine.machine.component.PortDefinition;
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
-import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.machine.component.ResourceHatchComponent;
+import com.lw.modularmachine.machine.component.ResourceHatchHost;
 import com.lw.modularmachine.machine.factory.FactorySearchCoordinator;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
@@ -18,7 +18,7 @@ import com.lw.modularmachine.machine.recipe.search.ItemOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
-import com.lw.modularmachine.machine.structure.RecipePortStructure;
+import com.lw.modularmachine.machine.structure.RecipeHatchStructure;
 import com.lw.modularmachine.machine.structure.StructureChangeRouter;
 import com.lw.modularmachine.machine.structure.StructureService;
 
@@ -59,12 +59,12 @@ import static org.mockito.Mockito.*;
 @Isolated
 class MultiChannelRecipeTest {
 
-    private static final PortDefinition MIXED = PortBuilder.create("mixed")
-            .channel("items", PortKind.ITEM_INPUT, HatchTier.ITEMS.getFirst())
-            .channel("fluids", PortKind.FLUID_INPUT, HatchTier.FLUIDS.getFirst()).build();
-    private static final PortDefinition DUPLEX = PortBuilder.create("duplex")
-            .channel("items", PortKind.ITEM_INPUT, HatchTier.ITEMS.getFirst())
-            .channel("output", PortKind.ITEM_OUTPUT, HatchTier.ITEMS.getFirst()).build();
+    private static final HatchDefinition MIXED = HatchBuilder.create("mixed")
+            .channel("items", HatchKind.ITEM_INPUT, HatchTier.ITEMS.getFirst())
+            .channel("fluids", HatchKind.FLUID_INPUT, HatchTier.FLUIDS.getFirst()).build();
+    private static final HatchDefinition DUPLEX = HatchBuilder.create("duplex")
+            .channel("items", HatchKind.ITEM_INPUT, HatchTier.ITEMS.getFirst())
+            .channel("output", HatchKind.ITEM_OUTPUT, HatchTier.ITEMS.getFirst()).build();
     private static final ResourceLocation RECIPE = ResourceLocation.parse("mmcece:test_recipe");
     private static RegistryAccess.Frozen registries;
 
@@ -78,27 +78,27 @@ class MultiChannelRecipeTest {
         registries = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
     }
 
-    private static final class Host extends MMBaseBlockEntity implements ResourcePortHost {
+    private static final class Host extends MMBaseBlockEntity implements ResourceHatchHost {
 
-        private final List<PortChannel> channels = new ArrayList<>();
+        private final List<HatchChannel> channels = new ArrayList<>();
 
-        Host(PortDefinition definition, BlockPos position, ServerLevel server) {
+        Host(HatchDefinition definition, BlockPos position, ServerLevel server) {
             super(BlockEntityType.CHEST, position, Blocks.CHEST.defaultBlockState(), ClientSync.VISUAL);
             for (var spec : definition.channels()) {
-                var port = addComponent(new ResourcePortComponent(this, spec));
-                addComponent(port.storage());
-                channels.add(port);
+                var hatch = addComponent(new ResourceHatchComponent(this, spec));
+                addComponent(hatch.storage());
+                channels.add(hatch);
             }
             setLevel(server);
         }
 
         @Override
-        public ResourcePortComponent resources() {
+        public ResourceHatchComponent resources() {
             return channels.getFirst().resources();
         }
 
         @Override
-        public List<PortChannel> portChannels() {
+        public List<HatchChannel> hatchChannels() {
             return channels;
         }
     }
@@ -108,10 +108,10 @@ class MultiChannelRecipeTest {
     private FactoryControllerBlockEntity factory;
     private StructureService.Registration registration;
     private Host host;
-    private ResourcePortComponent items;
-    private ResourcePortComponent second;
+    private ResourceHatchComponent items;
+    private ResourceHatchComponent second;
 
-    private void install(PortDefinition definition) throws ReflectiveOperationException {
+    private void install(HatchDefinition definition) throws ReflectiveOperationException {
         level = mock(ServerLevel.class);
         var server = mock(MinecraftServer.class);
         when(level.getServer()).thenReturn(server);
@@ -119,7 +119,7 @@ class MultiChannelRecipeTest {
         when(server.registryAccess()).thenReturn(registries);
         when(level.registryAccess()).thenReturn(registries);
         factory = mock(FactoryControllerBlockEntity.class, RETURNS_DEEP_STUBS);
-        registration = RecipePortStructure.create(factory, definition, "");
+        registration = RecipeHatchStructure.create(factory, definition, "");
         when(factory.structureLevel()).thenReturn(level);
         when(factory.getLevel()).thenReturn(level);
         when(factory.structureRegistration()).thenReturn(registration);
@@ -153,7 +153,7 @@ class MultiChannelRecipeTest {
     }
 
     private PreparedRecipeStart prepare(RecipeExecutionTicket ticket, MachineRecipe recipe) {
-        return FrozenRecipeFactory.prepare(RECIPE, recipe, 1, registries, ticket.allPorts(), 1,
+        return FrozenRecipeFactory.prepare(RECIPE, recipe, 1, registries, ticket.allHatches(), 1,
                 UpgradeSnapshot.identity(0), ticket.inputGroup(), 1, Map.of(), null);
     }
 
@@ -180,7 +180,7 @@ class MultiChannelRecipeTest {
                 plan.close();
             }
             if (committed) {
-                assertFalse(inputs.publishPorts());
+                assertFalse(inputs.publishHatches());
             }
             return committed;
         }
@@ -198,16 +198,16 @@ class MultiChannelRecipeTest {
             var progress = planning.advance(ticket, 1000);
             assertEquals(StartupFluidAllocation.Status.READY, progress.status());
             var debit = progress.debits().getFirst();
-            assertSame(second, debit.port().resources());
+            assertSame(second, debit.hatch().resources());
             assertEquals(50, debit.amount().getAmount());
-            var failing = new StartupFluidAllocation.Debit(debit.port(), new FluidStack(Fluids.WATER, 101));
+            var failing = new StartupFluidAllocation.Debit(debit.hatch(), new FluidStack(Fluids.WATER, 101));
             assertFalse(pay(ticket, List.of(failing)));
             assertEquals(6, items.inventory().getStackInSlot(0).getCount());
             assertEquals(100, second.fluidTank().getFluidAmount());
             assertTrue(ticket.matchesLive());
             routing.verifyNoInteractions();
-            var notifications = new ArrayList<ResourcePortComponent>();
-            routing.when(() -> StructureChangeRouter.resourceChanged(eq(level), any(ResourcePortComponent.class))).thenAnswer(call -> {
+            var notifications = new ArrayList<ResourceHatchComponent>();
+            routing.when(() -> StructureChangeRouter.resourceChanged(eq(level), any(ResourceHatchComponent.class))).thenAnswer(call -> {
                 assertFalse(items.resourceTransactionInProgress());
                 assertFalse(second.resourceTransactionInProgress());
                 assertEquals(4, items.inventory().getStackInSlot(0).getCount());
@@ -225,8 +225,8 @@ class MultiChannelRecipeTest {
     void duplexItemImagesPaymentAndBlockedOutputRetryUseDifferentStores() throws Exception {
         install(DUPLEX);
         var ticket = capture();
-        var input = ticket.ports().getFirst();
-        var output = ticket.ports().getLast();
+        var input = ticket.hatches().getFirst();
+        var output = ticket.hatches().getLast();
         assertSame(input.identity(), output.identity());
         assertNotEquals(input.physicalIdentity(), output.physicalIdentity());
         assertNotEquals(input.detachedItemStorage(0), output.detachedItemStorage(0));
@@ -266,7 +266,7 @@ class MultiChannelRecipeTest {
         writes.publish();
         assertFalse(fresh.matchesLive());
         assertTrue(fresh.currentForCommit().isEmpty());
-        assertThrows(IllegalStateException.class, () -> second.items().acquire(fresh.ports().getLast().revision()));
+        assertThrows(IllegalStateException.class, () -> second.items().acquire(fresh.hatches().getLast().revision()));
         assertTrue(second.inventory().getStackInSlot(0).is(Items.DIAMOND));
         assertEquals(3, second.inventory().getStackInSlot(0).getCount());
         assertEquals(4, items.inventory().getStackInSlot(0).getCount());
@@ -274,22 +274,22 @@ class MultiChannelRecipeTest {
 
     @Test
     void twoItemInputsShareDemandOnlyInTheSelectedGroup() throws Exception {
-        install(PortBuilder.create("dual").channel("first", PortKind.ITEM_INPUT, HatchTier.ITEMS.getFirst())
-                .channel("second", PortKind.ITEM_INPUT, HatchTier.ITEMS.getFirst()).build());
+        install(HatchBuilder.create("dual").channel("first", HatchKind.ITEM_INPUT, HatchTier.ITEMS.getFirst())
+                .channel("second", HatchKind.ITEM_INPUT, HatchTier.ITEMS.getFirst()).build());
         items.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 1));
         second.inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 1));
         assertTrue(second.configuration().configureInputGroup(3, 0));
         var shared = capture();
-        assertEquals(List.of("line/feed/first"), shared.ports().stream().map(RecipePortSnapshot::logicalPartId).toList());
+        assertEquals(List.of("line/feed/first"), shared.hatches().stream().map(RecipeHatchSnapshot::logicalPartId).toList());
         PatternProductionService.discover(factory, level);
         var capture = shared.beginMissingFactoryInputs("main", mock(RecipeCatalog.class));
         assertNotNull(capture);
         capture.advance(100, Long.MAX_VALUE);
         var miss = capture.result();
         assertNotNull(miss);
-        assertFalse(miss.portChanged(second));
+        assertFalse(miss.hatchChanged(second));
         var grouped = shared.withInputGroup(3);
-        assertEquals(2, grouped.ports().size());
+        assertEquals(2, grouped.hatches().size());
         try (var held = second.items().acquire(second.resourceRevision())) {
             var transaction = new RecipeResourceTransaction();
             var inputs = new RecipeStartupInputs(transaction);
@@ -303,7 +303,7 @@ class MultiChannelRecipeTest {
         assertEquals(1, second.inventory().getStackInSlot(0).getCount());
         assertTrue(grouped.matchesLive());
         assertTrue(pay(grouped, List.of()));
-        assertTrue(miss.portChanged(second));
+        assertTrue(miss.hatchChanged(second));
         assertTrue(items.inventory().getStackInSlot(0).isEmpty());
         assertTrue(second.inventory().getStackInSlot(0).isEmpty());
     }
@@ -312,26 +312,26 @@ class MultiChannelRecipeTest {
     void replacingChannelOrHostAtEqualRevisionInvalidatesOldProofs() throws Exception {
         install(DUPLEX);
         var original = capture();
-        var replacement = new ResourcePortComponent(host, DUPLEX.channels().getLast());
+        var replacement = new ResourceHatchComponent(host, DUPLEX.channels().getLast());
         assertEquals(second.resourceRevision(), replacement.resourceRevision());
         host.channels.set(1, replacement);
         assertFalse(original.matchesLive());
         assertTrue(original.currentForCommit().isEmpty());
         var next = capture();
-        assertSame(replacement, next.ports().getLast().resources());
+        assertSame(replacement, next.hatches().getLast().resources());
         var otherHost = new Host(DUPLEX, host.getBlockPos(), level);
         when(level.getBlockEntity(host.getBlockPos())).thenReturn(otherHost);
         otherHost.resources().inventory().setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 6));
         assertFalse(next.matchesLive());
         assertTrue(next.currentForCommit().isEmpty());
-        assertSame(otherHost, capture().ports().getLast().identity());
+        assertSame(otherHost, capture().hatches().getLast().identity());
     }
 
     @Test
     void tickEnergyUsesEachChannelDespiteReversedLogicalOrder() throws Exception {
-        install(PortBuilder.create("powered").channel("items", PortKind.ITEM_INPUT, HatchTier.ITEMS.getFirst())
-                .channel("z_in", PortKind.ENERGY_INPUT, HatchTier.ENERGY.getFirst())
-                .channel("a_out", PortKind.ENERGY_OUTPUT, HatchTier.ENERGY.getFirst()).build());
+        install(HatchBuilder.create("powered").channel("items", HatchKind.ITEM_INPUT, HatchTier.ITEMS.getFirst())
+                .channel("z_in", HatchKind.ENERGY_INPUT, HatchTier.ENERGY.getFirst())
+                .channel("a_out", HatchKind.ENERGY_OUTPUT, HatchTier.ENERGY.getFirst()).build());
         var input = host.channels.get(1).resources();
         assertEquals(20, input.energy().receiveEnergy(20, false));
         var run = mock(FrozenRecipeRun.class, RETURNS_DEEP_STUBS);
@@ -345,7 +345,7 @@ class MultiChannelRecipeTest {
             assertFalse(result.pending());
             assertEquals(EnergyTickPlanning.InputStatus.READY, result.inputStatus());
             assertEquals(EnergyOutputTransactions.Status.READY, result.outputs().status());
-            assertSame(input, result.debits().getFirst().port().resources());
+            assertSame(input, result.debits().getFirst().hatch().resources());
             assertTrue(result.outputs().current(result.ticket()));
             var transaction = new RecipeResourceTransaction();
             var inputs = new RecipeTickResources.EnergyInputs(transaction.phase());
@@ -374,8 +374,8 @@ class MultiChannelRecipeTest {
     @Test
     void aliasesCannotDoubleCountOrAcquireOnePhysicalStoreTwice() throws Exception {
         install(DUPLEX);
-        var input = capture().ports().getFirst();
-        var alias = new RecipePortSnapshot("alias", host.getBlockPos(), items, level, "", 0, 1, null);
+        var input = capture().hatches().getFirst();
+        var alias = new RecipeHatchSnapshot("alias", host.getBlockPos(), items, level, "", 0, 1, null);
         assertEquals(input.physicalIdentity(), alias.physicalIdentity());
         assertEquals(input.detachedPhysicalIdentity(), alias.detachedPhysicalIdentity());
         assertThrows(IllegalArgumentException.class, () -> FrozenRecipeFactory.freeze(RECIPE, recipe(false, false), 1, registries, List.of(input, alias), 1));
@@ -397,7 +397,7 @@ class MultiChannelRecipeTest {
         missCapture.advance(100, Long.MAX_VALUE);
         var miss = missCapture.result();
         assertNotNull(miss);
-        assertFalse(miss.portChanged(second));
+        assertFalse(miss.hatchChanged(second));
         var threads = factory.threadConfiguration();
         when(threads.scheduler().channels().size()).thenReturn(1);
         var coordinator = new FactorySearchCoordinator(threads, mock(FactorySearchCoordinator.Host.class));
@@ -416,15 +416,15 @@ class MultiChannelRecipeTest {
         var wakes = new AtomicInteger();
         coordinator.onScheduleChanged(wakes::incrementAndGet);
         try (var router = mockStatic(StructureChangeRouter.class)) {
-            router.when(() -> StructureChangeRouter.resourceChanged(eq(level), any(ResourcePortComponent.class))).thenAnswer(call -> {
+            router.when(() -> StructureChangeRouter.resourceChanged(eq(level), any(ResourceHatchComponent.class))).thenAnswer(call -> {
                 coordinator.wakeRetries(call.getArgument(1));
                 return null;
             });
             assertEquals(50, second.fluids().fill(new FluidStack(Fluids.WATER, 50), FluidAction.EXECUTE));
             router.verify(() -> StructureChangeRouter.resourceChanged(level, second));
         }
-        assertFalse(miss.portChanged(items));
-        assertTrue(miss.portChanged(second));
+        assertFalse(miss.hatchChanged(items));
+        assertTrue(miss.hatchChanged(second));
         assertTrue(waiting.isEmpty());
         assertEquals(1L, coordinator.nextSearchTick(1));
         assertEquals(1, wakes.get());
@@ -440,16 +440,16 @@ class MultiChannelRecipeTest {
         assertEquals(5, tag.getInt("schema"));
         assertEquals(2, tag.getList("ports", Tag.TAG_COMPOUND).size());
         var restored = FrozenRecipeRun.read(tag, registries);
-        assertEquals(Map.of("line/feed/items", PortKind.ITEM_INPUT, "line/feed/fluids", PortKind.FLUID_INPUT), restored.logicalPorts());
+        assertEquals(Map.of("line/feed/items", HatchKind.ITEM_INPUT, "line/feed/fluids", HatchKind.FLUID_INPUT), restored.logicalHatches());
         assertTrue(restored.matchesBindings(registration));
         assertTrue(restored.matchesBindings(registration.pattern));
         assertTrue(restored.matchesBindings(registration.pattern.definition));
         assertTrue(restored.matchesInputGroups(ticket));
-        var changed = PortBuilder.create("changed").channel("items", PortKind.ITEM_INPUT, HatchTier.ITEMS.getFirst())
-                .channel("fluids", PortKind.FLUID_OUTPUT, HatchTier.FLUIDS.getFirst()).build();
-        assertFalse(restored.matchesBindings(RecipePortStructure.create(factory, changed, "")));
-        assertFalse(restored.matchesBindings(RecipePortStructure.create(factory, DUPLEX, "")));
-        assertFalse(restored.matchesBindings(RecipePortStructure.create(factory, MIXED, "other")));
+        var changed = HatchBuilder.create("changed").channel("items", HatchKind.ITEM_INPUT, HatchTier.ITEMS.getFirst())
+                .channel("fluids", HatchKind.FLUID_OUTPUT, HatchTier.FLUIDS.getFirst()).build();
+        assertFalse(restored.matchesBindings(RecipeHatchStructure.create(factory, changed, "")));
+        assertFalse(restored.matchesBindings(RecipeHatchStructure.create(factory, DUPLEX, "")));
+        assertFalse(restored.matchesBindings(RecipeHatchStructure.create(factory, MIXED, "other")));
         assertTrue(second.configuration().configureInputGroup(8, 1));
         assertFalse(ticket.matchesLive());
         assertFalse(restored.matchesInputGroups(capture().withInputGroup(8)));
@@ -460,13 +460,13 @@ class MultiChannelRecipeTest {
         install(MIXED);
         var run = FrozenRecipeRun.read(prepare(capture(), recipe(true, false)).run().save(), registries);
         assertTrue(run.matchesBindings(registration));
-        assertThrows(IllegalArgumentException.class, () -> new RecipePortSnapshot("line/feed", host.getBlockPos(), host, level, "", 0, 1, null));
+        assertThrows(IllegalArgumentException.class, () -> new RecipeHatchSnapshot("line/feed", host.getBlockPos(), host, level, "", 0, 1, null));
         host.channels.removeLast();
         assertFalse(run.matchesBindings(registration));
         assertTrue(RecipeExecutionTicket.capture(factory).isEmpty());
-        var wrong = PortBuilder.create("wrong").channel("items", PortKind.ITEM_INPUT, HatchTier.ITEMS.getFirst())
-                .channel("fluids", PortKind.FLUID_OUTPUT, HatchTier.FLUIDS.getFirst()).build();
-        host.channels.add(new ResourcePortComponent(host, wrong.channels().getLast()));
+        var wrong = HatchBuilder.create("wrong").channel("items", HatchKind.ITEM_INPUT, HatchTier.ITEMS.getFirst())
+                .channel("fluids", HatchKind.FLUID_OUTPUT, HatchTier.FLUIDS.getFirst()).build();
+        host.channels.add(new ResourceHatchComponent(host, wrong.channels().getLast()));
         assertFalse(run.matchesBindings(registration));
         host.channels.set(1, second);
         assertTrue(run.matchesBindings(registration));
@@ -475,7 +475,7 @@ class MultiChannelRecipeTest {
 
     @Test
     void singleRunKeepsLiteralPartIdAndOriginalNbtFields() throws Exception {
-        install(PortDefinition.single("single", PortKind.ITEM_INPUT, HatchTier.ITEMS.getFirst()));
+        install(HatchDefinition.single("single", HatchKind.ITEM_INPUT, HatchTier.ITEMS.getFirst()));
         var tag = prepare(capture(), recipe(false, false)).run().save();
         var entry = tag.getList("ports", Tag.TAG_COMPOUND).getCompound(0);
         assertEquals(Set.of("id", "kind", "input_group"), entry.getAllKeys());

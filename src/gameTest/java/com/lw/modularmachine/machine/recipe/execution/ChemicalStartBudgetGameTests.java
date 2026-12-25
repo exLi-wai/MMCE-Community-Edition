@@ -5,11 +5,11 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
@@ -40,7 +40,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setChemical;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setChemical;
 
 /**
  * Real Chemical admission, frozen startup continuation and ordinary startup
@@ -227,7 +227,7 @@ public final class ChemicalStartBudgetGameTests {
                         recipe,
                         ticket.definitionEpoch(),
                         helper.getLevel().registryAccess(),
-                        ticket.ports(),
+                        ticket.hatches(),
                         helper.getLevel().getGameTime(),
                         UpgradeSnapshot.identity(0),
                         InputGroup.SHARED,
@@ -450,7 +450,7 @@ public final class ChemicalStartBudgetGameTests {
                 recipe,
                 ticket.definitionEpoch(),
                 helper.getLevel().registryAccess(),
-                ticket.ports(),
+                ticket.hatches(),
                 helper.getLevel().getGameTime(),
                 UpgradeSnapshot.identity(0),
                 InputGroup.SHARED,
@@ -467,14 +467,14 @@ public final class ChemicalStartBudgetGameTests {
     }
 
     private static void assertBalances(GameTestHelper helper, Fixture fixture, long feed) {
-        for (var port : fixture.feeds()) {
-            var stack = port.resources().chemicalTank().getStack();
+        for (var hatch : fixture.feeds()) {
+            var stack = hatch.resources().chemicalTank().getStack();
             helper.assertTrue(
                     stack.isEmpty() || stack.chemical().equals(HYDROGEN),
                     "Chemical startup changed a selected input's exact resource identity");
         }
         helper.assertTrue(
-                fixture.feeds().stream().mapToLong(port -> port.resources().chemicalTank().getAmount()).sum() == feed,
+                fixture.feeds().stream().mapToLong(hatch -> hatch.resources().chemicalTank().getAmount()).sum() == feed,
                 "Chemical preparation paid partially, lost stock, or repeated its sampled debit");
         helper.assertTrue(
                 fixture.other().resources().chemicalTank().getStack().equals(new ChemicalStackData(HYDROGEN, 9)),
@@ -496,13 +496,13 @@ public final class ChemicalStartBudgetGameTests {
         helper.assertTrue(refused, "A resolved Chemical paid-start participant acquired twice");
     }
 
-    private static MachinePortBlockEntity lastFeed(GameTestHelper helper, MachineControllerBlockEntity owner) {
-        var ports = RecipeExecutionTicket.captureChemicalInputs(owner).orElseThrow().ports().stream()
-                .filter(port -> port.kind() == PortKind.CHEMICAL_INPUT).toList();
-        helper.assertTrue(ports.size() == 65, "The actual Chemical capture did not contain all 65 input hatches");
-        var selected = ports.stream().filter(port -> port.selector().equals("feed")).toList().getLast();
+    private static MachineHatchBlockEntity lastFeed(GameTestHelper helper, MachineControllerBlockEntity owner) {
+        var hatches = RecipeExecutionTicket.captureChemicalInputs(owner).orElseThrow().hatches().stream()
+                .filter(hatch -> hatch.kind() == HatchKind.CHEMICAL_INPUT).toList();
+        helper.assertTrue(hatches.size() == 65, "The actual Chemical capture did not contain all 65 input hatches");
+        var selected = hatches.stream().filter(hatch -> hatch.selector().equals("feed")).toList().getLast();
 
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(selected.position());
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(selected.position());
     }
 
     private static Fixture build(GameTestHelper helper) {
@@ -517,22 +517,22 @@ public final class ChemicalStartBudgetGameTests {
                         .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
         level.setBlockAndUpdate(
                 origin.offset(-1, 0, 0),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(1, 0, 0),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
-        var feeds = new ArrayList<MachinePortBlockEntity>();
-        MachinePortBlockEntity other = null;
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
+        var feeds = new ArrayList<MachineHatchBlockEntity>();
+        MachineHatchBlockEntity other = null;
         for (int index = 0; index < 65; index++) {
             var position = origin.offset(index % 11 - 5, 0, index / 11 + 2);
             level.setBlockAndUpdate(
                     position,
-                    MachineRegistries.PORTS.get("chemical_input_hatch_normal").get().defaultBlockState());
-            var port = (MachinePortBlockEntity) level.getBlockEntity(position);
+                    MachineRegistries.HATCHES.get("chemical_input_hatch_normal").get().defaultBlockState());
+            var hatch = (MachineHatchBlockEntity) level.getBlockEntity(position);
             if (index < 64) {
-                feeds.add(port);
+                feeds.add(hatch);
             } else {
-                other = port;
+                other = hatch;
             }
         }
         var owner = (MachineControllerBlockEntity) level.getBlockEntity(origin);
@@ -541,8 +541,8 @@ public final class ChemicalStartBudgetGameTests {
 
         return new Fixture(
                 owner,
-                (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 0)),
-                (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 0)),
+                (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 0)),
+                (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(1, 0, 0)),
                 List.copyOf(feeds),
                 other);
     }
@@ -564,8 +564,8 @@ public final class ChemicalStartBudgetGameTests {
 
     private record Fixture(
                            MachineControllerBlockEntity owner,
-                           MachinePortBlockEntity itemsIn,
-                           MachinePortBlockEntity itemsOut,
-                           List<MachinePortBlockEntity> feeds,
-                           MachinePortBlockEntity other) {}
+                           MachineHatchBlockEntity itemsIn,
+                           MachineHatchBlockEntity itemsOut,
+                           List<MachineHatchBlockEntity> feeds,
+                           MachineHatchBlockEntity other) {}
 }

@@ -1,9 +1,9 @@
 package com.lw.modularmachine.machine.recipe.resource.fluid;
 
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
+import com.lw.modularmachine.machine.recipe.execution.RecipeHatchSnapshot;
 import com.lw.modularmachine.machine.recipe.execution.SampledTickPlan;
 import com.lw.modularmachine.machine.recipe.execution.TickInputAllocation;
 import com.lw.modularmachine.machine.recipe.execution.TickRowSampling;
@@ -32,9 +32,9 @@ import java.util.Set;
 final class FluidTickPlanning extends SampledTickPlan<Run<FluidRecipeData>> {
 
     private enum Phase {
-        OUTPUT_PORTS,
+        OUTPUT_HATCHES,
         RUN,
-        INPUT_PORTS,
+        INPUT_HATCHES,
         INPUT_ROW,
         INPUT_EMIT,
         OUTPUT_ROW,
@@ -72,9 +72,9 @@ final class FluidTickPlanning extends SampledTickPlan<Run<FluidRecipeData>> {
     private FluidResourceKey rowKey;
     private String rowSelector;
     private int rowAmount;
-    private Phase phase = Phase.OUTPUT_PORTS;
+    private Phase phase = Phase.OUTPUT_HATCHES;
     private int runIndex;
-    private int portIndex;
+    private int hatchIndex;
     private int rowIndex;
 
     FluidTickPlanning(RecipeExecutionTicket ticket, List<Run<FluidRecipeData>> runs) {
@@ -107,9 +107,9 @@ final class FluidTickPlanning extends SampledTickPlan<Run<FluidRecipeData>> {
     @Override
     protected void captureStep() {
         switch (phase) {
-            case OUTPUT_PORTS -> captureOutputPort();
+            case OUTPUT_HATCHES -> captureOutputHatch();
             case RUN -> beginRun();
-            case INPUT_PORTS -> captureInputPort();
+            case INPUT_HATCHES -> captureInputHatch();
             case INPUT_ROW -> beginInputRow();
             case INPUT_EMIT -> emitInput();
             case OUTPUT_ROW -> beginOutputRow();
@@ -119,40 +119,40 @@ final class FluidTickPlanning extends SampledTickPlan<Run<FluidRecipeData>> {
         }
     }
 
-    private Tank tank(RecipePortSnapshot port) {
-        var fluid = port.fluid();
+    private Tank tank(RecipeHatchSnapshot hatch) {
+        var fluid = hatch.fluid();
         return new Tank(
-                port.detachedPhysicalIdentity(),
-                port.partId(),
-                port.revision(),
-                port.selector(),
+                hatch.detachedPhysicalIdentity(),
+                hatch.partId(),
+                hatch.revision(),
+                hatch.selector(),
                 fluid.isEmpty() ? null : new FluidResourceKey(fluid, registries),
-                port.fluidAmount(),
-                port.capacity());
+                hatch.fluidAmount(),
+                hatch.capacity());
     }
 
-    private TickInputAllocation.Supply<FluidResourceKey> supply(RecipePortSnapshot port) {
-        var fluid = port.fluid();
+    private TickInputAllocation.Supply<FluidResourceKey> supply(RecipeHatchSnapshot hatch) {
+        var fluid = hatch.fluid();
         return new TickInputAllocation.Supply<>(
-                port.detachedPhysicalIdentity(),
-                port.partId(),
-                port.revision(),
-                port.inputGroup(),
-                port.selector(),
+                hatch.detachedPhysicalIdentity(),
+                hatch.partId(),
+                hatch.revision(),
+                hatch.inputGroup(),
+                hatch.selector(),
                 fluid.isEmpty() ? null : new FluidResourceKey(fluid, registries),
-                port.fluidAmount());
+                hatch.fluidAmount());
     }
 
-    private void captureOutputPort() {
-        if (portIndex == freshOutputs.ports().size()) {
-            portIndex = 0;
+    private void captureOutputHatch() {
+        if (hatchIndex == freshOutputs.hatches().size()) {
+            hatchIndex = 0;
             phase = Phase.RUN;
             return;
         }
-        var port = freshOutputs.ports().get(portIndex++);
-        if (port.kind() == PortKind.FLUID_OUTPUT) {
-            outputSelectors.add(port.selector());
-            tanks.add(tank(port));
+        var hatch = freshOutputs.hatches().get(hatchIndex++);
+        if (hatch.kind() == HatchKind.FLUID_OUTPUT) {
+            outputSelectors.add(hatch.selector());
+            tanks.add(tank(hatch));
         }
     }
 
@@ -168,24 +168,24 @@ final class FluidTickPlanning extends SampledTickPlan<Run<FluidRecipeData>> {
             return;
         }
         sources.add(new Source());
-        portIndex = rowIndex = 0;
-        phase = Phase.INPUT_PORTS;
+        hatchIndex = rowIndex = 0;
+        phase = Phase.INPUT_HATCHES;
     }
 
-    private void captureInputPort() {
+    private void captureInputHatch() {
         var source = sourceFor(runs.get(runIndex).run());
         if (source == null) {
             status = TickStatus.STALE;
             return;
         }
-        if (portIndex == source.ports().size()) {
+        if (hatchIndex == source.hatches().size()) {
             phase = Phase.INPUT_ROW;
             return;
         }
-        var port = source.ports().get(portIndex++);
-        if (port.kind() == PortKind.FLUID_INPUT) {
-            sources.getLast().selectors.add(port.selector());
-            sources.getLast().supplies.add(supply(port));
+        var hatch = source.hatches().get(hatchIndex++);
+        if (hatch.kind() == HatchKind.FLUID_INPUT) {
+            sources.getLast().selectors.add(hatch.selector());
+            sources.getLast().supplies.add(supply(hatch));
         }
     }
 
@@ -285,7 +285,7 @@ final class FluidTickPlanning extends SampledTickPlan<Run<FluidRecipeData>> {
     protected TickResult bindResult() {
         var ticket = freshInputs;
         var proofs = new ArrayList<RecipeExecutionTicket>();
-        var sourcePorts = new ArrayList<List<RecipePortSnapshot>>();
+        var sourceHatches = new ArrayList<List<RecipeHatchSnapshot>>();
         // The final same-tick authorization deliberately remains synchronous. No
         // captured failure or completed random draw is trusted against changed stock.
         for (int sourceIndex = 0; sourceIndex < sources.size(); sourceIndex++) {
@@ -294,24 +294,24 @@ final class FluidTickPlanning extends SampledTickPlan<Run<FluidRecipeData>> {
             if (!run.matchesInputGroups(ticket) || proof == null) {
                 return stale();
             }
-            var ports = proof.ports().stream().filter(port -> port.kind() == PortKind.FLUID_INPUT).toList();
+            var hatches = proof.hatches().stream().filter(hatch -> hatch.kind() == HatchKind.FLUID_INPUT).toList();
             var captured = sources.get(sourceIndex).supplies;
-            if (ports.size() != captured.size()) {
+            if (hatches.size() != captured.size()) {
                 return stale();
             }
-            for (int port = 0; port < ports.size(); port++) {
-                if (!supply(ports.get(port)).equals(captured.get(port))) {
+            for (int hatch = 0; hatch < hatches.size(); hatch++) {
+                if (!supply(hatches.get(hatch)).equals(captured.get(hatch))) {
                     return stale();
                 }
             }
             proofs.add(proof);
-            sourcePorts.add(ports);
+            sourceHatches.add(hatches);
         }
-        var outputPorts = new LinkedHashMap<String, RecipePortSnapshot>();
+        var outputHatches = new LinkedHashMap<String, RecipeHatchSnapshot>();
         int index = 0;
-        for (var port : ticket.ports()) {
-            if (port.kind() == PortKind.FLUID_OUTPUT) {
-                if (index == tanks.size() || !tank(port).equals(tanks.get(index++)) || outputPorts.putIfAbsent(port.partId(), port) != null) {
+        for (var hatch : ticket.hatches()) {
+            if (hatch.kind() == HatchKind.FLUID_OUTPUT) {
+                if (index == tanks.size() || !tank(hatch).equals(tanks.get(index++)) || outputHatches.putIfAbsent(hatch.partId(), hatch) != null) {
                     return stale();
                 }
             }
@@ -325,21 +325,21 @@ final class FluidTickPlanning extends SampledTickPlan<Run<FluidRecipeData>> {
         var changes = new ArrayList<FluidTickResourceExecution.Change>();
         if (inputs != null) {
             for (var debit : inputs.debits()) {
-                var port = sourcePorts.get(debit.source()).get(debit.port());
+                var hatch = sourceHatches.get(debit.source()).get(debit.hatch());
                 changes.add(
                         new FluidTickResourceExecution.Change(
-                                port,
-                                port.fluid().copyWithAmount(Math.toIntExact(debit.amount())),
+                                hatch,
+                                hatch.fluid().copyWithAmount(Math.toIntExact(debit.amount())),
                                 RecipeModifier.Io.INPUT));
             }
         }
         if (outputs != null) {
             for (var entry : outputs.additions().entrySet()) {
-                var port = outputPorts.get(entry.getKey());
-                if (port == null) {
+                var hatch = outputHatches.get(entry.getKey());
+                if (hatch == null) {
                     return stale();
                 }
-                changes.add(new FluidTickResourceExecution.Change(port, entry.getValue().stack(), RecipeModifier.Io.OUTPUT));
+                changes.add(new FluidTickResourceExecution.Change(hatch, entry.getValue().stack(), RecipeModifier.Io.OUTPUT));
             }
         }
         return TickResult.ready(new FluidTickResourceExecution.Batch(proofs, ticket, changes));

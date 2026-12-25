@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.component.PortResourceAccess;
+import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.component.HatchResourceAccess;
 import com.lw.modularmachine.machine.structure.StructureRoles;
 import com.lw.modularmachine.machine.structure.StructureService;
 
@@ -22,7 +22,7 @@ final class EnergyTickPlanning {
         NONE,
         READY,
         UNAVAILABLE,
-        MISSING_PORT,
+        MISSING_HATCH,
         INSUFFICIENT,
         STALE
     }
@@ -114,7 +114,7 @@ final class EnergyTickPlanning {
                 InputStatus.STALE);
     }
 
-    /** One selector's detached demand. Each visit inspects at most one port. */
+    /** One selector's detached demand. Each visit inspects at most one hatch. */
     static final class InputAllocation {
 
         private final String selector;
@@ -126,8 +126,8 @@ final class EnergyTickPlanning {
             remaining = amount;
         }
 
-        long take(PortKind kind, String label, long extractable) {
-            if (kind != PortKind.ENERGY_INPUT || !selector.equals(label)) {
+        long take(HatchKind kind, String label, long extractable) {
+            if (kind != HatchKind.ENERGY_INPUT || !selector.equals(label)) {
                 return 0;
             }
             found = true;
@@ -140,52 +140,52 @@ final class EnergyTickPlanning {
             if (remaining == 0) {
                 return InputStatus.READY;
             }
-            return found ? InputStatus.INSUFFICIENT : InputStatus.MISSING_PORT;
+            return found ? InputStatus.INSUFFICIENT : InputStatus.MISSING_HATCH;
         }
     }
 
-    private record PortImage(
-                             Object address,
-                             PortKind kind,
-                             String selector,
-                             long extractable,
-                             long receivable,
-                             long debit,
-                             long credit) {
+    private record HatchImage(
+                              Object address,
+                              HatchKind kind,
+                              String selector,
+                              long extractable,
+                              long receivable,
+                              long debit,
+                              long credit) {
 
-        private static PortImage capture(RecipePortSnapshot port) {
-            return new PortImage(
-                    port.detachedPhysicalIdentity(),
-                    port.kind(),
-                    port.selector(),
-                    port.energyExtractable(),
-                    port.energyReceivable(),
+        private static HatchImage capture(RecipeHatchSnapshot hatch) {
+            return new HatchImage(
+                    hatch.detachedPhysicalIdentity(),
+                    hatch.kind(),
+                    hatch.selector(),
+                    hatch.energyExtractable(),
+                    hatch.energyReceivable(),
                     0,
                     0);
         }
 
-        private boolean matches(RecipePortSnapshot port, boolean validateDebit) {
-            return address.equals(port.detachedPhysicalIdentity()) && kind == port.kind() && selector.equals(port.selector()) && (!validateDebit || debit <= port.energyExtractable()) && (credit == 0 || credit <= port.energyReceivable());
+        private boolean matches(RecipeHatchSnapshot hatch, boolean validateDebit) {
+            return address.equals(hatch.detachedPhysicalIdentity()) && kind == hatch.kind() && selector.equals(hatch.selector()) && (!validateDebit || debit <= hatch.energyExtractable()) && (credit == 0 || credit <= hatch.energyReceivable());
         }
 
-        private PortImage withDebit(long amount) {
-            return new PortImage(address, kind, selector, extractable, receivable, amount, credit);
+        private HatchImage withDebit(long amount) {
+            return new HatchImage(address, kind, selector, extractable, receivable, amount, credit);
         }
 
-        private PortImage withCredit(long amount) {
-            return new PortImage(address, kind, selector, extractable, receivable, debit, amount);
+        private HatchImage withCredit(long amount) {
+            return new HatchImage(address, kind, selector, extractable, receivable, debit, amount);
         }
     }
 
-    private record Allocation(int port, long amount) {}
+    private record Allocation(int hatch, long amount) {}
 
-    private static final class Planning implements TickOutputWork.Plan, RecipeTicketProof.PortImageFence {
+    private static final class Planning implements TickOutputWork.Plan, RecipeTicketProof.HatchImageFence {
 
         private enum Phase {
             RUNS,
             PART_SCAN,
             PART_SORT,
-            PORTS,
+            HATCHES,
             OUTPUTS,
             INPUTS,
             DONE
@@ -198,7 +198,7 @@ final class EnergyTickPlanning {
         private final List<String> outputSelectors = new ArrayList<>();
         private final List<String> inputSelectors = new ArrayList<>();
         private final List<StructureRoles.ChannelBinding> energyParts = new ArrayList<>();
-        private final List<PortImage> ports = new ArrayList<>();
+        private final List<HatchImage> hatches = new ArrayList<>();
         private final List<Allocation> credits = new ArrayList<>();
         private final List<Allocation> debits = new ArrayList<>();
         private final Set<Object> stores = new HashSet<>();
@@ -215,7 +215,7 @@ final class EnergyTickPlanning {
         private int sortCursor;
         private StructureRoles.ChannelBinding sortValue;
         private boolean sorting;
-        private int portIndex;
+        private int hatchIndex;
         private int selectorIndex;
         private long structureRevision = Long.MIN_VALUE;
         private long definitionEpoch = Long.MIN_VALUE;
@@ -301,17 +301,17 @@ final class EnergyTickPlanning {
         }
 
         @Override
-        public int expectedPortCount() {
-            return ports.size();
+        public int expectedHatchCount() {
+            return hatches.size();
         }
 
         @Override
-        public boolean matches(int index, RecipePortSnapshot port) {
-            if (index < 0 || index >= ports.size() || !ports.get(index).matches(port, inputStatus == InputStatus.READY)) {
+        public boolean matches(int index, RecipeHatchSnapshot hatch) {
+            if (index < 0 || index >= hatches.size() || !hatches.get(index).matches(hatch, inputStatus == InputStatus.READY)) {
                 return false;
             }
-            if (inputStatus == InputStatus.INSUFFICIENT && port.kind() == PortKind.ENERGY_INPUT && port.selector().equals(inputSelectors.get(selectorIndex))) {
-                validationInputRemaining -= Math.min(validationInputRemaining, port.energyExtractable());
+            if (inputStatus == InputStatus.INSUFFICIENT && hatch.kind() == HatchKind.ENERGY_INPUT && hatch.selector().equals(inputSelectors.get(selectorIndex))) {
+                validationInputRemaining -= Math.min(validationInputRemaining, hatch.energyExtractable());
             }
             return true;
         }
@@ -320,7 +320,7 @@ final class EnergyTickPlanning {
         public void beginValidation() {
             imageMismatch = false;
             // A shortage must still cover the entire failed selector's demand. The
-            // partial debit plan cannot prove failure after its empty ports are refilled.
+            // partial debit plan cannot prove failure after its empty hatches are refilled.
             validationInputRemaining = inputStatus == InputStatus.INSUFFICIENT ? inputRequirements
                     .get(inputSelectors.get(selectorIndex)) : 0;
         }
@@ -340,7 +340,7 @@ final class EnergyTickPlanning {
             var outputCredits = new ArrayList<EnergyOutputTransactions.Credit>();
             if (outputStatus == EnergyOutputTransactions.Status.READY && !outputRequirements.isEmpty() && fresh != null) {
                 for (var credit : credits) {
-                    outputCredits.add(new EnergyOutputTransactions.Credit(fresh.ports().get(credit.port()), credit.amount()));
+                    outputCredits.add(new EnergyOutputTransactions.Credit(fresh.hatches().get(credit.hatch()), credit.amount()));
                 }
             }
             var outputTicket = outputRequirements.isEmpty() ? null : fresh;
@@ -348,7 +348,7 @@ final class EnergyTickPlanning {
             var energyDebits = new ArrayList<EnergyDebit>();
             if (inputStatus == InputStatus.READY && fresh != null) {
                 for (var debit : debits) {
-                    energyDebits.add(new EnergyDebit(fresh.ports().get(debit.port()), debit.amount()));
+                    energyDebits.add(new EnergyDebit(fresh.hatches().get(debit.hatch()), debit.amount()));
                 }
             }
             return new Result(false, outputs, fresh, energyDebits, inputStatus);
@@ -371,7 +371,7 @@ final class EnergyTickPlanning {
                     case RUNS -> aggregateRun();
                     case PART_SCAN -> scanRecipePart();
                     case PART_SORT -> sortEnergyParts();
-                    case PORTS -> capturePort();
+                    case HATCHES -> captureHatch();
                     case OUTPUTS -> planOutput();
                     case INPUTS -> planInput();
                     case DONE -> throw new IllegalStateException("Completed FE plan remained pending");
@@ -449,7 +449,7 @@ final class EnergyTickPlanning {
                 return false;
             }
             if (sortIndex >= energyParts.size()) {
-                phase = Phase.PORTS;
+                phase = Phase.HATCHES;
                 return false;
             }
             if (!sorting) {
@@ -471,12 +471,12 @@ final class EnergyTickPlanning {
             return true;
         }
 
-        private boolean capturePort() {
+        private boolean captureHatch() {
             if (attachedRegistration == null || attachedLevel == null) {
                 return false;
             }
-            if (portIndex >= energyParts.size()) {
-                portIndex = 0;
+            if (hatchIndex >= energyParts.size()) {
+                hatchIndex = 0;
                 if (!outputRequirements.isEmpty()) {
                     phase = Phase.OUTPUTS;
                     selectorIndex = 0;
@@ -487,22 +487,22 @@ final class EnergyTickPlanning {
                 }
                 return false;
             }
-            var binding = energyParts.get(portIndex++);
-            var host = PortResourceAccess.loaded(attachedLevel, binding.position());
-            var channel = host == null ? null : PortResourceAccess.channel(host, binding.channelId(), binding.kind());
+            var binding = energyParts.get(hatchIndex++);
+            var host = HatchResourceAccess.loaded(attachedLevel, binding.position());
+            var channel = host == null ? null : HatchResourceAccess.channel(host, binding.channelId(), binding.kind());
             if (channel == null || channel.resources().resourceTransactionInProgress()) {
                 captureUnavailable();
                 return true;
             }
             // Each energy channel owns one buffer. A yielding cursor retains only weak physical addresses.
-            var snapshot = new RecipePortSnapshot(
+            var snapshot = new RecipeHatchSnapshot(
                     binding.logicalId(), binding.position(), channel, attachedLevel, binding.selector(), 0, 1, null);
-            var image = PortImage.capture(snapshot);
+            var image = HatchImage.capture(snapshot);
             if (!stores.add(image.address())) {
                 captureUnavailable();
                 return true;
             }
-            ports.add(image);
+            hatches.add(image);
             return true;
         }
 
@@ -516,23 +516,23 @@ final class EnergyTickPlanning {
                 } else {
                     phase = Phase.INPUTS;
                     selectorIndex = 0;
-                    portIndex = 0;
+                    hatchIndex = 0;
                 }
                 return false;
             }
             var selector = outputSelectors.get(selectorIndex);
-            if (portIndex >= ports.size()) {
+            if (hatchIndex >= hatches.size()) {
                 finishOutputSelector();
                 return false;
             }
-            var port = ports.get(portIndex);
-            int currentPort = portIndex++;
-            if (port.kind() == PortKind.ENERGY_OUTPUT && port.selector().equals(selector)) {
+            var hatch = hatches.get(hatchIndex);
+            int currentHatch = hatchIndex++;
+            if (hatch.kind() == HatchKind.ENERGY_OUTPUT && hatch.selector().equals(selector)) {
                 found = true;
-                long amount = Math.min(remaining, port.receivable());
+                long amount = Math.min(remaining, hatch.receivable());
                 if (amount > 0) {
-                    credits.add(new Allocation(currentPort, amount));
-                    ports.set(currentPort, port.withCredit(amount));
+                    credits.add(new Allocation(currentHatch, amount));
+                    hatches.set(currentHatch, hatch.withCredit(amount));
                     remaining -= amount;
                 }
             }
@@ -544,7 +544,7 @@ final class EnergyTickPlanning {
 
         private void finishOutputSelector() {
             if (!found) {
-                outputStatus = EnergyOutputTransactions.Status.MISSING_PORT;
+                outputStatus = EnergyOutputTransactions.Status.MISSING_HATCH;
                 phase = Phase.DONE;
                 return;
             }
@@ -554,7 +554,7 @@ final class EnergyTickPlanning {
                 return;
             }
             selectorIndex++;
-            portIndex = 0;
+            hatchIndex = 0;
             remaining = selectorIndex < outputSelectors.size() ? outputRequirements
                     .get(outputSelectors.get(selectorIndex)) : 0;
             found = false;
@@ -570,21 +570,21 @@ final class EnergyTickPlanning {
                 var selector = inputSelectors.get(selectorIndex);
                 input = new InputAllocation(selector, inputRequirements.get(selector));
             }
-            if (portIndex >= ports.size()) {
+            if (hatchIndex >= hatches.size()) {
                 inputStatus = input.status();
                 phase = Phase.DONE;
                 return false;
             }
-            int currentPort = portIndex++;
-            var port = ports.get(currentPort);
-            long amount = input.take(port.kind(), port.selector(), port.extractable());
+            int currentHatch = hatchIndex++;
+            var hatch = hatches.get(currentHatch);
+            long amount = input.take(hatch.kind(), hatch.selector(), hatch.extractable());
             if (amount > 0) {
-                debits.add(new Allocation(currentPort, amount));
-                ports.set(currentPort, port.withDebit(amount));
+                debits.add(new Allocation(currentHatch, amount));
+                hatches.set(currentHatch, hatch.withDebit(amount));
             }
             if (input.status() == InputStatus.READY) {
                 selectorIndex++;
-                portIndex = 0;
+                hatchIndex = 0;
                 input = null;
             }
             return true;
@@ -603,7 +603,7 @@ final class EnergyTickPlanning {
         @Override
         public void close() {
             detach();
-            ports.clear();
+            hatches.clear();
             energyParts.clear();
             stores.clear();
             credits.clear();

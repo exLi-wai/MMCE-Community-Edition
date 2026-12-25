@@ -2,7 +2,7 @@ package com.lw.modularmachine.gametest;
 
 import com.lw.modularmachine.api.upgrade.UpgradeEntry;
 import com.lw.modularmachine.api.upgrade.UpgradeEvents;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.FactoryOutputEngine;
@@ -53,8 +53,8 @@ public final class UpgradeLifecycleGameTests {
     private record Fixture(
                            FactoryControllerBlockEntity factory,
                            UpgradeBusBlockEntity bus,
-                           MachinePortBlockEntity input,
-                           MachinePortBlockEntity output) {}
+                           MachineHatchBlockEntity input,
+                           MachineHatchBlockEntity output) {}
 
     @AfterBatch(batch = "upgrade_lifecycle_notifications")
     public static void cleanup(ServerLevel level) {
@@ -292,17 +292,17 @@ public final class UpgradeLifecycleGameTests {
         var factory = UpgradeBusGameTests.buildUpgradeFactory(helper, origin, MACHINE);
         helper.getLevel().setBlockAndUpdate(
                 origin.offset(-1, 0, 1),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         helper.getLevel().setBlockAndUpdate(
                 origin.offset(1, 0, 1),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         var bus = UpgradeBusGameTests.placeBus(helper, origin.south(), "normal");
 
         return new Fixture(
                 factory,
                 bus,
-                (MachinePortBlockEntity) helper.getLevel().getBlockEntity(origin.offset(-1, 0, 1)),
-                (MachinePortBlockEntity) helper.getLevel().getBlockEntity(origin.offset(1, 0, 1)));
+                (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(origin.offset(-1, 0, 1)),
+                (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(origin.offset(1, 0, 1)));
     }
 
     private static Fixture restoreFactory(GameTestHelper helper, Fixture before) {
@@ -327,7 +327,7 @@ public final class UpgradeLifecycleGameTests {
         return search.advance(65_536).plan().orElseThrow();
     }
 
-    private static int countIron(MachinePortBlockEntity output) {
+    private static int countIron(MachineHatchBlockEntity output) {
         int total = 0;
         for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
             var stack = output.resources().inventory().getStackInSlot(slot);

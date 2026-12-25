@@ -6,7 +6,7 @@ import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.upgrade.UpgradeModifierRule;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.factory.FactoryPortableData;
@@ -82,12 +82,12 @@ public final class FactoryPortableGameTests {
                         MachineOrientation.IDENTITY));
         level.setBlockAndUpdate(
                 origin.offset(-1, 0, 1),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(1, 0, 1),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         var factory = (FactoryControllerBlockEntity) level.getBlockEntity(origin);
-        var input = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
+        var input = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
         factory.bindMachine(machine);
         helper.startSequence().thenWaitUntil(() -> {
             StructureService.advance(level, 1024, 128, 50_000_000L);
@@ -266,7 +266,7 @@ public final class FactoryPortableGameTests {
                 MachineRecipeCompiler.compile(source),
                 StructureService.definitionEpoch(),
                 registries,
-                ticket.ports(),
+                ticket.hatches(),
                 level.getGameTime());
         var batch = new CompoundTag();
         var set = new ListTag();

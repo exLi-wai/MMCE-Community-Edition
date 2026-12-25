@@ -13,7 +13,7 @@ import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBloc
 import com.lw.modularmachine.machine.component.EmberHatchTier;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.environment.EnvironmentRecipeExecution;
-import com.lw.modularmachine.machine.recipe.resource.pneumatic.CompressedAirPort;
+import com.lw.modularmachine.machine.recipe.resource.pneumatic.CompressedAirHatch;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
@@ -177,13 +177,13 @@ public final class LegacyAddonGameTests {
             var handler = level.getCapability(PNCCapabilities.AIR_HANDLER_MACHINE, input.getBlockPos(), Direction.NORTH);
             helper.assertTrue(handler != null, "PneumaticCraft air capability was not registered");
             handler.addAir(32_000);
-            var port = (CompressedAirPort) input;
-            helper.assertTrue(port.air() == 32_000 && port.volume() == 16_000, "Native pressure and recipe stock differ");
-            port.acquireAirChange(port.air(), port.volume(), -4_000).resolve(false);
+            var hatch = (CompressedAirHatch) input;
+            helper.assertTrue(hatch.air() == 32_000 && hatch.volume() == 16_000, "Native pressure and recipe stock differ");
+            hatch.acquireAirChange(hatch.air(), hatch.volume(), -4_000).resolve(false);
             helper.assertTrue(handler.getAir() == 32_000, "Air input rollback changed the native stock");
-            port.acquireAirChange(port.air(), port.volume(), -4_000).resolve(true);
+            hatch.acquireAirChange(hatch.air(), hatch.volume(), -4_000).resolve(true);
             helper.assertTrue(handler.getAir() == 28_000, "Air debit was not committed to the native handler");
-            var output = (CompressedAirPort) coloredStructure(
+            var output = (CompressedAirHatch) coloredStructure(
                     helper,
                     "test_compressed_air_output_color",
                     MachineRegistries.COMPRESSED_AIR_OUTPUT.get()).hatch();

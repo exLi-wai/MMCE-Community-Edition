@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
@@ -14,7 +14,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.List;
 import java.util.Set;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.restoreEnergy;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.restoreEnergy;
 
 @GameTestHolder("mmcece_fe_io_lifecycle")
 @PrefixGameTestTemplate(false)
@@ -35,8 +35,8 @@ public final class FeTickPlanningBudgetGameTests {
 
         var run = controller.runningRecipe().orElseThrow();
         var origin = controller.getBlockPos();
-        var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(origin.offset(-1, 1, 1));
-        var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(origin.offset(1, -1, 1));
+        var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(origin.offset(-1, 1, 1));
+        var output = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(origin.offset(1, -1, 1));
         restoreEnergy(input, 100);
 
         var work = TickOutputWork.forOwner(controller);
@@ -57,7 +57,7 @@ public final class FeTickPlanningBudgetGameTests {
         awaitCommit(helper, controller, run, input, output, helper.getLevel().getGameTime() + 5);
     }
 
-    private static void awaitCommit(GameTestHelper helper, MachineControllerBlockEntity controller, FrozenRecipeRun run, MachinePortBlockEntity input, MachinePortBlockEntity output, long deadline) {
+    private static void awaitCommit(GameTestHelper helper, MachineControllerBlockEntity controller, FrozenRecipeRun run, MachineHatchBlockEntity input, MachineHatchBlockEntity output, long deadline) {
         helper.runAfterDelay(1, () -> {
             try {
                 controller.serverTick();

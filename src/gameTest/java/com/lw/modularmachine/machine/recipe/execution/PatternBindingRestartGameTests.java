@@ -6,9 +6,9 @@ import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.ae2.PatternMirrorBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternProviderReference;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -134,7 +134,7 @@ public final class PatternBindingRestartGameTests {
         level.setBlockAndUpdate(ORIGIN.offset(1, 0, 1), MachineRegistries.ME_PATTERN_MIRROR.get().defaultBlockState());
         level.setBlockAndUpdate(
                 ORIGIN.offset(0, 0, 2),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         var fixture = existing(helper);
         bind(helper, fixture.first(), fixture.a());
         bind(helper, fixture.second(), fixture.a());
@@ -328,7 +328,7 @@ public final class PatternBindingRestartGameTests {
                 (PatternProviderBlockEntity) level.getBlockEntity(ORIGIN.offset(5, 0, 1)),
                 (PatternMirrorBlockEntity) level.getBlockEntity(ORIGIN.offset(-1, 0, 1)),
                 (PatternMirrorBlockEntity) level.getBlockEntity(ORIGIN.offset(1, 0, 1)),
-                (MachinePortBlockEntity) level.getBlockEntity(ORIGIN.offset(0, 0, 2)));
+                (MachineHatchBlockEntity) level.getBlockEntity(ORIGIN.offset(0, 0, 2)));
     }
 
     private static void force(ServerLevel level) {
@@ -377,7 +377,7 @@ public final class PatternBindingRestartGameTests {
 
     private static PatternResourceKey water(GameTestHelper helper) {
         return PatternResourceKey
-                .capture(new NetworkPortResource.Fluid(new FluidStack(Fluids.WATER, 1)), helper.getLevel().registryAccess());
+                .capture(new NetworkHatchResource.Fluid(new FluidStack(Fluids.WATER, 1)), helper.getLevel().registryAccess());
     }
 
     private static void receive(GameTestHelper helper, PatternProviderBlockEntity provider, Map<PatternResourceKey, Long> resources) {
@@ -494,5 +494,5 @@ public final class PatternBindingRestartGameTests {
                            PatternProviderBlockEntity b,
                            PatternMirrorBlockEntity first,
                            PatternMirrorBlockEntity second,
-                           MachinePortBlockEntity output) {}
+                           MachineHatchBlockEntity output) {}
 }

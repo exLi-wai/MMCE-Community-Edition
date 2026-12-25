@@ -78,7 +78,7 @@ final class MachineBlockCatalogTest {
         var first = block("first");
         var second = block("second");
         catalog.declare(CreativeSection.CASINGS, first);
-        catalog.declare(CreativeSection.RESOURCE_PORTS, block("port"));
+        catalog.declare(CreativeSection.RESOURCE_HATCHES, block("port"));
         catalog.declare(CreativeSection.CASINGS, second);
 
         assertEquals(List.of(first, second), casings);
@@ -120,12 +120,12 @@ final class MachineBlockCatalogTest {
         for (var name : List.of("plain", "vent", "firebox", "gearbox", "reinforced", "circuitry")) {
             variants.add("machine_casing_" + name);
         }
-        for (var port : List.of("item_input_bus", "item_output_bus", "fluid_input_hatch", "fluid_output_hatch", "energy_input_hatch", "energy_output_hatch")) {
+        for (var hatch : List.of("item_input_bus", "item_output_bus", "fluid_input_hatch", "fluid_output_hatch", "energy_input_hatch", "energy_output_hatch")) {
             for (var tier : List.of("tiny", "small", "normal", "reinforced", "big", "huge", "ludicrous")) {
-                variants.add(port + "_" + tier);
+                variants.add(hatch + "_" + tier);
             }
-            if (!port.startsWith("item_")) {
-                variants.add(port + (port.startsWith("fluid_") ? "_vacuum" : "_ultimate"));
+            if (!hatch.startsWith("item_")) {
+                variants.add(hatch + (hatch.startsWith("fluid_") ? "_vacuum" : "_ultimate"));
             }
         }
         var tools = List.of("modularium_ingot", "machine_wrench", "configuration_card", "machine_projector", "ranged_construct_tool");
@@ -166,8 +166,8 @@ final class MachineBlockCatalogTest {
         catalog.declare(CreativeSection.PARALLEL_CONTROLLERS, block("parallel_controller_pig"));
         catalog.declare(CreativeSection.UPGRADE_BUSES, block("upgrade_bus_normal"));
         catalog.declare(CreativeSection.CASINGS, block("machine_casing_plain"));
-        catalog.declare(CreativeSection.RESOURCE_PORTS, block("item_input_bus_tiny"));
-        catalog.declare(CreativeSection.NETWORK_PORTS, block("me_item_input_bus"));
+        catalog.declare(CreativeSection.RESOURCE_HATCHES, block("item_input_bus_tiny"));
+        catalog.declare(CreativeSection.NETWORK_HATCHES, block("me_item_input_bus"));
         catalog.declare(CreativeSection.EMBER_HATCHES, block("ember_input_hatch_tiny"));
         catalog.declare(CreativeSection.CASINGS, block("aura_output_hatch"));
         catalog.declare(CreativeSection.TICKING_HATCHES, block("meteor_output_hatch"));

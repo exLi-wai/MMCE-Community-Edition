@@ -4,10 +4,10 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.RecipeRunStatus;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
@@ -61,7 +61,7 @@ public final class ChemicalTickPendingRegistryGameTests {
                     recipe,
                     0,
                     helper.getLevel().registryAccess(),
-                    ticket.ports(),
+                    ticket.hatches(),
                     helper.getLevel().getGameTime(),
                     UpgradeSnapshot.identity(0),
                     InputGroup.SHARED,
@@ -98,7 +98,7 @@ public final class ChemicalTickPendingRegistryGameTests {
                     recipe,
                     ticket.definitionEpoch(),
                     helper.getLevel().registryAccess(),
-                    ticket.ports(),
+                    ticket.hatches(),
                     helper.getLevel().getGameTime(),
                     UpgradeSnapshot.identity(0),
                     InputGroup.SHARED,
@@ -177,7 +177,7 @@ public final class ChemicalTickPendingRegistryGameTests {
     }
 
     @GameTest(template = "empty16", timeoutTicks = 120)
-    public static void chemicalTickPendingOutputPlanningRebindsAfterPortReplacement(GameTestHelper helper) {
+    public static void chemicalTickPendingOutputPlanningRebindsAfterHatchReplacement(GameTestHelper helper) {
         try {
             helper.assertTrue(
                     ChemicalPlatform.available() && ChemicalPlatform.contains(HYDROGEN),
@@ -195,7 +195,7 @@ public final class ChemicalTickPendingRegistryGameTests {
                     recipe,
                     0,
                     helper.getLevel().registryAccess(),
-                    ticket.ports(),
+                    ticket.hatches(),
                     helper.getLevel().getGameTime(),
                     UpgradeSnapshot.identity(0),
                     InputGroup.SHARED,
@@ -207,14 +207,14 @@ public final class ChemicalTickPendingRegistryGameTests {
             helper.assertTrue(
                     first.status() == RecipeResourceExecution.TickStatus.PENDING && first.prepared() == null,
                     "The replacement fixture did not enter real Chemical tick planning");
-            var original = ticket.ports().stream().filter(port -> port.kind() == PortKind.CHEMICAL_OUTPUT).findFirst()
+            var original = ticket.hatches().stream().filter(hatch -> hatch.kind() == HatchKind.CHEMICAL_OUTPUT).findFirst()
                     .orElseThrow();
             var level = helper.getLevel();
-            var oldPort = (MachinePortBlockEntity) level.getBlockEntity(original.position());
+            var oldHatch = (MachineHatchBlockEntity) level.getBlockEntity(original.position());
             var oldRevision = ticket.structureRevision();
-            long resourceRevision = oldPort.resources().resourceRevision();
+            long resourceRevision = oldHatch.resources().resourceRevision();
             level.removeBlockEntity(original.position());
-            var replacement = MachineRegistries.PORT_ENTITY.get().create(original.position(), oldPort.getBlockState());
+            var replacement = MachineRegistries.HATCH_ENTITY.get().create(original.position(), oldHatch.getBlockState());
             level.setBlockEntity(replacement);
             helper.assertTrue(
                     level.getBlockEntity(original.position()) == replacement,
@@ -229,8 +229,8 @@ public final class ChemicalTickPendingRegistryGameTests {
                             owner.canCommitProduction(),
                             "The structure did not re-prove after Chemical port replacement");
                     var fresh = RecipeExecutionTicket.capture(owner).orElseThrow();
-                    var current = fresh.ports().stream()
-                            .filter(port -> port.kind() == PortKind.CHEMICAL_OUTPUT && port.position().equals(original.position()))
+                    var current = fresh.hatches().stream()
+                            .filter(hatch -> hatch.kind() == HatchKind.CHEMICAL_OUTPUT && hatch.position().equals(original.position()))
                             .findFirst().orElseThrow();
                     helper.assertTrue(
                             !original.physicalIdentity().equals(current.physicalIdentity()) && current.revision() == resourceRevision && fresh.structureRevision() != oldRevision,
@@ -272,7 +272,7 @@ public final class ChemicalTickPendingRegistryGameTests {
                             recipe,
                             ticket.definitionEpoch(),
                             helper.getLevel().registryAccess(),
-                            ticket.ports(),
+                            ticket.hatches(),
                             helper.getLevel().getGameTime() - 1,
                             UpgradeSnapshot.identity(0));
                     var energy = energyInput(helper, owner);
@@ -376,19 +376,19 @@ public final class ChemicalTickPendingRegistryGameTests {
                         .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
         level.setBlockAndUpdate(
                 origin.offset(-1, 0, 0),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(1, 0, 0),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(0, 1, 1),
-                MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("energy_input_hatch_normal").get().defaultBlockState());
         for (int index = 0; index < 65; index++) {
             int x = index % 11 - 5;
             int z = index / 11 + 2;
             level.setBlockAndUpdate(
                     origin.offset(x, 0, z),
-                    MachineRegistries.PORTS.get("chemical_output_hatch_normal").get().defaultBlockState());
+                    MachineRegistries.HATCHES.get("chemical_output_hatch_normal").get().defaultBlockState());
         }
         var owner = (MachineControllerBlockEntity) level.getBlockEntity(origin);
         owner.bindMachine(MACHINE);
@@ -403,11 +403,11 @@ public final class ChemicalTickPendingRegistryGameTests {
     }
 
     private static long totalChemical(MachineControllerBlockEntity owner) {
-        return RecipeExecutionTicket.captureChemicalOutputs(owner).orElseThrow().ports().stream()
-                .filter(port -> port.kind() == PortKind.CHEMICAL_OUTPUT).mapToLong(port -> port.chemical().amount()).sum();
+        return RecipeExecutionTicket.captureChemicalOutputs(owner).orElseThrow().hatches().stream()
+                .filter(hatch -> hatch.kind() == HatchKind.CHEMICAL_OUTPUT).mapToLong(hatch -> hatch.chemical().amount()).sum();
     }
 
-    private static MachinePortBlockEntity energyInput(GameTestHelper helper, MachineControllerBlockEntity owner) {
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.getBlockPos().offset(0, 1, 1));
+    private static MachineHatchBlockEntity energyInput(GameTestHelper helper, MachineControllerBlockEntity owner) {
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(owner.getBlockPos().offset(0, 1, 1));
     }
 }

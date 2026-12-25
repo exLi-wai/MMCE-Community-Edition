@@ -27,7 +27,7 @@ public record RecipeSearchBinding(
                                   List<ItemGroup> requiredItems,
                                   List<FluidGroup> requiredFluids,
                                   List<ChemicalGroup> requiredChemicals,
-                                  List<EnergyPort> requiredEnergyPorts,
+                                  List<EnergyPort> requiredEnergyHatches,
                                   RecipeSearchCondition condition) {
 
     public static final int MAX_CONDITION_DEPTH = 32;
@@ -44,8 +44,8 @@ public record RecipeSearchBinding(
         this(requiredItems, requiredFluids, requiredChemicals, List.of());
     }
 
-    public RecipeSearchBinding(List<ItemGroup> requiredItems, List<FluidGroup> requiredFluids, List<ChemicalGroup> requiredChemicals, List<EnergyPort> requiredEnergyPorts) {
-        this(requiredItems, requiredFluids, requiredChemicals, requiredEnergyPorts, null);
+    public RecipeSearchBinding(List<ItemGroup> requiredItems, List<FluidGroup> requiredFluids, List<ChemicalGroup> requiredChemicals, List<EnergyPort> requiredEnergyHatches) {
+        this(requiredItems, requiredFluids, requiredChemicals, requiredEnergyHatches, null);
     }
 
     /** Builds a binding from an explicit per-row AND/OR expression. */
@@ -57,19 +57,19 @@ public record RecipeSearchBinding(
                                List<ItemGroup> requiredItems,
                                List<FluidGroup> requiredFluids,
                                List<ChemicalGroup> requiredChemicals,
-                               List<EnergyPort> requiredEnergyPorts,
+                               List<EnergyPort> requiredEnergyHatches,
                                @Nullable RecipeSearchCondition condition) {
         var copiedItems = List.copyOf(Objects.requireNonNull(requiredItems, "requiredItems"));
         var copiedFluids = List.copyOf(Objects.requireNonNull(requiredFluids, "requiredFluids"));
         var copiedChemicals = List.copyOf(Objects.requireNonNull(requiredChemicals, "requiredChemicals"));
-        var copiedEnergyPorts = List.copyOf(Objects.requireNonNull(requiredEnergyPorts, "requiredEnergyPorts"));
+        var copiedEnergyHatches = List.copyOf(Objects.requireNonNull(requiredEnergyHatches, "requiredEnergyPorts"));
         RecipeSearchCondition resolvedCondition;
         if (condition == null) {
             var rows = new ArrayList<RecipeSearchCondition>();
             copiedItems.forEach(row -> rows.add(new RecipeSearchCondition.Item(row)));
             copiedFluids.forEach(row -> rows.add(new RecipeSearchCondition.Fluid(row)));
             copiedChemicals.forEach(row -> rows.add(new RecipeSearchCondition.Chemical(row)));
-            copiedEnergyPorts.forEach(row -> rows.add(new RecipeSearchCondition.EnergyPort(row)));
+            copiedEnergyHatches.forEach(row -> rows.add(new RecipeSearchCondition.EnergyPort(row)));
             resolvedCondition = RecipeSearchCondition.all(rows);
         } else {
             // Bound expression traversal before deriving compatibility row views.
@@ -82,18 +82,18 @@ public record RecipeSearchBinding(
             copiedItems = List.copyOf(rows);
             copiedFluids = List.copyOf(fluids);
             copiedChemicals = List.copyOf(chemicals);
-            copiedEnergyPorts = List.copyOf(energies);
+            copiedEnergyHatches = List.copyOf(energies);
             resolvedCondition = condition;
         }
         validateCondition(resolvedCondition);
         this.requiredItems = copiedItems;
         this.requiredFluids = copiedFluids;
         this.requiredChemicals = copiedChemicals;
-        this.requiredEnergyPorts = copiedEnergyPorts;
+        this.requiredEnergyHatches = copiedEnergyHatches;
         this.condition = resolvedCondition;
     }
 
-    private static void collect(RecipeSearchCondition root, List<ItemGroup> items, List<FluidGroup> fluids, List<ChemicalGroup> chemicals, List<EnergyPort> energyPorts) {
+    private static void collect(RecipeSearchCondition root, List<ItemGroup> items, List<FluidGroup> fluids, List<ChemicalGroup> chemicals, List<EnergyPort> energyHatches) {
         var pending = new ArrayDeque<RecipeSearchCondition>();
         pending.push(root);
         while (!pending.isEmpty()) {
@@ -104,7 +104,7 @@ public record RecipeSearchBinding(
                 case RecipeSearchCondition.Item item -> items.add(item.requirement());
                 case RecipeSearchCondition.Fluid fluid -> fluids.add(fluid.requirement());
                 case RecipeSearchCondition.Chemical chemical -> chemicals.add(chemical.requirement());
-                case RecipeSearchCondition.EnergyPort energy -> energyPorts.add(energy.requirement());
+                case RecipeSearchCondition.EnergyPort energy -> energyHatches.add(energy.requirement());
                 case RecipeSearchCondition.Unsupported ignored -> {
                     // Unsupported leaves have no typed requirement to expose.
                 }
@@ -130,7 +130,7 @@ public record RecipeSearchBinding(
     }
 
     /**
-     * Stable port presence only; this carries no FE stock, capacity, throughput or
+     * Stable hatch presence only; this carries no FE stock, capacity, throughput or
      * payment proof.
      */
     public record EnergyPort(RecipeModifier.Io io, String selector) {

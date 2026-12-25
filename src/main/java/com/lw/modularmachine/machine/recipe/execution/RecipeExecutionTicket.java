@@ -2,18 +2,18 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.block.PortBlock;
+import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.component.StorageComponent;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceCapture.CaptureMode;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
-import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
+import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
 import com.lw.modularmachine.machine.structure.StructureRoles;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.upgrade.UpgradeRecipeCheckHandlers;
@@ -56,8 +56,8 @@ public final class RecipeExecutionTicket {
         UPGRADES,
         PARALLEL,
         STRUCTURE,
-        PORT_CONTENTS,
-        PORT_STAMP,
+        HATCH_CONTENTS,
+        HATCH_STAMP,
         INPUT_GROUP
     }
 
@@ -68,10 +68,10 @@ public final class RecipeExecutionTicket {
     public static final class TickCache {
 
         private final EnumMap<CaptureMode, RecipeExecutionTicket> tickets = new EnumMap<>(CaptureMode.class);
-        private final Map<Set<RequiredPort>, RecipeExecutionTicket> outputTickets = new HashMap<>();
+        private final Map<Set<RequiredHatch>, RecipeExecutionTicket> outputTickets = new HashMap<>();
 
         // A storage instance belongs to exactly one host and channel. Retired hosts must be collectible.
-        private final Map<StorageComponent, ItemStack[]> itemPorts = new WeakHashMap<>();
+        private final Map<StorageComponent, ItemStack[]> itemHatches = new WeakHashMap<>();
         private StructureService.Registration itemRegistration;
         private long itemRevision;
         private long tick = Long.MIN_VALUE;
@@ -87,23 +87,23 @@ public final class RecipeExecutionTicket {
             }
         }
 
-        RecipeExecutionTicket current(CaptureMode mode, Set<RequiredPort> required) {
+        RecipeExecutionTicket current(CaptureMode mode, Set<RequiredHatch> required) {
             return current(mode, required, null);
         }
 
-        RecipeExecutionTicket current(CaptureMode mode, Set<RequiredPort> required, RecipeTicketProof.PortImageFence portImageFence) {
+        RecipeExecutionTicket current(CaptureMode mode, Set<RequiredHatch> required, RecipeTicketProof.HatchImageFence hatchImageFence) {
             var ticket = required == null ? tickets.get(mode) : outputTickets.get(required);
-            return ticket != null && ticket.matchesLive(portImageFence) ? ticket : null;
+            return ticket != null && ticket.matchesLive(hatchImageFence) ? ticket : null;
         }
 
-        void remember(CaptureMode mode, Set<RequiredPort> required, RecipeExecutionTicket ticket) {
+        void remember(CaptureMode mode, Set<RequiredHatch> required, RecipeExecutionTicket ticket) {
             if (required == null) {
                 // A factory may be idle for many ticks. Its physical cache must never
                 // keep a finished discovery, CPU qualifications or delivery tickets alive.
                 if (ticket.proof.patternSources != null) {
                     var base = ticket.proof;
-                    var physical = new RecipeTicketProof(base, base.ports, base.capturedTick, null, null);
-                    ticket = new RecipeExecutionTicket(physical, ticket.selectedPorts, null);
+                    var physical = new RecipeTicketProof(base, base.hatches, base.capturedTick, null, null);
+                    ticket = new RecipeExecutionTicket(physical, ticket.selectedHatches, null);
                 }
                 tickets.put(mode, ticket);
             } else {
@@ -116,17 +116,17 @@ public final class RecipeExecutionTicket {
             return ticket != null && ticket.proof.registration == registration && ticket.proof.structureRevision == registration.verifier.revision() ? ticket : null;
         }
 
-        ItemStack[] itemImages(StructureService.Registration registration, ResourcePortComponent port) {
+        ItemStack[] itemImages(StructureService.Registration registration, ResourceHatchComponent hatch) {
             if (itemRegistration != registration || itemRevision != registration.verifier.revision()) {
-                itemPorts.clear();
+                itemHatches.clear();
                 itemRegistration = registration;
                 itemRevision = registration.verifier.revision();
             }
-            int size = port.inventory().getSlots();
-            var previous = itemPorts.get(port.storage());
+            int size = hatch.inventory().getSlots();
+            var previous = itemHatches.get(hatch.storage());
             if (previous == null || previous.length != size) {
                 previous = new ItemStack[size];
-                itemPorts.put(port.storage(), previous);
+                itemHatches.put(hatch.storage(), previous);
             }
             return previous;
         }
@@ -134,31 +134,31 @@ public final class RecipeExecutionTicket {
         public void clear() {
             tickets.clear();
             outputTickets.clear();
-            itemPorts.clear();
+            itemHatches.clear();
             itemRegistration = null;
         }
     }
 
     private final RecipeTicketProof proof;
     private final int inputGroup;
-    private final List<RecipePortSnapshot> selectedPorts;
-    private final List<RecipePortSnapshot> virtualPorts;
+    private final List<RecipeHatchSnapshot> selectedHatches;
+    private final List<RecipeHatchSnapshot> virtualHatches;
     private final PatternInputSource patternSource;
-    private final Set<RequiredPort> recipePorts;
+    private final Set<RequiredHatch> recipeHatches;
     private final Set<ItemResourceKey> preparationOutputKeys;
 
-    RecipeExecutionTicket(RecipeTicketProof proof, Set<RequiredPort> capturedRoles) {
-        this(proof, selectPorts(proof.ports, InputGroup.SHARED), capturedRoles);
+    RecipeExecutionTicket(RecipeTicketProof proof, Set<RequiredHatch> capturedRoles) {
+        this(proof, selectHatches(proof.hatches, InputGroup.SHARED), capturedRoles);
     }
 
-    private RecipeExecutionTicket(RecipeTicketProof proof, List<RecipePortSnapshot> selectedPorts, Set<RequiredPort> capturedRoles) {
+    private RecipeExecutionTicket(RecipeTicketProof proof, List<RecipeHatchSnapshot> selectedHatches, Set<RequiredHatch> capturedRoles) {
         this.proof = proof;
         inputGroup = InputGroup.SHARED;
         patternSource = null;
-        virtualPorts = List.of();
-        recipePorts = capturedRoles == null ? null : Set.copyOf(capturedRoles);
+        virtualHatches = List.of();
+        recipeHatches = capturedRoles == null ? null : Set.copyOf(capturedRoles);
         preparationOutputKeys = null;
-        this.selectedPorts = selectedPorts;
+        this.selectedHatches = selectedHatches;
     }
 
     RecipeExecutionTicket renewSearch(PatternSearchSources sources, boolean includeScriptData) {
@@ -166,62 +166,62 @@ public final class RecipeExecutionTicket {
                 proof.owner,
                 proof.level,
                 proof.registration,
-                proof.ports,
+                proof.hatches,
                 proof.mode,
                 proof.groups,
                 sources,
                 includeScriptData);
-        return new RecipeExecutionTicket(next, selectedPorts, null);
+        return new RecipeExecutionTicket(next, selectedHatches, null);
     }
 
     private RecipeExecutionTicket(RecipeExecutionTicket source, int inputGroup, PatternInputSource patternSource) {
-        this(source, inputGroup, patternSource, selectPorts(source.proof.ports, inputGroup), patternSource == null ? List
-                .of() : RecipeResourceCapture.patternPorts(source.proof.level, source.proof.mode, patternSource));
+        this(source, inputGroup, patternSource, selectHatches(source.proof.hatches, inputGroup), patternSource == null ? List
+                .of() : RecipeResourceCapture.patternHatches(source.proof.level, source.proof.mode, patternSource));
     }
 
-    private RecipeExecutionTicket(RecipeExecutionTicket source, int inputGroup, PatternInputSource patternSource, List<RecipePortSnapshot> physical, List<RecipePortSnapshot> virtual) {
+    private RecipeExecutionTicket(RecipeExecutionTicket source, int inputGroup, PatternInputSource patternSource, List<RecipeHatchSnapshot> physical, List<RecipeHatchSnapshot> virtual) {
         this.inputGroup = InputGroup.require(inputGroup);
         proof = source.proof;
         this.patternSource = patternSource;
-        virtualPorts = virtual;
-        recipePorts = source.recipePorts;
+        virtualHatches = virtual;
+        recipeHatches = source.recipeHatches;
         preparationOutputKeys = source.preparationOutputKeys;
-        List<RecipePortSnapshot> selected;
+        List<RecipeHatchSnapshot> selected;
         if (virtual.isEmpty()) {
             selected = physical;
         } else {
-            selected = new ArrayList<RecipePortSnapshot>(virtual.size() + physical.size());
+            selected = new ArrayList<RecipeHatchSnapshot>(virtual.size() + physical.size());
             selected.addAll(virtual);
             selected.addAll(physical);
             selected = List.copyOf(selected);
         }
-        selectedPorts = filterPorts(selected, recipePorts);
+        selectedHatches = filterHatches(selected, recipeHatches);
     }
 
-    private RecipeExecutionTicket(RecipeExecutionTicket source, Set<RequiredPort> recipePorts) {
-        this(source, recipePorts, Objects.equals(source.recipePorts, recipePorts) ? source.preparationOutputKeys : null);
+    private RecipeExecutionTicket(RecipeExecutionTicket source, Set<RequiredHatch> recipeHatches) {
+        this(source, recipeHatches, Objects.equals(source.recipeHatches, recipeHatches) ? source.preparationOutputKeys : null);
     }
 
-    private RecipeExecutionTicket(RecipeExecutionTicket source, Set<RequiredPort> recipePorts, Set<ItemResourceKey> preparationOutputKeys) {
+    private RecipeExecutionTicket(RecipeExecutionTicket source, Set<RequiredHatch> recipeHatches, Set<ItemResourceKey> preparationOutputKeys) {
         proof = source.proof;
         inputGroup = source.inputGroup;
         patternSource = source.patternSource;
-        virtualPorts = source.virtualPorts;
-        this.recipePorts = Set.copyOf(recipePorts);
+        virtualHatches = source.virtualHatches;
+        this.recipeHatches = Set.copyOf(recipeHatches);
         this.preparationOutputKeys = preparationOutputKeys == null ? null : Set.copyOf(preparationOutputKeys);
-        selectedPorts = filterPorts(source.selectedPorts, this.recipePorts);
+        selectedHatches = filterHatches(source.selectedHatches, this.recipeHatches);
     }
 
-    private static List<RecipePortSnapshot> filterPorts(List<RecipePortSnapshot> ports, Set<RequiredPort> required) {
-        return required == null ? ports : ports.stream()
-                .filter(port -> required.contains(new RequiredPort(port.kind(), port.selector()))).toList();
+    private static List<RecipeHatchSnapshot> filterHatches(List<RecipeHatchSnapshot> hatches, Set<RequiredHatch> required) {
+        return required == null ? hatches : hatches.stream()
+                .filter(hatch -> required.contains(new RequiredHatch(hatch.kind(), hatch.selector()))).toList();
     }
 
     /**
      * Restrict both the start planner's view and its content proof to the selected
      * recipe's roles.
      */
-    public RecipeExecutionTicket forRecipePorts(Set<RequiredPort> required) {
+    public RecipeExecutionTicket forRecipeHatches(Set<RequiredHatch> required) {
         requireServerThread();
         return new RecipeExecutionTicket(this, required);
     }
@@ -230,37 +230,37 @@ public final class RecipeExecutionTicket {
      * Preparation may retain exact input keys and occupied incompatible output
      * stacks across quantity-only changes. Startup still proves current demands.
      */
-    public RecipeExecutionTicket forRecipePorts(Set<RequiredPort> required, Set<ItemResourceKey> outputKeys) {
+    public RecipeExecutionTicket forRecipeHatches(Set<RequiredHatch> required, Set<ItemResourceKey> outputKeys) {
         requireServerThread();
         return new RecipeExecutionTicket(this, required, outputKeys);
     }
 
-    RecipeExecutionTicket forOutputParts(Predicate<RecipePortSnapshot> include) {
+    RecipeExecutionTicket forOutputParts(Predicate<RecipeHatchSnapshot> include) {
         requireServerThread();
-        var ports = selectedPorts.stream().filter(include).toList();
-        var narrowed = new RecipeTicketProof(proof, ports, proof.capturedTick);
-        return new RecipeExecutionTicket(narrowed, ports, recipePorts);
+        var hatches = selectedHatches.stream().filter(include).toList();
+        var narrowed = new RecipeTicketProof(proof, hatches, proof.capturedTick);
+        return new RecipeExecutionTicket(narrowed, hatches, recipeHatches);
     }
 
-    public RecipeExecutionTicket forPortKind(PortKind kind) {
+    public RecipeExecutionTicket forHatchKind(HatchKind kind) {
         requireServerThread();
-        var ports = selectedPorts.stream().filter(port -> port.kind() == kind).toList();
-        var narrowed = new RecipeTicketProof(proof, ports, proof.capturedTick, kind);
-        return new RecipeExecutionTicket(narrowed, ports, null);
+        var hatches = selectedHatches.stream().filter(hatch -> hatch.kind() == kind).toList();
+        var narrowed = new RecipeTicketProof(proof, hatches, proof.capturedTick, kind);
+        return new RecipeExecutionTicket(narrowed, hatches, null);
     }
 
-    private static List<RecipePortSnapshot> selectPorts(List<RecipePortSnapshot> ports, int group) {
-        var selected = new ArrayList<RecipePortSnapshot>();
+    private static List<RecipeHatchSnapshot> selectHatches(List<RecipeHatchSnapshot> hatches, int group) {
+        var selected = new ArrayList<RecipeHatchSnapshot>();
         if (group > 0) {
-            for (var port : ports) {
-                if (port.inputGroup() == group) {
-                    selected.add(port);
+            for (var hatch : hatches) {
+                if (hatch.inputGroup() == group) {
+                    selected.add(hatch);
                 }
             }
         }
-        for (var port : ports) {
-            if (port.inputGroup() == InputGroup.SHARED) {
-                selected.add(port);
+        for (var hatch : hatches) {
+            if (hatch.inputGroup() == InputGroup.SHARED) {
+                selected.add(hatch);
             }
         }
 
@@ -403,9 +403,9 @@ public final class RecipeExecutionTicket {
         private final List<PatternInputSource> sources;
         private final int size;
         private final Map<Integer, RecipeExecutionTicket> visits = new HashMap<>();
-        private final Map<Integer, List<RecipePortSnapshot>> physical = new HashMap<>();
-        private final Map<PatternInputSource, List<RecipePortSnapshot>> virtual = new HashMap<>();
-        private RecipeResourceCapture.PatternPorts capture;
+        private final Map<Integer, List<RecipeHatchSnapshot>> physical = new HashMap<>();
+        private final Map<PatternInputSource, List<RecipeHatchSnapshot>> virtual = new HashMap<>();
+        private RecipeResourceCapture.PatternHatches capture;
         private int capturing = -1;
 
         private SearchContexts(List<Integer> groups, List<PatternInputSource> sources) {
@@ -414,7 +414,7 @@ public final class RecipeExecutionTicket {
             size = Math.multiplyExact(groups.size(), sources.size() + 1);
         }
 
-        public int advancePorts(int index, int budget) {
+        public int advanceHatches(int index, int budget) {
             requireServerThread();
             int sourceIndex = Objects.checkIndex(index, size) / groups.size();
             if (sourceIndex == sources.size()) {
@@ -426,7 +426,7 @@ public final class RecipeExecutionTicket {
             }
             if (capture == null) {
                 capturing = sourceIndex;
-                capture = new RecipeResourceCapture.PatternPorts(proof.level, proof.mode, source);
+                capture = new RecipeResourceCapture.PatternHatches(proof.level, proof.mode, source);
             } else if (capturing != sourceIndex) {
                 throw new IllegalStateException("Unfinished pattern port capture");
             }
@@ -449,11 +449,11 @@ public final class RecipeExecutionTicket {
             int group = groups.get(index % groups.size());
             int sourceIndex = index / groups.size();
             var source = sourceIndex == sources.size() ? null : sources.get(sourceIndex);
-            var ports = physical.computeIfAbsent(group, key -> selectPorts(proof.ports, key));
+            var hatches = physical.computeIfAbsent(group, key -> selectHatches(proof.hatches, key));
             // Direct diagnostic callers may enumerate without a search budget.
-            var patternPorts = source == null ? List.<RecipePortSnapshot>of() : virtual
-                    .computeIfAbsent(source, key -> RecipeResourceCapture.patternPorts(proof.level, proof.mode, key));
-            return new RecipeExecutionTicket(RecipeExecutionTicket.this, group, source, ports, patternPorts);
+            var patternHatches = source == null ? List.<RecipeHatchSnapshot>of() : virtual
+                    .computeIfAbsent(source, key -> RecipeResourceCapture.patternHatches(proof.level, proof.mode, key));
+            return new RecipeExecutionTicket(RecipeExecutionTicket.this, group, source, hatches, patternHatches);
         }
 
         @Override
@@ -506,19 +506,19 @@ public final class RecipeExecutionTicket {
         return RecipeInputMiss.begin(proof, threadId, catalog);
     }
 
-    List<RecipePortSnapshot> allPorts() {
-        var result = new ArrayList<>(proof.ports);
-        result.addAll(virtualPorts);
+    List<RecipeHatchSnapshot> allHatches() {
+        var result = new ArrayList<>(proof.hatches);
+        result.addAll(virtualHatches);
         return List.copyOf(result);
     }
 
     public List<Integer> inputGroups() {
         var groups = new TreeSet<Integer>();
         groups.add(InputGroup.SHARED);
-        proof.ports.stream()
+        proof.hatches.stream()
                 .filter(
-                        port -> port.kind() == PortKind.ITEM_INPUT || port.kind() == PortKind.FLUID_INPUT || port.kind() == PortKind.CHEMICAL_INPUT)
-                .forEach(port -> groups.add(port.inputGroup()));
+                        hatch -> hatch.kind() == HatchKind.ITEM_INPUT || hatch.kind() == HatchKind.FLUID_INPUT || hatch.kind() == HatchKind.CHEMICAL_INPUT)
+                .forEach(hatch -> groups.add(hatch.inputGroup()));
 
         return List.copyOf(groups);
     }
@@ -526,7 +526,7 @@ public final class RecipeExecutionTicket {
     boolean inputGroupsMatch(Map<String, Integer> expected) {
         requireServerThread();
 
-        return proof.groups.stream().allMatch(group -> expected.getOrDefault(group.part(), 0) == group.group()) && proof.ports.stream().allMatch(port -> expected.getOrDefault(port.logicalPartId(), 0) == port.inputGroup());
+        return proof.groups.stream().allMatch(group -> expected.getOrDefault(group.part(), 0) == group.group()) && proof.hatches.stream().allMatch(hatch -> expected.getOrDefault(hatch.logicalPartId(), 0) == hatch.inputGroup());
     }
 
     /**
@@ -613,8 +613,8 @@ public final class RecipeExecutionTicket {
      * Views contain defensive copies; actual BlockEntity identities stay private to
      * this ticket.
      */
-    public List<RecipePortSnapshot> ports() {
-        return selectedPorts;
+    public List<RecipeHatchSnapshot> hatches() {
+        return selectedHatches;
     }
 
     public List<BlockPos> componentPositions(Block block) {
@@ -635,7 +635,7 @@ public final class RecipeExecutionTicket {
         return proof.roles.bindings();
     }
 
-    /** A position scan needs the structure proof, but no captured port contents. */
+    /** A position scan needs the structure proof, but no captured hatch contents. */
     private record ComponentView(
                                  StructureService.StructureSubject owner,
                                  StructureService.Registration registration,
@@ -666,7 +666,7 @@ public final class RecipeExecutionTicket {
 
     /**
      * Visit one exact-block candidate per work unit, including inactive
-     * replacements. Use planComponentPositions for ordered sets and typed port
+     * replacements. Use planComponentPositions for ordered sets and typed hatch
      * fallback.
      */
     public Iterator<Optional<BlockPos>> indexedComponentCandidates(Block block) {
@@ -736,7 +736,7 @@ public final class RecipeExecutionTicket {
                     candidates.next().ifPresent(positions::add);
                 } else if (blockTypes.hasNext()) {
                     var block = blockTypes.next();
-                    needsFallback |= block instanceof PortBlock;
+                    needsFallback |= block instanceof HatchBlock;
                     candidates = view.roles.indexedCandidates(block);
                 } else if (!needsFallback) {
                     status = Status.READY;
@@ -802,7 +802,7 @@ public final class RecipeExecutionTicket {
         for (int index : proof.registration.pattern.componentIndices(blocks)) {
             view.addMatchingPosition(positions, index, blocks);
         }
-        if (blocks.stream().anyMatch(PortBlock.class::isInstance)) {
+        if (blocks.stream().anyMatch(HatchBlock.class::isInstance)) {
             for (int index : proof.registration.pattern.recipePartIndices()) {
                 if (!proof.roles.channels(index).isEmpty()) {
                     view.addMatchingPosition(positions, index, blocks);
@@ -848,14 +848,14 @@ public final class RecipeExecutionTicket {
         return matchesLive(null);
     }
 
-    boolean matchesLive(RecipeTicketProof.PortImageFence portImageFence) {
+    boolean matchesLive(RecipeTicketProof.HatchImageFence hatchImageFence) {
         ServerThreadGuard.require(proof.level, "Recipe resource access");
-        if (portImageFence != null) {
-            portImageFence.beginValidation();
+        if (hatchImageFence != null) {
+            hatchImageFence.beginValidation();
         }
         // FE tick limits are not resource revisions. This initial ticket is same-tick
         // only.
-        return proof.capturedTick == proof.level.getGameTime() && dependenciesCurrent(true, portImageFence);
+        return proof.capturedTick == proof.level.getGameTime() && dependenciesCurrent(true, hatchImageFence);
     }
 
     boolean commitCurrent() {
@@ -888,15 +888,15 @@ public final class RecipeExecutionTicket {
         if (proof.capturedTick == proof.level.getGameTime()) {
             return Optional.of(this);
         }
-        if (proof.mode == CaptureMode.OUTPUTS && recipePorts != null) {
+        if (proof.mode == CaptureMode.OUTPUTS && recipeHatches != null) {
             // Output-only snapshots have no per-tick FE limit. Retain the exact physical
             // contents and original structure proof just verified above.
-            var refreshed = new RecipeTicketProof(proof, proof.ports, proof.level.getGameTime());
-            return Optional.of(new RecipeExecutionTicket(refreshed, selectedPorts, recipePorts));
+            var refreshed = new RecipeTicketProof(proof, proof.hatches, proof.level.getGameTime());
+            return Optional.of(new RecipeExecutionTicket(refreshed, selectedHatches, recipeHatches));
         }
         return RecipeResourceCapture.recapture(proof)
                 .map(ticket -> ticket.withInputGroup(inputGroup).withPatternSource(patternSource))
-                .map(ticket -> recipePorts == null ? ticket : ticket.forRecipePorts(recipePorts, preparationOutputKeys));
+                .map(ticket -> recipeHatches == null ? ticket : ticket.forRecipeHatches(recipeHatches, preparationOutputKeys));
     }
 
     public Optional<RecipeExecutionTicket> currentForCommit() {
@@ -915,7 +915,7 @@ public final class RecipeExecutionTicket {
      */
     public Optional<RecipeExecutionTicket> refreshForPreparation() {
         requireServerThread();
-        if (recipePorts == null || proof.mode != CaptureMode.ALL) {
+        if (recipeHatches == null || proof.mode != CaptureMode.ALL) {
             return currentForCommit();
         }
         if (!preparationDependenciesCurrent()) {
@@ -927,7 +927,7 @@ public final class RecipeExecutionTicket {
         var fresh = RecipeResourceCapture.recapture(proof)
                 .map(
                         ticket -> ticket.withInputGroup(inputGroup).withPatternSource(patternSource)
-                                .forRecipePorts(recipePorts, preparationOutputKeys))
+                                .forRecipeHatches(recipeHatches, preparationOutputKeys))
                 .filter(RecipeCommitGuard::validate);
 
         // Capture and component comparisons can reenter the owner. A fresh ticket
@@ -958,7 +958,7 @@ public final class RecipeExecutionTicket {
      */
     public Optional<RecipeExecutionTicket> refreshForResourcePreparation() {
         requireServerThread();
-        if (recipePorts == null || proof.mode != CaptureMode.ALL) {
+        if (recipeHatches == null || proof.mode != CaptureMode.ALL) {
             return refreshForPreparation();
         }
         if (!preparationContextCurrent()) {
@@ -978,7 +978,7 @@ public final class RecipeExecutionTicket {
         var fresh = RecipeResourceCapture.recapture(proof)
                 .map(
                         ticket -> ticket.withInputGroup(inputGroup).withPatternSource(selectedPattern)
-                                .forRecipePorts(recipePorts, preparationOutputKeys))
+                                .forRecipeHatches(recipeHatches, preparationOutputKeys))
                 .filter(this::sameResourcePreparationView).filter(RecipeCommitGuard::validate);
         // Captures and component comparisons may reenter the original owner. Keep
         // both the original context and fresh complete image fenced afterwards.
@@ -992,7 +992,7 @@ public final class RecipeExecutionTicket {
      */
     public boolean canRebindPreparation(RecipeExecutionTicket fresh) {
         requireServerThread();
-        if (recipePorts == null || proof.mode != CaptureMode.ALL) {
+        if (recipeHatches == null || proof.mode != CaptureMode.ALL) {
             return canBindPreparation(fresh);
         }
         if (!sameResourcePreparationView(fresh) || !preparationContextCurrent() || !RecipeCommitGuard.validate(fresh)) {
@@ -1013,11 +1013,11 @@ public final class RecipeExecutionTicket {
     }
 
     private boolean samePreparationView(RecipeExecutionTicket other) {
-        if (other == null || proof.owner != other.proof.owner || proof.level != other.proof.level || proof.registration != other.proof.registration || proof.mode != other.proof.mode || proof.structureRevision != other.proof.structureRevision || proof.scriptStamp != other.proof.scriptStamp || inputGroup != other.inputGroup || patternSource != other.patternSource || !Objects.equals(recipePorts, other.recipePorts) || !Objects.equals(preparationOutputKeys, other.preparationOutputKeys) || selectedPorts.size() != other.selectedPorts.size()) {
+        if (other == null || proof.owner != other.proof.owner || proof.level != other.proof.level || proof.registration != other.proof.registration || proof.mode != other.proof.mode || proof.structureRevision != other.proof.structureRevision || proof.scriptStamp != other.proof.scriptStamp || inputGroup != other.inputGroup || patternSource != other.patternSource || !Objects.equals(recipeHatches, other.recipeHatches) || !Objects.equals(preparationOutputKeys, other.preparationOutputKeys) || selectedHatches.size() != other.selectedHatches.size()) {
             return false;
         }
-        for (int index = 0; index < selectedPorts.size(); index++) {
-            if (!selectedPorts.get(index).samePreparationView(other.selectedPorts.get(index))) {
+        for (int index = 0; index < selectedHatches.size(); index++) {
+            if (!selectedHatches.get(index).samePreparationView(other.selectedHatches.get(index))) {
                 return false;
             }
         }
@@ -1025,13 +1025,13 @@ public final class RecipeExecutionTicket {
     }
 
     private boolean sameResourcePreparationView(RecipeExecutionTicket other) {
-        if (other == null || proof.owner != other.proof.owner || proof.level != other.proof.level || proof.registration != other.proof.registration || proof.mode != other.proof.mode || proof.structureRevision != other.proof.structureRevision || proof.scriptStamp != other.proof.scriptStamp || inputGroup != other.inputGroup || (patternSource == null ? other.patternSource != null : !patternSource.samePaymentScope(other.patternSource)) || !Objects.equals(recipePorts, other.recipePorts) || !Objects.equals(preparationOutputKeys, other.preparationOutputKeys)) {
+        if (other == null || proof.owner != other.proof.owner || proof.level != other.proof.level || proof.registration != other.proof.registration || proof.mode != other.proof.mode || proof.structureRevision != other.proof.structureRevision || proof.scriptStamp != other.proof.scriptStamp || inputGroup != other.inputGroup || (patternSource == null ? other.patternSource != null : !patternSource.samePaymentScope(other.patternSource)) || !Objects.equals(recipeHatches, other.recipeHatches) || !Objects.equals(preparationOutputKeys, other.preparationOutputKeys)) {
             return false;
         }
-        // Pattern virtual ports are a projection of current resources, not stable
+        // Pattern virtual hatches are a projection of current resources, not stable
         // physical addresses. Their selected witnesses are rebound by the strategy.
-        var physical = selectedPorts.stream().filter(port -> !port.patternInput()).toList();
-        var otherPhysical = other.selectedPorts.stream().filter(port -> !port.patternInput()).toList();
+        var physical = selectedHatches.stream().filter(hatch -> !hatch.patternInput()).toList();
+        var otherPhysical = other.selectedHatches.stream().filter(hatch -> !hatch.patternInput()).toList();
         if (physical.size() != otherPhysical.size()) {
             return false;
         }
@@ -1055,7 +1055,7 @@ public final class RecipeExecutionTicket {
     public Optional<Invalidation> preparationContextInvalidation() {
         requireServerThread();
         return Optional.ofNullable(
-                proof.preparationContextInvalidation(patternSource, recipePorts == null ? proof.ports : selectedPorts));
+                proof.preparationContextInvalidation(patternSource, recipeHatches == null ? proof.hatches : selectedHatches));
     }
 
     public boolean preparationDependenciesCurrent() {
@@ -1070,11 +1070,11 @@ public final class RecipeExecutionTicket {
         if (!patternSourcesCurrent()) {
             return Optional.of(new Invalidation(Fence.PATTERN_SOURCE, "", -1, -1));
         }
-        boolean preparation = recipePorts != null && proof.mode == CaptureMode.ALL;
+        boolean preparation = recipeHatches != null && proof.mode == CaptureMode.ALL;
         return Optional.ofNullable(
                 proof.firstInvalidation(
                         patternSource,
-                        recipePorts == null ? proof.ports : selectedPorts,
+                        recipeHatches == null ? proof.hatches : selectedHatches,
                         true,
                         preparation,
                         null,
@@ -1087,11 +1087,11 @@ public final class RecipeExecutionTicket {
 
     private boolean preparationDependenciesCurrent(boolean compareContents) {
         requireServerThread();
-        if (recipePorts == null || proof.mode != CaptureMode.ALL) {
+        if (recipeHatches == null || proof.mode != CaptureMode.ALL) {
             return dependenciesCurrent(compareContents);
         }
         return proof
-                .firstInvalidation(patternSource, selectedPorts, compareContents, true, null, preparationOutputKeys) == null;
+                .firstInvalidation(patternSource, selectedHatches, compareContents, true, null, preparationOutputKeys) == null;
     }
 
     public boolean dependenciesCurrent() {
@@ -1100,31 +1100,31 @@ public final class RecipeExecutionTicket {
 
     /**
      * Only for scheduling a retry after a built-in search found no match. Keep
-     * every input group and pattern source in scope. FE transfers leave the port
+     * every input group and pattern source in scope. FE transfers leave the hatch
      * identity, capacity and transfer limit checks intact. Grants no payment
      * authority.
      */
     public boolean builtinSearchMissCurrent() {
         requireServerThread();
-        return patternSourcesCurrent() && proof.builtinSearchMissCurrent(patternSource, recipePorts == null ? proof.ports : selectedPorts);
+        return patternSourcesCurrent() && proof.builtinSearchMissCurrent(patternSource, recipeHatches == null ? proof.hatches : selectedHatches);
     }
 
     private boolean patternSourcesCurrent() {
-        return recipePorts != null || patternSource != null || !discoveryComplete() || patternSelectionCurrent();
+        return recipeHatches != null || patternSource != null || !discoveryComplete() || patternSelectionCurrent();
     }
 
     private boolean dependenciesCurrent(boolean compareContents) {
         return dependenciesCurrent(compareContents, null);
     }
 
-    private boolean dependenciesCurrent(boolean compareContents, RecipeTicketProof.PortImageFence portImageFence) {
+    private boolean dependenciesCurrent(boolean compareContents, RecipeTicketProof.HatchImageFence hatchImageFence) {
         ServerThreadGuard.require(proof.level, "Recipe resource access");
         return patternSourcesCurrent() && proof.matchesDependencies(
                 patternSource,
-                recipePorts == null ? proof.ports : selectedPorts,
+                recipeHatches == null ? proof.hatches : selectedHatches,
                 compareContents,
                 false,
-                portImageFence);
+                hatchImageFence);
     }
 
     /** The detached search may continue while unrelated inventories change. */

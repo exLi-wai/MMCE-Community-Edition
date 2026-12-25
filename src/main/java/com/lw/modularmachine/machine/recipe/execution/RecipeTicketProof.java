@@ -4,11 +4,11 @@ import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortChannel;
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.component.PortResourceAccess;
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
-import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.machine.component.HatchChannel;
+import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.component.HatchResourceAccess;
+import com.lw.modularmachine.machine.component.ResourceHatchComponent;
+import com.lw.modularmachine.machine.component.ResourceHatchHost;
 import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
 import com.lw.modularmachine.machine.controller.script.ControllerScriptState.Stamp;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
@@ -33,11 +33,11 @@ import java.util.Set;
  */
 final class RecipeTicketProof {
 
-    interface PortImageFence {
+    interface HatchImageFence {
 
-        int expectedPortCount();
+        int expectedHatchCount();
 
-        boolean matches(int index, RecipePortSnapshot port);
+        boolean matches(int index, RecipeHatchSnapshot hatch);
 
         void beginValidation();
 
@@ -52,14 +52,14 @@ final class RecipeTicketProof {
     final long structureRevision;
     final Stamp scriptStamp;
     final long capturedTick;
-    final List<RecipePortSnapshot> ports;
+    final List<RecipeHatchSnapshot> hatches;
     final List<GroupStamp> groups;
     final CaptureMode mode;
     final PatternSearchSources patternSources;
     final Snapshot parallel;
     final UpgradeSnapshot ordinaryUpgrades;
 
-    RecipeTicketProof(StructureService.StructureSubject owner, ServerLevel level, StructureService.Registration registration, List<RecipePortSnapshot> ports, CaptureMode mode, List<GroupStamp> groups, PatternSearchSources patternSources, boolean includeScriptData) {
+    RecipeTicketProof(StructureService.StructureSubject owner, ServerLevel level, StructureService.Registration registration, List<RecipeHatchSnapshot> hatches, CaptureMode mode, List<GroupStamp> groups, PatternSearchSources patternSources, boolean includeScriptData) {
         this.owner = owner;
         controller = owner instanceof MachineControllerBlockEntity ordinary ? ordinary : null;
         this.level = level;
@@ -69,7 +69,7 @@ final class RecipeTicketProof {
         scriptStamp = mode == CaptureMode.ALL ? MachineControllerScriptDataService
                 .stamp(owner, includeScriptData || hasUpgradeCallbacks(owner)) : null;
         capturedTick = level.getGameTime();
-        this.ports = List.copyOf(ports);
+        this.hatches = List.copyOf(hatches);
         this.mode = mode;
         this.groups = List.copyOf(groups);
         ordinaryUpgrades = mode == CaptureMode.ALL && controller != null ? controller.upgradeSnapshot() : null;
@@ -108,15 +108,15 @@ final class RecipeTicketProof {
         return new Invalidation(Fence.SCRIPT, "", scriptStamp.revision(), actual == null ? -1 : actual.revision());
     }
 
-    RecipeTicketProof(RecipeTicketProof source, List<RecipePortSnapshot> ports, long tick) {
-        this(source, ports, tick, null);
+    RecipeTicketProof(RecipeTicketProof source, List<RecipeHatchSnapshot> hatches, long tick) {
+        this(source, hatches, tick, null);
     }
 
-    RecipeTicketProof(RecipeTicketProof source, List<RecipePortSnapshot> ports, long tick, PortKind groupKind) {
-        this(source, ports, tick, groupKind, source.patternSources);
+    RecipeTicketProof(RecipeTicketProof source, List<RecipeHatchSnapshot> hatches, long tick, HatchKind groupKind) {
+        this(source, hatches, tick, groupKind, source.patternSources);
     }
 
-    RecipeTicketProof(RecipeTicketProof source, List<RecipePortSnapshot> ports, long tick, PortKind groupKind, PatternSearchSources sources) {
+    RecipeTicketProof(RecipeTicketProof source, List<RecipeHatchSnapshot> hatches, long tick, HatchKind groupKind, PatternSearchSources sources) {
         owner = source.owner;
         controller = source.controller;
         level = source.level;
@@ -125,7 +125,7 @@ final class RecipeTicketProof {
         structureRevision = source.structureRevision;
         scriptStamp = source.scriptStamp;
         capturedTick = tick;
-        this.ports = ports;
+        this.hatches = hatches;
         mode = source.mode;
         groups = groupKind == null ? source.groups : source.groups.stream()
                 .filter(group -> group.resources().kind() == groupKind).toList();
@@ -134,48 +134,48 @@ final class RecipeTicketProof {
         patternSources = sources;
     }
 
-    record GroupStamp(String part, ResourcePortHost host, PortChannel channel, ResourcePortComponent resources, int group, long revision) {
+    record GroupStamp(String part, ResourceHatchHost host, HatchChannel channel, ResourceHatchComponent resources, int group, long revision) {
 
-        GroupStamp(String part, PortChannel channel) {
+        GroupStamp(String part, HatchChannel channel) {
             this(part, channel.host(), channel, channel.resources(), channel.resources().configuration().inputGroup(), channel.resources().configuration().groupRevision());
         }
 
         boolean current(ServerLevel level) {
-            return PortResourceAccess.current(level, host.getBlockPos(), host, channel, resources) && resources.configuration().groupRevision() == revision && resources.configuration().inputGroup() == group;
+            return HatchResourceAccess.current(level, host.getBlockPos(), host, channel, resources) && resources.configuration().groupRevision() == revision && resources.configuration().inputGroup() == group;
         }
     }
 
-    boolean matchesDependencies(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents) {
+    boolean matchesDependencies(PatternInputSource patternSource, List<RecipeHatchSnapshot> contents, boolean compareContents) {
         return matchesDependencies(patternSource, contents, compareContents, false);
     }
 
-    boolean matchesDependencies(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents, boolean preparation) {
+    boolean matchesDependencies(PatternInputSource patternSource, List<RecipeHatchSnapshot> contents, boolean compareContents, boolean preparation) {
         return matchesDependencies(patternSource, contents, compareContents, preparation, null);
     }
 
-    boolean matchesDependencies(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents, boolean preparation, PortImageFence portImageFence) {
-        return firstInvalidation(patternSource, contents, compareContents, preparation, portImageFence) == null;
+    boolean matchesDependencies(PatternInputSource patternSource, List<RecipeHatchSnapshot> contents, boolean compareContents, boolean preparation, HatchImageFence hatchImageFence) {
+        return firstInvalidation(patternSource, contents, compareContents, preparation, hatchImageFence) == null;
     }
 
-    Invalidation firstInvalidation(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents, boolean preparation) {
+    Invalidation firstInvalidation(PatternInputSource patternSource, List<RecipeHatchSnapshot> contents, boolean compareContents, boolean preparation) {
         return firstInvalidation(patternSource, contents, compareContents, preparation, null);
     }
 
-    Invalidation firstInvalidation(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents, boolean preparation, PortImageFence portImageFence) {
-        return firstInvalidation(patternSource, contents, compareContents, preparation, portImageFence, null);
+    Invalidation firstInvalidation(PatternInputSource patternSource, List<RecipeHatchSnapshot> contents, boolean compareContents, boolean preparation, HatchImageFence hatchImageFence) {
+        return firstInvalidation(patternSource, contents, compareContents, preparation, hatchImageFence, null);
     }
 
-    Invalidation firstInvalidation(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents, boolean preparation, PortImageFence portImageFence, Set<ItemResourceKey> preparationOutputKeys) {
+    Invalidation firstInvalidation(PatternInputSource patternSource, List<RecipeHatchSnapshot> contents, boolean compareContents, boolean preparation, HatchImageFence hatchImageFence, Set<ItemResourceKey> preparationOutputKeys) {
         return firstInvalidation(
                 patternSource,
                 contents,
                 compareContents,
                 preparation ? Validation.PREPARATION : Validation.EXACT,
-                portImageFence,
+                hatchImageFence,
                 preparationOutputKeys);
     }
 
-    boolean builtinSearchMissCurrent(PatternInputSource patternSource, List<RecipePortSnapshot> contents) {
+    boolean builtinSearchMissCurrent(PatternInputSource patternSource, List<RecipeHatchSnapshot> contents) {
         return firstInvalidation(patternSource, contents, true, Validation.SEARCH_MISS, null, null) == null;
     }
 
@@ -183,7 +183,7 @@ final class RecipeTicketProof {
      * Context fences for detached planning; deliberately grants no content
      * authority.
      */
-    Invalidation preparationContextInvalidation(PatternInputSource patternSource, List<RecipePortSnapshot> contents) {
+    Invalidation preparationContextInvalidation(PatternInputSource patternSource, List<RecipeHatchSnapshot> contents) {
         return firstInvalidation(patternSource, contents, false, Validation.CONTEXT, null, null);
     }
 
@@ -194,12 +194,12 @@ final class RecipeTicketProof {
         CONTEXT,
         SEARCH_MISS;
 
-        boolean usesPreparationStamp(RecipePortSnapshot port) {
-            return this == PREPARATION || this == SEARCH_MISS && port.kind().resource() == ResourceType.ENERGY;
+        boolean usesPreparationStamp(RecipeHatchSnapshot hatch) {
+            return this == PREPARATION || this == SEARCH_MISS && hatch.kind().resource() == ResourceType.ENERGY;
         }
     }
 
-    private Invalidation firstInvalidation(PatternInputSource patternSource, List<RecipePortSnapshot> contents, boolean compareContents, Validation validation, PortImageFence portImageFence, Set<ItemResourceKey> preparationOutputKeys) {
+    private Invalidation firstInvalidation(PatternInputSource patternSource, List<RecipeHatchSnapshot> contents, boolean compareContents, Validation validation, HatchImageFence hatchImageFence, Set<ItemResourceKey> preparationOutputKeys) {
         boolean contextOnly = validation == Validation.CONTEXT;
         if (patternSource != null && !(contextOnly ? patternSource.contextCurrent() : patternSource.current())) {
             return invalid(Fence.PATTERN_SOURCE);
@@ -227,46 +227,46 @@ final class RecipeTicketProof {
         } else if (owner.structureLevel() != level || owner.structureRegistration() != registration || registration.verifier.revision() != structureRevision || !owner.revalidateStructure(registration)) {
             return new Invalidation(Fence.STRUCTURE, "", structureRevision, registration.verifier.revision());
         }
-        if (portImageFence != null && contents.size() != portImageFence.expectedPortCount()) {
-            portImageFence.reject();
-            return new Invalidation(Fence.PORT_STAMP, "", portImageFence.expectedPortCount(), contents.size());
+        if (hatchImageFence != null && contents.size() != hatchImageFence.expectedHatchCount()) {
+            hatchImageFence.reject();
+            return new Invalidation(Fence.HATCH_STAMP, "", hatchImageFence.expectedHatchCount(), contents.size());
         }
         long[] itemRevisions = validation == Validation.PREPARATION ? new long[contents.size()] : null;
         if (itemRevisions != null) {
             for (int index = 0; index < contents.size(); index++) {
-                var port = contents.get(index);
-                itemRevisions[index] = projectedItem(port, preparationOutputKeys) ? port.resources()
+                var hatch = contents.get(index);
+                itemRevisions[index] = projectedItem(hatch, preparationOutputKeys) ? hatch.resources()
                         .resourceRevision() : -1;
             }
         }
         if (compareContents) {
             for (int index = 0; index < contents.size(); index++) {
-                var port = contents.get(index);
-                boolean projected = validation.usesPreparationStamp(port);
-                boolean current = projected ? port.matchesPreparation(level, preparationOutputKeys) : port.matches(level);
+                var hatch = contents.get(index);
+                boolean projected = validation.usesPreparationStamp(hatch);
+                boolean current = projected ? hatch.matchesPreparation(level, preparationOutputKeys) : hatch.matches(level);
                 if (!current) {
-                    return portInvalid(Fence.PORT_CONTENTS, port);
+                    return hatchInvalid(Fence.HATCH_CONTENTS, hatch);
                 }
-                if (portImageFence != null && !portImageFence.matches(index, port)) {
-                    portImageFence.reject();
-                    return portInvalid(Fence.PORT_STAMP, port);
+                if (hatchImageFence != null && !hatchImageFence.matches(index, hatch)) {
+                    hatchImageFence.reject();
+                    return hatchInvalid(Fence.HATCH_STAMP, hatch);
                 }
             }
         }
         // A component comparator may reenter. Recheck plain identity/version fences
         // after all content
         // reads.
-        for (var port : contents) {
+        for (var hatch : contents) {
             boolean current;
             if (contextOnly) {
-                current = port.preparationContextStampCurrent(level);
-            } else if (validation.usesPreparationStamp(port)) {
-                current = port.samePreparationStamp(level, preparationOutputKeys);
+                current = hatch.preparationContextStampCurrent(level);
+            } else if (validation.usesPreparationStamp(hatch)) {
+                current = hatch.samePreparationStamp(level, preparationOutputKeys);
             } else {
-                current = port.sameLiveStamp(level);
+                current = hatch.sameLiveStamp(level);
             }
-            if (!current || !port.patternInput() && port.resources().resourceTransactionInProgress()) {
-                return portInvalid(Fence.PORT_STAMP, port);
+            if (!current || !hatch.patternInput() && hatch.resources().resourceTransactionInProgress()) {
+                return hatchInvalid(Fence.HATCH_STAMP, hatch);
             }
         }
         if (registration.roles() != roles || registration.verifier.revision() != structureRevision || !productionCurrent(owner, level, registration)) {
@@ -296,11 +296,11 @@ final class RecipeTicketProof {
             if (patternSource != null && !patternSource.contextStampCurrent()) {
                 return invalid(Fence.PATTERN_SOURCE);
             }
-            // Owner predicates may reenter or replace a port. Recheck the plain
+            // Owner predicates may reenter or replace a hatch. Recheck the plain
             // address context after them without invoking item component comparators.
-            for (var port : contents) {
-                if (!port.preparationContextStampCurrent(level)) {
-                    return portInvalid(Fence.PORT_STAMP, port);
+            for (var hatch : contents) {
+                if (!hatch.preparationContextStampCurrent(level)) {
+                    return hatchInvalid(Fence.HATCH_STAMP, hatch);
                 }
             }
         }
@@ -308,25 +308,25 @@ final class RecipeTicketProof {
         // final item stamp deliberately invokes no component comparator.
         if (itemRevisions != null) {
             for (int index = 0; index < contents.size(); index++) {
-                var port = contents.get(index);
-                if (projectedItem(port, preparationOutputKeys) && !port.sameItemPreparationStamp(level, itemRevisions[index])) {
-                    return portInvalid(Fence.PORT_STAMP, port);
+                var hatch = contents.get(index);
+                if (projectedItem(hatch, preparationOutputKeys) && !hatch.sameItemPreparationStamp(level, itemRevisions[index])) {
+                    return hatchInvalid(Fence.HATCH_STAMP, hatch);
                 }
             }
         }
         return null;
     }
 
-    private static boolean projectedItem(RecipePortSnapshot port, Set<ItemResourceKey> outputKeys) {
-        return !port.patternInput() && (port.kind() == PortKind.ITEM_INPUT || port.kind() == PortKind.ITEM_OUTPUT && outputKeys != null);
+    private static boolean projectedItem(RecipeHatchSnapshot hatch, Set<ItemResourceKey> outputKeys) {
+        return !hatch.patternInput() && (hatch.kind() == HatchKind.ITEM_INPUT || hatch.kind() == HatchKind.ITEM_OUTPUT && outputKeys != null);
     }
 
     private Invalidation invalid(Fence fence) {
         return new Invalidation(fence, "", -1, -1);
     }
 
-    private static Invalidation portInvalid(Fence fence, RecipePortSnapshot port) {
-        long actual = port.patternInput() ? -1 : port.resources().resourceRevision();
-        return new Invalidation(fence, port.partId(), port.revision(), actual);
+    private static Invalidation hatchInvalid(Fence fence, RecipeHatchSnapshot hatch) {
+        long actual = hatch.patternInput() ? -1 : hatch.resources().resourceRevision();
+        return new Invalidation(fence, hatch.partId(), hatch.revision(), actual);
     }
 }

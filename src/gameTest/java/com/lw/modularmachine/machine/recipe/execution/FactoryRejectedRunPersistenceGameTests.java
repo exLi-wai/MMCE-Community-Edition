@@ -52,7 +52,7 @@ public final class FactoryRejectedRunPersistenceGameTests {
                 definition,
                 StructureService.definitionEpoch(),
                 registries,
-                ticket.ports(),
+                ticket.hatches(),
                 helper.getLevel().getGameTime());
         var legacy = legacySchemaThree(valid, definition, registries);
         var rejectedLegacy = entry(legacy);
@@ -123,7 +123,7 @@ public final class FactoryRejectedRunPersistenceGameTests {
                 definition,
                 StructureService.definitionEpoch(),
                 registries,
-                ticket.ports(),
+                ticket.hatches(),
                 helper.getLevel().getGameTime());
         var legacy = legacySchemaThree(current, definition, registries);
         var legacyData = original.getCompound("mmcece").copy();

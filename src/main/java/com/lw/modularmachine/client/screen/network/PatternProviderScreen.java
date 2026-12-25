@@ -14,8 +14,8 @@ import com.lw.modularmachine.menu.module.SlotPlan;
 import com.lw.modularmachine.menu.module.UiBindingPredicate;
 import com.lw.modularmachine.menu.module.UiBindingValue;
 import com.lw.modularmachine.menu.network.PatternProviderMenu;
-import com.lw.modularmachine.network.port.PatternProviderPayloads;
-import com.lw.modularmachine.network.port.PatternProviderPayloads.Operation;
+import com.lw.modularmachine.network.hatch.PatternProviderPayloads;
+import com.lw.modularmachine.network.hatch.PatternProviderPayloads.Operation;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
 
 import net.minecraft.ChatFormatting;
@@ -33,8 +33,8 @@ import java.util.Set;
 
 import static com.lw.modularmachine.menu.network.PatternProviderMenu.PATTERN_SLOTS;
 import static com.lw.modularmachine.menu.network.PatternProviderMenu.RETURN_SLOTS;
-import static com.lw.modularmachine.network.port.PatternProviderPayloads.ALL_SLOTS;
-import static com.lw.modularmachine.network.port.PatternProviderPayloads.VISIBLE_ROWS;
+import static com.lw.modularmachine.network.hatch.PatternProviderPayloads.ALL_SLOTS;
+import static com.lw.modularmachine.network.hatch.PatternProviderPayloads.VISIBLE_ROWS;
 
 /** Pattern and independent inventory slots stay physical. The server pages the 3 x 7 cache separately. */
 public final class PatternProviderScreen extends AuxiliaryScreen<PatternProviderMenu> {
@@ -165,7 +165,7 @@ public final class PatternProviderScreen extends AuxiliaryScreen<PatternProvider
         ui.panel().add(new CustomDrawElement(UiLayer.BEHIND_SLOTS, area, c -> {
             for (int index = 0; index < PATTERN_SLOTS; index++) {
                 var cell = cells.cellBounds(index);
-                NetworkPortAmountWidgets.patternSlotBackground(c.graphics(), cell.left(), cell.top());
+                NetworkHatchAmountWidgets.patternSlotBackground(c.graphics(), cell.left(), cell.top());
             }
         }, (event, source, host) -> {
             if (event.kind() != UiEvent.Kind.PRESS || event.code() != 0 || menu.status() == null) {
@@ -209,7 +209,7 @@ public final class PatternProviderScreen extends AuxiliaryScreen<PatternProvider
         ui.panel().add(new CustomDrawElement(rule.layerOr(UiLayer.BEHIND_SLOTS), contents, c -> {
             if (!ui.builtIn()) {
                 if (ui.slotStyle() == null) {
-                    NetworkPortAmountWidgets.slotBackground(c.graphics(), -1, -1);
+                    NetworkHatchAmountWidgets.slotBackground(c.graphics(), -1, -1);
                 } else {
                     GuiTextures.blitNineSlice(c.graphics(), ui.slotStyle(), -1, -1, 18, 18);
                 }

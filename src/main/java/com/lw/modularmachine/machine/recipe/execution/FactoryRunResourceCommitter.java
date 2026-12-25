@@ -78,10 +78,10 @@ public final class FactoryRunResourceCommitter {
             patterns.reserve();
             inputs.reserve(resources.energy().debits());
             energyOutputs.reserve();
-            additionalResources.reservePorts();
+            additionalResources.reserveHatches();
             tickCosts.acquireInto(tickCostLeases);
             patterns.apply();
-            additionalResources.writePorts();
+            additionalResources.writeHatches();
             if (!inputs.pay(resources.energy().debits())) {
                 return FactoryRunResourceResult.STALE;
             }

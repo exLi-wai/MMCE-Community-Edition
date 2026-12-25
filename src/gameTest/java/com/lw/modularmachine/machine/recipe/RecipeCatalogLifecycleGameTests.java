@@ -6,7 +6,7 @@ import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.RecipePreparationEvents;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
@@ -141,10 +141,10 @@ public final class RecipeCatalogLifecycleGameTests {
         var pos = helper.absolutePos(new BlockPos(7, 5, 7));
         level.setBlockAndUpdate(
                 pos.offset(-1, 0, 1),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 pos.offset(1, 0, 1),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         if (threads == 0) {
             level.setBlockAndUpdate(pos, MachineRegistries.CONTROLLER.get().defaultBlockState());
             ((MachineControllerBlockEntity) level.getBlockEntity(pos)).bindMachine(machine);
@@ -167,8 +167,8 @@ public final class RecipeCatalogLifecycleGameTests {
         return pos;
     }
 
-    private static MachinePortBlockEntity input(GameTestHelper helper, BlockPos pos) {
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(pos.offset(-1, 0, 1));
+    private static MachineHatchBlockEntity input(GameTestHelper helper, BlockPos pos) {
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(pos.offset(-1, 0, 1));
     }
 
     private static void write(GameTestHelper helper, BlockPos pos, int value, Map<ResourceLocation, RecipeModifier> rules) {

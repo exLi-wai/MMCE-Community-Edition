@@ -3,12 +3,12 @@ package com.lw.modularmachine.gametest;
 import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.execution.RecipeCommitGuard;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
+import com.lw.modularmachine.machine.recipe.execution.RecipeHatchSnapshot;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.search.ItemOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
@@ -41,23 +41,23 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
-import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
-import static com.lw.modularmachine.machine.component.PortMenuFixtures.resizeFluidTank;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
+import static com.lw.modularmachine.machine.component.HatchMenuFixtures.menuSlots;
+import static com.lw.modularmachine.machine.component.HatchMenuFixtures.resizeFluidTank;
 
 @GameTestHolder("mmcece")
 @PrefixGameTestTemplate(false)
 public final class RecipeResourceTicketGameTests {
 
     private static final int[][] OFFSETS = { { -1, 0, 1 }, { 1, 0, 1 }, { 0, 1, 1 }, { 0, -1, 1 }, { -1, 1, 1 }, { 1, -1, 1 } };
-    private static final String[] PORTS = { "item_input_bus_normal", "item_output_bus_normal", "fluid_input_hatch_normal",
+    private static final String[] HATCHES = { "item_input_bus_normal", "item_output_bus_normal", "fluid_input_hatch_normal",
             "fluid_output_hatch_normal", "energy_input_hatch_normal", "energy_output_hatch_normal" };
 
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void full_resource_ticket_never_lends_input_slots_to_output_planning(GameTestHelper helper) {
         var controller = build(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
-        var input = port(helper, controller, "item_in");
-        var output = port(helper, controller, "item_out");
+        var input = hatch(helper, controller, "item_in");
+        var output = hatch(helper, controller, "item_out");
         for (int slot = 2; slot < output.resources().inventory().getSlots(); slot++) {
             output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.STONE, 64));
         }
@@ -94,7 +94,7 @@ public final class RecipeResourceTicketGameTests {
                         "Prepared output replacements addressed input storage or lost output claims");
                 helper.assertTrue(
                         planning.targetParts().equals(replacements.keySet()) && replacements.values().stream()
-                                .allMatch(replacement -> replacement.port().kind() == PortKind.ITEM_OUTPUT),
+                                .allMatch(replacement -> replacement.hatch().kind() == HatchKind.ITEM_OUTPUT),
                         "Budgeted Item metadata changed its target parts or fresh output binding");
                 replacements.values().iterator().next().items().set(0, ItemStack.EMPTY);
                 var repeated = planning.prepare(ticket);
@@ -116,13 +116,13 @@ public final class RecipeResourceTicketGameTests {
         var origin = helper.absolutePos(new BlockPos(7, 5, 7));
         for (var orientation : MachineOrientation.all()) {
             var controller = build(helper, origin, orientation);
-            var input = port(helper, controller, "item_in");
+            var input = hatch(helper, controller, "item_in");
             var stack = new ItemStack(Items.DIRT, 3);
             stack.set(DataComponents.CUSTOM_NAME, Component.literal("keep components"));
             input.resources().inventory().setStackInSlot(0, stack);
             var ticket = capture(helper, controller);
             helper.assertTrue(
-                    ticket.ports().stream().map(RecipePortSnapshot::logicalPartId).toList()
+                    ticket.hatches().stream().map(RecipeHatchSnapshot::logicalPartId).toList()
                             .equals(List.of("energy_in", "energy_out", "fluid_in", "fluid_out", "item_in", "item_out")),
                     "Part order depends on world axes");
             var view = view(ticket, "item_in");
@@ -148,14 +148,14 @@ public final class RecipeResourceTicketGameTests {
         long structural = controller.registration().verifier.revision();
         for (String id : List.of("item_in", "item_out", "fluid_in", "fluid_out", "energy_in")) {
             var ticket = capture(helper, controller);
-            var port = port(helper, controller, id);
+            var hatch = hatch(helper, controller, id);
             if (id.startsWith("item")) {
-                port.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
+                hatch.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
             } else {
                 if (id.startsWith("fluid")) {
-                    setFluid(port.resources(), new FluidStack(Fluids.WATER, 100));
+                    setFluid(hatch.resources(), new FluidStack(Fluids.WATER, 100));
                 } else {
-                    port.resources().energy().receiveEnergy(128, false);
+                    hatch.resources().energy().receiveEnergy(128, false);
                 }
             }
             helper.assertTrue(!RecipeCommitGuard.validate(ticket), "Changed resource retained ticket: " + id);
@@ -169,7 +169,7 @@ public final class RecipeResourceTicketGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void silent_item_edits_invalidate_tickets_and_fluid_queries_are_detached(GameTestHelper helper) {
         var controller = build(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
-        var input = port(helper, controller, "item_in");
+        var input = hatch(helper, controller, "item_in");
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
         var ticket = capture(helper, controller);
         menuSlots(input.resources()).getStackInSlot(0).grow(1);
@@ -180,7 +180,7 @@ public final class RecipeResourceTicketGameTests {
         menuSlots(input.resources()).getStackInSlot(0)
                 .set(DataComponents.CUSTOM_NAME, Component.literal("changed without callback"));
         helper.assertTrue(!RecipeCommitGuard.validate(ticket), "Direct component mutation retained ticket");
-        var fluid = port(helper, controller, "fluid_in");
+        var fluid = hatch(helper, controller, "fluid_in");
         setFluid(fluid.resources(), new FluidStack(Fluids.WATER, 100));
         ticket = capture(helper, controller);
         fluid.resources().fluidTank().getFluid().setAmount(101);
@@ -209,23 +209,23 @@ public final class RecipeResourceTicketGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void unnotified_tank_capacity_change_invalidates_the_resource_snapshot(GameTestHelper helper) {
         var controller = build(helper, helper.absolutePos(new BlockPos(7, 5, 7)), MachineOrientation.IDENTITY);
-        var port = port(helper, controller, "fluid_out");
+        var hatch = hatch(helper, controller, "fluid_out");
         var ticket = capture(helper, controller);
-        int before = port.resources().fluidTank().getCapacity();
-        resizeFluidTank(port.resources(), before - 1);
+        int before = hatch.resources().fluidTank().getCapacity();
+        resizeFluidTank(hatch.resources(), before - 1);
         helper.assertTrue(!RecipeCommitGuard.validate(ticket), "Unnotified output capacity change retained ticket");
         helper.succeed();
     }
 
     @GameTest(template = "empty16", timeoutTicks = 80)
-    public static void same_position_port_or_controller_replacement_cannot_reuse_old_identity(GameTestHelper helper) {
+    public static void same_position_hatch_or_controller_replacement_cannot_reuse_old_identity(GameTestHelper helper) {
         var origin = helper.absolutePos(new BlockPos(7, 5, 7));
         var controller = build(helper, origin, MachineOrientation.IDENTITY);
         var ticket = capture(helper, controller);
-        var old = port(helper, controller, "item_out");
+        var old = hatch(helper, controller, "item_out");
         var pos = old.getBlockPos();
         helper.getLevel().removeBlockEntity(pos);
-        var replacement = MachineRegistries.PORT_ENTITY.get().create(pos, old.getBlockState());
+        var replacement = MachineRegistries.HATCH_ENTITY.get().create(pos, old.getBlockState());
         helper.getLevel().setBlockEntity(replacement);
         confirm(helper, controller);
         helper.assertTrue(!RecipeCommitGuard.validate(ticket), "Same revision/position but new port identity accepted");
@@ -257,7 +257,7 @@ public final class RecipeResourceTicketGameTests {
         confirm(helper, controller);
         ticket = capture(helper, controller);
         helper.getLevel()
-                .setBlockAndUpdate(port(helper, controller, "item_out").getBlockPos(), Blocks.AIR.defaultBlockState());
+                .setBlockAndUpdate(hatch(helper, controller, "item_out").getBlockPos(), Blocks.AIR.defaultBlockState());
         helper.assertTrue(
                 RecipeExecutionTicket.capture(controller).isEmpty() && !RecipeCommitGuard.validate(ticket),
                 "Pending structure authorized resources");
@@ -273,7 +273,7 @@ public final class RecipeResourceTicketGameTests {
         var origin = helper.absolutePos(new BlockPos(7, 5, 7));
         var controller = build(helper, origin, MachineOrientation.IDENTITY);
         var ticket = capture(helper, controller);
-        var pos = port(helper, controller, "item_out").getBlockPos();
+        var pos = hatch(helper, controller, "item_out").getBlockPos();
         var chunk = helper.getLevel().getChunkAt(pos);
         chunk.getSection(chunk.getSectionIndex(pos.getY()))
                 .setBlockState(pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15, Blocks.AIR.defaultBlockState());
@@ -318,10 +318,10 @@ public final class RecipeResourceTicketGameTests {
         var inputPos = origin.offset(pose.toWorldOffset(new BlockPos(-1, 0, 1)));
         helper.getLevel().setBlockAndUpdate(
                 inputPos,
-                MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("energy_input_hatch_normal").get().defaultBlockState());
         helper.getLevel().setBlockAndUpdate(
                 origin.offset(pose.toWorldOffset(new BlockPos(1, 0, 1))),
-                MachineRegistries.PORTS.get("energy_output_hatch_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("energy_output_hatch_normal").get().defaultBlockState());
         helper.getLevel().setBlockAndUpdate(
                 origin.offset(pose.toWorldOffset(new BlockPos(0, 1, 1))),
                 TestPredicateBlock.INSTANCE.defaultBlockState()
@@ -330,7 +330,7 @@ public final class RecipeResourceTicketGameTests {
         controller.bindMachine(id("test_reentrant_machine"));
         confirm(helper, controller);
         var ticket = capture(helper, controller);
-        var source = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(inputPos);
+        var source = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(inputPos);
         var called = new AtomicBoolean();
         TestPredicateBlock.CALLBACK.set(() -> {
             called.set(true);
@@ -353,7 +353,7 @@ public final class RecipeResourceTicketGameTests {
         for (int i = 0; i < OFFSETS.length; i++) {
             helper.getLevel().setBlockAndUpdate(
                     origin.offset(orientation.toWorldOffset(new BlockPos(OFFSETS[i][0], OFFSETS[i][1], OFFSETS[i][2]))),
-                    MachineRegistries.PORTS.get(PORTS[i]).get().defaultBlockState());
+                    MachineRegistries.HATCHES.get(HATCHES[i]).get().defaultBlockState());
         }
         var controller = (MachineControllerBlockEntity) helper.getLevel().getBlockEntity(origin);
         controller.bindMachine(id("test_recipe_resources"));
@@ -405,15 +405,15 @@ public final class RecipeResourceTicketGameTests {
         return ticket.orElseThrow();
     }
 
-    private static RecipePortSnapshot view(RecipeExecutionTicket ticket, String part) {
-        return ticket.ports().stream().filter(p -> p.logicalPartId().equals(part)).findFirst().orElseThrow();
+    private static RecipeHatchSnapshot view(RecipeExecutionTicket ticket, String part) {
+        return ticket.hatches().stream().filter(p -> p.logicalPartId().equals(part)).findFirst().orElseThrow();
     }
 
-    static MachinePortBlockEntity port(GameTestHelper helper, MachineControllerBlockEntity controller, String part) {
+    static MachineHatchBlockEntity hatch(GameTestHelper helper, MachineControllerBlockEntity controller, String part) {
         var pattern = controller.registration().pattern;
         for (int i = 0; i < pattern.definition.parts().size(); i++) {
             if (pattern.definition.parts().get(i).id().equals(part)) {
-                return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(pattern.position(i));
+                return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(pattern.position(i));
             }
         }
         throw new IllegalArgumentException(part);
@@ -428,26 +428,26 @@ public final class RecipeResourceTicketGameTests {
         BlockPos fluidPos = helper.absolutePos(new BlockPos(4, 3, 4));
         BlockPos energyPos = helper.absolutePos(new BlockPos(6, 3, 4));
         helper.getLevel()
-                .setBlockAndUpdate(fluidPos, MachineRegistries.PORTS.get("fluid_input_hatch_normal").get().defaultBlockState());
+                .setBlockAndUpdate(fluidPos, MachineRegistries.HATCHES.get("fluid_input_hatch_normal").get().defaultBlockState());
         helper.getLevel().setBlockAndUpdate(
                 energyPos,
-                MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
-        var fluidPort = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(fluidPos);
-        var energyPort = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(energyPos);
-        fluidPort.resources().fluids().fill(new FluidStack(Fluids.WATER, 320), FluidAction.EXECUTE);
-        energyPort.resources().energy().receiveEnergy(512, false);
+                MachineRegistries.HATCHES.get("energy_input_hatch_normal").get().defaultBlockState());
+        var fluidHatch = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(fluidPos);
+        var energyHatch = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(energyPos);
+        fluidHatch.resources().fluids().fill(new FluidStack(Fluids.WATER, 320), FluidAction.EXECUTE);
+        energyHatch.resources().energy().receiveEnergy(512, false);
 
-        var fluidStatus = MachinePayloads.resourceStatus(fluidPort);
-        var energyStatus = MachinePayloads.resourceStatus(energyPort);
+        var fluidStatus = MachinePayloads.resourceStatus(fluidHatch);
+        var energyStatus = MachinePayloads.resourceStatus(energyHatch);
         helper.assertTrue(
-                fluidStatus.kind() == PortKind.FLUID_INPUT && fluidStatus.amount() == 320 && fluidStatus.capacity() == 1_000 && fluidStatus.fluid().getFluid() == Fluids.WATER,
+                fluidStatus.kind() == HatchKind.FLUID_INPUT && fluidStatus.amount() == 320 && fluidStatus.capacity() == 1_000 && fluidStatus.fluid().getFluid() == Fluids.WATER,
                 "Fluid menu status did not capture its current server-side tank snapshot");
         helper.assertTrue(
-                energyStatus.kind() == PortKind.ENERGY_INPUT && energyStatus.amount() == 512 && energyStatus.capacity() == 8_192 && energyStatus.transferLimit() == 512,
+                energyStatus.kind() == HatchKind.ENERGY_INPUT && energyStatus.amount() == 512 && energyStatus.capacity() == 8_192 && energyStatus.transferLimit() == 512,
                 "Energy menu status did not capture its current server-side long snapshot");
-        fluidPort.resources().fluids().fill(new FluidStack(Fluids.WATER, 80), FluidAction.EXECUTE);
+        fluidHatch.resources().fluids().fill(new FluidStack(Fluids.WATER, 80), FluidAction.EXECUTE);
         helper.assertTrue(
-                MachinePayloads.resourceStatus(fluidPort).amount() == 400,
+                MachinePayloads.resourceStatus(fluidHatch).amount() == 400,
                 "Fluid status snapshot did not update after a tank change");
         helper.succeed();
     }

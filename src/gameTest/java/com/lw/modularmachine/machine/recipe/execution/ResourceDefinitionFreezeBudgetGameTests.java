@@ -6,7 +6,7 @@ import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceType;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
@@ -329,7 +329,7 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
         var ops = registries.createSerializationContext(NbtOps.INSTANCE);
         var before = MachineRecipe.CODEC.codec().encodeStart(ops, definition)
                 .getOrThrow();
-        var ports = List.of(
+        var hatches = List.of(
                 snapshot(helper, 1, "chemical_input_hatch_normal", "feed"),
                 snapshot(helper, 3, "chemical_output_hatch_normal", "product"),
                 snapshot(helper, 5, "item_output_bus_normal", ""));
@@ -357,7 +357,7 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
                     definition,
                     0,
                     registries,
-                    ports,
+                    hatches,
                     helper.getLevel().getGameTime(),
                     UpgradeSnapshot.identity(0),
                     InputGroup.SHARED,
@@ -485,11 +485,11 @@ public final class ResourceDefinitionFreezeBudgetGameTests {
                 "A failing resource freeze published partial fields or accepted an overflowing amount");
     }
 
-    private static RecipePortSnapshot snapshot(GameTestHelper helper, int x, String path, String selector) {
+    private static RecipeHatchSnapshot snapshot(GameTestHelper helper, int x, String path, String selector) {
         var relative = new BlockPos(x, 2, 2);
-        helper.setBlock(relative, MachineRegistries.PORTS.get(path).get());
-        var port = (MachinePortBlockEntity) helper.getBlockEntity(relative);
-        return new RecipePortSnapshot("freeze_" + x, port.getBlockPos(), port, helper.getLevel(), selector, 0, 1, null);
+        helper.setBlock(relative, MachineRegistries.HATCHES.get(path).get());
+        var hatch = (MachineHatchBlockEntity) helper.getBlockEntity(relative);
+        return new RecipeHatchSnapshot("freeze_" + x, hatch.getBlockPos(), hatch, helper.getLevel(), selector, 0, 1, null);
     }
 
     private static void expectNoRun(GameTestHelper helper, FrozenRecipeFactory.Preparation draft) {

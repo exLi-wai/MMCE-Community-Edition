@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
@@ -142,10 +142,10 @@ public final class ToolMatcherPaidRunGameTests {
                 "The unavailable first member must precede the physically stocked iron pickaxe");
     }
 
-    private static MachinePortBlockEntity replaceInputWithLargeBus(GameTestHelper helper, StructureSubject owner) {
+    private static MachineHatchBlockEntity replaceInputWithLargeBus(GameTestHelper helper, StructureSubject owner) {
         var level = helper.getLevel();
         var position = owner.structurePosition().offset(-1, 0, 1);
-        level.setBlockAndUpdate(position, MachineRegistries.PORTS.get("item_input_bus_huge").get().defaultBlockState());
+        level.setBlockAndUpdate(position, MachineRegistries.HATCHES.get("item_input_bus_huge").get().defaultBlockState());
         for (int attempt = 0; attempt < 200; attempt++) {
             var registration = owner.structureRegistration();
             if (registration != null && registration.canCommit(level)) {
@@ -156,7 +156,7 @@ public final class ToolMatcherPaidRunGameTests {
         helper.assertTrue(
                 RecipeExecutionTicket.capture(owner).isPresent(),
                 "Replacing the input bus invalidated the test controller structure");
-        return (MachinePortBlockEntity) level.getBlockEntity(position);
+        return (MachineHatchBlockEntity) level.getBlockEntity(position);
     }
 
     private static RecipeSearch.Result search(GameTestHelper helper, MachineControllerBlockEntity controller, RecipeCatalog catalog) {
@@ -192,13 +192,13 @@ public final class ToolMatcherPaidRunGameTests {
         return result;
     }
 
-    private static void assertUnchanged(GameTestHelper helper, MachinePortBlockEntity input) {
+    private static void assertUnchanged(GameTestHelper helper, MachineHatchBlockEntity input) {
         helper.assertTrue(
                 input.resources().inventory().getStackInSlot(0).is(Items.IRON_PICKAXE) && input.resources().inventory().getStackInSlot(0).getDamageValue() == 0 && input.resources().inventory().getStackInSlot(1).isEmpty(),
                 "Rejected joint capacity proof changed tool items or durability");
     }
 
-    private static void assertPaidStacks(GameTestHelper helper, MachinePortBlockEntity input) {
+    private static void assertPaidStacks(GameTestHelper helper, MachineHatchBlockEntity input) {
         var retained = new ArrayList<ItemStack>();
         for (int slot = 0; slot < input.resources().inventory().getSlots(); slot++) {
             var stack = input.resources().inventory().getStackInSlot(slot);

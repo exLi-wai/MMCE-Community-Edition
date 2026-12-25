@@ -1,7 +1,7 @@
 package com.lw.modularmachine.integration.ae2;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
-import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.NetworkHatchBlockEntity;
 import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
 
 import appeng.api.stacks.AEKey;
@@ -18,8 +18,8 @@ final class Ae2NetworkAdapter implements MachineNetworkPlatform.Adapter {
     }
 
     @Override
-    public MachineNetworkPlatform.Connection create(NetworkPortBlockEntity port) {
-        return new Ae2Connection(port, chemicalKeys);
+    public MachineNetworkPlatform.Connection create(NetworkHatchBlockEntity hatch) {
+        return new Ae2Connection(hatch, chemicalKeys);
     }
 
     @Override

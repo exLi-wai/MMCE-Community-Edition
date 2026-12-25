@@ -6,7 +6,7 @@ import com.lw.modularmachine.api.recipe.RecipeScriptOptions;
 import com.lw.modularmachine.api.recipe.resource.RecipeResources;
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.StorageComponent;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources.Timing;
@@ -40,29 +40,29 @@ final class FrozenRecipeFactory {
 
     private FrozenRecipeFactory() {}
 
-    static FrozenRecipeRun freeze(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipePortSnapshot> ports, long tick) {
-        return freeze(recipeId, recipe, epoch, registries, ports, tick, UpgradeSnapshot.identity(0));
+    static FrozenRecipeRun freeze(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipeHatchSnapshot> hatches, long tick) {
+        return freeze(recipeId, recipe, epoch, registries, hatches, tick, UpgradeSnapshot.identity(0));
     }
 
-    static FrozenRecipeRun freeze(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipePortSnapshot> ports, long tick, UpgradeSnapshot upgrades) {
-        return freeze(recipeId, recipe, epoch, registries, ports, tick, upgrades, InputGroup.SHARED);
+    static FrozenRecipeRun freeze(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipeHatchSnapshot> hatches, long tick, UpgradeSnapshot upgrades) {
+        return freeze(recipeId, recipe, epoch, registries, hatches, tick, upgrades, InputGroup.SHARED);
     }
 
-    static FrozenRecipeRun freeze(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipePortSnapshot> ports, long tick, UpgradeSnapshot upgrades, int inputGroup) {
-        return freeze(recipeId, recipe, epoch, registries, ports, tick, upgrades, inputGroup, 1);
+    static FrozenRecipeRun freeze(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipeHatchSnapshot> hatches, long tick, UpgradeSnapshot upgrades, int inputGroup) {
+        return freeze(recipeId, recipe, epoch, registries, hatches, tick, upgrades, inputGroup, 1);
     }
 
-    static FrozenRecipeRun freeze(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipePortSnapshot> ports, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances) {
-        return freeze(recipeId, recipe, epoch, registries, ports, tick, upgrades, inputGroup, parallelInstances, Map.of());
+    static FrozenRecipeRun freeze(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipeHatchSnapshot> hatches, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances) {
+        return freeze(recipeId, recipe, epoch, registries, hatches, tick, upgrades, inputGroup, parallelInstances, Map.of());
     }
 
-    static FrozenRecipeRun freeze(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipePortSnapshot> ports, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances, Map<String, Integer> dynamicLengths) {
+    static FrozenRecipeRun freeze(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipeHatchSnapshot> hatches, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances, Map<String, Integer> dynamicLengths) {
         return freeze(
                 recipeId,
                 recipe,
                 epoch,
                 registries,
-                ports,
+                hatches,
                 tick,
                 upgrades,
                 inputGroup,
@@ -71,13 +71,13 @@ final class FrozenRecipeFactory {
                 null);
     }
 
-    static FrozenRecipeRun freeze(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipePortSnapshot> ports, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances, Map<String, Integer> dynamicLengths, RecipeItemCallbacks.Context callbackContext) {
+    static FrozenRecipeRun freeze(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipeHatchSnapshot> hatches, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances, Map<String, Integer> dynamicLengths, RecipeItemCallbacks.Context callbackContext) {
         return prepare(
                 recipeId,
                 recipe,
                 epoch,
                 registries,
-                ports,
+                hatches,
                 tick,
                 upgrades,
                 inputGroup,
@@ -86,13 +86,13 @@ final class FrozenRecipeFactory {
                 callbackContext).run();
     }
 
-    static PreparedRecipeStart prepare(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipePortSnapshot> ports, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances, Map<String, Integer> dynamicLengths, RecipeItemCallbacks.Context callbackContext) {
+    static PreparedRecipeStart prepare(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipeHatchSnapshot> hatches, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances, Map<String, Integer> dynamicLengths, RecipeItemCallbacks.Context callbackContext) {
         try (var preparation = beginPrepare(
                 recipeId,
                 recipe,
                 epoch,
                 registries,
-                ports,
+                hatches,
                 tick,
                 upgrades,
                 inputGroup,
@@ -106,13 +106,13 @@ final class FrozenRecipeFactory {
         }
     }
 
-    static Preparation beginPrepare(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipePortSnapshot> ports, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances, Map<String, Integer> dynamicLengths, RecipeItemCallbacks.Context callbackContext) {
+    static Preparation beginPrepare(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipeHatchSnapshot> hatches, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances, Map<String, Integer> dynamicLengths, RecipeItemCallbacks.Context callbackContext) {
         return beginPrepare(
                 recipeId,
                 recipe,
                 epoch,
                 registries,
-                ports,
+                hatches,
                 tick,
                 upgrades,
                 inputGroup,
@@ -123,7 +123,7 @@ final class FrozenRecipeFactory {
                 upgrades.parallelLimit());
     }
 
-    static Preparation beginPrepare(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipePortSnapshot> ports, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances, Map<String, Integer> dynamicLengths, RecipeItemCallbacks.Context callbackContext, Map<String, String> componentSelectors, int parallelBase) {
+    static Preparation beginPrepare(ResourceLocation recipeId, MachineRecipe recipe, long epoch, HolderLookup.Provider registries, List<RecipeHatchSnapshot> hatches, long tick, UpgradeSnapshot upgrades, int inputGroup, int parallelInstances, Map<String, Integer> dynamicLengths, RecipeItemCallbacks.Context callbackContext, Map<String, String> componentSelectors, int parallelBase) {
         if (!recipe.ingredientArrays().inputs().isEmpty()) {
             throw new IllegalArgumentException("Startup ingredient groups must be resolved before freezing a paid run");
         }
@@ -146,39 +146,39 @@ final class FrozenRecipeFactory {
         tag.putLong("definition_epoch", epoch);
         tag.putLong("random_seed", seed);
         var mapping = new ListTag();
-        var logicalBindings = new LinkedHashMap<String, RecipePortSnapshot>();
+        var logicalBindings = new LinkedHashMap<String, RecipeHatchSnapshot>();
         var stores = new IdentityHashMap<StorageComponent, String>();
         var tanks = new HashSet<Object>();
         PatternRunSources.Binding patternSource = null;
-        var patternKinds = EnumSet.noneOf(PortKind.class);
-        for (var port : ports) {
-            if (port.patternInput()) {
-                var binding = PatternRunSources.Binding.capture(port.patternSource());
+        var patternKinds = EnumSet.noneOf(HatchKind.class);
+        for (var hatch : hatches) {
+            if (hatch.patternInput()) {
+                var binding = PatternRunSources.Binding.capture(hatch.patternSource());
                 if (patternSource != null && !patternSource.equals(binding)) {
                     throw new IllegalArgumentException("Mixed frozen pattern sources");
                 }
                 patternSource = binding;
-                patternKinds.add(port.kind());
+                patternKinds.add(hatch.kind());
                 continue;
             }
-            var id = port.logicalPartId();
-            var previous = logicalBindings.putIfAbsent(id, port);
-            var owner = stores.putIfAbsent(port.resources().storage(), id);
-            if (!tanks.add(port.physicalIdentity()) || owner != null && !owner.equals(id)) {
+            var id = hatch.logicalPartId();
+            var previous = logicalBindings.putIfAbsent(id, hatch);
+            var owner = stores.putIfAbsent(hatch.resources().storage(), id);
+            if (!tanks.add(hatch.physicalIdentity()) || owner != null && !owner.equals(id)) {
                 throw new IllegalArgumentException("Duplicate physical storage in frozen recipe");
             }
             if (previous != null) {
-                if (previous.resources() != port.resources() || previous.kind() != port.kind() || previous.inputGroup() != port.inputGroup() || !previous.selector().equals(port.selector())) {
+                if (previous.resources() != hatch.resources() || previous.kind() != hatch.kind() || previous.inputGroup() != hatch.inputGroup() || !previous.selector().equals(hatch.selector())) {
                     throw new IllegalArgumentException("Conflicting physical tanks for one logical port");
                 }
                 continue;
             }
             var entry = new CompoundTag();
             entry.putString("id", id);
-            entry.putString("kind", port.kind().name());
-            entry.putInt("input_group", port.inputGroup());
-            if (!port.selector().isEmpty()) {
-                entry.putString("selector", port.selector());
+            entry.putString("kind", hatch.kind().name());
+            entry.putInt("input_group", hatch.inputGroup());
+            if (!hatch.selector().isEmpty()) {
+                entry.putString("selector", hatch.selector());
             }
             mapping.add(entry);
         }
@@ -214,7 +214,7 @@ final class FrozenRecipeFactory {
     /**
      * Owns one unpaid identity while native upgrades/scaling, weighted Item
      * outputs, startup Fluid draws and row decoding share the owner's allowance.
-     * Retained callback information is an immutable DTO; source tickets, ports and
+     * Retained callback information is an immutable DTO; source tickets, hatches and
      * world objects never survive the setup visit.
      */
     static final class Preparation implements AutoCloseable {

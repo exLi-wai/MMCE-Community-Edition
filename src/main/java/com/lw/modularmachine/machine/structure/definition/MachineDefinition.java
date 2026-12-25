@@ -5,13 +5,13 @@ import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
-import com.lw.modularmachine.block.PortBlock;
+import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.appearance.MachineComponentType;
-import com.lw.modularmachine.machine.component.PortChannel;
-import com.lw.modularmachine.machine.component.PortDefinition;
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.machine.component.HatchChannel;
+import com.lw.modularmachine.machine.component.HatchDefinition;
+import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.component.ResourceHatchHost;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
 import com.lw.modularmachine.machine.orientation.OrientationCompilation;
 import com.lw.modularmachine.machine.orientation.OrientationPolicy;
@@ -224,7 +224,7 @@ public record MachineDefinition(
                 }
             }
         }
-        LogicalPortIds.validate(parts, structureModifiers, dynamicPatterns);
+        LogicalHatchIds.validate(parts, structureModifiers, dynamicPatterns);
         new RecipeModifiers(structuralRules);
         if (parts.isEmpty() || energyPerTick < 0) {
             throw new IllegalArgumentException("Invalid fixed definition");
@@ -233,8 +233,8 @@ public record MachineDefinition(
 
     private static void validateSelector(Part part) {
         var alternatives = part.rule().alternatives();
-        if (!part.selector().isEmpty() && part.rule().port() == null && (alternatives.isEmpty() || alternatives.stream().anyMatch(
-                alternative -> !(alternative.block() instanceof ResourceSelectorBlock) && !(alternative.block() instanceof PortBlock)))) {
+        if (!part.selector().isEmpty() && part.rule().hatch() == null && (alternatives.isEmpty() || alternatives.stream().anyMatch(
+                alternative -> !(alternative.block() instanceof ResourceSelectorBlock) && !(alternative.block() instanceof HatchBlock)))) {
             throw new IllegalArgumentException("Selector requires a resource port, recipe hatch or pattern gateway");
         }
     }
@@ -369,7 +369,7 @@ public record MachineDefinition(
 
     static String expandedPartId(String segment, String group, int repetition, String localId) {
         String prefix = "dynamic:" + segment + ":" + group + ":" + repetition + ":";
-        if (prefix.length() + localId.length() > LogicalPortIds.MAX_LENGTH) {
+        if (prefix.length() + localId.length() > LogicalHatchIds.MAX_LENGTH) {
             localId = UUID.nameUUIDFromBytes(localId.getBytes(StandardCharsets.UTF_8)).toString();
         }
         return prefix + localId;
@@ -387,7 +387,7 @@ public record MachineDefinition(
                        PropertySpace propertiesSpace,
                        String selector,
                        StructureScriptChecks.Condition scriptCondition,
-                       PortDefinition resolvedPort) {
+                       HatchDefinition resolvedHatch) {
 
         public Part(String id, BlockPos offset, Rule rule, FieldCondition field, PropertySpace propertiesSpace, String selector, StructureScriptChecks.Condition scriptCondition) {
             this(id, offset, rule, field, propertiesSpace, selector, scriptCondition, null);
@@ -403,54 +403,54 @@ public record MachineDefinition(
         }
 
         public boolean sameRole(Part other) {
-            return rule.port() == other.rule().port() && Objects.equals(resolvedPort, other.resolvedPort) && selector.equals(other.selector);
+            return rule.hatch() == other.rule().hatch() && Objects.equals(resolvedHatch, other.resolvedHatch) && selector.equals(other.selector);
         }
 
         public boolean recipeCandidate() {
-            return rule.port() != null || rule.alternatives().stream().anyMatch(alt -> alt.block() instanceof PortBlock);
+            return rule.hatch() != null || rule.alternatives().stream().anyMatch(alt -> alt.block() instanceof HatchBlock);
         }
 
-        public boolean acceptsPort(PortKind kind) {
-            if (resolvedPort != null) {
-                return resolvedPort.channels().stream().anyMatch(channel -> channel.spec().kind() == kind);
+        public boolean acceptsHatch(HatchKind kind) {
+            if (resolvedHatch != null) {
+                return resolvedHatch.channels().stream().anyMatch(channel -> channel.spec().kind() == kind);
             }
-            return rule.port() == kind || rule.alternatives().stream()
-                    .anyMatch(alt -> alt.block() instanceof PortBlock block && block.hasChannel(kind));
+            return rule.hatch() == kind || rule.alternatives().stream()
+                    .anyMatch(alt -> alt.block() instanceof HatchBlock block && block.hasChannel(kind));
         }
 
-        boolean requiresPort(PortKind kind) {
-            return rule.port() == kind || !rule.alternatives().isEmpty() && rule.alternatives().stream()
-                    .allMatch(alt -> alt.block() instanceof PortBlock block && block.hasChannel(kind));
+        boolean requiresHatch(HatchKind kind) {
+            return rule.hatch() == kind || !rule.alternatives().isEmpty() && rule.alternatives().stream()
+                    .allMatch(alt -> alt.block() instanceof HatchBlock block && block.hasChannel(kind));
         }
 
-        /** Resolve only the matched candidate. Combined ports have no single-kind compatibility view. */
-        public Part resolvePort(Block actual) {
-            if (!(actual instanceof PortBlock port)) {
+        /** Resolve only the matched candidate. Combined hatches have no single-kind compatibility view. */
+        public Part resolveHatch(Block actual) {
+            if (!(actual instanceof HatchBlock hatch)) {
                 return this;
             }
-            if (rule.port() != null) {
-                if (!port.matchesAlias(rule.port())) {
+            if (rule.hatch() != null) {
+                if (!hatch.matchesAlias(rule.hatch())) {
                     return this;
                 }
             } else if (rule.alternatives().stream().noneMatch(alt -> alt.block() == actual)) {
                 return this;
             }
-            var definition = port.portDefinition();
-            var resolvedRule = definition.hasSingleChannel() ? new Rule(port.kind(), List.of()) : rule;
+            var definition = hatch.hatchDefinition();
+            var resolvedRule = definition.hasSingleChannel() ? new Rule(hatch.kind(), List.of()) : rule;
 
             return new Part(id, offset, resolvedRule, field, propertiesSpace, selector, scriptCondition, definition);
         }
     }
 
-    public record Rule(PortKind port, List<Alternative> alternatives) {
+    public record Rule(HatchKind hatch, List<Alternative> alternatives) {
 
         public Rule {
             alternatives = List.copyOf(alternatives);
         }
 
         public boolean matches(BlockState state) {
-            if (port != null) {
-                return state.getBlock() instanceof PortBlock block && block.matchesAlias(port);
+            if (hatch != null) {
+                return state.getBlock() instanceof HatchBlock block && block.matchesAlias(hatch);
             }
             for (Alternative alternative : alternatives) {
                 if (alternative.matches(state)) {
@@ -488,9 +488,9 @@ public record MachineDefinition(
 
     public record FieldCondition(String name, long min, long max) {
 
-        public boolean matches(ResourcePortHost port) {
+        public boolean matches(ResourceHatchHost hatch) {
             long total = 0;
-            for (var channel : port.portChannels()) {
+            for (var channel : hatch.hatchChannels()) {
                 if (!channel.resources().schemaSupported()) {
                     return false;
                 }
@@ -500,18 +500,18 @@ public record MachineDefinition(
             return total >= min && total <= max;
         }
 
-        private long amount(PortChannel port) {
-            var resource = port.kind().resource();
+        private long amount(HatchChannel hatch) {
+            var resource = hatch.kind().resource();
             return switch (name) {
-                case "energy_stored" -> resource == ResourceType.ENERGY ? port.resources().energy().committedAmount() : 0;
-                case "fluid_amount" -> resource == ResourceType.FLUID ? port.resources().fluidTank().getFluidAmount() : 0;
+                case "energy_stored" -> resource == ResourceType.ENERGY ? hatch.resources().energy().committedAmount() : 0;
+                case "fluid_amount" -> resource == ResourceType.FLUID ? hatch.resources().fluidTank().getFluidAmount() : 0;
                 case "item_count" -> {
                     if (resource != ResourceType.ITEM) {
                         yield 0;
                     }
                     long count = 0;
-                    for (int i = 0; i < port.resources().inventory().getSlots(); i++) {
-                        count += port.resources().inventory().getStackInSlot(i).getCount();
+                    for (int i = 0; i < hatch.resources().inventory().getSlots(); i++) {
+                        count += hatch.resources().inventory().getStackInSlot(i).getCount();
                     }
                     yield count;
                 }

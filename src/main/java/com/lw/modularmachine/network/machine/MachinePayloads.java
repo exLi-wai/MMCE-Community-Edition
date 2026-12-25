@@ -6,9 +6,9 @@ import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.controller.MachineControllerApi;
 import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
+import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.component.ResourceHatchComponent;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.ConfigurationResult;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity;
@@ -49,16 +49,16 @@ public final class MachinePayloads {
             .of(ControllerPayloadCodec::writeStatus, ControllerPayloadCodec::readStatus);
     public static final ResourceLocation RESOURCE_STATUS_ID = ResourceLocation
             .fromNamespaceAndPath(ModularMachine.MODID, "resource_port_status");
-    public static final CustomPacketPayload.Type<ResourcePortStatusPayload> RESOURCE_STATUS_TYPE = new CustomPacketPayload.Type<>(
+    public static final CustomPacketPayload.Type<ResourceHatchStatusPayload> RESOURCE_STATUS_TYPE = new CustomPacketPayload.Type<>(
             RESOURCE_STATUS_ID);
-    public static final StreamCodec<RegistryFriendlyByteBuf, ResourcePortStatusPayload> RESOURCE_STATUS_CODEC = StreamCodec
-            .of(ResourcePortPayloadCodec::writeResourceStatus, ResourcePortPayloadCodec::readResourceStatus);
+    public static final StreamCodec<RegistryFriendlyByteBuf, ResourceHatchStatusPayload> RESOURCE_STATUS_CODEC = StreamCodec
+            .of(ResourceHatchPayloadCodec::writeResourceStatus, ResourceHatchPayloadCodec::readResourceStatus);
     public static final ResourceLocation RESOURCE_ACTION_ID = ResourceLocation
             .fromNamespaceAndPath(ModularMachine.MODID, "resource_port_action");
-    public static final CustomPacketPayload.Type<ResourcePortActionPayload> RESOURCE_ACTION_TYPE = new CustomPacketPayload.Type<>(
+    public static final CustomPacketPayload.Type<ResourceHatchActionPayload> RESOURCE_ACTION_TYPE = new CustomPacketPayload.Type<>(
             RESOURCE_ACTION_ID);
-    public static final StreamCodec<RegistryFriendlyByteBuf, ResourcePortActionPayload> RESOURCE_ACTION_CODEC = StreamCodec
-            .of(ResourcePortPayloadCodec::writeResourceAction, ResourcePortPayloadCodec::readResourceAction);
+    public static final StreamCodec<RegistryFriendlyByteBuf, ResourceHatchActionPayload> RESOURCE_ACTION_CODEC = StreamCodec
+            .of(ResourceHatchPayloadCodec::writeResourceAction, ResourceHatchPayloadCodec::readResourceAction);
     public static final ResourceLocation FACTORY_STATUS_ID = ResourceLocation
             .fromNamespaceAndPath(ModularMachine.MODID, "factory_status");
     public static final CustomPacketPayload.Type<FactoryStatusPage> FACTORY_STATUS_TYPE = new CustomPacketPayload.Type<>(
@@ -88,7 +88,7 @@ public final class MachinePayloads {
                             buffer.readBlockPos(),
                             SnapshotPages.read(buffer, FactoryStatusSync.PAGE_BYTES)));
     private static volatile Consumer<ControllerStatusPayload> clientReceiver = ignored -> {};
-    private static volatile Consumer<ResourcePortStatusPayload> resourceClientReceiver = ignored -> {};
+    private static volatile Consumer<ResourceHatchStatusPayload> resourceClientReceiver = ignored -> {};
     private static volatile Consumer<FactoryStatusPage> factoryClientReceiver = ignored -> {};
 
     private static volatile Consumer<FactoryThreadResultPayload> factoryResultReceiver = ignored -> {};
@@ -131,7 +131,7 @@ public final class MachinePayloads {
         clientReceiver = receiver == null ? ignored -> {} : receiver;
     }
 
-    public static void setResourceClientReceiver(Consumer<ResourcePortStatusPayload> receiver) {
+    public static void setResourceClientReceiver(Consumer<ResourceHatchStatusPayload> receiver) {
         resourceClientReceiver = receiver == null ? ignored -> {} : receiver;
     }
 
@@ -143,28 +143,28 @@ public final class MachinePayloads {
         factoryResultReceiver = receiver == null ? ignored -> {} : receiver;
     }
 
-    public static boolean interact(ServerPlayer player, ResourcePortComponent target) {
+    public static boolean interact(ServerPlayer player, ResourceHatchComponent target) {
         var hand = player.getMainHandItem().isEmpty() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         return !player.getItemInHand(hand).isEmpty() && MachinePayloadActions.interact(player, hand, target);
     }
 
-    public static ResourcePortStatusPayload resourceStatus(MachinePortBlockEntity port) {
-        return MachineStatusSnapshots.resourceStatus(port);
+    public static ResourceHatchStatusPayload resourceStatus(MachineHatchBlockEntity hatch) {
+        return MachineStatusSnapshots.resourceStatus(hatch);
     }
 
-    public record ResourcePortStatusPayload(
-                                            int version,
-                                            BlockPos position,
-                                            PortKind kind,
-                                            String tier,
-                                            long amount,
-                                            long capacity,
-                                            long transferLimit,
-                                            FluidStack fluid,
-                                            ChemicalStackData chemical)
+    public record ResourceHatchStatusPayload(
+                                             int version,
+                                             BlockPos position,
+                                             HatchKind kind,
+                                             String tier,
+                                             long amount,
+                                             long capacity,
+                                             long transferLimit,
+                                             FluidStack fluid,
+                                             ChemicalStackData chemical)
             implements CustomPacketPayload {
 
-        public ResourcePortStatusPayload {
+        public ResourceHatchStatusPayload {
             if (version != RESOURCE_PROTOCOL_VERSION || position == null || kind == null || kind.resource() == ResourceType.ITEM || tier == null || !tier.matches("[a-z_]{1,32}") || amount < 0 || capacity <= 0 || amount > capacity && kind.resource() != ResourceType.CHEMICAL && kind.resource() != ResourceType.FLUID || transferLimit < 0 || fluid == null || chemical == null || kind.resource() != ResourceType.FLUID && !fluid.isEmpty() || kind.resource() == ResourceType.FLUID && fluid.getAmount() != amount || kind.resource() != ResourceType.CHEMICAL && !chemical.isEmpty() || kind.resource() == ResourceType.CHEMICAL && chemical.amount() != amount) {
                 throw new IllegalArgumentException("Invalid resource port status payload");
             }
@@ -178,16 +178,16 @@ public final class MachinePayloads {
         }
 
         @Override
-        public CustomPacketPayload.Type<ResourcePortStatusPayload> type() {
+        public CustomPacketPayload.Type<ResourceHatchStatusPayload> type() {
             return RESOURCE_STATUS_TYPE;
         }
     }
 
-    public record ResourcePortActionPayload(int version, BlockPos position, InteractionHand hand)
+    public record ResourceHatchActionPayload(int version, BlockPos position, InteractionHand hand)
             implements
             CustomPacketPayload {
 
-        public ResourcePortActionPayload {
+        public ResourceHatchActionPayload {
             if (version != RESOURCE_PROTOCOL_VERSION || position == null || hand == null) {
                 throw new IllegalArgumentException("Invalid resource port action payload");
             }
@@ -195,7 +195,7 @@ public final class MachinePayloads {
         }
 
         @Override
-        public CustomPacketPayload.Type<ResourcePortActionPayload> type() {
+        public CustomPacketPayload.Type<ResourceHatchActionPayload> type() {
             return RESOURCE_ACTION_TYPE;
         }
     }

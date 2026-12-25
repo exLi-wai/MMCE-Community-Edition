@@ -53,7 +53,7 @@ public final class ControllerRunState {
 
     /**
      * No callbacks or persistence calls in lease operations; the transaction
-     * publishes after resolving all ports.
+     * publishes after resolving all hatches.
      */
     public RunStartLease acquireStart() {
         var lease = tryAcquireStart();

@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.structure.definition;
 
 import com.lw.modularmachine.machine.appearance.MachineComponentType;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.controller.registration.ControllerStartup;
 import com.lw.modularmachine.machine.controller.registration.MachineControllerRegistrationFlags;
 import com.lw.modularmachine.machine.orientation.OrientationCompilation;
@@ -142,7 +142,7 @@ public final class MachineDefinitionParser {
         List<StateOrientationAdapters.BlockReference> result = new ArrayList<>();
         MachinePartParser.visitDeclarations(roots, (part, partPath, blockPath) -> {
             MachinePartParser.partFields(part, partPath);
-            if (!part.has("block") || MachinePartParser.candidatePort(part) != null) {
+            if (!part.has("block") || MachinePartParser.candidateHatch(part) != null) {
                 return;
             }
             JsonObject required = part
@@ -182,15 +182,15 @@ public final class MachineDefinitionParser {
     private static void validateTransfer(int transfer, ResourceLocation id, List<Part> parts, List<DynamicPatternDefinition> dynamicPatterns, List<StructureModifierDefinition> modifiers) {
         if (transfer > 0) {
             var positions = new HashSet<String>();
-            for (PortKind kind : new PortKind[] { PortKind.ENERGY_INPUT, PortKind.ENERGY_OUTPUT }) {
+            for (HatchKind kind : new HatchKind[] { HatchKind.ENERGY_INPUT, HatchKind.ENERGY_OUTPUT }) {
                 var candidates = new HashSet<String>();
                 int required = 0;
                 for (var part : parts) {
-                    if (!part.acceptsPort(kind)) {
+                    if (!part.acceptsHatch(kind)) {
                         continue;
                     }
                     candidates.add(part.id());
-                    if (part.requiresPort(kind)) {
+                    if (part.requiresHatch(kind)) {
                         required++;
                     }
                 }
@@ -200,7 +200,7 @@ public final class MachineDefinitionParser {
                 for (var modifier : modifiers) {
                     if (modifier.allowReplacement()) {
                         for (var part : modifier.conditions()) {
-                            if (part.acceptsPort(kind)) {
+                            if (part.acceptsHatch(kind)) {
                                 candidates.add(part.id());
                             }
                         }
@@ -215,7 +215,7 @@ public final class MachineDefinitionParser {
                 throw new IllegalArgumentException(id + ": Energy transfer requires distinct input and output positions");
             }
             if (dynamicPatterns.stream().flatMap(pattern -> pattern.declarationParts().stream())
-                    .anyMatch(part -> part.acceptsPort(PortKind.ENERGY_INPUT) || part.acceptsPort(PortKind.ENERGY_OUTPUT))) {
+                    .anyMatch(part -> part.acceptsHatch(HatchKind.ENERGY_INPUT) || part.acceptsHatch(HatchKind.ENERGY_OUTPUT))) {
                 throw new IllegalArgumentException(
                         id + ": Energy transfer requires its single input and output in fixed parts");
             }

@@ -6,7 +6,7 @@ import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchBindingProvider;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchExtensionContract;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchExtensionId;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 
 import net.minecraft.resources.ResourceLocation;
@@ -111,9 +111,9 @@ class RecipeSearchExtensionRegistrationTest {
 
     @Test
     void compiledProviderRolesAreDetachedAndImmutable() {
-        var role = new RecipeResourceRequirements.RequiredPort(PortKind.ITEM_INPUT, "feed");
+        var role = new RecipeResourceRequirements.RequiredHatch(HatchKind.ITEM_INPUT, "feed");
         var roles = new HashSet<>(Set.of(role));
-        var byRecipe = new HashMap<String, Set<RecipeResourceRequirements.RequiredPort>>();
+        var byRecipe = new HashMap<String, Set<RecipeResourceRequirements.RequiredHatch>>();
         byRecipe.put("test:target", roles);
         var compilation = new RecipeSearchExtensionRegistry.Compilation(
                 List.of(),
@@ -126,9 +126,9 @@ class RecipeSearchExtensionRegistrationTest {
         roles.clear();
         byRecipe.clear();
 
-        assertEquals(Map.of("test:target", Set.of(role)), compilation.providerPorts());
-        assertThrows(UnsupportedOperationException.class, () -> compilation.providerPorts().clear());
-        assertThrows(UnsupportedOperationException.class, () -> compilation.providerPorts().get("test:target").clear());
+        assertEquals(Map.of("test:target", Set.of(role)), compilation.providerHatches());
+        assertThrows(UnsupportedOperationException.class, () -> compilation.providerHatches().clear());
+        assertThrows(UnsupportedOperationException.class, () -> compilation.providerHatches().get("test:target").clear());
     }
 
     private static RecipeSearchExtensionId<String> type(String path, ResourceType resource) {

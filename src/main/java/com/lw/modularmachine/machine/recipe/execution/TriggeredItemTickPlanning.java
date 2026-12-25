@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.TriggeredResourceData;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.TickResult;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution.TickStatus;
@@ -28,10 +28,10 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
 
     private enum Phase {
         DECLARATIONS,
-        OUTPUT_PORTS,
+        OUTPUT_HATCHES,
         OUTPUT_SLOTS,
         RUN,
-        INPUT_PORTS,
+        INPUT_HATCHES,
         INPUT_SLOTS,
         ROW,
         EMIT,
@@ -52,7 +52,7 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
     private static final class Source {
 
         private final DueRun due;
-        private final List<InputImage> ports = new ArrayList<>();
+        private final List<InputImage> hatches = new ArrayList<>();
         private final List<TriggeredItemInputPlanning.Supply> supplies = new ArrayList<>();
         private final Set<String> selectors = new HashSet<>();
 
@@ -63,14 +63,14 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
 
     private record InputImage(Object address, String part, long revision, int group, String selector, int slots) {
 
-        private static InputImage capture(RecipePortSnapshot port) {
+        private static InputImage capture(RecipeHatchSnapshot hatch) {
             return new InputImage(
-                    port.detachedPhysicalIdentity(),
-                    port.partId(),
-                    port.revision(),
-                    port.inputGroup(),
-                    port.selector(),
-                    port.itemSlotCount());
+                    hatch.detachedPhysicalIdentity(),
+                    hatch.partId(),
+                    hatch.revision(),
+                    hatch.inputGroup(),
+                    hatch.selector(),
+                    hatch.itemSlotCount());
         }
     }
 
@@ -85,27 +85,27 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
         private final ItemResourceKey[] keys;
         private final long[] amounts;
 
-        private BusImage(RecipePortSnapshot port) {
-            address = port.detachedPhysicalIdentity();
-            part = port.partId();
-            revision = port.revision();
-            selector = port.selector();
-            bulk = port.bulkItems();
-            limits = port.slotLimits();
-            keys = new ItemResourceKey[port.itemSlotCount()];
+        private BusImage(RecipeHatchSnapshot hatch) {
+            address = hatch.detachedPhysicalIdentity();
+            part = hatch.partId();
+            revision = hatch.revision();
+            selector = hatch.selector();
+            bulk = hatch.bulkItems();
+            limits = hatch.slotLimits();
+            keys = new ItemResourceKey[hatch.itemSlotCount()];
             amounts = new long[keys.length];
         }
 
-        private boolean matchesHeader(RecipePortSnapshot port) {
-            return port.kind() == PortKind.ITEM_OUTPUT && address.equals(port.detachedPhysicalIdentity()) && part.equals(port.partId()) && revision == port.revision() && selector.equals(port.selector()) && bulk == port.bulkItems() && keys.length == port.itemSlotCount() && limits.equals(port.slotLimits());
+        private boolean matchesHeader(RecipeHatchSnapshot hatch) {
+            return hatch.kind() == HatchKind.ITEM_OUTPUT && address.equals(hatch.detachedPhysicalIdentity()) && part.equals(hatch.partId()) && revision == hatch.revision() && selector.equals(hatch.selector()) && bulk == hatch.bulkItems() && keys.length == hatch.itemSlotCount() && limits.equals(hatch.slotLimits());
         }
 
-        private boolean matches(RecipePortSnapshot port) {
-            if (!matchesHeader(port)) {
+        private boolean matches(RecipeHatchSnapshot hatch) {
+            if (!matchesHeader(hatch)) {
                 return false;
             }
             for (int slot = 0; slot < keys.length; slot++) {
-                if (!Objects.equals(keys[slot], port.itemKey(slot)) || amounts[slot] != port.itemAmount(slot)) {
+                if (!Objects.equals(keys[slot], hatch.itemKey(slot)) || amounts[slot] != hatch.itemAmount(slot)) {
                     return false;
                 }
             }
@@ -164,7 +164,7 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
     private Phase phase = Phase.DECLARATIONS;
     private int runIndex;
     private int rowIndex;
-    private int portIndex;
+    private int hatchIndex;
     private int slotIndex;
     private boolean outputRequired;
 
@@ -195,10 +195,10 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
     protected void captureStep() {
         switch (phase) {
             case DECLARATIONS -> captureDeclaration();
-            case OUTPUT_PORTS -> captureOutputPort();
+            case OUTPUT_HATCHES -> captureOutputHatch();
             case OUTPUT_SLOTS -> captureOutputSlot();
             case RUN -> beginRun();
-            case INPUT_PORTS -> captureInputPort();
+            case INPUT_HATCHES -> captureInputHatch();
             case INPUT_SLOTS -> captureInputSlot();
             case ROW -> beginRow();
             case EMIT -> emitRow();
@@ -213,7 +213,7 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
             if (dueRuns.isEmpty()) {
                 status = TickStatus.READY;
             } else {
-                phase = outputRequired ? Phase.OUTPUT_PORTS : Phase.RUN;
+                phase = outputRequired ? Phase.OUTPUT_HATCHES : Phase.RUN;
             }
             return;
         }
@@ -237,37 +237,37 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
         outputRequired |= row.io() == RecipeModifier.Io.OUTPUT;
     }
 
-    private void captureOutputPort() {
-        if (portIndex == freshOutputs.ports().size()) {
-            portIndex = 0;
+    private void captureOutputHatch() {
+        if (hatchIndex == freshOutputs.hatches().size()) {
+            hatchIndex = 0;
             phase = Phase.RUN;
             return;
         }
-        var port = freshOutputs.ports().get(portIndex);
-        if (port.kind() != PortKind.ITEM_OUTPUT) {
-            portIndex++;
+        var hatch = freshOutputs.hatches().get(hatchIndex);
+        if (hatch.kind() != HatchKind.ITEM_OUTPUT) {
+            hatchIndex++;
             return;
         }
-        outputSelectors.add(port.selector());
-        buses.add(new BusImage(port));
+        outputSelectors.add(hatch.selector());
+        buses.add(new BusImage(hatch));
         slotIndex = 0;
         phase = Phase.OUTPUT_SLOTS;
     }
 
     private void captureOutputSlot() {
         var bus = buses.getLast();
-        if (portIndex >= freshOutputs.ports().size() || !bus.matchesHeader(freshOutputs.ports().get(portIndex))) {
+        if (hatchIndex >= freshOutputs.hatches().size() || !bus.matchesHeader(freshOutputs.hatches().get(hatchIndex))) {
             status = TickStatus.STALE;
             return;
         }
         if (slotIndex == bus.itemSlotCount()) {
-            portIndex++;
-            phase = Phase.OUTPUT_PORTS;
+            hatchIndex++;
+            phase = Phase.OUTPUT_HATCHES;
             return;
         }
-        var port = freshOutputs.ports().get(portIndex);
-        bus.keys[slotIndex] = port.itemKey(slotIndex);
-        bus.amounts[slotIndex] = port.itemAmount(slotIndex);
+        var hatch = freshOutputs.hatches().get(hatchIndex);
+        bus.keys[slotIndex] = hatch.itemKey(slotIndex);
+        bus.amounts[slotIndex] = hatch.itemAmount(slotIndex);
         slotIndex++;
     }
 
@@ -284,47 +284,47 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
             return;
         }
         sources.add(new Source(due));
-        rowIndex = portIndex = slotIndex = 0;
-        phase = due.inputs ? Phase.INPUT_PORTS : Phase.ROW;
+        rowIndex = hatchIndex = slotIndex = 0;
+        phase = due.inputs ? Phase.INPUT_HATCHES : Phase.ROW;
     }
 
-    private void captureInputPort() {
+    private void captureInputHatch() {
         var source = sourceFor(runs.get(dueRuns.get(runIndex).run));
         if (source == null) {
             status = TickStatus.STALE;
             return;
         }
-        if (portIndex == source.ports().size()) {
+        if (hatchIndex == source.hatches().size()) {
             phase = Phase.ROW;
             return;
         }
-        if (portIndex >= source.ports().size()) {
+        if (hatchIndex >= source.hatches().size()) {
             status = TickStatus.STALE;
             return;
         }
-        var port = source.ports().get(portIndex);
-        if (port.kind() != PortKind.ITEM_INPUT) {
-            portIndex++;
+        var hatch = source.hatches().get(hatchIndex);
+        if (hatch.kind() != HatchKind.ITEM_INPUT) {
+            hatchIndex++;
             return;
         }
         var captured = sources.getLast();
-        captured.ports.add(InputImage.capture(port));
-        captured.selectors.add(port.selector());
+        captured.hatches.add(InputImage.capture(hatch));
+        captured.selectors.add(hatch.selector());
         slotIndex = 0;
         phase = Phase.INPUT_SLOTS;
     }
 
-    private static TriggeredItemInputPlanning.Supply supply(RecipePortSnapshot port, int inputPort, int slot) {
+    private static TriggeredItemInputPlanning.Supply supply(RecipeHatchSnapshot hatch, int inputHatch, int slot) {
         return new TriggeredItemInputPlanning.Supply(
-                port.detachedPhysicalIdentity(),
-                port.partId(),
-                port.revision(),
-                port.inputGroup(),
-                port.selector(),
-                inputPort,
+                hatch.detachedPhysicalIdentity(),
+                hatch.partId(),
+                hatch.revision(),
+                hatch.inputGroup(),
+                hatch.selector(),
+                inputHatch,
                 slot,
-                port.itemKey(slot),
-                port.itemAmount(slot));
+                hatch.itemKey(slot),
+                hatch.itemAmount(slot));
     }
 
     private void captureInputSlot() {
@@ -333,22 +333,22 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
             status = TickStatus.STALE;
             return;
         }
-        if (portIndex >= source.ports().size()) {
+        if (hatchIndex >= source.hatches().size()) {
             status = TickStatus.STALE;
             return;
         }
-        var port = source.ports().get(portIndex);
-        if (port.kind() != PortKind.ITEM_INPUT || !InputImage.capture(port).equals(sources.getLast().ports.getLast())) {
+        var hatch = source.hatches().get(hatchIndex);
+        if (hatch.kind() != HatchKind.ITEM_INPUT || !InputImage.capture(hatch).equals(sources.getLast().hatches.getLast())) {
             status = TickStatus.STALE;
             return;
         }
-        if (slotIndex == port.itemSlotCount()) {
-            portIndex++;
-            phase = Phase.INPUT_PORTS;
+        if (slotIndex == hatch.itemSlotCount()) {
+            hatchIndex++;
+            phase = Phase.INPUT_HATCHES;
             return;
         }
         var captured = sources.getLast();
-        captured.supplies.add(supply(port, captured.ports.size() - 1, slotIndex++));
+        captured.supplies.add(supply(hatch, captured.hatches.size() - 1, slotIndex++));
     }
 
     private void beginRow() {
@@ -405,7 +405,7 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
     protected TickResult bindResult() {
         var ticket = freshInputs;
         var proofs = new ArrayList<RecipeExecutionTicket>();
-        var sourcePorts = new ArrayList<List<RecipePortSnapshot>>();
+        var sourceHatches = new ArrayList<List<RecipeHatchSnapshot>>();
         for (var captured : sources) {
             var run = runs.get(captured.due.run);
             var proof = ticket.forRun(run).orElse(null);
@@ -414,21 +414,21 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
             }
             proofs.add(proof);
             if (!captured.due.inputs) {
-                sourcePorts.add(List.of());
+                sourceHatches.add(List.of());
                 continue;
             }
-            var ports = proof.ports().stream().filter(port -> port.kind() == PortKind.ITEM_INPUT).toList();
-            if (ports.size() != captured.ports.size()) {
+            var hatches = proof.hatches().stream().filter(hatch -> hatch.kind() == HatchKind.ITEM_INPUT).toList();
+            if (hatches.size() != captured.hatches.size()) {
                 return stale();
             }
             int supply = 0;
-            for (int portIndex = 0; portIndex < ports.size(); portIndex++) {
-                var port = ports.get(portIndex);
-                if (!InputImage.capture(port).equals(captured.ports.get(portIndex))) {
+            for (int hatchIndex = 0; hatchIndex < hatches.size(); hatchIndex++) {
+                var hatch = hatches.get(hatchIndex);
+                if (!InputImage.capture(hatch).equals(captured.hatches.get(hatchIndex))) {
                     return stale();
                 }
-                for (int slot = 0; slot < port.itemSlotCount(); slot++) {
-                    if (supply == captured.supplies.size() || !supply(port, portIndex, slot).equals(captured.supplies.get(supply++))) {
+                for (int slot = 0; slot < hatch.itemSlotCount(); slot++) {
+                    if (supply == captured.supplies.size() || !supply(hatch, hatchIndex, slot).equals(captured.supplies.get(supply++))) {
                         return stale();
                     }
                 }
@@ -436,12 +436,12 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
             if (supply != captured.supplies.size()) {
                 return stale();
             }
-            sourcePorts.add(ports);
+            sourceHatches.add(hatches);
         }
         if (outputRequired) {
             int index = 0;
-            for (var port : ticket.ports()) {
-                if (port.kind() == PortKind.ITEM_OUTPUT && (index == buses.size() || !buses.get(index++).matches(port))) {
+            for (var hatch : ticket.hatches()) {
+                if (hatch.kind() == HatchKind.ITEM_OUTPUT && (index == buses.size() || !buses.get(index++).matches(hatch))) {
                     return stale();
                 }
             }
@@ -457,7 +457,7 @@ final class TriggeredItemTickPlanning extends SampledTickPlan<FrozenRecipeRun> {
         var debits = inputs == null ? List.<TriggeredItemExecution.Debit>of() : inputs.debits().stream()
                 .map(
                         debit -> new TriggeredItemExecution.Debit(
-                                sourcePorts.get(debit.source()).get(debit.port()),
+                                sourceHatches.get(debit.source()).get(debit.hatch()),
                                 debit.slot(),
                                 debit.amount()))
                 .toList();

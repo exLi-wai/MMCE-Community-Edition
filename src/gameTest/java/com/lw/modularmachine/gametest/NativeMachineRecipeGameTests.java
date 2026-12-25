@@ -4,7 +4,7 @@ import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration;
@@ -248,8 +248,8 @@ public final class NativeMachineRecipeGameTests {
                     try {
                         var origin = helper.absolutePos(new BlockPos(9, 5, 9));
                         var controller = RecipeResourceTicketGameTests.build(helper, origin, MachineOrientation.IDENTITY);
-                        var input = RecipeResourceTicketGameTests.port(helper, controller, "item_in");
-                        var output = RecipeResourceTicketGameTests.port(helper, controller, "item_out");
+                        var input = RecipeResourceTicketGameTests.hatch(helper, controller, "item_in");
+                        var output = RecipeResourceTicketGameTests.hatch(helper, controller, "item_out");
                         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
                         for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
                             output.resources().inventory().setStackInSlot(slot, new ItemStack(Items.DIAMOND, 63));
@@ -274,10 +274,10 @@ public final class NativeMachineRecipeGameTests {
                         var inPos = legacyOrigin.offset(pose.toWorldOffset(new BlockPos(-1, 0, 1)));
                         helper.getLevel().setBlockAndUpdate(
                                 inPos,
-                                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
                         helper.getLevel().setBlockAndUpdate(
                                 legacyOrigin.offset(pose.toWorldOffset(new BlockPos(1, 0, 1))),
-                                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
                         helper.getLevel().setBlockAndUpdate(
                                 legacyOrigin.offset(pose.toWorldOffset(new BlockPos(0, 1, 1))),
                                 TestPredicateBlock.INSTANCE.defaultBlockState()
@@ -287,7 +287,7 @@ public final class NativeMachineRecipeGameTests {
                         for (int i = 0; i < 200 && !legacy.canCommitProduction(); i++) {
                             StructureService.advance(helper.getLevel(), 512, 64, 50_000_000L);
                         }
-                        ((MachinePortBlockEntity) helper.getLevel().getBlockEntity(inPos)).resources().inventory()
+                        ((MachineHatchBlockEntity) helper.getLevel().getBlockEntity(inPos)).resources().inventory()
                                 .setStackInSlot(0, new ItemStack(Items.DIRT, 1));
                         var legacyPlan = RecipeSearch.begin(legacy).orElseThrow().advance(10_000).plan().orElseThrow();
                         var manager = server.getRecipeManager();
@@ -324,7 +324,7 @@ public final class NativeMachineRecipeGameTests {
                                     }
                                     try {
                                         var restored = RecipeResourceTicketGameTests.build(helper, origin, MachineOrientation.IDENTITY);
-                                        RecipeResourceTicketGameTests.port(helper, restored, "item_in").resources().inventory()
+                                        RecipeResourceTicketGameTests.hatch(helper, restored, "item_in").resources().inventory()
                                                 .setStackInSlot(0, new ItemStack(Items.DIRT, 2));
                                         var next = MachineRecipeService.catalogFor(restored).orElseThrow();
                                         helper.assertTrue(
@@ -356,8 +356,8 @@ public final class NativeMachineRecipeGameTests {
         var recipe = MachineRecipeService.definition(server, recipeId).orElseThrow();
         var origin = helper.absolutePos(new BlockPos(7, 5, 7));
         var controller = RecipeResourceTicketGameTests.build(helper, origin, MachineOrientation.IDENTITY);
-        var input = RecipeResourceTicketGameTests.port(helper, controller, "item_in");
-        var output = RecipeResourceTicketGameTests.port(helper, controller, "item_out");
+        var input = RecipeResourceTicketGameTests.hatch(helper, controller, "item_in");
+        var output = RecipeResourceTicketGameTests.hatch(helper, controller, "item_out");
         level.setBlockAndUpdate(
                 origin,
                 MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState()
@@ -488,13 +488,13 @@ public final class NativeMachineRecipeGameTests {
                         var outputPos = origin.offset(1, 0, 1);
                         level.setBlockAndUpdate(
                                 inputPos,
-                                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
                         level.setBlockAndUpdate(
                                 outputPos,
-                                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
                         level.setBlockAndUpdate(
                                 origin.above().offset(0, 0, 1),
-                                MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
+                                MachineRegistries.HATCHES.get("energy_input_hatch_normal").get().defaultBlockState());
                         var factory = (FactoryControllerBlockEntity) level.getBlockEntity(origin);
                         factory.bindMachine(machine);
                         var upgrades = new UpgradeSnapshot(0, 2, 2, 1, 3, 1, 1, 1);
@@ -502,9 +502,9 @@ public final class NativeMachineRecipeGameTests {
                                 List.of(
                                         factoryThread("channel_a", machine, recipe, upgrades),
                                         factoryThread("channel_b", machine, recipe, upgrades)));
-                        var input = (MachinePortBlockEntity) level.getBlockEntity(inputPos);
+                        var input = (MachineHatchBlockEntity) level.getBlockEntity(inputPos);
                         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 4));
-                        var energy = (MachinePortBlockEntity) level.getBlockEntity(origin.above().offset(0, 0, 1));
+                        var energy = (MachineHatchBlockEntity) level.getBlockEntity(origin.above().offset(0, 0, 1));
                         // Keep the first batch from finishing while the other channel waits for a
                         // search retry.
                         var sequence = helper.startSequence();
@@ -524,7 +524,7 @@ public final class NativeMachineRecipeGameTests {
                 }));
     }
 
-    private static void checkFactoryPersistence(GameTestHelper helper, FactoryControllerBlockEntity factory, MachinePortBlockEntity input, BlockPos outputPos, MachinePortBlockEntity energy) {
+    private static void checkFactoryPersistence(GameTestHelper helper, FactoryControllerBlockEntity factory, MachineHatchBlockEntity input, BlockPos outputPos, MachineHatchBlockEntity energy) {
         var level = helper.getLevel();
         var origin = factory.getBlockPos();
         var runA = factory.run("channel_a").orElseThrow();
@@ -548,7 +548,7 @@ public final class NativeMachineRecipeGameTests {
                 restoredA != null && restoredB != null && restoredA.runId().equals(runA.runId()) && restoredB.runId().equals(runB.runId()) && restored.runSet("channel_a").runs().size() == 2 && restored.runSet("channel_b").runs().size() == 2 && restored.scheduler().channels().stream().allMatch(thread -> thread.state() == State.RUNNING),
                 "Factory paid runs or channel bindings did not survive BlockEntity rebuild");
         helper.succeedWhen(() -> {
-            var output = (MachinePortBlockEntity) level.getBlockEntity(outputPos);
+            var output = (MachineHatchBlockEntity) level.getBlockEntity(outputPos);
             int iron = 0;
             for (int slot = 0; slot < output.resources().inventory().getSlots(); slot++) {
                 var stack = output.resources().inventory().getStackInSlot(slot);

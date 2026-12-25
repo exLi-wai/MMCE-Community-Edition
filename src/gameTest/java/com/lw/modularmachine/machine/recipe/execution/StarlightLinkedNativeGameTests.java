@@ -8,7 +8,7 @@ import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.astralsorcery.StarlightComponent;
 import com.lw.modularmachine.blockentity.astralsorcery.StarlightInputHatch;
 import com.lw.modularmachine.blockentity.astralsorcery.StarlightOutputHatch;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
@@ -52,7 +52,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 /**
  * Actual Astral links, forwarding receiver, constellation keys and native
@@ -83,7 +83,7 @@ public final class StarlightLinkedNativeGameTests {
     public static void observeNativeReceiver(LevelTickEvent.Post event) {
         for (var scenario : SCENARIOS.values()) {
             if (scenario.receiver.getLevel() == event.getLevel() && !scenario.receiver.isRemoved()) {
-                long now = scenario.receiver.keyedPort().available(scenario.key);
+                long now = scenario.receiver.keyedHatch().available(scenario.key);
                 if (now > scenario.observed) {
                     scenario.received += now - scenario.observed;
                     scenario.deliveries++;
@@ -136,11 +136,11 @@ public final class StarlightLinkedNativeGameTests {
         private final BlockPos origin;
         private final List<BlockPos> placed = new ArrayList<>();
         private final StructureService.StructureSubject owner;
-        private final MachinePortBlockEntity input;
-        private final MachinePortBlockEntity output;
-        private final MachinePortBlockEntity fluidInput;
-        private final MachinePortBlockEntity fluidOutput;
-        private final MachinePortBlockEntity energy;
+        private final MachineHatchBlockEntity input;
+        private final MachineHatchBlockEntity output;
+        private final MachineHatchBlockEntity fluidInput;
+        private final MachineHatchBlockEntity fluidOutput;
+        private final MachineHatchBlockEntity energy;
         private final RealPool poolInput;
         private final RealPool poolOutput;
         private int starts;
@@ -173,11 +173,11 @@ public final class StarlightLinkedNativeGameTests {
                                     MachineRegistries.CONTROLLER.get().defaultBlockState(),
                                     MachineOrientation.IDENTITY));
             placed.add(origin);
-            input = port(origin.offset(-1, 0, 1), "item_input_bus_normal");
-            output = port(origin.offset(1, 0, 1), "item_output_bus_normal");
-            fluidInput = port(origin.offset(0, 1, 1), "fluid_input_hatch_normal");
-            fluidOutput = port(origin.offset(0, -1, 1), "fluid_output_hatch_normal");
-            energy = port(origin.offset(-1, 1, 1), "energy_input_hatch_normal");
+            input = hatch(origin.offset(-1, 0, 1), "item_input_bus_normal");
+            output = hatch(origin.offset(1, 0, 1), "item_output_bus_normal");
+            fluidInput = hatch(origin.offset(0, 1, 1), "fluid_input_hatch_normal");
+            fluidOutput = hatch(origin.offset(0, -1, 1), "fluid_output_hatch_normal");
+            energy = hatch(origin.offset(-1, 1, 1), "energy_input_hatch_normal");
             place(in, "starlight_input_hatch");
             place(out, "starlight_output_hatch");
             poolInput = new RealPool((StarlightInputHatch) level.getBlockEntity(in), key);
@@ -237,13 +237,13 @@ public final class StarlightLinkedNativeGameTests {
                             .isPresent(),
                     "Wait across actual ticks for the real structure and published Starlight recipe");
             helper.assertTrue(
-                    poolOutput.hatch.keyedPort().owner().getNetworkNode().isPresent() && receiver.getNetworkNode().isPresent(),
+                    poolOutput.hatch.keyedHatch().owner().getNetworkNode().isPresent() && receiver.getNetworkNode().isPresent(),
                     "Wait for actual Astral source and forwarding receiver node registration");
             helper.assertTrue(
-                    helper.getLevel().isPositionEntityTicking(poolOutput.hatch.keyedPort().owner().getBlockPos()) && helper.getLevel().isPositionEntityTicking(receiver.getBlockPos()),
+                    helper.getLevel().isPositionEntityTicking(poolOutput.hatch.keyedHatch().owner().getBlockPos()) && helper.getLevel().isPositionEntityTicking(receiver.getBlockPos()),
                     "Wait for actual entity-ticking chunks required by Astral native transmission");
             if (!linked) {
-                var source = (SimpleTransmissionNode) poolOutput.hatch.keyedPort().owner().getNetworkNode().orElseThrow();
+                var source = (SimpleTransmissionNode) poolOutput.hatch.keyedHatch().owner().getNetworkNode().orElseThrow();
                 source.setLossMultiplier(expected == 4_500 ? 0.5F : 1F);
                 var result = source.tryLinkTo(helper.getLevel(), receiver.getBlockPos(), Linkable.LinkAction.EXECUTE);
                 helper.assertTrue(
@@ -378,7 +378,7 @@ public final class StarlightLinkedNativeGameTests {
                     received == expected && deliveries == 1,
                     "The actual native handler must deliver exactly one complete packet with its constellation key/loss: received=" + received + ", expected=" + expected + ", deliveries=" + deliveries);
             helper.assertTrue(
-                    receiver.keyedPort().available(
+                    receiver.keyedHatch().available(
                             key.equals(StarlightComponent.UNATTUNED) ? ResourceLocation
                                     .parse("astralsorcery:discidia") : StarlightComponent.UNATTUNED) ==
                             0,
@@ -395,10 +395,10 @@ public final class StarlightLinkedNativeGameTests {
                     .orElse(null) : ((MachineControllerBlockEntity) owner).runningRecipe().orElse(null);
         }
 
-        private MachinePortBlockEntity port(BlockPos position, String id) {
-            helper.getLevel().setBlockAndUpdate(position, MachineRegistries.PORTS.get(id).get().defaultBlockState());
+        private MachineHatchBlockEntity hatch(BlockPos position, String id) {
+            helper.getLevel().setBlockAndUpdate(position, MachineRegistries.HATCHES.get(id).get().defaultBlockState());
             placed.add(position);
-            return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(position);
+            return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(position);
         }
 
         private void place(BlockPos position, String id) {
@@ -411,9 +411,9 @@ public final class StarlightLinkedNativeGameTests {
         private void cleanup() {
             var level = helper.getLevel();
             for (var position : placed) {
-                if (level.getBlockEntity(position) instanceof MachinePortBlockEntity port) {
-                    for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
-                        port.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
+                if (level.getBlockEntity(position) instanceof MachineHatchBlockEntity hatch) {
+                    for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
+                        hatch.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
                     }
                 }
                 level.removeBlock(position, false);
@@ -436,7 +436,7 @@ public final class StarlightLinkedNativeGameTests {
         }
 
         private long amount() {
-            return hatch instanceof StarlightInputHatch ? hatch.keyedPort().available(key) : hatch.keyedPort()
+            return hatch instanceof StarlightInputHatch ? hatch.keyedHatch().available(key) : hatch.keyedHatch()
                     .storedStarlight();
         }
 
@@ -447,10 +447,10 @@ public final class StarlightLinkedNativeGameTests {
             }
             if (hatch instanceof StarlightInputHatch input && difference > 0) {
                 input.receiveStarlight(
-                        (ServerLevel) hatch.keyedPort().owner().getLevel(),
+                        (ServerLevel) hatch.keyedHatch().owner().getLevel(),
                         new StarlightTransmissionPacket(StarlightComponent.constellation(key), difference / 1_000F));
             } else {
-                hatch.keyedPort().acquire(key, difference).resolve(true);
+                hatch.keyedHatch().acquire(key, difference).resolve(true);
             }
             if (amount() != desired) {
                 throw new IllegalStateException("Actual starlight packet/payment did not preserve exact milliunits");
@@ -459,9 +459,9 @@ public final class StarlightLinkedNativeGameTests {
 
         private void assertAmount(GameTestHelper helper, long expected) {
             helper.assertTrue(
-                    hatch.keyedPort().owner().getLevel().getBlockEntity(hatch.keyedPort().owner().getBlockPos()) == hatch && amount() == expected && hatch.keyedPort().storedStarlight() == expected,
+                    hatch.keyedHatch().owner().getLevel().getBlockEntity(hatch.keyedHatch().owner().getBlockPos()) == hatch && amount() == expected && hatch.keyedHatch().storedStarlight() == expected,
                     "Actual Starlight hatch identity and unattenuated milliunits must remain exact: expected=" + expected + ", actual=" + amount() + ", total=" + hatch
-                            .keyedPort().storedStarlight());
+                            .keyedHatch().storedStarlight());
         }
     }
 }

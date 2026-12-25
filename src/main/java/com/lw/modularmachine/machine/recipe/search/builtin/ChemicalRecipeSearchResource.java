@@ -6,7 +6,7 @@ import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchCondition;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.search.ChemicalOutputLayout;
@@ -93,12 +93,12 @@ public final class ChemicalRecipeSearchResource implements RecipeSearchResource 
             ticket.requireServerThread();
             var captured = new HashMap<Object, TankImage>();
             var totals = new HashMap<ChemicalResourceKey, BigInteger>();
-            for (var port : ticket.ports()) {
-                if (port.kind() != PortKind.CHEMICAL_INPUT) {
+            for (var hatch : ticket.hatches()) {
+                if (hatch.kind() != HatchKind.CHEMICAL_INPUT) {
                     continue;
                 }
-                var image = new TankImage(port.revision(), port.selector(), port.chemical());
-                var previous = captured.putIfAbsent(port.physicalIdentity(), image);
+                var image = new TankImage(hatch.revision(), hatch.selector(), hatch.chemical());
+                var previous = captured.putIfAbsent(hatch.physicalIdentity(), image);
                 if (previous != null) {
                     if (!previous.equals(image)) {
                         // One physical tank cannot provide independent selector balances or

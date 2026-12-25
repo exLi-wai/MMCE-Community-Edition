@@ -2,7 +2,7 @@ package com.lw.modularmachine.integration.jade.tooltip;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.client.resource.ChemicalDisplay;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -54,22 +54,22 @@ final class PatternCacheDisplay {
 
     private static void appendRow(ITooltip tooltip, BlockAccessor accessor, CompoundTag row) {
         var helper = IElementHelper.get();
-        var resource = NetworkPortResource.load(accessor.getLevel().registryAccess(), row.getCompound("resource"));
+        var resource = NetworkHatchResource.load(accessor.getLevel().registryAccess(), row.getCompound("resource"));
         IElement icon;
         Component name;
         switch (resource) {
-            case NetworkPortResource.Item item -> {
+            case NetworkHatchResource.Item item -> {
                 var stack = item.stack();
                 icon = helper.smallItem(stack);
                 name = stack.getHoverName();
             }
-            case NetworkPortResource.Fluid fluid -> {
+            case NetworkHatchResource.Fluid fluid -> {
                 var stack = fluid.stack();
                 var sample = JadeFluidObject.of(stack.getFluid(), JadeFluidObject.bucketVolume(), stack.getComponentsPatch());
                 icon = helper.fluid(sample).size(ICON_SIZE).translate(new Vec2(0, -1));
                 name = stack.getHoverName();
             }
-            case NetworkPortResource.Chemical chemical -> {
+            case NetworkHatchResource.Chemical chemical -> {
                 var appearance = ChemicalDisplay.describe(new ChemicalStackData(chemical.id(), 1));
                 icon = new ChemicalIcon(appearance).translate(new Vec2(0, -1));
                 name = appearance.name();
@@ -81,7 +81,7 @@ final class PatternCacheDisplay {
         if (row.contains("name")) {
             name = ComponentSerialization.CODEC.parse(accessor.nbtOps(), row.get("name")).result().orElse(name);
         }
-        boolean isItem = resource instanceof NetworkPortResource.Item;
+        boolean isItem = resource instanceof NetworkHatchResource.Item;
         long amount = row.getLong("amount");
         var quantity = Component.literal(isItem ? ITEM_COUNT.format(amount) : formatVolume(amount)).withStyle(ChatFormatting.DARK_PURPLE);
         var label = Component.empty().append(quantity);

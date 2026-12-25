@@ -32,7 +32,7 @@ final class KeyedRequestAllocation {
         COLLECT_FALLBACK
     }
 
-    record Request(KeyedRecipeExecution.Port port, ResourceLocation key, long confirmed, long fallback, String selector) {}
+    record Request(KeyedRecipeExecution.Hatch hatch, ResourceLocation key, long confirmed, long fallback, String selector) {}
 
     private Node source;
     private Node sink;
@@ -50,7 +50,7 @@ final class KeyedRequestAllocation {
     private final List<Request> requests = new ArrayList<>();
     private Phase phase = Phase.CONNECT;
     private int deficitCursor;
-    private int portCursor;
+    private int hatchCursor;
     private int supplyCursor;
     private int unsatisfied;
     private boolean hasConfirmed;
@@ -87,12 +87,12 @@ final class KeyedRequestAllocation {
         return pendingClaims.getOrDefault(claim, Map.of());
     }
 
-    Status step(List<KeyedRecipeExecution.Port> ports) {
-        if (ports.isEmpty()) {
+    Status step(List<KeyedRecipeExecution.Hatch> hatches) {
+        if (hatches.isEmpty()) {
             return Status.REJECTED;
         }
         return switch (phase) {
-            case CONNECT -> connect(ports);
+            case CONNECT -> connect(hatches);
             case ALLOCATE_OUTSTANDING, ALLOCATE_CONFIRMED, ALLOCATE_FALLBACK -> augment();
             case ENABLE_CONFIRMED -> enableConfirmed();
             case ENABLE_FALLBACK -> enableFallback();
@@ -101,7 +101,7 @@ final class KeyedRequestAllocation {
         };
     }
 
-    private Status connect(List<KeyedRecipeExecution.Port> ports) {
+    private Status connect(List<KeyedRecipeExecution.Hatch> hatches) {
         if (deficits.size() == deficitCursor) {
             var claim = claims.get(deficitCursor);
             deficits.add(
@@ -113,43 +113,43 @@ final class KeyedRequestAllocation {
             return Status.PENDING;
         }
         var deficit = deficits.get(deficitCursor);
-        var port = ports.get(portCursor);
+        var hatch = hatches.get(hatchCursor);
         if (deficitCursor == 0) {
-            destinations.add(new Node().connect(sink, port.hatch().requestSpace()));
+            destinations.add(new Node().connect(sink, hatch.resource().requestSpace()));
         }
-        boolean matches = port.selectors().contains(deficit.selector());
+        boolean matches = hatch.selectors().contains(deficit.selector());
         if (matches) {
             var pending = outstanding.computeIfAbsent(
-                    new StockAddress(port, deficit.key()),
-                    ignored -> new Node().connect(sink, Math.max(0, port.hatch().outstandingRequest(deficit.key(), null))));
+                    new StockAddress(hatch, deficit.key()),
+                    ignored -> new Node().connect(sink, Math.max(0, hatch.resource().outstandingRequest(deficit.key(), null))));
             if (pending.room > 0) {
                 var route = deficit.edge().target.connect(pending.reverse.target, deficit.amount());
                 pendingRoutes.add(
                         new PendingRoute(
                                 new ClaimKey(deficit.key(), deficit.selector()),
-                                new StockAddress(port, deficit.key()),
+                                new StockAddress(hatch, deficit.key()),
                                 route));
                 hasOutstanding = true;
             }
         }
-        var destination = destinations.get(portCursor);
+        var destination = destinations.get(hatchCursor);
         long limit = Math.min(deficit.amount(), destination.room);
-        if (matches && limit > 0 && port.hatch().canRequest(deficit.key())) {
+        if (matches && limit > 0 && hatch.resource().canRequest(deficit.key())) {
             var from = deficit.edge().target;
             var to = destination.reverse.target;
             var supply = confirmedSupplies.computeIfAbsent(
-                    new StockAddress(port, deficit.key()),
+                    new StockAddress(hatch, deficit.key()),
                     ignored -> new Supply(
                             new Node().connect(to, 0),
-                            Math.clamp(port.hatch().requestSupply(deficit.key(), destination.room), 0, destination.room)));
+                            Math.clamp(hatch.resource().requestSupply(deficit.key(), destination.room), 0, destination.room)));
             Edge confirmed = supply.limit() == 0 ? null : from.connect(supply.edge().reverse.target, limit);
             Edge fallback = from.connect(to, 0, 1);
-            routes.add(new Route(port, deficit.key(), confirmed, fallback, limit, deficit.selector()));
+            routes.add(new Route(hatch, deficit.key(), confirmed, fallback, limit, deficit.selector()));
             hasConfirmed |= supply.limit() > 0;
             hasFallback = true;
         }
-        if (++portCursor == ports.size()) {
-            portCursor = 0;
+        if (++hatchCursor == hatches.size()) {
+            hatchCursor = 0;
             if (deficit.edge().room > 0) {
                 unsatisfied++;
             }
@@ -273,7 +273,7 @@ final class KeyedRequestAllocation {
             var route = routes.get(supplyCursor++);
             if (route.fallback != null) {
                 // Every unconfirmed unit costs one. Reverse edges undo that cost when
-                // a later assignment can use confirmed supply at another port.
+                // a later assignment can use confirmed supply at another hatch.
                 route.fallback.room = route.fallbackLimit;
             }
         } else {
@@ -300,7 +300,7 @@ final class KeyedRequestAllocation {
         // its last units on a fallback hint while confirmed supply is still pending.
         boolean publishInThisPass = phase == Phase.COLLECT_CONFIRMED ? fallback == 0 : fallback > 0;
         if ((confirmed > 0 || fallback > 0) && publishInThisPass) {
-            requests.add(new Request(route.port, route.key, confirmed, fallback, route.selector));
+            requests.add(new Request(route.hatch, route.key, confirmed, fallback, route.selector));
         }
         return Status.PENDING;
     }
@@ -308,7 +308,7 @@ final class KeyedRequestAllocation {
     private record Deficit(ResourceLocation key, Edge edge, String selector, long amount) {}
 
     private record Route(
-                         KeyedRecipeExecution.Port port,
+                         KeyedRecipeExecution.Hatch hatch,
                          ResourceLocation key,
                          Edge confirmed,
                          Edge fallback,

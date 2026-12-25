@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
@@ -46,7 +46,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 /**
  * Real upstream chunk attachments and native resources share ordinary/factory
@@ -165,11 +165,11 @@ public final class WorldPoolNativeAtomicGameTests {
         private final BlockPos origin;
         private final List<BlockPos> placed = new ArrayList<>();
         private final StructureService.StructureSubject owner;
-        private final MachinePortBlockEntity input;
-        private final MachinePortBlockEntity output;
-        private final MachinePortBlockEntity fluidInput;
-        private final MachinePortBlockEntity fluidOutput;
-        private final MachinePortBlockEntity energy;
+        private final MachineHatchBlockEntity input;
+        private final MachineHatchBlockEntity output;
+        private final MachineHatchBlockEntity fluidInput;
+        private final MachineHatchBlockEntity fluidOutput;
+        private final MachineHatchBlockEntity energy;
         private final RealPool poolInput;
         private final RealPool poolOutput;
         private int starts;
@@ -203,11 +203,11 @@ public final class WorldPoolNativeAtomicGameTests {
                                     MachineRegistries.CONTROLLER.get().defaultBlockState(),
                                     MachineOrientation.IDENTITY));
             placed.add(origin);
-            input = port(origin.offset(-1, 0, 1), "item_input_bus_normal");
-            output = port(origin.offset(1, 0, 1), "item_output_bus_normal");
-            fluidInput = port(origin.offset(0, 1, 1), "fluid_input_hatch_normal");
-            fluidOutput = port(origin.offset(0, -1, 1), "fluid_output_hatch_normal");
-            energy = port(origin.offset(-1, 1, 1), "energy_input_hatch_normal");
+            input = hatch(origin.offset(-1, 0, 1), "item_input_bus_normal");
+            output = hatch(origin.offset(1, 0, 1), "item_output_bus_normal");
+            fluidInput = hatch(origin.offset(0, 1, 1), "fluid_input_hatch_normal");
+            fluidOutput = hatch(origin.offset(0, -1, 1), "fluid_output_hatch_normal");
+            energy = hatch(origin.offset(-1, 1, 1), "energy_input_hatch_normal");
             place(in, kind.name().toLowerCase(Locale.ROOT) + "_input_hatch");
             place(out, kind.name().toLowerCase(Locale.ROOT) + "_output_hatch");
             owner = (StructureService.StructureSubject) level.getBlockEntity(origin);
@@ -389,10 +389,10 @@ public final class WorldPoolNativeAtomicGameTests {
                     .orElse(null) : ((MachineControllerBlockEntity) owner).runningRecipe().orElse(null);
         }
 
-        private MachinePortBlockEntity port(BlockPos position, String id) {
-            helper.getLevel().setBlockAndUpdate(position, MachineRegistries.PORTS.get(id).get().defaultBlockState());
+        private MachineHatchBlockEntity hatch(BlockPos position, String id) {
+            helper.getLevel().setBlockAndUpdate(position, MachineRegistries.HATCHES.get(id).get().defaultBlockState());
             placed.add(position);
-            return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(position);
+            return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(position);
         }
 
         private void place(BlockPos position, String id) {
@@ -405,9 +405,9 @@ public final class WorldPoolNativeAtomicGameTests {
         private void cleanup() {
             var level = helper.getLevel();
             for (var position : placed) {
-                if (level.getBlockEntity(position) instanceof MachinePortBlockEntity port) {
-                    for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
-                        port.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
+                if (level.getBlockEntity(position) instanceof MachineHatchBlockEntity hatch) {
+                    for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
+                        hatch.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
                     }
                 }
                 level.removeBlock(position, false);

@@ -11,7 +11,7 @@ import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.api.upgrade.UpgradeStartCost;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
@@ -150,9 +150,9 @@ public final class UpgradeAtomicAcceptanceGameTests {
         private final int runCount;
         private final BlockPos origin;
         private final StructureService.StructureSubject owner;
-        private final MachinePortBlockEntity input;
-        private final MachinePortBlockEntity output;
-        private final MachinePortBlockEntity energy;
+        private final MachineHatchBlockEntity input;
+        private final MachineHatchBlockEntity output;
+        private final MachineHatchBlockEntity energy;
         private final UpgradeBusBlockEntity bus;
         private List<UUID> runIds;
         private List<CompoundTag> blockedRuns;
@@ -185,9 +185,9 @@ public final class UpgradeAtomicAcceptanceGameTests {
                                     MachineRegistries.CONTROLLER.get().defaultBlockState(),
                                     MachineOrientation.IDENTITY));
             owner = (StructureService.StructureSubject) level.getBlockEntity(origin);
-            input = port(level, origin.offset(-1, 0, 1), "item_input_bus_normal");
-            output = port(level, origin.offset(1, 0, 1), "item_output_bus_normal");
-            energy = port(level, origin.offset(-1, 1, 1), "energy_input_hatch_normal");
+            input = hatch(level, origin.offset(-1, 0, 1), "item_input_bus_normal");
+            output = hatch(level, origin.offset(1, 0, 1), "item_output_bus_normal");
+            energy = hatch(level, origin.offset(-1, 1, 1), "energy_input_hatch_normal");
             level.setBlockAndUpdate(
                     origin.south(),
                     MachineRegistries.UPGRADE_BUSES.get("upgrade_bus_normal").get().defaultBlockState());
@@ -422,9 +422,9 @@ public final class UpgradeAtomicAcceptanceGameTests {
         }
     }
 
-    private static MachinePortBlockEntity port(ServerLevel level, BlockPos position, String id) {
-        level.setBlockAndUpdate(position, MachineRegistries.PORTS.get(id).get().defaultBlockState());
-        return (MachinePortBlockEntity) level.getBlockEntity(position);
+    private static MachineHatchBlockEntity hatch(ServerLevel level, BlockPos position, String id) {
+        level.setBlockAndUpdate(position, MachineRegistries.HATCHES.get(id).get().defaultBlockState());
+        return (MachineHatchBlockEntity) level.getBlockEntity(position);
     }
 
     private static ResourceLocation id(String path) {

@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.ResourceStartLeases;
 
 /**
@@ -12,21 +12,21 @@ public final class RecipeFluidLeases {
 
     private RecipeFluidLeases() {}
 
-    public static ResourceStartLeases.FluidStartLease acquire(RecipePortSnapshot port) {
-        return acquire(port, port.kind());
+    public static ResourceStartLeases.FluidStartLease acquire(RecipeHatchSnapshot hatch) {
+        return acquire(hatch, hatch.kind());
     }
 
-    static ResourceStartLeases.FluidStartLease acquire(RecipePortSnapshot port, PortKind expected) {
-        if (expected != PortKind.FLUID_INPUT && expected != PortKind.FLUID_OUTPUT) {
+    static ResourceStartLeases.FluidStartLease acquire(RecipeHatchSnapshot hatch, HatchKind expected) {
+        if (expected != HatchKind.FLUID_INPUT && expected != HatchKind.FLUID_OUTPUT) {
             throw new IllegalArgumentException("Expected a fluid port");
         }
-        if (port.patternInput()) {
+        if (hatch.patternInput()) {
             throw new IllegalArgumentException("Pattern fluids use their receipt transaction");
         }
-        var resources = port.resources();
-        if (port.kind() != expected || resources.kind() != expected) {
+        var resources = hatch.resources();
+        if (hatch.kind() != expected || resources.kind() != expected) {
             throw new IllegalStateException("Stale fluid port role");
         }
-        return resources.fluids().acquire(port.revision(), port.tankIndex());
+        return resources.fluids().acquire(hatch.revision(), hatch.tankIndex());
     }
 }

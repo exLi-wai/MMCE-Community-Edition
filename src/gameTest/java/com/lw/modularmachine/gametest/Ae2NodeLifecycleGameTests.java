@@ -1,6 +1,6 @@
 package com.lw.modularmachine.gametest;
 
-import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.NetworkHatchBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.Mods;
@@ -26,7 +26,7 @@ import java.util.UUID;
 public final class Ae2NodeLifecycleGameTests {
 
     @GameTest(template = "empty16", timeoutTicks = 80)
-    public static void port_and_provider_nodes_survive_repeated_unload_and_reload(GameTestHelper helper) {
+    public static void hatch_and_provider_nodes_survive_repeated_unload_and_reload(GameTestHelper helper) {
         if (Mods.AE2.isLoaded()) {
             Scenario.run(helper);
         } else {
@@ -39,13 +39,13 @@ public final class Ae2NodeLifecycleGameTests {
         static void run(GameTestHelper helper) {
             var level = helper.getLevel();
             var registries = level.registryAccess();
-            var portPos = new BlockPos(4, 4, 4);
-            var providerPos = portPos.east(2);
-            helper.setBlock(portPos, MachineRegistries.NETWORK_PORTS.get("me_item_input_bus").get());
+            var hatchPos = new BlockPos(4, 4, 4);
+            var providerPos = hatchPos.east(2);
+            helper.setBlock(hatchPos, MachineRegistries.NETWORK_HATCHES.get("me_item_input_bus").get());
             helper.setBlock(providerPos, MachineRegistries.ME_PATTERN_PROVIDER.get());
-            var port = (NetworkPortBlockEntity) helper.getBlockEntity(portPos);
+            var hatch = (NetworkHatchBlockEntity) helper.getBlockEntity(hatchPos);
             var provider = (PatternProviderBlockEntity) helper.getBlockEntity(providerPos);
-            var first = port.connection();
+            var first = hatch.connection();
             var second = provider.connection();
             var firstHost = (IInWorldGridNodeHost) first;
             var secondHost = (IInWorldGridNodeHost) second;
@@ -54,19 +54,19 @@ public final class Ae2NodeLifecycleGameTests {
             int owner = IPlayerRegistry.getPlayerId(player), providerOwner = IPlayerRegistry.getPlayerId(other);
             first.setOwningPlayer(player);
             second.setOwningPlayer(other);
-            port.onLoad();
+            hatch.onLoad();
             provider.onLoad();
-            port.onChunkUnloaded();
+            hatch.onChunkUnloaded();
             provider.onChunkUnloaded();
-            port.onLoad();
+            hatch.onLoad();
             provider.onLoad();
             helper.assertTrue(
                     firstHost.getGridNode(Direction.UP) == null && secondHost.getGridNode(Direction.UP) == null,
                     "Nodes created before first tick");
             helper.runAfterDelay(4, () -> {
-                var oldPort = firstHost.getGridNode(Direction.UP);
+                var oldHatch = firstHost.getGridNode(Direction.UP);
                 var oldProvider = secondHost.getGridNode(Direction.UP);
-                helper.assertTrue(oldPort != null && oldPort.getOwningPlayerId() == owner, "Port first tick lost owner");
+                helper.assertTrue(oldHatch != null && oldHatch.getOwningPlayerId() == owner, "Port first tick lost owner");
                 helper.assertTrue(
                         oldProvider != null && oldProvider.getOwningPlayerId() == providerOwner,
                         "Provider first tick lost owner");
@@ -78,7 +78,7 @@ public final class Ae2NodeLifecycleGameTests {
                             .assertTrue(secondHost.getGridNode(Direction.UP) == oldProvider, "Active transaction hid provider node");
                     lease.resolve(false);
                 }
-                port.onChunkUnloaded();
+                hatch.onChunkUnloaded();
                 provider.onChunkUnloaded();
                 first.destroy();
                 second.destroy();
@@ -102,13 +102,13 @@ public final class Ae2NodeLifecycleGameTests {
                 var copy = new CompoundTag();
                 second.save(copy, registries);
                 helper.assertTrue(copy.contains("node"), "Provider retained caller-owned NBT");
-                port.onLoad();
+                hatch.onLoad();
                 provider.onLoad();
                 helper.runAfterDelay(4, () -> {
-                    var nextPort = firstHost.getGridNode(Direction.UP);
+                    var nextHatch = firstHost.getGridNode(Direction.UP);
                     var nextProvider = secondHost.getGridNode(Direction.UP);
                     helper.assertTrue(
-                            nextPort != null && nextPort != oldPort && nextPort.getOwningPlayerId() == owner,
+                            nextHatch != null && nextHatch != oldHatch && nextHatch.getOwningPlayerId() == owner,
                             "Port did not recreate its owned node");
                     helper.assertTrue(
                             nextProvider != null && nextProvider != oldProvider && nextProvider.getOwningPlayerId() == providerOwner,

@@ -93,7 +93,7 @@ class LegacyAddonDeclarationsTest {
     }
 
     @Test
-    void scalarPortsKeepBothDirectionsAndRejectInexactQuantities() {
+    void scalarHatchesKeepBothDirectionsAndRejectInexactQuantities() {
         var codec = BufferedAmountRecipeData.codec("mana_input", "mana_output").codec();
         var raw = JsonParser.parseString("{\"mana_input\":5,\"mana_output\":9223372036854775807}");
         var data = codec.parse(JsonOps.INSTANCE, raw).getOrThrow();

@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.controller.VerificationState;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents.Type;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.appearance.ControllerAppearance;
@@ -29,7 +29,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.EnumSet;
 import java.util.UUID;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.restoreEnergy;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.restoreEnergy;
 
 @GameTestHolder("mmcece_redstone_pause")
 @PrefixGameTestTemplate(false)
@@ -85,9 +85,9 @@ public final class RedstonePauseGameTests {
         private final boolean weak;
         private final FactoryControllerBlockEntity factory;
         private final MachineControllerBlockEntity ordinary;
-        private final MachinePortBlockEntity input;
-        private final MachinePortBlockEntity output;
-        private final MachinePortBlockEntity energy;
+        private final MachineHatchBlockEntity input;
+        private final MachineHatchBlockEntity output;
+        private final MachineHatchBlockEntity energy;
         private int starts;
         private int ticks;
         private int finishes;
@@ -101,9 +101,9 @@ public final class RedstonePauseGameTests {
             this.weak = weak;
             level = helper.getLevel();
             origin = helper.absolutePos(new BlockPos(7, 5, 7));
-            input = port(origin.south().west(), "item_input_bus_normal");
-            output = port(origin.south().east(), "item_output_bus_normal");
-            energy = port(origin.south().above(), "energy_input_hatch_normal");
+            input = hatch(origin.south().west(), "item_input_bus_normal");
+            output = hatch(origin.south().east(), "item_output_bus_normal");
+            energy = hatch(origin.south().above(), "energy_input_hatch_normal");
             restoreEnergy(energy, ENERGY);
             if (useFactory) {
                 level.setBlockAndUpdate(origin, MachineRegistries.FACTORY_CONTROLLER.get().defaultBlockState());
@@ -120,9 +120,9 @@ public final class RedstonePauseGameTests {
                     .register(observer(useFactory, weak), EnumSet.complementOf(EnumSet.of(Type.MACHINE_TICK)), this::observe);
         }
 
-        private MachinePortBlockEntity port(BlockPos pos, String type) {
-            level.setBlockAndUpdate(pos, MachineRegistries.PORTS.get(type).get().defaultBlockState());
-            return (MachinePortBlockEntity) level.getBlockEntity(pos);
+        private MachineHatchBlockEntity hatch(BlockPos pos, String type) {
+            level.setBlockAndUpdate(pos, MachineRegistries.HATCHES.get(type).get().defaultBlockState());
+            return (MachineHatchBlockEntity) level.getBlockEntity(pos);
         }
 
         private void exercise() {

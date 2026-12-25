@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.upgrade.UpgradeRuntimeData;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
@@ -14,7 +14,7 @@ import com.lw.modularmachine.machine.recipe.search.FluidOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.FluidResourceKey;
 import com.lw.modularmachine.machine.recipe.search.ItemOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
-import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
+import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.upgrade.UpgradeStartCosts;
@@ -49,7 +49,7 @@ public final class FactoryOutputEngine {
         final RecipeOutputClaims<FluidResourceKey> fluidTotals = new RecipeOutputClaims<>();
         final RecipeResourceExecutionRegistry.OutputClaims extensions = new RecipeResourceExecutionRegistry.OutputClaims();
         RecipeResourceExecutionRegistry.OutputClaims.Capture extensionCapture;
-        final Set<RequiredPort> outputPorts = new HashSet<>();
+        final Set<RequiredHatch> outputHatches = new HashSet<>();
         int runIndex, itemRow, fluidRow, chemicalRow;
         StructureService.Registration registration;
         long structureRevision;
@@ -114,7 +114,7 @@ public final class FactoryOutputEngine {
                     used++;
                     var claim = run.outputClaim(itemRow++, level.registryAccess());
                     itemTotals.add(claim.key(), claim.count(), claim.ignoreOutputCheck());
-                    outputPorts.add(new RequiredPort(PortKind.ITEM_OUTPUT, claim.key().selector()));
+                    outputHatches.add(new RequiredHatch(HatchKind.ITEM_OUTPUT, claim.key().selector()));
                 } else if (fluidRow < run.outputRowCount("fluid_outputs")) {
                     used++;
                     var requirement = run.fluidOutputRequirement(fluidRow++, level.registryAccess());
@@ -124,13 +124,13 @@ public final class FactoryOutputEngine {
                             new FluidResourceKey(fluid, level.registryAccess()).withSelector(selector),
                             (long) fluid.getAmount(),
                             requirement.ignoreOutputCheck());
-                    outputPorts.add(new RequiredPort(PortKind.FLUID_OUTPUT, selector));
+                    outputHatches.add(new RequiredHatch(HatchKind.FLUID_OUTPUT, selector));
                 } else if (!run.chemicalOutputsReady()) {
                     used += run.advanceChemicalOutputs(budget - used);
                 } else if (chemicalRow < run.chemicalOutputs().size()) {
                     used++;
                     var row = run.chemicalOutputs().get(chemicalRow++);
-                    outputPorts.add(new RequiredPort(PortKind.CHEMICAL_OUTPUT, row.selector()));
+                    outputHatches.add(new RequiredHatch(HatchKind.CHEMICAL_OUTPUT, row.selector()));
                 } else {
                     if (extensionCapture == null) {
                         extensionCapture = extensions.beginAdd(run, level.registryAccess());
@@ -165,9 +165,9 @@ public final class FactoryOutputEngine {
             close();
             ticket = current;
             var available = changedParts.isEmpty() ? current : current
-                    .forOutputParts(port -> !changedParts.contains(port.partId()));
-            extensionTicket = extensions.requiresAllOutputPorts() ? current : available
-                    .forOutputParts(port -> port.kind() == PortKind.CHEMICAL_OUTPUT);
+                    .forOutputParts(hatch -> !changedParts.contains(hatch.partId()));
+            extensionTicket = extensions.requiresAllOutputHatches() ? current : available
+                    .forOutputParts(hatch -> hatch.kind() == HatchKind.CHEMICAL_OUTPUT);
             items = itemClaims == null ? null : new ItemOutputLayout.Capture(available, itemTotals.freeze().keys());
             fluids = fluidClaims == null ? null : new FluidOutputLayout.Capture(available, level.registryAccess());
             itemLayout = null;
@@ -207,10 +207,10 @@ public final class FactoryOutputEngine {
 
         Result retryChanged() {
             changedParts.clear();
-            if (!extensions.requiresAllOutputPorts()) {
-                for (var port : ticket.ports()) {
-                    if (!port.matches(ticket.level())) {
-                        changedParts.add(port.partId());
+            if (!extensions.requiresAllOutputHatches()) {
+                for (var hatch : ticket.hatches()) {
+                    if (!hatch.matches(ticket.level())) {
+                        changedParts.add(hatch.partId());
                     }
                 }
             }
@@ -233,29 +233,29 @@ public final class FactoryOutputEngine {
             return Result.BLOCKED;
         }
 
-        Set<RequiredPort> discardedOutputPorts() {
-            var roles = new HashSet<RequiredPort>();
+        Set<RequiredHatch> discardedOutputHatches() {
+            var roles = new HashSet<RequiredHatch>();
             if (itemPlanner != null) {
                 itemPlanner.discardedOverflow()
-                        .forEach(key -> roles.add(new RequiredPort(PortKind.ITEM_OUTPUT, key.selector())));
+                        .forEach(key -> roles.add(new RequiredHatch(HatchKind.ITEM_OUTPUT, key.selector())));
             }
             if (fluidPlanner != null) {
                 fluidPlanner.discardedOverflow()
-                        .forEach(key -> roles.add(new RequiredPort(PortKind.FLUID_OUTPUT, key.selector())));
+                        .forEach(key -> roles.add(new RequiredHatch(HatchKind.FLUID_OUTPUT, key.selector())));
             }
-            resourcePlanner.addDiscardedOutputPorts(roles);
+            resourcePlanner.addDiscardedOutputHatches(roles);
             return roles;
         }
 
-        RecipeExecutionTicket commitTicket(Set<String> items, Set<String> fluids, Set<RequiredPort> overflow) {
-            if (extensions.requiresAllOutputPorts()) {
+        RecipeExecutionTicket commitTicket(Set<String> items, Set<String> fluids, Set<RequiredHatch> overflow) {
+            if (extensions.requiresAllOutputHatches()) {
                 return ticket;
             }
             return ticket.forOutputParts(
-                    port -> overflow.contains(new RequiredPort(port.kind(), port.selector())) || switch (port.kind()) {
-                        case ITEM_OUTPUT -> items.contains(port.partId());
-                        case FLUID_OUTPUT -> fluids.contains(port.partId());
-                        case CHEMICAL_OUTPUT -> !changedParts.contains(port.partId());
+                    hatch -> overflow.contains(new RequiredHatch(hatch.kind(), hatch.selector())) || switch (hatch.kind()) {
+                        case ITEM_OUTPUT -> items.contains(hatch.partId());
+                        case FLUID_OUTPUT -> fluids.contains(hatch.partId());
+                        case CHEMICAL_OUTPUT -> !changedParts.contains(hatch.partId());
                         default -> false;
                     });
         }
@@ -331,7 +331,7 @@ public final class FactoryOutputEngine {
             }
             if (work.ticket == null) {
                 var ticket = RecipeResourceCapture
-                        .captureOutputs(factory, work.extensions.requiresAllOutputPorts() ? null : work.outputPorts).orElse(null);
+                        .captureOutputs(factory, work.extensions.requiresAllOutputHatches() ? null : work.outputHatches).orElse(null);
                 if (ticket == null) {
                     return Result.STALE;
                 }
@@ -378,9 +378,9 @@ public final class FactoryOutputEngine {
         }
 
         if (work.placementProof == null) {
-            var overflow = work.discardedOutputPorts();
-            for (var port : work.ticket.ports()) {
-                if (work.changedParts.contains(port.partId()) && overflow.contains(new RequiredPort(port.kind(), port.selector()))) {
+            var overflow = work.discardedOutputHatches();
+            for (var hatch : work.ticket.hatches()) {
+                if (work.changedParts.contains(hatch.partId()) && overflow.contains(new RequiredHatch(hatch.kind(), hatch.selector()))) {
                     // An omitted matching tank or bus might still accept this overflow.
                     work.changedParts.clear();
                     work.close();
@@ -416,13 +416,13 @@ public final class FactoryOutputEngine {
         if (checked.isEmpty()) {
             return work.retryChanged();
         }
-        if (factory.runSet(threadId) != set || !logicalPortsMatch(factory, set)) {
+        if (factory.runSet(threadId) != set || !logicalHatchesMatch(factory, set)) {
             discardThread(threadId);
             return Result.STALE;
         }
         var checkedPlacement = checked.orElseThrow();
         var checkedResources = checkedPlacement;
-        if (!work.extensions.requiresAllOutputPorts()) {
+        if (!work.extensions.requiresAllOutputHatches()) {
             // Built-in finish strategies plan only against the selected chemical
             // output view. Keep that view when rebinding their detached plans; the
             // outer placement proof remains responsible for native item/fluid targets.
@@ -459,10 +459,10 @@ public final class FactoryOutputEngine {
             }
             patternRelease.reserve();
             writes.reserve(checked.orElseThrow(), replacements, additions);
-            additionalResources.reservePorts();
+            additionalResources.reserveHatches();
             runtime.acquireInto(upgradeLeases);
             patternRelease.apply();
-            additionalResources.writePorts();
+            additionalResources.writeHatches();
             if (!writes.apply(checked.orElseThrow(), replacements, additions)) {
                 return Result.STALE;
             }
@@ -515,7 +515,7 @@ public final class FactoryOutputEngine {
         workByThread.clear();
     }
 
-    private static boolean logicalPortsMatch(FactoryControllerBlockEntity factory, FactoryRunSet set) {
+    private static boolean logicalHatchesMatch(FactoryControllerBlockEntity factory, FactoryRunSet set) {
         var registration = factory.registration();
         if (registration == null || !factory.canCommitProduction()) {
             return false;

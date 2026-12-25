@@ -2,7 +2,7 @@ package com.lw.modularmachine.integration.ae2;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.NetworkHatchBlockEntity;
 import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
 
 import net.minecraft.core.Direction;
@@ -37,29 +37,29 @@ final class Ae2Connection implements MachineNetworkPlatform.Connection, IInWorld
 
         @Override
         public void onSaveChanges(Ae2Connection owner, IGridNode node) {
-            owner.port.setChanged();
+            owner.hatch.setChanged();
         }
 
         @Override
         public void onStateChanged(Ae2Connection owner, IGridNode node, State state) {
-            owner.port.setChanged();
+            owner.hatch.setChanged();
         }
     };
-    private final NetworkPortBlockEntity port;
+    private final NetworkHatchBlockEntity hatch;
     private final Function<ChemicalStackData, AEKey> chemicalKeys;
     private final IActionSource source = IActionSource.ofMachine(this);
     private final Ae2ConnectionNode gridNode;
     private boolean transferring;
 
-    Ae2Connection(NetworkPortBlockEntity port, Function<ChemicalStackData, AEKey> chemicalKeys) {
-        this.port = port;
-        gridNode = new Ae2ConnectionNode(port);
+    Ae2Connection(NetworkHatchBlockEntity hatch, Function<ChemicalStackData, AEKey> chemicalKeys) {
+        this.hatch = hatch;
+        gridNode = new Ae2ConnectionNode(hatch);
         this.chemicalKeys = chemicalKeys;
     }
 
     @Override
     public void onLoad() {
-        if (!(port.getLevel() instanceof ServerLevel)) {
+        if (!(hatch.getLevel() instanceof ServerLevel)) {
             return;
         }
         requireServerThread();
@@ -73,7 +73,7 @@ final class Ae2Connection implements MachineNetworkPlatform.Connection, IInWorld
 
     @Override
     public void destroy() {
-        if (port.getLevel() instanceof ServerLevel) {
+        if (hatch.getLevel() instanceof ServerLevel) {
             requireServerThread();
         }
         gridNode.destroy();
@@ -103,16 +103,16 @@ final class Ae2Connection implements MachineNetworkPlatform.Connection, IInWorld
     }
 
     private boolean current() {
-        if (!(port.getLevel() instanceof ServerLevel level)) {
+        if (!(hatch.getLevel() instanceof ServerLevel level)) {
             return false;
         }
         requireServerThread();
 
-        return gridNode.loaded() && !port.isRemoved() && port.resources().schemaSupported() && level.hasChunkAt(port.getBlockPos()) && level.getBlockEntity(port.getBlockPos()) == port;
+        return gridNode.loaded() && !hatch.isRemoved() && hatch.resources().schemaSupported() && level.hasChunkAt(hatch.getBlockPos()) && level.getBlockEntity(hatch.getBlockPos()) == hatch;
     }
 
     private void requireServerThread() {
-        if (!(port.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) {
+        if (!(hatch.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) {
             throw new IllegalStateException("Machine network access requires the server thread");
         }
     }
@@ -181,14 +181,14 @@ final class Ae2Connection implements MachineNetworkPlatform.Connection, IInWorld
 
     private void requireResource(ResourceType resource) {
         requireServerThread();
-        if (port.resources().kind().resource() != resource) {
+        if (hatch.resources().kind().resource() != resource) {
             throw new IllegalArgumentException("Network port resource type mismatch");
         }
     }
 
     private long transfer(AEKey key, long maximum, boolean insert) {
         requireServerThread();
-        if (key == null || maximum <= 0 || !active() || !port.networkTransferInProgress() || !insert && !port.resources().kind().isInput()) {
+        if (key == null || maximum <= 0 || !active() || !hatch.networkTransferInProgress() || !insert && !hatch.resources().kind().isInput()) {
             return 0;
         }
         if (transferring) {

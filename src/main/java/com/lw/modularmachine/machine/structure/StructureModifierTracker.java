@@ -157,7 +157,7 @@ public final class StructureModifierTracker {
                     if (!active[condition.group()]) {
                         continue;
                     }
-                    var role = condition.declaration().resolvePort(blocks.get(part));
+                    var role = condition.declaration().resolveHatch(blocks.get(part));
                     var previous = selected.putIfAbsent(part, role);
                     if (previous != null && !previous.sameRole(role)) {
                         return new Reference(this, active, List.of(), VerificationFailure.MISMATCH, part, conditions.size(), null);
@@ -184,7 +184,7 @@ public final class StructureModifierTracker {
                 throw new IllegalArgumentException("Reference belongs to a different structure");
             }
 
-            // A resolved base port does not authorize bypassing its normal block predicate.
+            // A resolved base hatch does not authorize bypassing its normal block predicate.
             return reference.failure() == VerificationFailure.NONE && allows(part, reference.active);
         }
     }

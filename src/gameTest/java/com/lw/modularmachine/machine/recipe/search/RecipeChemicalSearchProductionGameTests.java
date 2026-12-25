@@ -7,10 +7,10 @@ import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.api.recipe.search.RecipeSearchBinding;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -30,7 +30,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setChemical;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setChemical;
 
 /** Focused published-catalog, physical Chemical search and payment checks. */
 @EventBusSubscriber(modid = "mmcece")
@@ -86,12 +86,12 @@ public final class RecipeChemicalSearchProductionGameTests {
                                     new RecipeSearchBinding.ChemicalGroup("aux", List.of(HYDROGEN)))),
                     "Published catalog did not retain both required Chemical groups");
             var ticket = RecipeExecutionTicket.captureForSearch(owner).orElseThrow();
-            var aux = port(helper, ticket, "aux");
-            var main = port(helper, ticket, "main");
-            var other = port(helper, ticket, "other");
-            var outputPosition = ticket.ports().stream().filter(value -> value.kind() == PortKind.CHEMICAL_OUTPUT).findFirst()
+            var aux = hatch(helper, ticket, "aux");
+            var main = hatch(helper, ticket, "main");
+            var other = hatch(helper, ticket, "other");
+            var outputPosition = ticket.hatches().stream().filter(value -> value.kind() == HatchKind.CHEMICAL_OUTPUT).findFirst()
                     .orElseThrow().position();
-            var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(outputPosition);
+            var output = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(outputPosition);
             setChemical(aux.resources(), new ChemicalStackData(HYDROGEN, 7));
             setChemical(other.resources(), new ChemicalStackData(selectedChemical, 10));
             if (checkRejections) {
@@ -123,8 +123,8 @@ public final class RecipeChemicalSearchProductionGameTests {
             setChemical(main.resources(), new ChemicalStackData(selectedChemical, 10));
             var captured = RecipeExecutionTicket.captureForSearch(owner).orElseThrow();
             helper.assertTrue(
-                    captured.ports().stream().anyMatch(
-                            value -> value.kind() == PortKind.CHEMICAL_INPUT && value.selector().equals("main") && value.chemical().equals(new ChemicalStackData(selectedChemical, 10))),
+                    captured.hatches().stream().anyMatch(
+                            value -> value.kind() == HatchKind.CHEMICAL_INPUT && value.selector().equals("main") && value.chemical().equals(new ChemicalStackData(selectedChemical, 10))),
                     "Real Chemical input contents did not reach the search capture");
             var result = search(helper, owner, catalog);
             helper.assertTrue(
@@ -164,7 +164,7 @@ public final class RecipeChemicalSearchProductionGameTests {
                         .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
         for (int index = 0; index < OFFSETS.length; index++) {
             var offset = OFFSETS[index];
-            var block = MachineRegistries.PORTS
+            var block = MachineRegistries.HATCHES
                     .get(index == OFFSETS.length - 1 ? "chemical_output_hatch_normal" : "chemical_input_hatch_normal");
             helper.assertTrue(block != null, "Chemical hatch was not registered");
             level.setBlockAndUpdate(origin.offset(offset[0], offset[1], offset[2]), block.get().defaultBlockState());
@@ -199,11 +199,11 @@ public final class RecipeChemicalSearchProductionGameTests {
         return result;
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper helper, RecipeExecutionTicket ticket, String selector) {
-        var position = ticket.ports().stream()
-                .filter(value -> value.kind() == PortKind.CHEMICAL_INPUT && value.selector().equals(selector)).findFirst()
+    private static MachineHatchBlockEntity hatch(GameTestHelper helper, RecipeExecutionTicket ticket, String selector) {
+        var position = ticket.hatches().stream()
+                .filter(value -> value.kind() == HatchKind.CHEMICAL_INPUT && value.selector().equals(selector)).findFirst()
                 .orElseThrow().position();
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(position);
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(position);
     }
 
     private static IngredientArrayData.Choice choice(ResourceLocation chemical, long amount) {

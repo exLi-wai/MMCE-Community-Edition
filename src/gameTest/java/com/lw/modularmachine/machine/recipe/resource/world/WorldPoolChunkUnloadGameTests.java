@@ -6,7 +6,7 @@ import com.lw.modularmachine.api.recipe.WorldPoolRecipeData;
 import com.lw.modularmachine.api.recipe.WorldPoolRecipeData.Claim;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
@@ -91,8 +91,8 @@ public final class WorldPoolChunkUnloadGameTests {
         private final Map<ChunkPos, PreviousPool> previous = new LinkedHashMap<>();
         private final List<BlockPos> placed = new ArrayList<>();
         private MachineControllerBlockEntity owner;
-        private MachinePortBlockEntity input;
-        private MachinePortBlockEntity output;
+        private MachineHatchBlockEntity input;
+        private MachineHatchBlockEntity output;
         private final LevelChunk originalOwnerChunk;
         private final LevelChunk originalSourceChunk;
         private LevelChunk currentOwnerChunk;
@@ -127,8 +127,8 @@ public final class WorldPoolChunkUnloadGameTests {
                     MachineControllerBlock
                             .withOrientation(MachineRegistries.CONTROLLER.get().defaultBlockState(), MachineOrientation.IDENTITY));
             placed.add(origin);
-            input = port(origin.offset(-1, 0, 1), "item_input_bus_normal");
-            output = port(origin.offset(1, 0, 1), "item_output_bus_normal");
+            input = hatch(origin.offset(-1, 0, 1), "item_input_bus_normal");
+            output = hatch(origin.offset(1, 0, 1), "item_output_bus_normal");
             var hatch = origin.offset(-2, 1, 1);
             level.setBlockAndUpdate(hatch, MachineRegistries.MULTI_WILL_INPUT.get().defaultBlockState());
             placed.add(hatch);
@@ -140,10 +140,10 @@ public final class WorldPoolChunkUnloadGameTests {
             StructureService.register(owner);
         }
 
-        private MachinePortBlockEntity port(BlockPos position, String id) {
-            level.setBlockAndUpdate(position, MachineRegistries.PORTS.get(id).get().defaultBlockState());
+        private MachineHatchBlockEntity hatch(BlockPos position, String id) {
+            level.setBlockAndUpdate(position, MachineRegistries.HATCHES.get(id).get().defaultBlockState());
             placed.add(position);
-            return (MachinePortBlockEntity) level.getBlockEntity(position);
+            return (MachineHatchBlockEntity) level.getBlockEntity(position);
         }
 
         private void ready() {
@@ -182,7 +182,7 @@ public final class WorldPoolChunkUnloadGameTests {
             helper.assertTrue(sourceData != null, "The only seven-unit input must reside in the true external source chunk");
             sourceData.setSpiritus(SpiritusType.RAW, 7);
             originalSourceChunk.setUnsaved(true);
-            originalTicket = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipePorts(Set.of());
+            originalTicket = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipeHatches(Set.of());
             planning = WorldPoolResources.WILL.start(
                     originalTicket,
                     List.of(new WorldPoolRecipeData(Optional.of(new Claim("raw", 7000, true, 4, 0)), Optional.empty())));
@@ -239,7 +239,7 @@ public final class WorldPoolChunkUnloadGameTests {
 
         private void rejectOldWitness() {
             assertOwnerStillLoaded();
-            var freshNative = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipePorts(Set.of());
+            var freshNative = RecipeExecutionTicket.capture(owner).orElseThrow().forRecipeHatches(Set.of());
             helper.assertTrue(
                     freshNative.sameTickStampCurrent() && freshNative.dependenciesCurrent() && owner.canCommitProduction(),
                     "The owner structure and fresh native current-tick authority must remain valid independently of the external unload");
@@ -283,8 +283,8 @@ public final class WorldPoolChunkUnloadGameTests {
                     "The actual unload/save/load cycle must preserve the unpaid upstream attachment balance");
             var previousOwner = owner;
             owner = (MachineControllerBlockEntity) level.getBlockEntity(origin);
-            input = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
-            output = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
+            input = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
+            output = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
             helper.assertTrue(
                     currentOwnerChunk != originalOwnerChunk && owner != null && owner != previousOwner,
                     "The owner dependency halo was genuinely evicted and must restore a new physical owner instance");
@@ -365,9 +365,9 @@ public final class WorldPoolChunkUnloadGameTests {
             owner.onChunkUnloaded();
             owner.setRemoved();
             for (var position : placed) {
-                if (level.getBlockEntity(position) instanceof MachinePortBlockEntity port) {
-                    for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
-                        port.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
+                if (level.getBlockEntity(position) instanceof MachineHatchBlockEntity hatch) {
+                    for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
+                        hatch.resources().inventory().setStackInSlot(slot, ItemStack.EMPTY);
                     }
                 }
                 level.removeBlock(position, false);

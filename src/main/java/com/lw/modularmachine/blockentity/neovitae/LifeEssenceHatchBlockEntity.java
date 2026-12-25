@@ -6,7 +6,7 @@ import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
 import com.lw.modularmachine.machine.recipe.resource.buffered.RecipeBufferComponent;
-import com.lw.modularmachine.menu.port.LegacyHatchMenu;
+import com.lw.modularmachine.menu.hatch.LegacyHatchMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.storage.energy.LongEnergyBuffer;
 

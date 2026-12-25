@@ -3,7 +3,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.recipe.RecipeItemCallbacks;
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
@@ -83,7 +83,7 @@ public final class CheckedItemPaymentGameTests {
     @GameTest(template = "empty16")
     public static void nativeItemOnlyCheckerKeepsCanonicalComponentSlices(GameTestHelper helper) {
         var initial = RecipeResourceRegressionGameTests.build(helper, false);
-        var inventory = ((MachinePortBlockEntity) helper.getLevel()
+        var inventory = ((MachineHatchBlockEntity) helper.getLevel()
                 .getBlockEntity(initial.owner().structurePosition().offset(-1, 0, 1))).resources().inventory();
         for (int slot = 0; slot < 2; slot++) {
             var iron = new ItemStack(Items.IRON_INGOT);
@@ -174,7 +174,7 @@ public final class CheckedItemPaymentGameTests {
     public static void zeroChanceExactGroupKeepsCheckedAliasPaymentOnNamedIron(GameTestHelper helper) {
         var ticket = RecipeResourceRegressionGameTests.build(helper, false);
         var controller = (MachineControllerBlockEntity) ticket.owner();
-        var input = (MachinePortBlockEntity) helper.getLevel()
+        var input = (MachineHatchBlockEntity) helper.getLevel()
                 .getBlockEntity(controller.structurePosition().offset(-1, 0, 1));
         var inventory = input.resources().inventory();
         var named = new ItemStack(Items.IRON_INGOT, 2);
@@ -214,7 +214,7 @@ public final class CheckedItemPaymentGameTests {
     public static void alwaysTrueCheckerAndPlainRecipeReserveTheSamePhysicalInputs(GameTestHelper helper) {
         var ticket = RecipeResourceRegressionGameTests.build(helper, false);
         var controller = (MachineControllerBlockEntity) ticket.owner();
-        var inventory = ((MachinePortBlockEntity) helper.getLevel()
+        var inventory = ((MachineHatchBlockEntity) helper.getLevel()
                 .getBlockEntity(controller.structurePosition().offset(-1, 0, 1))).resources().inventory();
         var named = new ItemStack(Items.IRON_INGOT, 2);
         named.set(DataComponents.CUSTOM_NAME, Component.literal("B"));
@@ -263,7 +263,7 @@ public final class CheckedItemPaymentGameTests {
                 0,
                 new UpgradeSnapshot(0, 2, 1, 1, 1, 1, 1, 1));
         factory.threadConfiguration().replaceThreads(List.of(state));
-        var inventory = ((MachinePortBlockEntity) helper.getLevel()
+        var inventory = ((MachineHatchBlockEntity) helper.getLevel()
                 .getBlockEntity(factory.structurePosition().offset(-1, 0, 1))).resources().inventory();
         var named = new ItemStack(Items.IRON_INGOT, 2);
         named.set(DataComponents.CUSTOM_NAME, Component.literal("B"));
@@ -309,7 +309,7 @@ public final class CheckedItemPaymentGameTests {
                 new UpgradeSnapshot(0, 2, 1, 1, 1, 1, 1, 1));
         factory.threadConfiguration().replaceThreads(List.of(state));
         helper.assertValueEqual(factory.effectiveParallelLimit(thread), 2, "Thread permits two independent runs");
-        var inventory = ((MachinePortBlockEntity) helper.getLevel()
+        var inventory = ((MachineHatchBlockEntity) helper.getLevel()
                 .getBlockEntity(initial.owner().structurePosition().offset(-1, 0, 1))).resources().inventory();
         inventory.setStackInSlot(0, new ItemStack(Items.DIAMOND, 2));
         for (int i = 0; i < 2; i++) {

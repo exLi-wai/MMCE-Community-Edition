@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.structure.definition;
 
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 
 import net.minecraft.resources.ResourceLocation;
@@ -107,14 +107,14 @@ class MachineDefinitionVariablesTest {
     }
 
     @Test
-    void unifiedBlockFieldRecognizesPortNames() {
+    void unifiedBlockFieldRecognizesHatchNames() {
         var root = JsonParser.parseString("{\"parts\":[{\"offset\":[1,0,0],\"block\":\"item_input_bus\"}]}")
                 .getAsJsonObject();
         var definition = MachineDefinitionParser.parse(
                 ResourceLocation.fromNamespaceAndPath("test", "unified"),
                 root,
                 new StateOrientationAdapters.RegistrySnapshot(Map.of()));
-        assertEquals(PortKind.ITEM_INPUT, definition.parts().getFirst().rule().port());
+        assertEquals(HatchKind.ITEM_INPUT, definition.parts().getFirst().rule().hatch());
         assertEquals("item_input_bus", root.getAsJsonArray("parts").get(0).getAsJsonObject().get("block").getAsString());
     }
 

@@ -26,7 +26,7 @@ public final class MekanismEnergyIntegration {
     private MekanismEnergyIntegration() {}
 
     public static void registerCapabilities(RegisterCapabilitiesEvent event) {
-        MachineCapabilities.registerEnergy(event, Capabilities.STRICT_ENERGY.block(), PortStorage::new);
+        MachineCapabilities.registerEnergy(event, Capabilities.STRICT_ENERGY.block(), HatchStorage::new);
     }
 
     public static @Nullable EnergyTransferTarget find(Level level, BlockPos pos, Direction side) {
@@ -68,7 +68,7 @@ public final class MekanismEnergyIntegration {
         return new EnergyAmount(denominator, numerator);
     }
 
-    private record PortStorage(ExternalEnergyStorage storage) implements IStrictEnergyHandler {
+    private record HatchStorage(ExternalEnergyStorage storage) implements IStrictEnergyHandler {
 
         @Override
         public int getEnergyContainerCount() {

@@ -85,8 +85,8 @@ public final class OrientationCompilation {
             boolean allParts = true;
             for (int index = 0; index < parts.size(); index++) {
                 var part = parts.get(index);
-                boolean anyAlternative = part.rule().port() != null || (replacementMasks[index] & orientation.maskBit()) != 0;
-                if (part.rule().port() == null && part.rule().alternatives().isEmpty()) {
+                boolean anyAlternative = part.rule().hatch() != null || (replacementMasks[index] & orientation.maskBit()) != 0;
+                if (part.rule().hatch() == null && part.rule().alternatives().isEmpty()) {
                     anyAlternative = true;
                 }
                 for (var alternative : part.rule().alternatives()) {
@@ -227,7 +227,7 @@ public final class OrientationCompilation {
             while (used < budget && !complete()) {
                 var part = parts.get(partIndex);
                 used++;
-                if (part.rule().port() != null) {
+                if (part.rule().hatch() != null) {
                     prepared.add(part.rule());
                     partIndex++;
                 } else {

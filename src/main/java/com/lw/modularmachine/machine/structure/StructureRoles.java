@@ -1,8 +1,8 @@
 package com.lw.modularmachine.machine.structure;
 
-import com.lw.modularmachine.machine.component.PortChannelSpec;
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.structure.definition.LogicalPortIds;
+import com.lw.modularmachine.machine.component.HatchChannelSpec;
+import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.structure.definition.LogicalHatchIds;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 
 import net.minecraft.core.BlockPos;
@@ -39,7 +39,7 @@ public final class StructureRoles {
                                  String partId,
                                  String logicalId,
                                  String channelId,
-                                 PortKind kind,
+                                 HatchKind kind,
                                  String selector) {}
 
     private record Match(Block block, MachineDefinition.Part part) {}
@@ -63,8 +63,8 @@ public final class StructureRoles {
             }
         }
         energyParts = new IntImmutableList(energy);
-        energyInput = energyPort(PortKind.ENERGY_INPUT);
-        energyOutput = energyPort(PortKind.ENERGY_OUTPUT);
+        energyInput = energyHatch(HatchKind.ENERGY_INPUT);
+        energyOutput = energyHatch(HatchKind.ENERGY_OUTPUT);
     }
 
     private StructureRoles(StructureRoles previous, Update update) {
@@ -73,8 +73,8 @@ public final class StructureRoles {
         selectors = update.selectors == null ? previous.selectors : Map.copyOf(update.selectors);
         bindings = update.bindings == null ? previous.bindings : Map.copyOf(update.bindings);
         energyParts = update.energy == null ? previous.energyParts : new IntImmutableList(update.energy);
-        energyInput = update.energyChanged ? energyPort(PortKind.ENERGY_INPUT) : previous.energyInput;
-        energyOutput = update.energyChanged ? energyPort(PortKind.ENERGY_OUTPUT) : previous.energyOutput;
+        energyInput = update.energyChanged ? energyHatch(HatchKind.ENERGY_INPUT) : previous.energyInput;
+        energyOutput = update.energyChanged ? energyHatch(HatchKind.ENERGY_OUTPUT) : previous.energyOutput;
     }
 
     /**
@@ -88,7 +88,7 @@ public final class StructureRoles {
         }
         var update = base.new Update();
         blocks.forEach((index, block) -> update.match(index, block, selected.get(index)));
-        pattern.forEachAlternativePort(checks, index -> update.mixed(index, states));
+        pattern.forEachAlternativeHatch(checks, index -> update.mixed(index, states));
 
         return update.pages == base.pages ? base : new StructureRoles(base, update);
     }
@@ -118,8 +118,8 @@ public final class StructureRoles {
         void match(int index, Block block, MachineDefinition.Part replacement) {
             var base = pattern.definition.parts().get(index);
             var next = replacement == null ? base : replacement;
-            if (replacement == null && pattern.hasAlternativePort(index)) {
-                next = base.resolvePort(block);
+            if (replacement == null && pattern.hasAlternativeHatch(index)) {
+                next = base.resolveHatch(block);
             }
             var old = part(index);
             if (resolvedBlock(index) == block && old.equals(next)) {
@@ -181,7 +181,7 @@ public final class StructureRoles {
         }
 
         private static String binding(MachineDefinition.Part part) {
-            return part.rule().port() == null && part.resolvedPort() == null ? part.selector() : "";
+            return part.rule().hatch() == null && part.resolvedHatch() == null ? part.selector() : "";
         }
     }
 
@@ -203,28 +203,28 @@ public final class StructureRoles {
     /** Derive immutable bindings from the same paged proof as part(), without rescanning unchanged positions. */
     public List<ChannelBinding> channels(int index) {
         var part = part(index);
-        var definition = part.resolvedPort();
+        var definition = part.resolvedHatch();
         if (definition != null) {
             return definition.channels().stream().map(channel -> new ChannelBinding(
                     index,
                     pattern.position(index),
                     part.id(),
-                    LogicalPortIds.of(part.id(), definition, channel.id()),
+                    LogicalHatchIds.of(part.id(), definition, channel.id()),
                     channel.id(),
                     channel.spec().kind(),
                     part.selector())).toList();
         }
-        if (part.rule().port() == null) {
+        if (part.rule().hatch() == null) {
             return List.of();
         }
-        // Typed aliases are always native single ports and need no captured block.
+        // Typed aliases are always native single hatches and need no captured block.
         return List.of(new ChannelBinding(
                 index,
                 pattern.position(index),
                 part.id(),
-                LogicalPortIds.single(part.id()),
-                PortChannelSpec.SINGLE_CHANNEL_ID,
-                part.rule().port(),
+                LogicalHatchIds.single(part.id()),
+                HatchChannelSpec.SINGLE_CHANNEL_ID,
+                part.rule().hatch(),
                 part.selector()));
     }
 
@@ -277,22 +277,22 @@ public final class StructureRoles {
     }
 
     /**
-     * Matched FE ports in declaration order, including multi-port recipe machines.
+     * Matched FE hatches in declaration order, including multi-hatch recipe machines.
      */
     public List<Integer> energyPartIndices() {
         return energyParts;
     }
 
     private static boolean hasEnergy(MachineDefinition.Part part) {
-        if (part.resolvedPort() != null) {
-            return part.acceptsPort(PortKind.ENERGY_INPUT) || part.acceptsPort(PortKind.ENERGY_OUTPUT);
+        if (part.resolvedHatch() != null) {
+            return part.acceptsHatch(HatchKind.ENERGY_INPUT) || part.acceptsHatch(HatchKind.ENERGY_OUTPUT);
         }
-        var kind = part.rule().port();
+        var kind = part.rule().hatch();
 
-        return kind == PortKind.ENERGY_INPUT || kind == PortKind.ENERGY_OUTPUT;
+        return kind == HatchKind.ENERGY_INPUT || kind == HatchKind.ENERGY_OUTPUT;
     }
 
-    private BlockPos energyPort(PortKind kind) {
+    private BlockPos energyHatch(HatchKind kind) {
         if (pattern.definition.energyPerTick() == 0) {
             return null;
         }

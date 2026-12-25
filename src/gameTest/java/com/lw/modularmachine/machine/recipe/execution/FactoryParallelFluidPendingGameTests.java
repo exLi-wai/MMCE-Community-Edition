@@ -3,9 +3,9 @@ package com.lw.modularmachine.machine.recipe.execution;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSet;
 import com.lw.modularmachine.machine.factory.run.FactoryRunSetCodec;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
@@ -68,7 +68,7 @@ public final class FactoryParallelFluidPendingGameTests {
                             recipe,
                             0,
                             helper.getLevel().registryAccess(),
-                            ticket.ports(),
+                            ticket.hatches(),
                             freezeTick,
                             upgrades,
                             InputGroup.SHARED,
@@ -79,7 +79,7 @@ public final class FactoryParallelFluidPendingGameTests {
                             recipe,
                             0,
                             helper.getLevel().registryAccess(),
-                            ticket.ports(),
+                            ticket.hatches(),
                             freezeTick,
                             upgrades,
                             InputGroup.SHARED,
@@ -148,7 +148,7 @@ public final class FactoryParallelFluidPendingGameTests {
                             recipe,
                             ticket.definitionEpoch(),
                             helper.getLevel().registryAccess(),
-                            ticket.ports(),
+                            ticket.hatches(),
                             helper.getLevel().getGameTime() - 1,
                             upgrades,
                             InputGroup.SHARED,
@@ -305,19 +305,19 @@ public final class FactoryParallelFluidPendingGameTests {
                         MachineOrientation.IDENTITY));
         level.setBlockAndUpdate(
                 origin.offset(-1, 0, 0),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(1, 0, 0),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 origin.offset(0, 1, 1),
-                MachineRegistries.PORTS.get("energy_input_hatch_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("energy_input_hatch_normal").get().defaultBlockState());
         for (int index = 0; index < 65; index++) {
             int x = index % 11 - 5;
             int z = index / 11 + 2;
             level.setBlockAndUpdate(
                     origin.offset(x, 0, z),
-                    MachineRegistries.PORTS.get("fluid_output_hatch_normal").get().defaultBlockState());
+                    MachineRegistries.HATCHES.get("fluid_output_hatch_normal").get().defaultBlockState());
         }
         var factory = (FactoryControllerBlockEntity) level.getBlockEntity(origin);
         factory.bindMachine(MACHINE);
@@ -331,13 +331,13 @@ public final class FactoryParallelFluidPendingGameTests {
         return factory;
     }
 
-    private static MachinePortBlockEntity energyInput(GameTestHelper helper, FactoryControllerBlockEntity factory) {
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(factory.getBlockPos().offset(0, 1, 1));
+    private static MachineHatchBlockEntity energyInput(GameTestHelper helper, FactoryControllerBlockEntity factory) {
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(factory.getBlockPos().offset(0, 1, 1));
     }
 
     private static long totalOutputWater(FactoryControllerBlockEntity factory) {
-        return RecipeExecutionTicket.captureTickFluids(factory).orElseThrow().ports().stream()
-                .filter(port -> port.kind() == PortKind.FLUID_OUTPUT && port.fluid().getFluid() == Fluids.WATER)
-                .mapToLong(RecipePortSnapshot::fluidAmount).sum();
+        return RecipeExecutionTicket.captureTickFluids(factory).orElseThrow().hatches().stream()
+                .filter(hatch -> hatch.kind() == HatchKind.FLUID_OUTPUT && hatch.fluid().getFluid() == Fluids.WATER)
+                .mapToLong(RecipeHatchSnapshot::fluidAmount).sum();
     }
 }

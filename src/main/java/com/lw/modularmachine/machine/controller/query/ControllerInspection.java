@@ -8,7 +8,7 @@ import com.lw.modularmachine.api.controller.MachineControllerApi.StructureDiagno
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.execution.FrozenRecipeRun;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
@@ -108,14 +108,14 @@ public final class ControllerInspection {
             BigInteger minimum = null;
             for (int group : ticket.inputGroups()) {
                 var available = new HashMap<ItemResourceKey, Long>();
-                for (var port : ticket.withInputGroup(group).ports()) {
-                    if (port.kind() != PortKind.ITEM_INPUT) {
+                for (var hatch : ticket.withInputGroup(group).hatches()) {
+                    if (hatch.kind() != HatchKind.ITEM_INPUT) {
                         continue;
                     }
-                    for (var stack : port.items()) {
+                    for (var stack : hatch.items()) {
                         if (!stack.isEmpty()) {
                             available.merge(
-                                    RecipeStartPlan.inputKey(candidate, ItemResourceKey.of(stack).withSelector(port.selector())),
+                                    RecipeStartPlan.inputKey(candidate, ItemResourceKey.of(stack).withSelector(hatch.selector())),
                                     (long) stack.getCount(),
                                     Math::addExact);
                         }
@@ -201,8 +201,8 @@ public final class ControllerInspection {
     }
 
     private static String expected(Rule rule) {
-        if (rule.port() != null) {
-            return "port:" + rule.port().path();
+        if (rule.hatch() != null) {
+            return "port:" + rule.hatch().path();
         }
         var alternatives = rule.alternatives().stream().map(alternative -> {
             var properties = alternative.properties().entrySet().stream()

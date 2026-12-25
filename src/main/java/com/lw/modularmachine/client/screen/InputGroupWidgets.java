@@ -1,6 +1,6 @@
 package com.lw.modularmachine.client.screen;
 
-import com.lw.modularmachine.menu.port.GroupInputMenu;
+import com.lw.modularmachine.menu.hatch.GroupInputMenu;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;

@@ -6,19 +6,19 @@ import com.lw.modularmachine.client.recipe.MachineRecipeLayout;
 import com.lw.modularmachine.client.screen.controller.FactoryControllerScreen;
 import com.lw.modularmachine.client.screen.controller.MachineControllerScreen;
 import com.lw.modularmachine.client.screen.controller.ParallelControllerScreen;
-import com.lw.modularmachine.client.screen.network.NetworkPortScreen;
+import com.lw.modularmachine.client.screen.hatch.GroupInputScreen;
+import com.lw.modularmachine.client.screen.hatch.LegacyHatchScreen;
+import com.lw.modularmachine.client.screen.hatch.MachineHatchScreen;
+import com.lw.modularmachine.client.screen.hatch.MachineResourceScreen;
+import com.lw.modularmachine.client.screen.network.NetworkHatchScreen;
 import com.lw.modularmachine.client.screen.network.PatternProviderScreen;
-import com.lw.modularmachine.client.screen.port.GroupInputScreen;
-import com.lw.modularmachine.client.screen.port.LegacyHatchScreen;
-import com.lw.modularmachine.client.screen.port.MachinePortScreen;
-import com.lw.modularmachine.client.screen.port.MachineResourceScreen;
 import com.lw.modularmachine.client.screen.upgrade.UpgradeBusScreen;
 import com.lw.modularmachine.integration.emi.recipe.EmiPreviewInput;
 import com.lw.modularmachine.integration.emi.recipe.MachineEmiCategory;
 import com.lw.modularmachine.integration.emi.recipe.MachineEmiItemRecipe;
 import com.lw.modularmachine.integration.emi.recipe.MachineEmiRecipe;
-import com.lw.modularmachine.integration.emi.transfer.NetworkPortEmiDragDropHandler;
-import com.lw.modularmachine.integration.emi.transfer.NetworkPortEmiRecipeHandler;
+import com.lw.modularmachine.integration.emi.transfer.NetworkHatchEmiDragDropHandler;
+import com.lw.modularmachine.integration.emi.transfer.NetworkHatchEmiRecipeHandler;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeRegistries;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -55,7 +55,7 @@ public final class MachineEmiPlugin implements EmiPlugin {
     @Override
     public void register(EmiRegistry registry) {
         EmiPreviewInput.register();
-        registry.addExclusionArea(MachinePortScreen.class, (screen, add) -> addAreas(screen.autoIoExclusionAreas(), add));
+        registry.addExclusionArea(MachineHatchScreen.class, (screen, add) -> addAreas(screen.autoIoExclusionAreas(), add));
         registry.addExclusionArea(MachineResourceScreen.class, (screen, add) -> addAreas(screen.autoIoExclusionAreas(), add));
         registry.addExclusionArea(MachineControllerScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
         registry.addExclusionArea(FactoryControllerScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
@@ -63,11 +63,11 @@ public final class MachineEmiPlugin implements EmiPlugin {
         registry.addExclusionArea(UpgradeBusScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
         registry.addExclusionArea(GroupInputScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
         registry.addExclusionArea(LegacyHatchScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
-        registry.addExclusionArea(NetworkPortScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
+        registry.addExclusionArea(NetworkHatchScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
         registry.addExclusionArea(PatternProviderScreen.class, (screen, add) -> addAreas(screen.uiExclusionAreas(), add));
         if (Mods.AE2.isLoaded()) {
-            registry.addDragDropHandler(NetworkPortScreen.class, NetworkPortEmiDragDropHandler.INSTANCE);
-            registry.addRecipeHandler(MachineRegistries.NETWORK_PORT_MENU.get(), new NetworkPortEmiRecipeHandler());
+            registry.addDragDropHandler(NetworkHatchScreen.class, NetworkHatchEmiDragDropHandler.INSTANCE);
+            registry.addRecipeHandler(MachineRegistries.NETWORK_HATCH_MENU.get(), new NetworkHatchEmiRecipeHandler());
         }
         var level = Minecraft.getInstance().level;
         if (level == null) {

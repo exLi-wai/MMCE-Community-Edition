@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.structure;
 
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinitionParser;
@@ -105,7 +105,7 @@ class DynamicStructureMatcherTest {
         var definition = definition(3, false, 2);
         var world = new HashMap<>(expanded(definition, 1));
         var matcher = match(definition, world, 1, null);
-        world.put(ORIGIN.offset(0, 0, 2), PortKind.ITEM_INPUT);
+        world.put(ORIGIN.offset(0, 0, 2), HatchKind.ITEM_INPUT);
         matcher.invalidate(IntSet.of(0));
         var watched = new HashSet<BlockPos>();
         while (!matcher.complete()) {
@@ -114,7 +114,7 @@ class DynamicStructureMatcherTest {
                 watched.add(position);
             },
                     (position, part, rule, inverse) -> world.get(position) == rule
-                            .port() ? CheckResult.MATCH : CheckResult.MISMATCH));
+                            .hatch() ? CheckResult.MATCH : CheckResult.MISMATCH));
         }
         assertEquals(Map.of("line", 2, "line1", 1), matcher.lengths());
         assertEquals(match(definition, world, 1, null).lengths(), matcher.lengths());
@@ -139,7 +139,7 @@ class DynamicStructureMatcherTest {
                     1,
                     (segment, position, contents) -> assertEquals(1, segment),
                     (position, part, rule, inverse) -> world.get(position) == rule
-                            .port() ? CheckResult.MATCH : CheckResult.MISMATCH);
+                            .hatch() ? CheckResult.MATCH : CheckResult.MISMATCH);
         }
         assertEquals(Map.of("line", 2, "line1", 0), matcher.lengths());
         assertEquals(match(definition, world, 64, null).lengths(), matcher.lengths());
@@ -156,13 +156,13 @@ class DynamicStructureMatcherTest {
                     1,
                     (segment, position, contents) -> assertEquals(64, segment),
                     (position, part, rule, inverse) -> world.get(position) == rule
-                            .port() ? CheckResult.MATCH : CheckResult.MISMATCH);
+                            .hatch() ? CheckResult.MATCH : CheckResult.MISMATCH);
         }
         assertEquals(65, matcher.lengths().size());
         assertEquals(1, matcher.lengths().get("line64"));
     }
 
-    private static DynamicStructureMatcher match(MachineDefinition definition, Map<BlockPos, PortKind> world, int budget, BlockPos unavailable) {
+    private static DynamicStructureMatcher match(MachineDefinition definition, Map<BlockPos, HatchKind> world, int budget, BlockPos unavailable) {
         var matcher = new DynamicStructureMatcher(definition, ORIGIN, MachineOrientation.IDENTITY);
         var watched = new HashSet<BlockPos>();
         int calls = 0;
@@ -173,7 +173,7 @@ class DynamicStructureMatcherTest {
                         if (position.equals(unavailable)) {
                             return CheckResult.UNAVAILABLE;
                         }
-                        return world.get(position) == rule.port() ? CheckResult.MATCH : CheckResult.MISMATCH;
+                        return world.get(position) == rule.hatch() ? CheckResult.MATCH : CheckResult.MISMATCH;
                     });
             assertTrue(used > 0 && used <= budget);
             assertTrue(++calls < 100, "Length discovery must complete under one-unit slices");
@@ -181,12 +181,12 @@ class DynamicStructureMatcherTest {
         return matcher;
     }
 
-    private static Map<BlockPos, PortKind> expanded(MachineDefinition definition, int length) {
-        var world = new HashMap<BlockPos, PortKind>();
+    private static Map<BlockPos, HatchKind> expanded(MachineDefinition definition, int length) {
+        var world = new HashMap<BlockPos, HatchKind>();
         var lengths = new HashMap<String, Integer>();
         definition.dynamicPatterns().forEach(segment -> lengths.put(segment.id(), length));
         for (var part : definition.resolveDynamic(lengths).parts()) {
-            assertNull(world.put(ORIGIN.offset(part.offset()), part.rule().port()), "Expanded parts cannot overlap");
+            assertNull(world.put(ORIGIN.offset(part.offset()), part.rule().hatch()), "Expanded parts cannot overlap");
         }
         return Map.copyOf(world);
     }

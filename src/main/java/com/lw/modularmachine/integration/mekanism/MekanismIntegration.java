@@ -42,11 +42,11 @@ public final class MekanismIntegration {
                         return false;
                     }
                 });
-        MachineCapabilities.registerPort(
+        MachineCapabilities.registerHatch(
                 event,
                 Capabilities.CHEMICAL.block(),
                 ResourceType.CHEMICAL,
-                resources -> new MekanismPortHandler(resources.chemicals()),
-                channels -> new MekanismPortHandler(channels.stream().map(channel -> channel.chemicals()).toList()));
+                resources -> new MekanismHatchHandler(resources.chemicals()),
+                channels -> new MekanismHatchHandler(channels.stream().map(channel -> channel.chemicals()).toList()));
     }
 }

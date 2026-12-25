@@ -20,7 +20,7 @@ public final class FluxNetworksEnergyIntegration {
         MachineCapabilities.registerEnergy(
                 event,
                 FluxCapabilities.BLOCK,
-                PortStorage::new);
+                HatchStorage::new);
     }
 
     public static ExternalEnergyStorage find(Level level, BlockPos pos, Direction side) {
@@ -29,7 +29,7 @@ public final class FluxNetworksEnergyIntegration {
         return storage == null ? null : new NeighborStorage(storage);
     }
 
-    private record PortStorage(ExternalEnergyStorage storage) implements IFNEnergyStorage {
+    private record HatchStorage(ExternalEnergyStorage storage) implements IFNEnergyStorage {
 
         @Override
         public long receiveEnergyL(long amount, boolean simulate) {

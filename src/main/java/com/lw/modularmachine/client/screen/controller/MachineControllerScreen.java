@@ -67,8 +67,7 @@ public final class MachineControllerScreen extends ControllerScreen<MachineContr
                     y,
                     ControllerStatusLabels.progressLine(status.progress(), status.duration()));
         }
-        ControllerStatusLabels
-                .drawPerformance(graphics, font, x, y, status.averageTickMicros(), status.averageSearchMicros());
+        ControllerStatusLabels.drawPerformance(graphics, font, x, y, status.averageTickMicros(), status.averageSearchMicros());
         drawInfo(graphics, x, y, 146);
     }
 }

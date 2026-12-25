@@ -6,10 +6,10 @@ import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.component.StarlightInputTier;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
-import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedResourcePort;
+import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedResourceHatch;
 import com.lw.modularmachine.machine.recipe.resource.keyed.KeyedStock;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearchResource.ReplenishmentProof;
-import com.lw.modularmachine.menu.port.LegacyHatchMenu;
+import com.lw.modularmachine.menu.hatch.LegacyHatchMenu;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 
@@ -33,12 +33,12 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 /** Internal stock and network-independent rules for both Astral nodes. */
-public final class StarlightComponent implements KeyedResourcePort, BlockEntityComponent.Staged {
+public final class StarlightComponent implements KeyedResourceHatch, BlockEntityComponent.Staged {
 
-    public interface Host extends KeyedResourcePort.Host {
+    public interface Host extends KeyedResourceHatch.Host {
 
         @Override
-        StarlightComponent keyedPort();
+        StarlightComponent keyedHatch();
     }
 
     private final TileEntityNetwork<?, TileEntityNetwork.Data> owner;

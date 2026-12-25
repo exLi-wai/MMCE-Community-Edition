@@ -16,12 +16,12 @@ final class EnergyOutputTransactions {
     enum Status {
         READY,
         UNAVAILABLE,
-        MISSING_PORT,
+        MISSING_HATCH,
         BLOCKED,
         STALE
     }
 
-    record Credit(RecipePortSnapshot port, long amount) {}
+    record Credit(RecipeHatchSnapshot hatch, long amount) {}
 
     static final class Batch implements RecipeResourceParticipant {
 
@@ -48,7 +48,7 @@ final class EnergyOutputTransactions {
 
         void reserve() {
             for (var credit : credits) {
-                var lease = credit.port().resources().energyStorage().acquire(credit.port().revision());
+                var lease = credit.hatch().resources().energyStorage().acquire(credit.hatch().revision());
                 leases.add(outputs.enlist(lease, ResourceStartLeases.EnergyStartLease::resolve));
             }
         }

@@ -73,7 +73,7 @@ public final class RecipeCatalogSearchConditionGameTests {
     }
 
     @GameTest(template = "empty16")
-    public static void fluidOrWithDifferentSelectorsKeepsBothPhysicalPortBranches(GameTestHelper helper) {
+    public static void fluidOrWithDifferentSelectorsKeepsBothPhysicalHatchBranches(GameTestHelper helper) {
         var binding = new RecipeSearchBinding(RecipeSearchCondition.any(List.of(
                 fluid("water_port", "minecraft:water"),
                 fluid("lava_port", "minecraft:lava"))));

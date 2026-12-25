@@ -1,7 +1,7 @@
 package com.lw.modularmachine.integration.mekanism.emi;
 
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 
 import dev.emi.emi.api.stack.EmiStack;
 import mekanism.api.IMekanismAccess;
@@ -20,9 +20,9 @@ public final class MekanismEmiIngredients {
                 .orElse(EmiStack.EMPTY);
     }
 
-    public static Optional<NetworkPortResource> chemical(EmiStack stack) {
+    public static Optional<NetworkHatchResource> chemical(EmiStack stack) {
         return IMekanismAccess.INSTANCE.emiHelper().asChemicalStack(stack).filter(chemical -> !chemical.isEmpty())
                 .flatMap(chemical -> chemical.getChemicalHolder().unwrapKey())
-                .map(key -> new NetworkPortResource.Chemical(key.location()));
+                .map(key -> new NetworkHatchResource.Chemical(key.location()));
     }
 }

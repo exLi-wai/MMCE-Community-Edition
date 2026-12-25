@@ -57,7 +57,7 @@ class MachineDefinitionSchemaTest {
     private static final ResourceLocation ID = id("schema_unit");
     private static final StateOrientationAdapters.RegistrySnapshot EMPTY = new StateOrientationAdapters.RegistrySnapshot(
             Map.of());
-    private static final String PORTS = """
+    private static final String HATCHES = """
             {"parts":[
               {"offset":[1,0,0],"block":"energy_input"},
               {"offset":[-1,0,0],"block":"energy_output"}
@@ -66,7 +66,7 @@ class MachineDefinitionSchemaTest {
 
     @Test
     void translationKeysAreValidatedBeforePublicationAndNeverShortened() {
-        var root = json(PORTS);
+        var root = json(HATCHES);
         assertEquals("machine.mmcece.schema_unit", parse(root).translationKey());
         for (int length : new int[] { 511, 512 }) {
             String key = "字".repeat(length);
@@ -81,9 +81,9 @@ class MachineDefinitionSchemaTest {
         var generated = id("x".repeat(513 - "machine.mmcece.".length()));
         var invalid = assertThrows(
                 JsonParseException.class,
-                () -> MachineDefinitionParser.parse(generated, json(PORTS), EMPTY));
+                () -> MachineDefinitionParser.parse(generated, json(HATCHES), EMPTY));
         assertTrue(invalid.getMessage().contains("513"), invalid.getMessage());
-        var valid = parse(json(PORTS));
+        var valid = parse(json(HATCHES));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new MachineDefinition(
@@ -101,13 +101,13 @@ class MachineDefinitionSchemaTest {
         var pack = Files.createDirectory(temporaryDirectory.resolve("pack"));
         var previous = StructureService.definitionsSnapshot();
         try {
-            Files.writeString(config.resolve("valid.json"), PORTS);
+            Files.writeString(config.resolve("valid.json"), HATCHES);
             reloadFixturePack(config, pack).join();
             StructureService.commitStagedDefinitions(null, null);
             var accepted = StructureService.definitionsSnapshot();
             assertTrue(accepted.containsKey(id("valid")));
             long epoch = StructureService.definitionEpoch();
-            var invalid = json(PORTS);
+            var invalid = json(HATCHES);
             invalid.addProperty("translation_key", "a".repeat(513));
             Files.writeString(config.resolve("invalid.json"), invalid.toString());
             var failure = assertThrows(CompletionException.class, () -> reloadFixturePack(config, pack).join());
@@ -144,7 +144,7 @@ class MachineDefinitionSchemaTest {
 
     @Test
     void schemaTwoKeepsHorizontalDefaultsAndResourceContracts() {
-        JsonObject root = json(PORTS);
+        JsonObject root = json(HATCHES);
         root.getAsJsonArray("parts").get(0).getAsJsonObject()
                 .add("field", json("{\"name\":\"energy_stored\",\"min\":9,\"max\":20}"));
         root.add("operation", json("{\"type\":\"energy_transfer\",\"energy_per_tick\":128}"));
@@ -160,10 +160,10 @@ class MachineDefinitionSchemaTest {
 
     @Test
     void machineColorIsOptionalSixDigitRgb() {
-        var defaultColor = parse(json(PORTS));
+        var defaultColor = parse(json(HATCHES));
         assertEquals(0xFFFFFF, defaultColor.color());
 
-        JsonObject root = json(PORTS);
+        JsonObject root = json(HATCHES);
         root.addProperty("color", "#12aBef");
         assertEquals(0x12ABEF, parse(root).color());
 
@@ -180,7 +180,7 @@ class MachineDefinitionSchemaTest {
 
     @Test
     void largeThreadLimitsStillRespectCoreCountsAndIntRange() {
-        var root = json(PORTS);
+        var root = json(HATCHES);
         root.add("factory", json("""
                 {"maximum_extra_threads":512,"threads":[{"id":"core","core":true}]}
                 """));
@@ -195,7 +195,7 @@ class MachineDefinitionSchemaTest {
 
     @Test
     void explicitNonCoreThreadDoesNotAddACoreSlotToTheExtraQuota() {
-        var root = json(PORTS);
+        var root = json(HATCHES);
         root.add("factory", json("""
                 {"maximum_extra_threads":1,"threads":[
                   {"id":"extra","core":false,"allowed_recipes":["mmcece:extra_recipe"]},
@@ -215,7 +215,7 @@ class MachineDefinitionSchemaTest {
 
     @Test
     void omittedThreadCeilingDoesNotForceSingleRun() {
-        var root = json(PORTS);
+        var root = json(HATCHES);
         assertEquals(Integer.MAX_VALUE, parse(root).factoryPreset().threads().getFirst().parallelLimit());
         root.add("factory", json("""
                 {"threads":[{"id":"auto"},{"id":"single","parallel_limit":1},{"id":"pair","parallel_limit":2}]}
@@ -228,7 +228,7 @@ class MachineDefinitionSchemaTest {
 
     @Test
     void machineSettingsUseFileValuesAndOnlyExplicitScriptOverrides() {
-        var root = json(PORTS);
+        var root = json(HATCHES);
         root.addProperty("has_factory", true);
         root.addProperty("parallelizable", false);
         root.addProperty("requires_blueprint", true);
@@ -272,7 +272,7 @@ class MachineDefinitionSchemaTest {
 
     @Test
     void machineRolesAcceptLegacyNamesAndRejectAmbiguousOrInvalidSettings() {
-        var root = json(PORTS);
+        var root = json(HATCHES);
         root.addProperty("has-factory", true);
         root.addProperty("factory-only", true);
         assertTrue(parse(root).factoryOnly());
@@ -290,7 +290,7 @@ class MachineDefinitionSchemaTest {
     @Test
     void structuresRejectRecipeDeclarations() {
         for (var key : List.of("recipe_modifiers", "recipe_adapters")) {
-            var root = json(PORTS);
+            var root = json(HATCHES);
             root.add(key, new JsonObject());
             assertPath(root, "$." + key);
         }
@@ -324,7 +324,7 @@ class MachineDefinitionSchemaTest {
     }
 
     @Test
-    void mixedPortAliasesExpandAfterVariablesInCoordinatesAndDynamicTemplates() {
+    void mixedHatchAliasesExpandAfterVariablesInCoordinatesAndDynamicTemplates() {
         var root = json("""
                 {"parts":[{"offset":[1,0,0],"block":"minecraft:stone"}],
                  "modifiers":[{"x":1,"y":0,"z":0,"elements":"inputs","modifiers":[]}],
@@ -364,7 +364,7 @@ class MachineDefinitionSchemaTest {
     }
 
     @Test
-    void mergedPortCandidatesUseFirstOccurrenceAndCountOnlyDistinctBlocks() {
+    void mergedHatchCandidatesUseFirstOccurrenceAndCountOnlyDistinctBlocks() {
         var root = json("""
                 {"parts":[{"offset":[1,0,0],"block":["mmcece:item_input_bus_normal","ITEM_INPUT_BUS",
                   "item_input","mmcece:item_input_bus_tiny","minecraft:item_input","item_output","ITEM_OUTPUT_BUS"],
@@ -384,7 +384,7 @@ class MachineDefinitionSchemaTest {
 
     @Test
     void coordinateBonusRejectsInvalidRulesAndMissingBlocks() {
-        var root = json(PORTS);
+        var root = json(HATCHES);
         root.add("modifiers", JsonParser.parseString("""
                 [{"x":1,"y":0,"z":0,"elements":"minecraft:gold_block",
                   "modifier":{"target":"modularmachinery:item","io":"output","operation":2,"multiplier":2}}]
@@ -400,7 +400,7 @@ class MachineDefinitionSchemaTest {
 
     @Test
     void formedDisplayAndControllerBoundingBoxAreValidated() {
-        JsonObject root = json(PORTS);
+        JsonObject root = json(HATCHES);
         root.addProperty("hide_components_when_formed", true);
         root.add("controller_bounding_box", JsonParser.parseString("[0.1,0.2,0.0,0.9,1.0,0.8]"));
         var definition = parse(root);
@@ -427,7 +427,7 @@ class MachineDefinitionSchemaTest {
 
     @Test
     void schemaTwoDefaultsHorizontalAndExplicitAll24HasABoundedLazyCache() {
-        assertEquals(0x1111, parse(json(PORTS)).allowedOrientationMask());
+        assertEquals(0x1111, parse(json(HATCHES)).allowedOrientationMask());
         JsonObject root = all24();
         var definition = parse(root);
         assertEquals(MachineOrientation.ALL_MASK, definition.allowedOrientationMask());
@@ -441,12 +441,12 @@ class MachineDefinitionSchemaTest {
         assertEquals(24, definition.orientationCompilation().cachedOrientationCount());
         assertThrows(UnsupportedOperationException.class, () -> definition.rulesFor(orientation).clear());
         root.getAsJsonArray("parts").get(0).getAsJsonObject().addProperty("block", "item_input");
-        assertEquals("energy_input", definition.parts().getFirst().rule().port().name().toLowerCase());
+        assertEquals("energy_input", definition.parts().getFirst().rule().hatch().name().toLowerCase());
     }
 
     @Test
     void partIdsUseOriginalCoordinatesAndExplicitIdsSurviveReordering() {
-        JsonObject root = json(PORTS);
+        JsonObject root = json(HATCHES);
         root.getAsJsonArray("parts").get(0).getAsJsonObject().addProperty("part_id", "input");
         root.getAsJsonArray("parts").get(1).getAsJsonObject().addProperty("part_id", "output");
         var first = parse(root);
@@ -466,11 +466,11 @@ class MachineDefinitionSchemaTest {
     @Test
     void duplicateBlankAndImplicitlyCollidingPartIdsAreRejectedWithPaths() {
         for (String bad : List.of("", " ", "x".repeat(129), "offset:-1,0,0")) {
-            JsonObject root = json(PORTS);
+            JsonObject root = json(HATCHES);
             root.getAsJsonArray("parts").get(0).getAsJsonObject().addProperty("part_id", bad);
             assertPath(root, ".part_id");
         }
-        JsonObject root = json(PORTS);
+        JsonObject root = json(HATCHES);
         for (var part : root.getAsJsonArray("parts")) {
             part.getAsJsonObject().addProperty("part_id", "same");
         }
@@ -479,7 +479,7 @@ class MachineDefinitionSchemaTest {
 
     @Test
     void leftoverSchemaVersionIsRejectedAsUnknownField() {
-        JsonObject root = json(PORTS);
+        JsonObject root = json(HATCHES);
         root.addProperty("schema_version", 1);
         assertPath(root, "$.schema_version");
     }
@@ -488,11 +488,11 @@ class MachineDefinitionSchemaTest {
     void orientationAndUnknownKeysHavePrecisePaths() {
         for (String orientation : List
                 .of("{}", "{\"policy\":\"ALL_24\"}", "{\"policy\":24}", "{\"policy\":\"all_24\",\"mirror\":true}", "null")) {
-            JsonObject root = json(PORTS);
+            JsonObject root = json(HATCHES);
             root.add("orientation", JsonParser.parseString(orientation));
             assertPath(root, "$.orientation");
         }
-        JsonObject unknown = json(PORTS);
+        JsonObject unknown = json(HATCHES);
         unknown.addProperty("unrecognized", true);
         assertPath(unknown, "$.unrecognized");
     }
@@ -500,14 +500,14 @@ class MachineDefinitionSchemaTest {
     @Test
     void offsetsRejectFractionsDuplicatesAndControllerOrigin() {
         for (String offset : List.of("[0,0,0]", "[1.5,0,0]", "[1,0]", "[\"1\",0,0]")) {
-            JsonObject root = json(PORTS);
+            JsonObject root = json(HATCHES);
             root.getAsJsonArray("parts").get(0).getAsJsonObject().add("offset", JsonParser.parseString(offset));
             assertPath(root, "$.parts[0].offset");
         }
-        JsonObject far = json(PORTS);
+        JsonObject far = json(HATCHES);
         far.getAsJsonArray("parts").get(0).getAsJsonObject().add("offset", JsonParser.parseString("[500,0,0]"));
         assertDoesNotThrow(() -> parse(far));
-        JsonObject root = json(PORTS);
+        JsonObject root = json(HATCHES);
         root.getAsJsonArray("parts").get(0).getAsJsonObject().add("offset", JsonParser.parseString("[-1,0,0]"));
         assertPath(root, "$.parts[1].offset");
         root.getAsJsonArray("parts").remove(0);
@@ -516,8 +516,8 @@ class MachineDefinitionSchemaTest {
     }
 
     @Test
-    void propertySpaceCorePortsAndEnergyOperationsAreValidated() {
-        JsonObject root = json(PORTS);
+    void propertySpaceCoreHatchesAndEnergyOperationsAreValidated() {
+        JsonObject root = json(HATCHES);
         var part = root.getAsJsonArray("parts").get(0).getAsJsonObject();
         part.addProperty("properties_space", "relative");
         assertPath(root, "$.parts[0].properties_space");
@@ -561,7 +561,7 @@ class MachineDefinitionSchemaTest {
 
     @Test
     void referenceCollectionAcceptsLargeChoicesAndKeepsOnlyTheirFirstOccurrence() {
-        var root = json(PORTS);
+        var root = json(HATCHES);
         var part = root.getAsJsonArray("parts").get(0).getAsJsonObject();
         var blocks = new JsonArray();
         var values = new JsonArray();
@@ -605,7 +605,7 @@ class MachineDefinitionSchemaTest {
     }
 
     private static JsonObject oversizedAlternatives(int first, int second) {
-        var root = json(PORTS);
+        var root = json(HATCHES);
         var part = root.getAsJsonArray("parts").get(0).getAsJsonObject();
         part.addProperty("block", "example:unregistered");
         var properties = new JsonObject();
@@ -675,14 +675,14 @@ class MachineDefinitionSchemaTest {
             channel.write(ByteBuffer.wrap(new byte[1]), MachineDefinitionFiles.MAX_TOTAL_BYTES);
         }
         Path valid = temporaryDirectory.resolve("b_valid.json");
-        Files.writeString(valid, PORTS);
+        Files.writeString(valid, HATCHES);
 
         assertEquals(List.of(oversized, valid), MachineDefinitionFiles.startupMachineFiles(temporaryDirectory));
         var failure = assertThrows(
                 JsonParseException.class,
                 () -> MachineDefinitionFiles.readMachine(oversized, MachineDefinitionFiles.MAX_TOTAL_BYTES));
         assertArrayEquals(
-                PORTS.getBytes(StandardCharsets.UTF_8),
+                HATCHES.getBytes(StandardCharsets.UTF_8),
                 MachineDefinitionFiles.readMachine(valid, MachineDefinitionFiles.MAX_TOTAL_BYTES));
         var reload = assertThrows(
                 JsonParseException.class,
@@ -692,8 +692,8 @@ class MachineDefinitionSchemaTest {
 
     @Test
     void aReloadPublishesOnlyAfterTheBarrierAndTheWholeCandidateIsReady() throws Exception {
-        Files.writeString(temporaryDirectory.resolve("a.json"), PORTS);
-        Files.writeString(temporaryDirectory.resolve("b.json"), PORTS);
+        Files.writeString(temporaryDirectory.resolve("a.json"), HATCHES);
+        Files.writeString(temporaryDirectory.resolve("b.json"), HATCHES);
         var previous = StructureService.definitionsSnapshot();
         long epoch = StructureService.definitionEpoch();
         var background = new QueueExecutor();
@@ -734,7 +734,7 @@ class MachineDefinitionSchemaTest {
 
     @Test
     void malformedJsonCannotFallBackToAnUnownedSnapshot() throws Exception {
-        assertFailedReloadKeepsSnapshot(Map.of("valid", PORTS, "bad_json", "{\"parts\":"), "bad_json.json");
+        assertFailedReloadKeepsSnapshot(Map.of("valid", HATCHES, "bad_json", "{\"parts\":"), "bad_json.json");
     }
 
     @Test
@@ -742,8 +742,8 @@ class MachineDefinitionSchemaTest {
         var config = Files.createDirectory(temporaryDirectory.resolve("configuration"));
         var pack = Files.createDirectory(temporaryDirectory.resolve("pack"));
         var fixtures = Files.createDirectories(pack.resolve("data/mmcece/mmcece/machines"));
-        Files.writeString(config.resolve("test_local.json"), PORTS);
-        Files.writeString(fixtures.resolve("test_valid.json"), PORTS);
+        Files.writeString(config.resolve("test_local.json"), HATCHES);
+        Files.writeString(fixtures.resolve("test_valid.json"), HATCHES);
         Files.writeString(fixtures.resolve("test_malformed.json"), "{");
         Files.writeString(fixtures.resolve("test_reference.json"), """
                 {"parts":[{"offset":[1,0,0],"blocks":["energy_input"]}]}
@@ -769,7 +769,7 @@ class MachineDefinitionSchemaTest {
             assertSame(accepted, StructureService.definitionsSnapshot());
             assertEquals(epoch + 1, StructureService.definitionEpoch());
 
-            Files.writeString(fixtures.resolve("test_local.json"), PORTS);
+            Files.writeString(fixtures.resolve("test_local.json"), HATCHES);
             var duplicate = assertThrows(CompletionException.class, () -> reloadFixturePack(config, pack).join());
             assertTrue(duplicate.getCause().getMessage().contains("Duplicate machine definition"));
             assertSame(accepted, StructureService.definitionsSnapshot());
@@ -816,7 +816,7 @@ class MachineDefinitionSchemaTest {
     @Test
     void oneInvalidDefinitionCannotPublishTheOtherValidDefinition() throws Exception {
         assertFailedReloadKeepsSnapshot(
-                Map.of("a_valid", PORTS, "z_invalid", "{\"parts\":[{\"offset\":[0,0,0],\"block\":\"energy_input\"}]}"),
+                Map.of("a_valid", HATCHES, "z_invalid", "{\"parts\":[{\"offset\":[0,0,0],\"block\":\"energy_input\"}]}"),
                 "mmcece:z_invalid: $.parts[0].offset");
     }
 
@@ -825,7 +825,7 @@ class MachineDefinitionSchemaTest {
             Files.writeString(temporaryDirectory.resolve(entry.getKey() + ".json"), entry.getValue());
         }
         var original = StructureService.definitionsSnapshot();
-        StructureService.replaceDefinitions(Map.of(ID, parse(json(PORTS))));
+        StructureService.replaceDefinitions(Map.of(ID, parse(json(HATCHES))));
         try {
             var previous = StructureService.definitionsSnapshot();
             long epoch = StructureService.definitionEpoch();
@@ -859,7 +859,7 @@ class MachineDefinitionSchemaTest {
     }
 
     private static JsonObject all24() {
-        var result = json(PORTS);
+        var result = json(HATCHES);
         result.add("orientation", json("{\"policy\":\"all_24\"}"));
         return result;
     }

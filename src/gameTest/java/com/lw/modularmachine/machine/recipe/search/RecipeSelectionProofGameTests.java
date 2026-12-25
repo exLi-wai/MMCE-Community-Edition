@@ -2,8 +2,8 @@ package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import com.lw.modularmachine.api.recipe.MachineRecipeBuilder;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
@@ -24,7 +24,7 @@ import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 @GameTestHolder("mmcece_i6_mirror_production")
 @PrefixGameTestTemplate(false)
@@ -44,8 +44,8 @@ public final class RecipeSelectionProofGameTests {
     private static void checkWaterDelivery(GameTestHelper helper, RecipeExecutionTicket ticket, Item required, String selector, boolean remainsCurrent) {
         var machine = ticket.owner().structureMachineId();
         var registries = helper.getLevel().registryAccess();
-        var port = ticket.ports().stream().filter(value -> value.kind() == PortKind.FLUID_INPUT).findFirst().orElseThrow();
-        var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(port.position());
+        var hatch = ticket.hatches().stream().filter(value -> value.kind() == HatchKind.FLUID_INPUT).findFirst().orElseThrow();
+        var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(hatch.position());
         var first = ResourceLocation.parse("mmcece_test:water");
         var second = ResourceLocation.parse("mmcece_test:dirt");
         var selected = MachineRecipeCompiler.compile(
@@ -87,8 +87,8 @@ public final class RecipeSelectionProofGameTests {
 
     private static void checkBatchCeiling(GameTestHelper helper, boolean tagInput) {
         var fixture = RecipeResourceRegressionGameTests.build(helper, false);
-        var port = fixture.ports().stream().filter(value -> value.kind() == PortKind.ITEM_INPUT).findFirst().orElseThrow();
-        var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(port.position());
+        var hatch = fixture.hatches().stream().filter(value -> value.kind() == HatchKind.ITEM_INPUT).findFirst().orElseThrow();
+        var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(hatch.position());
         var inventory = input.resources().inventory();
         inventory.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 4));
         inventory.setStackInSlot(1, new ItemStack(Items.COBBLESTONE, 1));

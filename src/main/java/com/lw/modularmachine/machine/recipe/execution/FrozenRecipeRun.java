@@ -10,7 +10,7 @@ import com.lw.modularmachine.api.recipe.resource.RecipeResources;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecutionRegistry;
@@ -381,8 +381,8 @@ public final class FrozenRecipeRun {
         return lastProgressTick;
     }
 
-    public Map<String, PortKind> logicalPorts() {
-        return bindings.logicalPorts();
+    public Map<String, HatchKind> logicalHatches() {
+        return bindings.logicalHatches();
     }
 
     public RecipeSelectors selectors() {

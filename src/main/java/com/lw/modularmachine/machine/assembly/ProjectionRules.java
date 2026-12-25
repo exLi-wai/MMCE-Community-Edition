@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.assembly;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.block.PortBlock;
+import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.machine.orientation.PropertySpace;
 import com.lw.modularmachine.machine.orientation.StateOrientationAdapters;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
@@ -146,7 +146,7 @@ public final class ProjectionRules {
                 var rule = rules.get(index);
                 budget.use(1 + rule.alternatives().size());
                 budget.alternatives(rule.alternatives().size());
-                if (rule.port() == null && rule.alternatives().isEmpty()) {
+                if (rule.hatch() == null && rule.alternatives().isEmpty()) {
                     throw failure(Failure.CONFLICT, group.id(), partId);
                 }
                 var previous = constraints.get(part);
@@ -173,7 +173,7 @@ public final class ProjectionRules {
             budget.use(1);
             var rule = basic.get(index);
             if (needsBasic) {
-                if (rule.port() == null && rule.alternatives().isEmpty()) {
+                if (rule.hatch() == null && rule.alternatives().isEmpty()) {
                     throw failure(Failure.UNSUPPORTED_ORIENTATION, lastGroup.getOrDefault(index, ""), basePart.id());
                 }
                 // Legacy base checks apply BlockState.rotate callbacks on the main thread.
@@ -197,15 +197,15 @@ public final class ProjectionRules {
     }
 
     private static MachineDefinition.Rule intersect(MachineDefinition.Rule left, MachineDefinition.Rule right, String group, String part, Budget budget) {
-        if (left.port() != null || right.port() != null) {
-            if (left.port() == right.port()) {
+        if (left.hatch() != null || right.hatch() != null) {
+            if (left.hatch() == right.hatch()) {
                 return left;
             }
-            var port = left.port() == null ? right : left;
-            var exact = left.port() == null ? left : right;
+            var hatch = left.hatch() == null ? right : left;
+            var exact = left.hatch() == null ? left : right;
             budget.use(exact.alternatives().size());
             var matches = exact.alternatives().stream()
-                    .filter(alt -> alt.block() instanceof PortBlock block && block.matchesAlias(port.port())).toList();
+                    .filter(alt -> alt.block() instanceof HatchBlock block && block.matchesAlias(hatch.hatch())).toList();
             if (matches.isEmpty()) {
                 throw failure(Failure.CONFLICT, group, part);
             }

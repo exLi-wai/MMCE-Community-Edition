@@ -23,36 +23,36 @@ class KeyedStartupRebindingTest {
 
     @Test
     void selectedInputCanBeReprovedAfterItsOriginalObserversInvalidate() {
-        var port = new Port(20, 20, Map.of(FIRST, 12L));
-        try (var plan = ready(List.of(Map.entry(FIRST, 8L)), List.of(port), false)) {
-            var oldProofs = List.copyOf(port.observers);
-            port.changeStock(FIRST, 10);
+        var hatch = new Hatch(20, 20, Map.of(FIRST, 12L));
+        try (var plan = ready(List.of(Map.entry(FIRST, 8L)), List.of(hatch), false)) {
+            var oldProofs = List.copyOf(hatch.observers);
+            hatch.changeStock(FIRST, 10);
             assertTrue(oldProofs.stream().noneMatch(ReplenishmentProof::current));
             assertTrue(plan.selectionRebindCurrent());
-            port.changeStock(FIRST, 8);
+            hatch.changeStock(FIRST, 8);
             assertTrue(plan.selectionRebindCurrent());
-            port.changeStock(FIRST, 7);
+            hatch.changeStock(FIRST, 7);
             assertFalse(plan.selectionRebindCurrent());
         }
     }
 
     @Test
     void allSelectedKeysStillShareTheSameCurrentPhysicalAllowance() {
-        var port = new Port(10, 10, Map.of(FIRST, 10L, SECOND, 10L));
-        try (var plan = ready(List.of(Map.entry(FIRST, 4L), Map.entry(SECOND, 4L)), List.of(port, port), false)) {
-            port.totalAvailable = 8;
+        var hatch = new Hatch(10, 10, Map.of(FIRST, 10L, SECOND, 10L));
+        try (var plan = ready(List.of(Map.entry(FIRST, 4L), Map.entry(SECOND, 4L)), List.of(hatch, hatch), false)) {
+            hatch.totalAvailable = 8;
             assertTrue(plan.selectionRebindCurrent());
-            port.totalAvailable = 7;
+            hatch.totalAvailable = 7;
             assertFalse(plan.selectionRebindCurrent());
-            assertEquals(10, port.available(FIRST));
-            assertEquals(10, port.available(SECOND));
+            assertEquals(10, hatch.available(FIRST));
+            assertEquals(10, hatch.available(SECOND));
         }
     }
 
     @Test
-    void reproofCannotReplaceThePhysicalSourceWithAnotherFundedPort() {
-        var selected = new Port(20, 20, Map.of(FIRST, 10L));
-        var alternate = new Port(20, 20, Map.of(FIRST, 10L));
+    void reproofCannotReplaceThePhysicalSourceWithAnotherFundedHatch() {
+        var selected = new Hatch(20, 20, Map.of(FIRST, 10L));
+        var alternate = new Hatch(20, 20, Map.of(FIRST, 10L));
         try (var plan = ready(List.of(Map.entry(FIRST, 8L)), List.of(selected, alternate), false)) {
             selected.changeStock(FIRST, 7);
             alternate.changeStock(FIRST, 100);
@@ -65,20 +65,20 @@ class KeyedStartupRebindingTest {
 
     @Test
     void outputDeltasAreReprovedAgainstCurrentPerKeyAndSharedRoom() {
-        var port = new Port(20, 20, Map.of());
-        try (var plan = ready(List.of(Map.entry(FIRST, 4L), Map.entry(SECOND, 4L)), List.of(port), true)) {
-            port.changeRoom(8);
+        var hatch = new Hatch(20, 20, Map.of());
+        try (var plan = ready(List.of(Map.entry(FIRST, 4L), Map.entry(SECOND, 4L)), List.of(hatch), true)) {
+            hatch.changeRoom(8);
             assertTrue(plan.selectionRebindCurrent());
-            port.changeRoom(7);
+            hatch.changeRoom(7);
             assertFalse(plan.selectionRebindCurrent());
         }
     }
 
     @Test
     void overflowKeepsTheOriginalPhysicalFirstRoutingProof() {
-        var overflow = new Port(2, 2, Map.of());
+        var overflow = new Hatch(2, 2, Map.of());
         overflow.overflow = 20;
-        var physical = new Port(5, 5, Map.of());
+        var physical = new Hatch(5, 5, Map.of());
         try (var plan = ready(List.of(Map.entry(FIRST, 10L)), List.of(overflow, physical), true)) {
             assertTrue(plan.selectionRebindCurrent());
             physical.changeRoom(6);
@@ -91,10 +91,10 @@ class KeyedStartupRebindingTest {
 
     @Test
     void closedOrIncompleteSelectionsNeverBecomeBindable() {
-        var port = new Port(20, 20, Map.of(FIRST, 10L));
+        var hatch = new Hatch(20, 20, Map.of(FIRST, 10L));
         var plan = new KeyedRecipeExecution.Allocation(
                 List.of(Map.entry(FIRST, 8L)),
-                List.of(port).iterator(),
+                List.of(hatch).iterator(),
                 false,
                 false,
                 false);
@@ -105,8 +105,8 @@ class KeyedStartupRebindingTest {
         assertFalse(plan.selectionRebindCurrent());
     }
 
-    private static KeyedRecipeExecution.Allocation ready(List<Map.Entry<ResourceLocation, Long>> claims, List<Port> ports, boolean output) {
-        var plan = new KeyedRecipeExecution.Allocation(claims, ports.iterator(), output, false, false);
+    private static KeyedRecipeExecution.Allocation ready(List<Map.Entry<ResourceLocation, Long>> claims, List<Hatch> hatches, boolean output) {
+        var plan = new KeyedRecipeExecution.Allocation(claims, hatches.iterator(), output, false, false);
         finish(plan);
         assertEquals(Status.READY, plan.status());
         return plan;
@@ -120,7 +120,7 @@ class KeyedStartupRebindingTest {
         }
     }
 
-    private static final class Port implements KeyedResourcePort {
+    private static final class Hatch implements KeyedResourceHatch {
 
         private Object address = this;
         private final Map<ResourceLocation, Long> stock = new HashMap<>();
@@ -129,7 +129,7 @@ class KeyedStartupRebindingTest {
         private long room;
         private long overflow;
 
-        private Port(long totalAvailable, long room, Map<ResourceLocation, Long> stock) {
+        private Hatch(long totalAvailable, long room, Map<ResourceLocation, Long> stock) {
             this.totalAvailable = totalAvailable;
             this.room = room;
             this.stock.putAll(stock);

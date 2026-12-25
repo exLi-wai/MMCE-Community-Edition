@@ -7,10 +7,10 @@ import com.lw.modularmachine.api.recipe.RecipeSelectors;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
@@ -20,7 +20,7 @@ import com.lw.modularmachine.machine.recipe.search.CompiledRecipeSet;
 import com.lw.modularmachine.machine.recipe.search.RecipeCatalog;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements;
-import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
+import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
 import com.lw.modularmachine.machine.recipe.search.RecipeSearch;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
@@ -55,8 +55,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
-import static com.lw.modularmachine.machine.component.PortMenuFixtures.menuSlots;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
+import static com.lw.modularmachine.machine.component.HatchMenuFixtures.menuSlots;
 
 /**
  * Focused physical-payment, selector persistence and parallel admission
@@ -68,7 +68,7 @@ public final class RecipeResourceRegressionGameTests {
 
     private static final ResourceLocation MACHINE = ResourceLocation.parse("mmcece:test_recipe_resources");
     private static final int[][] OFFSETS = { { -1, 0, 1 }, { 1, 0, 1 }, { 0, 1, 1 }, { 0, -1, 1 }, { -1, 1, 1 }, { 1, -1, 1 } };
-    private static final String[] PORTS = { "item_input_bus_normal", "item_output_bus_normal", "fluid_input_hatch_normal",
+    private static final String[] HATCHES = { "item_input_bus_normal", "item_output_bus_normal", "fluid_input_hatch_normal",
             "fluid_output_hatch_normal", "energy_input_hatch_normal", "energy_output_hatch_normal" };
 
     private RecipeResourceRegressionGameTests() {}
@@ -76,16 +76,16 @@ public final class RecipeResourceRegressionGameTests {
     @GameTest(template = "empty16", timeoutTicks = 80)
     public static void factory_output_capture_reuses_only_current_role_sets(GameTestHelper helper) {
         var owner = build(helper, true).owner();
-        var item = new RequiredPort(PortKind.ITEM_OUTPUT, "");
-        var fluid = new RequiredPort(PortKind.FLUID_OUTPUT, "");
-        var output = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(1, 0, 1));
+        var item = new RequiredHatch(HatchKind.ITEM_OUTPUT, "");
+        var fluid = new RequiredHatch(HatchKind.FLUID_OUTPUT, "");
+        var output = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(owner.structurePosition().offset(1, 0, 1));
         output.resources().inventory().setStackInSlot(0, new ItemStack(Items.STICK));
         var roles = new HashSet<>(Set.of(item));
         var original = requireOutputCapture(helper, owner, roles, "initial item-only capture");
         roles.add(fluid);
         var combined = requireOutputCapture(helper, owner, roles, "combined item/fluid capture");
         helper.assertTrue(
-                combined != original && combined.ports().stream().anyMatch(p -> p.kind() == PortKind.FLUID_OUTPUT),
+                combined != original && combined.hatches().stream().anyMatch(p -> p.kind() == HatchKind.FLUID_OUTPUT),
                 "Changing a caller-owned role set changed the cached item-only view");
         helper.assertTrue(
                 requireOutputCapture(helper, owner, Set.of(item), "equal-role item capture") == original,
@@ -101,7 +101,7 @@ public final class RecipeResourceRegressionGameTests {
                 "Fixture did not exercise an unstamped slot edit");
         var updated = requireOutputCapture(helper, owner, Set.of(item), "updated item capture");
         helper.assertTrue(
-                updated != original && updated.ports().getFirst().itemAmount(0) == 2,
+                updated != original && updated.hatches().getFirst().itemAmount(0) == 2,
                 "Reusing a filtered output capture ignored a live slot edit");
         helper.runAfterDelay(1, () -> {
             var serverLevel = (ServerLevel) owner.structureLevel();
@@ -114,13 +114,13 @@ public final class RecipeResourceRegressionGameTests {
             }
             var later = requireOutputCapture(helper, owner, Set.of(item), "next-tick item capture");
             helper.assertTrue(
-                    later != updated && later.ports().getFirst().itemAmount(0) == 2,
+                    later != updated && later.hatches().getFirst().itemAmount(0) == 2,
                     "Filtered output capture crossed the server tick boundary");
             helper.succeed();
         });
     }
 
-    private static RecipeExecutionTicket requireOutputCapture(GameTestHelper helper, StructureService.StructureSubject owner, Set<RequiredPort> roles, String phase) {
+    private static RecipeExecutionTicket requireOutputCapture(GameTestHelper helper, StructureService.StructureSubject owner, Set<RequiredHatch> roles, String phase) {
         var serverLevel = (ServerLevel) owner.structureLevel();
         var registration = owner.structureRegistration();
         helper.assertTrue(
@@ -140,14 +140,14 @@ public final class RecipeResourceRegressionGameTests {
     }
 
     @GameTest(template = "empty16", timeoutTicks = 80)
-    public static void same_tick_factory_search_reuses_and_revalidates_physical_ports(GameTestHelper helper) {
+    public static void same_tick_factory_search_reuses_and_revalidates_physical_hatches(GameTestHelper helper) {
         var owner = build(helper, true).owner();
         var first = RecipeExecutionTicket.captureForSearch(owner).orElseThrow();
         var second = RecipeExecutionTicket.captureForSearch(owner).orElseThrow();
-        helper.assertTrue(first.ports() == second.ports(), "Two searches rebuilt an unchanged physical port list");
+        helper.assertTrue(first.hatches() == second.hatches(), "Two searches rebuilt an unchanged physical port list");
         helper.assertTrue(!first.sharesCapture(second), "Separate searches shared commit authority");
         var independent = RecipeExecutionTicket.capture(owner).orElseThrow();
-        helper.assertTrue(first.ports() != independent.ports(), "An independent full capture reused the search ticket");
+        helper.assertTrue(first.hatches() != independent.hatches(), "An independent full capture reused the search ticket");
 
         var input = input(helper, first);
         long revision = input.resources().resourceRevision();
@@ -157,9 +157,9 @@ public final class RecipeResourceRegressionGameTests {
                 "Fixture did not exercise an unstamped component edit");
         helper.assertTrue(!first.dependenciesCurrent(), "Old input proof survived an in-place component edit");
         var updated = RecipeExecutionTicket.captureForSearch(owner).orElseThrow();
-        var itemPort = updated.ports().stream().filter(port -> port.identity() == input).findFirst().orElseThrow();
+        var itemHatch = updated.hatches().stream().filter(hatch -> hatch.identity() == input).findFirst().orElseThrow();
         helper.assertTrue(
-                Component.literal("changed").equals(itemPort.items().getFirst().get(DataComponents.CUSTOM_NAME)),
+                Component.literal("changed").equals(itemHatch.items().getFirst().get(DataComponents.CUSTOM_NAME)),
                 "A same-tick search returned stale item components");
 
         helper.assertTrue(
@@ -167,7 +167,7 @@ public final class RecipeResourceRegressionGameTests {
                 "Could not isolate the edited input");
         var regrouped = RecipeExecutionTicket.captureForSearch(owner).orElseThrow();
         helper.assertTrue(
-                regrouped.ports().stream().noneMatch(port -> port.identity() == input) && regrouped.withInputGroup(1).ports().stream().anyMatch(port -> port.identity() == input),
+                regrouped.hatches().stream().noneMatch(hatch -> hatch.identity() == input) && regrouped.withInputGroup(1).hatches().stream().anyMatch(hatch -> hatch.identity() == input),
                 "The cached shared group retained a reassigned port");
         helper.succeed();
     }
@@ -179,7 +179,7 @@ public final class RecipeResourceRegressionGameTests {
         helper.assertTrue(
                 items.resources().configuration().configureInputGroup(1, items.resources().configuration().groupRevision()),
                 "Could not isolate the dirt input");
-        var fluid = (MachinePortBlockEntity) helper.getLevel()
+        var fluid = (MachineHatchBlockEntity) helper.getLevel()
                 .getBlockEntity(ticket.owner().structurePosition().offset(0, 1, 1));
         helper.assertTrue(
                 fluid.resources().configuration().inputGroup() == InputGroup.SHARED,
@@ -206,12 +206,12 @@ public final class RecipeResourceRegressionGameTests {
         var diagnosticGroups = diagnosticTicket.searchContexts();
         var groupOne = diagnosticGroups.stream().filter(context -> context.inputGroup() == 1).findFirst().orElseThrow();
         helper.assertTrue(
-                groupOne.ports().stream().anyMatch(port -> port.kind() == PortKind.ITEM_INPUT && port.itemAmount(0) > 0),
+                groupOne.hatches().stream().anyMatch(hatch -> hatch.kind() == HatchKind.ITEM_INPUT && hatch.itemAmount(0) > 0),
                 "Group 1 capture did not include its configured dirt input; groups=" + diagnosticGroups.stream()
                         .map(
-                                context -> context.inputGroup() + ":" + context.ports().stream()
-                                        .filter(port -> port.kind() == PortKind.ITEM_INPUT || port.kind() == PortKind.FLUID_INPUT)
-                                        .map(port -> port.logicalPartId() + "/" + port.kind() + "/" + port.inputGroup()).toList())
+                                context -> context.inputGroup() + ":" + context.hatches().stream()
+                                        .filter(hatch -> hatch.kind() == HatchKind.ITEM_INPUT || hatch.kind() == HatchKind.FLUID_INPUT)
+                                        .map(hatch -> hatch.logicalPartId() + "/" + hatch.kind() + "/" + hatch.inputGroup()).toList())
                         .toList());
         helper.assertTrue(
                 catalog.recipes().candidates().size() == 2 && catalog.recipes().candidates().get(0).id().equals(itemId.toString()) && catalog.recipes().candidates().get(1).id().equals(fluidId.toString()),
@@ -256,7 +256,7 @@ public final class RecipeResourceRegressionGameTests {
         var fluid = RecipeExecutionTicket.captureTickFluids(owner).orElseThrow();
         var item = RecipeExecutionTicket.captureTickItems(owner).orElseThrow();
         helper.assertTrue(
-                fluid.ports().stream().allMatch(port -> port.kind().resource() == ResourceType.FLUID),
+                fluid.hatches().stream().allMatch(hatch -> hatch.kind().resource() == ResourceType.FLUID),
                 "Fluid planning captured unrelated contents");
         helper.assertTrue(item.currentForCommit().orElseThrow() == item, "Same-tick commit recaptured the inventory");
         menuSlots(items.resources()).getStackInSlot(0).grow(1);
@@ -370,7 +370,7 @@ public final class RecipeResourceRegressionGameTests {
 
         inventory.setStackInSlot(1, tool.copy());
         var wrongSelector = RecipeExecutionTicket.capture(initial.owner()).orElseThrow()
-                .forRecipePorts(Set.of(new RequiredPort(PortKind.ITEM_INPUT, "other")));
+                .forRecipeHatches(Set.of(new RequiredHatch(HatchKind.ITEM_INPUT, "other")));
         helper.assertFalse(
                 RecipeItemPayments.apply(wrongSelector, recipe, 1, true, 42, changes, allocation),
                 "A ticket without the selected selector view cannot reuse physical addresses");
@@ -432,7 +432,7 @@ public final class RecipeResourceRegressionGameTests {
                 RecipeResourceRequirements.missing(ticket, recipe).isEmpty(),
                 "Explicit empty selector required a tagged hatch");
         var run = FrozenRecipeFactory
-                .freeze(ResourceLocation.parse("mmcece:selector_regression"), recipe, 0, registries, ticket.ports(), -1);
+                .freeze(ResourceLocation.parse("mmcece:selector_regression"), recipe, 0, registries, ticket.hatches(), -1);
         var restored = FrozenRecipeRun.read(run.save(), registries);
         var definition = restored.save().getCompound("definition");
         var row = definition.getList("fluid_per_tick_inputs", Tag.TAG_COMPOUND).getCompound(0);
@@ -620,8 +620,8 @@ public final class RecipeResourceRegressionGameTests {
         return RecipeTestDefinitions.compile(source, helper.getLevel().registryAccess());
     }
 
-    private static MachinePortBlockEntity input(GameTestHelper helper, RecipeExecutionTicket ticket) {
-        return (MachinePortBlockEntity) helper.getLevel()
+    private static MachineHatchBlockEntity input(GameTestHelper helper, RecipeExecutionTicket ticket) {
+        return (MachineHatchBlockEntity) helper.getLevel()
                 .getBlockEntity(ticket.owner().structurePosition().offset(-1, 0, 1));
     }
 
@@ -704,7 +704,7 @@ public final class RecipeResourceRegressionGameTests {
         for (int i = 0; i < OFFSETS.length; i++) {
             level.setBlockAndUpdate(
                     origin.offset(OFFSETS[i][0], OFFSETS[i][1], OFFSETS[i][2]),
-                    MachineRegistries.PORTS.get(PORTS[i]).get().defaultBlockState());
+                    MachineRegistries.HATCHES.get(HATCHES[i]).get().defaultBlockState());
         }
         var owner = (StructureService.StructureSubject) level.getBlockEntity(origin);
         if (owner instanceof FactoryControllerBlockEntity controller) {
@@ -715,7 +715,7 @@ public final class RecipeResourceRegressionGameTests {
         for (int i = 0; i < 200 && RecipeExecutionTicket.capture(owner).isEmpty(); i++) {
             StructureService.advance(level, 512, 64, 50_000_000L);
         }
-        var input = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
+        var input = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
         input.resources().inventory().setStackInSlot(0, new ItemStack(Items.DIRT, 2));
         return RecipeExecutionTicket.capture(owner).orElseThrow();
     }

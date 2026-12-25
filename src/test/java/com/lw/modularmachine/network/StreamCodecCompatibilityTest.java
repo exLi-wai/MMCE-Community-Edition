@@ -1,9 +1,9 @@
 package com.lw.modularmachine.network;
 
 import com.lw.modularmachine.network.appearance.MachineColorPayloads;
+import com.lw.modularmachine.network.hatch.GroupInputPayloads;
 import com.lw.modularmachine.network.machine.ControllerGuiDataPayloads;
 import com.lw.modularmachine.network.machine.ParallelControllerPayloads;
-import com.lw.modularmachine.network.port.GroupInputPayloads;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;

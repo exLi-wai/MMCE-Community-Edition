@@ -246,10 +246,10 @@ public final class FactoryParallelStarter {
             }
             patterns.reserve();
             resources.inputs.reserve(ticket, fluidDebits);
-            additionalResources.reservePorts();
+            additionalResources.reserveHatches();
             startCosts.acquireInto(resources.upgradeLeases());
             patterns.apply();
-            additionalResources.writePorts();
+            additionalResources.writeHatches();
             if (runs.stream().anyMatch(run -> !run.preparedItemCallbacksCurrent())) {
                 return stale("item-callbacks-after-acquire");
             }

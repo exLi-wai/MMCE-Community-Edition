@@ -3,8 +3,8 @@ package com.lw.modularmachine.client.screen;
 import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
 import com.lw.modularmachine.block.MMBaseBlock;
 import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
-import com.lw.modularmachine.client.screen.port.GroupInputScreen;
-import com.lw.modularmachine.client.screen.port.LegacyHatchScreen;
+import com.lw.modularmachine.client.screen.hatch.GroupInputScreen;
+import com.lw.modularmachine.client.screen.hatch.LegacyHatchScreen;
 import com.lw.modularmachine.client.screen.upgrade.UpgradeBusScreen;
 import com.lw.modularmachine.client.ui.UiBounds;
 import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
@@ -14,12 +14,12 @@ import com.lw.modularmachine.integration.jei.MachineJeiPlugin;
 import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiClientBridge;
 import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiInstaller;
 import com.lw.modularmachine.integration.pneumaticcraft.CompressedAirGauge;
-import com.lw.modularmachine.menu.port.GroupInputMenu;
-import com.lw.modularmachine.menu.port.LegacyHatchMenu;
-import com.lw.modularmachine.menu.port.LegacyHatchMenu.Kind;
-import com.lw.modularmachine.menu.port.PortMenuHost;
+import com.lw.modularmachine.menu.hatch.GroupInputMenu;
+import com.lw.modularmachine.menu.hatch.HatchMenuHost;
+import com.lw.modularmachine.menu.hatch.LegacyHatchMenu;
+import com.lw.modularmachine.menu.hatch.LegacyHatchMenu.Kind;
 import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
-import com.lw.modularmachine.network.port.GroupInputPayloads;
+import com.lw.modularmachine.network.hatch.GroupInputPayloads;
 import com.lw.modularmachine.network.upgrade.UpgradeBusPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -177,10 +177,10 @@ class AuxiliaryScreenTest {
     }
 
     private GroupInputScreen group() throws ReflectiveOperationException {
-        var port = mock(PortMenuHost.class, RETURNS_DEEP_STUBS);
-        when(port.getBlockPos()).thenReturn(BlockPos.ZERO);
-        when(port.resources().id()).thenReturn("main");
-        var menu = spy(construct(MachineRegistries.GROUP_INPUT_MENU, () -> new GroupInputMenu(1, inventory, port)));
+        var hatch = mock(HatchMenuHost.class, RETURNS_DEEP_STUBS);
+        when(hatch.getBlockPos()).thenReturn(BlockPos.ZERO);
+        when(hatch.resources().id()).thenReturn("main");
+        var menu = spy(construct(MachineRegistries.GROUP_INPUT_MENU, () -> new GroupInputMenu(1, inventory, hatch)));
         doNothing().when(menu).requestGroup(anyInt());
         doReturn(true).when(menu).stillValid(minecraft.player);
         return new GroupInputScreen(menu, inventory, Component.empty());

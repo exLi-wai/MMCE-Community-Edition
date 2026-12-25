@@ -51,7 +51,7 @@ public final class StarlightHatchBlock<T extends BlockEntity> extends MMBaseBloc
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos position, Player player, BlockHitResult hit) {
         if (!level.isClientSide && getBlockEntity(level, position) instanceof StarlightComponent.Host hatch) {
-            hatch.keyedPort().openMenu(player);
+            hatch.keyedHatch().openMenu(player);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
@@ -59,7 +59,7 @@ public final class StarlightHatchBlock<T extends BlockEntity> extends MMBaseBloc
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos position, BlockState replacement, boolean moving) {
         if (!state.is(replacement.getBlock()) && getBlockEntity(level, position) instanceof StarlightComponent.Host hatch) {
-            hatch.keyedPort().owner().onTileEntityRemove(level, position);
+            hatch.keyedHatch().owner().onTileEntityRemove(level, position);
         }
         super.onRemove(state, level, position, replacement, moving);
     }

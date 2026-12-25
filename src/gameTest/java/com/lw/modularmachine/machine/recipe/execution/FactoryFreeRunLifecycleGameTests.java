@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.recipe.RecipeRunState;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -61,8 +61,8 @@ public final class FactoryFreeRunLifecycleGameTests {
 
         private final GameTestHelper helper;
         private final FactoryControllerBlockEntity controller;
-        private final MachinePortBlockEntity input;
-        private final MachinePortBlockEntity output;
+        private final MachineHatchBlockEntity input;
+        private final MachineHatchBlockEntity output;
         private int starts;
         private int ticks;
         private int finishes;
@@ -80,13 +80,13 @@ public final class FactoryFreeRunLifecycleGameTests {
                             MachineOrientation.IDENTITY));
             level.setBlockAndUpdate(
                     origin.offset(-1, 0, 1),
-                    MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                    MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
             level.setBlockAndUpdate(
                     origin.offset(1, 0, 1),
-                    MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                    MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
             controller = (FactoryControllerBlockEntity) level.getBlockEntity(origin);
-            input = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
-            output = (MachinePortBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
+            input = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(-1, 0, 1));
+            output = (MachineHatchBlockEntity) level.getBlockEntity(origin.offset(1, 0, 1));
             controller.bindMachine(MACHINE);
             controller.threadConfiguration().replaceThreads(
                     List.of(

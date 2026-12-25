@@ -3,7 +3,7 @@ package com.lw.modularmachine.integration.jade.tooltip;
 import com.lw.modularmachine.api.controller.MachineControllerApi;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.structure.StructureService;
-import com.lw.modularmachine.presentation.ControllerStatusFormat;
+import com.lw.modularmachine.util.minecraft.text.ControllerStatusFormat;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;

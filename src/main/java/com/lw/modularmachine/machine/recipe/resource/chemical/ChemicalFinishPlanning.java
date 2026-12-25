@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.resource.chemical;
 
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.execution.ChemicalTransactions;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeOutputClaims;
@@ -10,7 +10,7 @@ import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
 import com.lw.modularmachine.machine.recipe.search.ChemicalOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.ChemicalResourceKey;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
-import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
+import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
 
 import java.util.List;
 import java.util.Set;
@@ -85,9 +85,9 @@ final class ChemicalFinishPlanning implements RecipeResourceExecution.Output {
     }
 
     @Override
-    public void addDiscardedOutputPorts(Set<RequiredPort> ports) {
+    public void addDiscardedOutputHatches(Set<RequiredHatch> hatches) {
         if (layout != null) {
-            layout.discardedOverflow().forEach(key -> ports.add(new RequiredPort(PortKind.CHEMICAL_OUTPUT, key.selector())));
+            layout.discardedOverflow().forEach(key -> hatches.add(new RequiredHatch(HatchKind.CHEMICAL_OUTPUT, key.selector())));
         }
     }
 

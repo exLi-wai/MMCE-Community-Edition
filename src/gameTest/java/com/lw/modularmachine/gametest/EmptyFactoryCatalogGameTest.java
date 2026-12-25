@@ -145,10 +145,10 @@ public final class EmptyFactoryCatalogGameTest {
         var activeBus = UpgradeBusGameTests.placeBus(helper, other.south(), "normal");
         level.setBlockAndUpdate(
                 other.south().west(),
-                MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
         level.setBlockAndUpdate(
                 other.south().east(),
-                MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
         helper.startSequence().thenWaitUntil(() -> {
             helper.assertTrue(empty.canCommitStructure() && active.canCommitStructure(), "Factory structures not confirmed");
             helper.assertTrue(

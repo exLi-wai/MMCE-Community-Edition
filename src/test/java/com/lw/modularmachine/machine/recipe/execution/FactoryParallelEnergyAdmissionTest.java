@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -80,22 +80,22 @@ class FactoryParallelEnergyAdmissionTest {
         if (input > 0) {
             definition.putLong("energy_per_tick", input);
             selectors.putString("energy_input", selector);
-            addEnergyPort(source, PortKind.ENERGY_INPUT, selector);
+            addEnergyHatch(source, HatchKind.ENERGY_INPUT, selector);
         }
         if (output > 0) {
             definition.putLong("energy_output_per_tick", output);
             source.putInt("energy_output_progress", 0);
             selectors.putString("energy_output", selector);
-            addEnergyPort(source, PortKind.ENERGY_OUTPUT, selector);
+            addEnergyHatch(source, HatchKind.ENERGY_OUTPUT, selector);
         }
         definition.put("selectors", selectors);
 
         return FrozenRecipeRun.read(source);
     }
 
-    private static void addEnergyPort(CompoundTag source, PortKind kind, String selector) {
-        FrozenRecipeRunTest.addPort(source, kind);
-        var ports = source.getList("ports", Tag.TAG_COMPOUND);
-        ports.getCompound(ports.size() - 1).putString("selector", selector);
+    private static void addEnergyHatch(CompoundTag source, HatchKind kind, String selector) {
+        FrozenRecipeRunTest.addHatch(source, kind);
+        var hatches = source.getList("ports", Tag.TAG_COMPOUND);
+        hatches.getCompound(hatches.size() - 1).putString("selector", selector);
     }
 }

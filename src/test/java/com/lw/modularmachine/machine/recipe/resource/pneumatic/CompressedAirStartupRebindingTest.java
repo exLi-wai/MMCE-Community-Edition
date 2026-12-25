@@ -15,56 +15,56 @@ class CompressedAirStartupRebindingTest {
 
     @Test
     void inputRebindingKeepsItsDeltaAndUsesTheCurrentAirAsTransactionBefore() {
-        var port = new Port(20, 10, 0);
-        try (var plan = ready(CompressedAirRecipeExecution.inputs(List.of(port), List.of(new Amount(2, 8))))) {
-            port.setAir(30);
+        var hatch = new Hatch(20, 10, 0);
+        try (var plan = ready(CompressedAirRecipeExecution.inputs(List.of(hatch), List.of(new Amount(2, 8))))) {
+            hatch.setAir(30);
             assertNull(plan.selection());
             var fresh = plan.rebindSelection();
             assertNotNull(fresh);
             fresh.acquire();
-            assertEquals(22, port.air);
+            assertEquals(22, hatch.air);
             fresh.resolve(false);
-            assertEquals(30, port.air);
+            assertEquals(30, hatch.air);
         }
     }
 
     @Test
     void freshVolumeMustReproveEveryOriginalPressureThreshold() {
-        var port = new Port(20, 10, 0);
-        try (var plan = ready(CompressedAirRecipeExecution.inputs(List.of(port), List.of(new Amount(2, 8))))) {
-            port.volume = 20;
+        var hatch = new Hatch(20, 10, 0);
+        try (var plan = ready(CompressedAirRecipeExecution.inputs(List.of(hatch), List.of(new Amount(2, 8))))) {
+            hatch.volume = 20;
             assertNull(plan.rebindSelection());
-            port.volume = 5;
-            port.setAir(15);
+            hatch.volume = 5;
+            hatch.setAir(15);
             var fresh = plan.rebindSelection();
             assertNotNull(fresh);
             fresh.acquire();
             fresh.resolve(true);
-            assertEquals(7, port.air);
+            assertEquals(7, hatch.air);
         }
     }
 
     @Test
     void laterPressureGroupsRecheckAirRemainingAfterTheirOriginalEarlierSlices() {
-        var port = new Port(40, 10, 0);
+        var hatch = new Hatch(40, 10, 0);
         try (var plan = ready(
-                CompressedAirRecipeExecution.inputs(List.of(port), List.of(new Amount(2, 15), new Amount(1.8F, 3))))) {
-            port.setAir(20);
-            assertTrue(port.air >= 18);
+                CompressedAirRecipeExecution.inputs(List.of(hatch), List.of(new Amount(2, 15), new Amount(1.8F, 3))))) {
+            hatch.setAir(20);
+            assertTrue(hatch.air >= 18);
             assertNull(plan.rebindSelection());
-            port.setAir(33);
+            hatch.setAir(33);
             var fresh = plan.rebindSelection();
             assertNotNull(fresh);
             fresh.acquire();
             fresh.resolve(true);
-            assertEquals(15, port.air);
+            assertEquals(15, hatch.air);
         }
     }
 
     @Test
-    void anotherFundedPortCannotReplaceTheOriginalSelectedEndpoint() {
-        var selected = new Port(20, 10, 0);
-        var alternate = new Port(20, 10, 0);
+    void anotherFundedHatchCannotReplaceTheOriginalSelectedEndpoint() {
+        var selected = new Hatch(20, 10, 0);
+        var alternate = new Hatch(20, 10, 0);
         try (var plan = ready(
                 CompressedAirRecipeExecution.inputs(List.of(selected, alternate), List.of(new Amount(2, 8))))) {
             selected.setAir(0);
@@ -78,58 +78,58 @@ class CompressedAirStartupRebindingTest {
 
     @Test
     void outputRebindingPreservesNewStockAndStillRequiresCurrentSpace() {
-        var port = new Port(-4, 10, 10);
-        try (var plan = ready(CompressedAirRecipeExecution.outputs(List.of(port), List.of(new Amount(0, 6))))) {
-            port.setAir(30);
-            port.space = 5;
+        var hatch = new Hatch(-4, 10, 10);
+        try (var plan = ready(CompressedAirRecipeExecution.outputs(List.of(hatch), List.of(new Amount(0, 6))))) {
+            hatch.setAir(30);
+            hatch.space = 5;
             assertNull(plan.rebindSelection());
-            port.space = 6;
+            hatch.space = 6;
             var fresh = plan.rebindSelection();
             assertNotNull(fresh);
             fresh.acquire();
-            assertEquals(36, port.air);
+            assertEquals(36, hatch.air);
             fresh.resolve(false);
-            assertEquals(30, port.air);
-            port.setAir(Integer.MAX_VALUE - 2);
-            port.space = Integer.MAX_VALUE;
+            assertEquals(30, hatch.air);
+            hatch.setAir(Integer.MAX_VALUE - 2);
+            hatch.space = Integer.MAX_VALUE;
             assertNull(plan.rebindSelection());
         }
     }
 
     @Test
     void reboundBatchRetainsStrictBeforeAndVolumeChecksUntilAcquisition() {
-        var port = new Port(20, 10, 0);
-        try (var plan = ready(CompressedAirRecipeExecution.inputs(List.of(port), List.of(new Amount(2, 8))))) {
-            port.setAir(30);
+        var hatch = new Hatch(20, 10, 0);
+        try (var plan = ready(CompressedAirRecipeExecution.inputs(List.of(hatch), List.of(new Amount(2, 8))))) {
+            hatch.setAir(30);
             var fresh = plan.rebindSelection();
             assertNotNull(fresh);
-            port.setAir(31);
+            hatch.setAir(31);
             assertFalse(fresh.current());
             assertThrows(IllegalStateException.class, fresh::acquire);
             fresh.resolve(false);
-            assertEquals(31, port.air);
+            assertEquals(31, hatch.air);
             var newer = plan.rebindSelection();
             assertNotNull(newer);
-            port.volume = 5;
+            hatch.volume = 5;
             assertFalse(newer.current());
             assertThrows(IllegalStateException.class, newer::acquire);
             newer.resolve(false);
-            assertEquals(31, port.air);
+            assertEquals(31, hatch.air);
         }
     }
 
     @Test
     void duplicateEndpointsRemainOnePhysicalInputAndClosedPlanningCannotRebind() {
-        var port = new Port(20, 10, 0);
-        var plan = ready(CompressedAirRecipeExecution.inputs(List.of(port, port), List.of(new Amount(2, 8))));
-        port.setAir(30);
+        var hatch = new Hatch(20, 10, 0);
+        var plan = ready(CompressedAirRecipeExecution.inputs(List.of(hatch, hatch), List.of(new Amount(2, 8))));
+        hatch.setAir(30);
         var fresh = plan.rebindSelection();
         assertNotNull(fresh);
         plan.close();
         assertNull(plan.rebindSelection());
         fresh.acquire();
         fresh.resolve(true);
-        assertEquals(22, port.air);
+        assertEquals(22, hatch.air);
     }
 
     private static CompressedAirRecipeExecution.AirPlan ready(CompressedAirRecipeExecution.AirPlan plan) {
@@ -142,7 +142,7 @@ class CompressedAirStartupRebindingTest {
         return plan;
     }
 
-    private static final class Port implements CompressedAirPort {
+    private static final class Hatch implements CompressedAirHatch {
 
         private final List<Runnable> observers = new ArrayList<>();
         private int air;
@@ -150,7 +150,7 @@ class CompressedAirStartupRebindingTest {
         private int space;
         private boolean current = true;
 
-        private Port(int air, int volume, int space) {
+        private Hatch(int air, int volume, int space) {
             this.air = air;
             this.volume = volume;
             this.space = space;

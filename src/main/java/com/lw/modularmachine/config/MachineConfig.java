@@ -2,8 +2,8 @@ package com.lw.modularmachine.config;
 
 import com.lw.modularmachine.api.recipe.RecipeFailureAction;
 import com.lw.modularmachine.machine.component.EmberHatchTier;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.component.HatchTier;
-import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.component.StarlightInputTier;
 import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
@@ -193,8 +193,8 @@ public final class MachineConfig {
                 .defineInRange("sliceWork", 64, 1, 4096);
         builder.pop();
 
-        ITEM_INPUT_BUS_SLOTS = itemBusValues(builder, PortKind.ITEM_INPUT);
-        ITEM_OUTPUT_BUS_SLOTS = itemBusValues(builder, PortKind.ITEM_OUTPUT);
+        ITEM_INPUT_BUS_SLOTS = itemBusValues(builder, HatchKind.ITEM_INPUT);
+        ITEM_OUTPUT_BUS_SLOTS = itemBusValues(builder, HatchKind.ITEM_OUTPUT);
         FLUID_HATCH_CAPACITY = hatchValues(builder, "fluid_hatch", HatchTier.FLUIDS, false, Integer.MAX_VALUE);
         CHEMICAL_HATCH_CAPACITY = chemicalValues(builder);
         ENERGY_HATCH_CAPACITY = energyValues(builder, "energy_hatch", false, Long.MAX_VALUE);
@@ -321,7 +321,7 @@ public final class MachineConfig {
         return SPEC.isLoaded() ? ASSEMBLY_SLICE_WORK.get() : 64;
     }
 
-    public static int itemBusSlots(HatchTier tier, PortKind kind) {
+    public static int itemBusSlots(HatchTier tier, HatchKind kind) {
         var values = kind.isInput() ? ITEM_INPUT_BUS_SLOTS : ITEM_OUTPUT_BUS_SLOTS;
         var value = values.get(tier.name());
         int fallback = (int) tier.capacity();
@@ -413,7 +413,7 @@ public final class MachineConfig {
         return SPEC.isLoaded() ? value.get() : value.getDefault();
     }
 
-    private static Map<String, ModConfigSpec.IntValue> itemBusValues(ModConfigSpec.Builder builder, PortKind kind) {
+    private static Map<String, ModConfigSpec.IntValue> itemBusValues(ModConfigSpec.Builder builder, HatchKind kind) {
         String section = kind.path();
         builder.translation("mmcece.config." + section).push(section);
         var values = new LinkedHashMap<String, ModConfigSpec.IntValue>();

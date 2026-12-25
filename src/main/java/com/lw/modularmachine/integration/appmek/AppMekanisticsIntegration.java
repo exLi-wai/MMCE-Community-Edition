@@ -1,7 +1,7 @@
 package com.lw.modularmachine.integration.appmek;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 
 import appeng.api.stacks.AEKey;
 import me.ramidzkh.mekae2.ae2.MekanismKey;
@@ -24,12 +24,12 @@ public final class AppMekanisticsIntegration {
         return MekanismKey.of(new ChemicalStack(holder, 1));
     }
 
-    public static NetworkPortResource resource(AEKey value) {
+    public static NetworkHatchResource resource(AEKey value) {
         if (!(value instanceof MekanismKey chemical) || chemical.getStack().isEmpty()) {
             return null;
         }
         var identity = new ChemicalStackData(chemical.getId(), 1);
 
-        return chemical.equals(key(identity)) ? new NetworkPortResource.Chemical(identity.chemical()) : null;
+        return chemical.equals(key(identity)) ? new NetworkHatchResource.Chemical(identity.chemical()) : null;
     }
 }

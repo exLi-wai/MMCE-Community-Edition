@@ -73,13 +73,13 @@ record RecipeTickResources(
             return Status.PENDING;
         }
         return switch (plan.outputs().status()) {
-            case MISSING_PORT -> Status.MISSING_ENERGY_OUTPUT;
+            case MISSING_HATCH -> Status.MISSING_ENERGY_OUTPUT;
             case BLOCKED -> Status.OUTPUT_BLOCKED;
             case READY -> switch (plan.inputStatus()) {
                 case NONE, READY -> Status.READY;
                 case UNAVAILABLE -> Status.ENERGY_UNAVAILABLE;
                 case STALE -> Status.STALE;
-                case MISSING_PORT -> Status.MISSING_ENERGY_INPUT;
+                case MISSING_HATCH -> Status.MISSING_ENERGY_INPUT;
                 case INSUFFICIENT -> Status.WAITING_ENERGY;
             };
             default -> Status.STALE;
@@ -108,9 +108,9 @@ record RecipeTickResources(
 
         void reserve(List<EnergyDebit> debits) {
             for (var debit : debits) {
-                var port = debit.port();
+                var hatch = debit.hatch();
                 var lease = phase
-                        .enlist(port.resources().energyStorage().acquire(port.revision()), EnergyStartLease::resolve);
+                        .enlist(hatch.resources().energyStorage().acquire(hatch.revision()), EnergyStartLease::resolve);
                 leases.add(lease);
             }
         }

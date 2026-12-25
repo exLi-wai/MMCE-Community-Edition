@@ -51,6 +51,6 @@ final class FactoryStartupResources {
         factory.setChanged();
         UpgradeStartCosts.publish(factory, upgradeLeases);
         UpgradeLifecyclePublisher.recipeStarted(factory, threadId, factory.runSet(threadId).runs());
-        inputs.publishPorts();
+        inputs.publishHatches();
     }
 }

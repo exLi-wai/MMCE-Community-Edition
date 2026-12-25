@@ -1,7 +1,7 @@
 package com.lw.modularmachine.machine.selection;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.block.PortBlock;
+import com.lw.modularmachine.block.HatchBlock;
 import com.lw.modularmachine.item.tool.RangedConstructToolItem;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Action;
 import com.lw.modularmachine.machine.selection.RangedSelectionData.Box;
@@ -191,8 +191,8 @@ public final class RangedSelectionService {
         xyz.add(localOffset.getY());
         xyz.add(localOffset.getZ());
         part.add("offset", xyz);
-        if (state.getBlock() instanceof PortBlock port) {
-            part.addProperty("block", port.selectionId(BuiltInRegistries.BLOCK.getKey(state.getBlock())));
+        if (state.getBlock() instanceof HatchBlock hatch) {
+            part.addProperty("block", hatch.selectionId(BuiltInRegistries.BLOCK.getKey(state.getBlock())));
         } else {
             part.addProperty("block", BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
             if (!(state.getBlock() instanceof LiquidBlock)) {
@@ -750,7 +750,7 @@ public final class RangedSelectionService {
             throw RangedSelectionMessages.invalid("enable_air_editing");
         }
         String properties = "";
-        if (!(state.getBlock() instanceof PortBlock) && !(state.getBlock() instanceof LiquidBlock)) {
+        if (!(state.getBlock() instanceof HatchBlock) && !(state.getBlock() instanceof LiquidBlock)) {
             var values = stateProperties(state, MachineOrientation.IDENTITY, false);
             properties = values.entrySet().stream().map(entry -> entry.getKey() + "=" + entry.getValue().getAsString())
                     .collect(Collectors.joining(";"));

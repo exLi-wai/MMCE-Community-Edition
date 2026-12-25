@@ -1,9 +1,9 @@
 package com.lw.modularmachine.machine.recipe.search;
 
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
-import com.lw.modularmachine.machine.recipe.execution.RecipePortSnapshot;
+import com.lw.modularmachine.machine.recipe.execution.RecipeHatchSnapshot;
 
 import net.minecraft.core.HolderLookup;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -28,7 +28,7 @@ public final class FluidOutputLayout {
     }
 
     /**
-     * Already detached tick images; no ticket or live port survives in the cursor.
+     * Already detached tick images; no ticket or live hatch survives in the cursor.
      */
     public interface Tank {
 
@@ -74,7 +74,7 @@ public final class FluidOutputLayout {
 
         private final long revision;
         private final HolderLookup.Provider registries;
-        private List<RecipePortSnapshot> ports;
+        private List<RecipeHatchSnapshot> hatches;
         private List<? extends Tank> tanks;
         private final List<String> ids = new ArrayList<>();
         private final List<ResourceSnapshot.OutputSlot<FluidResourceKey>> spaces = new ArrayList<>();
@@ -83,7 +83,7 @@ public final class FluidOutputLayout {
 
         public Capture(RecipeExecutionTicket ticket, HolderLookup.Provider registries) {
             revision = ticket.structureRevision();
-            ports = ticket.ports();
+            hatches = ticket.hatches();
             this.registries = registries;
         }
 
@@ -100,16 +100,16 @@ public final class FluidOutputLayout {
             int used = 0;
             while (!complete() && used < budget) {
                 used++;
-                if (ports != null) {
-                    var port = ports.get(index++);
-                    if (port.kind() == PortKind.FLUID_OUTPUT) {
-                        var stored = port.fluid();
+                if (hatches != null) {
+                    var hatch = hatches.get(index++);
+                    if (hatch.kind() == HatchKind.FLUID_OUTPUT) {
+                        var stored = hatch.fluid();
                         add(
-                                port.partId(),
+                                hatch.partId(),
                                 stored.isEmpty() ? null : new FluidResourceKey(stored, registries),
-                                port.selector(),
+                                hatch.selector(),
                                 stored.getAmount(),
-                                port.capacity());
+                                hatch.capacity());
                     }
                 } else {
                     var tank = tanks.get(index++);
@@ -119,7 +119,7 @@ public final class FluidOutputLayout {
             if (complete() && snapshot == null) {
                 // The completed owner-built lists will never be mutated again.
                 snapshot = ResourceSnapshot.takeOwnership(revision, Map.of(), spaces);
-                ports = null;
+                hatches = null;
                 tanks = null;
             }
             return used;
@@ -136,7 +136,7 @@ public final class FluidOutputLayout {
         }
 
         public boolean complete() {
-            return snapshot != null || index == (ports == null ? tanks.size() : ports.size());
+            return snapshot != null || index == (hatches == null ? tanks.size() : hatches.size());
         }
 
         public FluidOutputLayout layout() {

@@ -191,8 +191,7 @@ public final class PatternMirrorBlockEntity extends MMBaseBlockEntity implements
             }
         }
         if (live) {
-            bindingRevision = Math
-                    .max(bindingRevision, previousRevision == Long.MAX_VALUE ? Long.MAX_VALUE : previousRevision + 1);
+            bindingRevision = Math.max(bindingRevision, previousRevision == Long.MAX_VALUE ? Long.MAX_VALUE : previousRevision + 1);
         }
         notifyStructure();
         if (live) {

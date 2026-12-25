@@ -4,14 +4,14 @@ import com.lw.modularmachine.api.recipe.WorldPoolRecipeData;
 import com.lw.modularmachine.api.recipe.WorldPoolRecipeData.Claim;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourceParticipant;
 import com.lw.modularmachine.api.recipe.resource.RecipeResourcePlanning;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceRegressionGameTests;
 import com.lw.modularmachine.machine.recipe.resource.PreparedRecipeResource;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceExecution;
-import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
+import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredHatch;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.registry.MachineRegistries;
 
@@ -40,11 +40,11 @@ public final class WorldPoolBindingGameTests {
         helper.runAfterDelay(2, () -> {
             settle(helper, initial.owner());
             var origin = RecipeExecutionTicket.capture(initial.owner()).orElseThrow()
-                    .forRecipePorts(Set.of(new RequiredPort(PortKind.ENERGY_INPUT, "")));
+                    .forRecipeHatches(Set.of(new RequiredHatch(HatchKind.ENERGY_INPUT, "")));
             assertHatchPresent(helper, origin, false);
-            var energyPosition = initial.ports().stream().filter(port -> port.kind() == PortKind.ENERGY_INPUT).findFirst()
+            var energyPosition = initial.hatches().stream().filter(hatch -> hatch.kind() == HatchKind.ENERGY_INPUT).findFirst()
                     .orElseThrow().position();
-            var energy = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(energyPosition);
+            var energy = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(energyPosition);
             var store = new Store(100);
             var execution = execution(store);
             var planning = start(execution, origin, 6);
@@ -97,7 +97,7 @@ public final class WorldPoolBindingGameTests {
     public static void replacedPoolIsRejectedWithoutOpeningAnAlternative(GameTestHelper helper) {
         var initial = RecipeResourceRegressionGameTests.build(helper, false);
         clearStartupItems(initial);
-        var source = initial.forRecipePorts(Set.of());
+        var source = initial.forRecipeHatches(Set.of());
         assertHatchPresent(helper, source, false);
         var store = new Store(100);
         var execution = execution(store);
@@ -124,7 +124,7 @@ public final class WorldPoolBindingGameTests {
     public static void finishRetainsItsWitnessAndRejectsAReplacedRangeHatch(GameTestHelper helper) {
         var initial = RecipeResourceRegressionGameTests.build(helper, false);
         clearStartupItems(initial);
-        var source = RecipeExecutionTicket.captureOutputs(initial.owner()).orElseThrow().forRecipePorts(Set.of());
+        var source = RecipeExecutionTicket.captureOutputs(initial.owner()).orElseThrow().forRecipeHatches(Set.of());
         assertHatchPresent(helper, source, true);
         var store = new Store(40);
         var execution = execution(store);
@@ -149,7 +149,7 @@ public final class WorldPoolBindingGameTests {
         finish(helper, retry, 1);
         var stale = retry.prepared(fresh);
         helper.assertTrue(stale != null && stale.current(), "The second output fixture did not bind");
-        var output = initial.ports().stream().filter(port -> port.kind() == PortKind.ITEM_OUTPUT).findFirst().orElseThrow();
+        var output = initial.hatches().stream().filter(hatch -> hatch.kind() == HatchKind.ITEM_OUTPUT).findFirst().orElseThrow();
         var level = helper.getLevel();
         var position = output.position();
         var state = level.getBlockState(position);
@@ -172,7 +172,7 @@ public final class WorldPoolBindingGameTests {
         return new WorldPoolExecution(
                 RecipeResourceDefinitions.WILL,
                 new WorldPoolExecution.Blocks(
-                        (output, multichunk) -> MachineRegistries.PORTS
+                        (output, multichunk) -> MachineRegistries.HATCHES
                                 .get(output ? "item_output_bus_normal" : "item_input_bus_normal").get()),
                 () -> store.access());
     }
@@ -197,7 +197,7 @@ public final class WorldPoolBindingGameTests {
     }
 
     private static void assertHatchPresent(GameTestHelper helper, RecipeExecutionTicket ticket, boolean output) {
-        var block = MachineRegistries.PORTS.get(output ? "item_output_bus_normal" : "item_input_bus_normal").get();
+        var block = MachineRegistries.HATCHES.get(output ? "item_output_bus_normal" : "item_input_bus_normal").get();
         var positions = ticket.componentPositions(block);
         helper.assertTrue(
                 positions.size() == 1,
@@ -206,8 +206,8 @@ public final class WorldPoolBindingGameTests {
     }
 
     private static void clearStartupItems(RecipeExecutionTicket ticket) {
-        ticket.ports().stream().filter(port -> port.kind() == PortKind.ITEM_INPUT).forEach(
-                port -> ((MachinePortBlockEntity) ticket.level().getBlockEntity(port.position())).resources().inventory()
+        ticket.hatches().stream().filter(hatch -> hatch.kind() == HatchKind.ITEM_INPUT).forEach(
+                hatch -> ((MachineHatchBlockEntity) ticket.level().getBlockEntity(hatch.position())).resources().inventory()
                         .setStackInSlot(0, ItemStack.EMPTY));
     }
 

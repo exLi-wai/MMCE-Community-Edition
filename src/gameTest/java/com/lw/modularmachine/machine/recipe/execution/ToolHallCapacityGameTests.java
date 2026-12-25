@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
@@ -87,14 +87,14 @@ public final class ToolHallCapacityGameTests {
         });
     }
 
-    private record Fixture(RecipeExecutionTicket ticket, MachinePortBlockEntity input, RecipeCatalog catalog) {}
+    private record Fixture(RecipeExecutionTicket ticket, MachineHatchBlockEntity input, RecipeCatalog catalog) {}
 
     private static void withFixture(GameTestHelper helper, boolean factory, Consumer<Fixture> test) {
         var owner = RecipeResourceRegressionGameTests.build(helper, factory).owner();
         var position = owner.structurePosition().offset(-1, 0, 1);
         helper.getLevel()
-                .setBlockAndUpdate(position, MachineRegistries.PORTS.get("item_input_bus_huge").get().defaultBlockState());
-        var input = (MachinePortBlockEntity) helper.getLevel().getBlockEntity(position);
+                .setBlockAndUpdate(position, MachineRegistries.HATCHES.get("item_input_bus_huge").get().defaultBlockState());
+        var input = (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(position);
         helper
                 .assertTrue(input.resources().inventory().getSlots() >= 12, "Tool Hall fixture has twelve physical tool slots");
         for (int slot = 0; slot < 12; slot++) {

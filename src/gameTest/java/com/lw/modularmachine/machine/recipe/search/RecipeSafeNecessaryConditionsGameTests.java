@@ -109,7 +109,7 @@ public final class RecipeSafeNecessaryConditionsGameTests {
         var binding = compiled.binding();
 
         helper.assertTrue(
-                binding.requiredItems().isEmpty() && binding.requiredFluids().size() == 1 && binding.requiredChemicals().size() == 1 && binding.requiredEnergyPorts().size() == 2,
+                binding.requiredItems().isEmpty() && binding.requiredFluids().size() == 1 && binding.requiredChemicals().size() == 1 && binding.requiredEnergyHatches().size() == 2,
                 "A conditional Item input rule discarded an independent resource or retained affected Item rows");
         assertPreparedAndIndexed(helper, compiled);
         helper.succeed();
@@ -130,7 +130,7 @@ public final class RecipeSafeNecessaryConditionsGameTests {
                 !query.hasAnchors() && query.select(null).get(0),
                 "A conditional Fluid input rule left an original native or group anchor");
         helper.assertTrue(
-                compiled.binding().requiredItems().size() == 1 && compiled.binding().requiredChemicals().size() == 1 && compiled.binding().requiredEnergyPorts().size() == 2,
+                compiled.binding().requiredItems().size() == 1 && compiled.binding().requiredChemicals().size() == 1 && compiled.binding().requiredEnergyHatches().size() == 2,
                 "A Fluid rule discarded independent Item, Chemical or Energy conditions");
         assertPreparedAndIndexed(helper, compiled);
         helper.succeed();
@@ -151,7 +151,7 @@ public final class RecipeSafeNecessaryConditionsGameTests {
                 !query.hasAnchors() && query.select(null).get(0),
                 "A conditional Chemical input rule left an original native or group anchor");
         helper.assertTrue(
-                compiled.binding().requiredItems().size() == 1 && compiled.binding().requiredFluids().size() == 1 && compiled.binding().requiredEnergyPorts().size() == 2,
+                compiled.binding().requiredItems().size() == 1 && compiled.binding().requiredFluids().size() == 1 && compiled.binding().requiredEnergyHatches().size() == 2,
                 "A Chemical rule discarded independent Item, Fluid or Energy conditions");
         assertPreparedAndIndexed(helper, compiled);
         helper.succeed();
@@ -168,7 +168,7 @@ public final class RecipeSafeNecessaryConditionsGameTests {
         var binding = compiled.binding();
 
         helper.assertTrue(
-                binding.requiredItems().size() == 2 && binding.requiredFluids().size() == 1 && binding.requiredChemicals().size() == 1 && binding.requiredEnergyPorts().size() == 2,
+                binding.requiredItems().size() == 2 && binding.requiredFluids().size() == 1 && binding.requiredChemicals().size() == 1 && binding.requiredEnergyHatches().size() == 2,
                 "An output-only rule removed unchanged input conditions");
         assertPreparedAndIndexed(helper, compiled);
         helper.succeed();
@@ -193,10 +193,10 @@ public final class RecipeSafeNecessaryConditionsGameTests {
                 List.of(RECIPE.toString()),
                 Map.of(RECIPE.toString(), compiled.definition().chemicals().inputs()),
                 ignored -> binding.requiredChemicals());
-        var energy = new EnergyRecipeIndex(List.of(RECIPE.toString()), ignored -> binding.requiredEnergyPorts());
+        var energy = new EnergyRecipeIndex(List.of(RECIPE.toString()), ignored -> binding.requiredEnergyHatches());
         var physical = ItemResourceKey.of(new ItemStack(Items.DIAMOND), helper.getLevel().registryAccess());
-        var inputPort = new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, "");
-        var outputPort = new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.OUTPUT, "");
+        var inputHatch = new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.INPUT, "");
+        var outputHatch = new RecipeSearchBinding.EnergyPort(RecipeModifier.Io.OUTPUT, "");
         var filter = new RecipeCatalog.CandidateFilter(compiled.recipes(), compiled.compilation().bindIndex(items), null);
         for (int mask = 0; mask < 32; mask++) {
             var itemValues = new HashMap<ItemResourceKey, Long>();
@@ -208,12 +208,12 @@ public final class RecipeSafeNecessaryConditionsGameTests {
                     }
                 }
             }
-            var ports = new HashSet<RecipeSearchBinding.EnergyPort>();
+            var hatches = new HashSet<RecipeSearchBinding.EnergyPort>();
             if ((mask & 8) != 0) {
-                ports.add(inputPort);
+                hatches.add(inputHatch);
             }
             if ((mask & 16) != 0) {
-                ports.add(outputPort);
+                hatches.add(outputHatch);
             }
             var queries = List.<ResourceInputQuery>of(
                     items.query(itemValues),
@@ -223,7 +223,7 @@ public final class RecipeSafeNecessaryConditionsGameTests {
                     new RequiredInputQuery<>(
                             chemicals.inputs(),
                             (mask & 4) == 0 ? Set.of() : Set.of(new ChemicalResourceKey(HYDROGEN, ""))),
-                    new RequiredInputQuery<>(energy.inputs(), ports));
+                    new RequiredInputQuery<>(energy.inputs(), hatches));
             var query = new RecipeCatalog.CandidateQuery(compiled.recipes(), queries, filter, 1, null);
             helper.assertTrue(query.advance(0) == 0 && !query.complete(), "Zero work completed candidate selection");
             for (int visit = 0; !query.complete() && visit < 1024; visit++) {

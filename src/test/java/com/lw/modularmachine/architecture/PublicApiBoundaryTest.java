@@ -86,8 +86,8 @@ final class PublicApiBoundaryTest {
     }
 
     @Test
-    void portApiPublicSignaturesMustNotExposeInternalImplementationTypes() {
-        assertPublicApiSignatures("com.lw.modularmachine.api.port", "Expected public types in com.lw.modularmachine.api.port");
+    void hatchApiPublicSignaturesMustNotExposeInternalImplementationTypes() {
+        assertPublicApiSignatures("com.lw.modularmachine.api.hatch", "Expected public types in com.lw.modularmachine.api.hatch");
     }
 
     @Test

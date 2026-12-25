@@ -18,7 +18,7 @@ public final class ItemStorageComponent extends StorageComponent {
 
     private final TransactionalItemStackHandler inventory;
     private final IItemHandler capability;
-    private final PortInventory portInventory = new PortInventory();
+    private final HatchInventory hatchInventory = new HatchInventory();
     private MenuInventory menuInventory;
     private final int retainedLimit;
     // Leases lock inventory reads but never change the physical layout.
@@ -57,7 +57,7 @@ public final class ItemStorageComponent extends StorageComponent {
 
             @Override
             public ItemStack getStackInSlot(int slot) {
-                return !available() ? ItemStack.EMPTY : portInventory.getStackInSlot(slot);
+                return !available() ? ItemStack.EMPTY : hatchInventory.getStackInSlot(slot);
             }
 
             @Override
@@ -86,8 +86,8 @@ public final class ItemStorageComponent extends StorageComponent {
         };
     }
 
-    PortInventory inventory() {
-        return portInventory;
+    HatchInventory inventory() {
+        return hatchInventory;
     }
 
     MenuInventory menuInventory() {
@@ -100,9 +100,9 @@ public final class ItemStorageComponent extends StorageComponent {
     /**
      * Reads return copies. Slot replacements use the recipe lease checks.
      */
-    public final class PortInventory {
+    public final class HatchInventory {
 
-        private PortInventory() {}
+        private HatchInventory() {}
 
         public int getSlots() {
             return inventory.getSlots();
@@ -137,7 +137,7 @@ public final class ItemStorageComponent extends StorageComponent {
     }
 
     /**
-     * Only the port menu edits live stacks before {@code Slot.setChanged()}.
+     * Only the hatch menu edits live stacks before {@code Slot.setChanged()}.
      */
     public final class MenuInventory implements IItemHandlerModifiable {
 

@@ -1,6 +1,6 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.recipe.MachineRecipeCompiler;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
@@ -160,8 +160,8 @@ public final class RecipePreparedMatcherGameTests {
         return result;
     }
 
-    private static MachinePortBlockEntity input(GameTestHelper helper, MachineControllerBlockEntity controller) {
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(controller.structurePosition().offset(-1, 0, 1));
+    private static MachineHatchBlockEntity input(GameTestHelper helper, MachineControllerBlockEntity controller) {
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(controller.structurePosition().offset(-1, 0, 1));
     }
 
     private static void assertDeductions(GameTestHelper helper, RecipeStartPlan plan, Map<Integer, Long> expected) {

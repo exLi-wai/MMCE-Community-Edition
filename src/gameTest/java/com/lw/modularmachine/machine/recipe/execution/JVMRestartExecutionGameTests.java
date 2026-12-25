@@ -7,7 +7,7 @@ import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
@@ -57,7 +57,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 /**
  * Two opt-in server processes retain actual block entities outside the GameTest
@@ -588,11 +588,11 @@ public final class JVMRestartExecutionGameTests {
         return new Fixture(
                 origin,
                 (StructureService.StructureSubject) blockEntity,
-                port(helper, origin.offset(-1, 0, 1)),
-                port(helper, origin.offset(1, 0, 1)),
-                port(helper, origin.offset(0, 1, 1)),
-                port(helper, origin.offset(1, 1, 1)),
-                port(helper, origin.offset(-1, 1, 1)));
+                hatch(helper, origin.offset(-1, 0, 1)),
+                hatch(helper, origin.offset(1, 0, 1)),
+                hatch(helper, origin.offset(0, 1, 1)),
+                hatch(helper, origin.offset(1, 1, 1)),
+                hatch(helper, origin.offset(-1, 1, 1)));
     }
 
     private static void seedInputs(Fixture fixture) {
@@ -745,10 +745,10 @@ public final class JVMRestartExecutionGameTests {
                 "The blocked-output fixture changed while retaining its pending run");
     }
 
-    private static int count(MachinePortBlockEntity port, Item item) {
+    private static int count(MachineHatchBlockEntity hatch, Item item) {
         int amount = 0;
-        for (int slot = 0; slot < port.resources().inventory().getSlots(); slot++) {
-            var stack = port.resources().inventory().getStackInSlot(slot);
+        for (int slot = 0; slot < hatch.resources().inventory().getSlots(); slot++) {
+            var stack = hatch.resources().inventory().getStackInSlot(slot);
             if (stack.is(item)) {
                 amount += stack.getCount();
             }
@@ -767,15 +767,15 @@ public final class JVMRestartExecutionGameTests {
         return amount;
     }
 
-    private static void place(ServerLevel level, BlockPos position, String port) {
-        level.setBlockAndUpdate(position, MachineRegistries.PORTS.get(port).get().defaultBlockState());
+    private static void place(ServerLevel level, BlockPos position, String hatch) {
+        level.setBlockAndUpdate(position, MachineRegistries.HATCHES.get(hatch).get().defaultBlockState());
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper helper, BlockPos position) {
+    private static MachineHatchBlockEntity hatch(GameTestHelper helper, BlockPos position) {
         helper.assertTrue(
-                helper.getLevel().getBlockEntity(position) instanceof MachinePortBlockEntity,
+                helper.getLevel().getBlockEntity(position) instanceof MachineHatchBlockEntity,
                 "World loading did not restore the actual restart resource port at " + position);
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(position);
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(position);
     }
 
     private static void dirty(Fixture fixture) {
@@ -784,8 +784,8 @@ public final class JVMRestartExecutionGameTests {
         } else {
             ((MachineControllerBlockEntity) fixture.owner()).setChanged();
         }
-        for (var port : List.of(fixture.input(), fixture.output(), fixture.feed(), fixture.named(), fixture.other())) {
-            port.setChanged();
+        for (var hatch : List.of(fixture.input(), fixture.output(), fixture.feed(), fixture.named(), fixture.other())) {
+            hatch.setChanged();
         }
     }
 
@@ -839,9 +839,9 @@ public final class JVMRestartExecutionGameTests {
     private record Fixture(
                            BlockPos origin,
                            StructureService.StructureSubject owner,
-                           MachinePortBlockEntity input,
-                           MachinePortBlockEntity output,
-                           MachinePortBlockEntity feed,
-                           MachinePortBlockEntity named,
-                           MachinePortBlockEntity other) {}
+                           MachineHatchBlockEntity input,
+                           MachineHatchBlockEntity output,
+                           MachineHatchBlockEntity feed,
+                           MachineHatchBlockEntity named,
+                           MachineHatchBlockEntity other) {}
 }

@@ -7,7 +7,7 @@ import com.lw.modularmachine.blockentity.ServerTicking;
 import com.lw.modularmachine.integration.neovitae.MeteorLaunchQueue;
 import com.lw.modularmachine.machine.appearance.MachineColorState;
 import com.lw.modularmachine.machine.recipe.execution.RecipeLifecyclePublisher;
-import com.lw.modularmachine.machine.recipe.resource.world.MeteorPort;
+import com.lw.modularmachine.machine.recipe.resource.world.MeteorHatch;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 
@@ -29,7 +29,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
-public final class MeteorHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, ServerTicking, MeteorPort {
+public final class MeteorHatchBlockEntity extends MMBaseBlockEntity implements MachineColorable, ServerTicking, MeteorHatch {
 
     private final MachineColorState colorState = addComponent(new MachineColorState(this));
     private static final String LAUNCH = "meteor_launch";

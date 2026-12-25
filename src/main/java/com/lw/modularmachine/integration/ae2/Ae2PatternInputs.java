@@ -1,6 +1,6 @@
 package com.lw.modularmachine.integration.ae2;
 
-import com.lw.modularmachine.machine.network.NetworkPortResource;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
 import com.lw.modularmachine.machine.network.pattern.PatternDefinition;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
@@ -44,12 +44,12 @@ public final class Ae2PatternInputs {
         }
     }
 
-    private final Function<AEKey, NetworkPortResource> chemicalDecoder;
+    private final Function<AEKey, NetworkHatchResource> chemicalDecoder;
 
     /**
      * A null decoder rejects every non-item/fluid key, including missing AppMek.
      */
-    public Ae2PatternInputs(Function<AEKey, NetworkPortResource> chemicalDecoder) {
+    public Ae2PatternInputs(Function<AEKey, NetworkHatchResource> chemicalDecoder) {
         this.chemicalDecoder = chemicalDecoder;
     }
 
@@ -138,14 +138,14 @@ public final class Ae2PatternInputs {
     }
 
     private PatternResourceKey decodeKey(AEKey key, ServerLevel level) {
-        NetworkPortResource resource;
+        NetworkHatchResource resource;
         if (key instanceof AEItemKey item) {
-            resource = new NetworkPortResource.Item(item.toStack(1));
+            resource = new NetworkHatchResource.Item(item.toStack(1));
         } else if (key instanceof AEFluidKey fluid) {
-            resource = new NetworkPortResource.Fluid(fluid.toStack(1));
+            resource = new NetworkHatchResource.Fluid(fluid.toStack(1));
         } else {
             resource = chemicalDecoder == null ? null : chemicalDecoder.apply(key);
-            if (!(resource instanceof NetworkPortResource.Chemical)) {
+            if (!(resource instanceof NetworkHatchResource.Chemical)) {
                 throw new IllegalArgumentException("Unsupported pattern resource key");
             }
         }

@@ -5,7 +5,7 @@ import com.lw.modularmachine.api.recipe.RecipeLifecycleEvents;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.blockentity.neovitae.MeteorHatchBlockEntity;
@@ -44,7 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 /**
  * Native resource completion and an actual deferred NeoVitae meteor share one
@@ -122,11 +122,11 @@ public final class MeteorNativeAtomicGameTests {
 
         private final GameTestHelper helper;
         private final StructureService.StructureSubject owner;
-        private final MachinePortBlockEntity input;
-        private final MachinePortBlockEntity output;
-        private final MachinePortBlockEntity fluidInput;
-        private final MachinePortBlockEntity fluidOutput;
-        private final MachinePortBlockEntity energy;
+        private final MachineHatchBlockEntity input;
+        private final MachineHatchBlockEntity output;
+        private final MachineHatchBlockEntity fluidInput;
+        private final MachineHatchBlockEntity fluidOutput;
+        private final MachineHatchBlockEntity energy;
         private final MeteorHatchBlockEntity meteor;
         private final boolean blockedColumn;
         private final List<UUID> spawned = new ArrayList<>();
@@ -151,11 +151,11 @@ public final class MeteorNativeAtomicGameTests {
                             MachineControllerBlock.withOrientation(
                                     MachineRegistries.CONTROLLER.get().defaultBlockState(),
                                     MachineOrientation.IDENTITY));
-            input = port(level, origin.offset(-1, 0, 1), "item_input_bus_normal");
-            output = port(level, origin.offset(1, 0, 1), "item_output_bus_normal");
-            fluidInput = port(level, origin.offset(0, 1, 1), "fluid_input_hatch_normal");
-            fluidOutput = port(level, origin.offset(0, -1, 1), "fluid_output_hatch_normal");
-            energy = port(level, origin.offset(-1, 1, 1), "energy_input_hatch_normal");
+            input = hatch(level, origin.offset(-1, 0, 1), "item_input_bus_normal");
+            output = hatch(level, origin.offset(1, 0, 1), "item_output_bus_normal");
+            fluidInput = hatch(level, origin.offset(0, 1, 1), "fluid_input_hatch_normal");
+            fluidOutput = hatch(level, origin.offset(0, -1, 1), "fluid_output_hatch_normal");
+            energy = hatch(level, origin.offset(-1, 1, 1), "energy_input_hatch_normal");
             level.setBlockAndUpdate(origin.offset(2, 1, 1), MachineRegistries.METEOR_OUTPUT.get().defaultBlockState());
             meteor = (MeteorHatchBlockEntity) level.getBlockEntity(origin.offset(2, 1, 1));
             owner = (StructureService.StructureSubject) level.getBlockEntity(origin);
@@ -343,8 +343,8 @@ public final class MeteorNativeAtomicGameTests {
         }
     }
 
-    private static MachinePortBlockEntity port(ServerLevel level, BlockPos position, String name) {
-        level.setBlockAndUpdate(position, MachineRegistries.PORTS.get(name).get().defaultBlockState());
-        return (MachinePortBlockEntity) level.getBlockEntity(position);
+    private static MachineHatchBlockEntity hatch(ServerLevel level, BlockPos position, String name) {
+        level.setBlockAndUpdate(position, MachineRegistries.HATCHES.get(name).get().defaultBlockState());
+        return (MachineHatchBlockEntity) level.getBlockEntity(position);
     }
 }

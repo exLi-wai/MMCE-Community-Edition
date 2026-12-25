@@ -3,28 +3,28 @@ package com.lw.modularmachine.client.screen;
 import com.lw.modularmachine.api.client.gui.GuiLayer;
 import com.lw.modularmachine.api.client.gui.GuiRect;
 import com.lw.modularmachine.api.client.gui.MachineGuiExtensions;
-import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
+import com.lw.modularmachine.blockentity.ae2.NetworkHatchBlockEntity;
 import com.lw.modularmachine.blockentity.ae2.PatternProviderBlockEntity;
-import com.lw.modularmachine.client.screen.network.NetworkPortScreen;
+import com.lw.modularmachine.client.screen.network.NetworkHatchScreen;
 import com.lw.modularmachine.client.screen.network.PatternProviderScreen;
 import com.lw.modularmachine.client.ui.UiBounds;
 import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
 import com.lw.modularmachine.integration.emi.MachineEmiPlugin;
 import com.lw.modularmachine.integration.emi.recipe.EmiPreviewInput;
-import com.lw.modularmachine.integration.emi.transfer.NetworkPortEmiDragDropHandler;
+import com.lw.modularmachine.integration.emi.transfer.NetworkHatchEmiDragDropHandler;
 import com.lw.modularmachine.integration.jei.MachineJeiPlugin;
-import com.lw.modularmachine.integration.jei.transfer.NetworkPortGhostIngredientHandler;
+import com.lw.modularmachine.integration.jei.transfer.NetworkHatchGhostIngredientHandler;
 import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiClientBridge;
 import com.lw.modularmachine.integration.kubejs.gui.KubeJSGuiInstaller;
-import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.component.PortSpec;
-import com.lw.modularmachine.machine.network.NetworkPortResource;
-import com.lw.modularmachine.machine.network.NetworkPortSnapshot;
-import com.lw.modularmachine.menu.network.NetworkPortMenu;
+import com.lw.modularmachine.machine.component.HatchKind;
+import com.lw.modularmachine.machine.component.HatchSpec;
+import com.lw.modularmachine.machine.network.NetworkHatchResource;
+import com.lw.modularmachine.machine.network.NetworkHatchSnapshot;
+import com.lw.modularmachine.menu.network.NetworkHatchMenu;
 import com.lw.modularmachine.menu.network.PatternProviderMenu;
-import com.lw.modularmachine.network.port.NetworkPortPayloads;
-import com.lw.modularmachine.network.port.NetworkPortPayloads.Operation;
-import com.lw.modularmachine.network.port.PatternProviderPayloads;
+import com.lw.modularmachine.network.hatch.NetworkHatchPayloads;
+import com.lw.modularmachine.network.hatch.NetworkHatchPayloads.Operation;
+import com.lw.modularmachine.network.hatch.PatternProviderPayloads;
 import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.storage.TransactionalItemStackHandler;
 
@@ -210,7 +210,7 @@ class NetworkScreenTest {
         assertTrue(screen.mouseReleased(x, y, button));
     }
 
-    private static final String PORT = """
+    private static final String HATCH = """
             {"window":{"width":260,"height":246},"layout":"absolute",
              "rules":[{"id":"network.ghost","x":50,"y":62,"width":162,"height":18,"visible_when":{"key":"network.online","op":"flag"}},
               {"id":"network.buffer","x":15,"y":92,"width":162,"height":18},
@@ -238,18 +238,18 @@ class NetworkScreenTest {
               {"id":"down","kind":"button","action":"pattern.scroll_down","text":"D","layer":"FOREGROUND","x":150,"y":73,"width":25,"height":16}]}
             """;
 
-    private NetworkPortScreen port(PortKind kind) throws Exception {
-        var block = mock(NetworkPortBlockEntity.class, RETURNS_DEEP_STUBS);
+    private NetworkHatchScreen hatch(HatchKind kind) throws Exception {
+        var block = mock(NetworkHatchBlockEntity.class, RETURNS_DEEP_STUBS);
         when(block.resources().kind()).thenReturn(kind);
         when(block.resources().configuration().canGroupInput()).thenReturn(kind.isInput());
         when(block.getBlockState()).thenReturn(Blocks.STONE.defaultBlockState());
         when(block.getBlockPos()).thenReturn(BlockPos.ZERO);
         when(block.menuValid(minecraft.player)).thenReturn(true);
-        var menu = spy(construct(MachineRegistries.NETWORK_PORT_MENU, () -> new NetworkPortMenu(3, inventory, block)));
+        var menu = spy(construct(MachineRegistries.NETWORK_HATCH_MENU, () -> new NetworkHatchMenu(3, inventory, block)));
         doNothing().when(menu).request(any(), anyInt(), anyInt());
         doNothing().when(menu).requestGhost(anyInt(), any(), any(), anyLong());
         assertEquals(BLOCK, menu.templateId());
-        return open(new NetworkPortScreen(menu, inventory, Component.literal("Network")));
+        return open(new NetworkHatchScreen(menu, inventory, Component.literal("Network")));
     }
 
     private PatternProviderScreen provider() throws Exception {
@@ -277,17 +277,17 @@ class NetworkScreenTest {
         return screen;
     }
 
-    private static NetworkPortResource.Item item() {
-        return new NetworkPortResource.Item(new ItemStack(Items.IRON_INGOT));
+    private static NetworkHatchResource.Item item() {
+        return new NetworkHatchResource.Item(new ItemStack(Items.IRON_INGOT));
     }
 
-    private static void status(NetworkPortScreen screen, int sequence, boolean editable, boolean active, long revision) {
+    private static void status(NetworkHatchScreen screen, int sequence, boolean editable, boolean active, long revision) {
         var menu = screen.getMenu();
-        var kind = menu.port().resources().kind();
-        var rows = IntStream.range(0, PortSpec.networkRows(kind.isInput())).mapToObj(i -> i == 2 && kind == PortKind.ITEM_INPUT ?
-                new NetworkPortSnapshot.Row(item(), 17, item(), 8) : new NetworkPortSnapshot.Row(null, 0, null, 0)).toList();
-        menu.acceptStatus(new NetworkPortPayloads.Status(3, BlockPos.ZERO, SESSION, sequence, editable,
-                new NetworkPortSnapshot(kind.resource(), kind.isInput(), revision, active, true, rows)));
+        var kind = menu.hatch().resources().kind();
+        var rows = IntStream.range(0, HatchSpec.networkRows(kind.isInput())).mapToObj(i -> i == 2 && kind == HatchKind.ITEM_INPUT ?
+                new NetworkHatchSnapshot.Row(item(), 17, item(), 8) : new NetworkHatchSnapshot.Row(null, 0, null, 0)).toList();
+        menu.acceptStatus(new NetworkHatchPayloads.Status(3, BlockPos.ZERO, SESSION, sequence, editable,
+                new NetworkHatchSnapshot(kind.resource(), kind.isInput(), revision, active, true, rows)));
     }
 
     private static void status(PatternProviderScreen screen, int sequence, boolean editable, int selected) {
@@ -301,9 +301,9 @@ class NetworkScreenTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = PortKind.class, mode = EnumSource.Mode.EXCLUDE, names = { "ENERGY_INPUT", "ENERGY_OUTPUT" })
-    void sixPortsRetainTheirAtlasBuffersAndInventory(PortKind kind) throws Exception {
-        var screen = port(kind);
+    @EnumSource(value = HatchKind.class, mode = EnumSource.Mode.EXCLUDE, names = { "ENERGY_INPUT", "ENERGY_OUTPUT" })
+    void sixHatchesRetainTheirAtlasBuffersAndInventory(HatchKind kind) throws Exception {
+        var screen = hatch(kind);
         boolean input = kind.isInput();
         int height = input ? 207 : 195;
         assertEquals(176, screen.getXSize());
@@ -330,7 +330,7 @@ class NetworkScreenTest {
                 var gear = (Button) screen.children().get(i);
                 assertEquals(x, gear.getX());
                 assertEquals(81, gear.getY());
-                assertEquals(i == 2 && kind == PortKind.ITEM_INPUT, gear.visible);
+                assertEquals(i == 2 && kind == HatchKind.ITEM_INPUT, gear.visible);
             }
         } else {
             assertEquals(-1, screen.ghostSlotAt(120, 105));
@@ -344,8 +344,8 @@ class NetworkScreenTest {
 
     @Test
     void networkActionsHitOnlyVisibleCellsAndReadTheLatestPermissions() throws Exception {
-        LOADER.reload(Map.of(NetworkPortMenu.DEFAULT_TEMPLATE, PORT));
-        var screen = port(PortKind.ITEM_INPUT);
+        LOADER.reload(Map.of(NetworkHatchMenu.DEFAULT_TEMPLATE, HATCH));
+        var screen = hatch(HatchKind.ITEM_INPUT);
         var menu = screen.getMenu();
         assertEquals(260, screen.getXSize());
         assertEquals(-1, screen.ghostSlotAt(157, 90));
@@ -390,7 +390,7 @@ class NetworkScreenTest {
 
     @Test
     void amountDraftSurvivesReloadAndInvalidRevisionCannotSubmit() throws Exception {
-        var screen = port(PortKind.ITEM_INPUT);
+        var screen = hatch(HatchKind.ITEM_INPUT);
         var menu = screen.getMenu();
         var held = new ItemStack(Items.DIAMOND, 4);
         menu.setCarried(held);
@@ -402,7 +402,7 @@ class NetworkScreenTest {
             assertEquals(new Bounds(112, 91, 176, 112), bounds(screen.uiExclusionAreas().getFirst()));
             assertTrue(screen.charTyped('4', 0));
             assertTrue(screen.charTyped('2', 0));
-            LOADER.reload(Map.of(BLOCK, PORT));
+            LOADER.reload(Map.of(BLOCK, HATCH));
             screen.tick();
             assertEquals(260, screen.getXSize());
             assertTrue(screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0));
@@ -511,7 +511,7 @@ class NetworkScreenTest {
 
     @Test
     void viewerTargetsFollowReloadAndRejectStaleDropsAndGaps() throws Exception {
-        var screen = port(PortKind.ITEM_INPUT);
+        var screen = hatch(HatchKind.ITEM_INPUT);
         var menu = screen.getMenu();
         status(screen, 1, true, true, 6);
         var stack = new ItemStack(Items.IRON_INGOT);
@@ -519,18 +519,18 @@ class NetworkScreenTest {
         ITypedIngredient<ItemStack> typed = mock(ITypedIngredient.class);
         when(typed.getType()).thenReturn(VanillaTypes.ITEM_STACK);
         when(typed.getIngredient()).thenReturn(stack);
-        var jei = new NetworkPortGhostIngredientHandler();
+        var jei = new NetworkHatchGhostIngredientHandler();
         var targets = jei.getTargetsTyped(screen, typed, true);
         assertEquals(9, targets.size());
         var target = targets.get(2);
         assertEquals(new Bounds(156, 99, 16, 16), bounds(target.getArea()));
-        LOADER.reload(Map.of(BLOCK, PORT));
+        LOADER.reload(Map.of(BLOCK, HATCH));
         target.accept(stack);
         verify(menu, never()).requestGhost(anyInt(), any(), any(), anyLong());
         assertEquals(new Bounds(157, 90, 16, 16), bounds(target.getArea()));
         target.accept(stack);
         verify(menu).requestGhost(2, item(), SESSION, 6);
-        var emi = NetworkPortEmiDragDropHandler.INSTANCE;
+        var emi = NetworkHatchEmiDragDropHandler.INSTANCE;
         var ingredient = mock(EmiIngredient.class);
         var prototype = mock(EmiStack.class);
         when(prototype.getKey()).thenReturn(Items.IRON_INGOT);
@@ -554,7 +554,7 @@ class NetworkScreenTest {
             verify(menu).requestGhost(3, item(), SESSION, 6);
             assertFalse(emi.dropStack(screen, ingredient, 173, 90));
             assertFalse(emi.dropStack(screen, ingredient, 120, 99));
-            screen.chooseGhost(3, List.of(item(), new NetworkPortResource.Item(new ItemStack(Items.APPLE))), SESSION, 6);
+            screen.chooseGhost(3, List.of(item(), new NetworkHatchResource.Item(new ItemStack(Items.APPLE))), SESSION, 6);
             assertTrue(screen.hasGhostPicker());
             assertEquals(3, screen.uiExclusionAreas().size());
             assertTrue(jei.getTargetsTyped(screen, typed, false).isEmpty());
@@ -568,18 +568,18 @@ class NetworkScreenTest {
     }
 
     @Test
-    void templateRejectionRestoresTheWholePortIncludingDragTargets() throws Exception {
-        var screen = port(PortKind.ITEM_INPUT);
+    void templateRejectionRestoresTheWholeHatchIncludingDragTargets() throws Exception {
+        var screen = hatch(HatchKind.ITEM_INPUT);
         var menu = screen.getMenu();
         var held = new ItemStack(Items.APPLE, 8);
         inventory.setItem(9, held);
         status(screen, 1, true, true, 6);
-        for (var invalid : List.of("{", PORT.replace("network.clear_2", "network.clear_9"), PORT.replace("network.mark_6", "pattern.return_all"),
-                PORT.replace("\"y\":62", "\"y\":92"), PORT.replace("\"y\":206", "\"y\":151"), PORT.replace("\"floating\":true", "\"floating\":false"))) {
-            LOADER.reload(Map.of(BLOCK, PORT));
+        for (var invalid : List.of("{", HATCH.replace("network.clear_2", "network.clear_9"), HATCH.replace("network.mark_6", "pattern.return_all"),
+                HATCH.replace("\"y\":62", "\"y\":92"), HATCH.replace("\"y\":206", "\"y\":151"), HATCH.replace("\"floating\":true", "\"floating\":false"))) {
+            LOADER.reload(Map.of(BLOCK, HATCH));
             assertEquals(2, screen.ghostSlotAt(157, 90));
             assertTrue(screen.mouseClicked(158, 91, 1));
-            LOADER.reload(Map.of(BLOCK, invalid, NetworkPortMenu.DEFAULT_TEMPLATE, PORT));
+            LOADER.reload(Map.of(BLOCK, invalid, NetworkHatchMenu.DEFAULT_TEMPLATE, HATCH));
             assertTrue(screen.mouseReleased(158, 91, 1));
             assertEquals(176, screen.getXSize());
             assertEquals(207, screen.getYSize());
@@ -629,11 +629,11 @@ class NetworkScreenTest {
             client.when(Minecraft::getInstance).thenReturn(mock(Minecraft.class));
             new MachineEmiPlugin().register(emi);
         }
-        ArgumentCaptor<IGuiContainerHandler<NetworkPortScreen>> handler = ArgumentCaptor.captor();
-        ArgumentCaptor<EmiExclusionArea<NetworkPortScreen>> exclusion = ArgumentCaptor.captor();
-        verify(jei).addGuiContainerHandler(eq(NetworkPortScreen.class), handler.capture());
-        verify(emi).addExclusionArea(eq(NetworkPortScreen.class), exclusion.capture());
-        var screen = port(PortKind.ITEM_INPUT);
+        ArgumentCaptor<IGuiContainerHandler<NetworkHatchScreen>> handler = ArgumentCaptor.captor();
+        ArgumentCaptor<EmiExclusionArea<NetworkHatchScreen>> exclusion = ArgumentCaptor.captor();
+        verify(jei).addGuiContainerHandler(eq(NetworkHatchScreen.class), handler.capture());
+        verify(emi).addExclusionArea(eq(NetworkHatchScreen.class), exclusion.capture());
+        var screen = hatch(HatchKind.ITEM_INPUT);
         var menu = screen.getMenu();
         var stack = new ItemStack(Items.APPLE);
         inventory.setItem(0, stack);
@@ -701,15 +701,15 @@ class NetworkScreenTest {
             client.when(Minecraft::getInstance).thenReturn(mock(Minecraft.class));
             new MachineEmiPlugin().register(emi);
         }
-        ArgumentCaptor<IGuiContainerHandler<NetworkPortScreen>> handler = ArgumentCaptor.captor();
-        ArgumentCaptor<EmiExclusionArea<NetworkPortScreen>> exclusion = ArgumentCaptor.captor();
-        verify(jei).addGuiContainerHandler(eq(NetworkPortScreen.class), handler.capture());
-        verify(emi).addExclusionArea(eq(NetworkPortScreen.class), exclusion.capture());
-        var screen = port(PortKind.ITEM_INPUT);
+        ArgumentCaptor<IGuiContainerHandler<NetworkHatchScreen>> handler = ArgumentCaptor.captor();
+        ArgumentCaptor<EmiExclusionArea<NetworkHatchScreen>> exclusion = ArgumentCaptor.captor();
+        verify(jei).addGuiContainerHandler(eq(NetworkHatchScreen.class), handler.capture());
+        verify(emi).addExclusionArea(eq(NetworkHatchScreen.class), exclusion.capture());
+        var screen = hatch(HatchKind.ITEM_INPUT);
         var menu = screen.getMenu();
         int originalY = menu.slots.getLast().y;
         var draws = new AtomicInteger();
-        try (var registration = MachineGuiExtensions.register(NetworkPortMenu.DEFAULT_TEMPLATE, gui -> {
+        try (var registration = MachineGuiExtensions.register(NetworkHatchMenu.DEFAULT_TEMPLATE, gui -> {
             gui.window(260, 246).region("player.inventory", new GuiRect(20, 140, 162, 54))
                     .region("player.hotbar", new GuiRect(28, 206, 162, 18));
             gui.at(GuiLayer.FOREGROUND, new GuiRect(-40, 5, 38, 12)).floating().button("Clear", "network.clear_2");
@@ -724,10 +724,10 @@ class NetworkScreenTest {
             assertEquals(1, draws.get());
             assertEquals(207, menu.slots.getLast().y);
             click(screen, -35, 9, 0);
-            verify(menu, never()).request(NetworkPortPayloads.Operation.CLEAR, 2, 0);
+            verify(menu, never()).request(NetworkHatchPayloads.Operation.CLEAR, 2, 0);
             status(screen, 2, true, true, 6);
             click(screen, -35, 9, 0);
-            verify(menu).request(NetworkPortPayloads.Operation.CLEAR, 2, 0);
+            verify(menu).request(NetworkHatchPayloads.Operation.CLEAR, 2, 0);
             LOADER.reload(Map.of(BLOCK, "{\"window\":{\"width\":280,\"height\":250}}"));
             var actual = new ArrayList<Bounds>();
             exclusion.getValue().addExclusionArea(screen, actual::add);
@@ -754,7 +754,7 @@ class NetworkScreenTest {
             client.when(Minecraft::getInstance).thenReturn(mock(Minecraft.class));
             new MachineEmiPlugin().register(emi);
         }
-        overlays(jei, emi, NetworkPortScreen.class, port(PortKind.ITEM_INPUT));
+        overlays(jei, emi, NetworkHatchScreen.class, hatch(HatchKind.ITEM_INPUT));
         overlays(jei, emi, PatternProviderScreen.class, provider());
     }
 
@@ -780,7 +780,7 @@ class NetworkScreenTest {
             if (custom) {
                 expected.add(new Bounds(24, 45, 34, 12));
             }
-            if (screen instanceof NetworkPortScreen) {
+            if (screen instanceof NetworkHatchScreen) {
                 expected.add(custom ? new Bounds(340, 34, 40, 20) : new Bounds(288, 50, 40, 20));
             }
             var actual = new ArrayList<Bounds>();
@@ -789,7 +789,7 @@ class NetworkScreenTest {
             assertEquals(expected, handler.getValue().getGuiExtraAreas(screen).stream().map(NetworkScreenTest::bounds).toList());
             assertSame(menu, screen.getMenu());
             assertSame(player, menu.getSlot(menu.slots.size() - 9).getItem());
-            assertEquals(custom ? (screen instanceof NetworkPortScreen ? 214 : 216) : originalY, menu.slots.getLast().y);
+            assertEquals(custom ? (screen instanceof NetworkHatchScreen ? 214 : 216) : originalY, menu.slots.getLast().y);
         }
         screen.removed();
         assertTrue(screen.uiExclusionAreas().isEmpty());
@@ -797,9 +797,9 @@ class NetworkScreenTest {
 
     @Test
     void emiRebuildDuringHighlightCancelsTheOldDragBeforeUsingItsCandidates() throws Exception {
-        var screen = port(PortKind.ITEM_INPUT);
+        var screen = hatch(HatchKind.ITEM_INPUT);
         status(screen, 1, true, true, 6);
-        var emi = NetworkPortEmiDragDropHandler.INSTANCE;
+        var emi = NetworkHatchEmiDragDropHandler.INSTANCE;
         var ingredient = mock(EmiIngredient.class);
         try (var client = mockStatic(Minecraft.class, CALLS_REAL_METHODS)) {
             client.when(Minecraft::getInstance).thenReturn(minecraft);
@@ -809,7 +809,7 @@ class NetworkScreenTest {
             try {
                 NeoForge.EVENT_BUS.start();
                 NeoForge.EVENT_BUS.post(new InputEvent.MouseButton.Pre(0, GLFW.GLFW_PRESS, 0));
-                LOADER.reload(Map.of(BLOCK, PORT));
+                LOADER.reload(Map.of(BLOCK, HATCH));
                 emi.render(screen, ingredient, graphics, 175, 90, 0);
                 assertEquals(260, screen.getXSize());
                 assertTrue(emi.dropStack(screen, ingredient, 175, 90));
@@ -837,9 +837,9 @@ class NetworkScreenTest {
 
     @Test
     void multirowGhostCellsRetainIndicesWithoutAcceptingUnusedCells() throws Exception {
-        var grid = PORT.replace("\"x\":50,\"y\":62,\"width\":162,\"height\":18", "\"x\":180,\"y\":80,\"width\":72,\"height\":54,\"columns\":4");
+        var grid = HATCH.replace("\"x\":50,\"y\":62,\"width\":162,\"height\":18", "\"x\":180,\"y\":80,\"width\":72,\"height\":54,\"columns\":4");
         LOADER.reload(Map.of(BLOCK, grid));
-        var screen = port(PortKind.ITEM_INPUT);
+        var screen = hatch(HatchKind.ITEM_INPUT);
         status(screen, 1, true, true, 6);
         assertEquals(new Bounds(251, 144, 16, 16), bounds(screen.ghostArea(8)));
         assertEquals(8, screen.ghostSlotAt(251, 144));

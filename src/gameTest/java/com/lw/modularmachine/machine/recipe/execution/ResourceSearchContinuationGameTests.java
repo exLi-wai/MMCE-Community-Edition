@@ -1,9 +1,9 @@
 package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.recipe.RegisterMachineRecipesEvent;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.blockentity.mmcece.MachineHatchBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
-import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.HatchKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
 import com.lw.modularmachine.machine.recipe.RecipeTestDefinitions;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
@@ -35,7 +35,7 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
-import static com.lw.modularmachine.gametest.PortStorageFixtures.setFluid;
+import static com.lw.modularmachine.gametest.HatchStorageFixtures.setFluid;
 
 /**
  * Real search continuation keeps resource planning separate from fresh payment.
@@ -352,27 +352,27 @@ public final class ResourceSearchContinuationGameTests {
         });
     }
 
-    private static MachinePortBlockEntity port(GameTestHelper helper, RecipeExecutionTicket ticket, PortKind kind) {
-        var snapshot = ticket.ports().stream().filter(value -> value.kind() == kind).findFirst().orElseThrow();
-        return (MachinePortBlockEntity) helper.getLevel().getBlockEntity(snapshot.position());
+    private static MachineHatchBlockEntity hatch(GameTestHelper helper, RecipeExecutionTicket ticket, HatchKind kind) {
+        var snapshot = ticket.hatches().stream().filter(value -> value.kind() == kind).findFirst().orElseThrow();
+        return (MachineHatchBlockEntity) helper.getLevel().getBlockEntity(snapshot.position());
     }
 
     private static final class Scenario {
 
         private final GameTestHelper helper;
         private final MachineControllerBlockEntity owner;
-        private final MachinePortBlockEntity input;
-        private final MachinePortBlockEntity output;
-        private final MachinePortBlockEntity fluidInput;
-        private final MachinePortBlockEntity fluidOutput;
+        private final MachineHatchBlockEntity input;
+        private final MachineHatchBlockEntity output;
+        private final MachineHatchBlockEntity fluidInput;
+        private final MachineHatchBlockEntity fluidOutput;
 
         private Scenario(GameTestHelper helper, RecipeExecutionTicket ticket) {
             this.helper = helper;
             owner = (MachineControllerBlockEntity) ticket.owner();
-            input = port(helper, ticket, PortKind.ITEM_INPUT);
-            output = port(helper, ticket, PortKind.ITEM_OUTPUT);
-            fluidInput = port(helper, ticket, PortKind.FLUID_INPUT);
-            fluidOutput = port(helper, ticket, PortKind.FLUID_OUTPUT);
+            input = hatch(helper, ticket, HatchKind.ITEM_INPUT);
+            output = hatch(helper, ticket, HatchKind.ITEM_OUTPUT);
+            fluidInput = hatch(helper, ticket, HatchKind.FLUID_INPUT);
+            fluidOutput = hatch(helper, ticket, HatchKind.FLUID_OUTPUT);
         }
 
         private RecipeSearch begin(ResourceLocation... recipes) {
@@ -449,7 +449,7 @@ public final class ResourceSearchContinuationGameTests {
             return count(output, item);
         }
 
-        private int count(MachinePortBlockEntity bus, Item item) {
+        private int count(MachineHatchBlockEntity bus, Item item) {
             int count = 0;
             for (int slot = 0; slot < bus.resources().inventory().getSlots(); slot++) {
                 var stack = bus.resources().inventory().getStackInSlot(slot);

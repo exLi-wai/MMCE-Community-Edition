@@ -75,16 +75,16 @@ class ChemicalRecipeStateTest {
         var source = FrozenRecipeRunTest.valid();
         source.put("definition", declaration());
         source.putInt("input_group", 7);
-        var ports = new ListTag();
-        ports.add(port("feed", "CHEMICAL_INPUT", "feed", 7));
-        ports.add(port("product", "CHEMICAL_OUTPUT", "product", InputGroup.SHARED));
-        source.put("ports", ports);
+        var hatches = new ListTag();
+        hatches.add(hatch("feed", "CHEMICAL_INPUT", "feed", 7));
+        hatches.add(hatch("product", "CHEMICAL_OUTPUT", "product", InputGroup.SHARED));
+        source.put("ports", hatches);
 
         return source;
     }
 
     @Test
-    void paidChemicalRunSurvivesFailureProgressAndPendingRecoveryWithoutItemPorts() {
+    void paidChemicalRunSurvivesFailureProgressAndPendingRecoveryWithoutItemHatches() {
         var source = paidChemicalRun();
         var run = FrozenRecipeRun.read(source);
         source.getCompound("definition").getCompound("chemicals").getList("per_tick", Tag.TAG_COMPOUND).getCompound(0)
@@ -106,21 +106,21 @@ class ChemicalRecipeStateTest {
         assertTrue(recovered.definition().getList("outputs", Tag.TAG_COMPOUND).isEmpty());
 
         var changedGroup = recovered.save();
-        var recoveredPorts = changedGroup.getList("ports", Tag.TAG_COMPOUND);
-        recoveredPorts.add(port("other", "CHEMICAL_INPUT", "other", 7));
-        recoveredPorts.getCompound(0).putInt("input_group", 8);
+        var recoveredHatches = changedGroup.getList("ports", Tag.TAG_COMPOUND);
+        recoveredHatches.add(hatch("other", "CHEMICAL_INPUT", "other", 7));
+        recoveredHatches.getCompound(0).putInt("input_group", 8);
         assertThrows(IllegalArgumentException.class, () -> FrozenRecipeRun.read(changedGroup));
-        recoveredPorts.getCompound(0).putInt("input_group", InputGroup.SHARED);
+        recoveredHatches.getCompound(0).putInt("input_group", InputGroup.SHARED);
         assertEquals(7, FrozenRecipeRun.read(changedGroup).inputGroup());
     }
 
-    private static CompoundTag port(String id, String kind, String selector, int group) {
-        var port = new CompoundTag();
-        port.putString("id", id);
-        port.putString("kind", kind);
-        port.putString("selector", selector);
-        port.putInt("input_group", group);
+    private static CompoundTag hatch(String id, String kind, String selector, int group) {
+        var hatch = new CompoundTag();
+        hatch.putString("id", id);
+        hatch.putString("kind", kind);
+        hatch.putString("selector", selector);
+        hatch.putInt("input_group", group);
 
-        return port;
+        return hatch;
     }
 }

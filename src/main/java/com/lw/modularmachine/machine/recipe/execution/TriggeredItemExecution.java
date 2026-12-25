@@ -23,7 +23,7 @@ import java.util.Map;
  */
 public final class TriggeredItemExecution {
 
-    record Debit(RecipePortSnapshot port, int slot, long amount) {}
+    record Debit(RecipeHatchSnapshot hatch, int slot, long amount) {}
 
     private TriggeredItemExecution() {}
 
@@ -48,8 +48,8 @@ public final class TriggeredItemExecution {
         var changes = inputChanges(debits);
         if (outputs != null) {
             for (var replacement : outputs.prepare(ticket).values()) {
-                var port = replacement.port();
-                if (changes.putIfAbsent(port.physicalIdentity(), new Change(port, replacement.items())) != null) {
+                var hatch = replacement.hatch();
+                if (changes.putIfAbsent(hatch.physicalIdentity(), new Change(hatch, replacement.items())) != null) {
                     throw new IllegalStateException("Triggered input and output share physical item storage");
                 }
             }
@@ -60,12 +60,12 @@ public final class TriggeredItemExecution {
     private static Map<Object, Change> inputChanges(List<Debit> debits) {
         var changes = new LinkedHashMap<Object, Change>();
         for (var debit : debits) {
-            if (debit.port().patternInput()) {
+            if (debit.hatch().patternInput()) {
                 continue;
             }
             var change = changes.computeIfAbsent(
-                    debit.port().physicalIdentity(),
-                    ignored -> new Change(debit.port(), debit.port().copyItemContents()));
+                    debit.hatch().physicalIdentity(),
+                    ignored -> new Change(debit.hatch(), debit.hatch().copyItemContents()));
             var before = change.items().get(debit.slot());
             change.items().set(debit.slot(), before.copyWithCount(Math.toIntExact(before.getCount() - debit.amount())));
         }
@@ -73,9 +73,9 @@ public final class TriggeredItemExecution {
         return changes;
     }
 
-    private record Change(RecipePortSnapshot port, NonNullList<ItemStack> items) {}
+    private record Change(RecipeHatchSnapshot hatch, NonNullList<ItemStack> items) {}
 
-    private static final class Batch implements PreparedRecipeResource.PortBatch {
+    private static final class Batch implements PreparedRecipeResource.HatchBatch {
 
         private final RecipeExecutionTicket output;
         private final List<RecipeExecutionTicket> proofs;
@@ -99,25 +99,25 @@ public final class TriggeredItemExecution {
         @Override
         public void addPatterns(PatternInputTransaction patterns) {
             for (var debit : debits) {
-                if (debit.port().patternInput()) {
-                    patterns.consumeItem(debit.port(), debit.slot(), debit.amount());
+                if (debit.hatch().patternInput()) {
+                    patterns.consumeItem(debit.hatch(), debit.slot(), debit.amount());
                 }
             }
         }
 
         @Override
-        public void reservePorts() {
+        public void reserveHatches() {
             var phase = transaction.phase();
             for (var change : changes) {
                 var lease = phase.enlist(
-                        change.port().resources().items().acquire(change.port().revision()),
+                        change.hatch().resources().items().acquire(change.hatch().revision()),
                         ResourceStartLeases.ItemStartLease::resolve);
                 leases.add(lease);
             }
         }
 
         @Override
-        public void writePorts() {
+        public void writeHatches() {
             for (int index = 0; index < changes.size(); index++) {
                 leases.get(index).replacePrepared(changes.get(index).items());
             }

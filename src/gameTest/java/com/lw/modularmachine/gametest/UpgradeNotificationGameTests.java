@@ -93,10 +93,10 @@ public final class UpgradeNotificationGameTests {
                     var factory = UpgradeBusGameTests.buildUpgradeFactory(helper, origin, MACHINE);
                     helper.getLevel().setBlockAndUpdate(
                             origin.offset(-1, 0, 1),
-                            MachineRegistries.PORTS.get("item_input_bus_normal").get().defaultBlockState());
+                            MachineRegistries.HATCHES.get("item_input_bus_normal").get().defaultBlockState());
                     helper.getLevel().setBlockAndUpdate(
                             origin.offset(1, 0, 1),
-                            MachineRegistries.PORTS.get("item_output_bus_normal").get().defaultBlockState());
+                            MachineRegistries.HATCHES.get("item_output_bus_normal").get().defaultBlockState());
                     var bus = UpgradeBusGameTests.placeBus(helper, origin.south(), "normal");
                     source.set(bus);
                     bus.inventory().setStackInSlot(0, new ItemStack(Items.PAPER, 4));
