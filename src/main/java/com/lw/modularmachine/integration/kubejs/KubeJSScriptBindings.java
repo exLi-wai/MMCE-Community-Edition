@@ -1,6 +1,7 @@
 package com.lw.modularmachine.integration.kubejs;
 
 import com.lw.modularmachine.api.client.controller.ControllerClientEvents;
+import com.lw.modularmachine.api.client.controller.ControllerUi;
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.controller.ControllerOwnership;
 import com.lw.modularmachine.api.controller.ControllerOwnershipApi;
@@ -139,6 +140,7 @@ final class KubeJSScriptBindings {
         filter.allow(ControllerClientEvents.Context.class);
         filter.allow(ControllerClientEvents.GuiListener.class);
         filter.allow(ControllerClientEvents.GuiEvent.class);
+        filter.allow(ControllerUi.class);
         filter.allow(ControllerClientEvents.ModelListener.class);
         filter.allow(ControllerClientEvents.ModelEvent.class);
         filter.allow(ControllerClientEvents.AnimationListener.class);

@@ -296,21 +296,7 @@ public final class MachineVisibilityClient {
     }
 
     public static void initializeModels() {
-        var ids = new HashSet<ResourceLocation>();
-        ids.add(MachineRegistries.CONTROLLER.getId());
-        ids.add(MachineRegistries.FACTORY_CONTROLLER.getId());
-        MachineRegistries.DEDICATED_CONTROLLERS.values().forEach(holder -> ids.add(holder.getId()));
-        MachineRegistries.DEDICATED_FACTORIES.values().forEach(holder -> ids.add(holder.getId()));
-        ids.addAll(MachineRegistries.CASING_MODELS.values());
-        MachineRegistries.PORTS.values().forEach(holder -> ids.add(holder.getId()));
-        MachineRegistries.NETWORK_PORTS.values().forEach(holder -> ids.add(holder.getId()));
-        if (MachineRegistries.ME_PATTERN_PROVIDER != null) {
-            ids.add(MachineRegistries.ME_PATTERN_PROVIDER.getId());
-            ids.add(MachineRegistries.ME_PATTERN_MIRROR.getId());
-        }
-        MachineRegistries.PARALLEL_CONTROLLERS.values().forEach(holder -> ids.add(holder.getId()));
-        MachineRegistries.UPGRADE_BUSES.values().forEach(holder -> ids.add(holder.getId()));
-        componentModels = Set.copyOf(ids);
+        componentModels = MachineRegistries.BLOCK_CATALOG.visibilityModels();
     }
 
     public static void wrapModels(ModelEvent.ModifyBakingResult event) {

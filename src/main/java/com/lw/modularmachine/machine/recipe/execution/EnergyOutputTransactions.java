@@ -46,11 +46,16 @@ final class EnergyOutputTransactions {
             return status == Status.READY && (ticket == null || RecipeCommitGuard.validate(ticket)) && (inputs == null || inputs == ticket || RecipeCommitGuard.validate(inputs));
         }
 
-        void acquire() {
+        void reserve() {
             for (var credit : credits) {
-                var lease = credit.port().identity().resources().energyStorage().acquire(credit.port().revision());
+                var lease = credit.port().resources().energyStorage().acquire(credit.port().revision());
                 leases.add(outputs.enlist(lease, ResourceStartLeases.EnergyStartLease::resolve));
-                if (!lease.insertExact(credit.amount())) {
+            }
+        }
+
+        void apply() {
+            for (int index = 0; index < credits.size(); index++) {
+                if (!leases.get(index).insertExact(credits.get(index).amount())) {
                     throw new IllegalStateException("Energy output capacity or throughput changed before commit");
                 }
             }

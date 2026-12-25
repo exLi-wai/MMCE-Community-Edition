@@ -457,9 +457,12 @@ public final class FactoryOutputEngine {
             } catch (RuntimeException unavailable) {
                 return Result.STALE;
             }
-            patternRelease.acquire();
+            patternRelease.reserve();
+            writes.reserve(checked.orElseThrow(), replacements, additions);
+            additionalResources.reservePorts();
             runtime.acquireInto(upgradeLeases);
-            additionalResources.acquire();
+            patternRelease.apply();
+            additionalResources.writePorts();
             if (!writes.apply(checked.orElseThrow(), replacements, additions)) {
                 return Result.STALE;
             }

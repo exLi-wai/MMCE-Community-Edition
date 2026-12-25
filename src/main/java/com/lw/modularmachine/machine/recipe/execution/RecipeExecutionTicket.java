@@ -6,7 +6,8 @@ import com.lw.modularmachine.block.PortBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
+import com.lw.modularmachine.machine.component.StorageComponent;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity;
 import com.lw.modularmachine.machine.recipe.execution.RecipeResourceCapture.CaptureMode;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
@@ -37,6 +38,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.function.Predicate;
 
 /**
@@ -68,9 +70,8 @@ public final class RecipeExecutionTicket {
         private final EnumMap<CaptureMode, RecipeExecutionTicket> tickets = new EnumMap<>(CaptureMode.class);
         private final Map<Set<RequiredPort>, RecipeExecutionTicket> outputTickets = new HashMap<>();
 
-        private record SlotImages(ResourcePortHost port, ItemStack[] images) {}
-
-        private final Map<BlockPos, SlotImages> itemPorts = new HashMap<>();
+        // A storage instance belongs to exactly one host and channel. Retired hosts must be collectible.
+        private final Map<StorageComponent, ItemStack[]> itemPorts = new WeakHashMap<>();
         private StructureService.Registration itemRegistration;
         private long itemRevision;
         private long tick = Long.MIN_VALUE;
@@ -115,20 +116,19 @@ public final class RecipeExecutionTicket {
             return ticket != null && ticket.proof.registration == registration && ticket.proof.structureRevision == registration.verifier.revision() ? ticket : null;
         }
 
-        ItemStack[] itemImages(StructureService.Registration registration, ResourcePortHost port) {
+        ItemStack[] itemImages(StructureService.Registration registration, ResourcePortComponent port) {
             if (itemRegistration != registration || itemRevision != registration.verifier.revision()) {
                 itemPorts.clear();
                 itemRegistration = registration;
                 itemRevision = registration.verifier.revision();
             }
-            int size = port.resources().inventory().getSlots();
-            var pos = port.getBlockPos();
-            var previous = itemPorts.get(pos);
-            if (previous == null || previous.port() != port || previous.images().length != size) {
-                previous = new SlotImages(port, new ItemStack[size]);
-                itemPorts.put(pos, previous);
+            int size = port.inventory().getSlots();
+            var previous = itemPorts.get(port.storage());
+            if (previous == null || previous.length != size) {
+                previous = new ItemStack[size];
+                itemPorts.put(port.storage(), previous);
             }
-            return previous.images();
+            return previous;
         }
 
         public void clear() {
@@ -751,7 +751,7 @@ public final class RecipeExecutionTicket {
                 return;
             }
             int index = fallback.next();
-            if (view.roles.part(index).rule().port() == null) {
+            if (view.roles.channels(index).isEmpty()) {
                 return;
             }
             view.addMatchingPosition(positions, index, blocks);
@@ -804,7 +804,7 @@ public final class RecipeExecutionTicket {
         }
         if (blocks.stream().anyMatch(PortBlock.class::isInstance)) {
             for (int index : proof.registration.pattern.recipePartIndices()) {
-                if (proof.roles.part(index).rule().port() != null) {
+                if (!proof.roles.channels(index).isEmpty()) {
                     view.addMatchingPosition(positions, index, blocks);
                 }
             }

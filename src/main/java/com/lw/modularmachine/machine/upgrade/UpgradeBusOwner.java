@@ -39,6 +39,10 @@ public interface UpgradeBusOwner extends StructureService.StructureSubject {
 
     List<UpgradeBusBlockEntity> upgradeCallbackBuses();
 
+    default List<UpgradeBusBlockEntity> upgradeLifecycleBuses() {
+        return upgradeCallbackBuses();
+    }
+
     UpgradeStartState upgradeStartState(String threadId);
 
     boolean upgradeRunIdle(String threadId);

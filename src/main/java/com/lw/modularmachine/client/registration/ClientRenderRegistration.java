@@ -5,6 +5,7 @@ import com.lw.modularmachine.client.controller.ControllerClientPublisher;
 import com.lw.modularmachine.client.controller.ControllerGeoRenderer;
 import com.lw.modularmachine.client.preview.render.CachedPreviewRenderer;
 import com.lw.modularmachine.client.preview.render.WorldProjection;
+import com.lw.modularmachine.client.ui.template.UiTemplateLoader;
 import com.lw.modularmachine.integration.athena.AthenaConnectedTextures;
 import com.lw.modularmachine.util.Mods;
 
@@ -29,6 +30,7 @@ public final class ClientRenderRegistration {
             MachineVisibilityClient.invalidateMeshes();
             ControllerClientPublisher.invalidate();
         });
+        event.registerReloadListener(UiTemplateLoader.INSTANCE);
     }
 
     public static void onClientSetup(FMLClientSetupEvent event) {

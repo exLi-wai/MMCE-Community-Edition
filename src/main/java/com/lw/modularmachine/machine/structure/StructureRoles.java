@@ -1,6 +1,8 @@
 package com.lw.modularmachine.machine.structure;
 
+import com.lw.modularmachine.machine.component.PortChannelSpec;
 import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.structure.definition.LogicalPortIds;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 
 import net.minecraft.core.BlockPos;
@@ -21,6 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /**
  * Immutable role changes from a detached match. Never retain chunks, entities
@@ -29,6 +32,15 @@ import java.util.function.Predicate;
 public final class StructureRoles {
 
     private static final int PAGE_SIZE = 256;
+
+    public record ChannelBinding(
+                                 int partIndex,
+                                 BlockPos position,
+                                 String partId,
+                                 String logicalId,
+                                 String channelId,
+                                 PortKind kind,
+                                 String selector) {}
 
     private record Match(Block block, MachineDefinition.Part part) {}
 
@@ -46,7 +58,7 @@ public final class StructureRoles {
         bindings = pattern.componentSelectorBindings();
         var energy = new IntArrayList();
         for (int index : pattern.recipePartIndices()) {
-            if (Update.isEnergy(part(index).rule().port())) {
+            if (hasEnergy(part(index))) {
                 energy.add(index);
             }
         }
@@ -115,16 +127,16 @@ public final class StructureRoles {
             }
             put(index, new Match(block, next));
             updateSelectors(index, base, old, next);
-            var from = old.rule().port();
-            var to = next.rule().port();
-            if (from != to && (isEnergy(from) || isEnergy(to))) {
+            boolean from = hasEnergy(old);
+            boolean to = hasEnergy(next);
+            if (from || to) {
                 energyChanged = true;
                 // Direction changes affect fixed transfers, but keep the same recipe index.
-                if (isEnergy(from) != isEnergy(to)) {
+                if (from != to) {
                     if (energy == null) {
                         energy = new IntAVLTreeSet(energyParts);
                     }
-                    if (isEnergy(to)) {
+                    if (to) {
                         energy.add(index);
                     } else {
                         energy.remove(index);
@@ -168,12 +180,8 @@ public final class StructureRoles {
             }
         }
 
-        private static boolean isEnergy(PortKind kind) {
-            return kind == PortKind.ENERGY_INPUT || kind == PortKind.ENERGY_OUTPUT;
-        }
-
         private static String binding(MachineDefinition.Part part) {
-            return part.rule().port() == null ? part.selector() : "";
+            return part.rule().port() == null && part.resolvedPort() == null ? part.selector() : "";
         }
     }
 
@@ -185,6 +193,39 @@ public final class StructureRoles {
     public MachineDefinition.Part part(int index) {
         var matched = match(index);
         return matched == null ? pattern.definition.parts().get(index) : matched.part();
+    }
+
+    /** Ordered physical positions, then declaration order within the matched block. */
+    public Stream<ChannelBinding> channels() {
+        return pattern.recipePartIndices().stream().flatMap(index -> channels(index).stream());
+    }
+
+    /** Derive immutable bindings from the same paged proof as part(), without rescanning unchanged positions. */
+    public List<ChannelBinding> channels(int index) {
+        var part = part(index);
+        var definition = part.resolvedPort();
+        if (definition != null) {
+            return definition.channels().stream().map(channel -> new ChannelBinding(
+                    index,
+                    pattern.position(index),
+                    part.id(),
+                    LogicalPortIds.of(part.id(), definition, channel.id()),
+                    channel.id(),
+                    channel.spec().kind(),
+                    part.selector())).toList();
+        }
+        if (part.rule().port() == null) {
+            return List.of();
+        }
+        // Typed aliases are always native single ports and need no captured block.
+        return List.of(new ChannelBinding(
+                index,
+                pattern.position(index),
+                part.id(),
+                LogicalPortIds.single(part.id()),
+                PortChannelSpec.SINGLE_CHANNEL_ID,
+                part.rule().port(),
+                part.selector()));
     }
 
     private Block resolvedBlock(int index) {
@@ -242,17 +283,29 @@ public final class StructureRoles {
         return energyParts;
     }
 
+    private static boolean hasEnergy(MachineDefinition.Part part) {
+        if (part.resolvedPort() != null) {
+            return part.acceptsPort(PortKind.ENERGY_INPUT) || part.acceptsPort(PortKind.ENERGY_OUTPUT);
+        }
+        var kind = part.rule().port();
+
+        return kind == PortKind.ENERGY_INPUT || kind == PortKind.ENERGY_OUTPUT;
+    }
+
     private BlockPos energyPort(PortKind kind) {
         if (pattern.definition.energyPerTick() == 0) {
             return null;
         }
         BlockPos result = null;
         for (int index : energyParts) {
-            if (part(index).rule().port() == kind) {
+            for (var channel : channels(index)) {
+                if (channel.kind() != kind) {
+                    continue;
+                }
                 if (result != null) {
                     return null;
                 }
-                result = pattern.position(index);
+                result = channel.position();
             }
         }
         return result;

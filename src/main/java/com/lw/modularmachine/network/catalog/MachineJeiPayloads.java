@@ -3,6 +3,7 @@ package com.lw.modularmachine.network.catalog;
 import com.lw.modularmachine.ModularMachine;
 import com.lw.modularmachine.api.DefinitionNames;
 import com.lw.modularmachine.api.client.preview.PreviewBlockData;
+import com.lw.modularmachine.machine.component.PortBlockVariants;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 import com.lw.modularmachine.machine.structure.definition.StructureModifierDefinition;
@@ -38,7 +39,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.stream.Stream;
 
 /**
  * Bounded, display-only structure snapshots; never exposes live worlds or
@@ -387,11 +387,7 @@ public final class MachineJeiPayloads {
 
     private static List<BlockState> states(MachineDefinition.Rule rule) {
         if (rule.port() != null) {
-            return Stream
-                    .concat(
-                            MachineRegistries.PORTS.values().stream().map(holder -> holder.get()),
-                            MachineRegistries.NETWORK_PORTS.values().stream().map(holder -> holder.get()))
-                    .filter(block -> block.kind() == rule.port()).map(Block::defaultBlockState).toList();
+            return PortBlockVariants.forKind(rule.port()).blocks().map(Block::defaultBlockState).toList();
         }
         return rule.alternatives().stream()
                 .map(alternative -> BlockStateValues.apply(alternative.block().defaultBlockState(), alternative.properties()))

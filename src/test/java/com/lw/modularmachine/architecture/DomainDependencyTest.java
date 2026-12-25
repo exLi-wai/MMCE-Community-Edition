@@ -33,13 +33,8 @@ final class DomainDependencyTest {
 
     @Test
     void sharedUpgradesMustNotDependOnFactoryImplementation() {
-        // Baseline debt: UpgradeLifecyclePublisher.notificationBuses reads
-        // factory.upgrades().sources() via var.
-        // Freeze this single exception so no new machine.upgrade -> machine.factory
-        // dependency is introduced.
-        noClasses().that().resideInAPackage("com.lw.modularmachine.machine.upgrade..").and()
-                .doNotHaveFullyQualifiedName("com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher").should()
-                .dependOnClassesThat().resideInAPackage("com.lw.modularmachine.machine.factory..").allowEmptyShould(false)
+        noClasses().that().resideInAPackage("com.lw.modularmachine.machine.upgrade..").should().dependOnClassesThat()
+                .resideInAPackage("com.lw.modularmachine.machine.factory..").allowEmptyShould(false)
                 .check(ArchitectureClasses.mainClasses());
     }
 }

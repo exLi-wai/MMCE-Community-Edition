@@ -20,6 +20,7 @@ public final class PortConfigurationState {
     private long groupRevision;
     private int preferredInputGroup = 1;
     private int autoIoMask;
+    private long autoIoRevision;
 
     PortConfigurationState(ResourcePortComponent port, boolean network) {
         this.port = port;
@@ -33,6 +34,11 @@ public final class PortConfigurationState {
 
     public boolean canConfigureAutoIo() {
         return !network && port.kind().resource() != ResourceType.ENERGY;
+    }
+
+    /** Runtime-only version for face edits, independent of input group changes. */
+    public long autoIoRevision() {
+        return autoIoRevision;
     }
 
     public int autoIoMask() {
@@ -92,6 +98,7 @@ public final class PortConfigurationState {
         }
         if (facesChanged) {
             autoIoMask = faces;
+            autoIoRevision++;
         }
         if (groupChangedValue) {
             port.changed();
@@ -119,6 +126,7 @@ public final class PortConfigurationState {
                 .max(1, group);
         return () -> {
             autoIoMask = faces;
+            autoIoRevision++;
             inputGroup = group;
             preferredInputGroup = preferred;
             groupRevision++;

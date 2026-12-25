@@ -7,6 +7,10 @@ import com.lw.modularmachine.api.recipe.ItemAmount;
 import com.lw.modularmachine.api.recipe.ItemInputMatcher;
 import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow.ArtworkRow;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow.ChemicalRow;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow.FluidRow;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow.ItemRow;
 import com.lw.modularmachine.client.resource.ChemicalDisplay;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
@@ -62,34 +66,36 @@ public final class MachineRecipeDisplay {
         if (width > 0) {
             ICONS.draw(graphics, layout.arrowX, layout.arrowY, 72, 15, Math.min(22, width), 15);
         }
-        for (var part : layout.parts) {
-            int x = part.x();
-            int y = part.y();
-            switch (part.kind()) {
-                case ENERGY -> {
-                    ICONS.draw(graphics, x, y, 36, 0, 18, 54);
-                    ICONS.draw(graphics, x, y, 18, 0, 18, 54);
-                }
-                case ITEM -> {
+        for (var row : layout.rows) {
+            int x = row.part().x();
+            int y = row.part().y();
+            switch (row) {
+                case ItemRow item -> {
                     drawCell(graphics, x, y);
-                    if (!layout.alternativeItemSlot(part)) {
-                        var item = layout.item(part);
-                        drawItem(graphics, item.stack(), item.amount(), x + 1, y + 1);
+                    if (!item.hasAlternatives()) {
+                        drawItem(graphics, item.display(), item.amount().amount(), x + 1, y + 1);
                     }
                 }
-                case FLUID -> {
+                case FluidRow fluid -> {
                     drawCell(graphics, x, y);
-                    drawFluid(graphics, layout.fluid(part), x, y);
+                    drawFluid(graphics, fluid.display(), x, y);
                     ICONS.draw(graphics, x, y, 0, 0, 18, 18);
                 }
-                case CHEMICAL -> {
+                case ChemicalRow chemical -> {
                     drawCell(graphics, x, y);
-                    drawChemical(graphics, chemical(recipe, part), x + 1, y + 1);
+                    drawChemical(graphics, chemical.requirement(), x + 1, y + 1);
                     ICONS.draw(graphics, x, y, 0, 18, 18, 18);
                 }
-                default -> layout.resource(part).artwork().draw(graphics, x, y, tick);
+                case ArtworkRow artwork -> artwork.draw(graphics, tick);
             }
         }
+    }
+
+    static LegacyRecipeResources.Entry energy(String selector) {
+        return new LegacyRecipeResources.Entry((graphics, x, y, tick) -> {
+            ICONS.draw(graphics, x, y, 36, 0, 18, 54);
+            ICONS.draw(graphics, x, y, 18, 0, 18, 54);
+        }, () -> List.of(selector(selector)));
     }
 
     public static List<Component> text(MachineRecipe recipe) {
@@ -119,59 +125,39 @@ public final class MachineRecipeDisplay {
         return (recipe.energyPerTick() > 0 ? 2 : 0) + (recipe.energyOutputPerTick() > 0 ? 2 : 0);
     }
 
-    public static List<Component> tooltip(MachineRecipe recipe, MachineRecipeLayout layout, MachineRecipeLayout.Part part) {
-        return switch (part.kind()) {
-            case ITEM -> {
-                var group = layout.itemGroup(part);
-                if (group == null) {
-                    var lines = new ArrayList<>(itemTooltip(part.itemAmount(recipe), part.input()));
-                    if (layout.alternativeItemSlot(part) && layout.itemAlternatives(part).isEmpty()) {
-                        lines.add(Component.translatable("jei.mmcece.machine_item.no_matching_items"));
-                    }
-                    if (part.input() && part.itemAmount(recipe).matcher().isPresent()) {
-                        boolean callback = recipe.scriptOptions().itemCallbacks().stream()
-                                .anyMatch(binding -> binding.row() == part.index() && binding.io() == RecipeModifier.Io.INPUT);
-                        allocationTooltip(lines, part.itemAmount(recipe).allocation().effective(callback));
-                    }
-                    yield List.copyOf(lines);
-                }
-                var lines = new ArrayList<Component>();
-                groupDetails(lines, group, false);
-                if (layout.itemAlternatives(part).isEmpty()) {
-                    lines.add(Component.translatable("jei.mmcece.machine_item.no_matching_items"));
-                }
-                addChanceTooltip(lines, group.chance(), true);
-                yield List.copyOf(lines);
-            }
-            case FLUID -> fluidTooltip(recipe, layout.fluid(part), part.input(), part.index());
-            case CHEMICAL -> chemicalTooltip(recipe, part);
-            case ENERGY -> List.of(selector(part.input() ? recipe.selectors().energyInput() : recipe.selectors().energyOutput()));
-            default -> layout.resource(part).tooltip().get();
+    public static List<Component> tooltip(MachineRecipe recipe, RecipeDisplayRow row) {
+        return switch (row) {
+            case ItemRow item -> itemTooltip(recipe, item);
+            case FluidRow fluid -> fluidTooltip(recipe, fluid);
+            case ChemicalRow chemical -> chemicalTooltip(chemical.requirement(), chemical.part().input(), chemical.perTick());
+            case ArtworkRow artwork -> artwork.tooltip();
         };
     }
 
-    static int chemicalCount(MachineRecipe recipe, boolean input) {
-        var chemicals = recipe.chemicals();
-        return input ? chemicals.inputs().size() + chemicals.perTick().size() : chemicals.outputs().size() + chemicals
-                .perTickOutputs().size();
-    }
-
-    public static ChemicalRequirement chemical(MachineRecipe recipe, MachineRecipeLayout.Part part) {
-        var chemicals = recipe.chemicals();
-        var batch = part.input() ? chemicals.inputs() : chemicals.outputs();
-        if (part.index() < batch.size()) {
-            return batch.get(part.index());
+    private static List<Component> itemTooltip(MachineRecipe recipe, ItemRow item) {
+        var part = item.part();
+        var group = item.group();
+        if (group == null) {
+            var amount = item.amount();
+            var lines = new ArrayList<>(itemTooltip(amount, part.input()));
+            if (item.hasAlternatives() && item.choices().isEmpty()) {
+                lines.add(Component.translatable("jei.mmcece.machine_item.no_matching_items"));
+            }
+            if (part.input() && amount.matcher().isPresent()) {
+                boolean callback = recipe.scriptOptions().itemCallbacks().stream()
+                        .anyMatch(binding -> binding.row() == part.index() && binding.io() == RecipeModifier.Io.INPUT);
+                allocationTooltip(lines, amount.allocation().effective(callback));
+            }
+            return List.copyOf(lines);
         }
-        int index = part.index() - batch.size();
-        var tick = part.input() ? chemicals.perTick() : chemicals.perTickOutputs();
-        return index < tick.size() ? tick.get(index) : null;
-    }
+        var lines = new ArrayList<Component>();
+        groupDetails(lines, group, false);
+        if (item.choices().isEmpty()) {
+            lines.add(Component.translatable("jei.mmcece.machine_item.no_matching_items"));
+        }
+        addChanceTooltip(lines, group.chance(), true);
 
-    private static List<Component> chemicalTooltip(MachineRecipe recipe, MachineRecipeLayout.Part part) {
-        var row = chemical(recipe, part);
-        boolean perTick = part
-                .index() >= (part.input() ? recipe.chemicals().inputs().size() : recipe.chemicals().outputs().size());
-        return row == null ? List.of() : chemicalTooltip(row, part.input(), perTick);
+        return List.copyOf(lines);
     }
 
     private static void drawCell(GuiGraphics graphics, int x, int y) {
@@ -223,21 +209,11 @@ public final class MachineRecipeDisplay {
         return List.copyOf(result);
     }
 
-    static List<FluidStack> fluids(MachineRecipe recipe, boolean input) {
-        var result = new ArrayList<FluidStack>();
-        (input ? recipe.fluidPerTickInputs() : recipe.fluidPerTickOutputs()).forEach(row -> result.add(row.stack()));
-        result.addAll(input ? recipe.fluidInputs() : recipe.fluidOutputs());
-
-        return List.copyOf(result);
-    }
-
-    private static List<Component> fluidTooltip(MachineRecipe recipe, FluidStack fluid, boolean input, int index) {
-        var tickRows = input ? recipe.fluidPerTickInputs() : recipe.fluidPerTickOutputs();
-        boolean perTick = index < tickRows.size();
-        var row = perTick ? tickRows
-                .get(index) :
-                (input ? recipe.fluidInputRequirements() : recipe.fluidOutputRequirements())
-                        .get(index - tickRows.size());
+    private static List<Component> fluidTooltip(MachineRecipe recipe, FluidRow display) {
+        var row = display.requirement();
+        var fluid = display.display();
+        boolean input = display.part().input();
+        boolean perTick = display.perTick();
         String selector;
         if (perTick) {
             selector = input ? row.selector(recipe.selectors().fluidPerTick()) : row.selector();

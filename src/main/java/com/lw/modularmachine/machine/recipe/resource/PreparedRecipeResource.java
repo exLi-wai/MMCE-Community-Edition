@@ -30,6 +30,20 @@ public interface PreparedRecipeResource extends RecipeResourceParticipant {
 
     void acquire();
 
+    /** Native port batches can reserve together before the enclosing recipe stages any writes. */
+    interface PortBatch extends PreparedRecipeResource {
+
+        void reservePorts();
+
+        void writePorts();
+
+        @Override
+        default void acquire() {
+            reservePorts();
+            writePorts();
+        }
+    }
+
     default boolean current() {
         return true;
     }

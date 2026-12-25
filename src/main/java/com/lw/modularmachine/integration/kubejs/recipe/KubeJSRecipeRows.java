@@ -22,19 +22,47 @@ final class KubeJSRecipeRows {
 
     private KubeJSRecipeRows() {}
 
-    static final class ItemRow {
+    abstract static class ResourceRow {
 
         int triggerTime;
         boolean triggerRepeatable;
+        double chance = 1;
+        boolean ignoreOutputCheck;
+        String selector;
+
+        ResourceRow(String selector) {
+            this.selector = selector;
+        }
+
+        KubeJSRowEditSupport edits(boolean output, boolean perTick) {
+            var trigger = perTick ? null : new KubeJSRowEditSupport.TriggerEditable(
+                    triggerTime,
+                    this::setTriggerTime,
+                    repeatable -> triggerRepeatable = repeatable);
+            return KubeJSRowEditSupport.resource(
+                    value -> selector = value,
+                    value -> chance = value,
+                    trigger,
+                    output,
+                    ignored -> ignoreOutputCheck = ignored);
+        }
+
+        private void setTriggerTime(int ticks) {
+            if (ticks > 0 && ignoreOutputCheck) {
+                throw new IllegalArgumentException(KubeJSRowEditSupport.COMPLETE_SPACE);
+            }
+            triggerTime = ticks;
+        }
+    }
+
+    static final class ItemRow extends ResourceRow {
+
         final ItemStack prototype;
         long amount;
         long minAmount;
         long maxAmount;
-        double chance = 1;
         int consumeDurability;
         boolean parallelUnaffected;
-        boolean ignoreOutputCheck;
-        String selector = "";
         String match = "exact";
         ItemAllocationMode allocation = ItemAllocationMode.AUTO;
         ItemStack preview;
@@ -45,22 +73,19 @@ final class KubeJSRecipeRows {
         final Map<ResourceLocation, RecipeItemCallbacks.InputModifier> inlineInputModifiers = new LinkedHashMap<>();
 
         ItemRow(ItemStack prototype, long amount) {
+            super("");
             this.prototype = prototype;
             this.amount = amount;
         }
     }
 
-    static final class ChemicalRow {
+    static final class ChemicalRow extends ResourceRow {
 
-        int triggerTime;
-        boolean triggerRepeatable;
         final ResourceLocation chemical;
         final long amount;
-        String selector = "";
-        double chance = 1;
-        boolean ignoreOutputCheck;
 
         ChemicalRow(ResourceLocation chemical, long amount) {
+            super("");
             this.chemical = chemical;
             this.amount = amount;
         }
@@ -70,17 +95,13 @@ final class KubeJSRecipeRows {
         }
     }
 
-    static final class FluidRow {
+    static final class FluidRow extends ResourceRow {
 
-        int triggerTime;
-        boolean triggerRepeatable;
         final FluidStack stack;
-        double chance = 1;
         boolean parallelUnaffected;
-        boolean ignoreOutputCheck;
-        String selector;
 
         FluidRow(FluidStack stack) {
+            super(null);
             this.stack = stack;
         }
 

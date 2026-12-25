@@ -1,7 +1,6 @@
 package com.lw.modularmachine.machine.component;
 
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.integration.ExternalEnergyProtocols;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
@@ -27,6 +26,7 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectOpenCustomHashMap;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -80,25 +80,97 @@ public final class PortAutoTransfer {
         itemTransferAvailable = true;
     }
 
-    public void tick(ServerLevel level, MachinePortBlockEntity port) {
-        int mask = port.resources().configuration().autoIoMask();
-        if (itemSearchMask != mask && port.resources().kind().resource() == ResourceType.ITEM) {
+    private final ResourcePortComponent port;
+
+    PortAutoTransfer(ResourcePortComponent port) {
+        this.port = port;
+    }
+
+    /** One complete legacy work allowance per physical host. Only eligible channels take a turn. */
+    public static final class Schedule {
+
+        private final List<PortChannel> channels;
+        private int next;
+        private long lastTick = Long.MIN_VALUE;
+
+        public Schedule(List<PortChannel> channels) {
+            this.channels = List.copyOf(channels);
+        }
+
+        public void tick(ServerLevel level) {
+            if (channels.size() == 1) {
+                var port = channels.getFirst().resources();
+                port.autoTransfer().tick(level, port.configuration().autoIoMask());
+                return;
+            }
+            var selected = claim(level.getGameTime());
+            if (selected != null) {
+                selected.autoTransfer().tick(level, effectiveMask(selected));
+            }
+        }
+
+        @Nullable
+        ResourcePortComponent claim(long tick) {
+            if (tick == lastTick) {
+                return null;
+            }
+            lastTick = tick;
+            for (int i = 0; i < channels.size(); i++) {
+                var candidate = channels.get(next).resources();
+                next = (next + 1) % channels.size();
+                if (!candidate.resourceTransactionInProgress() && effectiveMask(candidate) != 0) {
+                    return candidate;
+                }
+            }
+            return null;
+        }
+    }
+
+    // Keep conflicting faces directional across ticks. Even faces pull, odd faces push.
+    static int effectiveMask(ResourcePortComponent port) {
+        int mask = port.configuration().autoIoMask();
+        var channels = port.host().portChannels();
+        if (mask == 0 || channels.size() == 1) {
+            return mask;
+        }
+        for (var other : channels) {
+            if (other.kind().resource() == port.kind().resource() && other.kind().isInput() != port.kind().isInput()) {
+                mask &= ~other.resources().configuration().autoIoMask() | (port.kind().isInput() ? 0x15 : 0x2A);
+            }
+        }
+        return mask;
+    }
+
+    public static boolean enabled(ResourcePortComponent port, Direction face) {
+        return (effectiveMask(port) & (1 << face.get3DDataValue())) != 0;
+    }
+
+    /** Legacy direct tick entry used by ordinary single-port callers. */
+    public void tick(ServerLevel level, ResourcePortHost host) {
+        if (host != port.host() || host.portChannels().size() != 1) {
+            throw new IllegalArgumentException("Combined channels require their host schedule");
+        }
+        tick(level, port.configuration().autoIoMask());
+    }
+
+    private void tick(ServerLevel level, int mask) {
+        if (itemSearchMask != mask && port.kind().resource() == ResourceType.ITEM) {
             if (itemSearches != null) {
                 for (var face : FACES) {
-                    if (!port.resources().configuration().autoIoEnabled(face)) {
+                    if (!enabled(port, face)) {
                         itemSearches[face.get3DDataValue()] = null;
                     }
                 }
             }
             itemSearchMask = mask;
         }
-        if (mask == 0 || active || port.isRemoved() || RecipeLifecyclePublisher.isDispatching() || port.resources().resourceTransactionInProgress()) {
+        if (mask == 0 || active || port.owner().isRemoved() || RecipeLifecyclePublisher.isDispatching() || port.resourceTransactionInProgress()) {
             return;
         }
-        boolean energy = port.resources().kind().resource() == ResourceType.ENERGY;
+        boolean energy = port.kind().resource() == ResourceType.ENERGY;
         active = true;
         try {
-            if (port.resources().kind().resource() == ResourceType.ITEM) {
+            if (port.kind().resource() == ResourceType.ITEM) {
                 tickItems(level, port, mask);
                 return;
             }
@@ -106,13 +178,13 @@ public final class PortAutoTransfer {
             for (int n = 0; n < FACES.length; n++) {
                 int index = (first + n) % FACES.length;
                 var face = FACES[index];
-                if (!port.resources().configuration().autoIoEnabled(face)) {
+                if (!enabled(port, face)) {
                     continue;
                 }
                 if (energy && energyAvailable(port).isZero()) {
                     break;
                 }
-                var neighbor = port.getBlockPos().relative(face);
+                var neighbor = port.owner().getBlockPos().relative(face);
                 if (!level.hasChunkAt(neighbor)) {
                     continue;
                 }
@@ -124,7 +196,7 @@ public final class PortAutoTransfer {
                 if (cursors == null) {
                     cursors = new long[FACES.length];
                 }
-                cursors[index] = switch (port.resources().kind()) {
+                cursors[index] = switch (port.kind()) {
                     case FLUID_INPUT, FLUID_OUTPUT -> transferFluid(level, port, neighbor, face, cursors[index]);
                     case CHEMICAL_INPUT, CHEMICAL_OUTPUT -> ChemicalPlatform.transferAdjacent(level, port, neighbor, face, cursors[index]);
                     default -> throw new IllegalStateException("Unexpected tank port kind");
@@ -142,22 +214,22 @@ public final class PortAutoTransfer {
         }
     }
 
-    private static EnergyAmount energyAvailable(MachinePortBlockEntity port) {
-        return port.resources().kind().isInput() ? port.resources().energy().receivableAmount() : port.resources().energy()
+    private static EnergyAmount energyAvailable(ResourcePortComponent port) {
+        return port.kind().isInput() ? port.energy().receivableAmount() : port.energy()
                 .extractableAmount();
     }
 
-    private static void transferEnergy(ServerLevel level, MachinePortBlockEntity port, BlockPos neighbor, Direction face) {
+    private static void transferEnergy(ServerLevel level, ResourcePortComponent port, BlockPos neighbor, Direction face) {
         var peer = ExternalEnergyProtocols.find(level, neighbor, face.getOpposite());
-        boolean input = port.resources().kind().isInput();
+        boolean input = port.kind().isInput();
         if (peer == null || !(input ? peer.canExtract() : peer.canReceive())) {
             return;
         }
         EnergyAmount maximum = energyAvailable(port);
-        if (maximum.isZero() || port.isRemoved() || !port.resources().configuration().autoIoEnabled(face)) {
+        if (maximum.isZero() || port.owner().isRemoved() || !enabled(port, face)) {
             return;
         }
-        try (var lease = port.resources().energyStorage().acquire(port.resources().resourceRevision())) {
+        try (var lease = port.energyStorage().acquire(port.resourceRevision())) {
             EnergyAmount moved = input ? peer.extractEnergyAmount(maximum, false) : peer.receiveEnergyAmount(maximum, false);
             if (moved.compareTo(maximum) > 0 || !moved.isZero() && !(input ? lease.receiveExternalExact(moved) : lease.extractExternalExact(moved))) {
                 throw new IllegalStateException("Invalid adjacent energy transfer");
@@ -167,7 +239,7 @@ public final class PortAutoTransfer {
         }
     }
 
-    private void tickItems(ServerLevel level, MachinePortBlockEntity port, int mask) {
+    private void tickItems(ServerLevel level, ResourcePortComponent port, int mask) {
         long now = level.getGameTime();
         if (now == lastItemTick) {
             return;
@@ -218,18 +290,18 @@ public final class PortAutoTransfer {
             var search = itemSearches[index];
             int allowance = remaining / Integer.bitCount(due);
             due &= ~(1 << index);
-            var neighbor = port.getBlockPos().relative(face);
+            var neighbor = port.owner().getBlockPos().relative(face);
             var peer = neighborItems(level, port, neighbor, face);
             search.hasPeer = peer != null;
             if (peer == null) {
                 search.finish(now);
                 continue;
             }
-            boolean input = port.resources().kind().isInput();
-            var source = input ? peer : port.resources().itemCapability();
-            var target = input ? port.resources().itemCapability() : peer;
+            boolean input = port.kind().isInput();
+            var source = input ? peer : port.itemCapability();
+            var target = input ? port.itemCapability() : peer;
             int liveSources = source.getSlots();
-            int liveTargets = input ? port.resources().inventory().writableSlots() : target.getSlots();
+            int liveTargets = input ? port.inventory().writableSlots() : target.getSlots();
             search.resume(liveSources, liveTargets);
             boolean firstStep = true;
             boolean stop = false;
@@ -274,9 +346,9 @@ public final class PortAutoTransfer {
                             stop = true;
                             break;
                         }
-                        source = input ? peer : port.resources().itemCapability();
-                        target = input ? port.resources().itemCapability() : peer;
-                        search.resume(source.getSlots(), input ? port.resources().inventory().writableSlots() : target.getSlots());
+                        source = input ? peer : port.itemCapability();
+                        target = input ? port.itemCapability() : peer;
+                        search.resume(source.getSlots(), input ? port.inventory().writableSlots() : target.getSlots());
                     }
                 }
             }
@@ -301,12 +373,12 @@ public final class PortAutoTransfer {
         return first;
     }
 
-    private static @Nullable IItemHandler neighborItems(ServerLevel level, MachinePortBlockEntity port, BlockPos neighbor, Direction face) {
-        if (port.isRemoved() || !port.resources().configuration().autoIoEnabled(face) || !level.hasChunkAt(neighbor)) {
+    private static @Nullable IItemHandler neighborItems(ServerLevel level, ResourcePortComponent port, BlockPos neighbor, Direction face) {
+        if (port.owner().isRemoved() || !enabled(port, face) || !level.hasChunkAt(neighbor)) {
             return null;
         }
         var peer = level.getCapability(Capabilities.ItemHandler.BLOCK, neighbor, face.getOpposite());
-        return peer == port.resources().itemCapability() ? null : peer;
+        return peer == port.itemCapability() ? null : peer;
     }
 
     private static ItemStack offer(IItemHandler source, int slot) {
@@ -612,25 +684,25 @@ public final class PortAutoTransfer {
         STOP_FACE
     }
 
-    private static ItemMove moveItems(ServerLevel level, MachinePortBlockEntity port, BlockPos neighbor, Direction face, IItemHandler peer, IItemHandler target, int from, int to, ItemStack offered) {
+    private static ItemMove moveItems(ServerLevel level, ResourcePortComponent port, BlockPos neighbor, Direction face, IItemHandler peer, IItemHandler target, int from, int to, ItemStack offered) {
         if (to >= target.getSlots()) {
             return ItemMove.UNAVAILABLE;
         }
-        long revision = port.resources().resourceRevision();
+        long revision = port.resourceRevision();
         int count = offered.getCount() - target.insertItem(to, offered.copy(), true).getCount();
         if (count == 0) {
             return ItemMove.REJECTED;
         }
-        if (count < 0 || count > offered.getCount() || port.isRemoved() || !port.resources().configuration().autoIoEnabled(face) || revision != port.resources().resourceRevision()) {
+        if (count < 0 || count > offered.getCount() || port.owner().isRemoved() || !enabled(port, face) || revision != port.resourceRevision()) {
             return ItemMove.UNAVAILABLE;
         }
-        boolean input = port.resources().kind().isInput();
+        boolean input = port.kind().isInput();
         if ((input ? from : to) >= peer.getSlots()) {
             return ItemMove.UNAVAILABLE;
         }
         int localSlot = input ? to : from;
-        var before = port.resources().inventory().getStackInSlot(localSlot);
-        try (var lease = port.resources().items().acquire(revision)) {
+        var before = port.inventory().getStackInSlot(localSlot);
+        try (var lease = port.items().acquire(revision)) {
             if (input) {
                 var received = peer.extractItem(from, count, false);
                 if (received.isEmpty()) {
@@ -663,13 +735,13 @@ public final class PortAutoTransfer {
         return ItemMove.MOVED;
     }
 
-    private static long transferFluid(ServerLevel level, MachinePortBlockEntity port, BlockPos neighbor, Direction face, long cursor) {
+    private static long transferFluid(ServerLevel level, ResourcePortComponent port, BlockPos neighbor, Direction face, long cursor) {
         var peer = level.getCapability(Capabilities.FluidHandler.BLOCK, neighbor, face.getOpposite());
-        if (peer == null || peer == port.resources().fluids()) {
+        if (peer == null || peer == port.fluids()) {
             return cursor;
         }
-        boolean input = port.resources().kind().isInput();
-        var local = port.resources().fluidTank();
+        boolean input = port.kind().isInput();
+        var local = port.fluidTank();
         var stored = local.getFluid();
         FluidStack offered;
         if (input) {
@@ -680,15 +752,15 @@ public final class PortAutoTransfer {
             int index = (int) (cursor % tanks);
             cursor = (index + 1L) % tanks;
             var candidate = peer.getFluidInTank(index);
-            int accepted = port.resources().fluids().fill(candidate, FluidAction.SIMULATE);
+            int accepted = port.fluids().fill(candidate, FluidAction.SIMULATE);
             offered = candidate.copyWithAmount(Math.min(FLUID_PER_VISIT, accepted));
         } else {
             offered = stored.copyWithAmount(Math.min(FLUID_PER_VISIT, stored.getAmount()));
         }
-        if (offered.isEmpty() || port.isRemoved() || !port.resources().configuration().autoIoEnabled(face)) {
+        if (offered.isEmpty() || port.owner().isRemoved() || !enabled(port, face)) {
             return cursor;
         }
-        try (var lease = port.resources().fluids().acquire(port.resources().resourceRevision(), 0)) {
+        try (var lease = port.fluids().acquire(port.resourceRevision(), 0)) {
             if (input) {
                 var moved = peer.drain(offered, FluidAction.EXECUTE);
                 if (!moved.isEmpty() && (moved.getAmount() > offered.getAmount() || !FluidStack.isSameFluidSameComponents(moved, offered) || !lease.fillExact(moved))) {

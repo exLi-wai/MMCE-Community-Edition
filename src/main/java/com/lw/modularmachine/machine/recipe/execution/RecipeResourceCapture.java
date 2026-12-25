@@ -6,20 +6,23 @@ import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBloc
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.component.PortResourceAccess;
+import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.machine.component.StorageComponent;
 import com.lw.modularmachine.machine.network.NetworkPortResource;
 import com.lw.modularmachine.machine.network.pattern.PatternResourceKey;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
+import com.lw.modularmachine.machine.structure.StructureRoles.ChannelBinding;
 import com.lw.modularmachine.machine.structure.StructureService;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +36,26 @@ import java.util.Set;
 final class RecipeResourceCapture {
 
     private RecipeResourceCapture() {}
+
+    /** Frozen declarations survive a reload. Only the currently loaded host can prove its channels. */
+    static boolean compositesAvailable(StructureService.Registration registration, List<List<ChannelBinding>> composites) {
+        if (!(registration.controller.structureLevel() instanceof ServerLevel level)) {
+            return false;
+        }
+        ServerThreadGuard.require(level, "Frozen recipe port binding");
+        for (var channels : composites) {
+            var host = PortResourceAccess.loaded(level, channels.getFirst().position());
+            if (host == null || host.portChannels().size() != channels.size()) {
+                return false;
+            }
+            for (var binding : channels) {
+                if (PortResourceAccess.channel(host, binding.channelId(), binding.kind()) == null) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
 
     enum CaptureMode {
 
@@ -128,7 +151,7 @@ final class RecipeResourceCapture {
         }
         var ports = new ArrayList<RecipePortSnapshot>();
         var groups = new ArrayList<RecipeTicketProof.GroupStamp>();
-        var positions = new HashSet<BlockPos>();
+        var stores = Collections.newSetFromMap(new IdentityHashMap<StorageComponent, Boolean>());
         var roles = registration.roles();
         List<Integer> indices = switch (mode) {
             case COMPONENTS -> List.of();
@@ -136,42 +159,38 @@ final class RecipeResourceCapture {
             default -> registration.pattern.recipePartIndices();
         };
         for (int index : indices) {
-            var part = roles.part(index);
-            if (part.rule().port() == null) {
-                continue;
-            }
-            var kind = part.rule().port();
-            if (required != null && !required.contains(new RequiredPort(kind, part.selector()))) {
-                continue;
-            }
-            boolean contents = mode.includes(kind);
-            boolean groupOnly = (mode == CaptureMode.TICK_ITEMS || mode == CaptureMode.TICK_FLUIDS) && (kind == PortKind.ITEM_INPUT || kind == PortKind.FLUID_INPUT || kind == PortKind.CHEMICAL_INPUT);
-            if (!contents && !groupOnly) {
-                continue;
-            }
-            var position = registration.pattern.position(index);
-            if (!positions.add(position)) {
-                return Optional.empty();
-            }
-            var port = PortResourceAccess.loaded(level, position, kind);
-            if (port == null || port.resources().resourceTransactionInProgress()) {
-                return Optional.empty();
-            }
-            if (!contents || mode == CaptureMode.ALL) {
-                groups.add(
-                        new RecipeTicketProof.GroupStamp(
-                                part.id(),
-                                port,
-                                port.resources().configuration().inputGroup(),
-                                port.resources().configuration().groupRevision()));
-            }
-            if (!contents) {
-                continue;
-            }
-            int tankCount = PortResourceAccess.require(kind.resource()).tanks().applyAsInt(port);
-            var images = cache != null && kind.resource() == ResourceType.ITEM ? cache.itemImages(registration, port) : null;
-            for (int tank = 0; tank < tankCount; tank++) {
-                ports.add(new RecipePortSnapshot(part.id(), position, port, level, part.selector(), tank, tankCount, images));
+            ResourcePortHost host = null;
+            for (var binding : roles.channels(index)) {
+                var kind = binding.kind();
+                if (required != null && !required.contains(new RequiredPort(kind, binding.selector()))) {
+                    continue;
+                }
+                boolean contents = mode.includes(kind);
+                boolean groupOnly = (mode == CaptureMode.TICK_ITEMS || mode == CaptureMode.TICK_FLUIDS) && (kind == PortKind.ITEM_INPUT || kind == PortKind.FLUID_INPUT || kind == PortKind.CHEMICAL_INPUT);
+                if (!contents && !groupOnly) {
+                    continue;
+                }
+                if (host == null) {
+                    host = PortResourceAccess.loaded(level, binding.position());
+                    if (host == null) {
+                        return Optional.empty();
+                    }
+                }
+                var channel = PortResourceAccess.channel(host, binding.channelId(), kind);
+                if (channel == null || channel.resources().resourceTransactionInProgress() || !stores.add(channel.resources().storage())) {
+                    return Optional.empty();
+                }
+                if (!contents || mode == CaptureMode.ALL) {
+                    groups.add(new RecipeTicketProof.GroupStamp(binding.logicalId(), channel));
+                }
+                if (!contents) {
+                    continue;
+                }
+                int tankCount = PortResourceAccess.require(kind.resource()).tanks().applyAsInt(channel);
+                var images = cache != null && kind.resource() == ResourceType.ITEM ? cache.itemImages(registration, channel.resources()) : null;
+                for (int tank = 0; tank < tankCount; tank++) {
+                    ports.add(new RecipePortSnapshot(binding.logicalId(), binding.position(), channel, level, binding.selector(), tank, tankCount, images));
+                }
             }
         }
         if (roles != registration.roles()) {

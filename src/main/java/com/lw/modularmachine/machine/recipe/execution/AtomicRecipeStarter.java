@@ -247,13 +247,16 @@ public final class AtomicRecipeStarter {
             if (!plan.startOutputsCurrent(nativeRecipe.orElseThrow(), instances, false) || !RecipeCommitGuard.validate(checked.orElseThrow()) || !effectivePlan.selectionCurrentForPayment()) {
                 return Result.STALE;
             }
-            patterns.acquire();
+            patterns.reserve();
+            startupInputs.reserve(checked.orElseThrow(), fluidDebits);
+            additionalResources.reservePorts();
             startup.acquireInto(upgradeLeases);
-            additionalResources.acquire();
+            patterns.apply();
+            additionalResources.writePorts();
             if (!run.preparedItemCallbacksCurrent()) {
                 return Result.STALE;
             }
-            if (!startupInputs.acquireAndPay(checked.orElseThrow(), replacements, fluidDebits)) {
+            if (!startupInputs.pay(replacements, fluidDebits)) {
                 return Result.STALE;
             }
             owner.install(run);
@@ -286,7 +289,7 @@ public final class AtomicRecipeStarter {
 
     private static boolean itemPortsBusy(RecipeExecutionTicket ticket) {
         for (var port : ticket.ports()) {
-            if (!port.patternInput() && port.kind().resource() == ResourceType.ITEM && port.identity().resources().resourceTransactionInProgress() && port.sameLiveStamp(ticket.level())) {
+            if (!port.patternInput() && port.kind().resource() == ResourceType.ITEM && port.resources().resourceTransactionInProgress() && port.sameLiveStamp(ticket.level())) {
                 return true;
             }
         }

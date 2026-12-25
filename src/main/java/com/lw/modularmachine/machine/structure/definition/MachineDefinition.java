@@ -8,6 +8,8 @@ import com.lw.modularmachine.api.recipe.RecipeModifier;
 import com.lw.modularmachine.block.PortBlock;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.appearance.MachineComponentType;
+import com.lw.modularmachine.machine.component.PortChannel;
+import com.lw.modularmachine.machine.component.PortDefinition;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadPreset;
@@ -222,6 +224,7 @@ public record MachineDefinition(
                 }
             }
         }
+        LogicalPortIds.validate(parts, structureModifiers, dynamicPatterns);
         new RecipeModifiers(structuralRules);
         if (parts.isEmpty() || energyPerTick < 0) {
             throw new IllegalArgumentException("Invalid fixed definition");
@@ -300,24 +303,20 @@ public record MachineDefinition(
         }
         var resolved = new ArrayList<>(parts);
         var positions = new HashSet<BlockPos>();
-        var ids = new HashSet<String>();
-        parts.forEach(part -> {
-            positions.add(part.offset());
-            ids.add(part.id());
-        });
+        parts.forEach(part -> positions.add(part.offset()));
         for (var pattern : dynamicPatterns) {
             Integer size = lengths.get(pattern.id());
             if (size == null || size < pattern.minimum() || size > pattern.maximum()) {
                 throw new IllegalArgumentException("Dynamic size outside declared range: " + pattern.id());
             }
-            appendDynamic(resolved, positions, ids, pattern, pattern.start(), "start", 0);
+            appendDynamic(resolved, positions, pattern, pattern.start(), "start", 0);
             for (int repetition = 0; repetition < size; repetition++) {
                 if ((repetition & 4095) == 0 && Thread.currentThread().isInterrupted()) {
                     throw new CancellationException();
                 }
-                appendDynamic(resolved, positions, ids, pattern, pattern.body(), "body", repetition);
+                appendDynamic(resolved, positions, pattern, pattern.body(), "body", repetition);
             }
-            appendDynamic(resolved, positions, ids, pattern, pattern.end(), "end", size);
+            appendDynamic(resolved, positions, pattern, pattern.end(), "end", size);
         }
         return new MachineDefinition(
                 id,
@@ -347,13 +346,13 @@ public record MachineDefinition(
                 failureAction);
     }
 
-    private static void appendDynamic(List<Part> target, Set<BlockPos> positions, Set<String> ids, DynamicPatternDefinition pattern, List<Part> template, String group, int repetition) {
+    private static void appendDynamic(List<Part> target, Set<BlockPos> positions, DynamicPatternDefinition pattern, List<Part> template, String group, int repetition) {
         for (int index = 0; index < template.size(); index++) {
             var part = template.get(index);
             var offset = DynamicPatternDefinition
                     .translated(part.offset(), pattern.startOffset(), pattern.step(), repetition);
             String id = expandedPartId(pattern.id(), group, repetition, part.id());
-            if (offset.equals(BlockPos.ZERO) || !positions.add(offset) || !ids.add(id)) {
+            if (offset.equals(BlockPos.ZERO) || !positions.add(offset)) {
                 throw new IllegalArgumentException("Dynamic layout overlaps a part/controller: " + id + " at " + offset);
             }
             target.add(
@@ -370,7 +369,7 @@ public record MachineDefinition(
 
     static String expandedPartId(String segment, String group, int repetition, String localId) {
         String prefix = "dynamic:" + segment + ":" + group + ":" + repetition + ":";
-        if (prefix.length() + localId.length() > 128) {
+        if (prefix.length() + localId.length() > LogicalPortIds.MAX_LENGTH) {
             localId = UUID.nameUUIDFromBytes(localId.getBytes(StandardCharsets.UTF_8)).toString();
         }
         return prefix + localId;
@@ -387,7 +386,12 @@ public record MachineDefinition(
                        FieldCondition field,
                        PropertySpace propertiesSpace,
                        String selector,
-                       StructureScriptChecks.Condition scriptCondition) {
+                       StructureScriptChecks.Condition scriptCondition,
+                       PortDefinition resolvedPort) {
+
+        public Part(String id, BlockPos offset, Rule rule, FieldCondition field, PropertySpace propertiesSpace, String selector, StructureScriptChecks.Condition scriptCondition) {
+            this(id, offset, rule, field, propertiesSpace, selector, scriptCondition, null);
+        }
 
         public Part(String id, BlockPos offset, Rule rule, FieldCondition field, PropertySpace propertiesSpace) {
             this(id, offset, rule, field, propertiesSpace, "", null);
@@ -399,7 +403,7 @@ public record MachineDefinition(
         }
 
         public boolean sameRole(Part other) {
-            return rule.port() == other.rule().port() && selector.equals(other.selector);
+            return rule.port() == other.rule().port() && Objects.equals(resolvedPort, other.resolvedPort) && selector.equals(other.selector);
         }
 
         public boolean recipeCandidate() {
@@ -407,31 +411,34 @@ public record MachineDefinition(
         }
 
         public boolean acceptsPort(PortKind kind) {
+            if (resolvedPort != null) {
+                return resolvedPort.channels().stream().anyMatch(channel -> channel.spec().kind() == kind);
+            }
             return rule.port() == kind || rule.alternatives().stream()
-                    .anyMatch(alt -> alt.block() instanceof PortBlock block && block.kind() == kind);
+                    .anyMatch(alt -> alt.block() instanceof PortBlock block && block.hasChannel(kind));
         }
 
         boolean requiresPort(PortKind kind) {
             return rule.port() == kind || !rule.alternatives().isEmpty() && rule.alternatives().stream()
-                    .allMatch(alt -> alt.block() instanceof PortBlock block && block.kind() == kind);
+                    .allMatch(alt -> alt.block() instanceof PortBlock block && block.hasChannel(kind));
         }
 
-        /**
-         * Exact IDs retain their state predicate. Only the matched block supplies a
-         * native port kind.
-         */
+        /** Resolve only the matched candidate. Combined ports have no single-kind compatibility view. */
         public Part resolvePort(Block actual) {
-            if (rule.port() == null && actual instanceof PortBlock port) {
-                return new Part(
-                        id,
-                        offset,
-                        new Rule(port.kind(), List.of()),
-                        field,
-                        propertiesSpace,
-                        selector,
-                        scriptCondition);
+            if (!(actual instanceof PortBlock port)) {
+                return this;
             }
-            return this;
+            if (rule.port() != null) {
+                if (!port.matchesAlias(rule.port())) {
+                    return this;
+                }
+            } else if (rule.alternatives().stream().noneMatch(alt -> alt.block() == actual)) {
+                return this;
+            }
+            var definition = port.portDefinition();
+            var resolvedRule = definition.hasSingleChannel() ? new Rule(port.kind(), List.of()) : rule;
+
+            return new Part(id, offset, resolvedRule, field, propertiesSpace, selector, scriptCondition, definition);
         }
     }
 
@@ -443,7 +450,7 @@ public record MachineDefinition(
 
         public boolean matches(BlockState state) {
             if (port != null) {
-                return state.getBlock() instanceof PortBlock block && block.kind() == port;
+                return state.getBlock() instanceof PortBlock block && block.matchesAlias(port);
             }
             for (Alternative alternative : alternatives) {
                 if (alternative.matches(state)) {
@@ -482,11 +489,20 @@ public record MachineDefinition(
     public record FieldCondition(String name, long min, long max) {
 
         public boolean matches(ResourcePortHost port) {
-            if (!port.resources().schemaSupported()) {
-                return false;
+            long total = 0;
+            for (var channel : port.portChannels()) {
+                if (!channel.resources().schemaSupported()) {
+                    return false;
+                }
+                long amount = amount(channel);
+                total = amount > Long.MAX_VALUE - total ? Long.MAX_VALUE : total + amount;
             }
-            var resource = port.resources().kind().resource();
-            long value = switch (name) {
+            return total >= min && total <= max;
+        }
+
+        private long amount(PortChannel port) {
+            var resource = port.kind().resource();
+            return switch (name) {
                 case "energy_stored" -> resource == ResourceType.ENERGY ? port.resources().energy().committedAmount() : 0;
                 case "fluid_amount" -> resource == ResourceType.FLUID ? port.resources().fluidTank().getFluidAmount() : 0;
                 case "item_count" -> {
@@ -501,7 +517,6 @@ public record MachineDefinition(
                 }
                 default -> throw new IllegalStateException("Uncompiled field");
             };
-            return value >= min && value <= max;
         }
     }
 }

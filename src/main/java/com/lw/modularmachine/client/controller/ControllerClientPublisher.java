@@ -15,6 +15,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
 
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -312,11 +313,16 @@ public final class ControllerClientPublisher {
         }
     }
 
-    public static void drawGui(BlockEntity entity, String customData, GuiGraphics graphics, Font font, int x, int y, int width, int bottom) {
+    public static ControllerClientEvents.GuiEvent guiEvent(BlockEntity entity, String customData) {
         ensureWorld();
         var context = context(entity, customData);
         var event = new ControllerClientEvents.GuiEvent(context);
+        NeoForge.EVENT_BUS.post(event);
         notifyHandlers(snapshot.gui(), context.machine(), listener -> listener.render(event));
+        return event;
+    }
+
+    public static void drawGui(ControllerClientEvents.GuiEvent event, GuiGraphics graphics, Font font, int x, int y, int width, int bottom) {
         for (String text : event.getExtraInfo()) {
             for (var line : font.split(Component.literal(text), width)) {
                 if (y + font.lineHeight > bottom) {
@@ -326,5 +332,9 @@ public final class ControllerClientPublisher {
                 y += 10;
             }
         }
+    }
+
+    public static void drawGui(BlockEntity entity, String customData, GuiGraphics graphics, Font font, int x, int y, int width, int bottom) {
+        drawGui(guiEvent(entity, customData), graphics, font, x, y, width, bottom);
     }
 }

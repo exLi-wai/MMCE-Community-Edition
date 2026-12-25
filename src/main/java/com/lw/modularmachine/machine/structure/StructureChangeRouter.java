@@ -2,6 +2,7 @@ package com.lw.modularmachine.machine.structure;
 
 import com.lw.modularmachine.api.controller.VerificationFailure;
 import com.lw.modularmachine.api.controller.VerificationState;
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.machine.selection.RangedSelectionTask;
 import com.lw.modularmachine.machine.structure.StructureService.Registration;
@@ -97,11 +98,11 @@ public final class StructureChangeRouter {
         resourceChanged(level, pos, null);
     }
 
-    public static void resourceChanged(ServerLevel level, ResourcePortHost port) {
-        resourceChanged(level, port.getBlockPos(), port);
+    public static void resourceChanged(ServerLevel level, ResourcePortComponent port) {
+        resourceChanged(level, port.host().getBlockPos(), port);
     }
 
-    private static void resourceChanged(ServerLevel level, BlockPos pos, ResourcePortHost port) {
+    private static void resourceChanged(ServerLevel level, BlockPos pos, ResourcePortComponent port) {
         ServerThreadGuard.require(level, "Structure state accessed");
         StructureLevelState state = StructureService.levelState(level);
         if (state == null) {

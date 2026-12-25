@@ -3,6 +3,10 @@ package com.lw.modularmachine.menu.controller;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
+import com.lw.modularmachine.menu.module.MenuModuleSession;
+import com.lw.modularmachine.menu.module.MenuModuleView;
+import com.lw.modularmachine.menu.module.UiBindingPredicate;
+import com.lw.modularmachine.network.gui.MenuModuleNetwork;
 import com.lw.modularmachine.network.machine.ControllerGuiDataPayloads;
 import com.lw.modularmachine.network.machine.FactoryStatusSync;
 import com.lw.modularmachine.network.machine.MachinePayloads;
@@ -22,12 +26,15 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.List;
 import java.util.UUID;
 
-public final class FactoryControllerMenu extends ControllerBlueprintMenu {
+public final class FactoryControllerMenu extends ControllerBlueprintMenu implements MenuModuleNetwork.Host {
 
     private final FactoryControllerBlockEntity factory;
     private static final int OPENING_VERSION = 1;
     private final UUID session;
     private final Player viewer;
+    private final MenuModuleView moduleView;
+    private MenuModuleSession modules;
+    private boolean checkedChannel;
     private final FactoryStatusSync.Sender sender = new FactoryStatusSync.Sender();
     private final FactoryStatusSync.Receiver receiver = new FactoryStatusSync.Receiver();
     private String guiCustomData = "{}";
@@ -57,6 +64,25 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu {
         this.factory = factory;
         this.session = session;
         this.viewer = inventory.player;
+        moduleView = viewer.level().isClientSide ? FactoryMenuModules.view() : null;
+    }
+
+    @Override
+    public MenuModuleView moduleView() {
+        return moduleView;
+    }
+
+    @Override
+    public MenuModuleSession serverModules(ServerPlayer player) {
+        return player == viewer && player.containerMenu == this ? modules : null;
+    }
+
+    long statusGeneration() {
+        return sender.generation();
+    }
+
+    boolean mayEdit(ServerPlayer player) {
+        return player == viewer && player.containerMenu == this && !player.isSpectator() && stillValid(player);
     }
 
     public void writeSession(FriendlyByteBuf data) {
@@ -84,6 +110,7 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu {
 
     @Override
     public void removed(Player player) {
+        modules = null;
         sender.clear();
         receiver.clear();
         super.removed(player);
@@ -102,27 +129,42 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu {
     }
 
     public FactoryActionRequest sendThreadAction(String threadId, FactoryAction action, ResourceLocation recipe, int parallelLimit) {
+        return sendThreadAction(threadId, action, recipe, parallelLimit, -1);
+    }
+
+    public void toggleThread(int module, String threadId) {
+        if (moduleView != null && module >= 0 && module < moduleView.descriptors().size() && moduleView.descriptors().get(module).equals(FactoryMenuModules.THREADS.descriptor(FactoryMenuModules.EDITOR, module)) && UiBindingPredicate.flag("thread_editor.editable").test(moduleView)) {
+            sendThreadAction(threadId, FactoryAction.SET_ENABLED, null, 1, module);
+        }
+    }
+
+    private FactoryActionRequest sendThreadAction(String threadId, FactoryAction action, ResourceLocation recipe, int parallelLimit, int module) {
         if (!viewer.level().isClientSide || viewer.containerMenu != this) {
             return null;
         }
         var request = receiver.request(containerId, session, threadId, action);
         if (request != null) {
             var row = receiver.thread(threadId);
-            PacketDistributor.sendToServer(
-                    new FactoryThreadActionPayload(
-                            MachinePayloads.FACTORY_STATUS_VERSION,
-                            request,
-                            recipe,
-                            !row.enabled(),
-                            action == FactoryAction.SET_PARALLEL_LIMIT ? parallelLimit : row.parallelIntent(),
-                            row.upgradeRevision()));
+            var payload = new FactoryThreadActionPayload(
+                    MachinePayloads.FACTORY_STATUS_VERSION,
+                    request,
+                    recipe,
+                    !row.enabled(),
+                    action == FactoryAction.SET_PARALLEL_LIMIT ? parallelLimit : row.parallelIntent(),
+                    row.upgradeRevision());
+            if (module < 0) {
+                PacketDistributor.sendToServer(payload);
+            } else {
+                MenuModuleNetwork.send(moduleView, module, FactoryMenuModules.TOGGLE,
+                        FactoryMenuModules.THREADS.encodeAction(FactoryMenuModules.TOGGLE, payload));
+            }
         }
         return request;
     }
 
     public FactoryThreadResultPayload handleAction(ServerPlayer player, FactoryThreadActionPayload payload) {
         var request = payload.request();
-        if (player != viewer || player.containerMenu != this || player.isSpectator() || !stillValid(player) || request.containerId() != containerId || !session.equals(request.session())) {
+        if (!mayEdit(player) || request.containerId() != containerId || !session.equals(request.session())) {
             return null;
         }
         return sender.apply(factory, payload);
@@ -154,6 +196,16 @@ public final class FactoryControllerMenu extends ControllerBlueprintMenu {
             PacketDistributor.sendToPlayer(
                     serverPlayer,
                     new MachinePayloads.FactoryStatusPage(containerId, session, factory.getBlockPos(), page));
+        }
+        if (!checkedChannel) {
+            checkedChannel = true;
+            if (MenuModuleNetwork.supported(serverPlayer)) {
+                modules = FactoryMenuModules.server(this, serverPlayer);
+                PacketDistributor.sendToPlayer(serverPlayer, modules.open());
+            }
+        }
+        if (modules != null) {
+            modules.broadcast(serverPlayer.serverLevel().getGameTime(), update -> PacketDistributor.sendToPlayer(serverPlayer, update));
         }
         String data = factory.scriptStateAvailable() ? factory.scriptState().snapshot().customData() : "{}";
         if (!data.equals(lastSentGuiData)) {

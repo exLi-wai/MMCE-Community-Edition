@@ -4,7 +4,10 @@ import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
+import com.lw.modularmachine.machine.component.PortChannel;
 import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.PortResourceAccess;
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.machine.controller.lifecycle.ControllerServices;
 import com.lw.modularmachine.machine.controller.script.ControllerScriptState.Stamp;
@@ -125,16 +128,20 @@ final class RecipeTicketProof {
         this.ports = ports;
         mode = source.mode;
         groups = groupKind == null ? source.groups : source.groups.stream()
-                .filter(group -> group.port().resources().kind() == groupKind).toList();
+                .filter(group -> group.resources().kind() == groupKind).toList();
         parallel = source.parallel;
         ordinaryUpgrades = source.ordinaryUpgrades;
         patternSources = sources;
     }
 
-    record GroupStamp(String part, ResourcePortHost port, int group, long revision) {
+    record GroupStamp(String part, ResourcePortHost host, PortChannel channel, ResourcePortComponent resources, int group, long revision) {
+
+        GroupStamp(String part, PortChannel channel) {
+            this(part, channel.host(), channel, channel.resources(), channel.resources().configuration().inputGroup(), channel.resources().configuration().groupRevision());
+        }
 
         boolean current(ServerLevel level) {
-            return !port.isRemoved() && port.getLevel() == level && port.resources().schemaSupported() && level.hasChunkAt(port.getBlockPos()) && level.getBlockEntity(port.getBlockPos()) == port && port.resources().configuration().groupRevision() == revision && port.resources().configuration().inputGroup() == group;
+            return PortResourceAccess.current(level, host.getBlockPos(), host, channel, resources) && resources.configuration().groupRevision() == revision && resources.configuration().inputGroup() == group;
         }
     }
 
@@ -228,7 +235,7 @@ final class RecipeTicketProof {
         if (itemRevisions != null) {
             for (int index = 0; index < contents.size(); index++) {
                 var port = contents.get(index);
-                itemRevisions[index] = projectedItem(port, preparationOutputKeys) ? port.identity().resources()
+                itemRevisions[index] = projectedItem(port, preparationOutputKeys) ? port.resources()
                         .resourceRevision() : -1;
             }
         }
@@ -258,11 +265,11 @@ final class RecipeTicketProof {
             } else {
                 current = port.sameLiveStamp(level);
             }
-            if (!current || !port.patternInput() && port.identity().resources().resourceTransactionInProgress()) {
+            if (!current || !port.patternInput() && port.resources().resourceTransactionInProgress()) {
                 return portInvalid(Fence.PORT_STAMP, port);
             }
         }
-        if (registration.verifier.revision() != structureRevision || !productionCurrent(owner, level, registration)) {
+        if (registration.roles() != roles || registration.verifier.revision() != structureRevision || !productionCurrent(owner, level, registration)) {
             return new Invalidation(Fence.STRUCTURE, "", structureRevision, registration.verifier.revision());
         }
 
@@ -272,7 +279,7 @@ final class RecipeTicketProof {
                         Fence.INPUT_GROUP,
                         group.part(),
                         group.revision(),
-                        group.port().resources().configuration().groupRevision());
+                        group.resources().configuration().groupRevision());
             }
         }
         scriptFailure = scriptInvalidation();
@@ -319,7 +326,7 @@ final class RecipeTicketProof {
     }
 
     private static Invalidation portInvalid(Fence fence, RecipePortSnapshot port) {
-        long actual = port.patternInput() ? -1 : port.identity().resources().resourceRevision();
+        long actual = port.patternInput() ? -1 : port.resources().resourceRevision();
         return new Invalidation(fence, port.partId(), port.revision(), actual);
     }
 }

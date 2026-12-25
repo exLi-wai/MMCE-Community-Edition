@@ -56,6 +56,7 @@ import com.lw.modularmachine.menu.port.LegacyHatchMenu;
 import com.lw.modularmachine.menu.port.MachinePortMenu;
 import com.lw.modularmachine.menu.port.MachineResourceMenu;
 import com.lw.modularmachine.menu.upgrade.UpgradeBusMenu;
+import com.lw.modularmachine.registry.MachineBlockCatalog.CreativeSection;
 import com.lw.modularmachine.registry.MachineBlockEntityFactories.Factory;
 import com.lw.modularmachine.util.Mods;
 
@@ -81,7 +82,6 @@ import java.util.stream.Stream;
 
 import static com.lw.modularmachine.registry.MachineBlockEntityFactories.entity;
 import static com.lw.modularmachine.registry.MachineContentRegistration.block;
-import static com.lw.modularmachine.registry.MachineContentRegistration.casing;
 import static com.lw.modularmachine.registry.MachineContentRegistration.hatch;
 import static com.lw.modularmachine.registry.MachineContentRegistration.meEssentia;
 import static com.lw.modularmachine.registry.MachineContentRegistration.pattern;
@@ -102,10 +102,11 @@ public final class MachineRegistries {
             .create(Registries.MENU, ModularMachine.MODID);
     public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister
             .create(Registries.CREATIVE_MODE_TAB, ModularMachine.MODID);
+    public static final MachineBlockCatalog BLOCK_CATALOG = new MachineBlockCatalog();
     /**
      * Read-only after block registration. Independent of entity types and ticking.
      */
-    public static final Map<Block, ResourceLocation> CASING_MODELS = MachineContentRegistration.casingModels();
+    public static final Map<Block, ResourceLocation> CASING_MODELS = BLOCK_CATALOG.casingModels();
     public static final Map<String, DeferredBlock<MachineControllerBlock>> DEDICATED_CONTROLLERS = new LinkedHashMap<>();
     public static final Map<String, DeferredBlock<FactoryControllerBlock>> DEDICATED_FACTORIES = new LinkedHashMap<>();
     public static final Map<ResourceLocation, DeferredItem<MachineBlueprintItem>> BLUEPRINTS = new LinkedHashMap<>();
@@ -120,11 +121,13 @@ public final class MachineRegistries {
     public static final DeferredBlock<MachineControllerBlock> CONTROLLER = block(
             "machine_controller",
             5F,
-            MachineControllerBlock::new);
+            MachineControllerBlock::new,
+            CreativeSection.CONTROLLERS);
     public static final DeferredBlock<FactoryControllerBlock> FACTORY_CONTROLLER = block(
             "factory_controller",
             5F,
-            FactoryControllerBlock::new);
+            FactoryControllerBlock::new,
+            CreativeSection.CONTROLLERS);
     public static final DeferredItem<Item> MODULARIUM_INGOT = ITEMS.registerSimpleItem("modularium_ingot");
     public static final DeferredItem<MachineWrenchItem> WRENCH = ITEMS
             .register("machine_wrench", () -> new MachineWrenchItem(new Item.Properties().stacksTo(1)));
@@ -137,10 +140,11 @@ public final class MachineRegistries {
      */
     public static final DeferredItem<RangedConstructToolItem> RANGED_CONSTRUCT_TOOL = ITEMS
             .register("ranged_construct_tool", () -> new RangedConstructToolItem(new Item.Properties().stacksTo(1)));
-    public static final DeferredBlock<MachineCasingBlock> ENVIRONMENT_HATCH = casing(
+    public static final DeferredBlock<MachineCasingBlock> ENVIRONMENT_HATCH = block(
             "environment_hatch",
             3F,
-            MachineCasingBlock::new);
+            MachineCasingBlock::new,
+            CreativeSection.CASINGS);
     public static final DeferredBlock<LaserInputHatchBlock> LASER_INPUT_HATCH = MachineContentRegistration.laserInput();
     public static final DeferredBlock<SparkManaHatchBlock> SPARK_MANA_INPUT = hatch(
             Mods.BOTANIA,

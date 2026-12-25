@@ -1,24 +1,25 @@
 package com.lw.modularmachine.registry;
 
+import com.lw.modularmachine.registry.MachineBlockCatalog.CreativeSection;
+
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.level.ItemLike;
+import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredItem;
 
+import java.util.function.Consumer;
+
+import static com.lw.modularmachine.registry.MachineRegistries.BLOCK_CATALOG;
 import static com.lw.modularmachine.registry.MachineRegistries.BLUEPRINTS;
-import static com.lw.modularmachine.registry.MachineRegistries.CASINGS;
 import static com.lw.modularmachine.registry.MachineRegistries.CONFIGURATION_CARD;
 import static com.lw.modularmachine.registry.MachineRegistries.CONTROLLER;
 import static com.lw.modularmachine.registry.MachineRegistries.DEDICATED_CONTROLLERS;
 import static com.lw.modularmachine.registry.MachineRegistries.DEDICATED_FACTORIES;
-import static com.lw.modularmachine.registry.MachineRegistries.FACTORY_CONTROLLER;
-import static com.lw.modularmachine.registry.MachineRegistries.ME_PATTERN_MIRROR;
-import static com.lw.modularmachine.registry.MachineRegistries.ME_PATTERN_PROVIDER;
 import static com.lw.modularmachine.registry.MachineRegistries.MODULARIUM_INGOT;
-import static com.lw.modularmachine.registry.MachineRegistries.NETWORK_PORTS;
-import static com.lw.modularmachine.registry.MachineRegistries.PARALLEL_CONTROLLERS;
-import static com.lw.modularmachine.registry.MachineRegistries.PORTS;
 import static com.lw.modularmachine.registry.MachineRegistries.PROJECTOR;
 import static com.lw.modularmachine.registry.MachineRegistries.RANGED_CONSTRUCT_TOOL;
-import static com.lw.modularmachine.registry.MachineRegistries.UPGRADE_BUSES;
 import static com.lw.modularmachine.registry.MachineRegistries.WRENCH;
 
 /**
@@ -30,33 +31,33 @@ final class MachineCreativeTab {
 
     static CreativeModeTab create() {
         return CreativeModeTab.builder().title(Component.translatable("itemGroup.mmcece.machines"))
-                .icon(() -> CONTROLLER.asItem().getDefaultInstance()).displayItems(MachineCreativeTab::displayItems).build();
+                .icon(() -> CONTROLLER.asItem().getDefaultInstance())
+                .displayItems(MachineCreativeTab::displayItems).build();
     }
 
     private static void displayItems(CreativeModeTab.ItemDisplayParameters parameters, CreativeModeTab.Output output) {
-        output.accept(CONTROLLER.get());
-        output.accept(FACTORY_CONTROLLER.get());
-        DEDICATED_CONTROLLERS.values().forEach(block -> output.accept(block.get()));
-        DEDICATED_FACTORIES.values().forEach(block -> output.accept(block.get()));
-        if (MachineRegistries.LASER_INPUT_HATCH != null) {
-            output.accept(MachineRegistries.LASER_INPUT_HATCH.get());
+        forEachEntry(
+                BLOCK_CATALOG,
+                DEDICATED_CONTROLLERS.values(),
+                DEDICATED_FACTORIES.values(),
+                BLUEPRINTS.values(),
+                holder -> output.accept(holder.get()));
+    }
+
+    static void forEachEntry(MachineBlockCatalog catalog, Iterable<? extends DeferredBlock<?>> controllers, Iterable<? extends DeferredBlock<?>> factories, Iterable<? extends DeferredItem<?>> blueprints, Consumer<DeferredHolder<?, ? extends ItemLike>> output) {
+        for (var section : CreativeSection.values()) {
+            catalog.blocks(section).forEach(output);
+            if (section == CreativeSection.CONTROLLERS) {
+                controllers.forEach(output);
+                factories.forEach(output);
+            } else if (section == CreativeSection.UPGRADE_BUSES) {
+                output.accept(MODULARIUM_INGOT);
+                output.accept(WRENCH);
+                output.accept(CONFIGURATION_CARD);
+                blueprints.forEach(output);
+                output.accept(PROJECTOR);
+                output.accept(RANGED_CONSTRUCT_TOOL);
+            }
         }
-        if (ME_PATTERN_PROVIDER != null) {
-            output.accept(ME_PATTERN_PROVIDER.get());
-            output.accept(ME_PATTERN_MIRROR.get());
-        }
-        PARALLEL_CONTROLLERS.values().forEach(block -> output.accept(block.get()));
-        UPGRADE_BUSES.values().forEach(block -> output.accept(block.get()));
-        output.accept(MODULARIUM_INGOT.get());
-        output.accept(WRENCH.get());
-        output.accept(CONFIGURATION_CARD.get());
-        BLUEPRINTS.values().forEach(blueprint -> output.accept(blueprint.get()));
-        output.accept(PROJECTOR.get());
-        output.accept(RANGED_CONSTRUCT_TOOL.get());
-        CASINGS.values().forEach(block -> output.accept(block.get()));
-        PORTS.values().forEach(block -> output.accept(block.get()));
-        MachineRegistries.EMBER_INPUT_HATCHES.values().forEach(block -> output.accept(block.get()));
-        MachineRegistries.TICKING_RECIPE_HATCHES.values().forEach(block -> output.accept(block.get()));
-        NETWORK_PORTS.values().forEach(block -> output.accept(block.get()));
     }
 }

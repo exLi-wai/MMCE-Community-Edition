@@ -28,10 +28,11 @@ import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
 import com.lw.modularmachine.machine.parallel.ParallelControllerTier;
 import com.lw.modularmachine.machine.upgrade.UpgradeBusTier;
+import com.lw.modularmachine.registry.MachineBlockCatalog.BlockPresentation;
+import com.lw.modularmachine.registry.MachineBlockCatalog.CreativeSection;
 import com.lw.modularmachine.util.Mods;
 
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
@@ -42,14 +43,13 @@ import net.minecraft.world.level.material.MapColor;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.RegisterEvent;
 
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
 import static com.lw.modularmachine.registry.MachineRegistries.BLOCKS;
+import static com.lw.modularmachine.registry.MachineRegistries.BLOCK_CATALOG;
 import static com.lw.modularmachine.registry.MachineRegistries.BLUEPRINTS;
 import static com.lw.modularmachine.registry.MachineRegistries.CASINGS;
 import static com.lw.modularmachine.registry.MachineRegistries.CONTROLLER;
@@ -72,20 +72,18 @@ final class MachineContentRegistration {
 
     private MachineContentRegistration() {}
 
-    private static final Map<Block, ResourceLocation> CASING_MODELS = new IdentityHashMap<>();
+    static <B extends MMBaseBlock<?>> DeferredBlock<B> block(String name, float strength, Function<BlockBehaviour.Properties, B> factory, CreativeSection section) {
+        var holder = registerBlock(name, strength, factory, section.presentation);
+        BLOCK_CATALOG.declare(section, holder);
 
-    static Map<Block, ResourceLocation> casingModels() {
-        return Collections.unmodifiableMap(CASING_MODELS);
+        return holder;
     }
 
-    static <B extends MMBaseBlock<?>> DeferredBlock<B> block(String name, float strength, Function<BlockBehaviour.Properties, B> factory) {
-        return BLOCKS.register(name, () -> factory.apply(properties().strength(strength, 10F)));
-    }
-
-    static <B extends MMBaseBlock<?>> DeferredBlock<B> casing(String name, float strength, Function<BlockBehaviour.Properties, B> factory) {
+    private static <B extends MMBaseBlock<?>> DeferredBlock<B> registerBlock(String name, float strength, Function<BlockBehaviour.Properties, B> factory, BlockPresentation presentation) {
         return BLOCKS.register(name, id -> {
             B block = factory.apply(properties().strength(strength, 10F));
-            CASING_MODELS.put(block, id);
+            BLOCK_CATALOG.add(block, id, presentation);
+
             return block;
         });
     }
@@ -125,7 +123,8 @@ final class MachineContentRegistration {
         }
         for (var tier : EmberHatchTier.values()) {
             String id = "ember_input_hatch_" + tier.path();
-            variant(MachineRegistries.EMBER_INPUT_HATCHES, id, casing(id, 3F, p -> new EmberInputHatchBlock(p, tier)));
+            var hatch = block(id, 3F, p -> new EmberInputHatchBlock(p, tier), CreativeSection.EMBER_HATCHES);
+            variant(MachineRegistries.EMBER_INPUT_HATCHES, id, hatch);
         }
     }
 
@@ -133,28 +132,29 @@ final class MachineContentRegistration {
         if (!Mods.AE2.isLoaded()) {
             return null;
         }
-        return block(id, 3F, factory);
+        return block(id, 3F, factory, CreativeSection.PATTERN_BLOCKS);
     }
 
     static DeferredBlock<LaserInputHatchBlock> laserInput() {
         if (!Mods.MEKANISM.isLoaded()) {
             return null;
         }
-        return casing("laser_input_hatch", 3F, LaserInputHatchBlock::new);
+        return block("laser_input_hatch", 3F, LaserInputHatchBlock::new, CreativeSection.LASER_HATCH);
     }
 
     static <B extends MMBaseBlock<?>> DeferredBlock<B> hatch(Mods dependency, String id, Function<BlockBehaviour.Properties, B> factory) {
-        if (!dependency.isLoaded()) {
-            return null;
-        }
-        return variant(MachineRegistries.TICKING_RECIPE_HATCHES, id, casing(id, 3F, factory));
+        return hatch(dependency, id, factory, CreativeSection.TICKING_HATCHES, MachineRegistries.TICKING_RECIPE_HATCHES);
     }
 
     static DeferredBlock<RecipeResourceHatchBlock<MachineCasingBlockEntity>> worldHatch(Mods dependency, String id) {
+        return hatch(dependency, id, RecipeResourceHatchBlock::new, CreativeSection.CASINGS, CASINGS);
+    }
+
+    private static <B extends MMBaseBlock<?>> DeferredBlock<B> hatch(Mods dependency, String id, Function<BlockBehaviour.Properties, B> factory, CreativeSection section, Map<String, ? super DeferredBlock<B>> group) {
         if (!dependency.isLoaded()) {
             return null;
         }
-        return variant(CASINGS, id, casing(id, 3F, RecipeResourceHatchBlock::new));
+        return variant(group, id, block(id, 3F, factory, section));
     }
 
     static <T extends BlockEntity> DeferredBlock<StarlightHatchBlock<T>> starlight(String id, boolean input) {
@@ -188,11 +188,11 @@ final class MachineContentRegistration {
             String path = entry.registryPath();
             DeferredBlock<?> controller;
             if (entry.factory()) {
-                var factory = block(path, 5F, p -> new FactoryControllerBlock(p, entry));
+                var factory = registerBlock(path, 5F, p -> new FactoryControllerBlock(p, entry), BlockPresentation.COMPONENT);
                 DEDICATED_FACTORIES.put(entry.id(), factory);
                 controller = factory;
             } else {
-                var machine = block(path, 5F, p -> new MachineControllerBlock(p, entry));
+                var machine = registerBlock(path, 5F, p -> new MachineControllerBlock(p, entry), BlockPresentation.COMPONENT);
                 DEDICATED_CONTROLLERS.put(entry.id(), machine);
                 controller = machine;
             }
@@ -203,14 +203,16 @@ final class MachineContentRegistration {
     private static void registerParallelControllers() {
         for (var tier : ParallelControllerTier.values()) {
             String id = "parallel_controller_" + tier.path();
-            variant(PARALLEL_CONTROLLERS, id, block(id, 5F, p -> new ParallelControllerBlock(p, tier)));
+            var controller = block(id, 5F, p -> new ParallelControllerBlock(p, tier), CreativeSection.PARALLEL_CONTROLLERS);
+            variant(PARALLEL_CONTROLLERS, id, controller);
         }
     }
 
     private static void registerUpgradeBuses() {
         for (var tier : UpgradeBusTier.values()) {
             String id = "upgrade_bus_" + tier.name().toLowerCase(Locale.ROOT);
-            variant(UPGRADE_BUSES, id, block(id, 3F, p -> new UpgradeBusBlock(p, tier)));
+            var bus = block(id, 3F, p -> new UpgradeBusBlock(p, tier), CreativeSection.UPGRADE_BUSES);
+            variant(UPGRADE_BUSES, id, bus);
         }
     }
 
@@ -218,7 +220,7 @@ final class MachineContentRegistration {
         variant(CASINGS, "environment_hatch", MachineRegistries.ENVIRONMENT_HATCH);
         for (String name : new String[] { "plain", "vent", "firebox", "gearbox", "reinforced", "circuitry" }) {
             String id = "machine_casing_" + name;
-            variant(CASINGS, name, casing(id, 2F, MachineCasingBlock::new));
+            variant(CASINGS, name, block(id, 2F, MachineCasingBlock::new, CreativeSection.CASINGS));
         }
     }
 
@@ -226,7 +228,8 @@ final class MachineContentRegistration {
         for (PortKind kind : PortKind.values()) {
             PortBlockVariants.forKind(kind).tiers().forEach((tier, location) -> {
                 String id = location.getPath();
-                variant(PORTS, id, block(id, 3F, p -> new MachinePortBlock(p, kind, tier)));
+                var port = block(id, 3F, p -> new MachinePortBlock(p, kind, tier), CreativeSection.RESOURCE_PORTS);
+                variant(PORTS, id, port);
             });
         }
     }
@@ -235,7 +238,7 @@ final class MachineContentRegistration {
         for (PortKind kind : PortKind.values()) {
             PortBlockVariants.forKind(kind).network().ifPresent(location -> {
                 String id = location.getPath();
-                var port = block(id, 3F, p -> new NetworkPortBlock(p, kind));
+                var port = block(id, 3F, p -> new NetworkPortBlock(p, kind), CreativeSection.NETWORK_PORTS);
                 NETWORK_PORTS.put(id, port);
                 item(port, NetworkPortBlockItem::new);
             });

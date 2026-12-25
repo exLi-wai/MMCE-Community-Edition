@@ -88,13 +88,17 @@ public final class FactoryParallelResourceCommitter {
                 return FactoryRunResourceResult.STALE;
             }
             additionalResources.addPatterns(patterns);
-            patterns.acquire();
+            patterns.reserve();
+            inputs.reserve(resources.energy().debits());
+            energyOutputs.reserve();
+            additionalResources.reservePorts();
             tickCosts.acquireInto(tickCostLeases);
-            additionalResources.acquire();
-            if (!inputs.pay(resources.energy().debits(), RecipeTickResources.DebitOrder.ONE_AT_A_TIME)) {
+            patterns.apply();
+            additionalResources.writePorts();
+            if (!inputs.pay(resources.energy().debits())) {
                 return FactoryRunResourceResult.STALE;
             }
-            energyOutputs.acquire();
+            energyOutputs.apply();
             var replacements = new HashMap<UUID, FrozenRecipeRun>();
             for (var run : activeRuns) {
                 var next = run.advanced(level.getGameTime());

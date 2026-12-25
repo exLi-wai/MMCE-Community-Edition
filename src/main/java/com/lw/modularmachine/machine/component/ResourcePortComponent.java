@@ -22,20 +22,19 @@ import net.neoforged.neoforge.items.IItemHandler;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntFunction;
 
 /**
  * Internal role, configuration, structure notifications and recipe access for
- * one physical port.
+ * one independently stored channel on a physical port.
  */
-public class ResourcePortComponent implements BlockEntityComponent {
+public class ResourcePortComponent implements BlockEntityComponent, PortChannel {
 
-    private static final String KEY = "mmcece";
     private final MMBaseBlockEntity owner;
     private final ResourcePortHost host;
-    private final PortKind kind;
-    private final HatchTier tier;
+    private final PortChannelSpec channel;
 
     /** Only network ports supply external-call guards and extra resources. */
     public record NetworkAccess(
@@ -55,24 +54,37 @@ public class ResourcePortComponent implements BlockEntityComponent {
     }
 
     public <T extends MMBaseBlockEntity & ResourcePortHost> ResourcePortComponent(T owner, BlockState state, @Nullable NetworkAccess network) {
-        this.owner = owner;
+        this(owner, ((PortBlock) state.getBlock()).spec(), network);
+    }
+
+    <T extends MMBaseBlockEntity & ResourcePortHost> ResourcePortComponent(T owner, PortSpec spec, @Nullable NetworkAccess network) {
+        this(owner, PortChannelSpec.single(spec), network);
+    }
+
+    /** Register each ordinary channel followed by its own {@link #storage()} on the same host. */
+    public <T extends MMBaseBlockEntity & ResourcePortHost> ResourcePortComponent(T owner, PortChannelSpec channel) {
+        this(owner, channel, null);
+    }
+
+    private <T extends MMBaseBlockEntity & ResourcePortHost> ResourcePortComponent(T owner, PortChannelSpec channel, @Nullable NetworkAccess network) {
+        this.owner = Objects.requireNonNull(owner);
         this.host = owner;
+        this.channel = Objects.requireNonNull(channel);
         this.network = network;
-        autoTransfer = network == null ? new PortAutoTransfer() : null;
-        var spec = ((PortBlock) state.getBlock()).spec();
+        var spec = channel.spec();
         if (spec.network() != (network != null)) {
             throw new IllegalArgumentException("Network access must match the port definition");
         }
-        kind = spec.kind();
-        tier = spec.tier();
+        autoTransfer = network == null ? new PortAutoTransfer(this) : null;
         configuration = new PortConfigurationState(this, network != null);
         var binding = new PortStorageHost();
-        var access = kind.isInput() ? StorageAccess.INPUT : StorageAccess.OUTPUT;
+        var access = spec.kind().isInput() ? StorageAccess.INPUT : StorageAccess.OUTPUT;
+        String storageKey = channel.storageKey();
         int rows = spec.rows();
-        storage = switch (kind) {
+        storage = switch (spec.kind()) {
             case ITEM_INPUT, ITEM_OUTPUT -> network == null ? new ItemStorageComponent(
                     binding,
-                    KEY,
+                    storageKey,
                     spec.itemSlots(),
                     spec.itemSlotLimit(),
                     access,
@@ -80,25 +92,25 @@ public class ResourcePortComponent implements BlockEntityComponent {
                     autoTransfer::itemTransferAvailable) :
                     new ItemStorageComponent(
                             binding,
-                            KEY,
+                            storageKey,
                             spec.itemSlots(),
                             spec.itemSlotLimit(),
                             access);
             case FLUID_INPUT, FLUID_OUTPUT -> new FluidStorageComponent(
                     binding,
-                    KEY,
+                    storageKey,
                     rows,
                     spec.fluidCapacity(),
                     access,
                     network == null ? null : network.extraFluid());
             case CHEMICAL_INPUT, CHEMICAL_OUTPUT -> new ChemicalStorageComponent(
                     binding,
-                    KEY,
+                    storageKey,
                     rows,
                     spec.chemicalCapacity(),
                     access,
                     network == null ? null : network.extraChemical());
-            case ENERGY_INPUT, ENERGY_OUTPUT -> new EnergyStorageComponent(binding, KEY, spec.energyCapacity(), spec.energyTransfer(), access);
+            case ENERGY_INPUT, ENERGY_OUTPUT -> new EnergyStorageComponent(binding, storageKey, spec.energyCapacity(), spec.energyTransfer(), access);
         };
     }
 
@@ -147,11 +159,12 @@ public class ResourcePortComponent implements BlockEntityComponent {
 
         @Override
         public PreparedLoad prepareHeader(CompoundTag tag, CompoundTag data) {
-            if (data.getInt("schema") > schema() || data.contains("energy_fraction") && (kind.resource() != ResourceType.ENERGY || data.getInt("schema") != 2)) {
+            int savedSchema = data.getInt("schema");
+            if (savedSchema > schema() || data.contains("energy_fraction") && (kind().resource() != ResourceType.ENERGY || savedSchema != 2)) {
                 throw new IllegalArgumentException("Unsupported resource port schema");
             }
             boolean previouslySupported = schemaSupported();
-            var apply = configuration.prepareLoad(data, tag.contains(KEY, Tag.TAG_COMPOUND));
+            var apply = configuration.prepareLoad(data, tag.contains(channel.storageKey(), Tag.TAG_COMPOUND));
             return new PreparedLoad(() -> {
                 apply.run();
                 unsupportedData = null;
@@ -207,12 +220,33 @@ public class ResourcePortComponent implements BlockEntityComponent {
         return owner;
     }
 
+    @Override
+    public String id() {
+        return channel.id();
+    }
+
+    @Override
+    public ResourcePortHost host() {
+        return host;
+    }
+
+    @Override
+    public ResourcePortComponent resources() {
+        return this;
+    }
+
+    @Override
+    public PortSpec spec() {
+        return channel.spec();
+    }
+
+    @Override
     public PortKind kind() {
-        return kind;
+        return channel.spec().kind();
     }
 
     public HatchTier tier() {
-        return tier;
+        return channel.spec().tier();
     }
 
     public long resourceRevision() {
@@ -232,7 +266,7 @@ public class ResourcePortComponent implements BlockEntityComponent {
 
     private <T extends StorageComponent> T requireStorage(Class<T> type) {
         if (!type.isInstance(storage)) {
-            throw new IllegalStateException("Unexpected storage for " + kind);
+            throw new IllegalStateException("Unexpected storage for " + kind());
         }
         return type.cast(storage);
     }
@@ -259,7 +293,7 @@ public class ResourcePortComponent implements BlockEntityComponent {
 
     /** Only the ordinary port's menu factory may request live stacks. */
     public final MenuInventory menuInventory(MachinePortBlockEntity.ItemMenuAccess access) {
-        java.util.Objects.requireNonNull(access);
+        Objects.requireNonNull(access);
         if (!(owner instanceof MachinePortBlockEntity) || !schemaSupported()) {
             throw new IllegalStateException("Item menu requires an ordinary supported port");
         }
@@ -299,7 +333,7 @@ public class ResourcePortComponent implements BlockEntityComponent {
         if (!schemaSupported()) {
             return 0;
         }
-        return switch (kind) {
+        return switch (kind()) {
             case ITEM_INPUT, ITEM_OUTPUT -> {
                 double fill = items().committedFillRatio();
                 yield fill > 0 ? 1 + (int) (14 * fill) : 0;
@@ -316,7 +350,7 @@ public class ResourcePortComponent implements BlockEntityComponent {
 
     public void notifyResourceChange() {
         if (owner.getLevel() instanceof ServerLevel server) {
-            StructureChangeRouter.resourceChanged(server, host);
+            StructureChangeRouter.resourceChanged(server, this);
         }
     }
 
@@ -325,25 +359,25 @@ public class ResourcePortComponent implements BlockEntityComponent {
     }
 
     private int schema() {
-        return kind.resource() == ResourceType.ENERGY ? 2 : 1;
+        return kind().resource() == ResourceType.ENERGY ? 2 : 1;
     }
 
     @Override
     public void save(CompoundTag tag, HolderLookup.Provider registries) {
         if (unsupportedData != null) {
-            tag.put(KEY, unsupportedData.copy());
+            tag.put(channel.storageKey(), unsupportedData.copy());
             return;
         }
         var data = new CompoundTag();
         data.putInt("schema", schema());
         configuration.save(data);
-        tag.put(KEY, data);
+        tag.put(channel.storageKey(), data);
     }
 
     public Component statusMessage() {
         if (!schemaSupported()) {
             return Component.translatable("message.mmcece.unsupported_schema");
         }
-        return PortResourceAccess.require(kind.resource()).status().apply(host);
+        return PortResourceAccess.require(kind().resource()).status().apply(this);
     }
 }

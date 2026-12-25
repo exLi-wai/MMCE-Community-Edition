@@ -326,6 +326,18 @@ public final class FactoryUpgradeSources implements MachineComponent {
         return installed.boundBuses(requireUpgradeThread());
     }
 
+    public List<UpgradeBusBlockEntity> upgradeLifecycleBuses() {
+        var server = requireUpgradeThread();
+        var result = new ArrayList<UpgradeBusBlockEntity>();
+        for (var source : sources()) {
+            if (server.hasChunkAt(source.position()) && server.getBlockEntity(source.position()) instanceof UpgradeBusBlockEntity bus && bus.upgradeCatalog(owner) == source.catalog()) {
+                result.add(bus);
+            }
+        }
+
+        return List.copyOf(result);
+    }
+
     public void refreshSnapshot() {
         if (!host.confirmed() || configuration.scheduler().channels().isEmpty() || UpgradeLifecyclePublisher.isDispatching(owner)) {
             return;

@@ -1,6 +1,5 @@
 package com.lw.modularmachine.integration.mekanism;
 
-import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.registry.MachineCapabilities;
 import com.lw.modularmachine.storage.energy.EnergyAmount;
 import com.lw.modularmachine.storage.energy.EnergyTransferTarget;
@@ -27,7 +26,7 @@ public final class MekanismEnergyIntegration {
     private MekanismEnergyIntegration() {}
 
     public static void registerCapabilities(RegisterCapabilitiesEvent event) {
-        MachineCapabilities.registerPort(event, Capabilities.STRICT_ENERGY.block(), ResourceType.ENERGY, resources -> new PortStorage(resources.energyStorage()));
+        MachineCapabilities.registerEnergy(event, Capabilities.STRICT_ENERGY.block(), PortStorage::new);
     }
 
     public static @Nullable EnergyTransferTarget find(Level level, BlockPos pos, Direction side) {

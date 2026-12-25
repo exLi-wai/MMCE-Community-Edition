@@ -19,7 +19,11 @@ import java.util.UUID;
 public final class GroupInputMenu extends PlayerInventoryMenu {
 
     public static final int OPEN_BUTTON = 100;
+
+    private record Target(PortMenuHost port, String id) {}
+
     private final PortMenuHost port;
+    private final String channelId;
     private final UUID session = UUID.randomUUID();
     private GroupInputPayloads.Status status;
     private GroupInputPayloads.Status lastSent;
@@ -28,29 +32,44 @@ public final class GroupInputMenu extends PlayerInventoryMenu {
         this(id, inventory, requirePort(inventory, data));
     }
 
-    private static PortMenuHost requirePort(Inventory inventory, FriendlyByteBuf data) {
+    private static Target requirePort(Inventory inventory, FriendlyByteBuf data) {
         var port = MenuBlockEntities.read(inventory, data, PortMenuHost.class, "groupable input port");
-        if (port.resources().configuration().canGroupInput()) {
-            return port;
+        String id = port.portChannels().size() == 1 ? port.resources().id() : data.readUtf(64);
+        if (port.portChannel(id).isPresent() && port.resources(id).configuration().canGroupInput()) {
+            return new Target(port, id);
         }
         throw new IllegalStateException("Missing groupable input port while opening menu");
     }
 
     public GroupInputMenu(int id, Inventory inventory, PortMenuHost port) {
+        this(id, inventory, new Target(port, port.resources().id()));
+    }
+
+    private GroupInputMenu(int id, Inventory inventory, Target target) {
         super(MachineRegistries.GROUP_INPUT_MENU.get(), id, inventory, 84);
-        this.port = port;
+        this.port = target.port();
+        this.channelId = target.id();
     }
 
     public static boolean open(Player player, PortMenuHost port, int button) {
-        if (button != OPEN_BUTTON || player.isSpectator() || !port.resources().configuration().canGroupInput() || !port.menuValid(player)) {
+        return port.portChannels().size() == 1 && open(player, port, port.resources().id(), button);
+    }
+
+    public static boolean open(Player player, PortMenuHost port, String channelId, int button) {
+        if (button != OPEN_BUTTON || player.isSpectator() || !port.menuValid(player, channelId) || !port.resources(channelId).configuration().canGroupInput()) {
             return false;
         }
         if (player instanceof ServerPlayer serverPlayer) {
             serverPlayer.openMenu(
                     new SimpleMenuProvider(
-                            (id, inventory, viewer) -> new GroupInputMenu(id, inventory, port),
+                            (id, inventory, viewer) -> new GroupInputMenu(id, inventory, new Target(port, channelId)),
                             Component.translatable("menu.mmcece.group.title")),
-                    port.getBlockPos());
+                    buffer -> {
+                        buffer.writeBlockPos(port.getBlockPos());
+                        if (port.portChannels().size() > 1) {
+                            buffer.writeUtf(channelId, 64);
+                        }
+                    });
         }
 
         return true;
@@ -79,26 +98,26 @@ public final class GroupInputMenu extends PlayerInventoryMenu {
 
     public void apply(ServerPlayer player, GroupInputPayloads.Action action) {
         if (player.containerMenu == this && action.containerId() == containerId && action.position().equals(port.getBlockPos()) && action.session().equals(session) && canEdit(player)) {
-            port.resources().configuration().configureInputGroup(action.group(), action.revision());
+            port.resources(channelId).configuration().configureInputGroup(action.group(), action.revision());
         }
         lastSent = null;
         broadcastChanges();
     }
 
     private boolean canEdit(Player player) {
-        return port.resources().configuration().canGroupInput() && port.mayConfigure(player);
+        return port.resources(channelId).configuration().canGroupInput() && port.mayConfigure(player, channelId);
     }
 
     @Override
     public boolean stillValid(Player player) {
-        return port.resources().configuration().canGroupInput() && port.menuValid(player);
+        return port.resources(channelId).configuration().canGroupInput() && port.menuValid(player, channelId);
     }
 
     @Override
     public void broadcastChanges() {
         super.broadcastChanges();
         if (viewer instanceof ServerPlayer serverPlayer && stillValid(viewer)) {
-            var settings = port.resources().configuration();
+            var settings = port.resources(channelId).configuration();
             var current = new GroupInputPayloads.Status(
                     containerId,
                     port.getBlockPos(),

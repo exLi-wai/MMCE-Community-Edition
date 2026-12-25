@@ -2,12 +2,14 @@
 moddev = "2.0.148"
 spotless = "8.10.4"
 junit = "5.11.4"
+mockito = "5.14.2"
 junit-platform = "1.11.4"
 archunit = "1.5.1"
 jspecify = "1.0.1"
 pinin = "1.6.0"
 
 [libraries]
+mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-platform" }
 archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }

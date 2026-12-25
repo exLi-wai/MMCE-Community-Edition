@@ -138,7 +138,7 @@ final class AssemblyCreativePlacement {
     private static BlockSnapshot snapshot(ServerLevel level, BlockPos position, BlockState state) {
         var entity = level.getBlockEntity(position);
         if (state.hasBlockEntity() || entity != null) {
-            boolean nativePort = state.getBlock().getClass() == MachinePortBlock.class && entity != null && entity.getClass() == MachinePortBlockEntity.class && !((MachinePortBlockEntity) entity).resources().resourceTransactionInProgress();
+            boolean nativePort = state.getBlock().getClass() == MachinePortBlock.class && entity != null && entity.getClass() == MachinePortBlockEntity.class && ((MachinePortBlockEntity) entity).portChannels().stream().noneMatch(channel -> channel.resources().resourceTransactionInProgress());
             boolean nativeCasing = state.getBlock().getClass() == MachineCasingBlock.class && entity instanceof MachineCasingBlockEntity;
             // Unknown removal hooks (including vanilla containers) can drop items or
             // change external state outside NeoForge's snapshot restoration protocol.
@@ -184,18 +184,20 @@ final class AssemblyCreativePlacement {
     }
 
     private static List<ItemStack> displacedItems(ServerLevel level, BlockPos position, BlockState before, BlockState after) {
-        if (before.is(after.getBlock()) || !(level.getBlockEntity(position) instanceof MachinePortBlockEntity port) || !port.resources().schemaSupported() || port.resources().kind().resource() != ResourceType.ITEM) {
+        if (before.is(after.getBlock()) || !(level.getBlockEntity(position) instanceof MachinePortBlockEntity port)) {
             return List.of();
         }
         var stacks = new ArrayList<ItemStack>();
-        var inventory = port.resources().inventory();
-        for (int slot = 0; slot < inventory.getSlots(); slot++) {
-            var stack = inventory.getStackInSlot(slot);
-            if (!stack.isEmpty()) {
-                stacks.add(stack);
+        for (var channel : port.supported(ResourceType.ITEM)) {
+            var inventory = channel.inventory();
+            for (int slot = 0; slot < inventory.getSlots(); slot++) {
+                var stack = inventory.getStackInSlot(slot);
+                if (!stack.isEmpty()) {
+                    stacks.add(stack);
+                }
             }
-        }
 
+        }
         return List.copyOf(stacks);
     }
 }

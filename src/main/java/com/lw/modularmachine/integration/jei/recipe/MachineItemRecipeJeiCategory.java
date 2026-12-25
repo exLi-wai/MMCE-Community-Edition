@@ -4,6 +4,10 @@ import com.lw.modularmachine.client.preview.model.ClientMachineCatalog;
 import com.lw.modularmachine.client.recipe.MachineRecipeDisplay;
 import com.lw.modularmachine.client.recipe.MachineRecipeItemChoices;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow.ArtworkRow;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow.ChemicalRow;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow.FluidRow;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow.ItemRow;
 import com.lw.modularmachine.integration.mekanism.jei.MekanismRecipeIngredients;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.util.Mods;
@@ -17,6 +21,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
 
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
+import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
@@ -96,45 +101,56 @@ public final class MachineItemRecipeJeiCategory implements IRecipeCategory<Machi
     public void setRecipe(IRecipeLayoutBuilder builder, MachineRecipeJeiPage page, IFocusGroup focuses) {
         var recipe = page.recipes().getFirst().value();
         var layout = layouts.get(recipe);
-        for (var part : layout.parts) {
-            if (!part.ingredientSlot()) {
-                continue;
-            }
-            var slot = part.input() ? builder.addInputSlot() : builder.addOutputSlot();
-            if (part.kind() == MachineRecipeLayout.Kind.FLUID) {
-                slot.setPosition(part.x(), part.y());
-            } else {
-                slot.setPosition(part.x() + 1, part.y() + 1).setHoverPadding(1, 1, 1, 1);
-            }
-            switch (part.kind()) {
-                case ITEM -> {
-                    var alternatives = layout.itemAlternatives(part);
-                    if (!layout.alternativeItemSlot(part)) {
-                        var amount = part.itemAmount(recipe);
-                        var display = amount.displayStack();
-                        slot.addItemStack(amount.ingredientStack()).setCustomRenderer(
-                                VanillaTypes.ITEM_STACK,
-                                new RecipeSlotTooltipRenderer<>(itemTooltip, 16, stack -> display));
-                    } else {
-                        slot.setSlotName(alternativeSlotName(part));
-                        for (var choice : alternatives) {
-                            var stack = choice.stack();
-                            stack.setCount((int) Math.min(choice.amount(), Integer.MAX_VALUE));
-                            slot.addItemStack(stack);
-                        }
-                        slot.setCustomRenderer(VanillaTypes.ITEM_STACK, new RecipeSlotTooltipRenderer<>(itemTooltip, 16));
-                    }
+        for (var row : layout.rows) {
+            var part = row.part();
+            IRecipeSlotBuilder slot;
+            switch (row) {
+                case ArtworkRow ignored -> {
+                    continue;
                 }
-                case FLUID -> slot.addIngredient(fluidType, layout.copyFluid(part)).setCustomRenderer(fluidType, fluidTooltip);
-                case CHEMICAL -> {
-                    var row = MachineRecipeDisplay.chemical(recipe, part);
-                    if (row != null && Mods.MEKANISM.isLoaded()) {
-                        MekanismRecipeIngredients.addChemical(slot, row);
+                case ItemRow item -> {
+                    slot = insetSlot(builder, part);
+                    addItem(slot, item);
+                }
+                case FluidRow fluid -> {
+                    slot = part.input() ? builder.addInputSlot() : builder.addOutputSlot();
+                    slot.setPosition(part.x(), part.y());
+                    slot.addIngredient(fluidType, fluid.stack()).setCustomRenderer(fluidType, fluidTooltip);
+                }
+                case ChemicalRow chemical -> {
+                    slot = insetSlot(builder, part);
+                    if (Mods.MEKANISM.isLoaded()) {
+                        MekanismRecipeIngredients.addChemical(slot, chemical.requirement());
                     }
                 }
             }
-            slot.addRichTooltipCallback((view, tooltip) -> tooltip.addAll(MachineRecipeDisplay.tooltip(recipe, layout, part)));
+            slot.addRichTooltipCallback((view, tooltip) -> tooltip.addAll(MachineRecipeDisplay.tooltip(recipe, row)));
         }
+    }
+
+    private static IRecipeSlotBuilder insetSlot(IRecipeLayoutBuilder builder, MachineRecipeLayout.Part part) {
+        var slot = part.input() ? builder.addInputSlot() : builder.addOutputSlot();
+        slot.setPosition(part.x() + 1, part.y() + 1).setHoverPadding(1, 1, 1, 1);
+
+        return slot;
+    }
+
+    private void addItem(IRecipeSlotBuilder slot, ItemRow item) {
+        if (!item.hasAlternatives()) {
+            var amount = item.amount();
+            var display = amount.displayStack();
+            slot.addItemStack(amount.ingredientStack()).setCustomRenderer(
+                    VanillaTypes.ITEM_STACK,
+                    new RecipeSlotTooltipRenderer<>(itemTooltip, 16, stack -> display));
+            return;
+        }
+        slot.setSlotName(alternativeSlotName(item.part()));
+        for (var choice : item.choices()) {
+            var stack = choice.stack();
+            stack.setCount((int) Math.min(choice.amount(), Integer.MAX_VALUE));
+            slot.addItemStack(stack);
+        }
+        slot.setCustomRenderer(VanillaTypes.ITEM_STACK, new RecipeSlotTooltipRenderer<>(itemTooltip, 16));
     }
 
     @Override
@@ -142,11 +158,12 @@ public final class MachineItemRecipeJeiCategory implements IRecipeCategory<Machi
         var recipe = page.recipes().getFirst().value();
         var layout = layouts.get(recipe);
         MachineRecipeDisplay.draw(graphics, recipe, layout);
-        for (var part : layout.parts) {
-            var alternatives = layout.itemAlternatives(part);
-            if (alternatives.isEmpty()) {
+        for (var row : layout.rows) {
+            if (!(row instanceof ItemRow item) || item.choices().isEmpty()) {
                 continue;
             }
+            var part = item.part();
+            var alternatives = item.choices();
             slots.findSlotByName(alternativeSlotName(part))
                     .ifPresent(slot -> slot.getDisplayedIngredient().ifPresent(selected -> {
                         var stack = selected.getIngredient(VanillaTypes.ITEM_STACK).orElseThrow();
@@ -162,10 +179,8 @@ public final class MachineItemRecipeJeiCategory implements IRecipeCategory<Machi
                         });
                         var choice = mapping.get(selected);
                         if (choice != null) {
-                            var display = stack;
-                            if (part.index() < recipe.inputs().size() && !part.itemAmount(recipe).previewStack().isEmpty()) {
-                                display = part.itemAmount(recipe).previewStack();
-                            }
+                            var preview = item.previewStack();
+                            var display = preview.isEmpty() ? stack : preview;
                             MachineRecipeDisplay.drawItem(graphics, display, choice.amount(), part.x() + 1, part.y() + 1);
                         }
                     }));
@@ -181,10 +196,12 @@ public final class MachineItemRecipeJeiCategory implements IRecipeCategory<Machi
         var recipe = page.recipes().getFirst().value();
         var layout = layouts.get(recipe);
         layout.addRecipeTooltips(recipe, (lines, x, y, w, h) -> extras.addTooltipArea(x, y, w, h).setTooltip(lines));
-        for (var part : layout.parts) {
-            if (!part.ingredientSlot()) {
-                extras.addTooltipArea(part.x(), part.y(), part.kind().width, part.kind().height)
-                        .setTooltip(tooltip -> tooltip.addAll(MachineRecipeDisplay.tooltip(recipe, layout, part)));
+        for (var row : layout.rows) {
+            if (row instanceof ArtworkRow artwork) {
+                var part = artwork.part();
+                var descriptor = artwork.descriptor();
+                extras.addTooltipArea(part.x(), part.y(), descriptor.width(), descriptor.height())
+                        .setTooltip(tooltip -> tooltip.addAll(MachineRecipeDisplay.tooltip(recipe, artwork)));
             }
         }
     }

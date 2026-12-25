@@ -2,6 +2,7 @@ package com.lw.modularmachine.network;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
@@ -14,6 +15,10 @@ import java.util.function.BiConsumer;
  * authorizes edits.
  */
 public record MenuPayloads(int containerId, BlockPos position, UUID identity) {
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, MenuPayloads> HEADER_CODEC = StreamCodec.of(
+            (buffer, header) -> write(buffer, header.containerId(), header.position(), header.identity()),
+            MenuPayloads::read);
 
     public static MenuPayloads read(RegistryFriendlyByteBuf buffer) {
         return new MenuPayloads(buffer.readVarInt(), buffer.readBlockPos(), buffer.readUUID());

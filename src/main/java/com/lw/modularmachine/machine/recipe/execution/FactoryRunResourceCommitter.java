@@ -75,13 +75,17 @@ public final class FactoryRunResourceCommitter {
             if (!tickCosts.current() || energyTicket == null && !factory.revalidateStructure(factory.registration()) || !energyOutputs.current(energyTicket) || !additionalResources.current() || !tickCosts.versionsCurrent()) {
                 return FactoryRunResourceResult.STALE;
             }
-            patterns.acquire();
+            patterns.reserve();
+            inputs.reserve(resources.energy().debits());
+            energyOutputs.reserve();
+            additionalResources.reservePorts();
             tickCosts.acquireInto(tickCostLeases);
-            additionalResources.acquire();
-            if (!inputs.pay(resources.energy().debits(), RecipeTickResources.DebitOrder.RESERVE_ALL)) {
+            patterns.apply();
+            additionalResources.writePorts();
+            if (!inputs.pay(resources.energy().debits())) {
                 return FactoryRunResourceResult.STALE;
             }
-            energyOutputs.acquire();
+            energyOutputs.apply();
             var advanced = run.advanced(level.getGameTime());
             if (advanced == run) {
                 return FactoryRunResourceResult.STALE;

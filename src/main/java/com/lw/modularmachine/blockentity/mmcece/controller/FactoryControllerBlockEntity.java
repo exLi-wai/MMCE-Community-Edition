@@ -10,7 +10,7 @@ import com.lw.modularmachine.blockentity.mmcece.UpgradeBusBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.appearance.ControllerAppearance;
 import com.lw.modularmachine.machine.appearance.ControllerAppearanceState;
-import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.machine.controller.lifecycle.MachineComponentManager;
 import com.lw.modularmachine.machine.controller.script.ControllerVisualDataSync;
 import com.lw.modularmachine.machine.factory.FactoryExecutionCoordinator;
@@ -209,6 +209,11 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
     @Override
     public List<UpgradeBusBlockEntity> upgradeCallbackBuses() {
         return upgrades.upgradeCallbackBuses();
+    }
+
+    @Override
+    public List<UpgradeBusBlockEntity> upgradeLifecycleBuses() {
+        return upgrades.upgradeLifecycleBuses();
     }
 
     @Override
@@ -534,10 +539,10 @@ public final class FactoryControllerBlockEntity extends ControllerBlockEntity {
     }
 
     @Override
-    public void wakeRecipeSearch(ResourcePortHost port) {
+    public void wakeRecipeSearch(ResourcePortComponent port) {
         if (components.loaded()) {
             searchCoordinator.wakeRetries(port);
-            if (!port.resources().kind().isInput()) {
+            if (!port.kind().isInput()) {
                 runCoordinator.wakeOutputs();
             }
         }

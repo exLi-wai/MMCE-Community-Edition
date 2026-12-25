@@ -49,6 +49,10 @@ public final class FactoryStatusSync {
         private long sequence;
         private int cursor;
 
+        public long generation() {
+            return header == null ? 0 : generation;
+        }
+
         public SnapshotPages.Part poll(FactoryControllerBlockEntity factory, long tick, RegistryAccess registries) {
             if (lastTick == tick) {
                 return null;

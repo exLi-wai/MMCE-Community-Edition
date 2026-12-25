@@ -700,6 +700,14 @@ public final class FactoryControllerScreen extends AbstractContainerScreen<Facto
         return menu;
     }
 
+    void addEditorWidget(EditBox widget) {
+        addWidget(widget);
+    }
+
+    void removeEditorWidget(EditBox widget) {
+        removeWidget(widget);
+    }
+
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (editor != null) {

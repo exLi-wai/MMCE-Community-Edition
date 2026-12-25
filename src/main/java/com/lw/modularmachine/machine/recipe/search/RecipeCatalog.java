@@ -13,6 +13,7 @@ import com.lw.modularmachine.machine.recipe.RecipePreparationHandlers;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeItemPreparation;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.routing.RecipePortKinds;
 import com.lw.modularmachine.machine.recipe.search.RecipeResourceRequirements.RequiredPort;
 import com.lw.modularmachine.machine.recipe.search.index.RequiredInputQuery;
 import com.lw.modularmachine.machine.recipe.search.index.ResourceInputQuery;
@@ -320,9 +321,8 @@ public final class RecipeCatalog {
         }
         // Optional catalysts can change the prepared recipe without requiring a port.
         for (var group : definition.ingredientArrays().inputs()) {
-            if (group.optional() && ("fluid".equals(group.resource()) || "chemical".equals(group.resource()))) {
-                var kind = "fluid".equals(group.resource()) ? PortKind.FLUID_INPUT : PortKind.CHEMICAL_INPUT;
-                tankRanks.computeIfAbsent(new RequiredPort(kind, group.selector()), ignored -> new BitSet()).set(rank);
+            if (group.optional()) {
+                indexTank(rank, new RequiredPort(RecipePortKinds.ingredientInput(group.resource()), group.selector()));
             }
         }
     }

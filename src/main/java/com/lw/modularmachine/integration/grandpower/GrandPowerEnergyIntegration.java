@@ -1,6 +1,5 @@
 package com.lw.modularmachine.integration.grandpower;
 
-import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.registry.MachineCapabilities;
 import com.lw.modularmachine.storage.energy.ExternalEnergyStorage;
 
@@ -18,7 +17,7 @@ public final class GrandPowerEnergyIntegration {
     private GrandPowerEnergyIntegration() {}
 
     public static void registerCapabilities(RegisterCapabilitiesEvent event) {
-        MachineCapabilities.registerPort(event, ILongEnergyStorage.BLOCK, ResourceType.ENERGY, resources -> new PortStorage(resources.energyStorage()));
+        MachineCapabilities.registerEnergy(event, ILongEnergyStorage.BLOCK, PortStorage::new);
     }
 
     public static ExternalEnergyStorage find(Level level, BlockPos pos, Direction side) {

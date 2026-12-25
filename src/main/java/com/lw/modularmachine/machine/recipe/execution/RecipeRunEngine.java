@@ -15,7 +15,6 @@ import com.lw.modularmachine.machine.recipe.search.FluidOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.ItemOutputLayout;
 import com.lw.modularmachine.machine.recipe.search.RecipeCandidate;
 import com.lw.modularmachine.machine.recipe.search.RecipePlanner;
-import com.lw.modularmachine.machine.structure.StructureRoles;
 import com.lw.modularmachine.machine.upgrade.UpgradeLifecyclePublisher;
 import com.lw.modularmachine.machine.upgrade.UpgradeStartCosts;
 import com.lw.modularmachine.machine.upgrade.UpgradeTickCosts.Status;
@@ -27,7 +26,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * Server-owned multi-resource paid-run lifecycle; output and clearing the run
@@ -43,9 +41,6 @@ public final class RecipeRunEngine {
     private long lastAttempt = Long.MIN_VALUE;
     private RecipeRunStatus status = RecipeRunStatus.IDLE;
     private Work work;
-    private UUID bindingRun;
-    private StructureRoles binding;
-    private boolean compatible;
     private String warned;
 
     private static final class Work {
@@ -110,8 +105,6 @@ public final class RecipeRunEngine {
 
     public void started() {
         clearWork();
-        binding = null;
-        bindingRun = null;
         status = RecipeRunStatus.ADVANCED;
     }
 
@@ -120,8 +113,6 @@ public final class RecipeRunEngine {
             throw new IllegalStateException("No completed recipe to acknowledge");
         }
         clearWork();
-        binding = null;
-        bindingRun = null;
         status = RecipeRunStatus.IDLE;
     }
 
@@ -131,8 +122,6 @@ public final class RecipeRunEngine {
      */
     public void invalidate() {
         clearWork();
-        binding = null;
-        bindingRun = null;
     }
 
     public RecipeRunStatus tick(MachineControllerBlockEntity controller, ServerLevel level) {
@@ -211,13 +200,17 @@ public final class RecipeRunEngine {
                     if (!tickCosts.current() || !controller.revalidateProduction(proof) || !qualified(controller, run) || !energyOutputs.current(energyTicket) || !additionalResources.current() || !tickCosts.versionsCurrent()) {
                         return status = RecipeRunStatus.PAUSED;
                     }
-                    patterns.acquire();
+                    patterns.reserve();
+                    inputs.reserve(resources.energy().debits());
+                    energyOutputs.reserve();
+                    additionalResources.reservePorts();
                     tickCosts.acquireInto(tickCostLeases);
-                    additionalResources.acquire();
-                    if (!inputs.pay(resources.energy().debits(), RecipeTickResources.DebitOrder.RESERVE_ALL)) {
+                    patterns.apply();
+                    additionalResources.writePorts();
+                    if (!inputs.pay(resources.energy().debits())) {
                         return status = RecipeRunStatus.STALE;
                     }
-                    energyOutputs.acquire();
+                    energyOutputs.apply();
                     var advanced = run.advanced(now);
                     if (advanced.progress() == advanced.duration()) {
                         advanced = advanced.finished();
@@ -335,12 +328,7 @@ public final class RecipeRunEngine {
         if (current == null || !controller.canCommitProduction() || !controller.machineId().equals(run.machineId()) || controller.runningRecipe().orElse(null) != run || controller.registration() != current) {
             return false;
         }
-        if (binding != current.roles() || !run.runId().equals(bindingRun)) {
-            binding = current.roles();
-            bindingRun = run.runId();
-            compatible = run.matchesBindings(current);
-        }
-        return compatible;
+        return run.matchesBindings(current);
     }
 
     private RecipeRunStatus blockedOutput(Work active) {
@@ -444,9 +432,12 @@ public final class RecipeRunEngine {
             }
             var owner = ownerResources
                     .enlist(controller.runState().acquireUpdate(run), ControllerRunState.RunUpdateLease::resolve);
-            patternRelease.acquire();
+            patternRelease.reserve();
+            writes.reserve(checked.orElseThrow(), replacements, fluidAdditions);
+            additionalResources.reservePorts();
             runtime.acquireInto(upgradeLeases);
-            additionalResources.acquire();
+            patternRelease.apply();
+            additionalResources.writePorts();
             if (!writes.apply(checked.orElseThrow(), replacements, fluidAdditions)) {
                 return RecipeRunStatus.STALE;
             }

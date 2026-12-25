@@ -1,6 +1,11 @@
 package com.lw.modularmachine.client.screen.port;
 
 import com.lw.modularmachine.client.screen.MachineContainerScreen;
+import com.lw.modularmachine.client.ui.AbsoluteLayer;
+import com.lw.modularmachine.client.ui.CustomDrawElement;
+import com.lw.modularmachine.client.ui.UiBounds;
+import com.lw.modularmachine.client.ui.UiLayer;
+import com.lw.modularmachine.menu.module.UiBindingPredicate;
 import com.lw.modularmachine.menu.port.PortAutoIoMenu;
 import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 
@@ -80,8 +85,8 @@ abstract class PortAutoIoScreen<M extends AbstractContainerMenu & PortAutoIoMenu
         syncEdits();
         panel = new PortAutoIoPanel(
                 settings.getMessage(),
-                menu.port().getLevel(),
-                menu.port().getBlockPos(),
+                minecraft.level,
+                menu.portPosition(),
                 edits,
                 face -> {
                     syncEdits();
@@ -139,7 +144,21 @@ abstract class PortAutoIoScreen<M extends AbstractContainerMenu & PortAutoIoMenu
         return panel != null;
     }
 
+    /** Keep native button focus, narration and drag capture in the existing child screen. */
+    protected final void mountAutoIo(AbsoluteLayer screen) {
+        if (settings != null) {
+            uiRoot.exclude(settings::getRectangle);
+        }
+        screen.add(new CustomDrawElement(UiLayer.OVERLAY, new UiBounds(-screen.bounds().x(), -screen.bounds().y(), width, height),
+                context -> renderPanel(context.graphics(), context.mouseX(), context.mouseY(), context.partialTick()))
+                .visibleWhen(UiBindingPredicate.flag("auto_io.open")).modalOnly());
+        uiRoot.exclude(() -> panel == null ? null : panel.bounds());
+    }
+
     public final List<Rect2i> autoIoExclusionAreas() {
+        if (uiRoot != null) {
+            return uiRoot.exclusionAreas();
+        }
         if (settings == null) {
             return List.of();
         }
@@ -158,7 +177,15 @@ abstract class PortAutoIoScreen<M extends AbstractContainerMenu & PortAutoIoMenu
             return;
         }
         syncEdits();
+        if (uiRoot != null) {
+            super.render(graphics, mouseX, mouseY, partialTick);
+            return;
+        }
         super.render(graphics, -1000, -1000, partialTick);
+        renderPanel(graphics, mouseX, mouseY, partialTick);
+    }
+
+    private void renderPanel(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         GuiPanelDraw.at(graphics, 0, 0, 350, width, height, overlay -> panel.render(graphics, mouseX, mouseY, partialTick));
     }
 

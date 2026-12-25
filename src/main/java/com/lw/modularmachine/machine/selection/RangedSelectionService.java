@@ -41,7 +41,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -193,7 +192,7 @@ public final class RangedSelectionService {
         xyz.add(localOffset.getZ());
         part.add("offset", xyz);
         if (state.getBlock() instanceof PortBlock port) {
-            part.addProperty("block", port.kind().name().toLowerCase(Locale.ROOT));
+            part.addProperty("block", port.selectionId(BuiltInRegistries.BLOCK.getKey(state.getBlock())));
         } else {
             part.addProperty("block", BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
             if (!(state.getBlock() instanceof LiquidBlock)) {

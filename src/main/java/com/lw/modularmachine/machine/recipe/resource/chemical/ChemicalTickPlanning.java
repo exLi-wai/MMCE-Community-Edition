@@ -398,7 +398,7 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
         boolean checkInputs = inputsRequired;
         boolean checkOutputs = outputsRequired;
 
-        return TickResult.ready(new PreparedRecipeResource() {
+        return TickResult.ready(new PreparedRecipeResource.PortBatch() {
 
             @Override
             public boolean current() {
@@ -411,8 +411,13 @@ final class ChemicalTickPlanning extends SampledTickPlan<Run<ChemicalRecipeData>
             }
 
             @Override
-            public void acquire() {
-                batches.forEach(ChemicalTransactions.Batch::acquire);
+            public void reservePorts() {
+                batches.forEach(ChemicalTransactions.Batch::reservePorts);
+            }
+
+            @Override
+            public void writePorts() {
+                batches.forEach(ChemicalTransactions.Batch::writePorts);
             }
 
             @Override

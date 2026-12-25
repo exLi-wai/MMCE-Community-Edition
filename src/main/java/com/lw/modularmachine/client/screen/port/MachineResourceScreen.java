@@ -4,7 +4,12 @@ import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.client.controller.MachineControllerStatusClient;
 import com.lw.modularmachine.client.resource.ChemicalDisplay;
 import com.lw.modularmachine.client.screen.InputGroupWidgets;
+import com.lw.modularmachine.client.ui.PortUiAutoAssembler;
+import com.lw.modularmachine.client.ui.UiBlueprint;
+import com.lw.modularmachine.menu.module.SlotPlan;
+import com.lw.modularmachine.menu.module.UiBindingValue;
 import com.lw.modularmachine.menu.port.MachineResourceMenu;
+import com.lw.modularmachine.menu.port.PortMenuModules;
 import com.lw.modularmachine.network.machine.MachinePayloads;
 import com.lw.modularmachine.util.client.gui.GuiPanelDraw;
 import com.lw.modularmachine.util.client.gui.GuiTextures;
@@ -38,6 +43,23 @@ public final class MachineResourceScreen extends PortAutoIoScreen<MachineResourc
     @Override
     protected void init() {
         super.init();
+        var definition = menu.port().definition();
+        var assembler = PortUiAutoAssembler.DEFAULT;
+        if (assembler.blueprint(definition) != UiBlueprint.DEFAULT) {
+            var screen = assembler.assemble(definition, PortMenuModules.descriptors(definition), new SlotPlan(List.of()), key -> {
+                if (key.equals("auto_io.open")) {
+                    return new UiBindingValue.BooleanValue(isAutoIoPanelOpen());
+                }
+                var status = menu.status();
+                String prefix = "gauge_" + definition.singleChannel().id() + ".";
+                if (status == null || !key.startsWith(prefix)) {
+                    return UiBindingValue.EMPTY;
+                }
+                return new PortMenuModules.Reading(status.amount(), status.capacity(), gaugeTooltip(status).getFirst().getString()).get(key.substring(prefix.length()));
+            }, (module, action, data) -> interact(), leftPos, topPos, null);
+            uiRoot = screen.root();
+            mountAutoIo(screen.panel());
+        }
         if (menu.port().resources().configuration().canGroupInput()) {
             addRenderableWidget(InputGroupWidgets.entry(menu.containerId, leftPos + imageWidth, topPos + 4));
         }
@@ -79,31 +101,38 @@ public final class MachineResourceScreen extends PortAutoIoScreen<MachineResourc
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (isAutoIoPanelOpen()) {
+        if (uiRoot != null || isAutoIoPanelOpen()) {
             return super.mouseClicked(mouseX, mouseY, button);
         }
         if (button == 0 && (menu.port().resources().kind().resource() == ResourceType.FLUID || menu.port().resources().kind().resource() == ResourceType.CHEMICAL) && GAUGE.containsPoint((int) Math.floor(mouseX - leftPos), (int) Math.floor(mouseY - topPos))) {
-            var player = Minecraft.getInstance().player;
-            if (player != null) {
-                InteractionHand hand = !player.getMainHandItem()
-                        .isEmpty() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
-                if (!player.getItemInHand(hand).isEmpty()) {
-                    PacketDistributor.sendToServer(
-                            new MachinePayloads.ResourcePortActionPayload(
-                                    MachinePayloads.RESOURCE_PROTOCOL_VERSION,
-                                    menu.port().getBlockPos(),
-                                    hand));
-                    return true;
-                }
+            if (interact()) {
+                return true;
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
+    private boolean interact() {
+        var player = Minecraft.getInstance().player;
+        if (player != null) {
+            InteractionHand hand = !player.getMainHandItem()
+                    .isEmpty() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+            if (!player.getItemInHand(hand).isEmpty()) {
+                PacketDistributor.sendToServer(
+                        new MachinePayloads.ResourcePortActionPayload(
+                                MachinePayloads.RESOURCE_PROTOCOL_VERSION,
+                                menu.port().getBlockPos(),
+                                hand));
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
-        if (isAutoIoPanelOpen() || !GAUGE.containsPoint(mouseX - leftPos, mouseY - topPos)) {
+        if (uiRoot != null || isAutoIoPanelOpen() || !GAUGE.containsPoint(mouseX - leftPos, mouseY - topPos)) {
             return;
         }
         var status = menu.status();

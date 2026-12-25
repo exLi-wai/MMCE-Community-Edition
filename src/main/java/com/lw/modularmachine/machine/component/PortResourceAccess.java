@@ -23,14 +23,14 @@ public final class PortResourceAccess {
     @FunctionalInterface
     public interface Quantity {
 
-        long read(ResourcePortHost port, int tank);
+        long read(PortChannel port, int tank);
     }
 
     public record Adapter(
-                          ToIntFunction<ResourcePortHost> tanks,
+                          ToIntFunction<PortChannel> tanks,
                           Quantity amount,
                           Quantity capacity,
-                          Function<ResourcePortHost, Component> status) {
+                          Function<PortChannel, Component> status) {
 
         public Adapter {
             Objects.requireNonNull(tanks, "tanks");
@@ -89,11 +89,37 @@ public final class PortResourceAccess {
     /**
      * Main-thread lookup only. Callers decide whether a busy port can participate.
      */
-    public static @Nullable ResourcePortHost loaded(ServerLevel level, BlockPos position, PortKind kind) {
-        if (!level.hasChunkAt(position) || !(level.getBlockEntity(position) instanceof ResourcePortHost port) || port.isRemoved() || port.getLevel() != level || port.resources().owner() != port || port.resources().kind() != kind || !port.resources().schemaSupported()) {
+    public static @Nullable ResourcePortHost loaded(ServerLevel level, BlockPos position) {
+        if (!level.hasChunkAt(position) || !(level.getBlockEntity(position) instanceof ResourcePortHost host) || host.isRemoved() || host.getLevel() != level || !position.equals(host.getBlockPos())) {
             return null;
         }
-        return port;
+        return host;
+    }
+
+    /** The fixed energy bridge still uses the single, primary port. */
+    public static @Nullable ResourcePortHost loaded(ServerLevel level, BlockPos position, PortKind kind) {
+        var host = loaded(level, position);
+        if (host == null || host.portChannels().size() != 1 || host.resources().owner() != host || host.resources().kind() != kind || !host.resources().schemaSupported()) {
+            return null;
+        }
+        return host;
+    }
+
+    /** Reject foreign owners and aliases which expose another channel's storage. */
+    public static @Nullable PortChannel channel(ResourcePortHost host, String id, PortKind kind) {
+        var channel = host.portChannel(id).orElse(null);
+        if (channel == null || channel.host() != host || !id.equals(channel.id()) || channel.kind() != kind) {
+            return null;
+        }
+        var resources = channel.resources();
+        if (resources.owner() != host || resources.host() != host || !id.equals(resources.id()) || resources.kind() != kind || !resources.storage().ownedBy(resources.owner()) || !resources.schemaSupported()) {
+            return null;
+        }
+        return channel;
+    }
+
+    public static boolean current(ServerLevel level, BlockPos position, ResourcePortHost host, PortChannel channel, ResourcePortComponent resources) {
+        return loaded(level, position) == host && channel(host, resources.id(), resources.kind()) == channel && channel.resources() == resources;
     }
 
     public static synchronized void register(ResourceType type, Adapter adapter) {

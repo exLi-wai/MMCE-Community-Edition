@@ -25,7 +25,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import org.jetbrains.annotations.Nullable;
 
 import java.awt.Color;
 import java.math.BigDecimal;
@@ -81,6 +80,12 @@ final class LegacyRecipeResources {
     private final Map<Kind, List<Entry>> outputs = new EnumMap<>(Kind.class);
 
     LegacyRecipeResources(MachineRecipe recipe) {
+        if (recipe.energyPerTick() > 0) {
+            add(Kind.ENERGY, true, MachineRecipeDisplay.energy(recipe.selectors().energyInput()));
+        }
+        if (recipe.energyOutputPerTick() > 0) {
+            add(Kind.ENERGY, false, MachineRecipeDisplay.energy(recipe.selectors().energyOutput()));
+        }
         var resources = recipe.resourceData();
         var environment = resources.get(RecipeResourceDefinitions.ENVIRONMENT);
         environment.requirements().forEach(condition -> add(Kind.ENVIRONMENT, true, environment(condition)));
@@ -153,10 +158,8 @@ final class LegacyRecipeResources {
         return entries(kind, input).size();
     }
 
-    @Nullable
     Entry entry(Part part) {
-        var entries = entries(part.kind(), part.input());
-        return part.index() < entries.size() ? entries.get(part.index()) : null;
+        return entries(part.kind(), part.input()).get(part.index());
     }
 
     private List<Entry> entries(Kind kind, boolean input) {

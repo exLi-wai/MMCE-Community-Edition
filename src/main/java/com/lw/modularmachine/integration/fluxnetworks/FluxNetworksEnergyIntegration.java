@@ -1,6 +1,5 @@
 package com.lw.modularmachine.integration.fluxnetworks;
 
-import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.registry.MachineCapabilities;
 import com.lw.modularmachine.storage.energy.ExternalEnergyStorage;
 
@@ -18,11 +17,10 @@ public final class FluxNetworksEnergyIntegration {
     private FluxNetworksEnergyIntegration() {}
 
     public static void registerCapabilities(RegisterCapabilitiesEvent event) {
-        MachineCapabilities.registerPort(
+        MachineCapabilities.registerEnergy(
                 event,
                 FluxCapabilities.BLOCK,
-                ResourceType.ENERGY,
-                resources -> new PortStorage(resources.energyStorage()));
+                PortStorage::new);
     }
 
     public static ExternalEnergyStorage find(Level level, BlockPos pos, Direction side) {

@@ -486,7 +486,7 @@ public final class CompiledStructure {
             if (!(entityAt.get() instanceof ResourcePortHost port)) {
                 return CheckResult.UNAVAILABLE;
             }
-            if (port.resources().kind() != block.kind() || !port.resources().schemaSupported()) {
+            if (!supportedChannels(block, port)) {
                 return CheckResult.UNSUPPORTED;
             }
             return part.field() == null || part.field().matches(port) ? CheckResult.MATCH : CheckResult.MISMATCH;
@@ -497,6 +497,26 @@ public final class CompiledStructure {
             case PatternMirrorBlock ignored -> schema(entityAt.get(), PatternMirrorBlockEntity.class, PatternMirrorBlockEntity::schemaSupported);
             default -> CheckResult.MATCH;
         };
+    }
+
+    private static boolean supportedChannels(PortBlock block, ResourcePortHost host) {
+        var definition = block.portDefinition();
+        if (definition.hasSingleChannel()) {
+            return host.resources().kind() == block.kind() && host.resources().schemaSupported();
+        }
+        var channels = host.portChannels();
+        if (channels.size() != definition.channels().size()) {
+            return false;
+        }
+        for (int index = 0; index < channels.size(); index++) {
+            var actual = channels.get(index);
+            var expected = definition.channels().get(index);
+            if (actual.host() != host || !expected.id().equals(actual.id()) || !expected.spec().equals(actual.spec()) || !actual.resources().schemaSupported()) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static <T> CheckResult schema(BlockEntity entity, Class<T> type, Predicate<T> supported) {

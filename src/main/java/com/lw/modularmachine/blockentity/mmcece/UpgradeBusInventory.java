@@ -77,6 +77,12 @@ final class UpgradeBusInventory implements IItemHandlerModifiable {
     }
 
     TransactionalItemStackHandler.Lease acquirePayment(NonNullList<ItemStack> contents) {
+        var lease = reservePayment(contents);
+        lease.replacePrepared(contents);
+        return lease;
+    }
+
+    TransactionalItemStackHandler.Lease reservePayment(NonNullList<ItemStack> contents) {
         if (contents.size() != getSlots()) {
             throw new IllegalArgumentException("Upgrade payment slot count differs");
         }
@@ -87,10 +93,7 @@ final class UpgradeBusInventory implements IItemHandlerModifiable {
                 throw new IllegalArgumentException("Upgrade payment cannot insert into a retained slot");
             }
         }
-        var lease = storage.acquire();
-        lease.replacePrepared(contents);
-
-        return lease;
+        return storage.acquire();
     }
 
     void menuSlotChanged(int slot) {

@@ -5,6 +5,7 @@ import com.lw.modularmachine.machine.component.ResourcePortHost;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
@@ -21,18 +22,34 @@ public interface PortMenuHost extends ResourcePortHost, MenuProvider {
         if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
             var port = block.getBlockEntity(level, pos);
             if (port != null) {
-                if (port.resources().schemaSupported()) {
+                if (port.portChannels().stream().anyMatch(channel -> channel.resources().schemaSupported())) {
                     port.openMenu(serverPlayer);
                 } else {
-                    player.displayClientMessage(port.resources().statusMessage(), false);
+                    player.displayClientMessage(Component.translatable("message.mmcece.unsupported_schema"), false);
                 }
             }
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
+    default boolean hostValid(Player player) {
+        return this instanceof BlockEntity entity && !isRemoved() && player.level().hasChunkAt(getBlockPos()) && PlayerInventorySlots.withinReach(player, entity);
+    }
+
+    default boolean menuValid(Player player, String channelId) {
+        if (!hostValid(player)) {
+            return false;
+        }
+        var channel = portChannel(channelId).orElse(null);
+        return channel != null && channel.host() == this && channel.resources().owner() == this && channel.resources().schemaSupported();
+    }
+
     default boolean menuValid(Player player) {
-        return !isRemoved() && resources().schemaSupported() && player.level().hasChunkAt(getBlockPos()) && PlayerInventorySlots.withinReach(player, resources().owner());
+        return hostValid(player) && portChannels().stream().allMatch(channel -> channel.resources().schemaSupported());
+    }
+
+    default boolean mayConfigure(Player player, String channelId) {
+        return menuValid(player, channelId) && !player.isSpectator() && player.mayBuild() && player.level().mayInteract(player, getBlockPos());
     }
 
     default boolean mayConfigure(Player player) {

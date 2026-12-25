@@ -2,18 +2,21 @@ package com.lw.modularmachine.client.recipe;
 
 import com.lw.modularmachine.api.recipe.IngredientArrayData;
 import com.lw.modularmachine.api.recipe.ItemAmount;
+import com.lw.modularmachine.client.recipe.RecipeDisplayDescriptor.ColumnPolicy;
+import com.lw.modularmachine.client.recipe.RecipeDisplayDescriptor.SlotPresentation;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow.ArtworkRow;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow.ChemicalRow;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow.FluidRow;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow.ItemRow;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.fluids.FluidStack;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
 
 import java.util.ArrayList;
-import java.util.BitSet;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -25,40 +28,41 @@ public final class MachineRecipeLayout {
 
     public enum Kind {
 
-        ENERGY(18, 63, 0),
-        MANA(5, 63, 4),
-        EMBER(5, 102, 0),
-        FLUID(18, 18, 0),
-        CHEMICAL(18, 18, 0),
-        AIR(50, 50, 8),
-        ENVIRONMENT(16, 16, 4),
-        ITEM(18, 18, 0),
-        LASER(16, 16, 0),
-        HEAT(16, 16, 0),
-        AURA(16, 16, 0),
-        WILL(16, 16, 0),
-        VIS(16, 16, 0),
-        FLUX(16, 16, 0),
-        LIFE_ESSENCE(18, 18, 0),
-        METEOR(16, 16, 0),
-        ESSENTIA(16, 16, 0),
-        STARLIGHT(16, 16, 0),
-        CONSTELLATION(58, 58, 0);
+        ENERGY(18, 63, 0, ColumnPolicy.SINGLE, SlotPresentation.ARTWORK),
+        MANA(5, 63, 4, ColumnPolicy.SINGLE, SlotPresentation.ARTWORK),
+        EMBER(5, 102, 0, ColumnPolicy.SINGLE, SlotPresentation.ARTWORK),
+        FLUID(18, 18, 0, ColumnPolicy.FOUR_ROWS, SlotPresentation.FLUID),
+        CHEMICAL(18, 18, 0, ColumnPolicy.FOUR_ROWS, SlotPresentation.CHEMICAL),
+        AIR(50, 50, 8, ColumnPolicy.SINGLE, SlotPresentation.ARTWORK),
+        ENVIRONMENT(16, 16, 4, ColumnPolicy.THREE_COLUMNS, SlotPresentation.ARTWORK),
+        ITEM(18, 18, 0, ColumnPolicy.ITEM_GRID, SlotPresentation.ITEM),
+        LASER(16, 16, 0, ColumnPolicy.SINGLE, SlotPresentation.ARTWORK),
+        HEAT(16, 16, 0, ColumnPolicy.SINGLE, SlotPresentation.ARTWORK),
+        AURA(16, 16, 0, ColumnPolicy.SINGLE, SlotPresentation.ARTWORK),
+        WILL(16, 16, 0, ColumnPolicy.SINGLE, SlotPresentation.ARTWORK),
+        VIS(16, 16, 0, ColumnPolicy.SINGLE, SlotPresentation.ARTWORK),
+        FLUX(16, 16, 0, ColumnPolicy.SINGLE, SlotPresentation.ARTWORK),
+        LIFE_ESSENCE(18, 18, 0, ColumnPolicy.SINGLE, SlotPresentation.ARTWORK),
+        METEOR(16, 16, 0, ColumnPolicy.SINGLE, SlotPresentation.ARTWORK),
+        ESSENTIA(16, 16, 0, ColumnPolicy.FOUR_ROWS, SlotPresentation.ARTWORK),
+        STARLIGHT(16, 16, 0, ColumnPolicy.FOUR_ROWS, SlotPresentation.ARTWORK),
+        CONSTELLATION(58, 58, 0, ColumnPolicy.TWO_ROWS, SlotPresentation.ARTWORK);
 
-        public final int width, height;
-        final int gap;
+        private final RecipeDisplayDescriptor descriptor;
 
-        Kind(int width, int height, int gap) {
-            this.width = width;
-            this.height = height;
-            this.gap = gap;
+        Kind(int width, int height, int gap, ColumnPolicy columns, SlotPresentation presentation) {
+            descriptor = new RecipeDisplayDescriptor(this, width, height, gap, columns, presentation);
+        }
+
+        public RecipeDisplayDescriptor descriptor() {
+            return descriptor;
         }
     }
 
     public record Part(Kind kind, boolean input, int index, int x, int y) {
 
         public boolean ingredientSlot() {
-            return kind == Kind.ITEM || kind == Kind.FLUID || kind == Kind.CHEMICAL;
+            return kind.descriptor().presentation() != SlotPresentation.ARTWORK;
         }
 
         public ItemAmount itemAmount(MachineRecipe recipe) {
@@ -66,40 +70,26 @@ public final class MachineRecipeLayout {
         }
     }
 
-    record ItemDisplay(ItemStack stack, long amount) {
+    record Geometry(List<Part> parts, int width, int height, int arrowX, int arrowY, boolean hasAdditional) {}
 
-        ItemDisplay(ItemAmount amount) {
-            this(amount.displayStack(), amount.amount());
-        }
-    }
-
-    private record Geometry(List<Part> parts, int width, int height, int arrowX, int arrowY, boolean hasAdditional) {}
-
-    private final LegacyRecipeResources resources;
-    private final List<ItemDisplay> inputItems, outputItems;
     private final List<IngredientArrayData.Group> itemInputGroups;
-    private final List<List<MachineRecipeItemChoices.Entry>> itemInputChoices;
-    private final BitSet matcherInputs = new BitSet();
-    private final List<FluidStack> inputFluids, outputFluids;
-    public final List<Part> parts;
+    private final List<ItemRow> itemInputs;
+    public final List<RecipeDisplayRow> rows;
     public final int width, height, arrowX, arrowY;
 
     private MachineRecipeLayout(MachineRecipe recipe, LegacyRecipeResources resources, List<IngredientArrayData.Group> itemInputGroups, Geometry geometry) {
-        this.resources = resources;
         this.itemInputGroups = itemInputGroups;
-        inputItems = recipe.inputs().stream().map(ItemDisplay::new).toList();
-        outputItems = recipe.outputs().stream().map(ItemDisplay::new).toList();
-        var choices = new ArrayList<List<MachineRecipeItemChoices.Entry>>();
-        for (int row = 0; row < recipe.inputs().size(); row++) {
-            var amount = recipe.inputs().get(row);
-            matcherInputs.set(row, amount.matcher().isPresent());
-            choices.add(MachineRecipeItemChoices.ordinary(amount));
+        var inputs = new ArrayList<ItemRow>();
+        var displayRows = new ArrayList<RecipeDisplayRow>(geometry.parts().size());
+        for (var part : geometry.parts()) {
+            var row = bind(recipe, resources, itemInputGroups, part);
+            displayRows.add(row);
+            if (part.input() && row instanceof ItemRow item) {
+                inputs.add(item);
+            }
         }
-        itemInputGroups.forEach(group -> choices.add(MachineRecipeItemChoices.group(group)));
-        itemInputChoices = List.copyOf(choices);
-        inputFluids = MachineRecipeDisplay.fluids(recipe, true);
-        outputFluids = MachineRecipeDisplay.fluids(recipe, false);
-        parts = geometry.parts();
+        itemInputs = List.copyOf(inputs);
+        rows = List.copyOf(displayRows);
         arrowX = geometry.arrowX();
         arrowY = geometry.arrowY();
         var lines = MachineRecipeDisplay.text(recipe);
@@ -132,7 +122,7 @@ public final class MachineRecipeLayout {
         return counts;
     }
 
-    private static Geometry geometry(IntList counts) {
+    static Geometry geometry(IntList counts) {
         var result = new ArrayList<Part>();
         int nextX = 4, highest = 0, arrowX = 8;
         for (boolean input : new boolean[] { true, false }) {
@@ -142,20 +132,17 @@ public final class MachineRecipeLayout {
                 if (count == 0) {
                     continue;
                 }
-                int columns = switch (kind) {
-                    case ITEM -> itemColumns(count);
-                    case FLUID, CHEMICAL, ESSENTIA, STARLIGHT -> Math.max((count + 3) / 4, 1);
-                    case ENVIRONMENT -> 3;
-                    case CONSTELLATION -> Math.max((count + 1) / 2, 1);
-                    default -> 1;
-                };
+                var descriptor = kind.descriptor();
+                int columns = descriptor.columns(count);
+                int strideX = descriptor.width() + descriptor.gap();
+                int strideY = descriptor.height() + descriptor.gap();
                 int start = nextX;
                 for (int index = 0; index < count; index++) {
-                    int partX = start + index % columns * (kind.width + kind.gap);
-                    int partY = index / columns * (kind.height + kind.gap);
+                    int partX = start + index % columns * strideX;
+                    int partY = index / columns * strideY;
                     result.add(new Part(kind, input, index, partX, partY));
-                    nextX = Math.max(nextX, partX + kind.width + kind.gap);
-                    highest = Math.max(highest, partY + kind.height);
+                    nextX = Math.max(nextX, partX + strideX);
+                    highest = Math.max(highest, partY + descriptor.height());
                 }
             }
             if (input) {
@@ -163,59 +150,67 @@ public final class MachineRecipeLayout {
                 nextX = arrowX + 26;
             }
         }
-        int arrowY = highest / 2 / 2;
-        boolean hasAdditional = result.stream().anyMatch(part -> switch (part.kind()) {
-            case ENERGY, FLUID, ITEM -> false;
-            default -> true;
-        });
+        int arrowY = highest / 4;
+        boolean hasAdditional = result.stream().anyMatch(part -> part.kind().descriptor().reservesDetailsLine());
+
         return new Geometry(List.copyOf(result), nextX, Math.max(highest, arrowY + 15), arrowX, arrowY, hasAdditional);
     }
 
     private static int count(MachineRecipe recipe, LegacyRecipeResources resources, Kind kind, boolean input, int itemGroupCount) {
-        return switch (kind) {
-            case ENERGY -> (input ? recipe.energyPerTick() : recipe.energyOutputPerTick()) > 0 ? 1 : 0;
-            case FLUID -> input ? recipe.fluidInputRequirements().size() + recipe.fluidPerTickInputs().size() : recipe
-                    .fluidOutputRequirements().size() + recipe.fluidPerTickOutputs().size();
+        return switch (kind.descriptor().presentation()) {
             case ITEM -> input ? recipe.inputs().size() + itemGroupCount : recipe.outputs().size();
-            case CHEMICAL -> MachineRecipeDisplay.chemicalCount(recipe, input);
-            default -> resources.count(kind, input);
+            case FLUID -> {
+                if (input) {
+                    yield recipe.fluidInputRequirements().size() + recipe.fluidPerTickInputs().size();
+                }
+                yield recipe.fluidOutputRequirements().size() + recipe.fluidPerTickOutputs().size();
+            }
+            case CHEMICAL -> {
+                var chemicals = recipe.chemicals();
+                if (input) {
+                    yield chemicals.inputs().size() + chemicals.perTick().size();
+                }
+                yield chemicals.outputs().size() + chemicals.perTickOutputs().size();
+            }
+            case ARTWORK -> resources.count(kind, input);
         };
     }
 
-    ItemDisplay item(Part part) {
-        return (part.input() ? inputItems : outputItems).get(part.index());
+    private static RecipeDisplayRow bind(MachineRecipe recipe, LegacyRecipeResources resources, List<IngredientArrayData.Group> groups, Part part) {
+        boolean input = part.input();
+        int index = part.index();
+
+        return switch (part.kind().descriptor().presentation()) {
+            case ITEM -> {
+                if (input && index >= recipe.inputs().size()) {
+                    yield new ItemRow(part, groups.get(index - recipe.inputs().size()));
+                }
+                yield new ItemRow(part, part.itemAmount(recipe));
+            }
+            // Legacy fluids show tick rows first. Chemicals show batch rows first.
+            case FLUID -> {
+                var tick = input ? recipe.fluidPerTickInputs() : recipe.fluidPerTickOutputs();
+                var batch = input ? recipe.fluidInputRequirements() : recipe.fluidOutputRequirements();
+                boolean perTick = index < tick.size();
+                yield new FluidRow(part, perTick ? tick.get(index) : batch.get(index - tick.size()), perTick);
+            }
+            case CHEMICAL -> {
+                var chemicals = recipe.chemicals();
+                var batch = input ? chemicals.inputs() : chemicals.outputs();
+                var tick = input ? chemicals.perTick() : chemicals.perTickOutputs();
+                boolean perTick = index >= batch.size();
+                yield new ChemicalRow(part, perTick ? tick.get(index - batch.size()) : batch.get(index), perTick);
+            }
+            case ARTWORK -> new ArtworkRow(part, resources.entry(part));
+        };
     }
 
     public List<IngredientArrayData.Group> itemInputGroups() {
         return itemInputGroups;
     }
 
-    IngredientArrayData.Group itemGroup(Part part) {
-        return part.kind() == Kind.ITEM && part.input() && part.index() >= inputItems.size() ? itemInputGroups.get(part.index() - inputItems.size()) : null;
-    }
-
-    public boolean alternativeItemSlot(Part part) {
-        return part.kind() == Kind.ITEM && part.input() && (part.index() >= inputItems.size() || matcherInputs.get(part.index()));
-    }
-
-    public List<MachineRecipeItemChoices.Entry> itemAlternatives(Part part) {
-        return alternativeItemSlot(part) ? itemInputChoices.get(part.index()) : List.of();
-    }
-
     public List<MachineRecipeItemChoices.Entry> itemInputChoices(int index) {
-        return itemInputChoices.get(index);
-    }
-
-    FluidStack fluid(Part part) {
-        return (part.input() ? inputFluids : outputFluids).get(part.index());
-    }
-
-    public FluidStack copyFluid(Part part) {
-        return fluid(part).copy();
-    }
-
-    LegacyRecipeResources.Entry resource(Part part) {
-        return resources.entry(part);
+        return itemInputs.get(index).choices();
     }
 
     @FunctionalInterface
@@ -227,34 +222,5 @@ public final class MachineRecipeLayout {
     public void addRecipeTooltips(MachineRecipe recipe, TooltipArea area) {
         area.add(MachineRecipeDisplay.details(recipe), 0, Math.max(0, height - 9), width, 9);
         area.add(List.of(MachineRecipeDisplay.duration(recipe)), arrowX, arrowY, 22, 15);
-    }
-
-    static int itemColumns(int count) {
-        if (count <= 3) {
-            return 1;
-        }
-        if (count == 4) {
-            return 2;
-        }
-        if (count <= 9) {
-            return 3;
-        }
-        if (count == 12) {
-            return 4;
-        }
-        int sqrt = (int) Math.round(Math.sqrt(count));
-        if (count % sqrt == 0) {
-            return sqrt;
-        }
-        int range = sqrt <= 3 ? sqrt : sqrt / 2;
-        for (int i = 1; i < range; i++) {
-            if (count % (sqrt + i) == 0) {
-                return sqrt + i;
-            }
-            if (count % (sqrt - i) == 0) {
-                return sqrt - i;
-            }
-        }
-        return sqrt;
     }
 }

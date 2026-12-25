@@ -2,7 +2,7 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
-import com.lw.modularmachine.machine.component.ResourcePortHost;
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.machine.controller.script.ControllerScriptState.Stamp;
 import com.lw.modularmachine.machine.controller.script.MachineControllerScriptDataService;
 import com.lw.modularmachine.machine.recipe.MachineRecipeService;
@@ -12,11 +12,11 @@ import com.lw.modularmachine.machine.structure.StructureService;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 
 /**
  * Physical inputs that excluded every allowed recipe in every group of one
@@ -42,8 +42,16 @@ public final class RecipeInputMiss {
     private final long configurationRevision;
     private final List<RecipePortSnapshot> inputs = new LinkedList<>();
     private final List<RecipeTicketProof.GroupStamp> groups;
-    private final Map<BlockPos, RecipePortSnapshot> inputByPosition = new TreeMap<>();
-    private final Map<BlockPos, RecipeTicketProof.GroupStamp> chemicalGroups = new TreeMap<>();
+
+    private record ChannelAddress(BlockPos position, String channelId) {
+
+        ChannelAddress(ResourcePortComponent port) {
+            this(port.host().getBlockPos(), port.id());
+        }
+    }
+
+    private final Map<String, RecipePortSnapshot> inputById = new HashMap<>();
+    private final Map<ChannelAddress, RecipeTicketProof.GroupStamp> inputChannels = new HashMap<>();
     private long nextCheck = Long.MIN_VALUE;
     private boolean scanning;
     private Iterator<RecipePortSnapshot> remainingInputs;
@@ -89,12 +97,13 @@ public final class RecipeInputMiss {
                     var port = ports.get(portIndex++);
                     if (port.kind() == PortKind.ITEM_INPUT || port.kind() == PortKind.FLUID_INPUT) {
                         miss.inputs.add(port);
-                        miss.inputByPosition.putIfAbsent(port.position(), port);
+                        // All tanks of one logical channel share a revision. Keep every tank for content scans.
+                        miss.inputById.putIfAbsent(port.logicalPartId(), port);
                     }
                 } else if (groupIndex < miss.groups.size()) {
                     var group = miss.groups.get(groupIndex++);
-                    if (group.port().resources().kind() == PortKind.CHEMICAL_INPUT) {
-                        miss.chemicalGroups.put(group.port().getBlockPos(), group);
+                    if (group.resources().configuration().canGroupInput()) {
+                        miss.inputChannels.put(new ChannelAddress(group.resources()), group);
                     }
                 } else {
                     break;
@@ -109,13 +118,16 @@ public final class RecipeInputMiss {
         }
     }
 
-    public boolean portChanged(ResourcePortHost port) {
-        var input = inputByPosition.get(port.getBlockPos());
-        if (input != null) {
-            return input.identity() != port || port.resources().resourceRevision() != input.revision() || port.resources().configuration().inputGroup() != input.inputGroup();
+    public boolean portChanged(ResourcePortComponent port) {
+        var group = inputChannels.get(new ChannelAddress(port));
+        if (group == null) {
+            return false;
         }
-        var group = chemicalGroups.get(port.getBlockPos());
-        return group != null && (group.port() != port || group.revision() != port.resources().configuration().groupRevision());
+        if (group.resources() != port || group.revision() != port.configuration().groupRevision()) {
+            return true;
+        }
+        var input = inputById.get(group.part());
+        return input != null && (input.revision() != port.resourceRevision() || input.inputGroup() != port.configuration().inputGroup());
     }
 
     public long nextCheck() {

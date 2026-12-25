@@ -82,6 +82,16 @@ public final class GuiTextures {
      * drawn.
      */
     public static void blitNineSlice(GuiGraphics graphics, NineSlice source, int x, int y, int width, int height) {
+        slices(source, x, y, width, height, (tx, ty, tw, th, sx, sy, sw, sh) -> graphics.blit(source.texture(), tx, ty, tw, th, sx, sy, sw, sh, source.textureWidth(), source.textureHeight()));
+    }
+
+    @FunctionalInterface
+    public interface SliceConsumer {
+
+        void draw(int x, int y, int width, int height, int u, int v, int sourceWidth, int sourceHeight);
+    }
+
+    public static void slices(NineSlice source, int x, int y, int width, int height, SliceConsumer draw) {
         if (width <= 0 || height <= 0) {
             return;
         }
@@ -101,18 +111,7 @@ public final class GuiTextures {
                 int sourceWidth = column == 1 ? source.width() - 2 * border : column == 0 ? left : right;
                 int targetWidth = column == 1 ? width - left - right : sourceWidth;
                 if (targetWidth > 0 && targetHeight > 0) {
-                    graphics.blit(
-                            source.texture(),
-                            targetX,
-                            targetY,
-                            targetWidth,
-                            targetHeight,
-                            sourceX,
-                            sourceY,
-                            sourceWidth,
-                            sourceHeight,
-                            source.textureWidth(),
-                            source.textureHeight());
+                    draw.draw(targetX, targetY, targetWidth, targetHeight, sourceX, sourceY, sourceWidth, sourceHeight);
                 }
             }
         }

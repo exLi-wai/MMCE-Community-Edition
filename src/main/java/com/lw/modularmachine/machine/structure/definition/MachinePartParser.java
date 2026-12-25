@@ -60,7 +60,7 @@ final class MachinePartParser {
                 throw error(partPath + ".offset", "Duplicate/controller-anchor part");
             }
             String partId = partId(part, offset, partPath);
-            if (partId.isBlank() || partId.length() > 128 || !partIds.add(partId)) {
+            if (partId.isBlank() || partId.length() > LogicalPortIds.MAX_LENGTH || !partIds.add(partId)) {
                 throw error(partPath + ".part_id", "Expected unique nonblank part ID of at most 128 characters");
             }
             PropertySpace space;

@@ -2,11 +2,14 @@ package com.lw.modularmachine.machine.recipe.execution;
 
 import com.lw.modularmachine.api.recipe.RecipeSelectors;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRecipeData;
+import com.lw.modularmachine.block.PortBlock;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.routing.InputGroup;
 import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 import com.lw.modularmachine.machine.structure.CompiledStructure;
 import com.lw.modularmachine.machine.structure.StructureRoles;
+import com.lw.modularmachine.machine.structure.StructureRoles.ChannelBinding;
+import com.lw.modularmachine.machine.structure.definition.LogicalPortIds;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
 
 import net.minecraft.nbt.CompoundTag;
@@ -16,6 +19,7 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -40,7 +44,10 @@ final class FrozenRecipeBindings {
     private final Map<String, Integer> dynamicLengths;
     private final PatternRunSources.Binding patternSource;
     private final Set<PortKind> patternInputs;
-    private volatile WeakReference<StructureRoles> verifiedRoles;
+    private volatile VerifiedLayout verifiedLayout;
+
+    // Retain only detached channel declarations. A live host can be replaced without changing its block.
+    private record VerifiedLayout(WeakReference<StructureRoles> roles, List<List<ChannelBinding>> composites) {}
 
     FrozenRecipeBindings(CompoundTag source) {
         if (source.contains("component_selectors") && !source.contains("component_selectors", Tag.TAG_COMPOUND)) {
@@ -210,57 +217,76 @@ final class FrozenRecipeBindings {
         }
     }
 
-    boolean matchesDefinition(MachineDefinition definition, @Nullable List<Integer> recipePartIndices) {
-        return matchesDefinition(definition, recipePartIndices, null);
-    }
-
-    private boolean matchesDefinition(MachineDefinition definition, @Nullable List<Integer> recipePartIndices, @Nullable StructureRoles roles) {
+    boolean matchesDefinition(MachineDefinition definition) {
         if (!dynamicLengths.equals(definition.dynamicLengths())) {
             return false;
         }
-        var parts = definition.parts();
-        if (recipePartIndices == null) {
-            var labels = new LinkedHashMap<String, String>();
-            for (var part : parts) {
-                if (part.rule().port() == null && !part.selector().isEmpty()) {
-                    labels.put(part.id(), part.selector());
-                }
-            }
-            if (!labels.equals(componentSelectors)) {
-                return false;
-            }
-        }
-        int size = recipePartIndices == null ? parts.size() : recipePartIndices.size();
         int ports = 0;
-        for (int i = 0; i < size; i++) {
-            int index = recipePartIndices == null ? i : recipePartIndices.get(i);
-            var part = roles == null ? parts.get(index) : roles.part(index);
-            var kind = part.rule().port();
-            if (kind == null) {
-                continue;
+        // A definition without a match can prove only unambiguous declarations.
+        var labels = new LinkedHashMap<String, String>();
+        for (var part : definition.parts()) {
+            var resolved = part.resolvedPort();
+            if (resolved == null && part.rule().alternatives().size() == 1 && part.rule().alternatives().getFirst().block() instanceof PortBlock block) {
+                resolved = block.portDefinition();
             }
-            if (logicalPorts.get(part.id()) != kind || !part.selector().equals(logicalSelectors.get(part.id()))) {
-                return false;
+            if (resolved != null) {
+                for (var channel : resolved.channels()) {
+                    String id = LogicalPortIds.of(part.id(), resolved, channel.id());
+                    if (!matchesChannel(id, channel.spec().kind(), part.selector())) {
+                        return false;
+                    }
+                    ports++;
+                }
+            } else if (part.rule().port() != null) {
+                if (!matchesChannel(LogicalPortIds.single(part.id()), part.rule().port(), part.selector())) {
+                    return false;
+                }
+                ports++;
+            } else if (!part.selector().isEmpty()) {
+                labels.put(part.id(), part.selector());
             }
-            ports++;
         }
-        return ports == logicalPorts.size();
+        return ports == logicalPorts.size() && componentSelectors.equals(labels);
+    }
+
+    private boolean matchesChannel(String id, PortKind kind, String selector) {
+        return logicalPorts.get(id) == kind && selector.equals(logicalSelectors.get(id));
     }
 
     boolean matchesPattern(CompiledStructure pattern) {
-        return componentSelectors.equals(pattern.componentSelectorBindings()) && matchesDefinition(pattern.definition, pattern.recipePartIndices());
+        return matchesDefinition(pattern.definition);
     }
 
-    boolean matchesPattern(CompiledStructure pattern, StructureRoles roles) {
-        var previous = verifiedRoles;
-        if (previous != null && previous.get() == roles) {
-            return true;
+    /** Null denotes an incompatible layout. A single-port layout has no composite hosts to recheck. */
+    @Nullable
+    List<List<ChannelBinding>> compatibleComposites(CompiledStructure pattern, StructureRoles roles) {
+        var previous = verifiedLayout;
+        if (previous != null && previous.roles().get() == roles) {
+            return previous.composites();
         }
-        if (!componentSelectors.equals(roles.bindings()) || !matchesDefinition(pattern.definition, pattern.recipePartIndices(), roles)) {
-            return false;
+        if (!dynamicLengths.equals(pattern.definition.dynamicLengths()) || !componentSelectors.equals(roles.bindings())) {
+            return null;
         }
-        verifiedRoles = new WeakReference<>(roles);
-        return true;
+        int ports = 0;
+        var composites = new ArrayList<List<ChannelBinding>>();
+        for (int index : pattern.recipePartIndices()) {
+            var channels = roles.channels(index);
+            for (var channel : channels) {
+                if (!matchesChannel(channel.logicalId(), channel.kind(), channel.selector())) {
+                    return null;
+                }
+                ports++;
+            }
+            if (channels.size() > 1) {
+                composites.add(channels);
+            }
+        }
+        if (ports != logicalPorts.size()) {
+            return null;
+        }
+        var layout = new VerifiedLayout(new WeakReference<>(roles), List.copyOf(composites));
+        verifiedLayout = layout;
+        return layout.composites();
     }
 
     boolean matchesPatternSource(PatternRunSources.Binding binding) {

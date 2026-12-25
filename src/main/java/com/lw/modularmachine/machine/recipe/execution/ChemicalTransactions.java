@@ -180,7 +180,7 @@ public final class ChemicalTransactions {
 
     private record Change(RecipePortSnapshot port, ChemicalStackData amount) {}
 
-    public static final class Batch implements PreparedRecipeResource {
+    public static final class Batch implements PreparedRecipeResource.PortBatch {
 
         private final List<Change> changes;
         private final boolean output;
@@ -206,18 +206,29 @@ public final class ChemicalTransactions {
         }
 
         @Override
-        public void acquire() {
+        public void reservePorts() {
             for (var change : changes) {
                 var port = change.port();
                 if (port.patternInput()) {
                     continue;
                 }
-                var resources = port.identity().resources();
+                var resources = port.resources();
                 if (resources.kind() != (output ? PortKind.CHEMICAL_OUTPUT : PortKind.CHEMICAL_INPUT)) {
                     throw new IllegalStateException("Stale chemical port role");
                 }
                 var lease = resources.chemicals().acquire(port.revision(), port.tankIndex());
                 leases.add(chemicals.enlist(lease, ResourceStartLeases.ChemicalStartLease::resolve));
+            }
+        }
+
+        @Override
+        public void writePorts() {
+            int index = 0;
+            for (var change : changes) {
+                if (change.port().patternInput()) {
+                    continue;
+                }
+                var lease = leases.get(index++);
                 var amount = change.amount();
                 boolean accepted = output ? lease.fillExact(amount) : lease.drainExact(amount);
                 if (!accepted) {

@@ -5,7 +5,6 @@ import com.lw.modularmachine.machine.component.PortResourceAccess;
 import com.lw.modularmachine.machine.structure.StructureRoles;
 import com.lw.modularmachine.machine.structure.StructureService;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
 import java.lang.ref.WeakReference;
@@ -198,11 +197,11 @@ final class EnergyTickPlanning {
         private final Map<String, Long> inputRequirements = new LinkedHashMap<>();
         private final List<String> outputSelectors = new ArrayList<>();
         private final List<String> inputSelectors = new ArrayList<>();
-        private final List<Integer> energyParts = new ArrayList<>();
+        private final List<StructureRoles.ChannelBinding> energyParts = new ArrayList<>();
         private final List<PortImage> ports = new ArrayList<>();
         private final List<Allocation> credits = new ArrayList<>();
         private final List<Allocation> debits = new ArrayList<>();
-        private final Set<BlockPos> positions = new HashSet<>();
+        private final Set<Object> stores = new HashSet<>();
         private Phase phase = Phase.RUNS;
         private EnergyOutputTransactions.Status outputStatus = EnergyOutputTransactions.Status.READY;
         private InputStatus inputStatus = InputStatus.NONE;
@@ -214,10 +213,9 @@ final class EnergyTickPlanning {
         private int partScanIndex;
         private int sortIndex = 1;
         private int sortCursor;
-        private int sortValue;
+        private StructureRoles.ChannelBinding sortValue;
         private boolean sorting;
         private int portIndex;
-        private int tankIndex;
         private int selectorIndex;
         private long structureRevision = Long.MIN_VALUE;
         private long definitionEpoch = Long.MIN_VALUE;
@@ -438,10 +436,10 @@ final class EnergyTickPlanning {
                 return false;
             }
             int index = indices.get(partScanIndex++);
-            var part = roles.part(index);
-            var kind = part.rule().port();
-            if (kind != null && captureMode().includes(kind)) {
-                energyParts.add(index);
+            for (var channel : roles.channels(index)) {
+                if (captureMode().includes(channel.kind())) {
+                    energyParts.add(channel);
+                }
             }
             return true;
         }
@@ -460,10 +458,8 @@ final class EnergyTickPlanning {
                 sorting = true;
             }
             if (sortCursor >= 0) {
-                var parts = attachedRegistration.pattern.definition.parts();
-                var prior = parts.get(energyParts.get(sortCursor));
-                var current = parts.get(sortValue);
-                if (prior.id().compareTo(current.id()) > 0) {
+                var prior = energyParts.get(sortCursor);
+                if (prior.logicalId().compareTo(sortValue.logicalId()) > 0) {
                     energyParts.set(sortCursor + 1, energyParts.get(sortCursor));
                     sortCursor--;
                     return true;
@@ -481,7 +477,6 @@ final class EnergyTickPlanning {
             }
             if (portIndex >= energyParts.size()) {
                 portIndex = 0;
-                tankIndex = 0;
                 if (!outputRequirements.isEmpty()) {
                     phase = Phase.OUTPUTS;
                     selectorIndex = 0;
@@ -492,40 +487,22 @@ final class EnergyTickPlanning {
                 }
                 return false;
             }
-            int index = energyParts.get(portIndex);
-            var part = roles.part(index);
-            var kind = part.rule().port();
-            var position = attachedRegistration.pattern.position(index);
-            if (tankIndex == 0 && !positions.add(position.immutable())) {
+            var binding = energyParts.get(portIndex++);
+            var host = PortResourceAccess.loaded(attachedLevel, binding.position());
+            var channel = host == null ? null : PortResourceAccess.channel(host, binding.channelId(), binding.kind());
+            if (channel == null || channel.resources().resourceTransactionInProgress()) {
                 captureUnavailable();
                 return true;
             }
-            var port = PortResourceAccess.loaded(attachedLevel, position, kind);
-            if (port == null || port.resources().resourceTransactionInProgress()) {
-                captureUnavailable();
-                return true;
-            }
-            int tankCount = PortResourceAccess.require(kind.resource()).tanks().applyAsInt(port);
-            if (tankIndex >= tankCount) {
-                portIndex++;
-                tankIndex = 0;
-                return true;
-            }
+            // Each energy channel owns one buffer. A yielding cursor retains only weak physical addresses.
             var snapshot = new RecipePortSnapshot(
-                    part.id(),
-                    position,
-                    port,
-                    attachedLevel,
-                    part.selector(),
-                    tankIndex,
-                    tankCount,
-                    null);
-            ports.add(PortImage.capture(snapshot));
-            tankIndex++;
-            if (tankIndex >= tankCount) {
-                portIndex++;
-                tankIndex = 0;
+                    binding.logicalId(), binding.position(), channel, attachedLevel, binding.selector(), 0, 1, null);
+            var image = PortImage.capture(snapshot);
+            if (!stores.add(image.address())) {
+                captureUnavailable();
+                return true;
             }
+            ports.add(image);
             return true;
         }
 
@@ -628,7 +605,7 @@ final class EnergyTickPlanning {
             detach();
             ports.clear();
             energyParts.clear();
-            positions.clear();
+            stores.clear();
             credits.clear();
             debits.clear();
             outputRequirements.clear();

@@ -205,7 +205,7 @@ public final class ProjectionRules {
             var exact = left.port() == null ? left : right;
             budget.use(exact.alternatives().size());
             var matches = exact.alternatives().stream()
-                    .filter(alt -> alt.block() instanceof PortBlock block && block.kind() == port.port()).toList();
+                    .filter(alt -> alt.block() instanceof PortBlock block && block.matchesAlias(port.port())).toList();
             if (matches.isEmpty()) {
                 throw failure(Failure.CONFLICT, group, part);
             }

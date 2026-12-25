@@ -1,8 +1,8 @@
 package com.lw.modularmachine.integration.mekanism;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -47,14 +47,14 @@ final class MekanismChemicalAdapter implements ChemicalPlatform.Adapter {
     }
 
     @Override
-    public boolean interact(Player player, InteractionHand hand, MachinePortBlockEntity port) {
+    public boolean interact(Player player, InteractionHand hand, ResourcePortComponent port) {
         return MekanismChemicalContainers.interact(player, hand, port);
     }
 
     @Override
-    public long transferAdjacent(ServerLevel level, MachinePortBlockEntity port, BlockPos neighbor, Direction face, long cursor) {
+    public long transferAdjacent(ServerLevel level, ResourcePortComponent port, BlockPos neighbor, Direction face, long cursor) {
         var peer = level.getCapability(Capabilities.CHEMICAL.block(), neighbor, face.getOpposite());
-        if (peer == null || peer instanceof MekanismPortHandler exposed && exposed.storage() == port.resources().chemicals()) {
+        if (peer == null || peer instanceof MekanismPortHandler exposed && exposed.storages().contains(port.chemicals())) {
             return cursor;
         }
         int tanks = peer.getChemicalTanks();
@@ -63,15 +63,15 @@ final class MekanismChemicalAdapter implements ChemicalPlatform.Adapter {
         }
         int index = (int) (cursor % tanks);
         long next = (index + 1L) % tanks;
-        boolean input = port.resources().kind().isInput();
-        var tank = port.resources().chemicalTank();
+        boolean input = port.kind().isInput();
+        var tank = port.chemicalTank();
         var offered = input ? peer.getChemicalInTank(index).copy() : MekanismChemicalStacks.stack(tank.getStack());
         var data = MekanismChemicalStacks.data(offered);
         long maximum = Math.min(1000L, input ? tank.simulateFill(data) : data.amount());
-        if (maximum <= 0 || port.isRemoved() || !port.resources().configuration().autoIoEnabled(face)) {
+        if (maximum <= 0 || port.owner().isRemoved() || !com.lw.modularmachine.machine.component.PortAutoTransfer.enabled(port, face)) {
             return next;
         }
-        try (var lease = port.resources().chemicals().acquire(port.resources().resourceRevision(), 0)) {
+        try (var lease = port.chemicals().acquire(port.resourceRevision(), 0)) {
             if (input) {
                 var extracted = peer.extractChemical(index, maximum, Action.EXECUTE);
                 if (!extracted.isEmpty() && (extracted.getAmount() > maximum || !ChemicalStack.isSameChemical(offered, extracted) || !lease.fillExact(MekanismChemicalStacks.data(extracted)))) {

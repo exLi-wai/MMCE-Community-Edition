@@ -2,16 +2,12 @@ package com.lw.modularmachine.client.appearance;
 
 import com.lw.modularmachine.api.component.MachineColorable;
 import com.lw.modularmachine.block.ColoredStatedMachineComponentBlock;
-import com.lw.modularmachine.block.PortBlock;
-import com.lw.modularmachine.block.mmcece.UpgradeBusBlock;
 import com.lw.modularmachine.block.mmcece.controller.FactoryControllerBlock;
 import com.lw.modularmachine.block.mmcece.controller.MachineControllerBlock;
-import com.lw.modularmachine.block.mmcece.controller.ParallelControllerBlock;
 import com.lw.modularmachine.blockentity.mmcece.controller.FactoryControllerBlockEntity;
 import com.lw.modularmachine.blockentity.mmcece.controller.MachineControllerBlockEntity;
 import com.lw.modularmachine.client.preview.render.PreviewBlockView;
 import com.lw.modularmachine.config.MachineConfig;
-import com.lw.modularmachine.machine.appearance.MachineComponentType;
 import com.lw.modularmachine.machine.controller.registration.DedicatedControllerCatalog;
 import com.lw.modularmachine.machine.orientation.ControllerPlacementData;
 import com.lw.modularmachine.machine.structure.StructureService;
@@ -58,21 +54,8 @@ public final class MachineColorHandlers {
 
     private static Set<Block> colorableBlocks() {
         var blocks = new LinkedHashSet<Block>();
-        blocks.add(MachineRegistries.CONTROLLER.get());
-        blocks.add(MachineRegistries.FACTORY_CONTROLLER.get());
-        MachineRegistries.DEDICATED_CONTROLLERS.values().forEach(holder -> blocks.add(holder.get()));
-        MachineRegistries.DEDICATED_FACTORIES.values().forEach(holder -> blocks.add(holder.get()));
-        MachineRegistries.PORTS.values().forEach(holder -> blocks.add(holder.get()));
-        MachineRegistries.NETWORK_PORTS.values().forEach(holder -> blocks.add(holder.get()));
-        if (MachineRegistries.ME_PATTERN_PROVIDER != null) {
-            blocks.add(MachineRegistries.ME_PATTERN_PROVIDER.get());
-            blocks.add(MachineRegistries.ME_PATTERN_MIRROR.get());
-        }
-        blocks.addAll(MachineRegistries.CASING_MODELS.keySet());
-        MachineRegistries.PARALLEL_CONTROLLERS.values().forEach(holder -> blocks.add(holder.get()));
-        MachineRegistries.UPGRADE_BUSES.values().forEach(holder -> blocks.add(holder.get()));
         BuiltInRegistries.BLOCK.forEach(block -> {
-            if (block instanceof ColoredStatedMachineComponentBlock) {
+            if (isMachineColorBlock(block)) {
                 blocks.add(block);
             }
         });
@@ -117,7 +100,7 @@ public final class MachineColorHandlers {
     }
 
     private static boolean isMachineColorBlock(Block block) {
-        return MachineComponentType.isCasing(block) || block instanceof ColoredStatedMachineComponentBlock || block instanceof PortBlock || block instanceof ParallelControllerBlock || block instanceof UpgradeBusBlock || MachineRegistries.ME_PATTERN_PROVIDER != null && block == MachineRegistries.ME_PATTERN_PROVIDER.get() || MachineRegistries.ME_PATTERN_MIRROR != null && block == MachineRegistries.ME_PATTERN_MIRROR.get() || block instanceof MachineControllerBlock || block instanceof FactoryControllerBlock;
+        return MachineRegistries.BLOCK_CATALOG.hasMachineTint(block) || block instanceof ColoredStatedMachineComponentBlock;
     }
 
     private static int itemColor(ItemStack stack, int tintIndex) {

@@ -2,7 +2,7 @@ package com.lw.modularmachine.integration.mekanism;
 
 import com.lw.modularmachine.api.component.ChemicalStackData;
 import com.lw.modularmachine.api.component.ResourceType;
-import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.util.thread.ServerThreadGuard;
 
 import net.minecraft.server.level.ServerLevel;
@@ -23,28 +23,28 @@ final class MekanismChemicalContainers {
 
     private MekanismChemicalContainers() {}
 
-    static boolean current(MachinePortBlockEntity port) {
-        if (!(port.getLevel() instanceof ServerLevel level)) {
+    static boolean current(ResourcePortComponent port) {
+        if (!(port.owner().getLevel() instanceof ServerLevel level)) {
             return false;
         }
         ServerThreadGuard.require(level, "Chemical capability access");
 
-        return !port.isRemoved() && level.hasChunkAt(port.getBlockPos()) && level.getBlockEntity(port.getBlockPos()) == port;
+        return !port.owner().isRemoved() && level.hasChunkAt(port.owner().getBlockPos()) && level.getBlockEntity(port.owner().getBlockPos()) == port.owner() && port.host().portChannel(port.id()).orElse(null) == port;
     }
 
-    static boolean interact(Player player, InteractionHand hand, MachinePortBlockEntity port) {
-        if (!(port.getLevel() instanceof ServerLevel level)) {
+    static boolean interact(Player player, InteractionHand hand, ResourcePortComponent port) {
+        if (!(port.owner().getLevel() instanceof ServerLevel level)) {
             return false;
         }
         ServerThreadGuard.require(level, "Chemical container interaction");
-        if (player.level() != level || !current(port) || !port.resources().schemaSupported() || port.resources().kind().resource() != ResourceType.CHEMICAL || port.resources().resourceTransactionInProgress() || player.distanceToSqr(Vec3.atCenterOf(port.getBlockPos())) > 64) {
+        if (player.level() != level || !current(port) || !port.schemaSupported() || port.kind().resource() != ResourceType.CHEMICAL || port.resourceTransactionInProgress() || player.distanceToSqr(Vec3.atCenterOf(port.owner().getBlockPos())) > 64) {
             return false;
         }
         var original = player.getItemInHand(hand);
         if (original.isEmpty() || original.getCount() != 1) {
             return false;
         }
-        long revision = port.resources().resourceRevision();
+        long revision = port.resourceRevision();
         var before = original.copy();
         var prepared = before.copy();
         var handler = Capabilities.CHEMICAL.getCapability(prepared);
@@ -59,7 +59,7 @@ final class MekanismChemicalContainers {
             if (contained.isEmpty()) {
                 continue;
             }
-            long accepted = port.resources().chemicalTank().simulateFill(MekanismChemicalStacks.data(contained));
+            long accepted = port.chemicalTank().simulateFill(MekanismChemicalStacks.data(contained));
             if (accepted == 0) {
                 continue;
             }
@@ -72,7 +72,7 @@ final class MekanismChemicalContainers {
             break;
         }
         if (transfer.isEmpty()) {
-            var stored = port.resources().chemicalTank().getStack();
+            var stored = port.chemicalTank().getStack();
             if (stored.isEmpty()) {
                 return false;
             }
@@ -86,10 +86,10 @@ final class MekanismChemicalContainers {
                 return false;
             }
         }
-        if (!current(port) || !port.resources().schemaSupported() || port.resources().resourceRevision() != revision || player.getItemInHand(hand) != original || !ItemStack.matches(original, before) || prepared.getCount() != 1) {
+        if (!current(port) || !port.schemaSupported() || port.resourceRevision() != revision || player.getItemInHand(hand) != original || !ItemStack.matches(original, before) || prepared.getCount() != 1) {
             return false;
         }
-        var lease = port.resources().chemicals().acquire(revision, 0);
+        var lease = port.chemicals().acquire(revision, 0);
         boolean committed = false;
         try {
             if (!(intoPort ? lease.fillExact(transfer) : lease.drainExact(transfer))) {

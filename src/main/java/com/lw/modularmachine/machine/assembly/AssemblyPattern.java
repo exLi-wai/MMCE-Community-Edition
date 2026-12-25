@@ -1,11 +1,10 @@
 package com.lw.modularmachine.machine.assembly;
 
 import com.lw.modularmachine.api.orientation.MachineOrientation;
-import com.lw.modularmachine.block.PortBlock;
+import com.lw.modularmachine.machine.component.PortBlockVariants;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.orientation.PropertySpace;
 import com.lw.modularmachine.machine.structure.definition.MachineDefinition;
-import com.lw.modularmachine.registry.MachineRegistries;
 import com.lw.modularmachine.util.minecraft.state.BlockStateValues;
 
 import net.minecraft.core.BlockPos;
@@ -14,7 +13,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
-import net.neoforged.neoforge.registries.DeferredBlock;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -24,7 +22,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
-import java.util.stream.Stream;
 
 /**
  * Server-compiled display/build candidates share the exact definition
@@ -164,9 +161,7 @@ public record AssemblyPattern(
                         activeStates = new ArrayList<>();
                         activeAlternatives = new ArrayList<>();
                     } else if (!ports.containsKey(activeRule.port())) {
-                        portScan = Stream.<Block>concat(
-                                MachineRegistries.PORTS.values().stream().map(DeferredBlock::get),
-                                MachineRegistries.NETWORK_PORTS.values().stream().map(DeferredBlock::get)).iterator();
+                        portScan = PortBlockVariants.forKind(activeRule.port()).blocks().iterator();
                         portStates = new ArrayList<>();
                     }
                     used++;
@@ -174,10 +169,7 @@ public record AssemblyPattern(
                 }
                 if (portScan != null) {
                     if (portScan.hasNext()) {
-                        var block = portScan.next();
-                        if (block instanceof PortBlock port && port.kind() == activeRule.port()) {
-                            portStates.add(block.defaultBlockState());
-                        }
+                        portStates.add(portScan.next().defaultBlockState());
                     } else {
                         // Freeze once per port kind so repeated hatches share the same candidate list.
                         ports.put(activeRule.port(), List.copyOf(portStates));

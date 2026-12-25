@@ -37,14 +37,14 @@ final class RecipeOutputWrites {
         fluids = scope == Scope.PLANNED_TARGETS ? new LinkedHashMap<>() : new HashMap<>();
     }
 
-    boolean apply(RecipeExecutionTicket checked, Map<String, ItemOutputLayout.Replacement> replacements, Map<String, FluidOutputLayout.Addition> additions) {
+    void reserve(RecipeExecutionTicket checked, Map<String, ItemOutputLayout.Replacement> replacements, Map<String, FluidOutputLayout.Addition> additions) {
         for (var port : checked.ports()) {
             var id = port.partId();
             if (scope == Scope.ALL_ITEM_OUTPUTS ? port.kind() == PortKind.ITEM_OUTPUT : replacements.containsKey(id)) {
                 items.put(
                         id,
                         itemResources.enlist(
-                                port.identity().resources().items().acquire(port.revision()),
+                                port.resources().items().acquire(port.revision()),
                                 ResourceStartLeases.ItemStartLease::resolve));
             }
             if (additions.containsKey(id)) {
@@ -55,6 +55,9 @@ final class RecipeOutputWrites {
                                 ResourceStartLeases.FluidStartLease::resolve));
             }
         }
+    }
+
+    boolean apply(RecipeExecutionTicket checked, Map<String, ItemOutputLayout.Replacement> replacements, Map<String, FluidOutputLayout.Addition> additions) {
         if (scope == Scope.ALL_ITEM_OUTPUTS) {
             for (var port : checked.ports()) {
                 var id = port.partId();

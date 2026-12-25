@@ -6,6 +6,8 @@ import com.lw.modularmachine.machine.recipe.routing.ResourceSelector;
 
 import net.minecraft.resources.ResourceLocation;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -51,18 +53,24 @@ public record RecipeSearchBinding(
         this(List.of(), List.of(), List.of(), List.of(), Objects.requireNonNull(condition, "condition"));
     }
 
-    public RecipeSearchBinding {
-        requiredItems = List.copyOf(Objects.requireNonNull(requiredItems, "requiredItems"));
-        requiredFluids = List.copyOf(Objects.requireNonNull(requiredFluids, "requiredFluids"));
-        requiredChemicals = List.copyOf(Objects.requireNonNull(requiredChemicals, "requiredChemicals"));
-        requiredEnergyPorts = List.copyOf(Objects.requireNonNull(requiredEnergyPorts, "requiredEnergyPorts"));
+    public RecipeSearchBinding(
+                               List<ItemGroup> requiredItems,
+                               List<FluidGroup> requiredFluids,
+                               List<ChemicalGroup> requiredChemicals,
+                               List<EnergyPort> requiredEnergyPorts,
+                               @Nullable RecipeSearchCondition condition) {
+        var copiedItems = List.copyOf(Objects.requireNonNull(requiredItems, "requiredItems"));
+        var copiedFluids = List.copyOf(Objects.requireNonNull(requiredFluids, "requiredFluids"));
+        var copiedChemicals = List.copyOf(Objects.requireNonNull(requiredChemicals, "requiredChemicals"));
+        var copiedEnergyPorts = List.copyOf(Objects.requireNonNull(requiredEnergyPorts, "requiredEnergyPorts"));
+        RecipeSearchCondition resolvedCondition;
         if (condition == null) {
             var rows = new ArrayList<RecipeSearchCondition>();
-            requiredItems.forEach(row -> rows.add(new RecipeSearchCondition.Item(row)));
-            requiredFluids.forEach(row -> rows.add(new RecipeSearchCondition.Fluid(row)));
-            requiredChemicals.forEach(row -> rows.add(new RecipeSearchCondition.Chemical(row)));
-            requiredEnergyPorts.forEach(row -> rows.add(new RecipeSearchCondition.EnergyPort(row)));
-            condition = RecipeSearchCondition.all(rows);
+            copiedItems.forEach(row -> rows.add(new RecipeSearchCondition.Item(row)));
+            copiedFluids.forEach(row -> rows.add(new RecipeSearchCondition.Fluid(row)));
+            copiedChemicals.forEach(row -> rows.add(new RecipeSearchCondition.Chemical(row)));
+            copiedEnergyPorts.forEach(row -> rows.add(new RecipeSearchCondition.EnergyPort(row)));
+            resolvedCondition = RecipeSearchCondition.all(rows);
         } else {
             // Bound expression traversal before deriving compatibility row views.
             validateCondition(condition);
@@ -71,12 +79,18 @@ public record RecipeSearchBinding(
             var chemicals = new ArrayList<ChemicalGroup>();
             var energies = new ArrayList<EnergyPort>();
             collect(condition, rows, fluids, chemicals, energies);
-            requiredItems = List.copyOf(rows);
-            requiredFluids = List.copyOf(fluids);
-            requiredChemicals = List.copyOf(chemicals);
-            requiredEnergyPorts = List.copyOf(energies);
+            copiedItems = List.copyOf(rows);
+            copiedFluids = List.copyOf(fluids);
+            copiedChemicals = List.copyOf(chemicals);
+            copiedEnergyPorts = List.copyOf(energies);
+            resolvedCondition = condition;
         }
-        validateCondition(condition);
+        validateCondition(resolvedCondition);
+        this.requiredItems = copiedItems;
+        this.requiredFluids = copiedFluids;
+        this.requiredChemicals = copiedChemicals;
+        this.requiredEnergyPorts = copiedEnergyPorts;
+        this.condition = resolvedCondition;
     }
 
     private static void collect(RecipeSearchCondition root, List<ItemGroup> items, List<FluidGroup> fluids, List<ChemicalGroup> chemicals, List<EnergyPort> energyPorts) {

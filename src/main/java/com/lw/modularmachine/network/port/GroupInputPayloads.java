@@ -7,6 +7,7 @@ import com.lw.modularmachine.network.MenuPayloads;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -22,6 +23,41 @@ public final class GroupInputPayloads {
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "input_group_status"));
     private static final CustomPacketPayload.Type<Action> ACTION = new CustomPacketPayload.Type<>(
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "input_group_action"));
+
+    // The shared group (-1) and positive groups both occupy exactly four bytes.
+    public static final StreamCodec<RegistryFriendlyByteBuf, Status> STATUS_CODEC = StreamCodec.composite(
+            MenuPayloads.HEADER_CODEC,
+            status -> new MenuPayloads(status.containerId(), status.position(), status.session()),
+            ByteBufCodecs.VAR_LONG,
+            Status::revision,
+            ByteBufCodecs.INT,
+            Status::group,
+            ByteBufCodecs.VAR_INT,
+            Status::preferredGroup,
+            ByteBufCodecs.BOOL,
+            Status::editable,
+            (header, revision, group, preferredGroup, editable) -> new Status(
+                    header.containerId(),
+                    header.position(),
+                    header.identity(),
+                    revision,
+                    group,
+                    preferredGroup,
+                    editable));
+    public static final StreamCodec<RegistryFriendlyByteBuf, Action> ACTION_CODEC = StreamCodec.composite(
+            MenuPayloads.HEADER_CODEC,
+            action -> new MenuPayloads(action.containerId(), action.position(), action.session()),
+            ByteBufCodecs.VAR_LONG,
+            Action::revision,
+            ByteBufCodecs.INT,
+            Action::group,
+            (header, revision, group) -> new Action(
+                    header.containerId(),
+                    header.position(),
+                    header.identity(),
+                    revision,
+                    group));
+
     private static Consumer<Status> receiver = ignored -> {};
 
     private GroupInputPayloads() {}
@@ -78,48 +114,12 @@ public final class GroupInputPayloads {
         event.registrar("1")
                 .playToClient(
                         STATUS,
-                        StreamCodec.of(GroupInputPayloads::writeStatus, GroupInputPayloads::readStatus),
+                        STATUS_CODEC,
                         (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)))
                 .playToServer(
                         ACTION,
-                        StreamCodec.of(GroupInputPayloads::writeAction, GroupInputPayloads::readAction),
+                        ACTION_CODEC,
                         (payload, context) -> MenuPayloads
                                 .dispatch(context, GroupInputMenu.class, (menu, player) -> menu.apply(player, payload)));
-    }
-
-    private static void writeStatus(RegistryFriendlyByteBuf buffer, Status value) {
-        MenuPayloads.write(buffer, value.containerId(), value.position(), value.session());
-        buffer.writeVarLong(value.revision());
-        buffer.writeInt(value.group());
-        buffer.writeVarInt(value.preferredGroup());
-        buffer.writeBoolean(value.editable());
-    }
-
-    private static Status readStatus(RegistryFriendlyByteBuf buffer) {
-        var header = MenuPayloads.read(buffer);
-        return new Status(
-                header.containerId(),
-                header.position(),
-                header.identity(),
-                buffer.readVarLong(),
-                buffer.readInt(),
-                buffer.readVarInt(),
-                buffer.readBoolean());
-    }
-
-    private static void writeAction(RegistryFriendlyByteBuf buffer, Action value) {
-        MenuPayloads.write(buffer, value.containerId(), value.position(), value.session());
-        buffer.writeVarLong(value.revision());
-        buffer.writeInt(value.group());
-    }
-
-    private static Action readAction(RegistryFriendlyByteBuf buffer) {
-        var header = MenuPayloads.read(buffer);
-        return new Action(
-                header.containerId(),
-                header.position(),
-                header.identity(),
-                buffer.readVarLong(),
-                buffer.readInt());
     }
 }

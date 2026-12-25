@@ -182,13 +182,16 @@ public final class FactoryRecipeStarter {
             if (!additionalResources.current() || !plan.startOutputsCurrent(nativeRecipe.orElseThrow(), 1, false) || !RecipeCommitGuard.validate(ticket) || !plan.selectionCurrentForPayment()) {
                 return Result.STALE;
             }
-            patterns.acquire();
+            patterns.reserve();
+            resources.inputs.reserve(ticket, fluidDebits);
+            additionalResources.reservePorts();
             startCosts.acquireInto(resources.upgradeLeases());
-            additionalResources.acquire();
+            patterns.apply();
+            additionalResources.writePorts();
             if (!run.preparedItemCallbacksCurrent()) {
                 return Result.STALE;
             }
-            if (!resources.inputs.acquireAndPay(ticket, replacements, fluidDebits)) {
+            if (!resources.inputs.pay(replacements, fluidDebits)) {
                 return Result.STALE;
             }
             factory.runState().installRun(threadId, run);

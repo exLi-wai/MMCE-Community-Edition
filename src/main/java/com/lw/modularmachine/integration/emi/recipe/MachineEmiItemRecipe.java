@@ -9,6 +9,11 @@ import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.client.recipe.MachineRecipeDisplay;
 import com.lw.modularmachine.client.recipe.MachineRecipeItemChoices;
 import com.lw.modularmachine.client.recipe.MachineRecipeLayout;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow.ArtworkRow;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow.ChemicalRow;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow.FluidRow;
+import com.lw.modularmachine.client.recipe.RecipeDisplayRow.ItemRow;
 import com.lw.modularmachine.integration.mekanism.emi.MekanismEmiIngredients;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.util.Mods;
@@ -69,58 +74,56 @@ public final class MachineEmiItemRecipe extends BasicEmiRecipe {
         // Native slots remain last so tooltips never hide the hovered ingredient
         // from EMI's recipe/uses shortcuts on compact layouts.
         layout.addRecipeTooltips(recipe, widgets::addTooltipText);
-        for (var part : layout.parts) {
-            switch (part.kind()) {
-                case ITEM -> {
-                    var alternatives = layout.itemAlternatives(part);
-                    if (!layout.alternativeItemSlot(part)) {
-                        var amount = part.itemAmount(recipe);
-                        addSlot(
-                                widgets,
-                                part,
-                                item(amount),
-                                EmiStack.of(amount.displayStack(), amount.amount()));
+        for (var row : layout.rows) {
+            var part = row.part();
+            var descriptor = row.descriptor();
+            switch (row) {
+                case ItemRow item -> {
+                    if (item.hasAlternatives()) {
+                        addAlternativeSlot(widgets, item);
                     } else {
-                        addAlternativeSlot(widgets, part, alternatives);
+                        var amount = item.amount();
+                        addSlot(widgets, item, item(amount), EmiStack.of(amount.displayStack(), amount.amount()));
                     }
                 }
-                case FLUID -> {
-                    var stack = NeoForgeEmiStack.of(layout.copyFluid(part));
-                    addSlot(widgets, part, stack, stack);
+                case FluidRow fluid -> {
+                    var stack = NeoForgeEmiStack.of(fluid.stack());
+                    addSlot(widgets, fluid, stack, stack);
                 }
-                case CHEMICAL -> {
-                    var stack = chemicalStack(MachineRecipeDisplay.chemical(recipe, part));
+                case ChemicalRow chemical -> {
+                    var stack = chemicalStack(chemical.requirement());
                     if (stack.isEmpty()) {
-                        widgets.addTooltipText(MachineRecipeDisplay.tooltip(recipe, layout, part), part.x(), part.y(), part.kind().width, part.kind().height);
+                        widgets.addTooltipText(MachineRecipeDisplay.tooltip(recipe, chemical), part.x(), part.y(), descriptor.width(), descriptor.height());
                     } else {
-                        addSlot(widgets, part, stack, stack);
+                        addSlot(widgets, chemical, stack, stack);
                     }
                 }
-                default -> widgets.addTooltip(
-                        (mouseX, mouseY) -> MachineRecipeDisplay.tooltip(recipe, layout, part).stream()
+                case ArtworkRow artwork -> widgets.addTooltip(
+                        (mouseX, mouseY) -> MachineRecipeDisplay.tooltip(recipe, artwork).stream()
                                 .map(line -> ClientTooltipComponent.create(line.getVisualOrderText())).toList(),
                         part.x(),
                         part.y(),
-                        part.kind().width,
-                        part.kind().height);
+                        descriptor.width(),
+                        descriptor.height());
             }
         }
     }
 
-    private void addSlot(WidgetHolder widgets, MachineRecipeLayout.Part part, EmiStack ingredient, EmiStack tooltipStack) {
-        var slot = widgets.add(new RecipeSlot(part, ingredient, tooltipStack, MachineRecipeDisplay.tooltip(recipe, layout, part)));
-        if (!part.input()) {
+    private void addSlot(WidgetHolder widgets, RecipeDisplayRow row, EmiStack ingredient, EmiStack tooltipStack) {
+        var slot = widgets.add(new RecipeSlot(row.part(), ingredient, tooltipStack, MachineRecipeDisplay.tooltip(recipe, row)));
+        if (!row.part().input()) {
             slot.recipeContext(this);
         }
     }
 
-    private void addAlternativeSlot(WidgetHolder widgets, MachineRecipeLayout.Part part, List<MachineRecipeItemChoices.Entry> choices) {
-        var stacks = alternativeStacks(choices);
+    private void addAlternativeSlot(WidgetHolder widgets, ItemRow item) {
+        var part = item.part();
+        var stacks = alternativeStacks(item.choices());
         SlotWidget slot;
         if (stacks.isEmpty()) {
             slot = widgets.add(new RecipeSlot(part, EmiStack.EMPTY, EmiStack.EMPTY, List.of()));
-        } else if (part.index() < recipe.inputs().size() && !part.itemAmount(recipe).previewStack().isEmpty()) {
-            var amount = part.itemAmount(recipe);
+        } else if (!item.previewStack().isEmpty()) {
+            var amount = item.amount();
             slot = widgets.add(new RecipeSlot(part, groupIngredient(stacks),
                     EmiStack.of(amount.previewStack(), amount.amount()), List.of(),
                     amount.previewStack(), amount.amount()));
@@ -133,7 +136,7 @@ public final class MachineEmiItemRecipe extends BasicEmiRecipe {
             slot = widgets.addGeneratedSlot(ignored -> cycle.next(), part.index(), part.x(), part.y());
         }
         slot.drawBack(false);
-        MachineRecipeDisplay.tooltip(recipe, layout, part).forEach(slot::appendTooltip);
+        MachineRecipeDisplay.tooltip(recipe, item).forEach(slot::appendTooltip);
     }
 
     private static List<EmiStack> alternativeStacks(List<MachineRecipeItemChoices.Entry> choices) {

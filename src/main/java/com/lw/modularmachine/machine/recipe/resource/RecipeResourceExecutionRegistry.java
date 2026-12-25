@@ -1271,13 +1271,13 @@ public final class RecipeResourceExecutionRegistry {
         }
     }
 
-    public static final class Prepared implements PreparedRecipeResource {
+    public static final class Prepared implements PreparedRecipeResource.PortBatch {
 
         private final List<PreparedRecipeResource> participants;
         private final List<RecipeExecutionTicket> proofs;
         private final boolean work;
         private final RecipeResourceTransaction transaction = new RecipeResourceTransaction();
-        private boolean acquired, resolved, committed;
+        private boolean acquired, written, resolved, committed;
 
         private Prepared(List<PreparedRecipeResource> participants, List<RecipeExecutionTicket> proofs, boolean work) {
             this.participants = List.copyOf(participants);
@@ -1303,14 +1303,33 @@ public final class RecipeResourceExecutionRegistry {
         }
 
         @Override
-        public void acquire() {
+        public void reservePorts() {
             // Preflight belongs before any participant acquires locks. Never invoke
             // structure predicates or callbacks in the critical acquisition section.
             if (acquired || resolved) {
                 throw new IllegalStateException("Stale or acquired resource preparation");
             }
             acquired = true;
-            participants.forEach(PreparedRecipeResource::acquire);
+            for (var participant : participants) {
+                if (participant instanceof PreparedRecipeResource.PortBatch batch) {
+                    batch.reservePorts();
+                }
+            }
+        }
+
+        @Override
+        public void writePorts() {
+            if (!acquired || written || resolved) {
+                throw new IllegalStateException("Invalid resource write phase");
+            }
+            written = true;
+            for (var participant : participants) {
+                if (participant instanceof PreparedRecipeResource.PortBatch batch) {
+                    batch.writePorts();
+                } else {
+                    participant.acquire();
+                }
+            }
         }
 
         @Override

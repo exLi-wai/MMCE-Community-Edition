@@ -308,17 +308,21 @@ public final class UpgradeStartCosts {
             if (!payable || status != Status.READY || !current()) {
                 throw new IllegalStateException("Stale or incomplete upgrade startup preparation");
             }
+            int first = leases.size();
             for (var replacement : replacements) {
                 if (replacement.modified) {
                     var source = replacement.source;
                     leases.add(
-                            source.bus().acquireStartup(
+                            source.bus().reserveStartup(
                                     factory,
                                     source.revision(),
                                     source.catalog(),
                                     replacement.contents,
                                     replacement.busData));
                 }
+            }
+            for (int index = first; index < leases.size(); index++) {
+                leases.get(index).apply();
             }
         }
     }

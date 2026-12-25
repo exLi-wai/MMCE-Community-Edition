@@ -21,6 +21,13 @@ public final class ItemStorageComponent extends StorageComponent {
     private final PortInventory portInventory = new PortInventory();
     private MenuInventory menuInventory;
     private final int retainedLimit;
+    // Leases lock inventory reads but never change the physical layout.
+    private int layoutSlots;
+
+    int layoutSlots() {
+        checkThread();
+        return layoutSlots;
+    }
 
     public ItemStorageComponent(StorageHost host, String key, int slots, int slotLimit, StorageAccess access) {
         this(host, key, slots, slotLimit, access, 0, null);
@@ -32,6 +39,7 @@ public final class ItemStorageComponent extends StorageComponent {
             throw new IllegalArgumentException("Invalid item storage layout");
         }
         this.retainedLimit = retainedLimit;
+        layoutSlots = slots;
         inventory = new TransactionalItemStackHandler(
                 slots,
                 slotLimit,
@@ -217,6 +225,7 @@ public final class ItemStorageComponent extends StorageComponent {
                 .prepareLoad(registries, data.contains("items") ? data.getCompound("items") : null, retainedLimit);
         return new PreparedLoad(() -> {
             contents.install().run();
+            layoutSlots = inventory.getSlots();
             if (menuInventory != null && menuInventory.getSlots() != inventory.getSlots()) {
                 menuInventory = null;
             }

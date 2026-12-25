@@ -5,6 +5,7 @@ import com.lw.modularmachine.machine.controller.script.ControllerScriptDataValue
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -21,19 +22,18 @@ public final class ControllerGuiDataPayloads {
 
     private static final CustomPacketPayload.Type<Update> TYPE = new CustomPacketPayload.Type<>(
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "controller_gui_data"));
-    private static final StreamCodec<RegistryFriendlyByteBuf, Update> CODEC = StreamCodec.of((buffer, value) -> {
-        buffer.writeVarInt(value.containerId());
-        buffer.writeResourceLocation(value.dimension());
-        buffer.writeBlockPos(value.position());
-        buffer.writeResourceLocation(value.machine());
-        buffer.writeUtf(value.customData(), ControllerScriptDataValues.MAX_BYTES);
-    },
-            buffer -> new Update(
-                    buffer.readVarInt(),
-                    buffer.readResourceLocation(),
-                    buffer.readBlockPos(),
-                    buffer.readResourceLocation(),
-                    buffer.readUtf(ControllerScriptDataValues.MAX_BYTES)));
+    public static final StreamCodec<RegistryFriendlyByteBuf, Update> CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT,
+            Update::containerId,
+            ResourceLocation.STREAM_CODEC,
+            Update::dimension,
+            BlockPos.STREAM_CODEC,
+            Update::position,
+            ResourceLocation.STREAM_CODEC,
+            Update::machine,
+            ByteBufCodecs.stringUtf8(ControllerScriptDataValues.MAX_BYTES),
+            Update::customData,
+            Update::new);
     private static Consumer<Update> receiver = ignored -> {};
 
     private ControllerGuiDataPayloads() {}

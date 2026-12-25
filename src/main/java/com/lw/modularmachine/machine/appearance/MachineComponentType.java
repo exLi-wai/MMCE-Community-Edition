@@ -61,7 +61,7 @@ public enum MachineComponentType implements StringRepresentable {
         if (isCasing(block) || block instanceof StatedMachineComponentBlock) {
             return CASING;
         }
-        if (block instanceof PortBlock port) {
+        if (block instanceof PortBlock port && port.portDefinition().hasSingleChannel()) {
             return RESOURCE_MODELS.get(port.kind().resource());
         }
         if (block instanceof ParallelControllerBlock) {

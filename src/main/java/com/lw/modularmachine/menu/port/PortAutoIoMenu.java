@@ -2,6 +2,7 @@ package com.lw.modularmachine.menu.port;
 
 import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -16,7 +17,17 @@ public interface PortAutoIoMenu {
     int FIRST_FACE_BUTTON = 4096;
     int ACK_MASK = 255;
 
-    MachinePortBlockEntity port();
+    default BlockPos portPosition() {
+        return faceSettings().port.getBlockPos();
+    }
+
+    default boolean inputPort() {
+        return faceSettings().port.resources().kind().isInput();
+    }
+
+    default boolean canGroupInput() {
+        return faceSettings().port.resources().configuration().canGroupInput();
+    }
 
     FaceSettings faceSettings();
 
@@ -37,7 +48,7 @@ public interface PortAutoIoMenu {
     }
 
     default boolean canConfigureAutoIo() {
-        return port().resources().configuration().canConfigureAutoIo() && port().resources().schemaSupported();
+        return faceSettings().port.resources().configuration().canConfigureAutoIo() && faceSettings().port.resources().schemaSupported();
     }
 
     static int button(Direction face, boolean enabled, int sequence) {
@@ -51,7 +62,7 @@ public interface PortAutoIoMenu {
             return false;
         }
         faceSettings().acknowledgement = code >>> 4;
-        return mayEditAutoIo() && port().resources().configuration()
+        return mayEditAutoIo() && faceSettings().port.resources().configuration()
                 .setAutoIoEnabled(Direction.from3DDataValue(action / 2), (action & 1) != 0);
     }
 

@@ -82,7 +82,7 @@ final class RecipeStartupInputs {
     }
 
     /** Enlist every physical store before applying any replacement or drain. */
-    boolean acquireAndPay(RecipeExecutionTicket ticket, Map<String, NonNullList<ItemStack>> replacements, List<StartupFluidAllocation.Debit> debits) {
+    void reserve(RecipeExecutionTicket ticket, List<StartupFluidAllocation.Debit> debits) {
         for (var port : ticket.ports()) {
             if (port.patternInput()) {
                 continue;
@@ -90,13 +90,16 @@ final class RecipeStartupInputs {
             if (port.kind().resource() == ResourceType.ITEM) {
                 items.put(
                         port.partId(),
-                        itemPhase.enlist(port.identity().resources().items().acquire(port.revision()), ItemStartLease::resolve));
+                        itemPhase.enlist(port.resources().items().acquire(port.revision()), ItemStartLease::resolve));
             } else if (port.kind() == PortKind.FLUID_INPUT && !debits.isEmpty()) {
                 fluids.put(
                         port.partId(),
                         fluidPhase.enlist(RecipeFluidLeases.acquire(port, PortKind.FLUID_INPUT), FluidStartLease::resolve));
             }
         }
+    }
+
+    boolean pay(Map<String, NonNullList<ItemStack>> replacements, List<StartupFluidAllocation.Debit> debits) {
         for (var entry : replacements.entrySet()) {
             var lease = items.get(entry.getKey());
             if (lease == null) {

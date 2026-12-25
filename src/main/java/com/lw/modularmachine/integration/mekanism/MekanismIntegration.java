@@ -46,6 +46,7 @@ public final class MekanismIntegration {
                 event,
                 Capabilities.CHEMICAL.block(),
                 ResourceType.CHEMICAL,
-                resources -> new MekanismPortHandler(resources.chemicals()));
+                resources -> new MekanismPortHandler(resources.chemicals()),
+                channels -> new MekanismPortHandler(channels.stream().map(channel -> channel.chemicals()).toList()));
     }
 }

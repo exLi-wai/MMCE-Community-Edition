@@ -20,6 +20,9 @@ public final class RecipeSearchConditionCompiler {
      * Non-clausal expressions remain in the original boolean proof.
      */
     public static Optional<List<List<RecipeSearchCondition>>> project(RecipeSearchCondition condition, ResourceType resource) {
+        if (condition == null) {
+            return Optional.empty();
+        }
         try {
             var result = projectNode(condition, resource, 1);
             return Optional.of(result.clauses());
@@ -45,47 +48,37 @@ public final class RecipeSearchConditionCompiler {
         if (depth > RecipeSearchBinding.MAX_CONDITION_DEPTH) {
             throw new UnsupportedCondition();
         }
-        if (condition instanceof RecipeSearchCondition.Item item) {
-            return resource == ResourceType.ITEM ? atom(item) : Cnf.TRUE;
-        }
-        if (condition instanceof RecipeSearchCondition.Fluid fluid) {
-            return resource == ResourceType.FLUID ? atom(fluid) : Cnf.TRUE;
-        }
-        if (condition instanceof RecipeSearchCondition.Chemical chemical) {
-            return resource == ResourceType.CHEMICAL ? atom(chemical) : Cnf.TRUE;
-        }
-        if (condition instanceof RecipeSearchCondition.EnergyPort energy) {
-            return resource == ResourceType.ENERGY ? atom(energy) : Cnf.TRUE;
-        }
-        if (condition instanceof RecipeSearchCondition.Unsupported) {
-            throw new UnsupportedCondition();
-        }
-        if (condition instanceof RecipeSearchCondition.All all) {
-            var clauses = new LinkedHashSet<List<RecipeSearchCondition>>();
-            for (var child : all.conditions()) {
-                var next = projectNode(child, resource, depth + 1);
-                clauses.addAll(next.clauses());
-            }
-            return new Cnf(List.copyOf(clauses));
-        }
-        if (condition instanceof RecipeSearchCondition.Any any) {
-            var alternatives = new LinkedHashSet<RecipeSearchCondition>();
-            for (var child : any.conditions()) {
-                var next = projectNode(child, resource, depth + 1);
-                if (next.isTrue()) {
-                    return Cnf.TRUE;
+        return switch (condition) {
+            case RecipeSearchCondition.Item item -> resource == ResourceType.ITEM ? atom(item) : Cnf.TRUE;
+            case RecipeSearchCondition.Fluid fluid -> resource == ResourceType.FLUID ? atom(fluid) : Cnf.TRUE;
+            case RecipeSearchCondition.Chemical chemical -> resource == ResourceType.CHEMICAL ? atom(chemical) : Cnf.TRUE;
+            case RecipeSearchCondition.EnergyPort energy -> resource == ResourceType.ENERGY ? atom(energy) : Cnf.TRUE;
+            case RecipeSearchCondition.Unsupported ignored -> throw new UnsupportedCondition();
+            case RecipeSearchCondition.All all -> {
+                var clauses = new LinkedHashSet<List<RecipeSearchCondition>>();
+                for (var child : all.conditions()) {
+                    var next = projectNode(child, resource, depth + 1);
+                    clauses.addAll(next.clauses());
                 }
-                if (next.clauses().size() != 1) {
-                    // Distributing OR over conjunctions can be exponential. The catalog
-                    // evaluates this exact tree against detached observations instead.
-                    throw new UnsupportedCondition();
-                }
-                alternatives.addAll(next.clauses().getFirst());
+                yield new Cnf(List.copyOf(clauses));
             }
-
-            return new Cnf(List.of(List.copyOf(alternatives)));
-        }
-        throw new UnsupportedCondition();
+            case RecipeSearchCondition.Any any -> {
+                var alternatives = new LinkedHashSet<RecipeSearchCondition>();
+                for (var child : any.conditions()) {
+                    var next = projectNode(child, resource, depth + 1);
+                    if (next.isTrue()) {
+                        yield Cnf.TRUE;
+                    }
+                    if (next.clauses().size() != 1) {
+                        // Distributing OR over conjunctions can be exponential. The catalog
+                        // evaluates this exact tree against detached observations instead.
+                        throw new UnsupportedCondition();
+                    }
+                    alternatives.addAll(next.clauses().getFirst());
+                }
+                yield new Cnf(List.of(List.copyOf(alternatives)));
+            }
+        };
     }
 
     private static Cnf atom(RecipeSearchCondition condition) {

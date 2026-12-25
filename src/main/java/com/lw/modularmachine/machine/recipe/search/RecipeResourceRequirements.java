@@ -7,6 +7,7 @@ import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.execution.RecipeExecutionTicket;
 import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources;
 import com.lw.modularmachine.machine.recipe.ingredient.ItemResourceKey;
+import com.lw.modularmachine.machine.recipe.routing.RecipePortKinds;
 
 import java.util.Collection;
 import java.util.EnumMap;
@@ -21,6 +22,24 @@ import java.util.Set;
  * Internal component availability; quantities and transactions remain separate.
  */
 public final class RecipeResourceRequirements {
+
+    private static final Map<PortKind, MissingReason> MISSING_REASONS = Map.of(
+            PortKind.ITEM_INPUT,
+            new MissingReason(RecipeRunStatus.MISSING_ITEM_INPUT, FactoryThreadState.Reason.MISSING_ITEM_INPUT),
+            PortKind.ITEM_OUTPUT,
+            new MissingReason(RecipeRunStatus.MISSING_ITEM_OUTPUT, FactoryThreadState.Reason.MISSING_ITEM_OUTPUT),
+            PortKind.ENERGY_INPUT,
+            new MissingReason(RecipeRunStatus.MISSING_ENERGY_INPUT, FactoryThreadState.Reason.MISSING_ENERGY_INPUT),
+            PortKind.ENERGY_OUTPUT,
+            new MissingReason(RecipeRunStatus.MISSING_ENERGY_OUTPUT, FactoryThreadState.Reason.MISSING_ENERGY_OUTPUT),
+            PortKind.FLUID_INPUT,
+            new MissingReason(RecipeRunStatus.MISSING_FLUID_INPUT, FactoryThreadState.Reason.MISSING_FLUID_INPUT),
+            PortKind.FLUID_OUTPUT,
+            new MissingReason(RecipeRunStatus.MISSING_FLUID_OUTPUT, FactoryThreadState.Reason.MISSING_FLUID_OUTPUT),
+            PortKind.CHEMICAL_INPUT,
+            new MissingReason(RecipeRunStatus.MISSING_CHEMICAL_INPUT, FactoryThreadState.Reason.MISSING_CHEMICAL_INPUT),
+            PortKind.CHEMICAL_OUTPUT,
+            new MissingReason(RecipeRunStatus.MISSING_CHEMICAL_OUTPUT, FactoryThreadState.Reason.MISSING_CHEMICAL_OUTPUT));
 
     private final Map<PortKind, Set<String>> selectors = new EnumMap<>(PortKind.class);
 
@@ -97,12 +116,7 @@ public final class RecipeResourceRequirements {
             if (group.optional()) {
                 continue;
             }
-            var kind = switch (group.resource()) {
-                case "item" -> PortKind.ITEM_INPUT;
-                case "fluid" -> PortKind.FLUID_INPUT;
-                case "chemical" -> PortKind.CHEMICAL_INPUT;
-                default -> throw new IllegalArgumentException("Unsupported ingredient group resource");
-            };
+            var kind = RecipePortKinds.ingredientInput(group.resource());
             ports.add(new RequiredPort(kind, group.selector()));
         }
         // Chance controls consumption or production, not declared port requirements.
@@ -176,30 +190,21 @@ public final class RecipeResourceRequirements {
     }
 
     public static RecipeRunStatus ordinaryResult(PortKind missing) {
-        return switch (missing) {
-            case ITEM_INPUT -> RecipeRunStatus.MISSING_ITEM_INPUT;
-            case ITEM_OUTPUT -> RecipeRunStatus.MISSING_ITEM_OUTPUT;
-            case ENERGY_INPUT -> RecipeRunStatus.MISSING_ENERGY_INPUT;
-            case ENERGY_OUTPUT -> RecipeRunStatus.MISSING_ENERGY_OUTPUT;
-            case FLUID_INPUT -> RecipeRunStatus.MISSING_FLUID_INPUT;
-            case FLUID_OUTPUT -> RecipeRunStatus.MISSING_FLUID_OUTPUT;
-            case CHEMICAL_INPUT -> RecipeRunStatus.MISSING_CHEMICAL_INPUT;
-            case CHEMICAL_OUTPUT -> RecipeRunStatus.MISSING_CHEMICAL_OUTPUT;
-            default -> throw new IllegalArgumentException("Unsupported missing recipe component: " + missing);
-        };
+        return missingReason(missing).ordinary();
     }
 
     public static FactoryThreadState.Reason factoryReason(PortKind missing) {
-        return switch (missing) {
-            case ITEM_INPUT -> FactoryThreadState.Reason.MISSING_ITEM_INPUT;
-            case ITEM_OUTPUT -> FactoryThreadState.Reason.MISSING_ITEM_OUTPUT;
-            case ENERGY_INPUT -> FactoryThreadState.Reason.MISSING_ENERGY_INPUT;
-            case ENERGY_OUTPUT -> FactoryThreadState.Reason.MISSING_ENERGY_OUTPUT;
-            case FLUID_INPUT -> FactoryThreadState.Reason.MISSING_FLUID_INPUT;
-            case FLUID_OUTPUT -> FactoryThreadState.Reason.MISSING_FLUID_OUTPUT;
-            case CHEMICAL_INPUT -> FactoryThreadState.Reason.MISSING_CHEMICAL_INPUT;
-            case CHEMICAL_OUTPUT -> FactoryThreadState.Reason.MISSING_CHEMICAL_OUTPUT;
-            default -> throw new IllegalArgumentException("Unsupported missing recipe component: " + missing);
-        };
+        return missingReason(missing).factory();
     }
+
+    private static MissingReason missingReason(PortKind missing) {
+        var reason = MISSING_REASONS.get(missing);
+        if (reason == null) {
+            throw new IllegalArgumentException("Unsupported missing recipe component: " + missing);
+        }
+
+        return reason;
+    }
+
+    private record MissingReason(RecipeRunStatus ordinary, FactoryThreadState.Reason factory) {}
 }

@@ -35,7 +35,6 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -329,7 +328,7 @@ final class RangedSelectionPreviewCompiler {
     private JsonObject declaration(BlockState state) {
         var value = new JsonObject();
         if (state.getBlock() instanceof PortBlock port) {
-            value.addProperty("block", port.kind().name().toLowerCase(Locale.ROOT));
+            value.addProperty("block", port.selectionId(BuiltInRegistries.BLOCK.getKey(state.getBlock())));
             return value;
         }
         value.addProperty("block", BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());

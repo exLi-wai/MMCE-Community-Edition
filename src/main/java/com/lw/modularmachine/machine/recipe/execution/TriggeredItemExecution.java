@@ -75,7 +75,7 @@ public final class TriggeredItemExecution {
 
     private record Change(RecipePortSnapshot port, NonNullList<ItemStack> items) {}
 
-    private static final class Batch implements PreparedRecipeResource {
+    private static final class Batch implements PreparedRecipeResource.PortBatch {
 
         private final RecipeExecutionTicket output;
         private final List<RecipeExecutionTicket> proofs;
@@ -106,14 +106,20 @@ public final class TriggeredItemExecution {
         }
 
         @Override
-        public void acquire() {
+        public void reservePorts() {
             var phase = transaction.phase();
             for (var change : changes) {
                 var lease = phase.enlist(
-                        change.port().identity().resources().items().acquire(change.port().revision()),
+                        change.port().resources().items().acquire(change.port().revision()),
                         ResourceStartLeases.ItemStartLease::resolve);
                 leases.add(lease);
-                lease.replacePrepared(change.items());
+            }
+        }
+
+        @Override
+        public void writePorts() {
+            for (int index = 0; index < changes.size(); index++) {
+                leases.get(index).replacePrepared(changes.get(index).items());
             }
         }
 

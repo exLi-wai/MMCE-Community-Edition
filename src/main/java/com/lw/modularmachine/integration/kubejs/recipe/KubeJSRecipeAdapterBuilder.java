@@ -16,7 +16,6 @@ import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterCustomization;
 import com.lw.modularmachine.api.recipe.adapter.RecipeAdapterImport;
 import com.lw.modularmachine.api.recipe.resource.chemical.ChemicalRequirement;
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
-import com.lw.modularmachine.integration.kubejs.KubeJSNumbers;
 import com.lw.modularmachine.integration.kubejs.recipe.KubeJSAdapterCallbackBindings.CallbackRow;
 import com.lw.modularmachine.integration.kubejs.recipe.KubeJSAdapterCallbackBindings.ModifierEntry;
 import com.lw.modularmachine.machine.recipe.RecipeDeclarationSnapshots;
@@ -49,7 +48,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.UnaryOperator;
 
 /**
  * One CRT-style adapter import; its registration owns the event window.
@@ -173,41 +171,102 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
     private final Map<TriggerTarget, TriggerSettings> triggers = new LinkedHashMap<>();
     private List<RecipeAdapterCustomization.Trigger> capturedTriggers;
 
+    private KubeJSRowEditSupport lastRow() {
+        return switch (last) {
+            case NONE -> nativeRow();
+            case ITEM_INPUT -> itemEdits(itemInputs, TriggerPhase.ITEM_INPUT);
+            case ITEM_OUTPUT -> itemEdits(itemOutputs, TriggerPhase.ITEM_OUTPUT);
+            case RANDOM_OUTPUT -> KubeJSRowEditSupport.group(randomItemOutputs, true);
+            case INGREDIENT_ARRAY -> KubeJSRowEditSupport.group(ingredientArrays, false);
+            case ENERGY -> KubeJSRowEditSupport.energy(
+                    energyRequirements,
+                    false,
+                    value -> cohort(RecipeAdapterCustomization.Phase.ENERGY_INPUT, value),
+                    "Adapter energy tags require one energy requirement");
+            case ENERGY_OUTPUT -> KubeJSRowEditSupport.energy(
+                    energyOutputRequirements,
+                    true,
+                    value -> cohort(RecipeAdapterCustomization.Phase.ENERGY_OUTPUT, value),
+                    "Adapter energy output tags require one output requirement");
+            case FLUID_INPUT -> fluidEdits(fluidInputs);
+            case FLUID_OUTPUT -> fluidEdits(fluidOutputs);
+            case FLUID_PER_TICK -> fluidEdits(fluidPerTickInputs);
+            case FLUID_PER_TICK_OUTPUT -> fluidEdits(fluidPerTickOutputs);
+            case CHEMICAL -> chemicalEdits(lastChemicals);
+        };
+    }
+
+    private KubeJSRowEditSupport itemEdits(List<ItemRow> rows, TriggerPhase phase) {
+        var row = rows.getLast();
+        return KubeJSRowEditSupport.resource(
+                value -> row.selector = value,
+                value -> row.chance = value,
+                trigger(phase, rows),
+                phase == TriggerPhase.ITEM_OUTPUT,
+                ignored -> row.ignoreOutputCheck = ignored);
+    }
+
+    private KubeJSRowEditSupport fluidEdits(List<FluidRequirement> rows) {
+        var row = rows.getLast();
+        int index = rows.size() - 1;
+        boolean output = rows == fluidOutputs || rows == fluidPerTickOutputs;
+        boolean perTick = rows == fluidPerTickInputs || rows == fluidPerTickOutputs;
+        var phase = output ? TriggerPhase.FLUID_OUTPUT : TriggerPhase.FLUID_INPUT;
+        return KubeJSRowEditSupport.resource(
+                value -> rows.set(index, new FluidRequirement(row.stack(), row.chance(), row.parallelUnaffected(), value)
+                        .withIgnoreOutputCheck(row.ignoreOutputCheck())),
+                value -> rows.set(index, row.withAmountAndChance(row.stack().getAmount(), value)),
+                perTick ? null : trigger(phase, rows),
+                output,
+                ignored -> rows.set(index, row.withIgnoreOutputCheck(ignored)));
+    }
+
+    private KubeJSRowEditSupport chemicalEdits(List<ChemicalRequirement> rows) {
+        var row = rows.getLast();
+        int index = rows.size() - 1;
+        boolean output = rows == chemicalOutputs || rows == chemicalPerTickOutputs;
+        boolean perTick = rows == chemicalPerTick || rows == chemicalPerTickOutputs;
+        var phase = output ? TriggerPhase.CHEMICAL_OUTPUT : TriggerPhase.CHEMICAL_INPUT;
+        return KubeJSRowEditSupport.resource(
+                value -> rows.set(index, new ChemicalRequirement(
+                        row.chemical(), row.amount(), value, row.chance(), row.ignoreOutputCheck())),
+                value -> rows.set(index, new ChemicalRequirement(
+                        row.chemical(), row.amount(), row.selector(), value, row.ignoreOutputCheck())),
+                perTick ? null : trigger(phase, rows),
+                output,
+                ignored -> rows.set(index, new ChemicalRequirement(
+                        row.chemical(), row.amount(), row.selector(), row.chance(), ignored)));
+    }
+
+    private KubeJSRowEditSupport.TriggerEditable trigger(TriggerPhase phase, List<?> rows) {
+        var target = new TriggerTarget(phase, rows.size() - 1);
+        var previous = triggers.getOrDefault(target, TriggerSettings.NONE);
+        // Capture checks overflow and explicit duration after the import has been fully edited.
+        return new KubeJSRowEditSupport.TriggerEditable(
+                previous.tick(),
+                ticks -> triggers.put(target, new TriggerSettings(ticks, previous.repeatable())),
+                repeatable -> triggers.put(target, new TriggerSettings(previous.tick(), repeatable)));
+    }
+
+    private String unsupportedTrigger() {
+        return last == LastRequirement.CHEMICAL ?
+                "Trigger time requires startup/final IO; per-tick rows already execute each tick" :
+                "Trigger time requires a last appended item, fluid or chemical startup/final row";
+    }
+
     public KubeJSRecipeAdapterBuilder setTriggerTime(Number ticks) {
         return edit(() -> {
             int tick = (int) owner.integer(ticks, "trigger time", 0, Integer.MAX_VALUE);
-            var target = triggerTarget();
-            var previous = triggers.getOrDefault(target, TriggerSettings.NONE);
-            triggers.put(target, new TriggerSettings(tick, previous.repeatable()));
+            lastRow().setTriggerTime(tick, unsupportedTrigger());
             return this;
         }, ticks);
     }
 
     public KubeJSRecipeAdapterBuilder setTriggerRepeatable(boolean repeatable) {
         return edit(() -> {
-            var target = triggerTarget();
-            var previous = triggers.getOrDefault(target, TriggerSettings.NONE);
-            triggers.put(target, new TriggerSettings(previous.tick(), repeatable));
+            lastRow().setTriggerRepeatable(repeatable, unsupportedTrigger());
             return this;
         });
-    }
-
-    private TriggerTarget triggerTarget() {
-        return switch (last) {
-            case ITEM_INPUT -> new TriggerTarget(TriggerPhase.ITEM_INPUT, itemInputs.size() - 1);
-            case ITEM_OUTPUT -> new TriggerTarget(TriggerPhase.ITEM_OUTPUT, itemOutputs.size() - 1);
-            case FLUID_INPUT -> new TriggerTarget(TriggerPhase.FLUID_INPUT, fluidInputs.size() - 1);
-            case FLUID_OUTPUT -> new TriggerTarget(TriggerPhase.FLUID_OUTPUT, fluidOutputs.size() - 1);
-            case CHEMICAL -> {
-                if (lastChemicals == chemicalPerTick || lastChemicals == chemicalPerTickOutputs) {
-                    throw owner.reject("Trigger time requires startup/final IO; per-tick rows already execute each tick");
-                }
-                yield new TriggerTarget(
-                        lastChemicals == chemicalInputs ? TriggerPhase.CHEMICAL_INPUT : TriggerPhase.CHEMICAL_OUTPUT,
-                        lastChemicals.size() - 1);
-            }
-            default -> throw owner.reject("Trigger time requires a last appended item, fluid or chemical startup/final row");
-        };
     }
 
     private int[] prepareTriggeredResources() {
@@ -849,7 +908,7 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
                 var mode = ItemAllocationMode.parse(allocation);
                 if (last == LastRequirement.INGREDIENT_ARRAY) {
                     KubeJSIngredientArrayBuilder.setLastGroupAllocation(ingredientArrays, mode, owner::reject);
-                } else if (last == LastRequirement.ITEM_INPUT && !durableInputs.containsKey(itemInputs.size() - 1) && triggers.getOrDefault(triggerTarget(), TriggerSettings.NONE).tick() == 0) {
+                } else if (last == LastRequirement.ITEM_INPUT && !durableInputs.containsKey(itemInputs.size() - 1) && lastRow().trigger().tick() == 0) {
                     itemInputs.getLast().allocation = mode;
                 } else {
                     throw owner.reject("Allocation policy requires an ordinary item input");
@@ -933,36 +992,7 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
 
     public KubeJSRecipeAdapterBuilder setChance(Object chance) {
         return edit(() -> {
-            final double probability;
-            try {
-                probability = KubeJSNumbers.probability(chance);
-            } catch (IllegalArgumentException invalid) {
-                throw owner.reject(invalid.getMessage());
-            }
-            if (last == LastRequirement.ITEM_INPUT) {
-                itemInputs.getLast().chance = probability;
-            } else if (last == LastRequirement.RANDOM_OUTPUT) {
-                KubeJSIngredientArrayBuilder.setLastGroupChance(randomItemOutputs, probability);
-            } else if (last == LastRequirement.INGREDIENT_ARRAY) {
-                KubeJSIngredientArrayBuilder.setLastGroupChance(ingredientArrays, probability);
-            } else if (last == LastRequirement.ITEM_OUTPUT) {
-                itemOutputs.getLast().chance = probability;
-            } else if (last == LastRequirement.CHEMICAL) {
-                var previous = lastChemicals.getLast();
-                lastChemicals.set(
-                        lastChemicals.size() - 1,
-                        new ChemicalRequirement(
-                                previous.chemical(),
-                                previous.amount(),
-                                previous.selector(),
-                                probability,
-                                previous.ignoreOutputCheck()));
-            } else if (last == LastRequirement.FLUID_INPUT || last == LastRequirement.FLUID_OUTPUT || last == LastRequirement.FLUID_PER_TICK || last == LastRequirement.FLUID_PER_TICK_OUTPUT) {
-                editLastFluid(row -> row.withAmountAndChance(row.stack().getAmount(), probability));
-            } else {
-                throw owner.reject("Adapter chance requires the last single item output, chemical or fluid row");
-            }
-
+            lastRow().setChance(chance, "Adapter chance requires the last single item output, chemical or fluid row");
             return this;
         }, chance);
     }
@@ -970,29 +1000,9 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
     /** The native overflow contract applies only to appended completion rows. */
     public KubeJSRecipeAdapterBuilder setIgnoreOutputCheck(boolean ignored) {
         return edit(() -> {
-            if (last == LastRequirement.ITEM_OUTPUT) {
-                rejectTriggeredOverflow(TriggerPhase.ITEM_OUTPUT, itemOutputs.size() - 1, ignored);
-                itemOutputs.getLast().ignoreOutputCheck = ignored;
-            } else if (last == LastRequirement.FLUID_OUTPUT) {
-                rejectTriggeredOverflow(TriggerPhase.FLUID_OUTPUT, fluidOutputs.size() - 1, ignored);
-                editLastFluid(row -> row.withIgnoreOutputCheck(ignored));
-            } else if (last == LastRequirement.CHEMICAL && lastChemicals == chemicalOutputs) {
-                rejectTriggeredOverflow(TriggerPhase.CHEMICAL_OUTPUT, chemicalOutputs.size() - 1, ignored);
-                var row = lastChemicals.getLast();
-                lastChemicals.set(
-                        lastChemicals.size() - 1,
-                        new ChemicalRequirement(row.chemical(), row.amount(), row.selector(), row.chance(), ignored));
-            } else if (ignored && (last == LastRequirement.ENERGY_OUTPUT || last == LastRequirement.FLUID_PER_TICK_OUTPUT || last == LastRequirement.RANDOM_OUTPUT || last == LastRequirement.NONE || last == LastRequirement.CHEMICAL && lastChemicals == chemicalPerTickOutputs)) {
-                throw owner.reject("Ignoring output capacity requires one completion item, fluid or chemical row");
-            }
+            lastRow().setIgnoreOutputCheck(ignored);
             return this;
         });
-    }
-
-    private void rejectTriggeredOverflow(TriggerPhase phase, int row, boolean ignored) {
-        if (ignored && triggers.getOrDefault(new TriggerTarget(phase, row), TriggerSettings.NONE).tick() > 0) {
-            throw owner.reject("Triggered outputs require complete output space");
-        }
     }
 
     public KubeJSRecipeAdapterBuilder addPreCheckHandler(RecipePreparationEvents.Handler handler) {
@@ -1047,63 +1057,9 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
 
     public KubeJSRecipeAdapterBuilder setTag(String selector) {
         return edit(() -> {
-            try {
-                ResourceSelector.require(selector);
-            } catch (IllegalArgumentException | ArithmeticException invalid) {
-                throw owner.reject("Invalid adapter selector: " + invalid.getMessage());
-            }
-            if (last == LastRequirement.NONE && trySetResourceTag(selector)) {
-                return this;
-            }
-            switch (last) {
-                case RANDOM_OUTPUT -> KubeJSIngredientArrayBuilder.setLastGroupSelector(randomItemOutputs, selector);
-                case ITEM_INPUT -> itemInputs.getLast().selector = selector;
-                case INGREDIENT_ARRAY -> KubeJSIngredientArrayBuilder.setLastGroupSelector(ingredientArrays, selector);
-                case ITEM_OUTPUT -> {
-                    itemOutputs.getLast().selector = selector;
-                }
-                case CHEMICAL -> {
-                    var previous = lastChemicals.getLast();
-                    lastChemicals.set(
-                            lastChemicals.size() - 1,
-                            new ChemicalRequirement(
-                                    previous.chemical(),
-                                    previous.amount(),
-                                    selector,
-                                    previous.chance(),
-                                    previous.ignoreOutputCheck()));
-                }
-                case FLUID_INPUT, FLUID_OUTPUT, FLUID_PER_TICK, FLUID_PER_TICK_OUTPUT -> editLastFluid(
-                        row -> new FluidRequirement(row.stack(), row.chance(), row.parallelUnaffected(), selector)
-                                .withIgnoreOutputCheck(row.ignoreOutputCheck()));
-                case ENERGY -> {
-                    if (energyRequirements != 1) {
-                        throw owner.reject("Adapter energy tags require one energy requirement");
-                    }
-                    cohort(RecipeAdapterCustomization.Phase.ENERGY_INPUT, selector);
-                }
-                case ENERGY_OUTPUT -> {
-                    if (energyOutputRequirements != 1) {
-                        throw owner.reject("Adapter energy output tags require one output requirement");
-                    }
-                    cohort(RecipeAdapterCustomization.Phase.ENERGY_OUTPUT, selector);
-                }
-                default -> throw owner.reject("Adapter tag requires a preceding resource requirement");
-            }
-
+            lastRow().setTag(selector, "Adapter tag requires a preceding resource requirement", "Invalid adapter selector: ");
             return this;
         }, selector);
-    }
-
-    private void editLastFluid(UnaryOperator<FluidRequirement> edit) {
-        var rows = switch (last) {
-            case FLUID_INPUT -> fluidInputs;
-            case FLUID_OUTPUT -> fluidOutputs;
-            case FLUID_PER_TICK -> fluidPerTickInputs;
-            case FLUID_PER_TICK_OUTPUT -> fluidPerTickOutputs;
-            default -> throw owner.reject("No last fluid requirement");
-        };
-        rows.set(rows.size() - 1, edit.apply(rows.getLast()));
     }
 
     public KubeJSRecipeAdapterBuilder setFluidInputTag(String selector) {
@@ -1163,8 +1119,11 @@ public final class KubeJSRecipeAdapterBuilder extends KubeJSResourceRecipeBuilde
             } else if (last == LastRequirement.ITEM_OUTPUT) {
                 itemOutputs.getLast().fixed = enabled;
             } else if (last == LastRequirement.FLUID_INPUT || last == LastRequirement.FLUID_OUTPUT) {
-                editLastFluid(
-                        row -> (row.selectorSpecified() ? new FluidRequirement(
+                var rows = last == LastRequirement.FLUID_INPUT ? fluidInputs : fluidOutputs;
+                var row = rows.getLast();
+                rows.set(
+                        rows.size() - 1,
+                        (row.selectorSpecified() ? new FluidRequirement(
                                 row.stack(),
                                 row.chance(),
                                 enabled,

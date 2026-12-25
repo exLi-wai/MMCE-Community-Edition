@@ -136,6 +136,11 @@ public final class PatternInputTransaction implements RecipeResourceParticipant 
     }
 
     public void acquire() {
+        reserve();
+        apply();
+    }
+
+    void reserve() {
         if (acquired) {
             throw new IllegalStateException("Pattern transaction already acquired");
         }
@@ -162,11 +167,20 @@ public final class PatternInputTransaction implements RecipeResourceParticipant 
             if (participant.items != null) {
                 participant.itemLease = items
                         .enlist(source.provider().independentItems().acquire(), TransactionalItemStackHandler.Lease::resolve);
-                participant.itemLease.replacePrepared(participant.items);
             }
             if (participant.fluid != null) {
                 participant.fluidLease = fluids
                         .enlist(source.provider().independentFluid().acquire(), TransactionalFluidTank.Lease::resolve);
+            }
+        }
+    }
+
+    void apply() {
+        for (var participant : participants.values()) {
+            if (participant.itemLease != null) {
+                participant.itemLease.replacePrepared(participant.items);
+            }
+            if (participant.fluidLease != null) {
                 participant.fluidLease.replacePrepared(participant.fluid);
             }
         }

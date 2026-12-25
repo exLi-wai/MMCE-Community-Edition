@@ -203,16 +203,6 @@ public final class UpgradeLifecyclePublisher {
     }
 
     private static List<UpgradeBusBlockEntity> notificationBuses(UpgradeBusOwner owner, ServerLevel level) {
-        if (!(owner instanceof FactoryControllerBlockEntity factory)) {
-            return owner.upgradeCallbackBuses();
-        }
-        var result = new ArrayList<UpgradeBusBlockEntity>();
-        for (var source : factory.upgrades().sources()) {
-            if (level.hasChunkAt(source.position()) && level.getBlockEntity(source.position()) instanceof UpgradeBusBlockEntity bus && bus.upgradeCatalog(owner) == source.catalog()) {
-                result.add(bus);
-            }
-        }
-
-        return List.copyOf(result);
+        return owner.upgradeLifecycleBuses();
     }
 }

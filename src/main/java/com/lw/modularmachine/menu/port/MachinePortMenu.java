@@ -3,11 +3,18 @@ package com.lw.modularmachine.menu.port;
 import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.config.MachineConfig;
 import com.lw.modularmachine.machine.component.ItemStorageComponent.MenuInventory;
+import com.lw.modularmachine.machine.component.PortDefinition;
 import com.lw.modularmachine.menu.MenuBlockEntities;
 import com.lw.modularmachine.menu.PlayerInventorySlots;
+import com.lw.modularmachine.menu.module.MenuModuleSession;
+import com.lw.modularmachine.menu.module.MenuModuleView;
+import com.lw.modularmachine.menu.module.SlotPlan;
+import com.lw.modularmachine.menu.module.SlotSemantic;
+import com.lw.modularmachine.network.gui.MenuModuleNetwork;
 import com.lw.modularmachine.registry.MachineRegistries;
 
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -17,10 +24,23 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
+import net.neoforged.neoforge.network.PacketDistributor;
 
-public final class MachinePortMenu extends AbstractContainerMenu implements PortAutoIoMenu {
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public final class MachinePortMenu extends AbstractContainerMenu implements PortAutoIoMenu, MenuModuleNetwork.Host {
 
     public static final int OPEN_VERSION = 1;
+    public static final int COMBINED_VERSION = 2;
+    private final PortItemSlots combined;
+    private final Map<SlotPlan.Segment, IItemHandler> handlers = new LinkedHashMap<>();
+    private Map<Integer, Position> positions = Map.of();
+    private boolean mapped;
+
+    public record Position(int x, int y) {}
+
     public static final int GRID_COLUMNS = 8;
     public static final int VISIBLE_ROWS = 4;
     public static final int VISIBLE_SLOTS = GRID_COLUMNS * VISIBLE_ROWS;
@@ -32,9 +52,24 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
     private final boolean clientSide;
     private final FaceSettings faceSettings;
     private final boolean legacyLayout;
+    private final Player viewer;
+    private final SlotPlan slotPlan;
+    private final MenuModuleView moduleView;
+    private MenuModuleSession session;
+    private boolean checkedChannel;
     private int scrollRow;
 
-    private record OpenData(MachinePortBlockEntity port, int slots, int writableSlots) {}
+    private record OpenData(MachinePortBlockEntity port, int slots, int writableSlots, PortItemSlots combined) {}
+
+    public static void writeCombined(FriendlyByteBuf buffer, MachinePortBlockEntity port) {
+        buffer.writeVarInt(COMBINED_VERSION);
+        buffer.writeBlockPos(port.getBlockPos());
+        PortItemSlots.capture(port).write(buffer);
+    }
+
+    public static MachinePortMenu combined(int id, Inventory inventory, MachinePortBlockEntity port, MachinePortBlockEntity.ItemMenuAccess access) {
+        return new MachinePortMenu(id, inventory, port, null, 0, PortItemSlots.capture(port), access);
+    }
 
     public MachinePortMenu(int id, Inventory inventory, FriendlyByteBuf data) {
         this(id, inventory, readOpenData(inventory, data));
@@ -44,36 +79,58 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
         if (data == null) {
             throw new IllegalStateException("Missing opening data for machine port menu");
         }
-        if (data.readVarInt() != OPEN_VERSION) {
+        int version = data.readVarInt();
+        if (version != OPEN_VERSION && version != COMBINED_VERSION) {
             throw new IllegalStateException("Unsupported machine port menu version");
         }
         var port = MenuBlockEntities.read(inventory, data, MachinePortBlockEntity.class, "machine port");
+        if ((version == OPEN_VERSION) != port.definition().hasSingleChannel()) {
+            throw new IllegalStateException("Port menu does not match host");
+        }
+        if (version == COMBINED_VERSION) {
+            return new OpenData(port, 0, 0, PortItemSlots.read(port.definition(), data));
+        }
         int slots = data.readVarInt();
         int writable = data.readVarInt();
         if (slots <= 0 || slots > MachineConfig.MAX_RETAINED_ITEM_BUS_SLOTS || writable <= 0 || writable > MachineConfig.MAX_ITEM_BUS_SLOTS || writable > slots) {
             throw new IllegalStateException("Invalid machine port menu slot count");
         }
-        return new OpenData(port, slots, writable);
+        return new OpenData(port, slots, writable, null);
     }
 
     private MachinePortMenu(int id, Inventory inventory, OpenData data) {
-        this(id, inventory, data.port(), clientInventory(data.slots(), data.writableSlots()), data.writableSlots());
+        this(id, inventory, data.port(), data.combined() == null ? clientInventory(data.slots(), data.writableSlots()) : null, data.writableSlots(), data.combined(), null);
     }
 
     public MachinePortMenu(int id, Inventory inventory, MachinePortBlockEntity port, MenuInventory items) {
-        this(id, inventory, port, items, port.resources().inventory().writableSlots());
+        this(id, inventory, port, items, port.resources().inventory().writableSlots(), null, null);
     }
 
-    private MachinePortMenu(int id, Inventory inventory, MachinePortBlockEntity port, IItemHandler items, int writableSlots) {
+    private MachinePortMenu(int id, Inventory inventory, MachinePortBlockEntity port, IItemHandler items, int writableSlots, PortItemSlots combined, MachinePortBlockEntity.ItemMenuAccess access) {
         super(MachineRegistries.PORT_MENU.get(), id);
         this.port = port;
         this.items = items;
         this.writableSlots = writableSlots;
         clientSide = inventory.player.level().isClientSide;
-        faceSettings = new FaceSettings(port, inventory.player);
-        addDataSlot(faceSettings);
-        portSlots = items.getSlots();
-        legacyLayout = portSlots == writableSlots && portSlots == port.resources().tier().capacity();
+        this.combined = combined;
+        viewer = inventory.player;
+        faceSettings = new FaceSettings(port, viewer);
+        if (combined == null) {
+            addDataSlot(faceSettings);
+            portSlots = items.getSlots();
+            slotPlan = SlotPlan.itemPort(portSlots, writableSlots, inputPort());
+            moduleView = clientSide ? PortMenuModules.view(slotPlan) : null;
+            legacyLayout = portSlots == writableSlots && portSlots == port.resources().tier().capacity();
+        } else {
+            portSlots = combined.count();
+            slotPlan = combined.plan();
+            moduleView = clientSide ? PortMenuModules.view(slotPlan, port.definition()) : null;
+            legacyLayout = false;
+            combined.channels().forEach((name, segment) -> {
+                var handler = clientSide ? clientInventory(segment.end() - segment.start(), segment.writableEnd() - segment.start()) : port.resources(name).menuInventory(access);
+                handlers.put(segment, handler);
+            });
+        }
         for (int i = 0; i < portSlots; i++) {
             addSlot(portSlot(i));
         }
@@ -95,12 +152,84 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
         };
     }
 
+    public PortDefinition definition() {
+        return port.definition();
+    }
+
+    public PortItemSlots combinedSlots() {
+        return combined;
+    }
+
+    public SlotPlan slotPlan() {
+        return slotPlan;
+    }
+
+    /** Replace only the client view. Network indices, backing inventories and server routes stay fixed. */
+    public boolean positionSlots(Map<Integer, Position> visible) {
+        if (!clientSide || mapped && positions.equals(visible)) {
+            return false;
+        }
+        boolean initial = !mapped;
+        mapped = true;
+        var previous = positions;
+        positions = Map.copyOf(visible);
+        resetQuickCraft();
+        var changed = new HashSet<>(previous.keySet());
+        changed.addAll(positions.keySet());
+        if (initial && combined == null) {
+            for (int slot = 0; slot < portSlots; slot++) {
+                changed.add(slot);
+            }
+        }
+        for (int index : changed) {
+            if (index < 0 || index >= portSlots) {
+                throw new IllegalArgumentException("Unexpected visual slot");
+            }
+            var replacement = portSlot(index);
+            replacement.index = index;
+            slots.set(index, replacement);
+        }
+        return true;
+    }
+
+    @Override
+    public boolean canGroupInput() {
+        return combined == null && PortAutoIoMenu.super.canGroupInput();
+    }
+
+    @Override
+    public boolean canConfigureAutoIo() {
+        return combined == null && PortAutoIoMenu.super.canConfigureAutoIo();
+    }
+
     public int rows() {
         return legacyLayout ? (portSlots + 8) / 9 : (portSlots + GRID_COLUMNS - 1) / GRID_COLUMNS;
     }
 
-    public MachinePortBlockEntity port() {
-        return port;
+    @Override
+    public MenuModuleView moduleView() {
+        return moduleView;
+    }
+
+    @Override
+    public MenuModuleSession serverModules(ServerPlayer player) {
+        return player == viewer ? session : null;
+    }
+
+    private void broadcastModules() {
+        if (!(viewer instanceof ServerPlayer player) || player.containerMenu != this || !stillValid(player)) {
+            return;
+        }
+        if (!checkedChannel) {
+            checkedChannel = true;
+            if (MenuModuleNetwork.supported(player)) {
+                session = combined == null ? PortMenuModules.server(containerId, slotPlan, port, player) : PortMenuModules.combined(containerId, slotPlan, port, player);
+                PacketDistributor.sendToPlayer(player, session.open());
+            }
+        }
+        if (session != null) {
+            session.broadcast(player.level().getGameTime(), update -> PacketDistributor.sendToPlayer(player, update));
+        }
     }
 
     @Override
@@ -110,7 +239,7 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
 
     @Override
     public boolean clickMenuButton(Player player, int button) {
-        if (!stillValid(player)) {
+        if (combined != null || !stillValid(player)) {
             return false;
         }
         if (button >= SCROLL_BUTTON_BASE && button < FIRST_FACE_BUTTON) {
@@ -182,20 +311,31 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
 
     private Slot portSlot(int index) {
         int[] position;
-        if (legacyLayout) {
+        var segment = slotPlan.segment(index);
+        var backing = combined == null ? items : handlers.get(segment);
+        int local = index - segment.start();
+        if (combined != null || mapped) {
+            var point = positions.getOrDefault(index, new Position(-10000, -10000));
+            position = new int[] { point.x(), point.y() };
+        } else if (legacyLayout) {
             position = itemPosition(port.resources().tier().name(), index);
         } else if (visiblePortSlot(index)) {
             position = new int[] { 17 + index % GRID_COLUMNS * 18, 8 + (index / GRID_COLUMNS - scrollRow) * 18 };
         } else {
             position = new int[] { -10_000, -10_000 };
         }
-        return new SlotItemHandler(items, index, position[0], position[1]) {
+        return new SlotItemHandler(backing, local, position[0], position[1]) {
+
+            @Override
+            public boolean mayPlace(ItemStack stack) {
+                return (combined == null || slotPlan.writable(index)) && super.mayPlace(stack);
+            }
 
             @Override
             public void setChanged() {
                 super.setChanged();
-                if (items instanceof MenuInventory inventory) {
-                    inventory.menuSlotChanged(index);
+                if (backing instanceof MenuInventory inventory) {
+                    inventory.menuSlotChanged(local);
                 }
             }
 
@@ -212,6 +352,9 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
     }
 
     private boolean visiblePortSlot(int index) {
+        if (combined != null || mapped) {
+            return !clientSide || positions.containsKey(index);
+        }
         int first = scrollRow * GRID_COLUMNS;
 
         return legacyLayout || index >= first && index < first + VISIBLE_SLOTS;
@@ -240,7 +383,7 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
         return port.resources().tier().name();
     }
 
-    private static int[] itemPosition(String tier, int index) {
+    public static int[] itemPosition(String tier, int index) {
         return switch (tier) {
             case "tiny" -> new int[] { 81, 30 };
             case "small" -> new int[] { 70 + index % 2 * 18, 18 + index / 2 * 18 };
@@ -254,6 +397,11 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
     }
 
     private boolean currentLayout() {
+        for (var handler : handlers.values()) {
+            if (handler instanceof MenuInventory menu && !menu.currentLayout()) {
+                return false;
+            }
+        }
         return !(items instanceof MenuInventory inventory) || inventory.currentLayout();
     }
 
@@ -261,6 +409,7 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
     public void broadcastChanges() {
         if (currentLayout()) {
             super.broadcastChanges();
+            broadcastModules();
         }
     }
 
@@ -268,12 +417,13 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
     public void broadcastFullState() {
         if (currentLayout()) {
             super.broadcastFullState();
+            broadcastModules();
         }
     }
 
     @Override
     public boolean stillValid(Player player) {
-        return currentLayout() && port.menuValid(player);
+        return currentLayout() && (combined == null ? port.menuValid(player) : port.hostValid(player) && combined.channels().keySet().stream().allMatch(id -> port.menuValid(player, id)));
     }
 
     @Override
@@ -287,8 +437,18 @@ public final class MachinePortMenu extends AbstractContainerMenu implements Port
         }
         ItemStack stack = slot.getItem();
         ItemStack original = stack.copy();
-        if (!PlayerInventorySlots
-                .moveBetweenMachineAndPlayer(stack, index, portSlots, slots.size(), this::moveItemStackTo)) {
+        var route = slotPlan.segment(index).quickMove();
+        if (combined != null && index >= portSlots) {
+            boolean moved = false;
+            for (var segment : combined.channels().values()) {
+                if (segment.semantic() == SlotSemantic.INPUT && !stack.isEmpty()) {
+                    moved |= moveItemStackTo(stack, segment.start(), segment.writableEnd(), false);
+                }
+            }
+            if (!moved) {
+                return ItemStack.EMPTY;
+            }
+        } else if (!moveItemStackTo(stack, route.start(), route.end(), route.reverse())) {
             return ItemStack.EMPTY;
         }
         PlayerInventorySlots.finishMove(player, slot, stack);

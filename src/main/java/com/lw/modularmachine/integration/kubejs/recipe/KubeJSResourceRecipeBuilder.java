@@ -47,12 +47,8 @@ public abstract class KubeJSResourceRecipeBuilder<B extends KubeJSResourceRecipe
         lastNativeTag = null;
     }
 
-    protected final boolean trySetResourceTag(String selector) {
-        if (lastNativeTag == null) {
-            return false;
-        }
-        lastNativeTag.accept(selector);
-        return true;
+    final KubeJSRowEditSupport nativeRow() {
+        return new KubeJSRowEditSupport(lastNativeTag, null, null, null);
     }
 
     private <D> B taggedResource(RecipeResourceType<D> type, D data, BiFunction<D, String, D> tag) {

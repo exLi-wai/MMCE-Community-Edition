@@ -880,15 +880,16 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
     }
 
     public StartCostLease acquireStartup(UpgradeBusOwner factory, long expectedRevision, UpgradeCatalog expectedCatalog, NonNullList<ItemStack> contents, UpgradeBusDataHandlers.State preparedData) {
+        return reserveStartup(factory, expectedRevision, expectedCatalog, contents, preparedData).apply();
+    }
+
+    public StartCostLease reserveStartup(UpgradeBusOwner factory, long expectedRevision, UpgradeCatalog expectedCatalog, NonNullList<ItemStack> contents, UpgradeBusDataHandlers.State preparedData) {
         requireServer();
         var context = context(factory);
         if (expectedRevision != upgradeRevision || expectedRevision == Long.MAX_VALUE || expectedCatalog != context.catalog() || !upgradeCatalogValid(factory) || !context.required().costs() && !context.required().itemData() && !context.required().busData() || context.costs().isEmpty() && context.itemData().isEmpty() && context.busData().isEmpty() || contents == null || preparedData == null || contents.size() != slotCount() || !bindingMutationAllowed()) {
             throw new IllegalStateException("Stale upgrade startup transaction");
         }
-        var storage = inventory.acquirePayment(contents);
-        var before = customData;
-        customData = preparedData;
-        return new StartCostLease(storage, before);
+        return new StartCostLease(contents, preparedData);
     }
 
     public StartCostLease acquireTickCost(UpgradeBusOwner factory, long expectedRevision, long expectedEpoch, List<StartCostSlot> expectedCosts, NonNullList<ItemStack> contents) {
@@ -897,40 +898,53 @@ public final class UpgradeBusBlockEntity extends MMBaseBlockEntity implements Me
         if (expectedRevision != upgradeRevision || expectedRevision == Long.MAX_VALUE || expectedEpoch != context.epoch() || expectedCosts != context.tickCosts() || expectedCosts.isEmpty() || !tickCostsReady(factory) || contents == null || contents.size() != slotCount() || !bindingMutationAllowed()) {
             throw new IllegalStateException("Stale upgrade tick cost transaction");
         }
-        var storage = inventory.acquirePayment(contents);
-
-        return new StartCostLease(storage, customData);
+        return new StartCostLease(contents, customData).apply();
     }
 
     public StartCostLease acquireRuntime(UpgradeBusOwner factory, UpgradeRuntimeData.Phase phase, long expectedRevision, long expectedEpoch, List<StartCostSlot> expectedCosts, List<UpgradeRuntimeDataHandlers.Subscription> expectedData, NonNullList<ItemStack> contents, UpgradeBusDataHandlers.State preparedData) {
+        return reserveRuntime(factory, phase, expectedRevision, expectedEpoch, expectedCosts, expectedData, contents, preparedData).apply();
+    }
+
+    public StartCostLease reserveRuntime(UpgradeBusOwner factory, UpgradeRuntimeData.Phase phase, long expectedRevision, long expectedEpoch, List<StartCostSlot> expectedCosts, List<UpgradeRuntimeDataHandlers.Subscription> expectedData, NonNullList<ItemStack> contents, UpgradeBusDataHandlers.State preparedData) {
         requireServer();
         Objects.requireNonNull(phase, "phase");
         var context = context(factory);
         if (expectedRevision != upgradeRevision || expectedRevision == Long.MAX_VALUE || expectedEpoch != context.epoch() || phase == UpgradeRuntimeData.Phase.TICK && expectedCosts != context.tickCosts() || phase == UpgradeRuntimeData.Phase.FINISHED && !expectedCosts.isEmpty() || expectedData != context.runtimeData(phase) || expectedCosts.isEmpty() && expectedData.isEmpty() || !tickDataReady(factory) || contents == null || preparedData == null || contents.size() != slotCount() || !bindingMutationAllowed()) {
             throw new IllegalStateException("Stale runtime upgrade transaction");
         }
-        var storage = inventory.acquirePayment(contents);
-        var before = customData;
-        customData = preparedData;
-
-        return new StartCostLease(storage, before);
+        return new StartCostLease(contents, preparedData);
     }
 
     public final class StartCostLease implements AutoCloseable {
 
         private final TransactionalItemStackHandler.Lease storage;
         private final UpgradeBusDataHandlers.State beforeData;
-        private boolean resolved, committed, published;
+        private final UpgradeBusDataHandlers.State preparedData;
+        private final NonNullList<ItemStack> contents;
+        private boolean applied, resolved, committed, published;
 
-        private StartCostLease(TransactionalItemStackHandler.Lease storage, UpgradeBusDataHandlers.State beforeData) {
-            this.storage = storage;
-            this.beforeData = beforeData;
+        private StartCostLease(NonNullList<ItemStack> contents, UpgradeBusDataHandlers.State preparedData) {
+            this.storage = inventory.reservePayment(contents);
+            this.beforeData = customData;
+            this.preparedData = preparedData;
+            this.contents = contents;
+        }
+
+        public StartCostLease apply() {
+            requireServer();
+            if (resolved || applied) {
+                throw new IllegalStateException("Upgrade payment already applied or resolved");
+            }
+            storage.replacePrepared(contents);
+            customData = preparedData;
+            applied = true;
+            return this;
         }
 
         public void resolve(boolean commit) {
             requireServer();
-            if (resolved) {
-                throw new IllegalStateException("Resolved upgrade startup lease");
+            if (resolved || commit && !applied) {
+                throw new IllegalStateException("Invalid upgrade payment resolution");
             }
             storage.resolve(commit);
             if (!commit) {

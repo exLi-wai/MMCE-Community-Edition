@@ -8,11 +8,13 @@ import com.lw.modularmachine.api.recipe.RecipeExecutionOptions;
 import com.lw.modularmachine.api.upgrade.UpgradeRatio.Display;
 import com.lw.modularmachine.blockentity.mmcece.MachinePortBlockEntity;
 import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadConfiguration.ConfigurationResult;
 import com.lw.modularmachine.machine.factory.thread.FactoryThreadState;
 import com.lw.modularmachine.machine.parallel.ParallelCapacity;
 import com.lw.modularmachine.machine.recipe.execution.ControllerMetrics;
 import com.lw.modularmachine.network.SnapshotPages;
+import com.lw.modularmachine.network.gui.MenuModulePayloads;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -94,6 +96,7 @@ public final class MachinePayloads {
     private MachinePayloads() {}
 
     public static void register(RegisterPayloadHandlersEvent event) {
+        MenuModulePayloads.register(event);
         event.registrar("1").playToServer(CreativeFactoryDestroy.TYPE, CreativeFactoryDestroy.CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player) {
                 payload.handle(player);
@@ -138,6 +141,11 @@ public final class MachinePayloads {
 
     public static void setFactoryResultReceiver(Consumer<FactoryThreadResultPayload> receiver) {
         factoryResultReceiver = receiver == null ? ignored -> {} : receiver;
+    }
+
+    public static boolean interact(ServerPlayer player, ResourcePortComponent target) {
+        var hand = player.getMainHandItem().isEmpty() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        return !player.getItemInHand(hand).isEmpty() && MachinePayloadActions.interact(player, hand, target);
     }
 
     public static ResourcePortStatusPayload resourceStatus(MachinePortBlockEntity port) {

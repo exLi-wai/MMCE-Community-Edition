@@ -6,21 +6,27 @@ import mekanism.api.Action;
 import mekanism.api.chemical.ChemicalStack;
 import mekanism.api.chemical.IChemicalHandler;
 
+import java.util.List;
+
 /**
  * Optional chemical capability over the same indexed storage used by
  * transactions.
  */
-record MekanismPortHandler(ChemicalStorageComponent storage) implements IChemicalHandler {
+record MekanismPortHandler(List<ChemicalStorageComponent> storages) implements IChemicalHandler {
+
+    MekanismPortHandler(ChemicalStorageComponent storage) {
+        this(List.of(storage));
+    }
 
     @Override
     public int getChemicalTanks() {
-        return storage.exposedTanks();
+        return storages.size() == 1 ? storages.getFirst().exposedTanks() : storages.size();
     }
 
     @Override
     public ChemicalStack getChemicalInTank(int tank) {
         return tank >= 0 && tank < getChemicalTanks() ? MekanismChemicalStacks
-                .stack(storage.tank(tank).getStack()) : ChemicalStack.EMPTY;
+                .stack(storages.get(tank).tank(0).getStack()) : ChemicalStack.EMPTY;
     }
 
     @Override
@@ -30,12 +36,12 @@ record MekanismPortHandler(ChemicalStorageComponent storage) implements IChemica
 
     @Override
     public long getChemicalTankCapacity(int tank) {
-        return tank >= 0 && tank < getChemicalTanks() ? storage.tank(tank).getCapacity() : 0;
+        return tank >= 0 && tank < getChemicalTanks() ? storages.get(tank).tank(0).getCapacity() : 0;
     }
 
     @Override
     public boolean isValid(int tank, ChemicalStack stack) {
-        return storage.acceptsInput(tank) && !stack.isEmpty();
+        return tank >= 0 && tank < getChemicalTanks() && storages.get(tank).acceptsInput(0) && !stack.isEmpty();
     }
 
     @Override
@@ -43,12 +49,15 @@ record MekanismPortHandler(ChemicalStorageComponent storage) implements IChemica
         if (!isValid(tank, resource)) {
             return resource;
         }
-        long accepted = storage.insert(tank, MekanismChemicalStacks.data(resource), action.simulate());
+        long accepted = storages.get(tank).insert(0, MekanismChemicalStacks.data(resource), action.simulate());
         return accepted == 0 ? resource : resource.copyWithAmount(resource.getAmount() - accepted);
     }
 
     @Override
     public ChemicalStack extractChemical(int tank, long amount, Action action) {
-        return MekanismChemicalStacks.stack(storage.extract(tank, amount, action.simulate()));
+        if (tank < 0 || tank >= getChemicalTanks()) {
+            return ChemicalStack.EMPTY;
+        }
+        return MekanismChemicalStacks.stack(storages.get(tank).extract(0, amount, action.simulate()));
     }
 }

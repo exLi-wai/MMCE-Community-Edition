@@ -407,11 +407,16 @@ public final class FrozenRecipeRun {
     }
 
     public boolean matchesBindings(MachineDefinition definition) {
-        return machineId.equals(definition.id()) && bindings.matchesDefinition(definition, null);
+        return machineId.equals(definition.id()) && bindings.matchesDefinition(definition);
     }
 
     public boolean matchesBindings(StructureService.Registration registration) {
-        return machineId.equals(registration.pattern.definition.id()) && bindings.matchesPattern(registration.pattern, registration.roles());
+        if (!machineId.equals(registration.pattern.definition.id())) {
+            return false;
+        }
+        var roles = registration.roles();
+        var composites = bindings.compatibleComposites(registration.pattern, roles);
+        return composites != null && (composites.isEmpty() || RecipeResourceCapture.compositesAvailable(registration, composites) && registration.roles() == roles);
     }
 
     public boolean matchesBindings(CompiledStructure pattern) {

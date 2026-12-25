@@ -6,6 +6,7 @@ import com.lw.modularmachine.network.MenuPayloads;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -21,6 +22,43 @@ public final class ParallelControllerPayloads {
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "parallel_status"));
     private static final CustomPacketPayload.Type<Action> ACTION = new CustomPacketPayload.Type<>(
             ResourceLocation.fromNamespaceAndPath(ModularMachine.MODID, "parallel_action"));
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, Status> STATUS_CODEC = StreamCodec.composite(
+            MenuPayloads.HEADER_CODEC,
+            status -> new MenuPayloads(status.containerId(), status.position(), status.instance()),
+            ByteBufCodecs.VAR_LONG,
+            Status::revision,
+            ByteBufCodecs.VAR_INT,
+            Status::maximum,
+            ByteBufCodecs.VAR_INT,
+            Status::value,
+            ByteBufCodecs.BOOL,
+            Status::editable,
+            (header, revision, maximum, value, editable) -> new Status(
+                    header.containerId(),
+                    header.position(),
+                    header.identity(),
+                    revision,
+                    maximum,
+                    value,
+                    editable));
+    public static final StreamCodec<RegistryFriendlyByteBuf, Action> ACTION_CODEC = StreamCodec.composite(
+            MenuPayloads.HEADER_CODEC,
+            action -> new MenuPayloads(action.containerId(), action.position(), action.instance()),
+            ByteBufCodecs.VAR_LONG,
+            Action::revision,
+            ByteBufCodecs.VAR_INT,
+            Action::maximum,
+            ByteBufCodecs.VAR_INT,
+            Action::value,
+            (header, revision, maximum, value) -> new Action(
+                    header.containerId(),
+                    header.position(),
+                    header.identity(),
+                    revision,
+                    maximum,
+                    value));
+
     private static Consumer<Status> receiver = ignored -> {};
 
     private ParallelControllerPayloads() {}
@@ -75,50 +113,12 @@ public final class ParallelControllerPayloads {
         event.registrar("1")
                 .playToClient(
                         STATUS,
-                        StreamCodec.of(ParallelControllerPayloads::writeStatus, ParallelControllerPayloads::readStatus),
+                        STATUS_CODEC,
                         (payload, context) -> context.enqueueWork(() -> receiver.accept(payload)))
                 .playToServer(
                         ACTION,
-                        StreamCodec.of(ParallelControllerPayloads::writeAction, ParallelControllerPayloads::readAction),
+                        ACTION_CODEC,
                         (payload, context) -> MenuPayloads
                                 .dispatch(context, ParallelControllerMenu.class, (menu, player) -> menu.apply(player, payload)));
-    }
-
-    private static void writeStatus(RegistryFriendlyByteBuf buffer, Status value) {
-        MenuPayloads.write(buffer, value.containerId(), value.position(), value.instance());
-        buffer.writeVarLong(value.revision());
-        buffer.writeVarInt(value.maximum());
-        buffer.writeVarInt(value.value());
-        buffer.writeBoolean(value.editable());
-    }
-
-    private static Status readStatus(RegistryFriendlyByteBuf buffer) {
-        var header = MenuPayloads.read(buffer);
-        return new Status(
-                header.containerId(),
-                header.position(),
-                header.identity(),
-                buffer.readVarLong(),
-                buffer.readVarInt(),
-                buffer.readVarInt(),
-                buffer.readBoolean());
-    }
-
-    private static void writeAction(RegistryFriendlyByteBuf buffer, Action value) {
-        MenuPayloads.write(buffer, value.containerId(), value.position(), value.instance());
-        buffer.writeVarLong(value.revision());
-        buffer.writeVarInt(value.maximum());
-        buffer.writeVarInt(value.value());
-    }
-
-    private static Action readAction(RegistryFriendlyByteBuf buffer) {
-        var header = MenuPayloads.read(buffer);
-        return new Action(
-                header.containerId(),
-                header.position(),
-                header.identity(),
-                buffer.readVarLong(),
-                buffer.readVarInt(),
-                buffer.readVarInt());
     }
 }

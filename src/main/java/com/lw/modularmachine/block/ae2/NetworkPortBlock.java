@@ -3,6 +3,8 @@ package com.lw.modularmachine.block.ae2;
 import com.lw.modularmachine.block.MMBaseBlock;
 import com.lw.modularmachine.block.PortBlock;
 import com.lw.modularmachine.blockentity.ae2.NetworkPortBlockEntity;
+import com.lw.modularmachine.machine.component.PortBlockVariants;
+import com.lw.modularmachine.machine.component.PortDefinition;
 import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.component.PortSpec;
 import com.lw.modularmachine.machine.network.MachineNetworkPlatform;
@@ -31,22 +33,22 @@ import java.util.List;
  */
 public final class NetworkPortBlock extends MMBaseBlock<NetworkPortBlockEntity> implements PortBlock {
 
-    private final PortSpec spec;
+    private final PortDefinition definition;
 
     public NetworkPortBlock(Properties properties, PortKind kind) {
         super(properties);
-        spec = PortSpec.network(kind);
+        definition = PortDefinition.single(PortBlockVariants.networkPath(kind), PortSpec.network(kind));
     }
 
     @Override
-    public PortSpec spec() {
-        return spec;
+    public PortDefinition portDefinition() {
+        return definition;
     }
 
     @Override
     public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(
-                Component.translatable("tooltip.mmcece.network_port", spec.rows(), spec.itemSlotLimit())
+                Component.translatable("tooltip.mmcece.network_port", spec().rows(), spec().itemSlotLimit())
                         .withStyle(ChatFormatting.GRAY));
         if (kind().isInput()) {
             tooltip.add(Component.translatable("tooltip.mmcece.input_group").withStyle(ChatFormatting.GRAY));

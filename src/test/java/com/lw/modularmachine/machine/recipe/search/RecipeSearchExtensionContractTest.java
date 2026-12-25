@@ -342,4 +342,57 @@ class RecipeSearchExtensionContractTest {
                 new RecipeSearchBinding(List.of(), List.of(), List.of(), Collections.nCopies(257, port)).requiredEnergyPorts()
                         .size());
     }
+
+    @Test
+    void fourAndFiveArgNullConditionConstructorsAreEquivalentAndPreserveOrder() {
+        var firstItem = new RecipeSearchBinding.ItemGroup(
+                "",
+                new ItemInputMatcher.ItemId(ResourceLocation.parse("minecraft:brick")));
+        var secondItem = new RecipeSearchBinding.ItemGroup(
+                "",
+                new ItemInputMatcher.ItemId(ResourceLocation.parse("minecraft:feather")));
+        var fluid = new RecipeSearchBinding.FluidGroup("", List.of(ResourceLocation.parse("minecraft:water")));
+
+        var fourArg = new RecipeSearchBinding(List.of(firstItem, secondItem), List.of(fluid), List.of(), List.of());
+        var fiveArgNull = new RecipeSearchBinding(List.of(firstItem, secondItem), List.of(fluid), List.of(), List.of(), null);
+
+        assertEquals(fourArg, fiveArgNull);
+        assertEquals(List.of(firstItem, secondItem), fourArg.requiredItems());
+        assertEquals(List.of(fluid), fourArg.requiredFluids());
+        assertTrue(fourArg.condition() != null);
+        assertTrue(fiveArgNull.condition() != null);
+    }
+
+    @Test
+    void nullConditionProjectionFallsBackConservatively() {
+        assertTrue(RecipeSearchConditionCompiler.project(null, ResourceType.ITEM).isEmpty());
+    }
+
+    @Test
+    void conditionProjectionRespectsMaxDepthBoundary() {
+        RecipeSearchCondition depth32 = new RecipeSearchCondition.Item(
+                new RecipeSearchBinding.ItemGroup(
+                        "",
+                        new ItemInputMatcher.ItemId(ResourceLocation.parse("minecraft:brick"))));
+        for (int depth = 1; depth < RecipeSearchBinding.MAX_CONDITION_DEPTH; depth++) {
+            depth32 = RecipeSearchCondition.all(List.of(depth32));
+        }
+        RecipeSearchCondition depth33 = RecipeSearchCondition.all(List.of(depth32));
+
+        assertEquals(1, RecipeSearchConditionCompiler.project(depth32, ResourceType.ITEM).orElseThrow().size());
+        assertTrue(RecipeSearchConditionCompiler.project(depth33, ResourceType.ITEM).isEmpty());
+    }
+
+    @Test
+    void orProjectionPreservesShortCircuitOrderWithUnsupportedBranches() {
+        var fluid = new RecipeSearchCondition.Fluid(
+                new RecipeSearchBinding.FluidGroup("", List.of(ResourceLocation.parse("minecraft:water"))));
+        var unsupported = new RecipeSearchCondition.Unsupported(Set.of(ResourceType.ITEM));
+
+        var shortCircuitFirst = RecipeSearchCondition.any(List.of(fluid, unsupported));
+        var unsupportedFirst = RecipeSearchCondition.any(List.of(unsupported, fluid));
+
+        assertTrue(RecipeSearchConditionCompiler.project(shortCircuitFirst, ResourceType.ITEM).orElseThrow().isEmpty());
+        assertTrue(RecipeSearchConditionCompiler.project(unsupportedFirst, ResourceType.ITEM).isEmpty());
+    }
 }

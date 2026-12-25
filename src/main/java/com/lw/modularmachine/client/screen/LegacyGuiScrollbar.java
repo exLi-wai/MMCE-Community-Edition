@@ -47,8 +47,12 @@ public final class LegacyGuiScrollbar {
     public void draw(GuiGraphics graphics) {
         int range = maximum - minimum;
         int textureU = range == 0 ? 12 : 0;
-        int offset = range == 0 ? 0 : (current - minimum) * (height - 15) / range;
+        int offset = thumbOffset(current - minimum, range, height, 15);
         GuiPanelDraw.region(graphics, TEXTURE, x, y + offset, textureU, 0, width, 15, 24, 15);
+    }
+
+    public static int thumbOffset(int row, int range, int height, int thumbHeight) {
+        return range == 0 ? 0 : row * (height - thumbHeight) / range;
     }
 
     public void wheel(int delta) {

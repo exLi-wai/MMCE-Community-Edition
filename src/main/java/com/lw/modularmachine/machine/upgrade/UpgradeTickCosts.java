@@ -472,10 +472,11 @@ public final class UpgradeTickCosts {
         if (!versionsCurrent()) {
             throw new IllegalStateException("Stale runtime upgrade preparation");
         }
+        int first = leases.size();
         for (var source : sources) {
             if (source.changed) {
                 leases.add(
-                        source.bus.acquireRuntime(
+                        source.bus.reserveRuntime(
                                 owner,
                                 phase,
                                 source.revision,
@@ -485,6 +486,9 @@ public final class UpgradeTickCosts {
                                 source.prepared,
                                 source.preparedData));
             }
+        }
+        for (int index = first; index < leases.size(); index++) {
+            leases.get(index).apply();
         }
     }
 

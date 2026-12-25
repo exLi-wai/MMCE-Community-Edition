@@ -13,6 +13,7 @@ import com.lw.modularmachine.machine.component.PortKind;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
 import com.lw.modularmachine.machine.recipe.resource.data.FluidRecipeData;
+import com.lw.modularmachine.machine.recipe.routing.RecipePortKinds;
 
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.nbt.CompoundTag;
@@ -365,14 +366,7 @@ public final class RecipeTriggeredResources {
     }
 
     public static PortKind kind(TriggeredResourceData.Row row) {
-        boolean input = row.io() == RecipeModifier.Io.INPUT;
-
-        return switch (row.resource()) {
-            case "item" -> input ? PortKind.ITEM_INPUT : PortKind.ITEM_OUTPUT;
-            case "fluid" -> input ? PortKind.FLUID_INPUT : PortKind.FLUID_OUTPUT;
-            case "chemical" -> input ? PortKind.CHEMICAL_INPUT : PortKind.CHEMICAL_OUTPUT;
-            default -> throw new IllegalArgumentException("Unsupported trigger resource");
-        };
+        return RecipePortKinds.trigger(row.resource(), row.io());
     }
 
     static List<TriggeredResourceData.Row> dueRows(FrozenRecipeRun run, String resource) {

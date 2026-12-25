@@ -109,7 +109,7 @@ public final class FluidTickResourceExecution {
         };
     }
 
-    static final class Batch implements PreparedRecipeResource {
+    static final class Batch implements PreparedRecipeResource.PortBatch {
 
         private final List<RecipeExecutionTicket> proofs;
         private final RecipeExecutionTicket outputProof;
@@ -138,16 +138,26 @@ public final class FluidTickResourceExecution {
         }
 
         @Override
-        public void acquire() {
+        public void reservePorts() {
             var phase = transaction.phase();
             for (var change : changes) {
                 if (change.port().patternInput()) {
                     continue;
                 }
-                var lease = leases.computeIfAbsent(
+                leases.computeIfAbsent(
                         change.port().physicalIdentity(),
                         ignored -> phase
                                 .enlist(RecipeFluidLeases.acquire(change.port()), ResourceStartLeases.FluidStartLease::resolve));
+            }
+        }
+
+        @Override
+        public void writePorts() {
+            for (var change : changes) {
+                if (change.port().patternInput()) {
+                    continue;
+                }
+                var lease = leases.get(change.port().physicalIdentity());
                 boolean accepted = change.io() == RecipeModifier.Io.OUTPUT ? lease.fillExact(change.amount()) : lease
                         .drainExact(change.amount());
                 if (!accepted) {

@@ -151,7 +151,9 @@ final class RecipeBooleanNecessaryConditions {
             case RecipeSearchCondition.Fluid ignored -> ResourceType.FLUID;
             case RecipeSearchCondition.Chemical ignored -> ResourceType.CHEMICAL;
             case RecipeSearchCondition.EnergyPort ignored -> ResourceType.ENERGY;
-            default -> null;
+            case RecipeSearchCondition.All ignored -> null;
+            case RecipeSearchCondition.Any ignored -> null;
+            case RecipeSearchCondition.Unsupported ignored -> null;
         };
     }
 

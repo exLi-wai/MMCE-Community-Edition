@@ -2,6 +2,7 @@ package com.lw.modularmachine.api.client.controller;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.bus.api.Event;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -56,10 +57,11 @@ public final class ControllerClientEvents {
         void animate(AnimationEvent event);
     }
 
-    public static final class GuiEvent {
+    public static final class GuiEvent extends Event {
 
         private final Context controller;
         private final List<String> extraInfo = new ArrayList<>();
+        private final ControllerUi ui = new ControllerUi();
 
         public GuiEvent(Context controller) {
             this.controller = Objects.requireNonNull(controller, "controller");
@@ -71,6 +73,10 @@ public final class ControllerClientEvents {
 
         public List<String> getExtraInfo() {
             return List.copyOf(extraInfo);
+        }
+
+        public ControllerUi getUi() {
+            return ui;
         }
 
         public void setExtraInfo(List<String> lines) {

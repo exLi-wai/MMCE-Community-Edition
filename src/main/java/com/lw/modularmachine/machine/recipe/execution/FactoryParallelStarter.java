@@ -244,13 +244,16 @@ public final class FactoryParallelStarter {
             if (!RecipeCommitGuard.validate(ticket) || !first.selectionCurrentForPayment()) {
                 return stale("current-contents-before-acquire");
             }
-            patterns.acquire();
+            patterns.reserve();
+            resources.inputs.reserve(ticket, fluidDebits);
+            additionalResources.reservePorts();
             startCosts.acquireInto(resources.upgradeLeases());
-            additionalResources.acquire();
+            patterns.apply();
+            additionalResources.writePorts();
             if (runs.stream().anyMatch(run -> !run.preparedItemCallbacksCurrent())) {
                 return stale("item-callbacks-after-acquire");
             }
-            if (!resources.inputs.acquireAndPay(ticket, replacements, fluidDebits)) {
+            if (!resources.inputs.pay(replacements, fluidDebits)) {
                 return stale("fluid-debit");
             }
             factory.runState().installRuns(threadId, runs);

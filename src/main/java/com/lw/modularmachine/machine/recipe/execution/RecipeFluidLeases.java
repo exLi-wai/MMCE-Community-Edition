@@ -23,7 +23,7 @@ public final class RecipeFluidLeases {
         if (port.patternInput()) {
             throw new IllegalArgumentException("Pattern fluids use their receipt transaction");
         }
-        var resources = port.identity().resources();
+        var resources = port.resources();
         if (port.kind() != expected || resources.kind() != expected) {
             throw new IllegalStateException("Stale fluid port role");
         }

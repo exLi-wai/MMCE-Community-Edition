@@ -86,8 +86,8 @@ final class MachineStatusSnapshots {
                 .getFluid() : FluidStack.EMPTY;
         var chemical = port.resources().kind().resource() == ResourceType.CHEMICAL ? port.resources().chemicalTank()
                 .getStack() : ChemicalStackData.EMPTY;
-        long amount = PortResourceAccess.require(port.resources().kind().resource()).amount().read(port, 0);
-        long capacity = PortResourceAccess.require(port.resources().kind().resource()).capacity().read(port, 0);
+        long amount = PortResourceAccess.require(port.resources().kind().resource()).amount().read(port.resources(), 0);
+        long capacity = PortResourceAccess.require(port.resources().kind().resource()).capacity().read(port.resources(), 0);
         return new ResourcePortStatusPayload(
                 RESOURCE_PROTOCOL_VERSION,
                 port.getBlockPos(),

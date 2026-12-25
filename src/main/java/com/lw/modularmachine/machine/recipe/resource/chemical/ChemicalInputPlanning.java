@@ -242,7 +242,7 @@ final class ChemicalInputPlanning implements RecipeResourceExecution.Preparation
         // participant keeps its own proof and batch until the transaction resolves.
         var source = origin;
 
-        return new PreparedRecipeResource() {
+        return new PreparedRecipeResource.PortBatch() {
 
             @Override
             public boolean current() {
@@ -255,8 +255,13 @@ final class ChemicalInputPlanning implements RecipeResourceExecution.Preparation
             }
 
             @Override
-            public void acquire() {
-                batch.acquire();
+            public void reservePorts() {
+                batch.reservePorts();
+            }
+
+            @Override
+            public void writePorts() {
+                batch.writePorts();
             }
 
             @Override

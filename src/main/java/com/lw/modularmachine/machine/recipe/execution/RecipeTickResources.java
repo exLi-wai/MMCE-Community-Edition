@@ -97,11 +97,6 @@ record RecipeTickResources(
         return RecipeResourceExecutionRegistry.stillUnavailable(owner, runs, shortage.type());
     }
 
-    enum DebitOrder {
-        RESERVE_ALL,
-        ONE_AT_A_TIME
-    }
-
     static final class EnergyInputs {
 
         private final RecipeResourceTransaction.Phase phase;
@@ -111,21 +106,19 @@ record RecipeTickResources(
             this.phase = phase;
         }
 
-        boolean pay(List<EnergyDebit> debits, DebitOrder order) {
+        void reserve(List<EnergyDebit> debits) {
             for (var debit : debits) {
                 var port = debit.port();
                 var lease = phase
-                        .enlist(port.identity().resources().energyStorage().acquire(port.revision()), EnergyStartLease::resolve);
+                        .enlist(port.resources().energyStorage().acquire(port.revision()), EnergyStartLease::resolve);
                 leases.add(lease);
-                if (order == DebitOrder.ONE_AT_A_TIME && !lease.extractExact(debit.amount())) {
-                    return false;
-                }
             }
-            if (order == DebitOrder.RESERVE_ALL) {
-                for (int index = 0; index < debits.size(); index++) {
-                    if (!leases.get(index).extractExact(debits.get(index).amount())) {
-                        return false;
-                    }
+        }
+
+        boolean pay(List<EnergyDebit> debits) {
+            for (int index = 0; index < debits.size(); index++) {
+                if (!leases.get(index).extractExact(debits.get(index).amount())) {
+                    return false;
                 }
             }
             return true;

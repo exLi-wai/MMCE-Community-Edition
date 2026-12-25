@@ -10,6 +10,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.List;
@@ -138,9 +139,20 @@ public record RecipeSearchExtensionContract(
                 chemicalPresence);
     }
 
-    private boolean supports(RecipeSearchCondition condition, ItemMatcherLanguage itemLanguage, boolean fluidLanguage, boolean chemicalLanguage, boolean energyLanguage, boolean itemPresence, boolean fluidPresence, boolean chemicalPresence) {
-        if (condition instanceof RecipeSearchCondition.All all) {
-            return groupings.contains(MatcherSemantics.AND) && all.conditions().stream().allMatch(
+    private boolean supports(
+                             @Nullable RecipeSearchCondition condition,
+                             @Nullable ItemMatcherLanguage itemLanguage,
+                             boolean fluidLanguage,
+                             boolean chemicalLanguage,
+                             boolean energyLanguage,
+                             boolean itemPresence,
+                             boolean fluidPresence,
+                             boolean chemicalPresence) {
+        if (condition == null) {
+            return false;
+        }
+        return switch (condition) {
+            case RecipeSearchCondition.All all -> groupings.contains(MatcherSemantics.AND) && all.conditions().stream().allMatch(
                     child -> supports(
                             child,
                             itemLanguage,
@@ -150,9 +162,7 @@ public record RecipeSearchExtensionContract(
                             itemPresence,
                             fluidPresence,
                             chemicalPresence));
-        }
-        if (condition instanceof RecipeSearchCondition.Any any) {
-            return groupings.contains(MatcherSemantics.OR) && any.conditions().stream().allMatch(
+            case RecipeSearchCondition.Any any -> groupings.contains(MatcherSemantics.OR) && any.conditions().stream().allMatch(
                     child -> supports(
                             child,
                             itemLanguage,
@@ -162,20 +172,12 @@ public record RecipeSearchExtensionContract(
                             itemPresence,
                             fluidPresence,
                             chemicalPresence));
-        }
-        if (condition instanceof RecipeSearchCondition.Item item) {
-            return resources.contains(ResourceType.ITEM) && itemPresence && itemLanguage != null && itemLanguage.supports(item.requirement().matcher());
-        }
-        if (condition instanceof RecipeSearchCondition.Fluid) {
-            return resources.contains(ResourceType.FLUID) && fluidPresence && fluidLanguage;
-        }
-        if (condition instanceof RecipeSearchCondition.Chemical) {
-            return resources.contains(ResourceType.CHEMICAL) && chemicalPresence && chemicalLanguage;
-        }
-        if (condition instanceof RecipeSearchCondition.EnergyPort) {
-            return resources.contains(ResourceType.ENERGY) && energyLanguage;
-        }
-        return false;
+            case RecipeSearchCondition.Item item -> resources.contains(ResourceType.ITEM) && itemPresence && itemLanguage != null && itemLanguage.supports(item.requirement().matcher());
+            case RecipeSearchCondition.Fluid ignored -> resources.contains(ResourceType.FLUID) && fluidPresence && fluidLanguage;
+            case RecipeSearchCondition.Chemical ignored -> resources.contains(ResourceType.CHEMICAL) && chemicalPresence && chemicalLanguage;
+            case RecipeSearchCondition.EnergyPort ignored -> resources.contains(ResourceType.ENERGY) && energyLanguage;
+            case RecipeSearchCondition.Unsupported ignored -> false;
+        };
     }
 
     private boolean declaresPresence(ResourceType resource) {

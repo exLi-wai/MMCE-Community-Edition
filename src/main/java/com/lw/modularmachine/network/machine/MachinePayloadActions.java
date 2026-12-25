@@ -2,10 +2,12 @@ package com.lw.modularmachine.network.machine;
 
 import com.lw.modularmachine.api.component.ResourceType;
 import com.lw.modularmachine.machine.chemical.ChemicalPlatform;
+import com.lw.modularmachine.machine.component.ResourcePortComponent;
 import com.lw.modularmachine.menu.controller.FactoryControllerMenu;
 import com.lw.modularmachine.menu.port.MachineResourceMenu;
 
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
@@ -23,14 +25,21 @@ final class MachinePayloadActions {
         if (!(context.player() instanceof ServerPlayer player) || player.isSpectator() || !(player.containerMenu instanceof MachineResourceMenu menu) || !menu.stillValid(player) || !menu.port().getBlockPos().equals(payload.position())) {
             return;
         }
-        if (menu.port().resources().kind().resource() == ResourceType.FLUID) {
-            menu.port().resources().fluids().interact(player, payload.hand());
-        } else if (menu.port().resources().kind().resource() == ResourceType.CHEMICAL) {
-            ChemicalPlatform.interact(player, payload.hand(), menu.port());
-        } else {
-            return;
+        var target = menu.port().resources();
+        if (menu.port().menuValid(player, target.id())) {
+            interact(player, payload.hand(), target);
+            PacketDistributor.sendToPlayer(player, MachinePayloads.resourceStatus(menu.port()));
         }
-        PacketDistributor.sendToPlayer(player, MachinePayloads.resourceStatus(menu.port()));
+    }
+
+    static boolean interact(ServerPlayer player, InteractionHand hand, ResourcePortComponent target) {
+        if (player.isSpectator() || !target.schemaSupported() || target.resourceTransactionInProgress()) {
+            return false;
+        }
+        if (target.kind().resource() == ResourceType.FLUID) {
+            return target.fluids().interact(player, hand);
+        }
+        return target.kind().resource() == ResourceType.CHEMICAL && ChemicalPlatform.interact(player, hand, target);
     }
 
     static void handleFactoryAction(FactoryThreadActionPayload payload, IPayloadContext context) {

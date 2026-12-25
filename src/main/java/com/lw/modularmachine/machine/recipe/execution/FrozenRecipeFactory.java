@@ -7,6 +7,7 @@ import com.lw.modularmachine.api.recipe.resource.RecipeResources;
 import com.lw.modularmachine.api.recipe.resource.fluid.FluidRequirement;
 import com.lw.modularmachine.api.upgrade.UpgradeSnapshot;
 import com.lw.modularmachine.machine.component.PortKind;
+import com.lw.modularmachine.machine.component.StorageComponent;
 import com.lw.modularmachine.machine.recipe.MachineRecipe;
 import com.lw.modularmachine.machine.recipe.execution.RecipeTriggeredResources.Timing;
 import com.lw.modularmachine.machine.recipe.resource.RecipeResourceDefinitions;
@@ -25,6 +26,8 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -143,7 +146,9 @@ final class FrozenRecipeFactory {
         tag.putLong("definition_epoch", epoch);
         tag.putLong("random_seed", seed);
         var mapping = new ListTag();
-        var logicalBindings = new LinkedHashMap<String, CompoundTag>();
+        var logicalBindings = new LinkedHashMap<String, RecipePortSnapshot>();
+        var stores = new IdentityHashMap<StorageComponent, String>();
+        var tanks = new HashSet<Object>();
         PatternRunSources.Binding patternSource = null;
         var patternKinds = EnumSet.noneOf(PortKind.class);
         for (var port : ports) {
@@ -156,19 +161,27 @@ final class FrozenRecipeFactory {
                 patternKinds.add(port.kind());
                 continue;
             }
+            var id = port.logicalPartId();
+            var previous = logicalBindings.putIfAbsent(id, port);
+            var owner = stores.putIfAbsent(port.resources().storage(), id);
+            if (!tanks.add(port.physicalIdentity()) || owner != null && !owner.equals(id)) {
+                throw new IllegalArgumentException("Duplicate physical storage in frozen recipe");
+            }
+            if (previous != null) {
+                if (previous.resources() != port.resources() || previous.kind() != port.kind() || previous.inputGroup() != port.inputGroup() || !previous.selector().equals(port.selector())) {
+                    throw new IllegalArgumentException("Conflicting physical tanks for one logical port");
+                }
+                continue;
+            }
             var entry = new CompoundTag();
-            entry.putString("id", port.logicalPartId());
+            entry.putString("id", id);
             entry.putString("kind", port.kind().name());
             entry.putInt("input_group", port.inputGroup());
             if (!port.selector().isEmpty()) {
                 entry.putString("selector", port.selector());
             }
-            var previous = logicalBindings.putIfAbsent(port.logicalPartId(), entry);
-            if (previous != null && !previous.equals(entry)) {
-                throw new IllegalArgumentException("Conflicting physical tanks for one logical port");
-            }
+            mapping.add(entry);
         }
-        logicalBindings.values().forEach(mapping::add);
         tag.put("ports", mapping);
         if (!componentSelectors.isEmpty()) {
             var labels = new CompoundTag();
